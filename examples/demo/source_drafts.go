@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+)
+
+// The pending agent drafts in the browser demo: an agent planned, over the
+// dashboard's /mcp, the acceptance of the inferred s3-bucket offering, so
+// Needs you opens on a draft a person reviews, publishes signed by them or
+// withdraws. The store is the tab's: a draft closed stays closed until it
+// reloads.
+
+// demoDraftAgent is the agent that planned the seeded draft.
+const demoDraftAgent = "system:serviceaccount:agents:pay-agent"
+
+// demoDrafts is the tab's pending drafts store, newest first.
+type demoDrafts struct {
+	mu     sync.Mutex
+	drafts []blockdraft.Draft
+}
+
+var _ dashboard.BlockDrafts = (*demoDrafts)(nil)
+
+// newDemoDrafts seeds the store with the acceptance draft, its intent
+// digest the one w plans now, so publishing it plans the same change.
+func newDemoDrafts(w demoBlockWriter) *demoDrafts {
+	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
+	c := block.Change{Kind: block.KindOffering, Name: demoXBucket.slug, Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
+	p, _, err := w.PlanPending(nil, c)
+	if err != nil {
+		return &demoDrafts{}
+	}
+	at := demoNow().Add(-40 * time.Minute)
+	exp := at.Add(7 * 24 * time.Hour)
+	d := blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
+		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp}
+	return &demoDrafts{drafts: []blockdraft.Draft{d}}
+}
+
+// List is every pending draft, newest first.
+func (s *demoDrafts) List(context.Context) ([]blockdraft.Draft, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.drafts), nil
+}
+
+// Get is the pending draft id.
+func (s *demoDrafts) Get(_ context.Context, id string) (blockdraft.Draft, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.drafts, func(d blockdraft.Draft) bool { return d.ID == id }); i >= 0 {
+		return s.drafts[i], nil
+	}
+	return blockdraft.Draft{}, blockdraft.NotPending(id)
+}
+
+// Close takes the draft id off the pending list, published or withdrawn.
+func (s *demoDrafts) Close(_ context.Context, id, _, _, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.drafts)
+	s.drafts = slices.DeleteFunc(s.drafts, func(d blockdraft.Draft) bool { return d.ID == id })
+	if len(s.drafts) == n {
+		return blockdraft.NotPending(id)
+	}
+	return nil
+}
