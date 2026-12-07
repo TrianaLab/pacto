@@ -786,17 +786,63 @@ crud:
 
   interface:
     block: interface
-    create: {pending: "600-M15b: the interface cell after the merge of the canonical interfaces"}
-    read: {pending: "600-M15b: the interface cell after the merge of the canonical interfaces"}
-    update: {pending: "600-M15b: the interface cell after the merge of the canonical interfaces"}
-    delete: {pending: "600-M15b: the interface cell after the merge of the canonical interfaces"}
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block plan
+      # Import copies another installation's published interface into your registry by digest (start import)
+      dashboard: {route: "#/offerings", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ViewCanonical.svelte, marker: "Where it is bound"}
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog groups offerings by interface, an interface lists its bindings"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Edit plans the interface's next version with service.summary and service.owner.team; a person publishes it from the folder
+      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ViewCanonical.svelte, marker: "<ContractEdit {kind}"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      # Retire is the interface's next version marked deprecated; Delete is refused while anything uses it (BlockInUse)
+      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ViewCanonical.svelte, marker: "label: `Delete ${kind}`"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes"
 
   adapter:
     block: adapter
-    create: {pending: "600-M15b: the adapter cell after the merge of the interface adapters"}
-    read: {pending: "600-M15b: the adapter cell after the merge of the interface adapters"}
-    update: {pending: "600-M15b: the adapter cell after the merge of the interface adapters"}
-    delete: {pending: "600-M15b: the adapter cell after the merge of the interface adapters"}
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block plan
+      # Import copies another installation's published adapter into your registry by digest (start import)
+      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/adapters/<name>", file: views/offerings/ViewCanonical.svelte, marker: "Where it is bound"}
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] edge: an unknown interface is said so; an adapter opens by its adapter key"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      # Edit plans the adapter's next version with service.summary and service.owner.team; a person publishes it from the folder
+      dashboard: {route: "#/adapters/<name>", file: views/offerings/ViewCanonical.svelte, marker: "<ContractEdit {kind}"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      # Retire is the adapter's next version marked deprecated; Delete is refused while anything uses it (BlockInUse)
+      dashboard: {route: "#/adapters/<name>", file: views/offerings/ViewCanonical.svelte, marker: "label: `Delete ${kind}`"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes"
 
   vulnerability-exception:
     block: "n/a: an exception is a service edit (block plan service/<ref> --accept-vulnerability)"

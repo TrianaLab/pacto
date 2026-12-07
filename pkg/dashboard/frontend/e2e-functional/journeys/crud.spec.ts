@@ -70,6 +70,56 @@ test.describe('CRUD: offerings and golden paths', () => {
   });
 });
 
+// An interface and an adapter (#600 M15b): Import is the create, the page the read, Edit the next version's summary or
+// owner, and Retire and Delete the lifecycle ends, each a kernel plan. The demo tab copies nothing into a registry, so an
+// import answers its refusal with the code; the live dashboard imports what a trusted publisher signed.
+test.describe('CRUD: interfaces and adapters', () => {
+  const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
+    await open(page, hash);
+    if (kind === 'interface') await view(page).locator('#off-ifaces > summary').click(); // the interfaces fold
+    await view(page).locator(`[data-icopen="${kind}"]`).first().click();
+    const d = dlg(page);
+    await expect(d).toContainText(`Import an ${kind}`);
+    await expect(d.locator('[data-icplan]'), 'nothing to plan before a reference').toBeDisabled();
+    await d.locator('[data-icref]').fill(`ghcr.io/acme/e2e/${kind}s/postgresql@sha256:${'a'.repeat(64)}`);
+    await d.locator('[data-icplan]').click();
+    await expect(d.locator('[data-icpub]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/<name> --start import:ghcr.io/acme/e2e/`);
+    await closes(page);
+  };
+  test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
+    await imports(page, '#/offerings', 'interface');
+  });
+  test('[UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it', async ({ page }) => {
+    await imports(page, '#/interfaces/postgresql', 'adapter');
+  });
+  for (const [kind, hash] of [['interface', '#/interfaces/postgresql'], ['adapter', '#/adapters/cloudnativepg']] as const) {
+    test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
+      await open(page, hash);
+      await view(page).locator(`[data-ceedit^="${kind}:"]`).click();
+      const d = dlg(page);
+      await expect(d).toContainText(`Edit ${kind}`);
+      await d.locator('[data-cef="summary"]').fill(`An ${kind} edited by e2e`);
+      await d.locator('[data-ceplan]').click();
+      await planShows(d, `An ${kind} edited by e2e`);
+      await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/`);
+      await closes(page);
+    });
+    test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
+      await open(page, hash);
+      await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
+      await page.locator(`[data-del^="${kind}:"]:visible`).first().click(); // the menu opens over the page
+      const d = dlg(page);
+      await expect(d).toContainText(`Delete ${kind}`);
+      await expect(d, 'the impact names what uses it').toContainText(kind === 'interface' ? 'Offerings and adapters that use it' : 'Offerings that bind it');
+      const pub = d.locator(`[data-act-del^="${kind}:"]:enabled`);
+      await expect(pub.or(d.locator('[role=alert] b.mono')).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+      if (!(await pub.count())) await expect(d.locator('[role=alert]')).toContainText(/BlockInUse|ArgumentInvalid|RegistryUnreadable/);
+      await closes(page);
+    });
+  }
+});
+
 test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);

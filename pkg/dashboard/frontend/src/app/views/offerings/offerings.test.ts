@@ -70,6 +70,14 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).toContain('Pacto could not read the interfaces');
   });
 
+  it('an interface page edits, retires, deletes and offers to import an adapter (M15b)', () => {
+    const canon = { kind: 'interface', n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', summary: 'SQL', owner: 'platform', facts: { offerings: ['postgresql'], adapters: ['acme/postgresql-cloudnativepg'] }, bindings: [], unread: [], asOf: '', partial: false };
+    show('#/interfaces/postgresql', { canon });
+    expect(document.querySelector('[data-ceedit="interface:postgresql"]')).not.toBeNull();
+    expect([...document.querySelectorAll('[data-del]')].map((b) => b.textContent)).toEqual(['Retire interface', 'Delete interface']);
+    expect(document.querySelector('[data-icopen="adapter"]')?.textContent).toBe('Import an adapter');
+  });
+
   it('lists the golden paths with Create service for a declared one', () => {
     show('#/offerings?tab=golden-paths', { catalog: cat });
     expect(document.querySelector('h2.fq')?.textContent).toBe('Which golden paths created the services in the fleet?');

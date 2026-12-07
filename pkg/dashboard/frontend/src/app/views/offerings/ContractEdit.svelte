@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Edit (#600 M13c2): the next version of a published offering or golden path sets its summary and owner team, planned
+  // Edit (#600 M13c2, M15b): the next version of a published offering, golden path, interface or adapter sets its summary and owner team, planned
   // through POST /api/block/plan as service.summary and service.owner.team edit paths (pacto block plan --set, the same
   // call pacto_block_plan makes). The form starts from what the block declares; the plan keeps every other file of its
   // bundle, and a person publishes the next version from the block's folder (pacto publish).
@@ -7,8 +7,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
-  let { kind, name, summary = '', team = '' }: { kind: 'offering' | 'golden-path'; name: string; summary?: string; team?: string } = $props();
-  const what = $derived(kind === 'offering' ? 'offering' : 'golden path');
+  let { kind, name, summary = '', team = '' }: { kind: 'offering' | 'golden-path' | 'interface' | 'adapter'; name: string; summary?: string; team?: string } = $props();
+  const what = $derived(kind === 'golden-path' ? 'golden path' : kind);
   // the owner the list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
   const owner = $derived(/^\d+ owners claim it$|^declared by contacts only$/.test(team) ? '' : team);
   let s = $state(''), t = $state('');

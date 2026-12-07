@@ -6,9 +6,19 @@
   import Cli from '../../kit/Cli.svelte';
   import { plural, asOfText } from '../../kit/kit.ts';
   import { confOf, servesOf, type CanonicalPage } from '../../data/api/canonical.ts';
+  import ContractEdit from './ContractEdit.svelte';
+  import DelActions, { type DelItem } from './DelActions.svelte';
+  import ImportCanonical from './ImportCanonical.svelte';
 
   let { canon, name, kind }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter' } = $props();
   const f = $derived(canon?.facts ?? {});
+  // Retire and Delete (#600 M15b): what uses it is the offerings that implement the interface or bind the adapter, and an
+  // interface's adapters; the kernel refuses either while anything uses it (BlockInUse)
+  const what = $derived(kind === 'interface' ? 'Offerings and adapters that use it' : 'Offerings that bind it');
+  const del = $derived<DelItem[]>(canon ? [
+    { key: `retire-${kind}:${canon.n}`, label: `Retire ${kind}`, verb: 'Retire', kind, name: canon.n, version: canon.v, uses: [...(f.offerings ?? []), ...(kind === 'interface' ? (f.adapters ?? []).map((a) => a.slice(a.lastIndexOf('/') + 1)) : [])], usesLabel: `${what} (they keep running)` },
+    { key: `${kind}:${canon.n}`, label: `Delete ${kind}`, verb: 'Delete', kind, name: canon.n, uses: [...(f.offerings ?? []), ...(kind === 'interface' ? (f.adapters ?? []).map((a) => a.slice(a.lastIndexOf('/') + 1)) : [])], usesLabel: what },
+  ] : []);
   const tally = $derived(canon ? (['conformant', 'notConformant', 'unknown'] as const).map((s) => [s, canon.bindings.filter((x) => (x.b.conformance.state || 'unknown') === s).length] as const).filter(([, n]) => n) : []);
 </script>
 
@@ -16,7 +26,7 @@
   <div class="empty"><b>No {kind} named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Offerings</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [canon.n]]} />
-  <div class="ph"><h1>{canon.n}</h1><span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}<span class="asof">{canon.asOf ? `as of ${asOfText(canon.asOf)}` : ''}</span></div>
+  <div class="ph"><h1>{canon.n}</h1><span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}<span class="asof">{canon.asOf ? `as of ${asOfText(canon.asOf)}` : ''}</span><span class="ph-actions">{#if kind === 'interface'}<ImportCanonical kind="adapter" iface={canon.n} />{/if}<ContractEdit {kind} name={canon.n} summary={canon.summary} team={canon.owner} /><DelActions items={del} auditHref="#/audit?obj={encodeURIComponent(canon.n)}" /></span></div>
   <p class="purpose">{#if kind === 'interface'}What services ask for, the same on every platform: each adapter implements it on one.{:else}How the platform implements {f.interface || 'its interface'}: what it writes, where it is bound and whether it conforms.{/if}</p>
   {#if canon.partial}<p class="more" data-partial="1">Pacto could not read every offering{canon.unread.length ? ` (${canon.unread.join(', ')})` : ''}, so a binding missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="cn-facts"><h2 class="h4" id="cn-facts">{kind === 'interface' ? 'The interface' : 'The adapter'}</h2>

@@ -22,6 +22,7 @@
   import Pager from '../delivery/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
+  import ImportCanonical from './ImportCanonical.svelte';
   import { catalogObjects, factsOf, withFacts, LIMIT, type Catalog, type Facts, type Gp } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
@@ -99,7 +100,7 @@
     {:else}{#each groupsOf(O) as g (g.label)}{#if g.label || cats.length}<h3 class="h5 off-grp" data-grp={g.label || 'other'}>{g.label || 'Other offerings'} <span class="more">{plural(g.items.length, 'offering')}</span></h3>{/if}<div class="cards offcards">{#each g.items as o (o.prov + o.key)}{@render card(o)}{/each}</div>{/each}{/if}
     <Pager k="pk" n={catalog.offTotal} per={LIMIT} p={pk} label="Offerings" unit="declared offerings" />
   </Fig>
-  {#if catalog.ifaces?.length}<div class="folds"><details class="fold" id="off-ifaces"><summary><b>Interfaces</b><span class="more">{plural(catalog.ifaces.length, 'interface')} services ask for, each implemented by adapters</span></summary><div class="fold-b"><ul class="rows">{#each catalog.ifaces as i (i.key)}<li><a class="t1" href="#/interfaces/{encodeURIComponent(i.n)}">{i.n}</a><span class="r">{plural(i.adapters.length, 'adapter')} · {plural(i.offerings.length, 'offering')}</span><span class="s">{i.cat}{i.fam ? ` · ${i.fam}` : ''}{i.v ? ` · ${i.v}` : ''}</span></li>{/each}</ul></div></details></div>{:else if catalog.ifaces === null}<p class="more">Pacto could not read the interfaces, so they are unknown.</p>{/if}
+  {#if catalog.ifaces?.length}<div class="folds"><details class="fold" id="off-ifaces"><summary><b>Interfaces</b><span class="more">{plural(catalog.ifaces.length, 'interface')} services ask for, each implemented by adapters</span></summary><div class="fold-b"><ul class="rows">{#each catalog.ifaces as i (i.key)}<li><a class="t1" href="#/interfaces/{encodeURIComponent(i.n)}">{i.n}</a><span class="r">{plural(i.adapters.length, 'adapter')} · {plural(i.offerings.length, 'offering')}</span><span class="s">{i.cat}{i.fam ? ` · ${i.fam}` : ''}{i.v ? ` · ${i.v}` : ''}</span></li>{/each}</ul><div class="actions"><ImportCanonical kind="interface" /></div></div></details></div>{:else if catalog.ifaces === null}<p class="more">Pacto could not read the interfaces, so they are unknown.</p>{:else}<p class="more">No interface yet. <ImportCanonical kind="interface" /></p>{/if}
   <Tv n={O.length}><Table label="Offerings" {page} rows={O} cols={[{ l: 'Offering', w: '25%', v: (o) => o.n }, { l: 'Publisher', w: '20%', v: (o) => o.pub || 'inferred' }, { l: 'Source', w: '35%', v: (o) => o.src }, { l: 'Consumers', w: '9rem', num: true, v: (o) => fmt(o.consumers) }]} /></Tv>
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}

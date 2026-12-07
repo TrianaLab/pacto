@@ -12,7 +12,7 @@ export type Binding = components['schemas']['Fleet.AdapterBinding'];
 export type Implementation = components['schemas']['Fleet.OfferingImplementation'];
 export type Iface = { n: string; key: string; v: string; cat: string; fam: string; adapters: string[]; offerings: string[] };
 export type CanonicalPage = {
-  kind: 'interface' | 'adapter'; n: string; key: string; v: string; cat: string; fam: string; summary: string;
+  kind: 'interface' | 'adapter'; n: string; key: string; v: string; cat: string; fam: string; summary: string; owner: string;
   facts: components['schemas']['Fleet.CanonicalFacts'];
   // every binding of the interface's implementing offerings, or of this adapter, with the offering that binds it
   bindings: { offering: string; b: Binding }[];
@@ -66,7 +66,7 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
     const key = facts.adapter ?? '';
     const { bindings, unread } = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
     return {
-      kind, n: e.label, key: e.key, v: facts.version ?? e.version ?? '', cat: e.category ?? '', fam: e.family ?? '', summary: e.summary ?? '', facts,
+      kind, n: e.label, key: e.key, v: facts.version ?? e.version ?? '', cat: e.category ?? '', fam: e.family ?? '', summary: e.summary ?? '', owner: e.owner ?? '', facts,
       bindings, unread, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '', partial: !d || unread.length > 0 || d.meta.completeness === 'partial',
     };
   });
