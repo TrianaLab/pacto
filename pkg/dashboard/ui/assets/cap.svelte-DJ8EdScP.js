@@ -1,0 +1,1 @@
+import{At as e,Mt as t,ht as n}from"./preload-helper-DHo2lmIr.js";function r(r=25){let i=t(!1);return{get all(){return n(i)},max:r,toggle(){e(i,!n(i))},slice(e){let t=e??[];return n(i)?t:t.slice(0,r)}}}export{r as t};
