@@ -94,6 +94,9 @@ type Revision struct {
 	// SourceRevision is the source revision pacto publish stamped on the
 	// artifact (SourceRevisionAnnotation). An annotation, not signed.
 	SourceRevision string
+	// resolver read ConfigRefs (pullContract): a sandbox over the contract
+	// reads the interface and adapters its offering binds through it.
+	resolver validation.BundleResolver
 }
 
 // PlanInput is everything plan() reads. Gathering it is the caller's job, so the
