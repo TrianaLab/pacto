@@ -43,11 +43,29 @@ func TestAdapterProofsReadsSignedProofs(t *testing.T) {
 	if got.Publisher == "" || got.Publisher != got.Proofs[0].Signer {
 		t.Fatalf("the vendor key publishes and attests: publisher %q, signer %q", got.Publisher, got.Proofs[0].Signer)
 	}
+	if cached := proofsInFleetRead(t, e, attester, ref); cached.Err != "" || len(cached.Proofs) != 1 || cached.Publisher != got.Publisher {
+		t.Fatalf("under a fleet read's referrer cache: %+v", cached)
+	}
 	if got := e.svc.adapterProofs(e.trusting(t, block.Publisher{Key: e.vendorPEM}), ref); len(got.Proofs) != 1 || got.Proofs[0].Attests {
 		t.Fatalf("a publisher without attests: [adapter] attested: %+v", got)
 	}
 	if got := e.svc.adapterProofs(WithBlockCaller(t.Context(), BlockCaller{}), ref); got.Err == "" {
 		t.Fatal("a trust list not read read as no proofs")
+	}
+}
+
+// proofsInFleetRead is the proofs of ref read as a fleet read reads them,
+// with a referrer cache in ctx; it fails t when the read hangs.
+func proofsInFleetRead(t *testing.T, e *importEnv, attester block.Publisher, ref string) adapterkit.Proofs {
+	t.Helper()
+	read := make(chan adapterkit.Proofs, 1)
+	go func() { read <- e.svc.adapterProofs(withReferrerCache(e.trusting(t, attester)), ref) }()
+	select {
+	case got := <-read:
+		return got
+	case <-time.After(10 * time.Second):
+		t.Fatal("reading an adapter's proofs in a fleet read hangs")
+		return adapterkit.Proofs{}
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
@@ -193,5 +194,29 @@ func TestCachingRegistryLayer(t *testing.T) {
 	}
 	if inner.reads != 5 {
 		t.Fatalf("a failed read was kept: %d reads", inner.reads)
+	}
+}
+
+// TestCachingRegistryNested: a registry the read's cache already wraps,
+// wrapped again (referrersOnce of store, which wraps), answers instead of
+// waiting on its own listing forever, and still reads each subject once.
+func TestCachingRegistryNested(t *testing.T) {
+	inner := &layerRegistry{provenanceRegistry: &listRegistry{descs: []v1.Descriptor{{ArtifactType: "a"}}}, body: []byte("sig")}
+	reg := referrersOnce(cachingRegistry{inner}).(cachingRegistry)
+	ctx := withReferrerCache(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := reg.Referrers(ctx, "r", "d", "a")
+		_, lerr := reg.ReferrerDescriptors(ctx, "r", "d")
+		_, _, berr := reg.Layer(ctx, "r", "d")
+		done <- errors.Join(err, lerr, berr)
+	}()
+	select {
+	case err := <-done:
+		if lists := inner.provenanceRegistry.(*listRegistry).lists; err != nil || lists != 1 || inner.reads != 1 {
+			t.Fatalf("nested: %v, %d listings, %d layer reads", err, lists, inner.reads)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a nested caching registry waits on its own listing forever")
 	}
 }
