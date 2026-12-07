@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -92,7 +93,8 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs}}}
-	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), id.drafts)
+	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"),
+		contract.TrimOCIScheme(v.GetString("dashboard.registry")), id.drafts)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.

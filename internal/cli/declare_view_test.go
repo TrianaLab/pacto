@@ -83,7 +83,7 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 // never what only this server holds (a placement's target cluster, the
 // objects Pacto manages).
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme")
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
@@ -106,6 +106,19 @@ func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 	}
 	got, err := plan(t.Context(), block.Change{Kind: block.KindService, Name: "payments", Start: &block.Start{Scratch: &block.Scratch{}}}, block.Approval{})
 	expect(t, err == nil && app.BlockCallerOf(got).Declare.Dynamic == nil, "a token that reads the fleet only reads no cluster: %v", err)
+
+	// A registry the caller names is the installation's or under it, never
+	// another host the server would open with its own credentials, and a
+	// server with no installation registry reads none (p12-independent F4, F21).
+	for reg, code := range map[string]refusal.Code{"attacker.example/x": refusal.NotAllowed, "reg.io/acme-evil": refusal.NotAllowed, "10.0.0.1:5000/acme": refusal.NotAllowed,
+		"oci://reg.io/acme/sub": "", "reg.io/acme": ""} {
+		_, err := plan(ctx, block.Change{Kind: block.KindSettings, Registry: reg}, block.Approval{})
+		r, _ := refusal.As(err)
+		expect(t, (code == "" && err == nil) || (r != nil && r.Code == code && r.Path == "registry"), "%s: %v", reg, err)
+	}
+	_, err = remoteBlockCaller(app.NewService(nil, nil), "", "")(ctx, block.Change{Kind: block.KindSettings, Registry: "reg.io/acme"}, block.Approval{})
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "registry", "pacto mcp over HTTP names no registry: %v", err)
 }
 
 // TestMCPAuthoringReadsTheExternalCatalog: over stdio --external-catalog is

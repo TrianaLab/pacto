@@ -208,7 +208,7 @@ func TestAgentDraftAcceptedByAPerson(t *testing.T) {
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"x": {ResolvedRef: "oci://r/x:1@sha256:x"}}})
 	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
 		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
-	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, w.deps().blockKernel(svc), f, "", s)})
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, w.deps().blockKernel(svc), f, "", "", s)})
 	if err != nil {
 		t.Fatal(err)
 	}

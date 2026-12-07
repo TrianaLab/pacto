@@ -947,3 +947,21 @@ func TestDraftsOffWithoutAView(t *testing.T) {
 		t.Error("a server that answers no drafts names them")
 	}
 }
+
+// TestRemoteUnreadableHidesTheTransportError: over HTTP a registry the
+// server cannot read is named with a fixed message, never the error that
+// tells the caller what answered at the address; stdio keeps the cause
+// (p12-independent F4).
+func TestRemoteUnreadableHidesTheTransportError(t *testing.T) {
+	r := refusal.New(refusal.RegistryUnreadable, "reg.io/acme/pacto-settings", `Get "http://10.0.0.1/v2/": connection refused`)
+	got := remoteUnreadable(&BlockMode{Drafts: true}, r)
+	if strings.Contains(got.Message, "10.0.0.1") || got.Code != refusal.RegistryUnreadable || got.Path != r.Path || r.Message == got.Message {
+		t.Fatalf("%+v", got)
+	}
+	if got := remoteUnreadable(&BlockMode{}, r); got != r {
+		t.Fatalf("stdio: %+v", got)
+	}
+	if other := refusal.New(refusal.NotFound, "x", "y"); remoteUnreadable(&BlockMode{Drafts: true}, other) != other {
+		t.Fatal("another code is kept")
+	}
+}
