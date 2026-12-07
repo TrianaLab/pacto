@@ -311,13 +311,9 @@ func (oc *OwnerCheck) bundle(ctx context.Context, reg publish.Registry, tm root.
 	}
 	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, hasTLog(tm), repo, lr.ResolvedDigest,
 		core.ServiceRef{Name: lr.Contract.Service.Name}, "", oc.Rules, ruleSource, nil, nil)
-	ids := make([]fleet.VerifiedSigner, 0, len(signers))
-	for _, s := range signers {
-		s = core.Classified(s, oc.classes)
-		ids = append(ids, fleet.VerifiedSigner{Subject: s.Subject, Issuer: s.Issuer, Class: string(s.Class)})
-	}
 	return ownerBundle{repo: repo, digest: lr.ResolvedDigest, rev: fleet.ContractRevision{Service: lr.Contract.Service.Name, Owner: lr.Contract.Service.Owner, Record: rec,
-		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit), Signers: ids}}}
+		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit),
+			Signers: core.VerifiedSigners(signers, oc.classes)}}}
 }
 
 // claim is the owner b claims: its pacto.yaml owner (declared), else its

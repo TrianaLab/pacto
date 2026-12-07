@@ -384,5 +384,5 @@ func registryRevision(ctx context.Context, reg publish.Registry, tm root.Trusted
 		delivery.ServiceRef{Name: service}, "", rules, delivery.PublisherSourceRule, nil, nil)
 	return &fleet.ContractRevision{Key: fleet.RevisionKey(h.Digest), Service: service, Version: version, Digest: h.Digest,
 		Owner: b.Contract.Service.Owner, Record: rec, Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit),
-			Signers: verifiedSigners(signers, classes)}}, nil
+			Signers: delivery.VerifiedSigners(signers, classes)}}, nil
 }
