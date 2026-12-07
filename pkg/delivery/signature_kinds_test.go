@@ -65,6 +65,10 @@ func TestEverySignedRecordKindIsVerifiedBeforeUse(t *testing.T) {
 			_, _, err := delivery.OpenLadderRecord(b, func(b []byte) (time.Time, error) { return time.Now(), v(b) })
 			return err
 		}},
+		"settings declaration": {delivery.PredicateSettings, plain(func(b []byte, v func([]byte) error) error {
+			_, err := delivery.OpenDeclaration(b, "", v)
+			return err
+		})},
 		"eval answer": {delivery.PredicateEval, func(b []byte, v func([]byte) error) error {
 			_, _, err := delivery.OpenEvalAnswer(b, func(b []byte) (string, error) { return "runner", v(b) })
 			return err
