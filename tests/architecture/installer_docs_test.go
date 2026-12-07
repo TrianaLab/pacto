@@ -24,7 +24,8 @@ func TestInstallerPreCreatedObjectIsDocumented(t *testing.T) {
 	trouble := read("integrations/kubernetes/docs/troubleshooting.md")
 	if !strings.Contains(trouble, "## A composition stays unready with `InstallerAccountRefused`") ||
 		!strings.Contains(trouble, "Remove it and the composition creates its own") ||
-		!strings.Contains(trouble, "delete the composite\nfirst, then the object") {
+		!strings.Contains(trouble, "delete the composite\nfirst") ||
+		!strings.Contains(trouble, "set the values in the release's own\nspec") {
 		t.Error("troubleshooting.md has no entry for a composition held by an object created ahead of it")
 	}
 	if page := read("docs/environment-compositions.md"); !strings.Contains(page, "troubleshooting.md#"+anchor) ||

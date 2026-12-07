@@ -3033,9 +3033,9 @@
   status: fixed
   fix: d08391523
   tests:
-    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerSourcesChangeOnlyThroughCrossplane
-    - "chart:tests/idp_composition_installer_admission_test.yaml#only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound"
-    - kind:security-attacks#installer_sources_only_through_crossplane
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+    - kind:security-attacks#installer_namespace_writers
   mutation: 'Rendering the admission template without the -sources policy (the HEAD~ template) turned TestCompositionInstallerSourcesChangeOnlyThroughCrossplane red (a composed-looking OCIRepository from alice was admitted) and the helm-unittest case red (document 3 out of range). Restored green.'
   # The second policy covers Flux OCIRepository, HelmRepository and
   # GitRepository, ConfigMaps and Secrets that carry crossplane.io/composite
@@ -3090,9 +3090,9 @@
   status: fixed
   fix: 0120672e1
   tests:
-    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerReferencesChangeOnlyThroughCrossplane
-    - "chart:tests/idp_composition_installer_admission_test.yaml#a Secret, ConfigMap or source a HelmRelease that runs as the installer names changes only through Crossplane core, Pacto and the vcluster exporting its kubeconfig"
-    - kind:security-attacks#installer_references_only_through_crossplane
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+    - kind:security-attacks#installer_namespace_writers
   mutation: 'Dropping the kubeConfig.secretRef entry from the references policy''s refs variable turned TestCompositionInstallerReferencesChangeOnlyThroughCrossplane red (alice''s kubeconfig Secret was admitted, the policy never started refusing). Restored green.'
   # The third policy (<release>-composition-installer-references) reads
   # every HelmRelease in the namespace (paramKind, selector {},
@@ -3111,9 +3111,9 @@
   status: fixed
   fix: 0120672e1
   tests:
-    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerSourcesChangeOnlyThroughCrossplane
-    - "chart:tests/idp_composition_installer_admission_test.yaml#only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound"
-    - kind:security-attacks#installer_sources_only_through_crossplane
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+    - kind:security-attacks#installer_namespace_writers
   mutation: 'Removing DELETE from the sources policy''s operations turned TestCompositionInstallerSourcesChangeOnlyThroughCrossplane red (alice deleted a composed Bucket). Restored green.'
   # Deleting a composed object is Crossplane core's, Pacto's, the namespace
   # controller's and the garbage collector's; an owner reference counts as a
@@ -3128,9 +3128,9 @@
   status: fixed
   fix: 0120672e1
   tests:
-    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerReferencesChangeOnlyThroughCrossplane
-    - "chart:tests/idp_composition_installer_admission_test.yaml#a Secret, ConfigMap or source a HelmRelease that runs as the installer names changes only through Crossplane core, Pacto and the vcluster exporting its kubeconfig"
-    - kind:security-attacks#installer_references_only_through_crossplane
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerNamespaceWriters
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+    - kind:security-attacks#installer_namespace_writers
   mutation: 'Dropping the valuesFrom entries from the references policy''s refs variable turned TestCompositionInstallerReferencesChangeOnlyThroughCrossplane red (alice created the uncomposed values ConfigMap). Restored green.'
   # Guarded by reference, the simpler of the two complete options: the
   # policy reads the referencing HelmRelease, so no composition has to stamp

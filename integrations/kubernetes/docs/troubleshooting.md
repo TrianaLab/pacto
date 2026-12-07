@@ -344,18 +344,26 @@ Approval made before a recorder restart never gets a record: approve again.
 
 ## A composition stays unready with `InstallerAccountRefused`
 
-Where the composition installer is bound (each `pacto-env-<environment>`
-namespace and `platform.compositionInstaller.namespaces`), only Crossplane
-core and Pacto write the Flux sources, values and kubeconfig a release that
-runs as `pacto-composition-installer` reads. Crossplane never adopts an
-object another writer created ahead of the composition under a name it uses,
-so the composite stays unready and its events read `InstallerAccountRefused`:
+In each `pacto-env-<environment>` namespace only Crossplane core, Pacto, the
+composition installer and the vcluster it installs write Flux sources,
+releases, ConfigMaps and Secrets; in `platform.compositionInstaller.namespaces`
+the same writers alone write Flux sources and releases. Crossplane never
+adopts an object another writer created under a name the composition uses
+(one left from before the upgrade, or written by the installer or the
+vcluster), and in a listed namespace a release that runs as
+`pacto-composition-installer` may not read values from a Secret or ConfigMap
+(`valuesFrom`, `postBuild.substituteFrom`). Either way the composite stays
+unready and its events read `InstallerAccountRefused`:
 
 ```bash
 kubectl get events -n <namespace> --field-selector involvedObject.name=<composite>
 ```
 
 The event names the object. Remove it and the composition creates its own.
-When the deletion is refused with `InstallerAccountRefused` too, a release
-that runs as the installer already names the object: delete the composite
-first, then the object, and create the composite again.
+Only the writers above delete in `pacto-env-<environment>`, so a person's
+deletion is refused with `InstallerAccountRefused` too: delete the composite
+first, then the object as Crossplane core (`kubectl delete --as
+system:serviceaccount:<crossplane-namespace>:crossplane`, which needs
+impersonation rights), and create the composite again. For a release that
+reads values from a Secret or ConfigMap, set the values in the release's own
+spec in the composition.

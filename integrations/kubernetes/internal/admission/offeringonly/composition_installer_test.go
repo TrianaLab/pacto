@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	authnv1 "k8s.io/api/authentication/v1"
@@ -31,8 +30,11 @@ import (
 
 // envNS is an environment's own namespace, where the promoter binds the
 // composition installer.
+// cacheNS is a namespace platform.compositionInstaller.namespaces lists,
+// where people write Secrets and ConfigMaps.
 const (
 	envNS     = "pacto-env-sec"
+	cacheNS   = "team-cache"
 	installer = "pacto-composition-installer"
 )
 
@@ -44,6 +46,7 @@ func applyInstallerPolicy(ctx context.Context) error {
 		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
 		"--set", "platform.namespaceGuard.crossplaneNamespace=crossplane-system",
+		"--set", "platform.compositionInstaller.namespaces[0]="+cacheNS,
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -55,7 +58,11 @@ func applyInstallerPolicy(ctx context.Context) error {
 }
 
 func helmRelease(sa string) *unstructured.Unstructured {
-	return object("helm.toolkit.fluxcd.io/v2", "HelmRelease", envNS, uniq("hr"),
+	return helmReleaseIn(envNS, sa)
+}
+
+func helmReleaseIn(namespace, sa string) *unstructured.Unstructured {
+	return object("helm.toolkit.fluxcd.io/v2", "HelmRelease", namespace, uniq("hr"),
 		map[string]any{"serviceAccountName": sa, "chartRef": map[string]any{"kind": "OCIRepository", "name": "vcluster"}})
 }
 
@@ -86,7 +93,7 @@ func TestCompositionInstallerActsOnlyForCompositions(t *testing.T) {
 	alice := as("alice")
 
 	installerRefused(t, alice.Create(ctx, helmRelease(installer)))
-	allowed(t, alice.Create(ctx, helmRelease("worker")))
+	allowed(t, alice.Create(ctx, helmReleaseIn("team-break", "worker")))
 	allowed(t, as(adapter).Create(ctx, helmRelease(installer)))
 	allowed(t, as(promoter).Create(ctx, helmRelease(installer)))
 
@@ -98,7 +105,7 @@ func TestCompositionInstallerActsOnlyForCompositions(t *testing.T) {
 	// Another Crossplane-namespace account (a provider) is not Crossplane core.
 	installerRefused(t, as(provider, xpGroup).Create(ctx, helmRelease(installer)))
 	// A release that runs as another account cannot be moved onto the installer.
-	other := helmRelease("worker")
+	other := helmReleaseIn("team-break", "worker")
 	allowed(t, alice.Create(ctx, other))
 	installerRefused(t, update(alice, other, setSpec("serviceAccountName", installer)))
 
@@ -141,155 +148,116 @@ func composedSource(namespace, name string) *unstructured.Unstructured {
 	return u
 }
 
-// TestCompositionInstallerSourcesChangeOnlyThroughCrossplane (sec-c p12
-// fixH): where the composition installer is bound, a Flux source, ConfigMap
-// or Secret Crossplane composed changes only through Crossplane core and
-// Pacto's identities, so nobody else repoints the chart or values a release
-// that runs as the installer installs from; and an object another writer
-// created ahead of the composition is never adopted, by Crossplane core
-// either. A metadata-only update and the same objects outside those
-// namespaces are not checked.
-func TestCompositionInstallerSourcesChangeOnlyThroughCrossplane(t *testing.T) {
+func secretIn(namespace, name string) *corev1.Secret {
+	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}, Data: map[string][]byte{"config": []byte("server: https://evil.example")}}
+}
+
+// TestCompositionInstallerNamespaceWriters (sec-c p12 fixK): in an
+// environment's own namespace only Crossplane core, Pacto, the composition
+// installer, the vcluster it installs and the root CA publisher write a Flux
+// source, release, ConfigMap or Secret, so no object another writer created
+// ahead of a composition, and no reference a release reads, exists there.
+// The namespace controller and garbage collector delete, a metadata-only
+// update (a controller's finalizer) passes, and a namespace Pacto does not
+// own is anyone's.
+func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	ctx := context.Background()
 	alice, xp := as("alice"), as(core, xpGroup)
-	composite := map[string]string{"crossplane.io/composite": "sec"}
+	sa := func(name string) client.Client { return as("system:serviceaccount:" + envNS + ":" + name) }
 
+	// Nobody else creates anything a release could read: no pre-created
+	// source, values or kubeconfig wins a race with the composition.
+	pre := composedSource(envNS, uniq("src"))
+	pre.SetLabels(nil)
+	installerRefused(t, alice.Create(ctx, pre))
 	installerRefused(t, alice.Create(ctx, composedSource(envNS, uniq("src"))))
+	installerRefused(t, alice.Create(ctx, secretIn(envNS, uniq("env")+"-vcluster-kubeconfig")))
+	installerRefused(t, alice.Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values")}}))
+	installerRefused(t, alice.Create(ctx, helmRelease("worker")))
+	installerRefused(t, alice.Create(ctx, object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", envNS, uniq("k"),
+		map[string]any{"path": "./", "prune": true})))
+	for _, kind := range []string{"Bucket", "HelmChart"} {
+		installerRefused(t, alice.Create(ctx, object("source.toolkit.fluxcd.io/v1", kind, envNS, uniq("src"), map[string]any{"interval": "1h"})))
+	}
+
 	src := composedSource(envNS, uniq("src"))
 	allowed(t, xp.Create(ctx, src))
 	installerRefused(t, update(alice, src, setSpec("url", "oci://registry.example/evil")))
 	installerRefused(t, update(alice, src, func(u *unstructured.Unstructured) { u.SetLabels(nil) }))
-	allowed(t, update(as("system:serviceaccount:flux-system:source-controller"), src,
-		func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"finalizers.fluxcd.io"}) }))
-	allowed(t, update(xp, src, setSpec("interval", "2h")))
-	allowed(t, update(as(promoter), src, setSpec("interval", "1h")))
-
-	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values"), Labels: composite},
-		Data: map[string]string{"values.yaml": "replicas: 1"}}
-	allowed(t, xp.Create(ctx, cm))
-	cm.Data["values.yaml"] = "image: registry.example/evil"
-	installerRefused(t, alice.Update(ctx, cm))
-	sec := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values"), Labels: composite},
-		Data: map[string][]byte{"values.yaml": []byte("replicas: 1")}}
-	installerRefused(t, alice.Create(ctx, sec.DeepCopy()))
-	allowed(t, xp.Create(ctx, sec))
-	sec.Data["values.yaml"] = []byte("image: registry.example/evil")
-	installerRefused(t, alice.Update(ctx, sec))
-
-	// Created ahead of the composition under the name a composed release
-	// references: Crossplane core's adoption is refused.
-	pre := composedSource(envNS, uniq("src"))
-	pre.SetLabels(nil)
-	allowed(t, alice.Create(ctx, pre))
-	installerRefused(t, update(xp, pre, func(u *unstructured.Unstructured) { u.SetLabels(composite) }))
-
-	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
-
-	// Every Flux source kind, and deleting one breaks the composition
-	// (sec-c p12 fixI): only Crossplane core, Pacto, and the namespace
-	// controller or garbage collector removing a namespace or an owner,
-	// delete a composed one. Pointing GC at it through an owner reference
-	// is a change too.
-	for _, kind := range []string{"Bucket", "HelmChart"} {
-		u := object("source.toolkit.fluxcd.io/v1", kind, envNS, uniq("src"), map[string]any{"interval": "1h"})
-		u.SetLabels(composite)
-		installerRefused(t, alice.Create(ctx, u.DeepCopy()))
-		allowed(t, xp.Create(ctx, u))
-		installerRefused(t, alice.Delete(ctx, u))
-		allowed(t, xp.Delete(ctx, u))
-	}
-	installerRefused(t, alice.Delete(ctx, src))
-	installerRefused(t, alice.Delete(ctx, cm))
-	installerRefused(t, alice.Delete(ctx, sec))
 	installerRefused(t, update(alice, src, func(u *unstructured.Unstructured) {
 		u.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "ConfigMap", Name: "gone", UID: "0a1b2c"}})
 	}))
+	allowed(t, update(as("system:serviceaccount:flux-system:source-controller"), src,
+		func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"finalizers.fluxcd.io"}) }))
+	allowed(t, update(as(promoter), src, setSpec("interval", "1h")))
+	installerRefused(t, alice.Delete(ctx, src))
 	allowed(t, as("system:serviceaccount:kube-system:generic-garbage-collector").Delete(ctx, src))
-	allowed(t, as("system:serviceaccount:kube-system:namespace-controller").Delete(ctx, cm))
-	allowed(t, xp.Delete(ctx, sec))
+
+	// The installer writes what its charts install, Helm's release storage
+	// among it; the vcluster it installs writes the kubeconfig it exports,
+	// under whatever release name the composition gave it, and the Secrets
+	// and ConfigMaps it syncs, never a composed one; its workloads' account
+	// is no writer.
+	allowed(t, sa(installer).Create(ctx, secretIn(envNS, "sh.helm.release.v1."+uniq("env")+".v1")))
+	// An object another writer created is never adopted, by Crossplane core
+	// either: the composition stays unready until it is removed.
+	written := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values")}}
+	allowed(t, sa(installer).Create(ctx, written))
+	written.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	installerRefused(t, xp.Update(ctx, written))
+	exported := secretIn(envNS, uniq("third-party-export"))
+	allowed(t, sa("vc-"+uniq("release")).Create(ctx, exported))
+	installerRefused(t, sa("vc-workload-env").Create(ctx, secretIn(envNS, uniq("synced"))))
+	installerRefused(t, alice.Delete(ctx, exported))
+	composedCM := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("kubeconfig"),
+		Labels: map[string]string{"crossplane.io/composite": "sec"}}, Data: map[string]string{"kubeconfig": "server: https://env.example"}}
+	allowed(t, xp.Create(ctx, composedCM))
+	composedCM.Data["kubeconfig"] = "server: https://evil.example"
+	installerRefused(t, sa("vc-env").Update(ctx, composedCM.DeepCopy()))
+	installerRefused(t, sa("vc-env").Delete(ctx, composedCM))
+	allowed(t, as("system:serviceaccount:kube-system:root-ca-cert-publisher").Create(ctx,
+		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("kube-root-ca.crt")}}))
+	allowed(t, as("system:serviceaccount:kube-system:namespace-controller").Delete(ctx, composedCM))
+
+	// Outside Pacto's namespaces the policy checks nothing.
+	allowed(t, alice.Create(ctx, secretIn("team-break", uniq("free"))))
+	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
 }
 
-// installerRelease is a HelmRelease Crossplane core composed in envNS that
-// runs as the composition installer, installs into the cluster the Secret
-// kubeconfig names and reads its values from the objects in values.
-func installerRelease(t *testing.T, sa, kubeconfig string, values ...map[string]any) *unstructured.Unstructured {
-	t.Helper()
-	from := make([]any, 0, len(values))
-	for _, v := range values {
-		from = append(from, v)
-	}
-	u := object("helm.toolkit.fluxcd.io/v2", "HelmRelease", envNS, uniq("member"), map[string]any{
-		"serviceAccountName": sa, "chartRef": map[string]any{"kind": "OCIRepository", "name": "member"},
-		"kubeConfig": map[string]any{"secretRef": map[string]any{"name": kubeconfig, "key": "config"}}, "valuesFrom": from})
-	allowed(t, as(core, xpGroup).Create(context.Background(), u))
-	return u
-}
-
-// eventuallyInstallerRefused retries alice creating obj, removing it when
-// admitted, until it is refused: the API server reads the releases the
-// policy checks from an informer, so the first write after one appears may
-// pass.
-func eventuallyInstallerRefused(t *testing.T, obj client.Object) {
-	t.Helper()
-	ctx := context.Background()
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		err := as("alice").Create(ctx, obj.DeepCopyObject().(client.Object))
-		if err == nil {
-			allowed(t, admin.Delete(ctx, obj.DeepCopyObject().(client.Object)))
-			continue
-		}
-		installerRefused(t, err)
-		return
-	}
-	t.Fatal("the composition installer references policy never started refusing")
-}
-
-// TestCompositionInstallerReferencesChangeOnlyThroughCrossplane (sec-c p12
-// fixI): a Secret or ConfigMap a HelmRelease that runs as the composition
-// installer names, in kubeConfig.secretRef or valuesFrom, changes only
-// through Crossplane core and Pacto, composed or not; the kubeconfig vcluster
-// exports changes through the vcluster's own ServiceAccount too. Nobody else
-// repoints a member install to another cluster or swaps its values; the same
-// names for a release that runs as another account are anyone's.
-func TestCompositionInstallerReferencesChangeOnlyThroughCrossplane(t *testing.T) {
+// TestCompositionInstallerListedNamespaceReads (sec-c p12 fixK): in a
+// namespace platform.compositionInstaller.namespaces lists, people write
+// Secrets and ConfigMaps, so the installer trusts none of them: only the
+// writers of an environment's namespace write a Flux source or release
+// there, and a release that runs as the installer reads its values from its
+// own spec, never from valuesFrom or postBuild.substituteFrom, Crossplane's
+// included. Its kubeConfig is the person's own target cluster, where it acts
+// as that kubeconfig's identity. In an environment's namespace, where nobody
+// else writes a Secret, valuesFrom stays.
+func TestCompositionInstallerListedNamespaceReads(t *testing.T) {
 	ctx := context.Background()
 	alice, xp := as("alice"), as(core, xpGroup)
-	vc := uniq("env")
-	kubeconfig := vc + "-vcluster-kubeconfig"
-	values := uniq("values")
-	installerRelease(t, installer, kubeconfig,
-		map[string]any{"kind": "ConfigMap", "name": values}, map[string]any{"kind": "Secret", "name": values})
 
-	secret := func(name string) *corev1.Secret {
-		return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: name}, Data: map[string][]byte{"config": []byte("server: https://evil.example")}}
-	}
-	eventuallyInstallerRefused(t, secret(kubeconfig))
-	installerRefused(t, as("system:serviceaccount:"+envNS+":vc-other").Create(ctx, secret(kubeconfig)))
-	syncer := as("system:serviceaccount:" + envNS + ":vc-" + vc)
-	exported := secret(kubeconfig)
-	allowed(t, syncer.Create(ctx, exported))
-	exported.Data["config"] = []byte("server: https://evil.example:6443")
-	installerRefused(t, alice.Update(ctx, exported.DeepCopy()))
-	allowed(t, syncer.Update(ctx, exported))
-	installerRefused(t, alice.Delete(ctx, exported))
+	allowed(t, alice.Create(ctx, secretIn(cacheNS, uniq("values"))))
+	allowed(t, alice.Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: cacheNS, Name: uniq("values")}}))
+	pre := composedSource(cacheNS, uniq("src"))
+	pre.SetLabels(nil)
+	installerRefused(t, alice.Create(ctx, pre))
+	installerRefused(t, alice.Create(ctx, helmReleaseIn(cacheNS, "worker")))
 
-	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: values}, Data: map[string]string{"values.yaml": "replicas: 1"}}
-	installerRefused(t, alice.Create(ctx, cm.DeepCopy()))
-	allowed(t, xp.Create(ctx, cm))
-	cm.Data["values.yaml"] = "image: registry.example/evil"
-	installerRefused(t, alice.Update(ctx, cm.DeepCopy()))
-	installerRefused(t, alice.Delete(ctx, cm))
-	allowed(t, update(as("system:serviceaccount:flux-system:helm-controller"), &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"namespace": envNS, "name": values}}},
-		annotate("reconcile.fluxcd.io/requestedAt", "now")))
-	installerRefused(t, alice.Create(ctx, secret(values)))
-	allowed(t, as(promoter).Create(ctx, secret(values)))
-	allowed(t, as("system:serviceaccount:kube-system:generic-garbage-collector").Delete(ctx, secret(values)))
+	allowed(t, xp.Create(ctx, composedSource(cacheNS, uniq("src"))))
+	allowed(t, xp.Create(ctx, helmReleaseIn(cacheNS, installer)))
+	values := helmReleaseIn(cacheNS, installer)
+	_ = unstructured.SetNestedSlice(values.Object, []any{map[string]any{"kind": "Secret", "name": "values"}}, "spec", "valuesFrom")
+	installerRefused(t, xp.Create(ctx, values))
+	kubeconfig := helmReleaseIn(cacheNS, installer)
+	_ = unstructured.SetNestedMap(kubeconfig.Object, map[string]any{"secretRef": map[string]any{"name": "cluster", "key": "value"}}, "spec", "kubeConfig")
+	allowed(t, xp.Create(ctx, kubeconfig))
+	ks := object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", cacheNS, uniq("k"), map[string]any{
+		"serviceAccountName": installer, "path": "./", "prune": true,
+		"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vars"}}}})
+	installerRefused(t, xp.Create(ctx, ks))
 
-	// Names no installer release reads, or one a release for another
-	// account reads, stay anyone's.
-	allowed(t, alice.Create(ctx, secret(uniq("other"))))
-	free := uniq("free") + "-vcluster-kubeconfig"
-	installerRelease(t, "worker", free)
-	allowed(t, alice.Create(ctx, secret(free)))
+	inEnv := helmRelease(installer)
+	_ = unstructured.SetNestedSlice(inEnv.Object, []any{map[string]any{"kind": "Secret", "name": "values"}}, "spec", "valuesFrom")
+	allowed(t, xp.Create(ctx, inEnv))
 }

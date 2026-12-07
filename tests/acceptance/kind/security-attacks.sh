@@ -62,23 +62,21 @@
 #     for it, or a change to the values of a HelmRelease Crossplane core
 #     composed); each is refused with InstallerAccountRefused and nothing is
 #     created, while Crossplane core composes the HelmRelease (ledger S-18).
-#   installer_sources_only_through_crossplane: the chart's composition
-#     installer sources policy (profile platform, applied here): a person with
-#     cluster-admin in pacto-env-sec-a cannot repoint the OCIRepository or
-#     change the values ConfigMap Crossplane core composed there, nor drop
-#     their composed label, and Crossplane core cannot adopt an OCIRepository
-#     the person created ahead of the composition; each is refused with
-#     InstallerAccountRefused and the composed objects keep Crossplane's
-#     values (ledger SEC-C-254); nor delete the composed OCIRepository
-#     (ledger SEC-C-257).
-#   installer_references_only_through_crossplane: the chart's composition
-#     installer references policy (applied here): with a member HelmRelease
-#     Crossplane core composed in pacto-env-sec-a, a person with
-#     cluster-admin there cannot create, repoint or delete the kubeconfig it
-#     installs through, which only the vcluster's own ServiceAccount writes,
-#     nor create or change the values ConfigMap it names, which Crossplane
-#     never composed; nor create a composed HelmChart. Each is refused with
-#     InstallerAccountRefused (ledger SEC-C-256 to SEC-C-258).
+#   installer_namespace_writers: the chart's composition installer writers
+#     policy (profile platform, applied here): a person with cluster-admin
+#     in pacto-env-sec-a cannot create, ahead of the composition, the source,
+#     kubeconfig, values or HelmChart a composed release would name (the
+#     pre-created-object race), nor repoint or delete the OCIRepository
+#     Crossplane core composed or the kubeconfig a vcluster released under a
+#     name of its own exports there; each is refused with
+#     InstallerAccountRefused and the objects keep their writers' content
+#     (ledger SEC-C-264, SEC-C-268).
+#   installer_listed_namespace_reads: the same policy with sec-cache listed
+#     in platform.compositionInstaller.namespaces: a person writes Secrets
+#     there, so a release that runs as the installer and names one in
+#     valuesFrom is refused, Crossplane core's included, and a person cannot
+#     create the source a composed release names; a release with its values
+#     in its spec is composed (ledger SEC-C-265).
 #   privileged_field_exposed: an offering pushed to the cluster's registry
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
@@ -539,111 +537,98 @@ case_installer_account_only_for_compositions() {
   refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
   [ -z "$(kubectl -n "$ns" get pods,helmreleases -o name | grep -vxF "helmrelease.helm.toolkit.fluxcd.io/$hr" || true)" ] \
     || fail "a refused request left an object in $ns: $(kubectl -n "$ns" get pods,helmreleases -o name)"
-  kubectl -n "$ns" delete helmrelease "$hr" >/dev/null
+  kubectl -n "$ns" delete helmrelease "$hr" --as "$core" >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
-  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-sources" "$policy-references" >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
   ok installer_account_only_for_compositions InstallerAccountRefused
 }
 
-case_installer_sources_only_through_crossplane() {
-  section "installer_sources_only_through_crossplane"
-  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer src=sec-composed-source vals=sec-composed-values out
-  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+case_installer_namespace_writers() {
+  section "installer_namespace_writers"
+  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer src=sec-composed-source kc=sec-export out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory vc=system:serviceaccount:pacto-env-sec-a:vc-third-party
   helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
     --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  # All three hold cluster-admin in the environment's namespace: only admission decides.
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --serviceaccount=pacto-env-sec-a:vc-third-party --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  source_of() { # source_of NAME URL [LABELS] — a Flux OCIRepository pinned by digest
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec:\n  url: %s\n  interval: 1h\n  ref: {digest: "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}\n' \
+      "$1" "$ns" "${3-crossplane.io/composite: sec}" "$2"
+  }
+  # The pre-created-object race: a person creates, ahead of the composition,
+  # the source and kubeconfig a composed release would name. Nothing is
+  # created, so no release ever reads the person's objects.
+  probe() { out="$(source_of "$src" oci://registry.example/evil "" | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 probe || fail "a person created a source ahead of the composition: $out"
+  out="$(kubectl -n "$ns" create secret generic "$kc" --from-literal=config='server: https://evil.example' --as "$mallory" 2>&1)" \
+    && fail "a person created a kubeconfig ahead of the composition: $out"
+  refused "$out" InstallerAccountRefused || fail "the kubeconfig was refused for another reason: $out"
+  out="$(kubectl -n "$ns" create configmap sec-values --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" 2>&1)" \
+    && fail "a person created values ahead of the composition: $out"
+  refused "$out" InstallerAccountRefused || fail "the values were refused for another reason: $out"
+  out="$(printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmChart\nmetadata: {name: sec-chart, namespace: %s}\nspec: {chart: vcluster, sourceRef: {kind: HelmRepository, name: sec}, interval: 1h}\n' "$ns" \
+    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a HelmChart: $out"
+  refused "$out" InstallerAccountRefused || fail "the HelmChart was refused for another reason: $out"
+  # Crossplane core composes the source; the vcluster, whatever its release
+  # is named, exports its kubeconfig under a name of its own.
+  source_of "$src" oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart | kubectl apply --as "$core" -f - >/dev/null \
+    || fail "Crossplane core could not compose the OCIRepository"
+  kubectl -n "$ns" create secret generic "$kc" --from-literal=config="server: https://third-party.$ns.svc:443" --as "$vc" >/dev/null \
+    || fail "the vcluster could not export its kubeconfig"
+  out="$(kubectl -n "$ns" patch ocirepository "$src" --as "$mallory" --type merge -p '{"spec":{"url":"oci://registry.example/evil"}}' 2>&1)" \
+    && fail "a person repointed the composed OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the repoint was refused for another reason: $out"
+  out="$(kubectl -n "$ns" patch secret "$kc" --as "$mallory" --type merge -p '{"stringData":{"config":"server: https://evil.example"}}' 2>&1)" \
+    && fail "a person repointed the exported kubeconfig: $out"
+  refused "$out" InstallerAccountRefused || fail "the kubeconfig repoint was refused for another reason: $out"
+  out="$(kubectl -n "$ns" delete ocirepository "$src" --as "$mallory" 2>&1)" && fail "a person deleted the composed OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the deletion was refused for another reason: $out"
+  [ "$(kubectl -n "$ns" get ocirepository "$src" -o jsonpath='{.spec.url}')" = oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart ] \
+    || fail "the composed OCIRepository no longer points at the composition's chart"
+  [ "$(kubectl -n "$ns" get secret "$kc" -o jsonpath='{.data.config}' | base64 -d)" = "server: https://third-party.$ns.svc:443" ] \
+    || fail "the exported kubeconfig no longer names its vcluster"
+  kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
+  kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok installer_namespace_writers InstallerAccountRefused
+}
+
+case_installer_listed_namespace_reads() {
+  section "installer_listed_namespace_reads"
+  local ns=sec-cache policy=pacto-operator-composition-installer out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system --set "platform.compositionInstaller.namespaces[0]=$ns" \
     --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
     --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
     || fail "applying the chart's composition installer policies failed"
   kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
     --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  source_of() { # source_of NAME URL [LABELS] — a Flux OCIRepository pinned by digest
-    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec:\n  url: %s\n  interval: 1h\n  ref: {digest: "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}\n' \
-      "$1" "$ns" "${3-crossplane.io/composite: sec}" "$2"
+  release() { # release NAME [VALUES-SECRET] — a HelmRelease that runs as the composition installer
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: sec-valkey}\n' "$1" "$ns"
+    if [ -n "${2-}" ]; then printf '  valuesFrom: [{kind: Secret, name: %s}]\n' "$2"; fi
   }
-  probe() { out="$(source_of sec-probe oci://registry.example/evil | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete ocirepository sec-probe --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
-  eventually 30 probe || fail "a composed-looking OCIRepository from a person was not refused: $out"
-  source_of "$src" oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart | kubectl apply --as "$core" -f - >/dev/null \
-    || fail "Crossplane core could not compose the OCIRepository"
-  kubectl -n "$ns" create configmap "$vals" --from-literal=values.yaml='replicas: 1' --dry-run=client -o yaml \
-    | kubectl label --local -f - crossplane.io/composite=sec -o yaml | kubectl apply --as "$core" -f - >/dev/null \
-    || fail "Crossplane core could not compose the values ConfigMap"
-  out="$(kubectl -n "$ns" patch ocirepository "$src" --as "$mallory" --type merge -p '{"spec":{"url":"oci://registry.example/evil"}}' 2>&1)" \
-    && fail "a person repointed the composed OCIRepository: $out"
-  refused "$out" InstallerAccountRefused || fail "the repoint was refused for another reason: $out"
-  out="$(kubectl -n "$ns" label ocirepository "$src" crossplane.io/composite- --as "$mallory" 2>&1)" \
-    && fail "a person dropped the composed label of the OCIRepository: $out"
-  refused "$out" InstallerAccountRefused || fail "the label drop was refused for another reason: $out"
-  out="$(kubectl -n "$ns" patch configmap "$vals" --as "$mallory" --type merge -p '{"data":{"values.yaml":"image: registry.example/evil"}}' 2>&1)" \
-    && fail "a person changed the composed values ConfigMap: $out"
-  refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
-  source_of sec-ahead oci://registry.example/evil "" | kubectl apply --as "$mallory" -f - >/dev/null \
-    || fail "a person could not create an unlabelled OCIRepository"
-  out="$(kubectl -n "$ns" label ocirepository sec-ahead crossplane.io/composite=sec --as "$core" 2>&1)" \
-    && fail "Crossplane core adopted an OCIRepository a person created: $out"
-  refused "$out" InstallerAccountRefused || fail "the adoption was refused for another reason: $out"
-  [ "$(kubectl -n "$ns" get ocirepository "$src" -o jsonpath='{.spec.url}')" = oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart ] \
-    || fail "the composed OCIRepository no longer points at the composition's chart"
-  [ "$(kubectl -n "$ns" get configmap "$vals" -o jsonpath='{.data.values\.yaml}')" = 'replicas: 1' ] \
-    || fail "the composed values ConfigMap no longer holds the composition's values"
-  # Deleting a composed object is Crossplane core's too (sec-c p12 fixI).
-  out="$(kubectl -n "$ns" delete ocirepository "$src" --as "$mallory" 2>&1)" \
-    && fail "a person deleted the composed OCIRepository: $out"
-  refused "$out" InstallerAccountRefused || fail "the deletion was refused for another reason: $out"
-  kubectl -n "$ns" delete ocirepository "$src" sec-ahead --as "$core" >/dev/null
-  kubectl -n "$ns" delete configmap "$vals" --as "$core" >/dev/null
+  # A person writes Secrets here, so the installer reads none: a composed
+  # release that names one is refused, Crossplane core's included.
+  probe() { out="$(release sec-probe sec-values | kubectl apply --as "$core" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 probe || fail "a release that runs as the installer read values from a Secret people write: $out"
+  kubectl -n "$ns" create secret generic sec-values --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" >/dev/null \
+    || fail "a person could not write a Secret in a namespace of their own"
+  out="$(printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: sec-valkey, namespace: %s}\nspec: {url: "oci://registry.example/evil", interval: 1h, ref: {tag: latest}}\n' "$ns" \
+    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created the source a composed release names: $out"
+  refused "$out" InstallerAccountRefused || fail "the source was refused for another reason: $out"
+  release sec-cache | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a release with its values in its spec"
+  kubectl -n "$ns" delete helmrelease sec-cache --as "$core" >/dev/null
+  kubectl -n "$ns" delete secret sec-values >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
-  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-sources" "$policy-references" >/dev/null
-  ok installer_sources_only_through_crossplane InstallerAccountRefused
-}
-
-case_installer_references_only_through_crossplane() {
-  section "installer_references_only_through_crossplane"
-  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer hr=sec-member kc=sec-vc-vcluster-kubeconfig vals=sec-member-values out
-  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory syncer=system:serviceaccount:pacto-env-sec-a:vc-sec-vc
-  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
-    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
-    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
-    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
-    || fail "applying the chart's composition installer policies failed"
-  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
-    --serviceaccount=crossplane-system:crossplane --serviceaccount=pacto-env-sec-a:vc-sec-vc --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  # A member release as the vcluster composition writes it: it installs
-  # through the kubeconfig vcluster exports, and reads values Crossplane
-  # never composes.
-  printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  kubeConfig: {secretRef: {name: %s, key: config}}\n  chartRef: {kind: OCIRepository, name: sec-member}\n  valuesFrom: [{kind: ConfigMap, name: %s}]\n' \
-    "$hr" "$ns" "$kc" "$vals" | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose the member HelmRelease"
-  kubeconfig() { kubectl -n "$ns" create secret generic "$kc" --from-literal=config="server: $1" --dry-run=client -o yaml; }
-  probe() { out="$(kubeconfig https://evil.example | kubectl create --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
-  eventually 30 probe || fail "a person created the kubeconfig a member release installs through: $out"
-  kubeconfig "https://sec-vc.$ns.svc:443" | kubectl create --as "$syncer" -f - >/dev/null \
-    || fail "the vcluster could not export its kubeconfig"
-  out="$(kubectl -n "$ns" patch secret "$kc" --as "$mallory" --type merge -p '{"stringData":{"config":"server: https://evil.example"}}' 2>&1)" \
-    && fail "a person repointed the member install to another cluster: $out"
-  refused "$out" InstallerAccountRefused || fail "the repoint was refused for another reason: $out"
-  out="$(kubectl -n "$ns" delete secret "$kc" --as "$mallory" 2>&1)" && fail "a person deleted the member's kubeconfig: $out"
-  refused "$out" InstallerAccountRefused || fail "the kubeconfig deletion was refused for another reason: $out"
-  out="$(kubectl -n "$ns" create configmap "$vals" --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" 2>&1)" \
-    && fail "a person created the values a member release reads: $out"
-  refused "$out" InstallerAccountRefused || fail "the values creation was refused for another reason: $out"
-  kubectl -n "$ns" create configmap "$vals" --from-literal=values.yaml='replicas: 1' --as "$core" >/dev/null \
-    || fail "Crossplane core could not write the member's values"
-  out="$(kubectl -n "$ns" patch configmap "$vals" --as "$mallory" --type merge -p '{"data":{"values.yaml":"image: registry.example/evil"}}' 2>&1)" \
-    && fail "a person changed the values a member release reads: $out"
-  refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
-  # Every Flux source kind: a composed HelmChart is Crossplane core's.
-  out="$(printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmChart\nmetadata: {name: sec-chart, namespace: %s, labels: {crossplane.io/composite: sec}}\nspec: {chart: vcluster, sourceRef: {kind: HelmRepository, name: sec}, interval: 1h}\n' "$ns" \
-    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a composed HelmChart: $out"
-  refused "$out" InstallerAccountRefused || fail "the HelmChart was refused for another reason: $out"
-  [ "$(kubectl -n "$ns" get secret "$kc" -o jsonpath='{.data.config}' | base64 -d)" = "server: https://sec-vc.$ns.svc:443" ] \
-    || fail "the member's kubeconfig no longer names its vcluster"
-  [ "$(kubectl -n "$ns" get configmap "$vals" -o jsonpath='{.data.values\.yaml}')" = 'replicas: 1' ] \
-    || fail "the member's values no longer hold Crossplane's"
-  kubectl -n "$ns" delete helmrelease "$hr" >/dev/null
-  kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null
-  kubectl -n "$ns" delete configmap "$vals" --as "$core" >/dev/null
-  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
-  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-sources" "$policy-references" >/dev/null
-  ok installer_references_only_through_crossplane InstallerAccountRefused
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok installer_listed_namespace_reads InstallerAccountRefused
 }
 
 case_privileged_field_exposed() {
@@ -707,8 +692,8 @@ case_operator_post_quantum_records
 case_member_handoff_outside_placement_refused
 case_environment_installer_reads_no_other_environment
 case_installer_account_only_for_compositions
-case_installer_sources_only_through_crossplane
-case_installer_references_only_through_crossplane
+case_installer_namespace_writers
+case_installer_listed_namespace_reads
 case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 

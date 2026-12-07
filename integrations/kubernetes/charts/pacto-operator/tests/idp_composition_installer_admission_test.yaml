@@ -32,7 +32,7 @@ tests:
       platform.namespaceGuard.crossplaneNamespace: crossplane-system
     asserts:
       - hasDocuments:
-          count: 6
+          count: 4
       - equal:
           path: spec.failurePolicy
           value: Fail
@@ -86,17 +86,17 @@ tests:
           path: spec.matchConditions[0].expression
           pattern: "'system:serviceaccount:crossplane-system:crossplane'"
         documentIndex: 0
-  - it: only Crossplane core and Pacto's identities change a source or values object Crossplane composed where the installer is bound
+  - it: in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets
     set:
       profile: platform
       platform.namespaceGuard.crossplaneNamespace: crossplane-system
       platform.compositionInstaller.namespaces: [team-cache]
     asserts:
       - hasDocuments:
-          count: 6
+          count: 4
       - equal:
           path: metadata.name
-          value: pacto-operator-composition-installer-sources
+          value: pacto-operator-composition-installer-writers
         documentIndex: 2
       - equal:
           path: spec.failurePolicy
@@ -108,7 +108,23 @@ tests:
             apiGroups: [source.toolkit.fluxcd.io]
             apiVersions: ["*"]
             operations: [CREATE, UPDATE, DELETE]
-            resources: [ocirepositories, helmrepositories, gitrepositories, buckets, helmcharts]
+            resources: [ocirepositories, helmrepositories, gitrepositories, buckets, helmcharts, externalartifacts]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [helmreleases]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [kustomizations]
         documentIndex: 2
       - contains:
           path: spec.matchConstraints.resourceRules
@@ -118,117 +134,73 @@ tests:
             operations: [CREATE, UPDATE, DELETE]
             resources: [configmaps, secrets]
         documentIndex: 2
-      - matchRegex:
-          path: spec.matchConditions[1].expression
-          pattern: "^request.operation != 'DELETE' && "
-        documentIndex: 2
       - equal:
-          path: spec.validations[0].expression
-          value: variables.trusted || variables.keeps || variables.reaper
+          path: spec.matchConditions[0].expression
+          value: "request.namespace.startsWith('pacto-env-') || request.namespace in ['team-cache'] && !(request.resource.resource in ['configmaps', 'secrets'])"
         documentIndex: 2
       - matchRegex:
           path: spec.variables[1].expression
-          pattern: "^request.operation == 'DELETE' && request.userInfo.username in \\['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector', 'system:kube-controller-manager'\\]$"
+          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'\\] \\|\\|\\s+request.userInfo.username == 'system:serviceaccount:' \\+ request.namespace \\+ ':pacto-composition-installer'"
         documentIndex: 2
       - matchRegex:
           path: spec.variables[2].expression
-          pattern: "object.metadata.ownerReferences"
+          pattern: "!variables.composed && .*':vc-'\\) &&\\s+!request.userInfo.username.startsWith\\('system:serviceaccount:' \\+ request.namespace \\+ ':vc-workload-'\\)$"
         documentIndex: 2
-      - matchRegex:
-          path: spec.matchConditions[0].expression
-          pattern: "request.namespace.startsWith\\('pacto-env-'\\) \\|\\| request.namespace in \\['team-cache'\\]"
+      - equal:
+          path: spec.variables[3].expression
+          value: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
         documentIndex: 2
-      - matchRegex:
-          path: spec.matchConditions[1].expression
-          pattern: "'crossplane.io/composite' in object.metadata.labels"
-        documentIndex: 2
-      - matchRegex:
-          path: spec.variables[0].expression
-          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'"
+      - equal:
+          path: spec.validations[0].expression
+          value: variables.writer || variables.vcluster || variables.rootCA || variables.keeps
         documentIndex: 2
       - matchRegex:
           path: spec.validations[0].messageExpression
           pattern: "^'InstallerAccountRefused: "
         documentIndex: 2
       - matchRegex:
-          path: spec.validations[1].expression
-          pattern: "oldObject.metadata.labels"
+          path: spec.validations[2].expression
+          pattern: "^request.operation != 'UPDATE' \\|\\| .*oldObject.metadata.labels.* != '' \\|\\| .*object.metadata.labels.* == ''$"
         documentIndex: 2
       - equal:
           path: spec.policyName
-          value: pacto-operator-composition-installer-sources
+          value: pacto-operator-composition-installer-writers
         documentIndex: 3
       - equal:
           path: spec.validationActions
           value: [Deny]
         documentIndex: 3
-  - it: a Secret, ConfigMap or source a HelmRelease that runs as the installer names changes only through Crossplane core, Pacto and the vcluster exporting its kubeconfig
+  - it: in a listed namespace a release that runs as the installer reads no values from a Secret or ConfigMap people write
     set:
       profile: platform
-      platform.namespaceGuard.crossplaneNamespace: crossplane-system
       platform.compositionInstaller.namespaces: [team-cache]
     asserts:
-      - equal:
-          path: metadata.name
-          value: pacto-operator-composition-installer-references
-        documentIndex: 4
-      - equal:
-          path: spec.failurePolicy
-          value: Fail
-        documentIndex: 4
-      - equal:
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "^request.namespace.startsWith\\('pacto-env-'\\) \\|\\| !variables.installs \\|\\|\\s+\\(!has\\(object.spec.valuesFrom\\) \\|\\| size\\(object.spec.valuesFrom\\) == 0\\) &&\\s+!\\(has\\(object.spec.postBuild\\) && has\\(object.spec.postBuild.substituteFrom\\)"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[1].messageExpression
+          pattern: "^'InstallerAccountRefused: .*set its values in its own spec"
+        documentIndex: 2
+  - it: no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - notExists:
           path: spec.paramKind
-          value: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease}
-        documentIndex: 4
-      - contains:
-          path: spec.matchConstraints.resourceRules
-          content:
-            apiGroups: [""]
-            apiVersions: ["*"]
-            operations: [CREATE, UPDATE, DELETE]
-            resources: [configmaps, secrets]
-        documentIndex: 4
-      - contains:
-          path: spec.matchConstraints.resourceRules
-          content:
-            apiGroups: [source.toolkit.fluxcd.io]
-            apiVersions: ["*"]
-            operations: [CREATE, UPDATE, DELETE]
-            resources: [ocirepositories, helmrepositories, gitrepositories, buckets, helmcharts]
-        documentIndex: 4
-      - matchRegex:
-          path: spec.matchConditions[0].expression
-          pattern: "request.namespace.startsWith\\('pacto-env-'\\) \\|\\| request.namespace in \\['team-cache'\\]"
-        documentIndex: 4
-      - equal:
-          path: spec.variables[0].expression
-          value: has(params.spec.serviceAccountName) && params.spec.serviceAccountName == 'pacto-composition-installer'
-        documentIndex: 4
-      - matchRegex:
-          path: spec.variables[2].expression
-          pattern: "params.spec.valuesFrom.map\\(v, v.kind \\+ '/' \\+ v.name\\)"
-        documentIndex: 4
-      - matchRegex:
-          path: spec.variables[2].expression
-          pattern: "\\['Secret/' \\+ variables.kubeconfig\\]"
-        documentIndex: 4
-      - matchRegex:
-          path: spec.variables[5].expression
-          pattern: "':vc-' \\+ request.name.substring\\(0, size\\(request.name\\) - size\\('-vcluster-kubeconfig'\\)\\)"
-        documentIndex: 4
-      - equal:
-          path: spec.validations[0].expression
-          value: "!((request.kind.kind + '/' + request.name) in variables.refs) || variables.trusted || variables.keeps || variables.reaper || variables.syncer"
-        documentIndex: 4
-      - matchRegex:
-          path: spec.validations[0].messageExpression
-          pattern: "^'InstallerAccountRefused: "
-        documentIndex: 4
-      - equal:
+      - notExists:
           path: spec.paramRef
-          value: {selector: {}, parameterNotFoundAction: Allow}
-        documentIndex: 5
-      - equal:
-          path: spec.validationActions
-          value: [Deny]
-        documentIndex: 5
+  - it: without the chart's Flux no installer policy reads a param either
+    set:
+      profile: platform
+      platform.flux.install: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - notExists:
+          path: spec.paramKind
+      - notExists:
+          path: spec.paramRef

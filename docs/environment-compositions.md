@@ -105,15 +105,20 @@ Secret; the composition composes no RBAC. Its HelmReleases run as
 `pacto-composition-installer`, which the promoter binds there to the chart's
 `<release>-composition-installer` ClusterRole by a RoleBinding. That account
 and the vcluster reach their own environment alone, never another
-environment's admin kubeconfig, and an admission policy lets only Crossplane
-core and Pacto make the account act or change what it reads
-(`InstallerAccountRefused`). An object created ahead of the
-composition keeps the composite unready until it is removed
+environment's admin kubeconfig. An admission policy lets only Crossplane
+core and Pacto make the account act, and in the environment's namespace only
+Crossplane core, Pacto, the installer and the vcluster it installs write Flux
+sources, releases, ConfigMaps and Secrets, so nothing a release reads comes
+from anyone else (`InstallerAccountRefused`). An object another writer
+created under a name the composition uses keeps the composite unready until it is removed
 ([troubleshooting](integrations/kubernetes/troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)). People and a
 PactoInstallation (`cluster.kubeconfigRef`, which Flux reads) reach the
 cluster through the copy. For the Cache and PactoInstallation
 compositions, list the namespaces their composites are written in under
-`platform.compositionInstaller.namespaces`.
+`platform.compositionInstaller.namespaces`. People write Secrets and
+ConfigMaps there, so only those writers write Flux sources and releases, and
+a release that runs as the installer sets its values in its own spec, never
+from `valuesFrom` or `postBuild.substituteFrom`.
 
 ## The vcluster reference composition
 

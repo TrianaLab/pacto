@@ -195,6 +195,10 @@ kind: Namespace
 metadata: {name: pacto-env-sec}
 ---
 apiVersion: v1
+kind: Namespace
+metadata: {name: team-cache}
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata: {name: pacto-composition-installer, namespace: pacto-env-sec}
 ---
@@ -325,7 +329,7 @@ func setup() error {
 	probes["the composition installer policy"] = func() error {
 		return as("alice").Create(ctx, installerPod(installer))
 	}
-	probes["the composition installer sources policy"] = func() error {
+	probes["the composition installer writers policy"] = func() error {
 		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
 	}
 	for what, probe := range probes {
