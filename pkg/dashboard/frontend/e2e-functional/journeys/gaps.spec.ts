@@ -286,6 +286,9 @@ test.describe('UC-REPO-BADGE', () => {
     await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
     await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
+    // a run row leads to its record in Metrics, the mockup's link; the external CI run is a secondary link in a new tab
+    await expect(view(page).locator('#r-runs li .k a[href^="#/metrics/runs"]').first()).toBeVisible();
+    await expect(view(page).locator('#r-runs a[target="_blank"]', { hasText: 'CI run' }).first()).toHaveAttribute('rel', /noopener/);
     await view(page).locator('#r-runs button[aria-label="Next page"]').click({ timeout: 3000 });
     await expect(view(page).locator('#r-runs .pager')).toContainText('page 2 of');
     // the Badges fold opens closed, as the mockup's does; the demo opts payments-team's services in, so it reads on
