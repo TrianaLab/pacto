@@ -550,7 +550,7 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 		err = errors.New("no settings declaration has that digest")
 	}
 	if err != nil {
-		return nil, "", refusal.New(refusal.NotFound, "start", "reading "+repo+"@"+dgst+": "+err.Error())
+		return nil, "", refusal.New(refusal.NotFound, "start", "reading "+repo+"@"+dgst).WithCause(err)
 	}
 	return values, dgst, nil
 }

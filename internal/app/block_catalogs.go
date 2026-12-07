@@ -46,11 +46,11 @@ func (cs blockCatalogs) Entries(ctx context.Context, c block.Catalog) ([]block.B
 		if r, ok := refusal.As(err); ok {
 			return nil, r
 		}
-		return nil, refusal.New(refusal.BlockSignatureUnverified, subject, "no signature by "+signer+" verifies on "+at+": "+err.Error())
+		return nil, refusal.New(refusal.BlockSignatureUnverified, subject, "no signature by "+signer+" verifies on "+at).WithCause(err)
 	}
 	pack, err := decodePack(ctx, reg, ref.Repo, head)
 	if err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, subject, at+" is no catalog pack: "+err.Error())
+		return nil, refusal.New(refusal.ArgumentInvalid, subject, at+" is no catalog pack").WithCause(err)
 	}
 	var out []block.Block
 	for _, e := range pack.Entries {

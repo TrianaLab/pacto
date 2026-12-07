@@ -97,7 +97,7 @@ func (k *Kernel) producerUpgrade(ctx context.Context, p Plan) []refusal.Refusal 
 	used, err := k.boundFields(ctx, old.Ref.Repo)
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.BlockInUse, producer.File, "the offerings that use "+old.Name+
-			" were not read, so whether "+to.Version+" drops a field one binds is unknown: "+err.Error())}
+			" were not read, so whether "+to.Version+" drops a field one binds is unknown").WithCause(err)}
 	}
 	return append(producer.RemovedFields(before, after, used), k.stranded(ctx, from, old, after)...)
 }

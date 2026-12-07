@@ -309,7 +309,7 @@ func (s *Service) verifyTemplate(ctx context.Context, repo, digest string, trust
 		if r, ok := refusal.As(err); ok {
 			return step, r
 		}
-		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature: %v", repo, digest, err))
+		return step, refusal.New(refusal.BlockSignatureUnverified, repo+"@"+digest, fmt.Sprintf("the golden path %s@%s is refused: no template key the trust config names verifies its signature", repo, digest)).WithCause(err)
 	}
 	step.Status, step.Detail = fleet.StepStatusDone, "signed by "+signer+", a template key of the trust config"
 	return step, nil

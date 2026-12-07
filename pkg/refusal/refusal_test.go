@@ -282,3 +282,29 @@ func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
 		t.Fatalf("remote transport: %q", got)
 	}
 }
+
+// TestServedHidesTheCauseOfAnyCode: a refusal of any code built with the
+// error of a registry, network or cluster call (WithCause) reads that error
+// for the person running Pacto and its own words with fixed words for the
+// cause when served, so no code carries what answered at an address
+// (sec-c p12 fixF item 2).
+func TestServedHidesTheCauseOfAnyCode(t *testing.T) {
+	cause := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	r := New(ContractInvalid, "producers.yaml", "the producers file does not parse").WithCause(cause)
+	if r.Message != "the producers file does not parse: "+cause.Error() {
+		t.Fatalf("local: %q", r.Message)
+	}
+	got := r.Served()
+	if got.Message != "the producers file does not parse: "+CauseHidden || got.Code != ContractInvalid || got.Path != r.Path {
+		t.Fatalf("served: %+v", got)
+	}
+	if again := got.Served(); again.Message != got.Message {
+		t.Fatalf("served twice: %q", again.Message)
+	}
+	if c := Cause(Remote(t.Context()), r); strings.Contains(c, "10.0.0.1") {
+		t.Fatalf("remote cause: %q", c)
+	}
+	if r := New(NotFound, "x", "kept").WithCause(nil); r.Message != "kept" || r.Served() != *r {
+		t.Fatalf("nil cause: %+v", r)
+	}
+}

@@ -604,7 +604,7 @@ func TestCatalogPlanRefusesDroppedLegacyCompositions(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	answer, readErr = nil, errors.New("forbidden")
-	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read (forbidden)") {
+	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change()); !isRefusal(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "were not read: forbidden") {
 		t.Fatalf("%v", err)
 	}
 	readErr = nil

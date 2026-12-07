@@ -227,7 +227,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 		if r, ok := refusal.As(err); ok {
 			return catalogpack.Pack{}, "", "", r
 		}
-		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies: "+err.Error()).
+		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies").WithCause(err).
 			WithCLI("name who signs the catalog: --trust-key <key or trust config>, or --trust-publisher <identity> --trust-issuer <issuer>")
 	}
 	pack, err := decodePack(ctx, reg, ref.Repo, head)
@@ -235,7 +235,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 		err = fmt.Errorf("it is version %s, not %s", pack.Version, ref.Version)
 	}
 	if err != nil {
-		return catalogpack.Pack{}, "", "", refusal.New(refusal.ArgumentInvalid, "--start", at+" is no catalog pack to copy: "+err.Error())
+		return catalogpack.Pack{}, "", "", refusal.New(refusal.ArgumentInvalid, "--start", at+" is no catalog pack to copy").WithCause(err)
 	}
 	return pack, head.Digest, signedBy, nil
 }
@@ -434,7 +434,7 @@ func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.E
 		xrs, err := pl.s.droppedInUse(ctx, dyn, e.Name, e.Ref)
 		switch {
 		case err != nil:
-			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" is not replaced: the composite resources that may still name its Compositions were not read ("+err.Error()+")"))
+			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" is not replaced: the composite resources that may still name its Compositions were not read").WithCause(err))
 		case len(xrs) > 0:
 			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" at "+e.Version+" drops Compositions still in use: "+strings.Join(xrs, "; ")+
 				"; move each with its next provision Operation, then plan the catalog again"))
@@ -675,7 +675,7 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 	}
 	nb, err := oci.RewriteBundleRefs(b, to)
 	if err != nil {
-		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of "+e.Ref+": "+err.Error())
+		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of "+e.Ref).WithCause(err)
 	}
 	files := adapterkit.FilesOf(nb.FS) // pacto.yaml and producers.yaml as rewritten
 	var after func(string) error

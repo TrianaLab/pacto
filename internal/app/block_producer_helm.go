@@ -86,7 +86,7 @@ func (pl producerPlanner) imported(ctx context.Context, c block.Change) (block.C
 	}
 	img, err := publish.ChartArtifact(tgz, nil)
 	if err != nil {
-		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", chartURL+" is no packaged chart: "+err.Error())
+		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", chartURL+" is no packaged chart").WithCause(err)
 	}
 	digest, _ := img.Digest() // a chart artifact describes itself
 	repo := path.Join(c.Registry, "platform", "charts", chart)
@@ -132,7 +132,7 @@ func (pl producerPlanner) helmEntry(ctx context.Context, index, chart, version s
 		Entries map[string][]helmEntry `yaml:"entries"`
 	}
 	if err := yaml.Unmarshal(raw, &idx); err != nil {
-		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", index+" is no Helm repository index: "+err.Error())
+		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", index+" is no Helm repository index").WithCause(err)
 	}
 	i := slices.IndexFunc(idx.Entries[chart], func(e helmEntry) bool { return e.Version == version && len(e.URLs) > 0 })
 	if i < 0 {

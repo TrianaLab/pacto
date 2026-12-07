@@ -105,7 +105,7 @@ func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Ti
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return InstallDetail{}, refusal.New(refusal.ContractInvalid, producer.File, err.Error())
+		return InstallDetail{}, refusal.New(refusal.ContractInvalid, producer.File, "the producer declaration at "+r.String()+" does not parse").WithCause(err)
 	}
 	f := k.facts(ctx)
 	if k.o.Installation != nil && (f.Producers == nil || f.Profile == "") {

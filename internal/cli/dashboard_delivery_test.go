@@ -188,6 +188,11 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	expect(t, isRefusal(err, http.StatusServiceUnavailable), "a timeout says the cluster is unreachable: %v", err)
 	err = deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == refusal.ClusterRefused, "a VAP refusal keeps its status and message: %v", err)
+	// The API server's text is a cause kept apart: served, it reads fixed
+	// words (sec-c p12 fixF item 2).
+	served := err.(*dashboard.DeliveryError).Served()
+	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "Forbidden: "),
+		"the API server's text is the cause: %q served %q", err, served.Message)
 	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)

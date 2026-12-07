@@ -179,7 +179,7 @@ func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Do
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+": "+err.Error())
+		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+" holds no producer declaration that parses").WithCause(err)
 	}
 	return d, b.Files, nil
 }

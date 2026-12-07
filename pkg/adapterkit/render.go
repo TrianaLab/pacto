@@ -323,7 +323,7 @@ func platformValues(adapter Bundle) (map[string]any, *refusal.Refusal) {
 	}
 	var v map[string]any
 	if err := yaml.Unmarshal(raw, &v); err != nil {
-		return nil, refusal.New(refusal.ContractInvalid, PlatformFile, err.Error())
+		return nil, refusal.New(refusal.ContractInvalid, PlatformFile, "the adapter's platform values do not parse").WithCause(err)
 	}
 	ext := SchemaFile(adapter, contract.ExtensionsConfiguration)
 	for _, k := range slices.Sorted(maps.Keys(v)) {

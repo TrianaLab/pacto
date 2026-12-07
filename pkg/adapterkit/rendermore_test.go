@@ -159,3 +159,13 @@ func TestRandomFixtureKeepsBelow(t *testing.T) {
 		t.Fatal("orDefault")
 	}
 }
+
+// TestPlatformParseKeepsTheCauseApart: platform values that do not parse
+// refuse in their own words, the parse error kept apart, so a remote caller
+// reads fixed words for it (sec-c p12 fixF item 2).
+func TestPlatformParseKeepsTheCauseApart(t *testing.T) {
+	_, r := platformValues(withFile(load(t, "aws-rds"), PlatformFile, "region: [\n"))
+	if r == nil || r.Message == r.Served().Message || r.Served().Message != "the adapter's platform values do not parse: "+refusal.CauseHidden {
+		t.Fatalf("%+v", r)
+	}
+}

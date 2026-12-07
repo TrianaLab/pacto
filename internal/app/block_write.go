@@ -49,7 +49,7 @@ func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *de
 				err = sameSigner(c.Identity, got)
 			}
 			if err != nil {
-				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 			}
 			return nil
 		}}
@@ -128,7 +128,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 			return tag, err
 		}
 	}
-	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo+": "+err.Error())
+	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo).WithCause(err)
 }
 
 // signAcceptance signs r as the person c logged in as, checks the bundle is
@@ -146,7 +146,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written: "+err.Error())
+		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written").WithCause(err)
 	}
 	_, dgst, _ := strings.Cut(p.Subject, "@")
 	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
@@ -220,7 +220,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 		err = sameSigner(c.Identity, got)
 	}
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 	}
 	if err := reg.Tag(ctx, repo, digest, version); err != nil {
 		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)

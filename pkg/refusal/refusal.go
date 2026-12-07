@@ -71,6 +71,22 @@ type Refusal struct {
 	Closest string `json:"closest,omitempty"`
 	CLI     string `json:"cli"`
 	MCP     string `json:"mcp,omitempty"`
+	// bare is Message without the cause WithCause appended; caused marks it
+	// set. Served answers bare and fixed words for the cause.
+	bare   string
+	caused bool
+}
+
+// WithCause appends the error of a registry, network, cluster or signing
+// call to the message, kept apart so Served answers a remote caller the
+// refusal's own words and fixed words for the cause (sec-c p12 fixF). A nil
+// err keeps the refusal as it is.
+func (r *Refusal) WithCause(err error) *Refusal {
+	if err != nil {
+		r.bare, r.caused = r.Message, true
+		r.Message += ": " + err.Error()
+	}
+	return r
 }
 
 // Error is "path: message", or the message alone when the refusal names no
@@ -278,12 +294,16 @@ var transportCodes = []Code{RegistryUnreadable, ClusterUnreachable, ExportCluste
 // refusal whose message carries the error of a registry or cluster call
 // says its catalog meaning in fixed words, so a caller never learns what
 // answered at an address the server dialed with its own credentials
-// (sec-c p12 F4). Any other refusal is r as it is.
+// (sec-c p12 F4). A refusal of any other code built WithCause says its own
+// words and fixed words for the cause; any other refusal is r as it is.
 func (r Refusal) Served() Refusal {
 	if slices.Contains(transportCodes, r.Code) {
 		e, _ := Lookup(r.Code) // every transport code is in the catalog
 		r.Message = e.Meaning + "; run the same request with the CLI on your machine to see why"
+	} else if r.caused {
+		r.Message = r.bare + ": " + CauseHidden
 	}
+	r.bare, r.caused = "", false
 	return r
 }
 

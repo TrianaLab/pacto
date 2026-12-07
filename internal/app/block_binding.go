@@ -199,7 +199,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	}
 	data, err := fs.ReadFile(ib.FS, core)
 	if err != nil {
-		return refusal.New(refusal.InterfaceInvalid, implementsPath, ref+": reading its core "+core+": "+err.Error())
+		return refusal.New(refusal.InterfaceInvalid, implementsPath, ref+": reading its core "+core).WithCause(err)
 	}
 	if d.files[DefaultContractPath] == nil {
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+

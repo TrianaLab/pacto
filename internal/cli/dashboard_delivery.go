@@ -419,7 +419,9 @@ func deliveryRefusalOf(err error) error {
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), refusal.FromAPIStatus(string(st.Reason)), string(st.Reason)+": "+st.Message)
+		// The API server's message names the identity it judged and what it
+		// holds: a cause, kept apart from the refusal (sec-c p12 fixF).
+		return dashboard.FromRefusal(int(st.Code), refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message)))
 	}
 	var netErr net.Error
 	switch {
