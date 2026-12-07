@@ -2253,6 +2253,8 @@ export interface components {
         };
         "Block.TouchedObject": {
             block?: string;
+            /** @description The cluster the object lives on, by its id (the kube-system namespace UID); absent when the inventory could not read it */
+            cluster?: string;
             environment?: string;
             gvk: components["schemas"]["Block.GVK"];
             legacy?: boolean;
