@@ -2047,7 +2047,7 @@ export interface components {
             action?: "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
-            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings or an offering's adapters.<env>.ref; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
+            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
             };
@@ -2322,7 +2322,7 @@ export interface components {
             action?: "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
-            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings or an offering's adapters.<env>.ref; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
+            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
             };

@@ -86,7 +86,7 @@ func Kinds() []KindSpec {
 	return []KindSpec{
 		{Kind: KindService, Document: doc, Adapter: "promoter", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: unbound,
-			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
+			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned, EditPaths: ServiceEditPaths,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned, EditPaths: OfferingEditPaths,
@@ -153,6 +153,16 @@ func Kinds() []KindSpec {
 // gates of a named ladder, and the assignment rules.
 var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
 	"ladders.<ladder>.gates.<segment>", "assignments"}
+
+// ServiceEditPaths are the fields of a published service revision a change
+// sets: pacto_edit's arguments, each its typed JSON value, but the folder it
+// reads (path), the dry run and the name, which is the revision's
+// repository.
+var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summary", "add_interfaces", "remove_interfaces",
+	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
+	"remove_environments", "set_environment_values", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
+	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
+	"remove_metadata"}
 
 // OfferingEditPaths are the paths of an offering's binding a change sets
 // in its producers.yaml (D8, D9): the interface it implements (a new

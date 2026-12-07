@@ -50,6 +50,9 @@ func TestOutside(t *testing.T) {
 		{"block", block.Change{Kind: block.KindService, Name: "new", Start: &block.Start{GoldenPath: &hidden}}},
 		{"", block.Change{Kind: block.KindService, Name: "new", Start: &block.Start{GoldenPath: &pg}}},
 		{"", block.Change{Kind: block.KindLadder, Name: "web"}},
+		// a revision start pins a version of the service it edits
+		{"name", block.Change{Kind: block.KindService, Name: "other", Registry: "reg.io/acme", Start: &block.Start{Revision: &block.Ref{Digest: "sha256:a"}}}},
+		{"", block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme", Start: &block.Start{Revision: &block.Ref{Digest: "sha256:a"}}}},
 	} {
 		if got := Outside(tc.c, scope); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.c, got, tc.want)

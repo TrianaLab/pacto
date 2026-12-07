@@ -370,7 +370,9 @@ path or any other kind the installation registers.
   `external` (a claim of an external system), `inferred` (an inferred
   offering or golden path) or `golden_path` (a service created from a golden
   path, with its offering values under `values` and `environments`).
-  `accept` takes the ranges a service accepts. An answer over its cap
+  `accept` takes the ranges a service accepts. With kind `service` and no
+  start, `edit` changes a published service (see
+  [Change a published service](#change-a-published-service)). An answer over its cap
   leaves the `files` out first and says so in `capped`: `omitted` counts
   them, and `rest` is the same tool with `intent_digest` and `detail: full`,
   which answers that plan again whole and plans nothing.
@@ -530,6 +532,29 @@ contract and writes nothing.
   started with (`--external-catalog`). Over HTTP `dir` is refused.
 - The contract has no publish section and no `service.version`:
   `pacto ci --publish` derives both.
+
+## Change a published service
+
+`pacto_block_plan` with kind `service`, the service's `name` and `edit`
+plans a new revision of a published service and writes nothing. Over HTTP,
+where `pacto_edit` is not served, it is how an agent changes a service.
+
+- `edit` takes `pacto_edit`'s fields as typed JSON: `add_configuration_refs`,
+  `add_environments` (with `lifetime`, `expires` and `owner`),
+  `set_environment_values`, `remove_environments`, `version`, `owner` and the
+  rest the tool lists. A published service has no `path`, `dry_run` or
+  `name` to set.
+- The plan edits the newest published version that is no pre-release, or the
+  version `start: {revision: {digest}}` pins, with `pacto_edit`'s engine and
+  checks. `detail` holds the edit's changes, warnings and impact, and
+  `impactUnknown` says why who it affects is unknown.
+- `version` defaults to the smallest version the change's grade needs above
+  the newest. A version below it is `VersionBumpRequired`.
+- A contract the edit references is `oci://`. A local reference is
+  `ExecuteNeedsStdio`: a published revision has no folder beside it.
+- Over HTTP the plan is a pending draft. A person publishes it with
+  `pacto block publish --pending <id>`, which plans it again, signs the new
+  bundle as them and refuses a plan that moved (`PlanStale`).
 
 ## Create a service from a golden path
 

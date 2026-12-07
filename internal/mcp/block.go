@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
@@ -40,6 +41,10 @@ type BlockMode struct {
 	// reads the caller's view of the fleet (ViewSnapshot) and refuses a
 	// block or a subject outside it.
 	Drafts bool
+	// Registry, on a draft server, is the installation's registry a change
+	// that names none plans against: an agent on the dashboard's /mcp
+	// knows no registry host. "" leaves the change as it is.
+	Registry string
 	// Pending, on a draft server, stores every draft plan as a pending
 	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
 	// pacto_block_withdraw; nil stores nothing.
@@ -403,7 +408,9 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
-			"path, such as a ladder's environments.<env>.offerings. action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
+			"path, such as a ladder's environments.<env>.offerings; with kind service and no start it plans a new revision of a published service with " +
+			"pacto_edit's fields, its checks, impact and version bump, from the newest version (start revision {digest} pins another). " +
+			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
 			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
@@ -421,8 +428,10 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
-				" (implements names the interface a new offering copies its core from; null drops a key). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
+				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
+				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
+				" (version defaults to the bump the change needs; a contract it references is oci://). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
@@ -797,6 +806,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if err != nil {
 		return nil, nil, err
 	}
+	c.Registry = cmp.Or(c.Registry, b.Registry)
 	if b.Drafts {
 		if ctx, err = b.inView(ctx, req, c); err != nil {
 			return nil, nil, err

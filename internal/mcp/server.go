@@ -42,6 +42,10 @@ func blockSentence(b *BlockMode) string {
 			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
 			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
 			"service from a golden path pacto fleet entities --template lists."
+	case b.Drafts:
+		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
+			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
+			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio."
 	case b.Plans:
 		return blockReadsSentence + "pacto_block_plan with kind service and start scratch drafts a new contract from a name and an owner here; " +
 			"every other plan and pacto_block_publish run beside you, from pacto mcp --transport stdio."

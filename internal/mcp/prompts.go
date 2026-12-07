@@ -99,12 +99,32 @@ func arg(args map[string]string, name string) string {
 
 func createInfrastructureSteps(args map[string]string, s served) []string {
 	svc := arg(args, "service")
-	return []string{
+	return append([]string{
 		s.step("Find the offering: call pacto_fleet_entities with consumable true"+textFilter(args["offering"])+". "+
 			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities"),
+	}, append(addOfferingSteps(svc, s), provisionSteps(s)...)...)
+}
+
+// addOfferingSteps add the offering to svc's contract: with pacto_edit on
+// the folder beside a stdio server, else as a draft of the published
+// service a person publishes, on a server that plans service drafts.
+func addOfferingSteps(svc string, s served) []string {
+	if !s("pacto_edit") && s("pacto_block_plan") {
+		return []string{"Add the offering to the published contract of " + svc + " as a draft: call pacto_block_plan with kind service, name " + svc +
+			" and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet (environment values with set_environment_values). " +
+			"Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. " +
+			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published."}
+	}
+	return []string{
 		s.step("Add the offering to the contract of "+svc+" with pacto_edit, from the row's snippet. Set only the parameters the offering schema marks "+
 			"x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. A person without a stdio server copies the snippet into pacto.yaml.", "pacto_edit"),
 		s.step("Check the contract with pacto_check until it reports valid.", "pacto_check"),
+	}
+}
+
+// provisionSteps plan, confirm, propose and follow the provision.
+func provisionSteps(s served) []string {
+	return []string{
 		s.step("Plan the provision: call pacto_delivery_operation_plan with type delivery.pacto.trianalab.io/provision and the Stage. "+
 			"Proceed only when predicted reads Proceeds or Held and every entry in verdicts (the gates pacto.provisionTarget, pacto.offering, pacto.parameters, "+
 			"pacto.impact and pacto.destructive) reads Pass. When predicted reads Rejected or Waits, or a verdict reads Fail or Unknown, stop and act on the "+

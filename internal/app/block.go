@@ -184,6 +184,10 @@ type BlockCaller struct {
 	Joins *JoinOptions
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
+	// EditContract edits the bundle of a published service revision with
+	// pacto_edit's engine, for a service change that sets its fields; nil
+	// refuses one.
+	EditContract ContractEditor
 	// LiveCluster is the cluster an adapter's live leg provisions on, reached
 	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
 	// MCP server's); nil on the HTTP surfaces, which refuse a live test.

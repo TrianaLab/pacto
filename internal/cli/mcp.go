@@ -83,8 +83,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload " +
 			"with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools " +
 			"are pacto_schema and the block reads, and pacto_block_plan plans every kind against what the registry publishes, in the caller's view, as a draft " +
-			"that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. pacto_edit, pacto_check and a start that " +
-			"reads the server's folders or another registry run beside the agent over stdio.\n\n" +
+			"that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. A published service changes there with " +
+			"kind service and edit set to pacto_edit's fields, a draft a person publishes with pacto block publish --pending. pacto_edit, pacto_check and a " +
+			"start that reads the server's folders or another registry run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
 			"Call pacto_capabilities to learn what a server serves.",
 		Example: `  # Start MCP server over stdio (default)
@@ -302,7 +303,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // that names none plans against ("" for none).
 func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected, registry), drafts
+	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry), drafts, registry
 	return b
 }
 

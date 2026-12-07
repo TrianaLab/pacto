@@ -114,11 +114,12 @@ func pinnedRefs(c block.Change) []block.Ref {
 }
 
 // subjectRepo is the repository of the published block change c changes
-// with no start (an edit, an acceptance, a delete or a retire of a
-// service, offering or golden path), "" for a change that starts a block
-// or changes an installation's own document.
+// with no start or a revision start pinning one of its versions (an edit,
+// an acceptance, a delete or a retire of a service, offering or golden
+// path), "" for a change that starts a block or changes an installation's
+// own document.
 func subjectRepo(c block.Change) string {
-	if c.Start != nil || c.Name == "" || (c.Kind != block.KindService && c.Kind != block.KindOffering && c.Kind != block.KindGoldenPath) {
+	if c.Start != nil && c.Start.Revision == nil || c.Name == "" || (c.Kind != block.KindService && c.Kind != block.KindOffering && c.Kind != block.KindGoldenPath) {
 		return ""
 	}
 	if name, ok := strings.CutPrefix(c.Name, "oci://"); ok {

@@ -22,10 +22,12 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -462,7 +464,7 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 			return app.BlockCaller{}, err
 		}
 	}
-	bc := app.BlockCaller{Declare: req, RunTrust: run, Seen: &app.BlockSeen{}, Joins: joins}
+	bc := app.BlockCaller{Declare: req, RunTrust: run, Seen: &app.BlockSeen{}, Joins: joins, EditContract: revisionEditor(svc)}
 	if req.Detected != "" {
 		// The trust list the import and catalog starts judge publishers by,
 		// read the same on every surface.
@@ -479,6 +481,15 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 		return bc, settingsCaller(ctx, svc, req, &bc)
 	}
 	return bc, installedPlatform(ctx, svc, c, &bc)
+}
+
+// revisionEditor is pacto_edit's engine over svc, which a service change
+// that edits a published revision plans with: checked as pacto_check checks,
+// its impact analysed over the caller's fleet view when the caller has one.
+func revisionEditor(svc *app.Service) app.ContractEditor {
+	return pactomcp.RevisionEditor(svc.ValidationReport, func(ctx context.Context, snap *fleet.FleetSnapshot, req pactomcp.ImpactRequest) (*impact.Result, error) {
+		return svc.ImpactWithSnapshot(ctx, app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, Domain: req.Domain}, snap)
+	})
 }
 
 // clusterNeed is why change c reads the ambient cluster, "" when it reads
