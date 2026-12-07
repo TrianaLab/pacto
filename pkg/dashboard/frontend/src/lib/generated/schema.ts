@@ -4870,6 +4870,8 @@ export interface components {
             actions: string[] | null;
             /** @description Who manages the workloads the Stage delivers, as the promoter observed it against spec.applyRef (status.applier); absent when the promoter has not reported it */
             applier?: components["schemas"]["Delivery.ApplierStatus"];
+            /** @description Each pair of applier data sources (Flux, Argo CD) that both claim the Stage's namespace: two writers race on what it runs */
+            applierOverlap?: components["schemas"]["Refusal.Refusal"][] | null;
             autoHold: boolean;
             /** @description The newest eligible candidate */
             candidate?: string;
@@ -8190,6 +8192,12 @@ export interface components {
             field: string;
             message: string;
         };
+        "Fleet.PreRelease": {
+            /** @description The reference the revision was read under, with its tag */
+            ref?: string;
+            revision: string;
+            version: string;
+        };
         "Fleet.ProductEvidenceRef": {
             collector?: string;
             detectedAt?: string;
@@ -8855,6 +8863,8 @@ export interface components {
             nameInferred?: components["schemas"]["Contract.Inferred"];
             offering?: string;
             owner?: components["schemas"]["Contract.Owner"];
+            /** @description On a text search: the pre-release revisions (such as 0.3.1-pr.482) whose pre-release part holds the text, ignoring case and the separators . - _, newest first, at most 5 */
+            preReleases?: components["schemas"]["Fleet.PreRelease"][] | null;
             /** Format: int64 */
             revisionCount: number;
             sources?: string[] | null;
@@ -11958,6 +11968,8 @@ export interface components {
         PublishedService: {
             /** @description The registry domain its Stages name; empty when they name none. A service whose Stages name two domains is listed once per domain */
             domain?: string;
+            /** @description The service's pre-release contract revisions the fleet holds (such as 0.3.1-pr.482), each with its tag in ref, newest first, at most 5: no Stage's registry watch offers a pre-release, so versions never lists them */
+            preReleases?: components["schemas"]["Fleet.PreRelease"][] | null;
             /** @description What the service's registry watch (candidates.registry) judges against and its newest verdicts; absent when no Stage of the service watches the registry */
             publisher?: components["schemas"]["Delivery.PublisherStatus"];
             service: string;

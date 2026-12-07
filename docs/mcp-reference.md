@@ -181,15 +181,21 @@ holds:
 - `argsDigest`: an HMAC-SHA256 of the arguments under a per-process key, so the
   log holds no value an agent passed;
 - `actorKind`: `agent` when the client named itself (`clientInfo`) or the HTTP
-  request carries `User-Agent: agent-<tool>`, else `unknown`;
-- `client` and `clientVersion`: the names the client sent, at most 64 bytes
-  each with control characters removed.
+  request carries `User-Agent: agent-<tool>`; else, on a remote server with
+  delivery, the class the apiserver review gave the caller, such as `agent`
+  for a service account, since the stateless protocol keeps no session's
+  `clientInfo`; else `unknown`;
+- `actorClassifiedBy`: how `actorKind` was told: `client-info`, `user-agent`
+  or the review's class source, such as `service-account`;
+- `client` and `clientVersion`: the names the client sent, or the
+  `User-Agent` when the review decided the kind, at most 64 bytes each with
+  control characters removed.
 
 A `pacto_feedback` report and a write from the dashboard (`declaration
 written`, `acceptance written`) log an audit line the same way.
 
-`actorKind`, `client` and `clientVersion` label the line and grant or narrow
-nothing.
+`actorKind`, `actorClassifiedBy`, `client` and `clientVersion` label the
+line and grant or narrow nothing.
 
 ## Refusals
 
@@ -286,6 +292,13 @@ Every name is `pacto_`, an area, then an optional object and verb; the
 
 - Each prompt answers numbered steps over this server's tools; a step it
   cannot serve says where it runs.
+- Its result carries `_meta["pacto/steps"]`: every call its steps make, in
+  the order of the flow, as `{step, tool or resource, required, when,
+  stopWhen}`. A call is `required: false` when the flow makes it only on a
+  condition or this server does not serve it, and `when` says which.
+  `stopWhen` names the plan result that ends the flow at that call. A
+  harness scores an agent's calls against the required ones without reading
+  the text.
 - See [Get told when something changes](mcp-agent-flows.md#get-told-when-something-changes)
   and [Follow a flow](mcp-agent-flows.md#follow-a-flow).
 
@@ -583,6 +596,15 @@ where `pacto_edit` is not served, it is how an agent changes a service.
   would read the server's directories and write to its paths, so an HTTP
   server offers only `pacto_schema` from the contract-file tools.
 - `pacto_fleet_entities` with `template: only` lists golden paths.
+- `text` on `pacto_fleet_search` also matches the pre-release part of a
+  contract version, ignoring case and the separators `.`, `-` and `_`:
+  `pr-482` finds `0.3.1-pr.482`, and the hit names it in `preReleases`. No
+  Stage offers a pre-release, so `pacto_delivery_published` lists a
+  service's pre-release revisions apart, in `preReleases`, each with its tag.
+- Two Flux or Argo CD data sources that claim one namespace are one
+  attention item, code `ApplierOverlap` in category `adoption`. On the
+  dashboard's `/mcp`, each `pacto_delivery_status` row in that namespace
+  lists the pair in `applierOverlap`.
 - `declaration` on `pacto_fleet_entities` and `pacto_fleet_search` takes
   `inferred`, which keeps only the services Pacto infers from Kubernetes
   workloads no contract describes, or `declared`, which leaves them out. Empty
