@@ -64,6 +64,18 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 // Dial connects to the MCP endpoint url with token as client, the
 // implementation name the server records as the agent's client.
 func Dial(ctx context.Context, url, token, client string, b Budgets) (*Session, error) {
+	hc := &http.Client{Transport: bearer{token: token, next: http.DefaultTransport}}
+	s, err := Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc}, client, b)
+	if err != nil {
+		return nil, fmt.Errorf("dialing %s: %w", url, err)
+	}
+	return s, nil
+}
+
+// Connect opens a session over t as client. Dial uses it over HTTP; tests
+// use it over in-memory transports, so this is the one MCP client. A
+// session the server ends is initialized again over t.
+func Connect(ctx context.Context, t mcpsdk.Transport, client string, b Budgets) (*Session, error) {
 	s := &Session{budgets: b, updates: make(chan *mcpsdk.ResourceUpdatedNotificationParams, 256)}
 	c := mcpsdk.NewClient(&mcpsdk.Implementation{Name: client, Version: "e2e"}, &mcpsdk.ClientOptions{
 		ResourceUpdatedHandler: func(_ context.Context, req *mcpsdk.ResourceUpdatedNotificationRequest) {
@@ -73,17 +85,11 @@ func Dial(ctx context.Context, url, token, client string, b Budgets) (*Session, 
 			}
 		},
 	})
-	hc := &http.Client{Transport: bearer{token: token, next: http.DefaultTransport}}
 	// A live Pacto server follows an agent only within a session, which the
 	// 2025-11-25 protocol opens; a 2026-07-28 client discovers the server
 	// statelessly and is never notified.
 	s.open = func(ctx context.Context) (*mcpsdk.ClientSession, error) {
-		cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc},
-			&mcpsdk.ClientSessionOptions{ProtocolVersion: sessionProtocol})
-		if err != nil {
-			return nil, fmt.Errorf("dialing %s: %w", url, err)
-		}
-		return cs, nil
+		return c.Connect(ctx, t, &mcpsdk.ClientSessionOptions{ProtocolVersion: sessionProtocol})
 	}
 	cs, err := s.open(ctx)
 	if err != nil {
@@ -121,15 +127,30 @@ func (s *Session) Close() error { return s.cs.Close() }
 // Tools lists the names of the tools the server serves, and keeps which
 // of them it annotates read-only.
 func (s *Session) Tools(ctx context.Context) ([]string, error) {
-	var names []string
+	defs, err := s.ToolDefs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(defs))
+	for i, t := range defs {
+		names[i] = t.Name
+	}
+	return names, nil
+}
+
+// ToolDefs lists the tools the server serves as tools/list returns them
+// (name, description, input schema), every page, and keeps which of them it
+// annotates read-only.
+func (s *Session) ToolDefs(ctx context.Context) ([]*mcpsdk.Tool, error) {
+	var defs []*mcpsdk.Tool
 	ro := map[string]bool{}
 	_, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (struct{}, error) {
-		names, ro = nil, map[string]bool{}
+		defs, ro = nil, map[string]bool{}
 		for t, err := range cs.Tools(ctx, nil) {
 			if err != nil {
 				return struct{}{}, err
 			}
-			names = append(names, t.Name)
+			defs = append(defs, t)
 			ro[t.Name] = t.Annotations != nil && t.Annotations.ReadOnlyHint
 		}
 		return struct{}{}, nil
@@ -138,30 +159,49 @@ func (s *Session) Tools(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	s.readOnly = ro
-	return names, nil
+	return defs, nil
 }
 
-// Call calls tool with args and records it. A tool error result is an
-// answer, never an error: its refusal is in Answer.Refusal.
-func (s *Session) Call(ctx context.Context, tool string, args any) (Answer, error) {
+// Instructions is what the server told the client at initialize, the text
+// a real client shows its model.
+func (s *Session) Instructions() string {
+	if r := s.cs.InitializeResult(); r != nil {
+		return r.Instructions
+	}
+	return ""
+}
+
+// CallRaw calls tool with args, records it as Call does and returns the
+// result unchanged: text content, structured content and isError.
+func (s *Session) CallRaw(ctx context.Context, tool string, args any) (*mcpsdk.CallToolResult, error) {
 	if s.readOnly == nil {
-		if _, err := s.Tools(ctx); err != nil {
-			return Answer{}, err
+		if _, err := s.ToolDefs(ctx); err != nil {
+			return nil, err
 		}
 	}
 	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.CallToolResult, error) {
 		return cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
 	})
 	if err != nil {
-		return Answer{}, fmt.Errorf("%s: %w", tool, err)
+		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
 	whole, err := json.Marshal(res)
 	if err != nil {
-		return Answer{}, fmt.Errorf("%s: %w", tool, err)
+		return nil, fmt.Errorf("%s: %w", tool, err)
 	}
 	budget := s.budgets.capFor(tool, isFull(args))
 	s.Calls = append(s.Calls, Call{Tool: tool, Bytes: len(whole), Budget: budget, Over: budget > 0 && len(whole) > budget,
 		Unbudgeted: budget == 0 && s.readOnly[tool]})
+	return res, nil
+}
+
+// Call calls tool with args and records it. A tool error result is an
+// answer, never an error: its refusal is in Answer.Refusal.
+func (s *Session) Call(ctx context.Context, tool string, args any) (Answer, error) {
+	res, err := s.CallRaw(ctx, tool, args)
+	if err != nil {
+		return Answer{}, err
+	}
 	a := Answer{IsError: res.IsError}
 	var texts []string
 	for _, c := range res.Content {
