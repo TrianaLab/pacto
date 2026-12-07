@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a pending agent draft
-         * @description Publishes a pending draft in your view through the path pacto block publish --pending takes, whatever its kind, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan. Once written, the draft leaves the pending list.
+         * @description Publishes a pending draft in your view through the path pacto block publish --pending takes, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan; a service, offering or golden path draft is published only from its subject (serviceKey), and any other kind only by a person who may update pactos in the installation namespace. Once written, the draft leaves the pending list.
          */
         post: operations["block-draft-publish"];
         delete?: never;
@@ -2180,7 +2180,7 @@ export interface components {
         BlockDraftInput: {
             /** @description The draft's id */
             id: string;
-            /** @description Optional: the subject in your view the change starts from, as POST /api/block/publish takes it; without it the draft is published as pacto block publish --pending publishes it, whatever its kind */
+            /** @description The subject in your view the change starts from, as POST /api/block/publish takes it. A shared dashboard needs it for a service, offering or golden path draft; without it any other kind is published as pacto block publish --pending publishes it, by a person who may update pactos in the installation namespace */
             serviceKey?: string;
         };
         BlockDraftList: {
