@@ -759,7 +759,9 @@ func mcpImpactProvider(cmd *cobra.Command, svc *app.Service, d deps, addMissing,
 		}
 		req, err := refuseUntrustedImpact(req, trusted, snap)
 		if err != nil {
-			return nil, err
+			// A refusal, so a remote caller reads it as it is: only a call's
+			// plain error reads fixed words over HTTP (refusal.Cause).
+			return nil, refusal.New(refusal.ArgumentInvalid, "", err.Error())
 		}
 		var traces []byte
 		if req.TracesPath != "" {
@@ -794,7 +796,7 @@ func mcpImpactProvider(cmd *cobra.Command, svc *app.Service, d deps, addMissing,
 
 // errRunningRestricted refuses a running question on a server whose answers
 // are restricted to the caller's view.
-var errRunningRestricted = errors.New("running needs every target of the service, and your view hides some")
+var errRunningRestricted error = refusal.New(refusal.ArgumentInvalid, "running", "running needs every target of the service, and your view hides some")
 
 // refuseUntrustedImpact keeps an HTTP caller from naming a file path, a
 // local ref or a revision outside their fleet view: the server would read

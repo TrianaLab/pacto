@@ -6,6 +6,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // PublishArgs are the publish tools' arguments: the contract directory, the
@@ -77,12 +78,12 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 		if err != nil && res != nil {
 			r, ok := asRefusal(err)
 			if !ok {
-				r = failed("pacto_publish", err.Error())
+				r = failed("pacto_publish", refusal.Cause(ctx, err))
 			}
 			return refusedWith(r, "result", res, struct {
 				Error  string          `json:"error"`
 				Result *publish.Result `json:"result"`
-			}{err.Error(), res})
+			}{refusal.Cause(ctx, err), res})
 		}
 		return resultOrError(res, err)
 	})

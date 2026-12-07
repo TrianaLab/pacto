@@ -280,7 +280,7 @@ func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.Lis
 	repo := path.Join(registry, sourcesRepo)
 	all, head, err := s.sourceInstances(ctx, repo)
 	if err != nil {
-		return block.ListPage{Partial: "the data sources could not be read: " + err.Error()}, nil
+		return block.ListPage{Partial: "the data sources could not be read: " + refusal.Cause(ctx, err)}, nil
 	}
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {

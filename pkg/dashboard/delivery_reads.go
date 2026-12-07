@@ -535,7 +535,7 @@ type installation struct {
 func installationOf(ctx context.Context, api DeliveryAPI, l *Listing) installation {
 	v, rows, readable, err := api.Environments(ctx)
 	if err != nil {
-		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the installation ladder: "+err.Error())
+		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the installation ladder: "+refusal.Cause(ctx, err))
 		return installation{}
 	}
 	if v != nil && v.Completeness == fleet.CompletenessPartial {
@@ -672,7 +672,7 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
 	renew, duration, err := api.Heartbeat(ctx)
 	if err != nil {
-		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+err.Error())
+		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+refusal.Cause(ctx, err))
 		l.Completeness = "partial"
 	}
 	names := map[string]string{}
@@ -1437,7 +1437,7 @@ func historyUndoOffers(ctx context.Context, api DeliveryAPI, targets []delivery.
 	caller, err := api.WhoAmI(ctx)
 	if err != nil {
 		for i := range hs {
-			hs[i].Note += "; undo offers need who you are, which could not be read: " + err.Error()
+			hs[i].Note += "; undo offers need who you are, which could not be read: " + refusal.Cause(ctx, err)
 		}
 		return
 	}

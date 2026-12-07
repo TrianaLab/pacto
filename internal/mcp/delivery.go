@@ -363,12 +363,12 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *de
 			// PlanStale (or a refused create) after planning: hand back the fresh plan.
 			r, ok := asRefusal(err)
 			if !ok {
-				r = failed("pacto_delivery_operation_propose", err.Error())
+				r = failed("pacto_delivery_operation_propose", refusal.Cause(ctx, err))
 			}
 			return refusedWith(r, "plan", plan, struct {
 				Error string              `json:"error"`
 				Plan  delivery.PlanAnswer `json:"plan"`
-			}{err.Error(), plan})
+			}{refusal.Cause(ctx, err), plan})
 		}
 		if err != nil {
 			return nil, nil, err

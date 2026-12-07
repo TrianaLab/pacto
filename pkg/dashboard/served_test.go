@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -35,4 +36,61 @@ func TestRestrictedCallersReadNoTransportError(t *testing.T) {
 		expect(t, body["code"] == "ClusterUnreachable" && strings.Contains(fmt.Sprint(body), "10.0.0.1") == local,
 			"cluster (local %v): %d %v", local, code, body)
 	}
+}
+
+// TestRestrictedCallersReadNoCauseInReasons: every reason, note and
+// unreadable entry a delivery or fleet route builds from a cluster call's
+// error reads fixed words for a restricted caller (a viewer of a shared
+// dashboard), and the cause for the person running a local dashboard
+// (sec-c p12 fixD).
+func TestRestrictedCallersReadNoCauseInReasons(t *testing.T) {
+	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+	routes := []string{
+		"/api/delivery/caller", "/api/delivery/inbox", "/api/delivery/environments", "/api/delivery/autonomy",
+		"/api/delivery/published", "/api/delivery/trust", "/api/delivery/history?service=payments",
+		"/api/delivery/lifecycle?service=payments", "/api/delivery/refusals", "/api/delivery/progress?service=payments",
+		"/api/fleet/entities/service?key=payments",
+	}
+	everyone := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }
+	err := errors.New(cause)
+	faults := []func(*fakeDelivery){
+		func(f *fakeDelivery) { f.ladderErr = err }, func(f *fakeDelivery) { f.heartbeatErr = err },
+		func(f *fakeDelivery) { f.historyErr = err }, func(f *fakeDelivery) { f.opsErr = err },
+		func(f *fakeDelivery) { f.listErr = err }, func(f *fakeDelivery) { f.nsErr = err },
+		func(f *fakeDelivery) { f.canErr = err }, func(f *fakeDelivery) { f.recordErr = err },
+		func(f *fakeDelivery) { f.refusalsErr = err }, func(f *fakeDelivery) { f.trustErr = err },
+		func(f *fakeDelivery) { f.stageErr = err }, func(f *fakeDelivery) { f.caller.PolicyErr = cause },
+		func(f *fakeDelivery) { f.accessErr = cause },
+	}
+	for _, view := range []func(context.Context, *fleet.Query) (*fleet.Query, error){nil, everyone} {
+		local := view == nil
+		seen := false
+		for i, fault := range faults {
+			f := &fakeDelivery{caller: person(), stages: []delivery.StageObject{stage("prod", "payments", "payments", delivery.StageStatus{})}}
+			f.ops = []delivery.OperationObject{operation("prod", "op-1", "payments", held("team-payments"))}
+			fault(f)
+			base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), View: view, Auth: (&authed{state: AuthState{SignedIn: true}}).auth(false, true)}, true, nil)
+			for _, path := range routes {
+				code, body := call(t, http.MethodGet, base+path, nil)
+				leaked := strings.Contains(fmt.Sprint(body), "10.0.0.1")
+				seen = seen || leaked
+				if leaked && !local {
+					t.Errorf("fault %d: %s answers a restricted caller the cause: %d %v", i, path, code, body)
+				}
+			}
+		}
+		expect(t, seen == local, "the local caller reads the cause: %v", seen)
+	}
+}
+
+// TestServedReasonsHideTheCause: a restricted caller's access review failure
+// and delivery read refusal read fixed words; the local caller reads them.
+func TestServedReasonsHideTheCause(t *testing.T) {
+	const cause = "dial tcp 10.0.0.1:5000: connect: connection refused"
+	remote := refusal.Remote(t.Context())
+	got := servedCaller{&fakeDelivery{accessErr: cause}}.WorkloadAccess(remote, "prod", delivery.WorkloadRef{Name: "payments"})
+	expect(t, got.Unverified == refusal.CauseHidden, "access review: %+v", got)
+	refused := Refuse(http.StatusBadGateway, refusal.RegistryUnreadable, cause)
+	expect(t, !strings.Contains(deliveryReason(remote, refused), "10.0.0.1"), "remote reason: %s", deliveryReason(remote, refused))
+	expect(t, strings.Contains(deliveryReason(t.Context(), refused), "10.0.0.1"), "local reason: %s", deliveryReason(t.Context(), refused))
 }

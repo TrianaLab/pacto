@@ -207,11 +207,13 @@ func serveRemote(server *mcpsdk.Server, transport string) {
 // servedRefusals answers every tool's refusal over HTTP served
 // (refusal.Refusal.Served): a registry or cluster call's failure reads in
 // fixed words, so a remote caller never learns what answered at an address
-// this server dialed with its own credentials (sec-c p12 F4). Over stdio the
-// person beside the server reads the cause.
+// this server dialed with its own credentials (sec-c p12 F4). Every handler
+// runs on a remote context, so a reason or note it builds from such an
+// error reads fixed words too (refusal.Cause). Over stdio the person beside
+// the server reads the cause.
 func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
-		res, err := next(ctx, method, req)
+		res, err := next(refusal.Remote(ctx), method, req)
 		out, ok := res.(*mcpsdk.CallToolResult)
 		if !ok || out == nil || !hasRefusal(out) {
 			return res, err

@@ -100,7 +100,7 @@ func managedLeft(ctx context.Context) ([]string, string) {
 	}
 	page, err := read(ctx)
 	if err != nil {
-		return nil, "what Pacto manages could not be read (" + err.Error() + ")"
+		return nil, "what Pacto manages could not be read (" + refusal.Cause(ctx, err) + ")"
 	}
 	names := make([]string, 0, min(len(page.Objects), 10))
 	for _, o := range page.Objects[:min(len(page.Objects), 10)] {

@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -180,7 +181,33 @@ func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
 			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")
 	}
-	return s.opts.Delivery(requestFrom(ctx))
+	api, err := s.opts.Delivery(requestFrom(ctx))
+	if err == nil && refusal.IsRemote(ctx) {
+		api = servedCaller{api}
+	}
+	return api, err
+}
+
+// servedCaller is a restricted caller's delivery API: the published
+// policy's read error and an access review's failure read in fixed words
+// (refusal.Cause), on every route that answers who the caller is or what
+// they may update.
+type servedCaller struct{ DeliveryAPI }
+
+func (a servedCaller) WhoAmI(ctx context.Context) (delivery.Caller, error) {
+	c, err := a.DeliveryAPI.WhoAmI(ctx)
+	if c.PolicyErr != "" {
+		c.PolicyErr = refusal.Cause(ctx, errors.New(c.PolicyErr))
+	}
+	return c, err
+}
+
+func (a servedCaller) WorkloadAccess(ctx context.Context, namespace string, w delivery.WorkloadRef) delivery.WorkloadAccess {
+	got := a.DeliveryAPI.WorkloadAccess(ctx, namespace, w)
+	if got.Unverified != "" {
+		got.Unverified = refusal.Cause(ctx, errors.New(got.Unverified))
+	}
+	return got
 }
 
 // ── caller ─────────────────────────────────────────────────────────────

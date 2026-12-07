@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -219,6 +220,11 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 			attrs = append(attrs, "snapshotId", note.snapshotID)
 		}
 		logging.LoggerFromContext(ctx).Info("mcp tool call", attrs...)
+		if err != nil && !refused && refusal.IsRemote(ctx) {
+			// A remote caller reads fixed words, never what a registry or
+			// cluster answered (sec-c p12 F4); the cause is logged.
+			err = errors.New(refusal.Cause(ctx, err))
+		}
 		return res, out, err
 	}
 }

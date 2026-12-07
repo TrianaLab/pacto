@@ -49,7 +49,7 @@ func (inv blockInventory) Touched(ctx context.Context, q block.ListQuery) (block
 	}
 	dyn, err := inv.s.env().newDynamic()
 	if err != nil {
-		return block.TouchedPage{Partial: "no cluster was read: " + err.Error()}, nil
+		return block.TouchedPage{Partial: "no cluster was read: " + refusal.Cause(ctx, err)}, nil
 	}
 	var objs []block.TouchedObject
 	gaps := []string{compositesUnlisted}
@@ -64,7 +64,7 @@ func (inv blockInventory) Touched(ctx context.Context, q block.ListQuery) (block
 				gaps = append(gaps, "you cannot list "+gvr.Resource)
 				continue
 			case err != nil:
-				gaps = append(gaps, "listing "+gvr.Resource+": "+err.Error())
+				gaps = append(gaps, "listing "+gvr.Resource+": "+refusal.Cause(ctx, err))
 				continue
 			}
 			for _, o := range list.Items {

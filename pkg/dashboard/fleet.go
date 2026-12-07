@@ -148,7 +148,7 @@ func (s *Server) installationInput(ctx context.Context, mode string) fleet.Insta
 	}
 	if s.opts.ClusterJoins != nil {
 		l, err := s.opts.ClusterJoins(ctx)
-		productview.InstallationPending(&in, l, err)
+		productview.InstallationPending(ctx, &in, l, err)
 	}
 	return in
 }

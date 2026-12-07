@@ -240,7 +240,7 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 	}
 	uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
 	if err != nil {
-		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + err.Error()})
+		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + refusal.Cause(ctx, err)})
 		return
 	}
 	if partial != "" {

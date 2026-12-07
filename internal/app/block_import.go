@@ -354,7 +354,7 @@ func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proo
 		return tm, rootFile == "", err
 	})
 	if err != nil {
-		return adapterkit.Proofs{Ref: ref, Err: err.Error()}
+		return adapterkit.Proofs{Ref: ref, Err: refusal.Cause(ctx, err)}
 	}
 	out := publish.AdapterProofs(ctx, referrersOnce(s.store(caller.Declare)), ref, attesters)
 	if out.Err == "" && out.Publisher == "" {

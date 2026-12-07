@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -92,7 +93,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		if dir == opts.Root {
 			return err
 		}
-		p.Notes = append(p.Notes, "unreadable, skipped: "+err.Error())
+		p.Notes = append(p.Notes, "unreadable, skipped: "+refusal.Cause(ctx, err))
 		p.Unreadable++
 		return nil
 	})
@@ -555,7 +556,7 @@ func (pl *ciPlanner) repository(f *ciFolder) (string, bool, bool) {
 func (pl *ciPlanner) judge(ctx context.Context, f *ciFolder, repo string, declaredRepo bool) {
 	tags, err := pl.reg.Tags(ctx, repo)
 	if err != nil {
-		f.decide(impact.GateUnverified, "baseline unreadable: "+err.Error())
+		f.decide(impact.GateUnverified, "baseline unreadable: "+refusal.Cause(ctx, err))
 		return
 	}
 	versions := semver.Filter(tags)
@@ -632,7 +633,7 @@ func (pl *ciPlanner) carryFrom(ctx context.Context, f *ciFolder, pulls baselines
 func (pl *ciPlanner) carry(ctx context.Context, f *ciFolder, base carryBase, dc *declarationCarry) bool {
 	res, err := carryForward(ctx, pl.acceptances(), base, f.b, dc)
 	if err != nil {
-		f.decide(impact.GateUnverified, "carried acceptances unreadable: "+err.Error())
+		f.decide(impact.GateUnverified, "carried acceptances unreadable: "+refusal.Cause(ctx, err))
 		return false
 	}
 	f.row.Notes = append(f.row.Notes, res.Notes...)
@@ -691,7 +692,7 @@ func (pl *ciPlanner) declaration(ctx context.Context, f *ciFolder, tags []string
 	f.row.Notes = append(f.row.Notes, notes...)
 	switch {
 	case err != nil:
-		f.decide(impact.GateUnverified, err.Error())
+		f.decide(impact.GateUnverified, refusal.Cause(ctx, err))
 		return nil, false
 	case d == nil && dropped != nil:
 		return &declarationCarry{cands: dropped}, true
@@ -705,7 +706,7 @@ func (pl *ciPlanner) declaration(ctx context.Context, f *ciFolder, tags []string
 	if !d.Bundle.Contract.Service.Owner.IsEmpty() || len(d.Record.Declaration.Accepted) > 0 {
 		policy, from := pl.ownerPolicy(base.repo)
 		if v, err = t.ownerHistory(ctx, pl.reg, base.repo, tags, d, policy, from, now); err != nil {
-			f.decide(impact.GateUnverified, "registry declaration "+d.Ref+" could not be checked: "+err.Error())
+			f.decide(impact.GateUnverified, "registry declaration "+d.Ref+" could not be checked: "+refusal.Cause(ctx, err))
 			return nil, false
 		}
 	}
@@ -758,7 +759,7 @@ func (bs baselines) get(ctx context.Context, f *ciFolder, tag string) (pulled, b
 		b, err = bs.pl.reg.Pull(ctx, bs.repo+"@"+head.Digest)
 	}
 	if err != nil {
-		f.decide(impact.GateUnverified, "baseline unreadable: "+err.Error())
+		f.decide(impact.GateUnverified, "baseline unreadable: "+refusal.Cause(ctx, err))
 		return pulled{}, false
 	}
 	bs.got[tag] = pulled{b: b, digest: head.Digest}
@@ -1016,7 +1017,7 @@ func (s *Service) ciImpacts(ctx context.Context, p *ci.Plan, folders []*ciFolder
 			Acceptances: true, Signers: opts.Signers, Getenv: opts.Getenv, Policy: opts.Policy}
 		res, err := fenced.impactOnResolved(ctx, io, snap, true, f.base, f.b)
 		if err != nil {
-			f.decide(impact.GateUnverified, "impact: "+err.Error())
+			f.decide(impact.GateUnverified, "impact: "+refusal.Cause(ctx, err))
 			continue
 		}
 		res.Registry = look

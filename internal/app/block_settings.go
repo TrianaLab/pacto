@@ -245,7 +245,7 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 	if settings == nil {
 		why := "no settings declaration is published under the registry"
 		if err != nil {
-			why = "the settings declaration cannot be read: " + err.Error()
+			why = "the settings declaration cannot be read: " + refusal.Cause(ctx, err)
 		}
 		return nil, []block.Note{{Code: refusal.NotFound, Path: "provider", Message: why + ", so the provider and team approvers this gate names are not judged"}}
 	}
@@ -296,12 +296,12 @@ func wouldHoldNow(ctx context.Context, d *Delivery, uses []block.Use) *WouldHold
 	}
 	stages, err := d.Stages(ctx, "")
 	if err != nil {
-		h.Unknown = "the Stages cannot be listed: " + err.Error()
+		h.Unknown = "the Stages cannot be listed: " + refusal.Cause(ctx, err)
 		return h
 	}
 	ops, err := d.operationsWhere(ctx, "", fields.Everything(), func(delivery.OperationObject) bool { return true })
 	if err != nil {
-		h.Unknown = "the operations cannot be listed: " + err.Error()
+		h.Unknown = "the operations cannot be listed: " + refusal.Cause(ctx, err)
 		return h
 	}
 	n, past := countHeld(stages, ops, envs), countSince(stages, ops, envs, time.Now().Add(-30*24*time.Hour))
@@ -400,7 +400,7 @@ func stepGates(m block.PlatformMap, types map[string]string) []refusal.Refusal {
 func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r block.RemovedOffering) string {
 	uses, err := p.uses(ctx, block.KindOffering, block.Ref{Repo: path.Join(registry, r.Offering)})
 	if err != nil {
-		return "what uses " + r.Offering + " in " + r.Environment + " could not be read (" + err.Error() + "), so it stays listed"
+		return "what uses " + r.Offering + " in " + r.Environment + " could not be read (" + refusal.Cause(ctx, err) + "), so it stays listed"
 	}
 	var names []string
 	hidden := 0
@@ -674,7 +674,7 @@ func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block
 		}
 		values, dgst, err := s.readDeclaration(ctx, settingsStore(q.Registry), tag)
 		if err != nil {
-			page.Partial = "reading " + repo + ":" + tag + ": " + err.Error()
+			page.Partial = "reading " + repo + ":" + tag + ": " + refusal.Cause(ctx, err)
 			continue
 		}
 		doc, _ := yaml.Marshal(values) // decoded values always marshal

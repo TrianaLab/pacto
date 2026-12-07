@@ -1,20 +1,23 @@
 package productview
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // InstallationPending fills in the cluster join requests of an
 // installation answer from l, the list as its reader sees it: the pending
 // rows, read from the registry, or null with why when l could not be read
-// (err), hides rows or is partial.
-func InstallationPending(in *fleet.InstallationInput, l delivery.ClusterJoinList, err error) {
+// (err, in fixed words for a remote caller: refusal.Cause), hides rows or
+// is partial.
+func InstallationPending(ctx context.Context, in *fleet.InstallationInput, l delivery.ClusterJoinList, err error) {
 	if err != nil {
-		in.JoinSource = "the member clusters could not be read: " + err.Error()
+		in.JoinSource = "the member clusters could not be read: " + refusal.Cause(ctx, err)
 		return
 	}
 	if at, err := time.Parse(time.RFC3339, l.AsOf); err == nil {

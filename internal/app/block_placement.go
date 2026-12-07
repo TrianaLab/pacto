@@ -102,7 +102,7 @@ func ingressClass(ctx context.Context, dyn dynamic.Interface, env, name string) 
 		case apierrors.IsNotFound(err):
 			return []refusal.Refusal{*refusal.New(refusal.NotFound, at, "the target cluster serves no IngressClass "+name)}, nil
 		}
-		why = "reading IngressClass " + name + ": " + err.Error()
+		why = "reading IngressClass " + name + ": " + refusal.Cause(ctx, err)
 	}
 	return nil, []block.Note{{Code: refusal.LimitsUnchecked, Path: at, Message: "the ingress class of " + env + " is unchecked: " + why,
 		Next: "plan the placement again from a context that reaches the target cluster"}}
@@ -153,7 +153,7 @@ func objectsDrift(ctx context.Context, dyn dynamic.Interface, objs []block.Objec
 		case apierrors.IsNotFound(err):
 			state = "missing"
 		case err != nil:
-			return &ObjectsDrift{Unknown: "reading " + kind + " " + path.Join(ns, name) + ": " + err.Error()}
+			return &ObjectsDrift{Unknown: "reading " + kind + " " + path.Join(ns, name) + ": " + refusal.Cause(ctx, err)}
 		case !carries(live.Object, o):
 			state = "differs"
 		}

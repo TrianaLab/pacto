@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -374,6 +375,14 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	}
 	cfg.Transformers = append(cfg.Transformers, s.servedErrors)
 	api := humago.New(mux, cfg)
+	// A restricted caller's request reads a call's error in fixed words in
+	// every reason and note (refusal.Cause, sec-c p12 F4).
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		if s.statsRestricted(ctx.Context()) {
+			ctx = huma.WithContext(ctx, refusal.Remote(ctx.Context()))
+		}
+		next(ctx)
+	})
 	s.RegisterOperations(api)
 	s.RegisterRawRoutes(mux)
 }

@@ -6,7 +6,9 @@
 package refusal
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 )
@@ -283,4 +285,30 @@ func (r Refusal) Served() Refusal {
 		r.Message = e.Meaning + "; run the same request with the CLI on your machine to see why"
 	}
 	return r
+}
+
+// CauseHidden is what a restricted remote caller reads in place of a
+// registry, network or cluster call's error (Cause).
+const CauseHidden = "the call failed; run the same request with the CLI on your machine to see why"
+
+type remoteKey struct{}
+
+// Remote marks ctx as a request a restricted remote caller made: a viewer
+// of a shared dashboard, an open host's anonymous caller or a remote MCP
+// session. The server sets it where the request enters.
+func Remote(ctx context.Context) context.Context { return context.WithValue(ctx, remoteKey{}, true) }
+
+// IsRemote reports whether ctx is a restricted remote caller's request.
+func IsRemote(ctx context.Context) bool { return ctx.Value(remoteKey{}) != nil }
+
+// Cause is the text of err a reason, note or gate verdict carries: err
+// itself for the person running Pacto, and CauseHidden for a restricted
+// remote caller, so no caller learns what answered at an address the server
+// dialed with its own credentials (sec-c p12 F4). The server logs the cause.
+func Cause(ctx context.Context, err error) string {
+	if !IsRemote(ctx) {
+		return err.Error()
+	}
+	slog.WarnContext(ctx, "a call failed for a remote caller", "error", err)
+	return CauseHidden
 }

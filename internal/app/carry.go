@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -119,7 +120,7 @@ func carried(ctx context.Context, st *acceptanceStore, base carryBase, service s
 	attached, more, err := st.readAcceptances(ctx, acceptanceQuery{Subject: base.repo + "@" + base.digest, Repo: base.repo, Service: service,
 		Version: base.version, Owner: delivery.DeclaredOwner(base.b.Contract, rec), Contract: base.b.Contract, Record: rec, Wants: func(impact.Acceptance) bool { return false }})
 	if err != nil {
-		notes = append(notes, "acceptances of "+base.version+" not read, none carried: "+err.Error())
+		notes = append(notes, "acceptances of "+base.version+" not read, none carried: "+refusal.Cause(ctx, err))
 	}
 	notes = append(notes, slices.DeleteFunc(more, func(n string) bool { return n == publicGoodNote })...)
 	for _, j := range attached {

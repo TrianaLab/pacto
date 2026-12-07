@@ -2,6 +2,7 @@ package refusal
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"regexp"
@@ -252,5 +253,20 @@ func TestServedHidesTransportErrors(t *testing.T) {
 	}
 	if r := New(NotFound, "x", "kept"); r.Served() != *r {
 		t.Error("another code changed")
+	}
+}
+
+// TestCauseHidesTheErrorFromARemoteCaller: a reason or note built from a
+// registry, network or cluster call's error reads the error for the person
+// running Pacto and fixed words for a restricted remote caller (sec-c p12
+// fixD).
+func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	if got := Cause(t.Context(), err); got != err.Error() || IsRemote(t.Context()) {
+		t.Fatalf("local: %q", got)
+	}
+	ctx := Remote(t.Context())
+	if got := Cause(ctx, err); got != CauseHidden || strings.Contains(got, "10.0.0.1") || !IsRemote(ctx) {
+		t.Fatalf("remote: %q", got)
 	}
 }

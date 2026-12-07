@@ -81,6 +81,21 @@ func bindingFleetEnvs(t *testing.T, declared map[string][]string, edits ...func(
 	return snap
 }
 
+// TestBindingImpactHidesTheCauseFromARemoteCaller: a remote caller reads an
+// unread fleet's gate verdict in fixed words, never what the source answered
+// (sec-c p12 fixD).
+func TestBindingImpactHidesTheCauseFromARemoteCaller(t *testing.T) {
+	partial := *bindingFleet(t)
+	partial.Completeness, partial.Limitations = fleet.CompletenessPartial, []fleet.Limitation{{Code: "SOURCE_UNAVAILABLE", Message: "oci down"}}
+	var p block.Plan
+	ctx := refusal.Remote(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: &partial}}))
+	bindingPlanner{&Service{}}.impact(ctx, block.Change{Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": "x"}}},
+		bindingDraft{repo: "ghcr.io/acme/postgresql", from: "16.1.0"}, &p)
+	if len(p.Gates) != 1 || strings.Contains(p.Gates[0].Verdict, "oci down") || !strings.Contains(p.Gates[0].Verdict, refusal.CauseHidden) {
+		t.Fatalf("a remote caller's unread fleet: %+v", p)
+	}
+}
+
 // TestBindingImpactNamesConsumersAndLiveComposites: a rebinding names every
 // consumer of the offering and the live composites it moves on their next
 // provision: only those of the environment it rebinds, every one when the

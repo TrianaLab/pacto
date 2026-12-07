@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -44,6 +45,21 @@ func TestServedRefusalsMiddleware(t *testing.T) {
 		raw, _ := json.Marshal(out)
 		if strings.Contains(string(raw), "10.0.0.1") {
 			t.Errorf("%s: %s", name, raw)
+		}
+	}
+}
+
+// TestHTTPServerHidesPlainErrors: over HTTP a tool's plain error (no
+// refusal) reads fixed words, never the registry or cluster call's error
+// behind it; over stdio the person beside the server reads the cause
+// (sec-c p12 fixD).
+func TestHTTPServerHidesPlainErrors(t *testing.T) {
+	src := func(context.Context) (*fleet.Query, error) { return nil, errors.New(internalCause) }
+	for transport, leaks := range map[string]bool{"http": false, "stdio": true} {
+		res := callToolOn(t, mustNew("test", Authoring{}, Modes{Transport: transport, Fleet: &FleetMode{Src: src}}), "pacto_fleet_status", nil)
+		raw, _ := json.Marshal(res)
+		if !res.IsError || strings.Contains(string(raw), "10.0.0.1") != leaks {
+			t.Errorf("%s: %s", transport, raw)
 		}
 	}
 }

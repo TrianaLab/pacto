@@ -167,7 +167,7 @@ func recordFeedback(ctx context.Context, sink *FeedbackSink, rec *runrecord.Reco
 	}
 	at, err := sink.Write(ctx, *rec)
 	if err != nil {
-		return audit + " only; the run record was not written: " + err.Error()
+		return audit + " only; the run record was not written: " + refusal.Cause(ctx, err)
 	}
 	return audit + " and the run record at " + at
 }
