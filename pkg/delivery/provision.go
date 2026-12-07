@@ -551,7 +551,7 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		}
 		// A rebinding moves an existing resource only through a provision a
 		// person approves (D18): the move is destructive whatever the state.
-		c.Destructive = moved(old, cur) || c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
+		c.Destructive = moved(old, cur) || c.Stateful && (c.Action == ProvisionReplace || shrinks(old, cur, c.Fields))
 		c.Fields = c.Fields[:min(len(c.Fields), MaxListedObjects)]
 	}
 	return c, true
@@ -627,10 +627,11 @@ func changedPaths(a, b map[string]any, prefix string) []string {
 
 // shrinks reports whether a changed field holds a lower number or quantity
 // than before, or no value where it held one: the provider's default may be
-// smaller, and Pacto cannot tell.
-func shrinks(old, cur map[string]any, fields []string) bool {
+// smaller, and Pacto cannot tell. A side that sets no value asks for its
+// offering schema's default, so 10 by default then 5 shrinks.
+func shrinks(old, cur *request, fields []string) bool {
 	for _, f := range fields {
-		va, vb := leaf(old, f), leaf(cur, f)
+		va, vb := old.valueAt(f), cur.valueAt(f)
 		if va != nil && vb == nil {
 			return true
 		}
@@ -665,6 +666,15 @@ func quantity(v any) (float64, bool) {
 		return n * mult, err == nil && ok
 	}
 	return 0, false
+}
+
+// valueAt is the value r asks for at the dot path f: the one it sets, else
+// the default its offering schema gives the field; nil for neither.
+func (r *request) valueAt(f string) any {
+	if v := leaf(r.values, f); v != nil {
+		return v
+	}
+	return schemax.NodeAt(r.doc, strings.Split(f, "."))["default"]
 }
 
 func leaf(m map[string]any, path string) any {

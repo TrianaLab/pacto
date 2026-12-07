@@ -4,17 +4,21 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // ContractEditor edits, in place, the bundle folder dir of a published
@@ -40,6 +44,8 @@ type revisionDraft struct {
 	files         map[string][]byte
 	diff          diff.Result
 	detail        any
+	// from and to are the revision edited and the edited one.
+	from, to *contract.Bundle
 }
 
 // planRevisionEdit plans c, an edit of a published service revision, with
@@ -50,8 +56,51 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	if err != nil {
 		return block.Plan{}, err
 	}
+	notes := s.destructiveNotes(ctx, d)
+	var person []refusal.Code
+	if len(notes) > 0 {
+		person = []refusal.Code{refusal.DestructiveNeedsPerson}
+	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
-		Detail: d.detail, IntentDigest: filesDigest(d.files)}, nil
+		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
+}
+
+// destructiveNotes are the provision changes d asks for in each environment
+// of either revision that delete, replace or shrink a stateful offering, by
+// the provision gate's own rule (delivery.PlanProvision): each needs a
+// person, as its provision will (DestructiveNeedsPerson).
+// ponytail: a configuration whose offering does not resolve plans nothing
+// here; the provision gate holds it as unknown when it runs.
+func (s *Service) destructiveNotes(ctx context.Context, d revisionDraft) []block.Note {
+	from, to := s.provisionRevision(ctx, d.repo, d.from), s.provisionRevision(ctx, d.repo, d.to)
+	envs := map[string]bool{}
+	for _, c := range []*contract.Contract{d.from.Contract, d.to.Contract} {
+		for _, e := range c.Environments {
+			envs[e.Name] = true
+		}
+	}
+	e, _ := refusal.Lookup(refusal.DestructiveNeedsPerson)
+	var notes []block.Note
+	for _, env := range slices.Sorted(maps.Keys(envs)) {
+		plan := delivery.PlanProvision(delivery.ProvisionInput{Environment: env, From: from, To: to})
+		for _, c := range plan.Changes {
+			if c.Destructive {
+				notes = append(notes, block.Note{Code: e.Code, Path: "environments." + env + "." + c.Configuration,
+					Message: c.Action + " of the stateful offering " + c.Offering + " that configuration " +
+						c.Configuration + " asks for in " + env + " (" + strings.Join(c.Fields, ", ") + "): " + e.Meaning,
+					Next: "a person decides: the provision of this revision waits for one"})
+			}
+		}
+	}
+	return notes
+}
+
+// provisionRevision is b, a revision of repo, as a provision plan reads it:
+// with its configuration refs resolved.
+func (s *Service) provisionRevision(ctx context.Context, repo string, b *contract.Bundle) delivery.Revision {
+	opts := validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)}
+	refs, _ := validation.ResolveConfigRefs(ctx, b.Contract, b.FS, opts)
+	return delivery.Revision{ContractRef: repo, Bundle: b, ConfigRefs: refs}
 }
 
 // publishRevisionEdit publishes the edited revision p planned, signed by
@@ -121,6 +170,7 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
 	d.diff = *diff.Compare(ctx, b.Contract, nc, b.FS, mapFS(d.files))
+	d.from, d.to = b, &contract.Bundle{Contract: nc, FS: mapFS(d.files)}
 	return d, d.raise(newest, c.Edit.Set["version"])
 }
 

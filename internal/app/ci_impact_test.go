@@ -278,16 +278,18 @@ func TestCIUnchangedRunsNoImpact(t *testing.T) {
 	}
 }
 
-func TestCIImpactErrorUnverified(t *testing.T) {
+// TestCIImpactOnAHiddenView: a view that hides services still holds the
+// changed folder, which the plan places in its repository's domain, so its
+// impact is analysed, never refused as hidden; the hidden consumers keep it
+// unverified.
+func TestCIImpactOnAHiddenView(t *testing.T) {
 	t.Parallel()
 	e := newCIRepo(t)
 	e.additiveReports(t)
-	// A view that hides services refuses a revision it cannot see: here the
-	// local one, since --local names a folder without it.
 	fo := FleetOptions{LocalRoots: []string{t.TempDir()}, extraSources: []fleet.Source{fleet.NewMemorySource("hidden", "argument",
 		&fleet.Collection{Limitations: []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}})}}
 	p, res := e.planWith(t, fo)
-	if r := row(t, p, "reports"); len(res) != 0 || !strings.HasPrefix(r.Impact.Text, "unverified (impact: ") {
+	if r := row(t, p, "reports"); len(res) != 1 || r.Impact.Gate != impact.GateUnverified || strings.HasPrefix(r.Impact.Text, "unverified (impact: ") {
 		t.Fatalf("row = %+v", r)
 	}
 }

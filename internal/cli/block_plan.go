@@ -488,7 +488,8 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 // its impact analysed over the caller's fleet view when the caller has one.
 func revisionEditor(svc *app.Service) app.ContractEditor {
 	return pactomcp.RevisionEditor(svc.ValidationReport, func(ctx context.Context, snap *fleet.FleetSnapshot, req pactomcp.ImpactRequest) (*impact.Result, error) {
-		return svc.ImpactWithSnapshot(ctx, app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, Domain: req.Domain}, snap)
+		opts := app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, Domain: req.Domain, NewDirName: req.NewDirName}
+		return svc.ImpactWithSnapshot(ctx, opts, snap)
 	})
 }
 

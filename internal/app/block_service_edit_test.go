@@ -111,6 +111,46 @@ func TestRevisionEditPlansAndPublishes(t *testing.T) {
 	}
 }
 
+// TestRevisionEditShrinkNeedsPerson: an edit that shrinks the storage a
+// stateful offering gives a configuration (10 by its default, then 5) is
+// destructive in its plan, by the provision gate's own rule, and needs a
+// person; a growth needs none.
+func TestRevisionEditShrinkNeedsPerson(t *testing.T) {
+	e := newCatEnv(t, false)
+	schema := `{"type":"object","properties":{"class":{"type":"string"},"storageGi":{"type":"integer","default":10,"x-pacto-tier":"tunable"}}}`
+	pg := e.pushFiles(t, e.registry+"/postgresql", "1.0.0", map[string][]byte{
+		"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.0.0, offering: postgresql}\n" +
+			"state: {type: stateful, persistence: {scope: local, durability: persistent}, dataCriticality: high}\n" +
+			"configurations:\n  - {name: provisioning, schema: configuration/schema.json}\n"),
+		"configuration/schema.json": []byte(schema)}, e.vendor)
+	e.pushFiles(t, e.registry+"/invoices", "0.3.0", map[string][]byte{
+		"pacto.yaml": []byte(invoicesYAML("0.3.0", "") + "configurations:\n  - name: database\n    ref: oci://" + e.registry + "/postgresql:1.0.0@" + pg +
+			"\n    values: {class: small}\nenvironments:\n  - {name: staging, file: staging.yaml}\n"),
+		"staging.yaml": []byte("database: {class: small}\n")}, e.vendor)
+	sized := func(gi string) ContractEditor {
+		return func(_ context.Context, dir string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+			return "sized", os.WriteFile(filepath.Join(dir, "staging.yaml"), []byte("database: {class: small, storageGi: "+gi+"}\n"), 0o600)
+		}
+	}
+	plan := func(gi string) block.Plan {
+		t.Helper()
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Registry: e.registry}, EditContract: sized(gi)})
+		p, err := servicePlanner{e.svc}.Plan(ctx, summarize("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan("5")
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.DestructiveNeedsPerson || p.Notes[0].Path != "environments.staging.database" ||
+		!strings.Contains(p.Notes[0].Message, "storageGi") || len(p.NeedsPerson) != 1 || p.NeedsPerson[0] != refusal.DestructiveNeedsPerson {
+		t.Fatalf("a shrink: %+v %+v", p.NeedsPerson, p.Notes)
+	}
+	if p := plan("20"); len(p.Notes) != 0 || len(p.NeedsPerson) != 0 {
+		t.Fatalf("a growth: %+v %+v", p.NeedsPerson, p.Notes)
+	}
+}
+
 // TestRevisionEditVersion: a revision start edits the version it pins, at
 // a version above the newest; a version the edit sets must clear the bump
 // its grade needs over the newest (VersionBumpRequired), and one the
