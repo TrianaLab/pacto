@@ -161,7 +161,20 @@ type bearer struct {
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return b.base.RoundTrip(r)
+	resp, err := b.base.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	// A provider that echoes the credential never gets it into a verdict,
+	// which lands in Stage status and signed records (SEC-C-068). Bounded
+	// one past maxAnswer, so an answer over it is still refused as one.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(bytes.ReplaceAll(data, []byte(b.token), []byte("[redacted]"))))
+	return resp, nil
 }
 
 // withCredential is client sending token, client itself without one.
