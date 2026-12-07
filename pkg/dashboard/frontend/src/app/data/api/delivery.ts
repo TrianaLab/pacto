@@ -48,6 +48,8 @@ export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
   // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
   proposed: { name: string; source: string }[];
+  // while no platform map is published: the platform map the installation settings' ladder seeds, the first one to publish
+  seed: Record<string, unknown> | null;
   movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
@@ -323,6 +325,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
+    seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(more.all ?? env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !(more.all ?? env.environments)?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],

@@ -819,6 +819,8 @@ type environmentsOutput struct {
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
 		// PromotionOwnedBy is the installation's, from the promoter's view.
 		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
+		// LadderSeed is the installation's, from the promoter's view.
+		LadderSeed map[string]any `json:"ladderSeed,omitempty" doc:"While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published"`
 		// Members are read only with service, on a hub with members.
 		// Ladders and Moving are the live metro map's (#600 P37d), over every page.
 		Ladders     []DeliveryLadder             `json:"ladders" doc:"The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates"`
@@ -927,6 +929,9 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
 	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
+	if inst.view != nil {
+		out.Body.LadderSeed = inst.view.Seed
+	}
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)

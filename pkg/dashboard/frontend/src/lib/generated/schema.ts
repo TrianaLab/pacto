@@ -5530,6 +5530,10 @@ export interface components {
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
             hiddenClusters?: number;
+            /** @description While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published */
+            ladderSeed?: {
+                [key: string]: unknown;
+            };
             /** @description The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates */
             ladders: components["schemas"]["DeliveryLadder"][] | null;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */

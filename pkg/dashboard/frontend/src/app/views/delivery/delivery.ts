@@ -82,7 +82,7 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 
 // The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
 // step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
-export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks'>>): CodeSpec {
+export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
@@ -96,7 +96,9 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   const t = (M.toks ?? []).find((x) => x.ver && x.name && !/^(frozen|paused|blocked):/.test(x.key));
   const env = t ? M.rungs[t.k]?.name ?? '' : '';
   const promo = t ? [{ name: `promotion-${t.svc}-${t.ver}.yaml`, kind: 'Promotion, as read', text: `# ${t.svc} ${t.ver} on the map, as of ${M.asOf}; pacto delivery get ${t.name} -n ${t.ns} reads the whole Operation\n${toYaml({ service: t.svc, version: t.ver, environment: env || undefined, state: t.st, why: t.why, operation: `${t.ns}/${t.name}` }).trimStart()}`, nodiff: true }] : [];
-  return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...promo] };
+  // nobody published a platform map yet: the seed the installation settings give is the first declaration to sign
+  const seed = M.seed ? [{ name: 'platform-map.yaml', kind: 'The seed, not published yet', text: `# Nobody published a platform map yet: this is the one the installation settings' ladder seeds.\n# Publish it as yourself: pacto block publish ladder/platform-map --values platform-map.yaml prints its plan, then signs it\n${toYaml(M.seed).trimStart()}`, nodiff: true }] : [];
+  return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
 }
 
 // ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a

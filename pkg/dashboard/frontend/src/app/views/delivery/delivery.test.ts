@@ -151,6 +151,17 @@ describe('the Delivery data layer', () => {
     expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
   });
 
+  it('offers the seed the installation settings give, while no platform map is published, as the declaration to publish', () => {
+    expect(modelOf(ENV, INBOX).seed).toBeNull();
+    const M = modelOf({ ...ENV, ladderSeed: { ladders: [{ name: 'default', path: ['staging', 'prod'] }] } } as never, INBOX);
+    expect(M.seed).toEqual({ ladders: [{ name: 'default', path: ['staging', 'prod'] }] });
+    const c = ladderCode(M);
+    expect(c.files[1]).toMatchObject({ name: 'platform-map.yaml' });
+    expect(c.files[1].text).toContain('pacto block publish ladder/platform-map --values platform-map.yaml');
+    expect(c.files[1].text).toContain('ladders:\n  - name: default\n');
+    expect(ladderCode(modelOf(ENV, INBOX)).files.some((f) => f.name === 'platform-map.yaml')).toBe(false);
+  });
+
   it('glides a chip the live poll moved to another station from where it was, and never one that only reflowed', () => {
     document.body.innerHTML = '<div id="app"><div data-env="prod"><span data-tok="a"></span><span data-tok="b"></span><span data-tok="c"></span></div></div>';
     const [a, b, c] = [...document.querySelectorAll<HTMLElement>('[data-tok]')];
