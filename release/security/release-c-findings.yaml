@@ -1768,7 +1768,12 @@
   scenario: An OpenCost auth Secret or a federation credential reached source status, a fleet answer, the Data sources payload or an ociindex checkpoint -> a credential readable by every fleet reader.
   owner: 515-S14
   files: [internal/fleetsrc, pkg/ociindex]
-  status: open
+  status: fixed
+  fix: 05b558090
+  tests:
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+    - internal/app.TestInstalledSourcesTokenBoundToHost
+  mutation: the child's refusal code kept verbatim when it is not code-shaped (the codeShape check dropped in InstallationSource.read) turns the OpenCost and child installation tokens in source state row of TestNoSurfaceLeaksTheCanary red (go test -tags integration ./tests/integration -run TestNoSurfaceLeaksTheCanary, run locally). Both tokens come from the environment (federationTokenEnv, never a flag or registry value), bound to one host (TestInstalledSourcesTokenBoundToHost); pkg/ociindex checkpoints carry index entries only.
   # Absent on the branch: no OpenCost source, no pacto-installation
   # federation source and no pkg/ociindex. Re-check after 515-S14 merges:
   # both credentials are secretKeyRef only (a literal in values or flags is
@@ -1785,7 +1790,13 @@
   scenario: A gate provider credential (secretKeyRef in delivery.gates.providers) or a settings declaration value reached the promoter's logs, a verdict message, a refusal text or the published settings artifact -> a provider's credential readable by every Stage reader or registry puller.
   owner: 511-S9
   files: [pkg/delivery/gate.go]
-  status: open
+  status: fixed
+  fix: 439475acf
+  tests:
+    - pkg/delivery.TestProviderCredentialNeverInAVerdict
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+    - pkg/delivery.TestProviderCredentialIsABearerFromItsSecret
+  mutation: the response redaction dropped from the bearer transport turns TestProviderCredentialNeverInAVerdict and the gate provider credential in verdicts row of TestNoSurfaceLeaksTheCanary red (integration run locally); provider credentials are secretKeyRef only (TestProviderCredentialIsABearerFromItsSecret) and a settings literal is refused (S-06).
   # Present on the branch: a provider URL with a user or password is
   # refused and every message names it by where() (scheme, host and path),
   # pinned by the "refusal and error texts" row of
@@ -1803,7 +1814,13 @@
   scenario: An offering accepted a static cloud key, or generated a cloud policy wider than its allowlist, for a workload-identity binding -> a long-lived cloud credential in a Secret any reader of the namespace holds, or more cloud access than the offering declares.
   owner: 515-S5
   files: [pkg/wrapgen]
-  status: open
+  status: fixed
+  fix: fd183a6b2
+  tests:
+    - pkg/producer.TestGeneratedCloudPolicyMatchesAllowlist
+    - pkg/fleet.TestStaticRefusedUnderIDPUnlessAllowed
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: one more action appended to each allowlisted kind's actions turns TestGeneratedCloudPolicyMatchesAllowlist red; a static-key ProviderConfig read as a risk under profile platform turns TestStaticRefusedUnderIDPUnlessAllowed red. Pacto reads a ProviderConfig's credential source, never its keys, and a rendered static cloud key is the test render row of TestNoSurfaceLeaksTheCanary (aws_secret_access_key in a Secret and a wrapped ProviderConfig).
   # Present: IRSA and workload-identity annotations are privileged fields
   # (S-02, TestPrivilegedPaths). Absent: StaticCredentialsRefused and the
   # generated cloud policy (KB-S5-5). Re-check after 515-S5b merges: write
@@ -1818,7 +1835,12 @@
   scenario: The Audit log export (pacto audit export and its dashboard route, NDJSON and CSV) carried a secret value an audited operation held (a rotate-secret value, a provider credential) -> a credential in every exported audit file.
   owner: '#600'
   files: [pkg/dashboard]
-  status: open
+  status: refuted
+  refuter: "No Audit log export is served on the branch: no pacto audit export command and no /api/audit route (ci.AuditLogServed reads a capability no dashboard sets). The OpenAPI row of TestNoSurfaceLeaksTheCanary fails once a /api/audit route appears, so the story that adds it adds its NDJSON and CSV canary rows."
+  fix: 05b558090
+  tests:
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: a /api/audit/export path added to the generated OpenAPI document turns the OpenAPI document row of TestNoSurfaceLeaksTheCanary red (integration run locally).
   # Absent on the branch: no pacto audit export and no Audit log route
   # (ci.AuditLogServed reads a capability no dashboard here sets). Re-check
   # after the story that ships the Audit log export merges: add NDJSON and
