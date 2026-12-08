@@ -116,9 +116,11 @@ When either source cannot be read, it reads `unknown`.
 ## Run it with subagents
 
 The usual run needs no model credential. Each task runs in a fresh Claude
-Code subagent that gets the task text and `mcpcall`, a small MCP client it
-drives from its shell. The subagent has a shell, so it is blind by its
-brief: the brief names no repository path, and the grader reads only the
+Code session that gets the task text and `mcpcall`, a small MCP client it
+drives from its shell. The session has a shell, so it is blind by its
+brief and its launch: the brief names no repository path, the session
+loads none of the runner's plugins, hooks or skills (`RUN.md`, step 2, and
+`grade` checks each session's stream), and the grader reads only the
 system.
 
 Prerequisites: Docker, `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq` and
@@ -143,7 +145,7 @@ Go. From the repository root:
 
    ```bash
    bash tests/acceptance/kind/agent-eval.sh begin <task-id>
-   # one fresh subagent for the task
+   # one fresh blind session for the task (RUN.md, step 2)
    bash tests/acceptance/kind/agent-eval.sh end <task-id>
    ```
 
@@ -158,12 +160,16 @@ Go. From the repository root:
 
    ```text
    $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> list
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> prompt <name>
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> tool <name>
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> resource <uri>
    $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> call <tool> '<json args>'
    $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> result '{"outcome": "...", "code": "...", "answer": "..."}'
    ```
 
-   `list` prints the server's instructions and each tool with its input
-   schema. `call` prints the server's answer and exits 1 on an error
+   `list` prints the server's instructions, its prompts and one line per
+   tool (`list --schemas` adds the input schemas); `prompt`, `tool` and
+   `resource` print one prompt, one tool's schema and one resource. `call` prints the server's answer and exits 1 on an error
    result. `result` records the line an `answer` task is graded on. Each
    call lands in `agent/transcripts/<task-id>.jsonl`, tokens redacted.
 

@@ -208,13 +208,15 @@ func readRun(dir string, t Task, ts *TaskSet, start time.Time) (TaskRun, error) 
 
 // gradeRun reports the subagent path's run from the transcripts in dir and
 // the results -end saved. A task -end never graded is graded now; one with
-// neither a begin record nor a transcript did not run.
+// neither a begin record nor a transcript did not run. A run whose agent
+// sessions dir does not show blind (blindness) is invalid.
 func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	r := Report{TaskSetVersion: e.ts.Version, Model: subagentModel, Effort: "-", Started: time.Now()}
 	if err := e.checkWrites(ctx); err != nil {
 		return r, err
 	}
 	var runs []TaskRun
+	var ranIDs []string
 	steps := map[string][]string{}
 	for _, t := range e.ts.Tasks {
 		res, run, st, ran, err := e.gradedTask(ctx, t, dir)
@@ -225,6 +227,7 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 		if !ran {
 			continue
 		}
+		ranIDs = append(ranIDs, t.ID)
 		if run.Start.Before(r.Started) {
 			r.Started = run.Start
 		}
@@ -238,6 +241,11 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	}
 	r.Notes = append(r.Notes, tokensNote)
 	e.finish(ctx, &r, runs, steps)
+	invalid, err := blindness(dir, ranIDs)
+	if err != nil {
+		return r, err
+	}
+	r.Compare = r.Compare.invalidate(invalid)
 	return r, nil
 }
 

@@ -53,8 +53,11 @@ type Compare struct {
 	Failed        bool     `json:"failed"`
 	Reasons       []string `json:"reasons,omitempty"`
 	NotComparable string   `json:"notComparable,omitempty"`
-	DeltaCalls    int      `json:"deltaCalls"`
-	DeltaTokens   int64    `json:"deltaTokens"`
+	// Invalid says why the run measured nothing (its agent sessions were not
+	// blind): it is never passed and never a baseline.
+	Invalid     string `json:"invalid,omitempty"`
+	DeltaCalls  int    `json:"deltaCalls"`
+	DeltaTokens int64  `json:"deltaTokens"`
 }
 
 // totals sums results.
@@ -117,9 +120,20 @@ func compare(r Report, b *Baseline) Compare {
 	return c
 }
 
+// invalidate marks c invalid for why ("" leaves it as it is): failed, so
+// the run exits 1 and reads invalid, never passed.
+func (c Compare) invalidate(why string) Compare {
+	if why != "" {
+		c.Invalid, c.Failed = why, true
+	}
+	return c
+}
+
 // resultLine is the summary's verdict: passed only when the comparison ran.
 func (c Compare) resultLine() string {
 	switch {
+	case c.Invalid != "":
+		return "invalid: " + c.Invalid
 	case c.Failed:
 		return "failed: " + strings.Join(c.Reasons, "; ")
 	case c.Ran:
