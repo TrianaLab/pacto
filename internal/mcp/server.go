@@ -42,16 +42,22 @@ func blockSentence(b *BlockMode) string {
 		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
 			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
 			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
-			"service from a golden path pacto fleet entities --template lists."
+			"service from a golden path pacto fleet entities --template lists. " + plannedKinds(b)
 	case b.Drafts:
 		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
 			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
-			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio."
+			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio. " + plannedKinds(b)
 	case b.Plans:
 		return blockReadsSentence + "pacto_block_plan with kind service and start scratch drafts a new contract from a name and an owner here; " +
 			"every other plan and pacto_block_publish run beside you, from pacto mcp --transport stdio."
 	}
 	return blockReadsSentence + "Plan and publish blocks beside you with pacto_block_plan and pacto_block_publish, from pacto mcp --transport stdio."
+}
+
+// plannedKinds names every kind b's pacto_block_plan plans with its
+// purpose, from the kind registry, so the instructions never drift from it.
+func plannedKinds(b *BlockMode) string {
+	return "The kinds it plans: " + kindsDoc(b) + "."
 }
 
 // remoteInstructions describe the contract tools an HTTP server offers: only

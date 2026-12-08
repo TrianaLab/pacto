@@ -810,7 +810,7 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 // read the producer inventory, so a control-plane change and every
 // producer's presence read unknown, naming the promoter, which reads it.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
-	return delivery.RenderPlace{Cluster: p.cluster(ctx), Unread: unreadByClient}
+	return delivery.RenderPlace{Cluster: p.cluster(ctx), Unread: unreadByClient, ReadOnPropose: true}
 }
 
 // unreadByClient is why a client plan reads no producer inventory and no

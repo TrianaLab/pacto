@@ -183,4 +183,11 @@ func TestProvisionUnreadInventoryNamesWhoReadsIt(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || !strings.HasSuffix(v.Message, "whose producer inventory was not read: the promoter reads it") {
 		t.Fatalf("%+v", v)
 	}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Citation["next"] == ProposeNext {
+		t.Fatalf("a reader the promoter does not follow keeps the CLI check: %+v", v)
+	}
+	in.Place.ReadOnPropose = true
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || v.Citation["next"] != ProposeNext {
+		t.Fatalf("the promoter reads the inventory once proposed: %+v", v)
+	}
 }

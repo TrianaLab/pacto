@@ -123,7 +123,7 @@ func TestCreatePromptFollowsPattern(t *testing.T) {
 func TestCreatePromptUsesPlanGateAndTunableOnly(t *testing.T) {
 	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil)
 	for _, want := range []string{"Set only the parameters the offering schema marks x-pacto-tier: tunable", "contract-tier values come from the offering and you never set them",
-		"Proceed only when predicted reads Proceeds or Held and every entry in verdicts", "act on the refusal code's next step", "type delivery.pacto.trianalab.io/provision",
+		"Proceed when predicted reads Proceeds or Held and no entry in verdicts", heldOnUnknown, "act on the refusal code's next step", "type delivery.pacto.trianalab.io/provision",
 		"the contract of <service>"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the create prompt lacks %q", want)
@@ -401,8 +401,12 @@ func TestFlowPromptStepConditions(t *testing.T) {
 	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
 	calls, _ := promptSteps(t, live, "pacto_investigate", nil)
 	if len(calls) != 4 || calls[0] != (stepCall{Step: 1, Tool: "pacto_fleet_attention", Required: true}) ||
+		calls[2] != (stepCall{Step: 3, Tool: "pacto_impact", When: drillOutNamesImpact}) ||
 		calls[3].Tool != "pacto_delivery_operation_plan" || calls[3].Required || !strings.Contains(calls[3].When, "the fix is an operation") {
 		t.Errorf("investigate: %+v", calls)
+	}
+	if text := promptOn(t, live, "pacto_investigate", nil); !strings.Contains(text, "When the drill out lists no consumers and names no pacto_impact call, skip this call.") {
+		t.Errorf("the investigate prompt does not say when pacto_impact is skipped:\n%s", text)
 	}
 	calls, _ = promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
 	if !provisionStepsHold(calls) {
@@ -461,6 +465,31 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 	}
 	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_edit" }); calls[i].Required || calls[i].When != notDeclared {
 		t.Errorf("stdio server edit: %+v", calls[i])
+	}
+}
+
+// TestPlanFlowsProposeOnUnknown: an Unknown verdict never counts as Pass
+// and never stops a provision or promote flow: the plan is Held, the agent
+// proposes it and a person decides. Only Rejected, Waits or Fail stop it,
+// and the agent context says the same.
+func TestPlanFlowsProposeOnUnknown(t *testing.T) {
+	if strings.Contains(planRefused, "Unknown") || !strings.Contains(planRefused, "Fail") || !strings.Contains(planRefused, "Rejected or Waits") {
+		t.Errorf("planRefused = %q", planRefused)
+	}
+	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
+	for name, args := range map[string]map[string]string{"pacto_create_infrastructure": {"service": "orders"}, "pacto_promote": {"service": "orders", "stage": "prod"}} {
+		text := promptOn(t, live, name, args)
+		if !strings.Contains(text, heldOnUnknown) || strings.Contains(text, "Fail or Unknown") || strings.Contains(text, "reads Pass") {
+			t.Errorf("%s does not propose on Unknown:\n%s", name, text)
+		}
+		calls, _ := promptSteps(t, live, name, args)
+		if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" }); i < 0 || calls[i].StopWhen != planRefused {
+			t.Errorf("%s: %+v", name, calls)
+		}
+	}
+	ctx := AgentContext(func(string) bool { return true })
+	if !strings.Contains(ctx, "Unknown never counts as Pass: the plan is Held, so propose\n   it and a person decides.") || strings.Contains(ctx, "verdicts pass") {
+		t.Errorf("the agent context does not propose on Unknown:\n%s", ctx)
 	}
 }
 

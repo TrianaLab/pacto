@@ -126,7 +126,7 @@ func Kinds() []KindSpec {
 				"the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy,
 			Purpose: "a delivery gate a ladder names: policy, impact, readiness, approval, runtime, " +
-				"window (days, hours and freezes), progressive or external",
+				"window (a recurring hold by day and hour in a timezone, and freezes), progressive or external",
 			Document: policyDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},

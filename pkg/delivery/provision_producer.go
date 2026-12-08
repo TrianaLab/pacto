@@ -75,7 +75,7 @@ func installedNote(place RenderPlace, cluster, ref, subject string, isPackage bo
 		if place.Unread != "" {
 			msg += ": " + place.Unread
 		}
-		return note{result: Unknown, next: next, msg: msg}
+		return note{result: Unknown, next: place.unreadNext(next), msg: msg}
 	}
 	// A ref that is itself the package (an adapter's producer names the
 	// Crossplane package) is installed when the cluster lists its digest.

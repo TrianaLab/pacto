@@ -238,7 +238,7 @@ var tier0 = []OperationType{
 	},
 	{
 		ID: TypeFreeze, Version: "1.0.0", Facet: FacetFreeze,
-		Description:       "Freeze the Stage on the version it runs, so automation stops moving it until a person unfreezes it. The promoter raises one when a check after release fails and it cannot roll back, so the record names the failed version.",
+		Description:       "Freeze the Stage on the version it runs, so automation stops moving it until a person unfreezes it. The promoter raises one when a check after release fails and it cannot roll back, so the record names the failed version. For a recurring hold by day and hour in a timezone, plan a window policy, a block of kind policy (pacto_block_plan).",
 		Params:            []string{"from"},
 		Raisers:           []ActorClass{ClassHuman, ClassBreakGlass, ClassController},
 		PreGates:          []string{},

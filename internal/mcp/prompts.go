@@ -136,7 +136,7 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and proceed only when its gates pass.",
+		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and propose it unless a gate fails; a person decides what stays Unknown.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
 			{Name: "offering", Description: "The offering to use, when you know it"},
@@ -243,15 +243,20 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 		provisionSteps(s)...)
 }
 
-// planRefused is when a provision or promote plan stops the flow.
-const planRefused = "predicted reads Rejected or Waits, or a verdict reads Fail or Unknown"
+// planRefused is when a provision or promote plan stops the flow. An
+// Unknown verdict does not stop it: it never counts as Pass, so the plan is
+// Held and a person decides once it is proposed (heldOnUnknown).
+const planRefused = "predicted reads Rejected or Waits, or a verdict reads Fail"
+
+// heldOnUnknown is what an agent does with a plan a verdict leaves Unknown.
+const heldOnUnknown = "A verdict that reads Unknown never counts as Pass: the plan is Held for floor.decision, so propose it and a person decides; tell them which verdict is Unknown and why."
 
 // provisionSteps plan, confirm, propose and follow the provision.
 func provisionSteps(s served) []flowStep {
 	return []flowStep{
 		s.do("Plan the provision: call pacto_delivery_operation_plan with type delivery.pacto.trianalab.io/provision and the Stage. "+
-			"Proceed only when predicted reads Proceeds or Held and every entry in verdicts (the gates pacto.provisionTarget, pacto.offering, pacto.parameters, "+
-			"pacto.impact and pacto.destructive) reads Pass. When predicted reads Rejected or Waits, or a verdict reads Fail or Unknown, stop and act on the "+
+			"Proceed when predicted reads Proceeds or Held and no entry in verdicts (the gates pacto.provisionTarget, pacto.offering, pacto.parameters, "+
+			"pacto.impact and pacto.destructive) reads Fail. "+heldOnUnknown+" When "+planRefused+", stop and act on the "+
 			"refusal code's next step; pacto_delivery_refusals lists refused provisions with every code and next.", "pacto_delivery_operation_plan").
 			callsWhen(s, "pacto_delivery_refusals", planRefused).stopsWhen(planRefused),
 		s.do("To tell the person which consumers the change affects, call pacto_impact. It is context for your summary; the plan's verdicts decide.", "pacto_impact"),
@@ -279,7 +284,7 @@ func promoteSteps(args map[string]string, s served) []flowStep {
 		s.do("Read readiness and what is related: call pacto_fleet_explain with kind service and subject "+svc+". Its readiness says whether a production promote would pass: READINESS_BELOW_MINIMUM refuses it and READINESS_UNKNOWN holds it for a person; act on its fix and missing claims before you propose. Its pending changes and attention say what else may block the promote.",
 			"pacto_fleet_explain"),
 		s.do("List the versions "+stage+" may take with pacto_delivery_candidates.", "pacto_delivery_candidates"),
-		s.do("Plan: call pacto_delivery_operation_plan with stage "+stage+" and to. Read predicted, verdicts and floor; a verdict that reads Unknown never counts as Pass.",
+		s.do("Plan: call pacto_delivery_operation_plan with stage "+stage+" and to. Read predicted, verdicts and floor. "+heldOnUnknown+" When "+planRefused+", stop and act on the refusal code's next step.",
 			"pacto_delivery_operation_plan").stopsWhen(planRefused),
 		s.do("Impact: call pacto_impact from the running revision to the new one to name the consumers the change affects.", "pacto_impact"),
 		say("Confirm: show the person the plan. When floor.human is true a person answers its question; you never approve."),
@@ -290,6 +295,9 @@ func promoteSteps(args map[string]string, s served) []flowStep {
 		say(writePattern),
 	}
 }
+
+// drillOutNamesImpact is when the investigate flow runs pacto_impact.
+const drillOutNamesImpact = "the drill out names a pacto_impact call"
 
 func investigateSteps(args map[string]string, s served) []flowStep {
 	start := "Start at pacto_fleet_attention"
@@ -303,8 +311,8 @@ func investigateSteps(args map[string]string, s served) []flowStep {
 		s.do(start+". Items come most severe first, each with its source and when it was observed.", "pacto_fleet_attention"),
 		s.do("Drill in: call pacto_fleet_explain on the item's entity. Each attention item's drill in names the revision, the change or the evidence source that raised it.",
 			"pacto_fleet_explain"),
-		s.do("Drill out: the item's drill out lists the direct consumers with their range verdict and, where this server serves it, the exact pacto_impact call; run it to see every affected consumer.",
-			"pacto_impact"),
+		s.do("Drill out: the item's drill out lists the direct consumers with their range verdict and, where this server serves it, the exact pacto_impact call; run it to see every affected consumer. "+
+			"When the drill out lists no consumers and names no pacto_impact call, skip this call.", "pacto_impact").onlyWhen(drillOutNamesImpact),
 		s.do("When the fix is an operation (a restart, a scale override, a rollback), plan it with pacto_delivery_operation_plan instead of kubectl rollout restart, "+
 			"kubectl scale or kubectl delete pod, and follow the write pattern. Operate through Pacto; use the cluster directly only for break-glass.", "pacto_delivery_operation_plan").
 			onlyWhen("the fix is an operation, such as a restart, a scale override or a rollback"),

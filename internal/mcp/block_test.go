@@ -1011,3 +1011,35 @@ func TestBlockKindsListedWithPurposes(t *testing.T) {
 		t.Errorf("read-only server: %v", got)
 	}
 }
+
+// TestBlockKindsInInstructionsAndAgentContext: the instructions of a server
+// that writes or drafts blocks, and the agent context of one that serves
+// pacto_block_plan, name every kind it plans with its purpose, from the
+// kind registry, so an agent that greps them finds a recurring hold in a
+// timezone (a window policy) and a Crossplane provider (a producer); a
+// server that plans only services, and an agent context without
+// pacto_block_plan, list none.
+func TestBlockKindsInInstructionsAndAgentContext(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindPolicy: pl, block.KindProducer: pl}})
+	for name, b := range map[string]*BlockMode{"writes": {Kernel: k, Writes: true}, "drafts": {Kernel: k, Plans: true, Drafts: true}} {
+		got := instructionsFor(Authoring{}, Modes{Blocks: b})
+		for _, want := range []string{"The kinds it plans: service (", "policy (a delivery gate", "a recurring hold by day and hour in a timezone", "producer (", "a Crossplane provider"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s instructions lack %q:\n%s", name, want, got)
+			}
+		}
+	}
+	if got := instructionsFor(Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}); strings.Contains(got, "The kinds it plans") {
+		t.Errorf("a server that plans only services lists kinds:\n%s", got)
+	}
+	ctx := AgentContext(func(string) bool { return true })
+	for _, s := range block.Kinds() {
+		if line := "- " + string(s.Kind) + ": " + s.Purpose + ".\n"; strings.Contains(ctx, line) != (s.Pending == "") {
+			t.Errorf("agent context and %s (pending %q)", s.Kind, s.Pending)
+		}
+	}
+	if strings.Contains(AgentContext(func(n string) bool { return n != "pacto_block_plan" }), "## Block kinds") {
+		t.Error("an agent context without pacto_block_plan lists block kinds")
+	}
+}

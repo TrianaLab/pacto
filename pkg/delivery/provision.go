@@ -205,12 +205,30 @@ type ProvisionInput struct {
 // spec.package's digest, "" for none); nil when Pacto reads no producer
 // artifacts, which leaves a package producer's presence unknown. Unread
 // says why the inventory was not read when the reader knows ("" for no
-// reason), so the unknown names who can read it.
+// reason), so the unknown names who can read it. ReadOnPropose says the
+// promoter reads what this reader does not (the producer inventory and the
+// conformance proofs) once the operation is proposed, so such an unknown's
+// next step is to propose (ProposeNext).
 type RenderPlace struct {
-	Cluster, Hub string
-	Producers    map[string][]block.InstalledProducer
-	Package      func(ref string) (string, error)
-	Unread       string
+	Cluster, Hub  string
+	Producers     map[string][]block.InstalledProducer
+	Package       func(ref string) (string, error)
+	Unread        string
+	ReadOnPropose bool
+}
+
+// ProposeNext is the next step of an unknown the promoter reads once the
+// operation is proposed: it never counts as Pass, so the operation is Held
+// and a person decides.
+const ProposeNext = "propose: the promoter reads the conformance proofs and the producer inventory, and a person accepts what stays unknown"
+
+// unreadNext is the next step of an unknown that comes of what this reader
+// did not read: propose when the promoter reads it, else next.
+func (p RenderPlace) unreadNext(next string) string {
+	if p.ReadOnPropose {
+		return ProposeNext
+	}
+	return next
 }
 
 // renderCluster is the uid of the cluster an offering whose claims render
