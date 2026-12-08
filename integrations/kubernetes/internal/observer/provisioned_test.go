@@ -269,7 +269,7 @@ func TestProvisionedUnchangedRequestVerifies(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			in := provInput([]fleet.RawProvisioning{tc.report}, "")
-			in.EarlierRevision = tc.earlier
+			in.EarlierRevision, in.PublishedContract = tc.earlier, in.Contract
 			status, msg := operatorStatus(t, in)
 			if status != tc.want || !strings.Contains(msg, tc.msg) {
 				t.Fatalf("operator %s %q, want %s %q", status, msg, tc.want, tc.msg)
@@ -282,6 +282,48 @@ func TestProvisionedUnchangedRequestVerifies(t *testing.T) {
 				Pactos: []delivery.PactoView{p}})
 			if v.Result != tc.gate {
 				t.Errorf("verify gate %s (%s), want %s", v.Result, v.Message, tc.gate)
+			}
+		})
+	}
+}
+
+// The request compared is the one the provision plan compares, the published contract's: spec.overrides
+// never reach a provision, so an override that makes the request read like the earlier one covers nothing,
+// and one on an unchanged request still verifies. A ref whose provider is an interface, wherever it sits, or
+// an operator that hands the observer no published contract, covers nothing either.
+func TestProvisionedCarryReadsThePublishedRequest(t *testing.T) {
+	report := routeReport(func(r *fleet.RawProvisioning) {
+		r.Digest, r.ExternalRef = provDigest("payments", "0.8.0"), "XRoute pr-482/payments-route-pr-482"
+	})
+	host := func(h string) *contract.Contract {
+		c := payments("0.9.0")
+		c.Configurations[0].Values = map[string]any{"hostname": h}
+		return c
+	}
+	earlier := host("old.example")
+	earlier.Service.Version = "0.8.0"
+	iface := &contract.Contract{Service: contract.Service{Name: "http-route", Version: "1.0.0"}, Interface: &contract.CanonicalInterface{}}
+	cases := []struct {
+		name                 string
+		effective, published *contract.Contract
+		provider             *contract.Contract
+		want                 string
+	}{
+		{"an override that reads like the earlier request", host("old.example"), host("new.example"), routeOffering(), "Unknown"},
+		{"an override on an unchanged request", host("new.example"), host("old.example"), routeOffering(), "Compliant"},
+		{"an interface outside interfaces/", host("old.example"), host("old.example"), iface, "Unknown"},
+		{"no published contract", host("old.example"), nil, routeOffering(), "Unknown"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := provInput([]fleet.RawProvisioning{report}, "")
+			in.Contract, in.PublishedContract = tc.effective, tc.published
+			in.ConfigRefs = validation.ConfigRefs{"route": {Name: "route", Provider: tc.provider}}
+			in.EarlierRevision = func(context.Context, string) *contract.Bundle {
+				return &contract.Bundle{Contract: earlier, FS: fstest.MapFS{}}
+			}
+			if status, msg := operatorStatus(t, in); status != tc.want {
+				t.Fatalf("operator %s %q, want %s", status, msg, tc.want)
 			}
 		})
 	}

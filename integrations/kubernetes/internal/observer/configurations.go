@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,19 +75,28 @@ func (o *Observer) observeConfigurationsDim(ctx context.Context, input CollectIn
 // offering that gives it no keys, such as a route or a certificate), through the signed provisioning reports
 // the Evidence Server serves, read and matched to this revision, configuration and environment as every
 // fleet client reads them (fleet.ConfigurationsProvisioned): a report about an earlier revision, read
-// through EarlierRevision, covers this one only when it asked for exactly the same resource. Reports read in part leave a configuration none
-// speaks for Failed (Unknown), with why.
+// through EarlierRevision, covers this one only when its published request (PublishedContract, before
+// spec.overrides) asked for exactly the same resource of an offering ConfigRefs resolved. Reports read in
+// part leave a configuration none speaks for Failed (Unknown), with why.
 func observeProvisioned(ctx context.Context, input CollectInput, names []string, prov evidence.Provenance,
 	now time.Time) []evidence.Observation {
 	if len(names) == 0 {
 		return nil
 	}
 	raws, why := input.Provisioned(ctx)
-	read := fleet.ConfigurationsRead{Domain: contract.OCIDomain(input.ContractRef), Digest: input.BundleDigest,
+	read := fleet.ConfigurationsRead{Ref: input.ContractRef, Digest: input.BundleDigest,
 		Environment: input.Environment, Namespace: input.Namespace, Bundle: &contract.Bundle{Contract: input.Contract, FS: input.BundleFS},
 		Names: names, Raws: raws, Now: now}
-	if input.EarlierRevision != nil {
+	if input.EarlierRevision != nil && input.PublishedContract != nil {
+		// The provision plan compares the published requests: spec.overrides never reach a provision.
+		read.Bundle.Contract = input.PublishedContract
 		read.Earlier = func(digest string) *contract.Bundle { return input.EarlierRevision(ctx, digest) }
+		read.Providers = map[string]*contract.Contract{}
+		for _, cfg := range input.PublishedContract.Configurations {
+			if slices.Contains(names, cfg.Name) {
+				read.Providers[cfg.Ref] = input.ConfigRefs[cfg.Name].Provider
+			}
+		}
 	}
 	out := fleet.ConfigurationsProvisioned(read)
 	if why == "" {

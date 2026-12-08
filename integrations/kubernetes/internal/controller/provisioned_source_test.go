@@ -22,6 +22,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -135,5 +136,17 @@ func TestEarlierRevisionReadsTheRepositoryAtTheDigest(t *testing.T) {
 	}
 	if asked[0] != "oci://reg.test/acme/payments@sha256:aa" {
 		t.Errorf("asked %v", asked)
+	}
+}
+
+// The observer compares the published request with an earlier revision's, as the provision plan does: the
+// contract before spec.overrides, beside the effective one it judges.
+func TestBuildCollectInputHandsThePublishedContract(t *testing.T) {
+	published := &contract.Contract{Service: contract.Service{Name: "payments", Version: "0.9.0"}}
+	overridden := &contract.Contract{Service: contract.Service{Name: "payments", Version: "0.9.0"}}
+	in := (&PactoReconciler{}).buildCollectInput(&pactov1.Pacto{}, &effectiveContract{loaded: &loader.LoadResult{Contract: published},
+		effective: loader.LoadResult{Contract: overridden}}, observer.Setting{}, observer.Setting{})
+	if in.Contract != overridden || in.PublishedContract != published {
+		t.Fatalf("contract %p, published %p", in.Contract, in.PublishedContract)
 	}
 }

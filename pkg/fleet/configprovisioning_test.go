@@ -35,7 +35,7 @@ func TestConfigurationsProvisionedMatchesTheFleet(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			b := consumer("orders", "1.3.0", "postgresql").Bundle
-			got := ConfigurationsProvisioned(ConfigurationsRead{Domain: acme, Digest: testDigest(acme, "orders", "1.3.0"),
+			got := ConfigurationsProvisioned(ConfigurationsRead{Ref: "oci://" + acme + "/orders@" + testDigest(acme, "orders", "1.3.0"), Digest: testDigest(acme, "orders", "1.3.0"),
 				Environment: "production", Bundle: b, Names: []string{"db"}, Raws: tc.reports, Now: fixedNow()})
 			if len(got) != 1 || got[0].Kind != evidence.ResourceProvisioned || got[0].Subject.Name != "db" ||
 				got[0].Outcome != tc.outcome || got[0].Detail != tc.detail {

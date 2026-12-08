@@ -695,7 +695,7 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	current = q.slotRevision(env, recs, current)
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
-	currentReports, carried := q.currentReports(env, latest, revs, current)
+	currentReports, carried := q.currentReports(env, recs, latest, revs, current)
 	st.reporters = reportersOf(latest, false)
 	if len(currentReports) > 0 {
 		st.reporters = reportersOf(currentReports, true)
@@ -740,17 +740,14 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	return st
 }
 
-// currentReports is the reports of latest that may speak for current in env:
-// fresh, and about current or carried from an earlier revision (carried).
-func (q *Query) currentReports(env string, latest []*ProvisioningRecord, revs map[string]*ContractRevision,
+// currentReports is the reports of latest, the newest of recs per reporter,
+// that may speak for current in env: fresh, and about current or carried
+// from an earlier revision ([Query.carriedReports]).
+func (q *Query) currentReports(env string, recs, latest []*ProvisioningRecord, revs map[string]*ContractRevision,
 	current *ContractRevision) (out []*ProvisioningRecord, carried map[*ProvisioningRecord]bool) {
-	carried = map[*ProvisioningRecord]bool{}
+	carried = q.carriedReports(env, recs, latest, revs, current)
 	out = slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
-		if q.staleReport(r) || current == nil || revs[r.Digest].Key == current.Key {
-			return q.staleReport(r)
-		}
-		carried[r] = q.carries(r, revs[r.Digest], current, env)
-		return !carried[r]
+		return q.staleReport(r) || current != nil && revs[r.Digest].Key != current.Key && !carried[r]
 	})
 	return out, carried
 }

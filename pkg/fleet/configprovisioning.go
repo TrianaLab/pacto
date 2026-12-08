@@ -11,19 +11,22 @@ import (
 )
 
 // ConfigurationsRead is the consumer revision whose configurations
-// [ConfigurationsProvisioned] observes: Bundle, published under Domain at
-// Digest and running in Namespace in Environment, Names its configuration
-// references that resolved, and Raws the provisioning reports to read.
-// Earlier reads an earlier revision of the consumer by digest (nil when it
-// cannot), so a report about it can speak for this one when the request is
-// unchanged ([Query.carries]); nil reads none.
+// [ConfigurationsProvisioned] observes: Bundle, read from Ref at Digest and
+// running in Namespace in Environment, Names its configuration references
+// that resolved, and Raws the provisioning reports to read. Earlier reads
+// an earlier revision of the consumer by digest from Ref's repository (nil
+// when it cannot), so a report about it can speak for this one when the
+// request is unchanged ([Query.carries]); nil reads none. Providers is the
+// contract each configuration ref resolved to, keyed by the ref: a ref
+// whose provider is unknown or an interface is never carried.
 type ConfigurationsRead struct {
-	Domain, Digest, Environment, Namespace string
-	Bundle                                 *contract.Bundle
-	Names                                  []string
-	Raws                                   []RawProvisioning
-	Earlier                                func(digest string) *contract.Bundle
-	Now                                    time.Time
+	Ref, Digest, Environment, Namespace string
+	Bundle                              *contract.Bundle
+	Names                               []string
+	Raws                                []RawProvisioning
+	Earlier                             func(digest string) *contract.Bundle
+	Providers                           map[string]*contract.Contract
+	Now                                 time.Time
 }
 
 // MaxEarlierRevisions is how many earlier revisions, newest report first,
@@ -44,16 +47,22 @@ const MaxEarlierRevisions = 3
 // (none reported, stale, another revision's, disagreeing) it is Insufficient
 // with the fleet's reason as its detail. [validation.Evaluate] judges it.
 func ConfigurationsProvisioned(in ConfigurationsRead) []evidence.Observation {
-	c := in.Bundle.Contract
-	sk := NewServiceKeyDomain(in.Domain, c.Service.Name)
-	rev := &ContractRevision{Key: NewRevisionKey(sk, in.Digest), Service: c.Service.Name, Domain: in.Domain, ServiceKey: sk,
-		Version: c.Service.Version, Digest: in.Digest, Contract: c, bundle: in.Bundle}
+	c, domain := in.Bundle.Contract, contract.OCIDomain(in.Ref)
+	sk := NewServiceKeyDomain(domain, c.Service.Name)
+	rev := &ContractRevision{Key: NewRevisionKey(sk, in.Digest), Service: c.Service.Name, Domain: domain, ServiceKey: sk,
+		Version: c.Service.Version, ResolvedRef: in.Ref, Digest: in.Digest, Contract: c, bundle: in.Bundle}
 	tk := NewTargetKey(in.Namespace, "", c.Service.Name)
 	snap := &FleetSnapshot{GeneratedAt: in.Now, Revisions: map[RevisionKey]*ContractRevision{rev.Key: rev},
 		Services: map[ServiceKey]*ServiceRecord{sk: {Key: sk, Targets: []TargetKey{tk}}},
 		Targets: map[TargetKey]*TargetRecord{tk: {Key: tk, Scope: in.Namespace, ServiceKey: sk, Environment: in.Environment,
 			ContractRevision: rev.Key, RevisionMatch: revisionMatchExact}}}
-	revs := append([]*ContractRevision{rev}, earlierRevisions(in, sk)...)
+	for ref, p := range in.Providers {
+		if _, _, d := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); d != "" && p != nil {
+			k := NewRevisionKey(NewServiceKeyDomain(contract.OCIDomain(ref), p.Service.Name), d)
+			snap.Revisions[k] = &ContractRevision{Key: k, Digest: d, Contract: p}
+		}
+	}
+	revs := append([]*ContractRevision{rev}, earlierRevisions(in, sk, domain)...)
 	rels := make([][]*Relationship, len(in.Names))
 	for _, r := range revs {
 		snap.Revisions[r.Key] = r
@@ -89,7 +98,7 @@ func ConfigurationsProvisioned(in ConfigurationsRead) []evidence.Observation {
 // so a report about one reads as another revision's rather than as none.
 // The MaxEarlierRevisions with the newest report that may carry are read
 // through in.Earlier, so the request each asked for can be compared.
-func earlierRevisions(in ConfigurationsRead, sk ServiceKey) []*ContractRevision {
+func earlierRevisions(in ConfigurationsRead, sk ServiceKey, domain string) []*ContractRevision {
 	newest := map[string]time.Time{}
 	var carry []string
 	for _, raw := range in.Raws {
@@ -108,9 +117,10 @@ func earlierRevisions(in ConfigurationsRead, sk ServiceKey) []*ContractRevision 
 	name := in.Bundle.Contract.Service.Name
 	var out []*ContractRevision
 	for _, d := range slices.Sorted(maps.Keys(newest)) {
-		r := &ContractRevision{Key: NewRevisionKey(sk, d), Service: name, Domain: in.Domain, ServiceKey: sk, Digest: d}
+		r := &ContractRevision{Key: NewRevisionKey(sk, d), Service: name, Domain: domain, ServiceKey: sk, Digest: d}
 		if b := readEarlier(in, d, slices.Contains(carry, d)); b != nil {
-			r.Version, r.Contract, r.bundle = b.Contract.Service.Version, b.Contract, b
+			// Earlier reads Ref's repository, so the revision lives there.
+			r.Version, r.Contract, r.bundle, r.ResolvedRef = b.Contract.Service.Version, b.Contract, b, contract.OCIRepository(in.Ref)+"@"+d
 		}
 		out = append(out, r)
 	}

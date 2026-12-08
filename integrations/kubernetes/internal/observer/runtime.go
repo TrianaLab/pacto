@@ -100,6 +100,10 @@ type CollectInput struct {
 	// report about it can cover this revision's unchanged request (fleet.ConfigurationsProvisioned); nil
 	// reads none, so such a report reads as the earlier revision's.
 	EarlierRevision func(ctx context.Context, digest string) *contract.Bundle
+	// PublishedContract is the contract as published, before spec.overrides: the request the provision
+	// plan compares, so a report about an earlier revision covers this one only when the published
+	// requests match (overrides never reach a provision). nil reads no earlier revision.
+	PublishedContract *contract.Contract
 
 	InterfaceBindings   []InterfaceBinding
 	ConfigBindings      []unversioned.ConfigBinding

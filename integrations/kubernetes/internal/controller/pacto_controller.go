@@ -545,6 +545,7 @@ func (r *PactoReconciler) buildCollectInput(pacto *pactov1.Pacto, ec *effectiveC
 		ContractRef:                       ec.loaded.ResolvedRef,
 		WorkloadExplicit:                  workloadRef != nil && workloadRef.Name != "" && workloadRef.Kind != "",
 		Contract:                          ec.effective.Contract,
+		PublishedContract:                 ec.loaded.Contract,
 		BundleFS:                          ec.loaded.BundleFS,
 		BundleDigest:                      ec.loaded.ResolvedDigest,
 		ConfigRefs:                        ec.configRefs,
