@@ -621,50 +621,54 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
   return d?.entity.kind === 'repository' ? (d as RepositoryEntityDetail) : null;
 }
 
-// The page's read, by address.
-export async function load(r: Route): Promise<Record<string, unknown>> {
-  const [a, b] = r.seg;
-  if (a === 'build' && !b) {
-    const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
-    // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
-    if (!map && !cat) await readEnv();
-    // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
-    // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
-    // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
-    // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
-    const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
-    // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
-    const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
-    const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
-    return { map, cat, ints };
-  }
-  if (a === 'build' && b === 'new') {
-    if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusterNames()]); return { map, clusters }; }
-    const offer = r.query.get('goal') === 'offer';
-    // New offering starts from what Pacto found: it reads that, never the whole catalog
-    const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
-      offer ? soft(readClusters()) : null]);
-    // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
-    const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
-    // the registry the block publishes to: the one the Audit log reads
-    const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
-    return { cat, releases, teams, registry, where };
-  }
-  if (a === 'build' && b === 'registry') {
-    const registry = await readRegistry();
-    const cat = await readCatalog();
-    const repos = await splitOfferings(reposOf(registry?.kinds ?? []), (cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n));
-    const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
-    const ver = r.query.get('ver');
-    // the imported catalogs are the catalog blocks, every one, never the ones the first page of offerings names
-    const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
-    return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
-  }
-  if (a === 'build' && b === 'environments') { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
-  if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }
-  if (a === 'settings') { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
-  // the mockup's audSection of the advisory: the Audit log about the services that carry it
-  if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], b); return { adv, gates, aud }; }
-  if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
-  return {};
+// Each page's read (the area's pages in views/arrives/index.ts): Build, Create, the registry, Build environments,
+// Welcome, Settings, an advisory and a repository.
+export async function readBuildPage() {
+  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
+  // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
+  if (!map && !cat) await readEnv();
+  // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
+  // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
+  // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
+  // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
+  const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
+  // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
+  const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
+  const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
+  return { map, cat, ints };
 }
+export async function readCreatePage(r: Route) {
+  const goal = goalOf(r.query)!, base = { goal, step: stepOf(r.query), use: r.query.get('use') || '' };
+  if (!CF_KINDS.includes(goal[0])) { const [map, clusters] = await Promise.all([readMap(), readClusterNames()]); return { ...base, map, clusters }; }
+  const offer = goal[0] === 'offer';
+  // New offering starts from what Pacto found: it reads that, never the whole catalog
+  const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
+    offer ? soft(readClusters()) : null]);
+  // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
+  const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
+  // the registry the block publishes to: the one the Audit log reads
+  const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
+  return { ...base, cat, releases, teams, registry, where };
+}
+export async function readRegistryPage(r: Route) {
+  const registry = await readRegistry();
+  const cat = await readCatalog();
+  const repos = await splitOfferings(reposOf(registry?.kinds ?? []), (cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n));
+  const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
+  const ver = r.query.get('ver');
+  // the imported catalogs are the catalog blocks, every one, never the ones the first page of offerings names
+  const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
+  return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
+}
+export async function readEnvironmentsPage() { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
+export async function readWelcomePage() { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }
+export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
+// the mockup's audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
+export async function readVulnPage(r: Route) {
+  const id = r.seg[1] ?? '';
+  if (!id) return { id, adv: null, gates: null };
+  const [adv, gates] = await Promise.all([readAffected(id), readVGates()]);
+  const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], id);
+  return { id, adv, gates, aud };
+}
+export async function readRepoPage(r: Route) { const path = r.seg.slice(1).join('/'); return { path, repo: await readRepository(path) }; }

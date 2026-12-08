@@ -1,13 +1,13 @@
 // Home's area chunk (#600, phase M4): #/ and the full-screen map #/graph, one page drawn in the overview section. The
 // map answer for the address's grouping and scope, and the attention list the rail and the tiles read, load before the
 // page renders; the node pages of the groups in view load as the map pans and zooms.
-import type { Route } from '../../router.ts';
+import { page, type Route } from '../../router.ts';
 import { api } from '../../../lib/api.ts';
 import { cached } from '../../data/core.ts';
 import { FleetMapStore, type GroupBy } from '../../data/api/map.ts';
 import { scopeQuery, homeExtra, installAccept } from '../../data/api/home.ts';
 import { live } from '../../../lib/live.svelte.ts';
-export { default } from './ViewHome.svelte';
+import ViewHome from './ViewHome.svelte';
 
 // one map store for the page's life: its LRU of group pages outlives a change of query
 const mapKey = (q: { groupBy?: string; scope?: string; teams?: string }) => `map:${q.groupBy ?? 'domain'}:${q.scope ?? ''}:${q.teams ?? ''}`;
@@ -16,7 +16,7 @@ const store = new FleetMapStore({ map: (q) => cached(mapKey(q), () => api.fleetM
 // Accept range on Home's problems plans and signs through the server
 installAccept();
 
-export async function load(r: Route) {
+async function load(r: Route) {
   const g = r.query.get('group');
   const groupBy: GroupBy = g === 'team' || g === 'cluster' ? g : g === 'env' ? 'environment' : 'domain';
   const sq = scopeQuery();
@@ -30,3 +30,5 @@ export async function load(r: Route) {
   ]);
   return { store, map, attention, extra };
 }
+
+export const pages = [page({ match: () => true, load, view: ViewHome })];

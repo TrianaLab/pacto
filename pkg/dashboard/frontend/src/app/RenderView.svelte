@@ -5,12 +5,15 @@
   // state with a link to the same place on the current dashboard. Nothing renders data that did not come from the API.
   import { untrack } from 'svelte';
   import { live } from '../lib/live.svelte.ts';
-  import type { Area, Resolved } from './router.ts';
+  import type { Component } from 'svelte';
+  import type { Resolved } from './router.ts';
+  import NotYet from './NotYet.svelte';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
 
-  let area = $state<Area | null>(null);
+  // the view of the area's first page whose match holds; none: nothing at this address
+  let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
   let error = $state('');
   let shown = $state('');
@@ -31,11 +34,12 @@
     const my = ++seq;
     busy(true);
     try {
-      const a = await r.load();
+      const { pages } = await r.load();
       await scopeReady;
-      const p = a.load ? await a.load(r.route) : {};
+      const pg = pages.find((x) => x.match(r.route));
+      const p = pg?.load ? await pg.load(r.route) : {};
       if (my !== seq) return;
-      area = a;
+      view = pg?.view ?? NotYet;
       pageProps = p;
       error = '';
       shown = r.key;
@@ -75,11 +79,12 @@
 </script>
 
 {#if res.kind === 'missing'}
-  <div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>
+  <NotYet />
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
-  {:else if area}
-    {#key res.key}<area.default {...pageProps} route={res.route} />{/key}
+  {:else if view}
+    {@const View = view}
+    {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

@@ -5,8 +5,15 @@ import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
-// An area module: its page, and the read that fills its props before the page renders (absent: the page reads nothing).
-export type Area = { default: Component<any>; load?: (r: Route) => Promise<Record<string, unknown>> };
+// A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
+// (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
+// against the view's props: a read that lacks a prop the view needs does not compile.
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P> };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P> }): Page => p;
+// An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
+export type Area = { pages: Page[] };
+// An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).
+const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] }>) => async (): Promise<Area> => { const m = await mod(); return { pages: [{ match: () => true, load: m.load, view: m.default }] }; };
 
 // The area chunks by top-level segment ('' is Home), or by '<segment>/*/<third segment>' when a sub-page of another
 // area's entity is its own area (services/*/changes is the changes area). The only place a view is imported, and only
@@ -20,9 +27,9 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'owners', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
-  delivery: () => import('./views/delivery/ViewDelivery.svelte'),
-  stages: () => import('./views/delivery/ViewStage.svelte'),
-  glossary: () => import('./views/arrives/ViewGlossary.svelte'),
+  delivery: only(() => import('./views/delivery/ViewDelivery.svelte')),
+  stages: only(() => import('./views/delivery/ViewStage.svelte')),
+  glossary: only(() => import('./views/arrives/ViewGlossary.svelte')),
 };
 // The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
 export const DRILL = () => import('./views/home/RenderDrill.svelte');

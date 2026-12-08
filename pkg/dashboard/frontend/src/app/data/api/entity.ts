@@ -10,13 +10,14 @@ import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { stageFile } from './delivery.ts';
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
+import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
 type EntityStatus = components['schemas']['Fleet.EntityStatus'];
@@ -543,7 +544,7 @@ export async function loadContract(name: string, version?: string) {
   const s = await detail('service', r.key);
   const svc = s && isServiceDetail(s) ? s.service : undefined;
   // a service nobody declared exists but has no contract: its page says so and offers to declare it
-  if (s?.entity.declaration === 'inferred') return { model: { kind: 'nocontract', name } };
+  if (s?.entity.declaration === 'inferred') return { model: { kind: 'nocontract' as const, name } };
   if (!version) revKey = svc?.currentRevision?.key;
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
@@ -779,5 +780,8 @@ export function domainsModel(m: components['schemas']['Fleet.FleetMap']): Domain
     .map((r) => ({ a: all[r.from].label || all[r.from].key, b: all[r.to].label || all[r.to].key, n: r.total, bad: r.problems ?? 0, aDomain: all[r.from].kind === 'domain' })).sort((x, y) => y.n - x.n);
   return { kind: 'domains', domains: all.filter(listed).map(rowOf).sort((x, y) => y.n - x.n), links, meta: metaOf(m.meta) };
 }
+// Every answer an entity page draws, by kind (EntityPage's VIEWS): nocontract is a service with no contract yet.
+export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
+  | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | OwnersModel | DomainsModel | { kind: 'nocontract'; name: string };
 export const loadOwners = async () => ({ model: ownersModel(await cached('map:team', () => api.fleetMap({ groupBy: 'team' }))) });
 export const loadDomains = async () => ({ model: domainsModel(await cached('map:domain', () => api.fleetMap({ groupBy: 'domain' }))) });

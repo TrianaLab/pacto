@@ -5,6 +5,9 @@ import Probe from './testdata/Probe.svelte';
 import { route, AREAS } from './router.ts';
 import { live, resetLive } from '../lib/live.svelte.ts';
 
+// an area of one page drawn by the probe with what load read
+const one = (load: () => Promise<Record<string, unknown>>) => async () => ({ pages: [{ match: () => true, load, view: Probe }] });
+
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('RenderView', () => {
@@ -24,7 +27,7 @@ describe('RenderView', () => {
 
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {
     let n = 0;
-    AREAS.metrics = async () => ({ default: Probe, load: async () => ({ n: ++n }) });
+    AREAS.metrics = one(async () => ({ n: ++n }));
     app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
     await settle();
     const h = document.querySelector('h1.probe')!;
@@ -36,7 +39,7 @@ describe('RenderView', () => {
   });
 
   it('says so when a page cannot load', async () => {
-    AREAS.audit = async () => ({ default: Probe, load: async () => { throw new Error('forbidden'); } });
+    AREAS.audit = one(async () => { throw new Error('forbidden'); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });
     await settle();
     expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load: forbidden');
@@ -44,7 +47,7 @@ describe('RenderView', () => {
 
   it('marks the page region busy while the page\'s data reads', async () => {
     let done!: () => void;
-    AREAS.metrics = async () => ({ default: Probe, load: () => new Promise((r) => (done = () => r({ n: 1 }))) });
+    AREAS.metrics = one(() => new Promise((r) => (done = () => r({ n: 1 }))));
     const page = Object.assign(document.createElement('div'), { id: 'app' });
     document.body.append(page);
     app = mount(RenderView, { target: page, props: { res: route('#/metrics') } });
@@ -55,8 +58,23 @@ describe('RenderView', () => {
     expect(page.hasAttribute('aria-busy')).toBe(false);
   });
 
+  it('draws the first page whose match holds, and nothing at this address when no page of the area answers', async () => {
+    AREAS.metrics = async () => ({ pages: [{ match: (r) => r.seg[1] === 'runs', load: async () => ({ n: 1 }), view: Probe }, { match: (r) => !r.seg[1], load: async () => ({ n: 2 }), view: Probe }] });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics/runs') } });
+    await settle();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('1');
+    unmount(app);
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
+    await settle();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('2');
+    unmount(app);
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics/nope') } });
+    await settle();
+    expect(document.body.innerHTML).toContain('<b>Nothing at this address</b>');
+  });
+
   it('renders Home, whose page key is the empty string', async () => {
-    AREAS[''] = async () => ({ default: Probe, load: async () => ({ n: 7 }) });
+    AREAS[''] = one(async () => ({ n: 7 }));
     app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
     await settle();
     expect(document.querySelector('h1.probe')?.textContent).toBe('7');
@@ -64,7 +82,7 @@ describe('RenderView', () => {
 
   it('runs live ticks that land while the page reads as one read after it, never one read each', async () => {
     let calls = 0; const pending: (() => void)[] = [];
-    AREAS.metrics = async () => ({ default: Probe, load: () => { calls++; return new Promise((r) => pending.push(() => r({ n: calls }))); } });
+    AREAS.metrics = one(() => { calls++; return new Promise((r) => pending.push(() => r({ n: calls }))); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
     await settle();
     for (let i = 0; i < 5; i++) { live.tick++; await settle(); }

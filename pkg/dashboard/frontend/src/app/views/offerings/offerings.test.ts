@@ -13,7 +13,8 @@ const detailRead = vi.fn();
 const dlvEnvs = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { deliveryEnvironments: (q: unknown) => dlvEnvs(q), fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
-const { default: Area } = await import('./Area.svelte');
+const { pages } = await import('./index.ts');
+const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
@@ -35,7 +36,9 @@ describe('the catalog pages', () => {
     location.hash = hash;
     const r = route(hash);
     if (r.kind !== 'area') throw new Error('not an area: ' + hash);
-    app = mount(Area, { target: document.body, props: { route: r.route, ...props } });
+    // the name and kind each page's load would read from the address
+    const [s0, name = ''] = r.route.seg;
+    app = mount(viewAt(pages, r.route), { target: document.body, props: { route: r.route, name, kind: s0 === 'interfaces' ? 'interface' : 'adapter', ...props } });
     flushSync();
   };
 

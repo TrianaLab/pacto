@@ -68,7 +68,7 @@ export function offlineContract(d: Details): ContractModel {
 }
 
 // load serves services/<name>, services/<name>/contract and services/<name>/v/<version> from the legacy reads.
-export async function load(r: Route): Promise<Record<string, unknown>> {
+export async function load(r: Route) {
   const [, name = '', sub, ver] = r.seg;
   const base = { noun: 'service', name };
   const d = await (sub === 'v' && ver ? api.serviceAtVersion(name, ver) : api.service(name)).catch(() => null);

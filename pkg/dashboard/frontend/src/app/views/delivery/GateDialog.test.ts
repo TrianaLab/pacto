@@ -3,7 +3,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
-import Page from '../arrives/Page.svelte';
+import AreaPage from '../../testdata/AreaPage.svelte';
+import { pages } from '../arrives/index.ts';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
@@ -27,7 +28,7 @@ const open = async (type: string) => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
-  apps.push(mount(Page, { target: g, props: { route: at('#/build/environments'), map } }));
+  apps.push(mount(AreaPage, { target: g, props: { pages, route: at('#/build/environments'), map } }));
   await settle();
   g.querySelector<HTMLButtonElement>(`[data-gate^="prod|${type}|"]`)!.click();
   await settle();

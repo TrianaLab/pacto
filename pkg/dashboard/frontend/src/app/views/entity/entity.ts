@@ -1,11 +1,10 @@
 // The entity area (#600, phase M5): one chunk for every entity page. load() resolves the mockup address to its data;
-// EntityPage renders the ported page for it. Addresses another phase ports (a list, Change analysis) show the not-yet
-// state until that phase lands.
-import type { Route } from '../../router.ts';
+// EntityPage renders the ported page for it. An address no entity view draws shows the not-yet state.
+import { page, type Route } from '../../router.ts';
 import { compareOf, loadHistory } from '../../data/api/changes.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, loadOwners, loadDomains } from '../../data/api/entity.ts';
 import { installClaim } from '../../data/api/claim.ts';
-export { default } from './EntityPage.svelte';
+import EntityPage from './EntityPage.svelte';
 
 installClaim();
 
@@ -14,7 +13,7 @@ const NOUN: Record<string, string> = { services: 'service', externals: 'external
 // routeCode is the mockup's registry of routes whose header carries Code: every entity page does.
 export const routeCode = (seg: string[]) => !!NOUN[seg[0]] && seg.length > 1;
 
-export async function load(r: Route): Promise<Record<string, unknown>> {
+async function load(r: Route) {
   const [area, name = '', sub, ver] = r.seg;
   const base = { noun: NOUN[area] ?? 'entity', name };
   const missing = { ...base, missing: true };
@@ -33,9 +32,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
       // a compare that does not answer says so, never draws nothing
       const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : null, loadHistory(name, r.query).catch(() => null)]);
       // a version the service never had is a missing version of a service that exists, not a missing service
-      if (!('model' in c) && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
+      if (!c.model && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
       const cmpPart = !cmp ? {} : 'err' in cmp ? { cmpErr: { a, b, why: cmp.err } } : { cmp };
-      return { ...base, ...('model' in c ? { ...c, model: { ...c.model, ...cmpPart, hread } } : c) };
+      return { ...base, ...(c.model ? { ...c, model: { ...c.model, ...cmpPart, hread } } : c) };
     }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? missing : await loadExternal(name)) };
@@ -46,3 +45,5 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   return missing;
 }
+
+export const pages = [page({ match: () => true, load, view: EntityPage })];

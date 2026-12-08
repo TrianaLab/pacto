@@ -47,15 +47,15 @@ describe('the port router', () => {
   });
 
   it('resolves a ported area to its chunk, keyed by page', () => {
-    const load = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    const load = async (): Promise<Area> => ({ pages: [] });
     AREAS.delivery = load;
     const r = route('#/delivery/history?q=a');
     expect(r).toMatchObject({ kind: 'area', key: '/delivery', load });
   });
 
   it('resolves a sub-page of another area\'s entity to its own area first', () => {
-    const own = async () => ({ default: (() => {}) as unknown as Area['default'] });
-    const svc = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    const own = async (): Promise<Area> => ({ pages: [] });
+    const svc = async (): Promise<Area> => ({ pages: [] });
     AREAS.services = svc;
     AREAS['services/*/changes'] = own;
     expect(route('#/services/a/changes')).toMatchObject({ kind: 'area', load: own });
