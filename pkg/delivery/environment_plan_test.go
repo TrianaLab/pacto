@@ -399,6 +399,30 @@ func TestEnvironmentDeleteNeedsPersonUnlessExpired(t *testing.T) {
 	}
 }
 
+// TestEnvironmentDeleteOfUnknownOfferingHolds: a delete whose offering Pacto
+// cannot read names no kind to delete, so it is never handed off alone,
+// even as an expiry delete Pacto would run with no person: the offering
+// gate is Unknown, naming what is missing, and a person decides.
+func TestEnvironmentDeleteOfUnknownOfferingHolds(t *testing.T) {
+	for name, offering := range map[string]EnvironmentOfferingRevision{
+		"no creation record names it": {},
+		"it could not be read":        {Ref: vclusterRef, Err: "registry down"},
+	} {
+		in := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
+		in.Environment.Created, in.Environment.Offering = created(earlier), offering
+		p := planOf(in)
+		v := verdictOf(t, p, GateOffering)
+		if c := envChange(t, p); c.Action != ProvisionDelete || c.Offering != "" || !p.Floor.Human || p.Floor.Decision != AcceptUnknown ||
+			v.Result != Unknown || v.Citation["code"] != string(refusal.EnvironmentDeleteNeedsPerson) ||
+			!strings.Contains(v.Message, "the offering that created environment pr-482 is unknown, so Pacto cannot name what to delete; a person decides") {
+			t.Errorf("%s: %+v %+v %+v", name, c, p.Floor, v)
+		}
+		if offering.Err != "" && !strings.Contains(v.Message, "registry down") {
+			t.Errorf("%s: the read error is not named: %q", name, v.Message)
+		}
+	}
+}
+
 // TestExpiryDeleteOrphansStateful: an expiry delete of a stateful offering
 // orphans what it composed and is not destructive.
 func TestExpiryDeleteOrphansStateful(t *testing.T) {

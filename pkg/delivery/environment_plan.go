@@ -361,7 +361,24 @@ func environmentOfferingGate(env EnvironmentInput, plan ProvisionPlan) Verdict {
 	if owner := env.owner(); owner != nil && rendering(plan) {
 		notes = append(notes, environmentOfferingNotes(env, *owner)...)
 	}
+	if n, ok := deleteOfferingNote(env, plan); ok {
+		notes = append(notes, n)
+	}
 	return gateVerdict(GateOffering, "the offering is pinned, accepted, produces a cluster and is in range", notes)
+}
+
+// deleteOfferingNote holds a delete that names no offering: the adapter
+// finds the kind to delete by it, so Pacto cannot name what to delete and
+// never hands it off alone; false for any other plan.
+func deleteOfferingNote(env EnvironmentInput, plan ProvisionPlan) (note, bool) {
+	if len(plan.Changes) != 1 || plan.Changes[0].Action != ProvisionDelete || plan.Changes[0].Offering != "" {
+		return note{}, false
+	}
+	msg := "the offering that created environment " + env.Name + " is unknown, so Pacto cannot name what to delete; a person decides"
+	if env.Offering.Err != "" {
+		msg += " (offering " + env.Offering.Ref + " could not be read: " + env.Offering.Err + ")"
+	}
+	return note{Unknown, refusal.EnvironmentDeleteNeedsPerson, "delete the environment's composite as a person, or restore the offering it was created from", msg}, true
 }
 
 // environmentOfferingNotes judges the offering owner names.
