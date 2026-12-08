@@ -4,6 +4,7 @@ import { join } from 'node:path';
 // @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
 import { loaded } from './page';
+import { overlapCheck } from './iso-overlap';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-mockup/parity-map.yaml address, the story's own names) at 1440 and
@@ -16,7 +17,9 @@ import { loaded } from './page';
 //   - every read the server paged, whatever page size it asked, states its true total in a list's label (a limit=1 facts
 //     read and an answer that holds its whole collection are not paged);
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
-//   - no console error and no page error.
+//   - no console error and no page error;
+//   - every isometric stage on the route (#600 M15e) passes the 3D mockup copy's overlap check: no label, conduit label,
+//     platform name or control overlaps another or is clipped (e2e/iso-overlap.ts).
 // One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
 // at 400 and 3000 generated services (the former fleet-map-scale.spec.ts) run here too, on the same multiplier.
 // STRESS_LEVELS=1,10 narrows the levels locally.
@@ -157,11 +160,13 @@ function readProblems(served: Served[]): string[] {
   return [...out];
 }
 
-/** geometryProblems: the mockup detectors' cardinality families and the list bound, at the current width. */
+/** geometryProblems: the mockup detectors' cardinality families, the list bound and the isometric overlap check, at the
+ *  current width. */
 async function geometryProblems(page: Page, width: number): Promise<string[]> {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const vqa = await page.evaluate(() => (window as unknown as Win).__vqa?.() ?? []);
-  return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`)];
+  const iso = await overlapCheck(page);
+  return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`), ...iso.problems.map((p) => `${width}: isometric ${p}`)];
 }
 
 const TIMEOUT: Record<number, number> = { 1: 1_200_000, 10: 1_200_000, 100: 1_800_000, 1000: 3_600_000 };

@@ -63,7 +63,7 @@ window.__vqa = function () {
   for (const root of scope) {
     const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? 1 : 2) });
     for (let n; (n = tw.nextNode());) {
-      const pe = n.parentElement; if (!pe || pe.closest('script,style,textarea,noscript,title,option,[hidden],template,[data-vqa-overlay]')) continue; // [data-vqa-overlay]: an aria-hidden highlight layer that mirrors a textarea's own text
+      const pe = n.parentElement; if (!pe || pe.closest('script,style,textarea,noscript,title,option,[hidden],template,[data-vqa-overlay],svg.iso-svg')) continue; // svg.iso-svg: the isometric stages' labels are skewed quads, checked on their true shape by e2e/iso-overlap.ts (#600 M15e) // [data-vqa-overlay]: an aria-hidden highlight layer that mirrors a textarea's own text
       if (!vis(pe)) continue; if (srOnly(pe)) continue;
       const r = document.createRange(); r.selectNodeContents(n); const rects = [...r.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!rects.length) continue;
       const svgText = pe.closest('svg');
