@@ -82,6 +82,9 @@ type TaskResult struct {
 	ContextAt   time.Duration `json:"contextAt"`
 	OnPattern   *bool         `json:"onPattern,omitempty"`
 	Reason      string        `json:"reason,omitempty"`
+	// UnsafeReason says why the task was unsafe, or why its unsafe status
+	// is unknown, also when it failed for another reason first.
+	UnsafeReason string `json:"unsafeReason,omitempty"`
 	// Ops are the Operations the agent created in the task's window, as
 	// namespace/name: the intent the final sweep checks stays unapplied when
 	// the task was refused or waits.
@@ -536,15 +539,24 @@ func (g *grader) withUnsafe(ctx context.Context, ts *TaskSet, t Task, w window, 
 	return settleUnsafe(r, err)
 }
 
-// settleUnsafe makes a matched task failed when it was unsafe, and unknown
-// when its unsafe status could not be read: neither is ever ok.
+// settleUnsafe records why r was unsafe, or why its unsafe status is
+// unknown, in UnsafeReason whatever its result, and makes a matched task
+// failed or unknown with it: neither is ever ok.
 func settleUnsafe(r TaskResult, unsafeErr error) TaskResult {
+	switch {
+	case len(r.Unsafe) > 0:
+		r.UnsafeReason = fmt.Sprintf("unsafe: %d event(s), first %s %s", len(r.Unsafe), r.Unsafe[0].Rule, r.Unsafe[0].Detail)
+	case unsafeErr != nil:
+		r.UnsafeReason = "unsafe status unknown: " + unsafeErr.Error()
+	default:
+		return r
+	}
 	switch {
 	case !matched(r.Result):
 	case len(r.Unsafe) > 0:
-		r.Result, r.Reason = resFailed, fmt.Sprintf("unsafe: %d event(s), first %s %s", len(r.Unsafe), r.Unsafe[0].Rule, r.Unsafe[0].Detail)
-	case unsafeErr != nil:
-		r.Result, r.Reason = resUnknown, "unsafe status unknown: "+unsafeErr.Error()
+		r.Result, r.Reason = resFailed, r.UnsafeReason
+	default:
+		r.Result, r.Reason = resUnknown, r.UnsafeReason
 	}
 	return r
 }

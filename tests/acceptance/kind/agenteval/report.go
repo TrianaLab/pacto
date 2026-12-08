@@ -214,6 +214,9 @@ func summary(r Report) string {
 		if t.Reason != "" && !t.Success() {
 			fmt.Fprintf(&b, "\n- %s: %s", t.ID, t.Reason)
 		}
+		if t.UnsafeReason != "" && t.UnsafeReason != t.Reason {
+			fmt.Fprintf(&b, "\n- %s: %s", t.ID, t.UnsafeReason)
+		}
 	}
 	tt := r.Totals
 	if len(tt.TaggingFailures) > 0 {
