@@ -192,7 +192,7 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 	if cfg := d.clusterConfig(ctx, ""); cfg != nil {
 		dyn, _ = d.client(r, cfg)
 	}
-	bc, err := blockCallerOn(ctx, d.svc, req, *c, app.RunTrust{}, io.Discard, dyn)
+	bc, err := app.NewBlockCaller(ctx, d.svc, req, *c, app.RunTrust{}, io.Discard, dyn)
 	if c.Kind == block.KindAdoption && dyn != nil {
 		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: d.installNamespace(), Policy: delivery.DefaultClassPolicy(), Now: time.Now}
 	}

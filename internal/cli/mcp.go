@@ -342,7 +342,7 @@ func remoteBlockCaller(svc *app.Service, detected string) func(ctx context.Conte
 			dyn = who.own.Dynamic
 		}
 		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, Fleet: pactomcp.ViewSnapshot(ctx)}
-		bc, err := blockCallerOn(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
+		bc, err := app.NewBlockCaller(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
 		bc.OpenAPI, bc.Objects, bc.Managed = nil, nil, nil
 		if who.delivery != nil && (c.Kind == block.KindEnvironmentOffering || c.Kind == block.KindAdoption) {
 			bc.Delivery = who.delivery

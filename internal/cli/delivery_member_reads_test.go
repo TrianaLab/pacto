@@ -19,7 +19,7 @@ import (
 // hubMembers reads the members of e's hub as the dashboard does.
 func (e *clusterEnv) hubMembers() *memberDelivery {
 	return newMemberDelivery(app.NewService(nil, nil), &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
-		return joinsOn(ctx, e.hub(), e.repo, "", delivery.PolicyNamespace)
+		return app.JoinsOn(ctx, e.hub(), e.repo, "", delivery.PolicyNamespace)
 	}})
 }
 

@@ -19,12 +19,10 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 )
 
@@ -143,31 +141,8 @@ func hubJoins(ctx context.Context, d deps, contextName, registry, detected, poli
 	if err != nil {
 		return nil, app.JoinOptions{}, fmt.Errorf("reaching the hub cluster: %w", err)
 	}
-	opts, err := joinsOn(ctx, dyn, registry, detected, cmp.Or(policyNS, delivery.PolicyNamespace))
+	opts, err := app.JoinsOn(ctx, dyn, registry, detected, cmp.Or(policyNS, delivery.PolicyNamespace))
 	return dyn, opts, err
-}
-
-// joinsOn are how the hub dyn reaches reads its joins, asking with dyn's
-// credentials and reading its approver signers in policyNS.
-func joinsOn(ctx context.Context, dyn dynamic.Interface, registry, detected, policyNS string) (app.JoinOptions, error) {
-	hub, err := kubecluster.ID(ctx, dyn)
-	if err != nil {
-		return app.JoinOptions{}, err
-	}
-	repo := targetsRepository(registry)
-	if repo == "" && detected != "" {
-		if repo, err = app.AdvertisedTargets(ctx, dyn, detected, time.Now); err != nil {
-			return app.JoinOptions{}, err
-		}
-	}
-	d := &app.Delivery{Dynamic: dyn, PolicyNamespace: policyNS, Now: time.Now}
-	opts := app.JoinOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn), Delivery: d,
-		Provisioned: app.HubProvisioned(d, hub)}
-	if detected != "" {
-		opts.Candidates = fleetsrc.ClustersReader(dyn, detected, time.Now)
-		opts.Member = app.AdvertisedMember(ctx, dyn, detected, time.Now)
-	}
-	return opts, nil
 }
 
 // hubDynamic is a client of the kubeconfig context name, or of the
@@ -181,16 +156,6 @@ func hubDynamic(d deps, name string) (dynamic.Interface, error) {
 		return nil, err
 	}
 	return d.dynamicFor(cfg)
-}
-
-// targetsRepository is the pacto-targets repository of registry, which
-// may name it already; "" for none.
-func targetsRepository(registry string) string {
-	registry = strings.TrimSuffix(strings.TrimPrefix(registry, "oci://"), "/")
-	if registry == "" || strings.HasSuffix(registry, "/"+delivery.TargetSnapshotRepository) {
-		return registry
-	}
-	return registry + "/" + delivery.TargetSnapshotRepository
 }
 
 // shortUID is a cluster id as rows show it.

@@ -169,7 +169,7 @@ func promoteJoins(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) *a
 		return nil
 	}
 	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
-		return joinsOn(ctx, dyn, "", detected, policyNS)
+		return app.JoinsOn(ctx, dyn, "", detected, policyNS)
 	}}
 }
 

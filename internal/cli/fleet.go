@@ -105,9 +105,8 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	f.AddFlagSet(shared)
 }
 
-// backstageTokenEnv holds the Backstage catalog reader token: never a flag,
-// so it stays out of argv.
-const backstageTokenEnv = "PACTO_BACKSTAGE_TOKEN"
+// backstageTokenEnv holds the Backstage catalog reader token.
+const backstageTokenEnv = app.BackstageTokenEnv
 
 // fleetFlagNames lists the shared fleet source flags declared by
 // newFleetCommand, in declaration order. It is the single list any other

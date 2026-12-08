@@ -58,7 +58,7 @@ func dashboardJoins(d deps, cluster *rest.Config, detected, policyNS string) *ap
 		if err != nil {
 			return app.JoinOptions{}, err
 		}
-		return joinsOn(ctx, dyn, "", detected, policyNS)
+		return app.JoinsOn(ctx, dyn, "", detected, policyNS)
 	}}
 }
 
