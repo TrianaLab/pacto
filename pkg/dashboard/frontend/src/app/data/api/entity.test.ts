@@ -265,11 +265,21 @@ describe('the entity pages', () => {
     (document.querySelector('[data-op^="restart|"]') as HTMLButtonElement).click();
     flushSync();
     expect(ui.dialog?.kind).toBe('custom');
-    // the cost reads Unknown until the OpenCost read arrives
+    // with no cost read the figure is Unknown, never 0
     expect(text('.cost-sec .r')).toBe('?Unknown');
     // no revision read: the Environments fold stays out rather than claiming none
     expect(document.querySelector('#s-envs')).toBeNull();
     ui.dialog = null;
+  });
+
+  it('service: the cost section reads the OpenCost row that names the service, in the currency its source reports', () => {
+    const m0 = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
+    const cost = { by: 'service', window: '30d', completeness: 'complete', managed: 'unknown', total: 1, meta: { asOf: '2026-12-01T10:00:00Z' }, sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }],
+      items: [{ key: 'service:registry.example/' + m0.name, amounts: [{ amount: 1716, currency: 'EUR' }] }] };
+    app = mount(ViewService, { target: document.body, props: { m: { ...m0, cost: cost as never } } });
+    flushSync();
+    expect(text('.cost-sec .r')).toMatch(/^EUR\s1,716$/);
+    expect(text('.cost-sec .s')).toContain('from OpenCost on eu-prod');
   });
 
   it('inferred: what a contract would say, the ranges nobody proposed kept unknown', () => {

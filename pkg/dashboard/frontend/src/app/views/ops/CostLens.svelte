@@ -43,15 +43,15 @@
 {:else}
   <div class="kpis">
     <div class="kpi"><div class="l">Allocated in the clusters</div><div class="v cost-v">{#each G as g, i (g.cur)}{#if i}<br />{/if}<span data-cur={g.cur}>{money(g.tot, g.cur)}</span>{/each}</div><div class="s">last {win} · {G.length > 1 ? 'one figure per currency, never summed · ' : ''}from OpenCost · as of {asOf}</div></div>
-    <div class="kpi"><div class="l">Idle</div><div class="v">{each((g) => pct(g.idle, g.all))}</div><div class="s">{each((g) => money(g.idle, g.cur))} requested, not used · from OpenCost</div></div>
-    <div class="kpi"><div class="l">Unallocated</div><div class="v">{by === 'team' || by === 'service' ? each((g) => pct(g.unal, g.all)) : 'Unknown'}</div><div class="s">{by === 'team' || by === 'service' ? `${each((g) => money(g.unal, g.cur))} on workloads without a Pacto service label` : 'grouped by team or service only'}</div></div>
+    <div class="kpi"><div class="l">Idle</div><div class="v">{each((g) => pct(g.idle, g.all))}</div><div class="s">{each((g) => money(g.idle, g.cur))} requested, not used · from OpenCost{asOf ? ` · as of ${asOf}` : ''}</div></div>
+    <div class="kpi"><div class="l">Unallocated</div><div class="v">{by === 'team' || by === 'service' ? each((g) => pct(g.unal, g.all)) : 'Unknown'}</div><div class="s">{by === 'team' || by === 'service' ? `${each((g) => money(g.unal, g.cur))} on workloads without a Pacto service label · from OpenCost${asOf ? ` · as of ${asOf}` : ''}` : 'grouped by team or service only'}</div></div>
     <div class="kpi"><div class="l">Managed services</div><div class="v">{cost.managed === 'unknown' ? 'Unknown' : cost.managed}</div><div class="s">{#if cost.managed === 'unknown'}no cloud billing export is read; <a href="#/settings">configure Cloud costs</a>{:else}from the cloud bill{/if}</div></div>
   </div>
   {#each G as g, gi (g.cur)}
     <div class="grid g2 cost-cur" data-cur={g.cur}>
       <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {plural(g.top.length, 'largest')}, last {win}, from OpenCost on {g.src} · as of {asOf}.">
         {#if !gi}<div class="bar cost-by"><span class="seg" role="group" aria-label="Group cost by">{#each COST_BY as [k] (k)}<a class="segb" href={withQ(pathOf(), { by: k })} aria-current={by === k ? 'true' : undefined}>{k[0].toUpperCase() + k.slice(1)}</a>{/each}</span></div>{/if}
-        <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src}</span></span></li>{/each}</ol>
+        <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>
       <Fig question="Is spending in {g.cur} going up?" answer="Each OpenCost source reports one window of spend.">
         <p class="empty">OpenCost on {g.src} reports the last {win} as one figure, so spending over time is unknown.</p>

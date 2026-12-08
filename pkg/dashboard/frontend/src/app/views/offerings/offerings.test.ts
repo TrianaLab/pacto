@@ -307,6 +307,13 @@ describe('the catalog pages', () => {
     providers: { items: [{ consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
   const page = (o: Partial<Off> = {}, d: unknown = detail, record?: string) => ({ o: off(o), d, record, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
 
+  it('an offering page prices its resources from the OpenCost row that names it, in its source currency', () => {
+    const p0 = page();
+    show('#/offerings/postgresql', { page: { ...p0, cost: { items: [{ key: 'offering:postgresql', amounts: [{ amount: 42, currency: 'EUR' }] }], sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }], meta: {} } } });
+    expect(document.querySelector('.cost-sec .r')?.textContent).toMatch(/^EUR\s42$/);
+    expect(document.querySelector('.cost-sec .s')?.textContent).toMatch(/^from OpenCost on eu-prod/);
+  });
+
   it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
     show('#/offerings/postgresql', { page: page() });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
@@ -315,7 +322,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
     expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next provider version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
-    expect(document.querySelector('.cost-sec')?.getAttribute('data-arrives')).toBe('515-S14');
+    // no cost read for it: every figure Unknown, never 0
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     expect(document.querySelector<HTMLAnchorElement>('.cost-sec a[href="#/settings"]')?.textContent).toBe('Cloud costs');
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');

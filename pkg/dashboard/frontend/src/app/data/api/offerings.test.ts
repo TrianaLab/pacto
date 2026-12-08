@@ -5,7 +5,7 @@ const detail = vi.fn();
 const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
 const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 

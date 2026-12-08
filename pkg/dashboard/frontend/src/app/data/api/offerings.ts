@@ -3,7 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
-import { AUD_CHAIN } from './ops.ts';
+import { AUD_CHAIN, readCost, type Cost } from './ops.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -408,7 +408,7 @@ export function engines(): Promise<Engine[] | null> {
 // catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
 // decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null };
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null };
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
@@ -430,7 +430,9 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
       engines(),
       auditOf([o.n]),
     ]);
-    return { o, d, record, decl: await offeringDecl(d), engines: en, audit };
+    // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
+    const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
+    return { o, d, record, decl: await offeringDecl(d), engines: en, audit, cost };
   });
 }
 

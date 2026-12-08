@@ -47,6 +47,15 @@
   const placeOf = (t: ServiceModel['targets'][number]) => (t.env ? `${m.stages?.includes(t.env) ? 'Stage' : 'Environment'} ${t.env}` : `Namespace ${t.ns}`);
   const byStage = $derived.by(() => { const g = new Map<string, { place: string; cluster: string; n: number; c: Record<string, number> }>(); for (const t of m.targets) { const place = placeOf(t), k = `${place} · ${t.cluster}`; const x = g.get(k) || { place, cluster: t.cluster, n: 0, c: {} }; x.n++; x.c[t.comp] = (x.c[t.comp] || 0) + 1; g.set(k, x); } return [...g]; });
   const TT = (c: string) => (c === 'Compliant' ? 'ok' : c === 'NonCompliant' || c === 'Invalid' ? 'err' : c === 'Warning' ? 'warn' : 'unknown');
+  // the service's cost row in each currency its OpenCost sources report; Unknown when no source reads it or no row names it
+  const costRows = $derived.by(() => {
+    const why = 'pods labelled pacto.trianalab.io/service=' + m.name, c = m.cost;
+    const row = (c?.items ?? []).find((r) => !r.unknown && (r.key === m.key || r.key.replace(/^service:/, '').split('/').pop() === m.name));
+    const am = row?.amounts ?? [];
+    if (!am.length) return [[`Workloads of ${m.name}`, null, why]] as [string, number | null, string, string?, string?][];
+    const srcOf = (cur: string) => (c?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
+    return am.map((a) => [`Workloads of ${m.name}${am.length > 1 ? ' in ' + a.currency : ''}`, a.amount, why, a.currency, srcOf(a.currency)]) as [string, number | null, string, string?, string?][];
+  });
   const nComp = (c: string) => m.targets.filter((t) => t.comp === c).length;
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
@@ -106,5 +115,5 @@
 <AudMini aud={m.aud} ref="service/{m.name}" />
 <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
-<CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one." />
+<CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />
 <OpsGroup svc={m.name} consumers={m.consumers.length} claims={[...new Set(m.claims.map((c) => c.offering))]} ns={m.targets[0]?.ns ?? ''} />
