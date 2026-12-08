@@ -355,10 +355,7 @@ jobs:
     names: [eu-prod, invoices, us-west]
     globals: [cfDraft, cfItems]
     real: 'SRC=src/ for the cost code; figures from the cost answers'
-    arrives:
-      story: 515-S14 cost from OpenCost
-      restores: 'cost figures, their source and currency return with OpenCost; until then every figure is absent, never zero'
-      routes: ['#/metrics?lens=cost&window=30', '#/sources?focus=src:opencost']
+    realjob: 'figures from the OpenCost answers on Metrics, the service and offering pages, in the source currency code and the viewer locale, Unknown never 0'
   - job: schema-mirror
     file: schema-mirror.mjs
     class: source
