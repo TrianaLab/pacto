@@ -6,8 +6,8 @@ and the attention list beside it. The **Operational graph** page is the same
 map on the whole page, with the attention list folded away. `pacto fleet map`
 and the MCP tool `pacto_fleet_map` give the same answer as text and JSON.
 
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-light.png#only-light)
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-light.png#only-light)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
 
 ## Zoom levels
 
@@ -49,8 +49,8 @@ such as the operation a declared break removes. **One more hop** adds the
 next column on each side, and **Back to whole fleet** or Escape returns to
 the map you left.
 
-![The map focused on orders-service: api-gateway calls it and frontend calls api-gateway on the left; on the right it calls notification-service, payments-service and postgresql, which call fraud-service, email-provider and stripe-api](assets/screenshots/dashboard-fleet-map-focus-light.png#only-light)
-![The map focused on orders-service: api-gateway calls it and frontend calls api-gateway on the left; on the right it calls notification-service, payments-service and postgresql, which call fraud-service, email-provider and stripe-api](assets/screenshots/dashboard-fleet-map-focus-dark.png#only-dark)
+![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-light.png#only-light)
+![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-dark.png#only-dark)
 
 ## The attention list and links
 

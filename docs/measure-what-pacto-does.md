@@ -131,8 +131,8 @@ into a heatmap you can filter and group by promotion depth, owner or domain,
 with owner and domain inferred from the fleet snapshot. A partial snapshot
 marks the whole answer partial, as `pacto stats --by owner` does.
 
-![The dashboard Metrics page: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
-![The dashboard Metrics page: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
 
 ## Match and completeness trends
 

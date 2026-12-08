@@ -73,8 +73,8 @@ once another provider places the offering.
 
 The offering page shows availability first, per environment.
 
-![The postgresql offering page: the What if it becomes unavailable? action, the availability, providers, consumers and other callers sections and the phase track of its 11 requests](assets/screenshots/dashboard-offering-postgresql-light.png#only-light)
-![The postgresql offering page: the What if it becomes unavailable? action, the availability, providers, consumers and other callers sections and the phase track of its 11 requests](assets/screenshots/dashboard-offering-postgresql-dark.png#only-dark)
+![The postgresql offering page: its providers, where it is available and the services that use it](assets/screenshots/dashboard-offering-postgresql-light.png#only-light)
+![The postgresql offering page: its providers, where it is available and the services that use it](assets/screenshots/dashboard-offering-postgresql-dark.png#only-dark)
 
 ## Deprecated providers and successors
 

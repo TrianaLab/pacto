@@ -17,8 +17,8 @@ The first visit downloads about 4.7 MB (19.3 MB unpacked). On a slow
 connection give it a moment: the loading strip counts the seconds, and the
 browser keeps a copy afterwards.
 
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
 The sidebar lists **Home**, with what needs attention, then **Build**,
 **Offerings**, **Delivery** and **Metrics**, and at its foot **Data sources**,
@@ -76,15 +76,15 @@ unsigned statistics and linked to the records behind it. In the demo it shows
 about 90 days of generated run records that follow the payments story; [Measure what Pacto does](../measure-what-pacto-does.md)
 explains how to record your own.
 
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-light.png#only-light)
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-dark.png#only-dark)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-light.png#only-light)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-dark.png#only-dark)
 
 ## What the delivery story shows
 
 The delivery screens play the payments story, the scenario every demo shares.
 
-![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
-![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
+![The Stages page: the ladders draw each service's environments in order, with what runs, what waits and the gates on each step](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
+![The Stages page: the ladders draw each service's environments in order, with what runs, what waits and the gates on each step](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
 
 Before the tour starts, the tab has already played its first steps, so the
 screens show:

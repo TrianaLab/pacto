@@ -75,8 +75,8 @@ it. Its blockers add `hand-written-stage`, `not-guarded`, `readiness` and
 
 The dashboard's **Path to autonomy** page, opened from the Delivery map, groups the blockers by kind across every Stage:
 
-![The Path to autonomy page in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-light.png#only-light)
-![The Path to autonomy page in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-dark.png#only-dark)
+![The autonomy page: each Stage's autonomy level and what it would take to move up](assets/screenshots/dashboard-autonomy-light.png#only-light)
+![The autonomy page: each Stage's autonomy level and what it would take to move up](assets/screenshots/dashboard-autonomy-dark.png#only-dark)
 
 ## Changing the level
 

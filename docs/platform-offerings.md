@@ -77,8 +77,8 @@ names the three offerings with the most failures in `failedByOffering`, where
 The dashboard's **Inferred offerings** checkbox switches the list to the
 [inferred offerings](inferred-offerings.md).
 
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](assets/screenshots/dashboard-offerings-list-light.png#only-light)
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
+![The Offerings page: the catalog grouped by category, with the requests teams made](assets/screenshots/dashboard-offerings-list-light.png#only-light)
+![The Offerings page: the catalog grouped by category, with the requests teams made](assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
 
 ## Consumers
 
