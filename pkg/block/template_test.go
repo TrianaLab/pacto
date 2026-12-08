@@ -134,6 +134,20 @@ func TestCheckVariables(t *testing.T) {
 	}
 }
 
+// TestCheckVariablesNamesTheVariables: a value no variable declares is
+// refused in the golden path's own words, naming the variables it takes,
+// never as an offering's parameter.
+func TestCheckVariablesNamesTheVariables(t *testing.T) {
+	doc := schemax.Doc{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"requestsPerMinute": map[string]any{"type": "integer"}, "warmPoolSize": map[string]any{"type": "integer"}}}
+	got, _ := CheckVariables(doc, map[string]any{"model": map[string]any{"requestsPerMinute": 120}})
+	if len(got) != 1 || got[0].Code != refusal.ParameterNotDeclared || got[0].Path != "variables.model" ||
+		got[0].Message != "model is not a variable of this golden path: its variables are requestsPerMinute, warmPoolSize" ||
+		!strings.Contains(got[0].CLI, "requestsPerMinute, warmPoolSize") || strings.Contains(got[0].CLI, "offering") {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestGoldenPathVariablesAreItsParameters(t *testing.T) {
 	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "http", Version: "1.0.0", Template: &contract.Template{}}}
 	files := templateFiles()
