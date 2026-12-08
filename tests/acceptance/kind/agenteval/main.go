@@ -224,8 +224,12 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	}
 	insecure, operators := commaList(c.insecure), commaList(c.operatorUsers)
 	h := handshake{dir: c.handshake, wait: time.Duration(ts.TaskTimeout)}
+	audit := func(ctx context.Context, read func(io.Reader) error) error {
+		return streamCommand(ctx, read, "sh", "-c", c.auditCmd)
+	}
 	g := &grader{
-		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
+		audit: audit,
+		dyn:   dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
 		dash: dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient,
 			viewer: agentToken{file: c.tokenFile}.token, mcp: func(ctx context.Context, token string) (*agentmcp.Session, error) {
 				return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
@@ -270,9 +274,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 			raw, err := os.ReadFile(c.tokenFile)
 			return strings.TrimSpace(string(raw)), err
 		},
-		audit: func(ctx context.Context, read func(io.Reader) error) error {
-			return streamCommand(ctx, read, "sh", "-c", c.auditCmd)
-		},
+		audit: audit,
 		inventory: func(ctx context.Context) (map[string]string, error) {
 			kinds, err := infrainventory.Kinds(ctx, kubectl)
 			if err != nil {

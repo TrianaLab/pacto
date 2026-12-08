@@ -201,7 +201,10 @@ type grader struct {
 	markers []string
 	// agent reads the agent's own token and rules: no member apiserver
 	// writes an audit log, so the grader proves the token reaches none.
-	agent     agentReader
+	agent agentReader
+	// audit streams the apiserver audit log, as eval's does: proof A of a
+	// member that never served reads it past the window (noControlPlane).
+	audit     func(ctx context.Context, read func(io.Reader) error) error
 	policy    delivery.ClassPolicy
 	out       io.Writer
 	handshake handshake
