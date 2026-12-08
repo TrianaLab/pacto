@@ -54,6 +54,9 @@ func TestAgentAccessPlanBindsToolsAndNamespaces(t *testing.T) {
 	if _, err := planDocument(t, block.KindAgentAccess, grant([]any{"pacto_block_plan", "pacto_rm_rf"}, []any{"payments"}, nil)); codeOf(err) != refusal.NotFound || !strings.Contains(err.Error(), "pacto_rm_rf") {
 		t.Fatalf("an unlisted tool: %v", err)
 	}
+	if _, err := planDocument(t, block.KindAgentAccess, grant([]any{"pacto_fleet_serch"}, []any{"payments"}, nil)); err == nil || !strings.Contains(err.Error(), `did you mean "pacto_fleet_search"`) {
+		t.Fatalf("a misspelt tool names no closest: %v", err)
+	}
 	p, err := planDocument(t, block.KindAgentAccess, grant([]any{"pacto_block_plan"}, []any{"payments", "*"}, nil))
 	if err != nil || len(p.Render) != 2 || p.Render[0]["kind"] != "Role" || p.Render[1]["kind"] != "ClusterRole" {
 		t.Fatalf("%+v %v", p.Render, err)

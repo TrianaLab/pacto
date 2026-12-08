@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -17,7 +18,8 @@ func agentAccessStore(registry string) declStore {
 }
 
 // agentAccessPlanner plans the agent-access grant: the document plan, each
-// tool it names checked against tools/list at this version (NotFound),
+// tool it names checked against tools/list at this version (NotFound,
+// its message naming the closest listed tool),
 // the read-only Role each namespace binds to, and SettingNeedsPerson for
 // every key whose effective set the change widens against the newest
 // published grant. A grant that cannot be read counts as read-only (it
@@ -38,7 +40,7 @@ func (p agentAccessPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	next := c.Edit.Values
 	for _, tool := range stringsOf(next["tools"]) {
 		if !slices.Contains(block.AgentTools(), tool) {
-			out.Refusals = append(out.Refusals, *refusal.New(refusal.NotFound, "tools", "the tool "+tool+" is not in tools/list at this version: name a tool pacto mcp lists"))
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.NotFound, "tools", "the tool "+tool+" is not in tools/list at this version: name a tool pacto mcp lists"+contract.DidYouMean(tool, block.AgentTools())))
 		}
 	}
 	st := agentAccessStore(c.Registry)
