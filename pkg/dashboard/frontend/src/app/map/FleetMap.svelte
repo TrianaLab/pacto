@@ -11,6 +11,9 @@
   import { groupCount, type Lens, type MapGroup } from '../../lib/fleetMap/lens';
   import type { GapKind } from '../../lib/fleetMap/modes';
   import RenderRail from './RenderRail.svelte';
+  import IsoStage from '../iso/IsoStage.svelte';
+  import { neighbourhood } from '../iso/scenes.ts';
+  import { loadIso, type ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus } from './focus.svelte.ts';
   import { focusView, renderFocus, hitFocus, edgeTip, type FocusFrame } from '../../lib/fleetMap/focus';
   import { prefersReducedMotion } from '../../lib/motion';
@@ -83,6 +86,18 @@
   let etip = $state<{ l: number; t: number; e: ReturnType<typeof edgeTip> } | null>(null);
   let focusLive = $state('');
   const FL = $derived(focus.L);
+  // Details with a declared service selected (the 3D mockup copy's isoAuto): its neighbourhood fades in over the map in
+  // isometric; zooming out, the crumb back to the map, another level or Escape fades back to the 2D map
+  const isoKey = $derived(lv === 3 && !FL && sel && !sel.node.external && !sel.node.inferred ? nameOf(sel.node) : '');
+  let isoSvc = $state<ServiceModel | null>(null);
+  let isoIn = $state(false), isoOn = $state(false);
+  $effect(() => {
+    const k = isoKey; let live = true;
+    if (!k) { isoIn = false; isoOn = false; const t = setTimeout(() => { if (live) isoSvc = null; }, prefersReducedMotion() ? 0 : 320); return () => { live = false; clearTimeout(t); }; }
+    loadIso(k).then((v) => { if (!live || !v) return; isoSvc = v; requestAnimationFrame(() => requestAnimationFrame(() => { if (!live) return; isoIn = true; setTimeout(() => { if (live) isoOn = true; }, prefersReducedMotion() ? 0 : 320); })); });
+    return () => { live = false; };
+  });
+  const isoExit = (l: number) => { isoIn = false; isoOn = false; requestAnimationFrame(() => ladder(l)); cv?.focus({ preventScroll: true }); };
   const fT = (now = performance.now()) => (prefersReducedMotion() ? 1 : Math.min(1, (now - ft0) / 240));
   $effect(() => {
     const L = focus.L;
@@ -330,7 +345,7 @@
 </script>
 
 <svelte:window onkeydown={(e) => { fKey(e); escFs(e); }} />
-<div class="mapwrap" class:rail-open={railOpen} class:has-q={!!queue} id="mapwrap" bind:this={wrap}>
+<div class="mapwrap" class:rail-open={railOpen} class:has-q={!!queue} class:iso-on={isoOn} id="mapwrap" bind:this={wrap}>
   {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
@@ -367,4 +382,5 @@
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || `${LEVEL_NAMES[lv]} level`}</div>
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />
+  {#if isoSvc}{@const v = isoSvc}<IsoStage cls="iso-auto{isoIn ? ' in' : ''}" label="Neighbourhood of {v.name}" crumb={v.name} level={3} onLevel={(l) => { if (l < 3) isoExit(l); }} onUp={() => isoExit(2)} build={() => { const sc = neighbourhood(v); return { ...sc, note: `Details: ${v.name} and what is around it. Zoom out to return to the map. ${sc.note}` }; }} />{/if}
 </div>
