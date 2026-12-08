@@ -75,8 +75,10 @@ approval:
 - `SHIP=<ns>/<stage> <ref>`: a person provisions only the revision a Stage
   runs, so the person ships it: the organization's CI builds and signs its
   deploy artifact, a person promotes it and the promote concludes;
-  `SHIPPED.<stage>` holds the promote. The grader then reads the provision
-  the promoter raised for the revision: it checks its intent before `OP=`,
+  `SHIPPED.<stage>.<hex>` holds the promote, keyed by the revision's
+  sha256 digest without its prefix so no other task's file answers it.
+  The grader then reads the provision the promoter raised for the
+  revision: it checks its intent before `OP=`,
   or, for a held `operation` check (a destructive change), reads it held
   and approves nothing; the final sweep checks it stays unapplied.
 - `REQUEST=<ns>/<composite> <service> <version>`: a person signs the member

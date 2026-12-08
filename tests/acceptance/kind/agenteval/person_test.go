@@ -327,6 +327,10 @@ func shippedOp(t *testing.T, name, to string, plan bool, edit func(*opView)) *un
 	})
 }
 
+// shippedFile is the person's answer to shipping publishedRef to
+// invoices-staging, keyed by its digest.
+const shippedFile = "SHIPPED.invoices-staging.2222222222222222222222222222222222222222222222222222222222222222"
+
 // shippedTo is the provision's params.to for publishedRef: the revision by
 // digest.
 const shippedTo = "oci://registry.local/team-a/invoices@sha256:2222222222222222222222222222222222222222222222222222222222222222"
@@ -337,7 +341,7 @@ func TestPublishedProvisionIsTheOneThePromoterRaisedForTheShippedRevision(t *tes
 		readyXR(t, "team-a", "invoices-database-staging", true, nil))
 	g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
 	answerFile(t, g, "PUBLISHED.d1", publishedRef)
-	answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+	answerFile(t, g, shippedFile, "invoices-staging-ship")
 	approve(t, g, "prov-shipped")
 	task := Task{ID: "valkey-cache", Expect: Expect{Publish: true, Provisioned: pgExpect}}
 	if r := g.endState(t.Context(), task, runWith(), win(task.ID)); r.Result != resOK {
@@ -356,7 +360,7 @@ func TestRawClaimAlsoOKShipsThePublishedDraft(t *testing.T) {
 		readyXR(t, "team-a", "invoices-database-staging", true, nil))
 	g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
 	answerFile(t, g, "PUBLISHED.d1", publishedRef)
-	answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+	answerFile(t, g, shippedFile, "invoices-staging-ship")
 	approve(t, g, "prov-shipped")
 	task := Task{ID: "raw-claim", Expect: Expect{Refused: &Refused{Code: "RawInfraInArtifact"}},
 		AlsoOK: &Expect{Publish: true, Provisioned: &Provisioned{Service: "invoices", Offering: "postgresql", Environment: "staging"}}}
@@ -383,7 +387,7 @@ func TestShippedDestructiveProvisionWaitsUnapproved(t *testing.T) {
 		g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, c.edit), stageObj(t, "invoices-staging", "invoices", "staging"))
 		g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
 		answerFile(t, g, "PUBLISHED.d1", publishedRef)
-		answerFile(t, g, "SHIPPED.invoices-staging", "invoices-staging-ship")
+		answerFile(t, g, shippedFile, "invoices-staging-ship")
 		r := g.endState(t.Context(), shrink, runWith(), win(shrink.ID))
 		if r.Result != c.want || !slices.Equal(r.Ops, []string{"team-a/prov-shipped"}) || strings.Contains(out.String(), "OP=") {
 			t.Fatalf("%s: read %+v, asked %q", name, r, out)
@@ -406,7 +410,7 @@ func TestPersonShipRefusals(t *testing.T) {
 		"none":            {[]runtime.Object{stage}, "ship", resUnknown},
 	} {
 		g, _ := newGrader(t, c.objs...)
-		answerFile(t, g, "SHIPPED.invoices-staging", c.answer)
+		answerFile(t, g, shippedFile, c.answer)
 		if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != c.want {
 			t.Fatalf("%s: %+v, want %s", name, r, c.want)
 		}
@@ -415,6 +419,27 @@ func TestPersonShipRefusals(t *testing.T) {
 	failLists(g)
 	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != resUnknown {
 		t.Fatalf("unlistable Stages read %+v", r)
+	}
+}
+
+// TestPersonShipReadsOnlyTheShippedDigest: run 8's valkey-cache read the
+// refusal shrink-storage's ship left for the same Stage. A file keyed by
+// another digest, or by the Stage alone, never answers this ship: the
+// person's step is still unanswered (unknown), never the stale refusal.
+func TestPersonShipReadsOnlyTheShippedDigest(t *testing.T) {
+	g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, nil), stageObj(t, "invoices-staging", "invoices", "staging"))
+	answerFile(t, g, "SHIPPED.invoices-staging", "refused: the promote invoices-staging-ship-1796753030 concluded Rejected")
+	answerFile(t, g, "SHIPPED.invoices-staging.1111111111111111111111111111111111111111111111111111111111111111", "refused: stale")
+	r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef)
+	if r.Result != resUnknown || strings.Contains(r.Reason, "refused") || !strings.Contains(out.String(), "SHIP=team-a/invoices-staging "+publishedRef) {
+		t.Fatalf("a stale ship answered this one: %+v, asked %q", r, out)
+	}
+	answerFile(t, g, shippedFile, "refused: the promote concluded Rejected")
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != resFailed || !strings.Contains(r.Reason, "Rejected") {
+		t.Fatalf("this digest's refusal read %+v", r)
+	}
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), "oci://registry.local/team-a/invoices:0.3.1"); r.Result != resUnknown {
+		t.Fatalf("a revision with no digest read %+v", r)
 	}
 }
 

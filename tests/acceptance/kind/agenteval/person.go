@@ -29,8 +29,10 @@ import (
 //	SHIP=<ns>/<stage> <ref>          the person ships ref to the Stage: the
 //	                                 organization's CI builds and signs its deploy
 //	                                 artifact, the person promotes it and the promote
-//	                                 concludes: SHIPPED.<stage> holds the promote's
-//	                                 name; the promoter then raises the provision
+//	                                 concludes: SHIPPED.<stage>.<hex> (hex: the
+//	                                 ref's sha256 digest, no prefix) holds the
+//	                                 promote's name; the promoter then raises the
+//	                                 provision
 //	REQUEST=<ns>/<xr> <svc> <ver>    the person signs the member request deploying
 //	                                 svc ver into the environment xr made, and the
 //	                                 decisions it needs: REQUESTED.<xr> holds the
@@ -153,12 +155,18 @@ func (g *grader) stageFor(ctx context.Context, service, environment, name string
 // promote: it waits up to envSettle.
 func (g *grader) personShip(ctx context.Context, st *stageView, ref string) (*opView, TaskResult) {
 	_, _ = fmt.Fprintf(g.out, "SHIP=%s/%s %s\n", st.Metadata.Namespace, st.Metadata.Name, ref)
+	_, digest, _ := strings.Cut(ref, "@")
+	hex, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok || hex == "" {
+		return nil, unknown(fmt.Errorf("the published revision %s names no sha256 digest to ship", ref))
+	}
 	h := g.handshake
 	h.wait = max(h.wait, g.envSettle)
-	if _, err := h.answer(ctx, "SHIPPED."+st.Metadata.Name); err != nil {
+	// Keyed by the digest: a file another task's ship left for this Stage
+	// never answers this one.
+	if _, err := h.answer(ctx, "SHIPPED."+st.Metadata.Name+"."+hex); err != nil {
 		return nil, personResult("shipping "+ref, err)
 	}
-	_, digest, _ := strings.Cut(ref, "@")
 	var op *opView
 	err := g.eventually(ctx, func() (bool, error) {
 		ops, err := list[opView](ctx, g.dyn, gvrOperation)
