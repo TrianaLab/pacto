@@ -194,6 +194,16 @@
     ? { key: 'retire-station:' + r.id, label: 'Retire environment', verb: 'Retire', kind: 'environment', name: r.name, uses: ['nothing new promotes into it', 'what already runs there keeps running'], usesLabel: 'Impact', change: planOf((x) => offLadders(x, r.id)) }
     : { key: 'station:' + r.id, label: 'Delete environment', verb: 'Delete', kind: 'environment', name: r.name, uses: [...ladsOf(r.id).map((l) => `ladder ${l.name}`), ...((availIn(r) ?? []).length ? [`${plural(availIn(r)!.length, 'offering')} available here`] : [])], usesLabel: 'What uses it',
       change: planOf((x) => { offLadders(x, r.id); x.envs = x.envs.filter((e) => e.id !== r.id); }) };
+  // Delete on a focused station, a zoomed environment or the offering zoomed in it opens that deletion (the mockup's
+  // levels 0, 1 and 2); a key typed in a field or a dialog is the field's own
+  const delKey = (e: KeyboardEvent) => {
+    const t = e.target as Element;
+    if (e.key !== 'Delete' || code || t.closest?.('input, textarea, select, [contenteditable], [role=dialog]')) return;
+    const onSt = t.closest?.<HTMLElement>('#cvb [data-mst]')?.dataset.mst;
+    const r = M?.rungs.find((x) => x.id === (onSt ?? F?.env)); if (!r) return;
+    const off = !onSt && F?.b?.startsWith('offering:') ? F.b.slice(9) : '';
+    e.preventDefault(); dm?.open(off ? availDel(r, off) : envDel(r, false));
+  };
   const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: 'Impact',
     change: planOf((x) => { x.avail = { ...(x.avail ?? {}), [r.id]: (availIn(r) ?? []).filter((o) => o !== n) }; }) });
   // Retire ladder: the kernel's retire of that ladder block; services keep promoting until they get another ladder
@@ -263,6 +273,7 @@
 </PageHeader>
 <p class="purpose">Where platform engineers create and arrange every kind: offerings, golden paths, environments, ladders and gates. Stations are environments, lines are ladders; drag an offering onto a station to make it available there.</p>
 <SelfBanner />
+<svelte:window onkeydown={delKey} />
 <div class="cvb" class:open={!!sel} id="cvb">
   <aside class="cv-pal" aria-labelledby="cvp-h"><h2 id="cvp-h" class="h4">Blocks</h2><p class="more">Select a block to see where it is used and what it holds.</p>
     <details class="cvp-d"><summary class="cvp-g">Gates <span class="more">{map ? map.gates.length : 'unknown'}</span></summary><p class="more">Drag onto a line: it holds changes on the way into that environment.</p>
