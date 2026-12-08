@@ -214,6 +214,7 @@ jobs:
     names: [kafka-topic]
     globals: [CFd, cfYaml]
     real: 'the Code view YAML read from the server for the item'
+    realjob: 'the create flow''s sources (a Composition found, a running release, a starter) show at step 2 the change the plan sends with the version typed, highlighted, focusable and copied exactly, and refuse an invalid version at its field; Environments'' Form | Code: the form''s edit is in the Code, the edited YAML is planned as written and an unreadable line is refused at that line; Settings'' Code with Copy'
   - job: claim-test
     file: claim-test.mjs
     class: mock-only
