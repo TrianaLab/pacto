@@ -12,7 +12,13 @@
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
   import { TONE, GL, fitTxt, fitW, wrap2 } from './focus.ts';
   import { withQ, pathOf, detailHref } from './kit.ts';
+  import { getContext } from 'svelte';
+  import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
+  import type { Scene } from '../iso/geo.ts';
   let { spec, dp = [], width }: { spec: FocusSpec; dp?: string[]; width?: number } = $props();
+  // on a focused entity page the figure draws this spec in isometric (the 3D mockup copy's focusScene)
+  const fig = getContext<{ offer: (x: { label: string; build: () => Scene }) => void } | undefined>('fig-iso');
+  $effect(() => { const p = pathOf(); if (fig && ISO_DETAIL.test(p)) fig.offer({ label: `${spec.center.label} in context`, build: () => focusScene(spec, p.startsWith('/golden-paths/') ? 'golden-path' : p.startsWith('/people/') ? 'owner' : null) }); });
   const id = 'f' + ++focusSeq;
   let cw0 = $state(0);
   const W = $derived(Math.max(280, width ?? cw0));
