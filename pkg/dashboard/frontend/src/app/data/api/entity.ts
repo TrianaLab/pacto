@@ -185,7 +185,7 @@ export type ServiceModel = {
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
   completeness: [string, string][]; sources: { key: string; label: string; status: string }[]; capabilities: string[];
-  limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string };
+  limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string; behind?: { newest: string; upgrade: string } };
   offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
   // the current revision's environments; null when Pacto could not read that revision
   envs: Env[] | null; envTotal: number;
@@ -258,7 +258,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
     // goldenPath and revision are entity refs: the path's name and the revision's version, never the object itself
-    origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '' } : undefined,
+    origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '', ...(o.behind ? { behind: { newest: o.behind.newest, upgrade: o.behind.upgrade } } : {}) } : undefined,
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,

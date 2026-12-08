@@ -242,6 +242,12 @@ describe('the entity pages', () => {
     expect(winsOf(null, { origin: m.origin })[0].t).toBe('Created from the golden path go-api 1.2.0');
   });
 
+  it('service: a newer revision of its golden path is the newest version and the command that plans the upgrade (#600 M15c)', () => {
+    const d = { ...svcDetail, service: { ...(svcDetail as { service: object }).service, origin: { ref: 'oci://r/go-api', digest: 'sha256:ab', provenance: 'declared',
+      goldenPath: { key: 'go-api', label: 'go-api', kind: 'service', href: '' }, revision: { key: 'r', label: 'go-api@1.2.0', version: '1.2.0', kind: 'revision', href: '' }, behind: { version: '1.2.0', newest: '1.3.0', upgrade: 'pacto block plan --upgrade-origin 1.3.0' } } } };
+    expect(serviceModel(d as never, undefined, { list: [], total: 0 }, code).origin?.behind).toEqual({ newest: '1.3.0', upgrade: 'pacto block plan --upgrade-origin 1.3.0' });
+  });
+
   it('service: Where it runs shows each Stage\'s error budget as observed, an unread one Unknown with why, never a pass (D-82.4)', () => {
     const budgets = { read: 'partial', reason: 'namespace shop: forbidden', items: [
       { stage: 'shop/pay-prod', environment: 'production', completeness: 'complete', provenance: 'observed', remaining: -4, source: 'prometheus', asOf: '2026-12-07T09:00:00Z' },
