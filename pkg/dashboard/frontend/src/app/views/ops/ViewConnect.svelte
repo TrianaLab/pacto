@@ -10,7 +10,7 @@
   import Cli from '../../kit/Cli.svelte';
   import Term from '../../kit/Term.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import CodeBtn from '../entity/CodeBtn.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode } from './ops.ts';

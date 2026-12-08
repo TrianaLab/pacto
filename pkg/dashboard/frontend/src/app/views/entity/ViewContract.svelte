@@ -21,9 +21,9 @@
   import Ring from './Ring.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
-  import CodeBtn from './CodeBtn.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
   import Drawer from '../../kit/Drawer.svelte';
-  import AsOf from './AsOf.svelte';
+  import AsOf from '../../kit/AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import AggDiff from '../changes/AggDiff.svelte';

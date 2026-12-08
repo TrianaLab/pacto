@@ -2,6 +2,7 @@
   // The mockup's viewOwner: the team itself beside who relies on it, what needs attention, then every service it owns as
   // cards, grouped and searchable, with the folds and the table view.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Pager from '../../kit/Pager.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
@@ -12,8 +13,6 @@
   import TeamCard from './TeamCard.svelte';
   import SvcCard from './SvcCard.svelte';
   import Fold from '../../kit/Fold.svelte';
-  import CodeBtn from './CodeBtn.svelte';
-  import AsOf from './AsOf.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Wins from './Wins.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -62,7 +61,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
   <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
 <Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>

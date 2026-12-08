@@ -1,5 +1,6 @@
 <script lang="ts">
   import { whyText } from '../../data/errors.ts';
+  import PageHeader from '../../PageHeader.svelte';
   // The mockup's viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
   // right, then Declare this service (the server's plan: sign as yourself, or save a draft for its owner) and its drafts.
   // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
@@ -8,8 +9,6 @@
   import Focus from '../../kit/Focus.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Fold from '../../kit/Fold.svelte';
-  import CodeBtn from './CodeBtn.svelte';
-  import AsOf from './AsOf.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import SecSection from './SecSection.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
@@ -104,7 +103,7 @@
 
 <Crumb parts={[[m.name]]} />
 {#snippet confirmDlg()}<h2 tabindex="-1">Declare {m.name} {version}?</h2><h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Pacto signs the contract as you and publishes {m.name} {version}{loaded ? `, accepting ${loaded.tag}` : ''}</span></li><li><span class="t1">{m.fields.filter(on).length} of {m.fields.length} proposed fields are accepted; the rest stay unknown</span></li></ul><p class="more">This signs a record as you; a later version supersedes it.</p><div class="actions"><button type="button" class="btn primary" onclick={() => { closeDialog(); void declare('sign'); }}>Declare {m.name}</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
-<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet actions()}<a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} />{/snippet}</PageHeader>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>

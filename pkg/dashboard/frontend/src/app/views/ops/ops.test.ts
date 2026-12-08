@@ -177,7 +177,7 @@ describe('Source page', async () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
-  const src = { providers: { meta: { sources: [s], limitations: [{ code: 'MESH_COVERAGE_PARTIAL', source: 'mesh-a', message: 'no sidecars' }, { code: 'OTHER', source: 'k8s', message: 'x' }] }, providers: [{ id: 'istio', source: 'mesh-a', name: 'Istio', status: 'available', evidence: '', usedFor: [] }] }, sources: [], clusters: null, caps: null } as never;
+  const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [s], limitations: [{ code: 'MESH_COVERAGE_PARTIAL', source: 'mesh-a', message: 'no sidecars' }, { code: 'OTHER', source: 'k8s', message: 'x' }] }, providers: [{ id: 'istio', source: 'mesh-a', name: 'Istio', status: 'available', evidence: '', usedFor: [] }] }, sources: [], clusters: null, caps: null } as never;
 
   it('finds a source with its own limitations and detected systems only', () => {
     const S = sourceOf(src, 'mesh-a')!;
@@ -189,6 +189,9 @@ describe('Source page', async () => {
     app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
     flushSync();
     expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    // the one page header (frontend-13): the source's as-of (the snapshot's) and its Code, as on every detail page
+    expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
+    expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
     expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
     // an unreadable Audit log is unknown, never "no event"

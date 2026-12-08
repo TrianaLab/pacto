@@ -642,7 +642,7 @@ crud:
       api: get-fleet-clusters
       mcp: pacto_fleet_clusters
       cli: cluster list
-      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "<h1>{m.name}"}
+      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "<PageHeader title={m.name}"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees"
     update:
       api: "n/a: a person signs the new approval at a shell prompt"
@@ -786,7 +786,7 @@ crud:
       api: fleet-team
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<h1>{m.name}"}
+      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<PageHeader title={m.name}"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-OWNERS] happy: a team, a person and a domain each show what they own"
     update:
       api: block-plan

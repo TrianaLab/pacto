@@ -468,6 +468,9 @@ describe('Delivery pages', () => {
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), route: route('/stages/payments-service/prod') } });
     await settle();
     expect(document.querySelector('h1')!.textContent).toBe('payments-service → prod');
+    // the one page header (frontend-13): the Stage's as-of and its Code, as on every detail page
+    expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
+    expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
     expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 promotions · 0 refused or rolled back');
   });

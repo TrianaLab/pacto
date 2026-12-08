@@ -5,8 +5,8 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Avatar from './Avatar.svelte';
-  import CodeBtn from './CodeBtn.svelte';
-  import AsOf from './AsOf.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
+  import AsOf from '../../kit/AsOf.svelte';
   import { plural, detailHref, asOfText } from '../../kit/kit.ts';
   import type { PersonModel } from '../../data/api/entity.ts';
   let { m }: { m: PersonModel } = $props();

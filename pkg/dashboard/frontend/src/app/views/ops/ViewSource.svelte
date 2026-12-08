@@ -1,5 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   // The mockup's viewSource(): one data source of the snapshot (its SourceState from fleet-providers' meta), what it
   // reads and what it feeds, its state, the namespaces it read, what Pacto cannot see through it and its Audit log
   // section. Every figure is the source's own; a source that is not available makes a missing result unknown.
@@ -10,7 +11,6 @@
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { openDialog } from '../../ui.svelte.ts';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref } from './ops.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
@@ -37,9 +37,9 @@
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 
-{#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1></div><p class="purpose">Where this knowledge comes from.</p><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
+{#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} purpose="Where this knowledge comes from." /><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1><Sw status={tone} word={s.status} /><span class="asof">{s.kind}</span><span class="ph-actions">{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<DelMenu items={dels} /><button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: sourceCode(s) })}><span aria-hidden="true">{'{ }'}</span> Code</button></span></div><p class="purpose">Where this knowledge comes from.</p>
+  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>

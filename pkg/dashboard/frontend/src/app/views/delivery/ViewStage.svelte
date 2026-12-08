@@ -3,6 +3,7 @@
   // placed and each target's own state, then its promotions. As in the mockup the page carries no write: its Agent
   // prompt plans a promotion through pacto delivery plan. The page's data loads before it renders.
   import { readStage } from '../../data/api/delivery.ts';
+  import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';
   export async function load(r: Route): Promise<Record<string, unknown>> {
     return { S: await readStage(r.seg[1] ?? '', r.seg[2] || 'production') };
@@ -21,7 +22,7 @@
   import Pager from '../../kit/Pager.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { openDialog, copyText } from '../../ui.svelte.ts';
+  import { copyText } from '../../ui.svelte.ts';
   import { G, plural, detailHref, pageParam } from '../../kit/kit.ts';
   import { levelWords } from '../../data/api/delivery.ts';
   import type { StageM, Promo } from '../../data/api/delivery.ts';
@@ -37,7 +38,7 @@
 </script>
 
 <Crumb parts={[['Delivery', '#/delivery'], ['Stages', '#/delivery/stages'], [`${S.svc} / ${S.env}`]]} />
-<div class="ph"><h1>{S.svc} → {S.env}</h1><span class="asof">{S.running ? `running ${S.running}` : ''}</span>{#if S.code}<span class="ph-actions">{#if S.code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => S.code && openDialog({ kind: 'code', code: S.code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span>{/if}</div>
+<PageHeader title="{S.svc} → {S.env}" asOf={S.asOf} code={S.code}>{#snippet sub()}{S.running ? `running ${S.running}` : ''}{/snippet}</PageHeader>
 <p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
 {#if S.budget}<p class="more" data-budget>Error budget: {S.budget}</p>{/if}
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}

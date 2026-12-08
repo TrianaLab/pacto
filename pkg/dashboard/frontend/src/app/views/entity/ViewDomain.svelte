@@ -1,12 +1,11 @@
 <script lang="ts">
   // The mockup's viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Fold from '../../kit/Fold.svelte';
   import Treemap from '../../kit/Treemap.svelte';
-  import CodeBtn from './CodeBtn.svelte';
-  import AsOf from './AsOf.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { plural, detailHref, G } from '../../kit/kit.ts';
   import type { DomainModel, DomSide } from '../../data/api/entity.ts';
@@ -22,7 +21,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {err.length}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn" href="#/?domain={encodeURIComponent(m.name)}">See each service</a><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {err.length}{/snippet}{#snippet actions()}<a class="btn" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
 <Fig question="Which domains does {m.name} serve and rely on?" answer="{plural(m.calledBy.length, 'domain')} call into {m.name}; it calls {m.calls.length}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, err.length)} shown of {err.length}" open><div class="chips">{#each err.slice(0, 12) as v (v.name)}<a class="chipl" href={detailHref('svc', v.name)} data-ent="svc:{v.name}"><span class="g g-err" data-drill="gap:{v.name}">{G.err}</span>{v.name}</a>{/each}</div></Fold>
 <Fold title="Teams that carry it" summary={plural(m.teams.length, 'team')}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>

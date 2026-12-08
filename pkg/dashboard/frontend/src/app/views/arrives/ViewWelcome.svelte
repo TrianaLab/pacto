@@ -10,7 +10,7 @@
   import Station from '../../kit/Station.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import CodeBtn from '../entity/CodeBtn.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
   import { toYaml } from '../../data/api/delivery.ts';
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';

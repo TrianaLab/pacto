@@ -43,8 +43,9 @@ describe('mockup inventory', () => {
     // GlossTip is the glossary's page-level tooltip, which the mockup builds once at boot instead of in a function;
     // ActionConfirm is the confirm dialog the mockup builds inline in its data-act click handler; SchemaForm is the parameter
     // form the mockup's viewCreateInfra builds inline (its ci-envv fieldset), drawn from an input_schema; Pager is the pager
-    // markup pagedList and the History pager each write inline (CursorPager the History pager's, paged by cursor)
-    const INLINE = ['/GlossTip.svelte', '/ActionConfirm.svelte', '/SchemaForm.svelte', '/Pager.svelte', '/CursorPager.svelte'];
+    // markup pagedList and the History pager each write inline (CursorPager the History pager's, paged by cursor); AsOf and CodeBtn are the page header's as-of and Code button,
+    // which the mockup's renderView appends to every header inline
+    const INLINE = ['/GlossTip.svelte', '/ActionConfirm.svelte', '/SchemaForm.svelte', '/Pager.svelte', '/CursorPager.svelte', '/AsOf.svelte', '/CodeBtn.svelte'];
     expect(kit.filter((f) => !targets.has(f) && !INLINE.some((x) => f.endsWith(x)))).toEqual([]);
   });
 

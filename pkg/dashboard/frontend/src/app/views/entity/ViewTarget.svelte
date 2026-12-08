@@ -2,6 +2,7 @@
   // The mockup's viewTarget: one running workload against the revision it runs. Findings name the contract path they
   // contradict; coverage says how many checks ran, and unknown never counts as compliant.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -11,7 +12,6 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
-  import AsOf from './AsOf.svelte';
   import { plural, detailHref, q, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
   import { type TargetModel } from '../../data/api/entity.ts';
   let { m }: { m: TargetModel } = $props();
@@ -31,7 +31,7 @@
 </script>
 
 <Crumb parts={m.service ? [[m.service, detailHref('svc', m.service)], [`${m.cluster} / ${m.name}`]] : [[`${m.cluster} / ${m.name}`]]} />
-<div class="ph"><h1><bdi>{m.name.length > 48 ? m.name.slice(0, 46) + '…' : m.name}</bdi></h1><span data-ent={m.service && m.comp !== 'Compliant' ? 'svc:' + m.service : undefined}><Sw status={TT(m.comp)} word={complianceWord(m.comp)} /></span><span class="asof">{m.tkind} in {m.cluster}/{m.ns}<AsOf asOf={m.meta.asOf} /></span></div>
+<PageHeader title={m.name.length > 48 ? m.name.slice(0, 46) + '…' : m.name} bdi asOf={m.meta.asOf}>{#snippet status()}<span data-ent={m.service && m.comp !== 'Compliant' ? 'svc:' + m.service : undefined}><Sw status={TT(m.comp)} word={complianceWord(m.comp)} /></span>{/snippet}{#snippet sub()}{m.tkind} in {m.cluster}/{m.ns}{/snippet}</PageHeader>
 <div class="hchips"><Copyable full={m.key} shown={m.key.length > 70 ? m.key.slice(0, 68) + '…' : m.key} /></div>
 {#if m.stale}<div class="banner"><Sw status="unknown" word="stale" /> Cluster {m.cluster} has not answered since {asOfText(m.evidenceAt)}; what follows is the last snapshot.</div>{/if}
 {#if m.quarantined}<div class="banner err"><Sw status="err" word="quarantined" /> Pacto stopped evaluating this target after repeated contradictory evidence.</div>{/if}

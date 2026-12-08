@@ -5,6 +5,7 @@
   // security and its Audit log keep the mockup's frame; what the API does not answer yet (recent runs, the observed
   // runtime, vulnerability matching, cost) says unknown or when it arrives.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
   import ProbRows from '../../kit/ProbRows.svelte';
   import ApAll from '../../kit/ApAll.svelte';
@@ -22,8 +23,6 @@
   import Ring from './Ring.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
-  import CodeBtn from './CodeBtn.svelte';
-  import AsOf from './AsOf.svelte';
   import CostSection from './CostSection.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import Infra from './Infra.svelte';
@@ -75,8 +74,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
-  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <Infra claims={m.claims} />
 <Strip4 name={m.name} status={m.status} />

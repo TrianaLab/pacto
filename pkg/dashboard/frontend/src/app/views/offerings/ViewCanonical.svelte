@@ -3,6 +3,7 @@
   // that implement it, or an adapter with the interface it implements, what it writes and where it is bound. Each binding
   // carries its conformance as the offering gate judges it: conformant, not conformant or unknown, never assumed.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { plural, asOfText } from '../../kit/kit.ts';
   import { confOf, servesOf, type CanonicalPage } from '../../data/api/canonical.ts';
@@ -27,7 +28,7 @@
   <div class="empty"><b>No {kind} named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Offerings</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [canon.n]]} />
-  <div class="ph"><h1>{canon.n}</h1><span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}<span class="asof">{canon.asOf ? `as of ${asOfText(canon.asOf)}` : ''}</span><span class="ph-actions">{#if kind === 'interface'}<ImportCanonical kind="adapter" iface={canon.n} />{/if}<ContractEdit {kind} name={canon.n} summary={canon.summary} team={canon.owner} /><DelMenu items={del}>{#snippet extra()}<a class="ovm-i" href="#/audit?obj={encodeURIComponent(canon.n)}">Show in Audit log</a>{/snippet}</DelMenu></span></div>
+  <PageHeader title={canon.n} asOf={canon.asOf}>{#snippet status()}<span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}{/snippet}{#snippet actions()}{#if kind === 'interface'}<ImportCanonical kind="adapter" iface={canon.n} />{/if}<ContractEdit {kind} name={canon.n} summary={canon.summary} team={canon.owner} /><DelMenu items={del}>{#snippet extra()}<a class="ovm-i" href="#/audit?obj={encodeURIComponent(canon.n)}">Show in Audit log</a>{/snippet}</DelMenu>{/snippet}</PageHeader>
   <p class="purpose">{#if kind === 'interface'}What services ask for, the same on every platform: each adapter implements it on one.{:else}How the platform implements {f.interface || 'its interface'}: what it writes, where it is bound and whether it conforms.{/if}</p>
   {#if canon.partial}<p class="more" data-partial="1">Pacto could not read every offering{canon.unread.length ? ` (${canon.unread.join(', ')})` : ''}, so a binding missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="cn-facts"><h2 class="h4" id="cn-facts">{kind === 'interface' ? 'The interface' : 'The adapter'}</h2>

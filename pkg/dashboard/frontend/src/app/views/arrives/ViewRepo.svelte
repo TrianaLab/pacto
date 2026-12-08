@@ -3,6 +3,7 @@
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
   // unsigned statistics, so a plan Pacto could not read stays unknown, never checked.
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
@@ -11,7 +12,6 @@
   import Pmk from '../entity/Pmk.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
-  import AsOf from '../entity/AsOf.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, detailHref, withQ, pathOf, q, asOfText, complianceTone } from '../../kit/kit.ts';
     import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT } from '../../data/api/arrives.ts';
@@ -42,10 +42,10 @@
 
 {#if !repo || !r || !f}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
-  <div class="ph"><h1>Repository not found</h1></div><div class="empty"><b>No repository {path}</b>Pacto has seen no contract published from it.</div>
+  <PageHeader title="Repository not found" /><div class="empty"><b>No repository {path}</b>Pacto has seen no contract published from it.</div>
 {:else}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
-  <div class="ph"><h1>{name}</h1>{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}<span class="asof"><Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} /><AsOf asOf={repo.meta?.asOf} /></span><span class="ph-actions"><AgentPrompt spec={ap} /></span></div>
+  <PageHeader title={name} asOf={repo.meta?.asOf}>{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}{#snippet actions()}<AgentPrompt spec={ap} />{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. Run <code>pacto ci init</code> in it to add the CI step: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>

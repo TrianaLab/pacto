@@ -3,10 +3,10 @@
   // found come from the hub's candidates (Argo CD, Flux, CAPI…), the install comes from the server
   // (get-fleet-clusters-install, applied with Argo CD or Flux), and the join lifecycle is the member's real state.
   import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Term from '../../kit/Term.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import CodeBtn from '../entity/CodeBtn.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import Sw from '../../kit/Sw.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
@@ -45,7 +45,7 @@
   const setName = (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); location.hash = wq(pathOf(), { nm: v }); };
 </script>
 
-<Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><div class="ph"><h1>Add a cluster</h1><span class="ph-actions"><CodeBtn {code} /></span></div><p class="purpose">A member joins through the registry; a person approves it.</p>
+<Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} /><p class="purpose">A member joins through the registry; a person approves it.</p>
 <p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>

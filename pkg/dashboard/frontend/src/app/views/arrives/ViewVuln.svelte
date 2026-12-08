@@ -5,6 +5,7 @@
   // safe. Pacto writes no VEX statement or notification here: each action shows the exact declaration or command and
   // the agent prompt, and a person signs. Exceptions are planned and published from their drawer (ExceptionForm).
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
@@ -15,8 +16,7 @@
   import Drawer from '../../kit/Drawer.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import AsOf from '../entity/AsOf.svelte';
-  import CodeBtn from '../entity/CodeBtn.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
@@ -93,11 +93,11 @@
 {#snippet closeFoot()}<a class="btn" href={vHref()}>Close</a>{/snippet}
 <Crumb parts={[['Security', VLENS], [id]]} />
 {#if !adv}
-  <div class="ph"><h1>{id}</h1></div><div class="empty"><b>Pacto could not read who {id} affects</b>The vulnerability read did not answer, so every revision is unknown, never safe. <a href={VLENS}>Show the Security lens</a></div>
+  <PageHeader title={id} /><div class="empty"><b>Pacto could not read who {id} affects</b>The vulnerability read did not answer, so every revision is unknown, never safe. <a href={VLENS}>Show the Security lens</a></div>
 {:else if !found(adv)}
-  <div class="ph"><h1>{id}</h1><AsOf asOf={adv.asOf} /></div><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
+  <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
-  <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions">{#if code}<CodeBtn {code} />{/if}<AgentPrompt spec={readSpec} /></span></div>
+  <PageHeader title={id} asOf={adv.asOf}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}{#snippet actions()}{#if code}<CodeBtn {code} />{/if}<AgentPrompt spec={readSpec} />{/snippet}</PageHeader>
   <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
     <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
