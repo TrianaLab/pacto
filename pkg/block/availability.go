@@ -81,8 +81,8 @@ func LadderBundles(ladder string, bundles []string, av Availability, err error) 
 			", which the platform map does not hold (it holds "+cmp.Or(strings.Join(sortedLadders(av), ", "), "none")+
 			"), so whether its environments offer what the golden path bundles cannot be checked: a person adds ladder "+ladder+
 			" to the platform map, or publishes the golden path naming one of the map's ladders, and the create is planned again").
-			WithCLI("pacto block plan ladder/<map> --set ladders."+ladder+".path=<environments>, or publish the golden path with a template.ladder the map holds").
-			WithMCP("pacto_block_plan with kind ladder (edit ladders."+ladder+".path), a draft a person publishes")}, nil
+			WithCLI("pacto block plan ladder/<map> --set ladders." + ladder + ".path=<environments>, or publish the golden path with a template.ladder the map holds").
+			WithMCP("pacto_block_plan with kind ladder (edit ladders." + ladder + ".path), a draft a person publishes")}, nil
 	}
 	var out []refusal.Refusal
 	var notes []Note

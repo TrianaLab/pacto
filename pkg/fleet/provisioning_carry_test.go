@@ -143,7 +143,9 @@ func TestConfigurationsProvisionedBoundsEarlierReads(t *testing.T) {
 	}
 	older := fixedNow().Add(-time.Hour)
 	raws = append(raws,
-		earlierReport(func(r *RawProvisioning) { r.Digest, r.ObservedAt, r.AcceptedAt = testDigest(acme, "orders", "1.2.2"), older, nil }),
+		earlierReport(func(r *RawProvisioning) {
+			r.Digest, r.ObservedAt, r.AcceptedAt = testDigest(acme, "orders", "1.2.2"), older, nil
+		}),
 		earlierReport(func(r *RawProvisioning) { r.Service = "billing" }),
 		earlierReport(func(r *RawProvisioning) { r.Digest = "sha256:short" }))
 	var read []string
