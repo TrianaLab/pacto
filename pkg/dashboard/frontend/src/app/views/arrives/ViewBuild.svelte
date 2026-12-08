@@ -15,7 +15,8 @@
   import HlYaml from './HlYaml.svelte';
   import { fcSize } from './arrives.ts';
   import SelfBanner from './SelfBanner.svelte';
-  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import DlvAudit from '../delivery/DlvAudit.svelte';
   import { toast } from '../../ui.svelte.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';

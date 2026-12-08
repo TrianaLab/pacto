@@ -29,7 +29,8 @@
   import HistorySection from '../changes/HistorySection.svelte';
   import type { RevisionCompare } from '../../../lib/api.ts';
   import type { HistoryRead } from '../../data/api/changes.ts';
-  import DelMenu, { svcDelItems } from './DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import { svcDelItems } from '../../kit/del.ts';
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText } from '../../kit/kit.ts';
   import { kindWord } from '../ops/ops.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';

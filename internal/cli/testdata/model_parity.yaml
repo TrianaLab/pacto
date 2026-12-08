@@ -311,7 +311,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/services/<name>", file: views/entity/DelMenu.svelte, marker: "action: 'retire', version"}
+      dashboard: {route: "#/services/<name>", file: kit/del.ts, marker: "action: 'retire', version"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE-LIFECYCLE] happy: deprecating a service asks first"
 
   offering:
@@ -320,13 +320,13 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "flow.publish()"}
       journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "<DelActions"}
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "<DelMenu"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed"
     update:
       api: block-plan
@@ -339,7 +339,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "label: 'Delete offering'"}
+      dashboard: {route: "#/offerings/<name>", file: kit/del.ts, marker: "label: 'Delete offering'"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first"
 
   golden-path:
@@ -348,13 +348,13 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: views/arrives/CfView.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: views/arrives/CfView.svelte, marker: "flow.publish()"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a golden path', async"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "<DelActions"}
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "<DelMenu"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: the golden paths tab lists paths"
     update:
       api: block-plan
@@ -367,7 +367,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/del.ts, marker: "label: 'Delete golden path'"}
+      dashboard: {route: "#/golden-paths/<name>", file: kit/del.ts, marker: "label: 'Delete golden path'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes"
 
   environment-offering:
@@ -1051,7 +1051,7 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet repositories
-      dashboard: {route: "#/repositories/<repo>", file: views/arrives/ViewRepo.svelte, marker: "<Sec id=\"r-badges\""}
+      dashboard: {route: "#/repositories/<repo>", file: views/arrives/ViewRepo.svelte, marker: "<Fold id=\"r-badges\""}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-REPO-BADGE] happy: a repository shows what it publishes and its badges"
     update:
       api: block-publish
@@ -1119,7 +1119,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/services/<name>", file: views/entity/DelMenu.svelte, marker: "action: 'retire', version"}
+      dashboard: {route: "#/services/<name>", file: kit/del.ts, marker: "action: 'retire', version"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE-LIFECYCLE] happy: deprecating a service asks first"
 
   audit-entry:

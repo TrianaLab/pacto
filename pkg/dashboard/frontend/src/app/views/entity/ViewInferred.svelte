@@ -13,7 +13,8 @@
   import OpsGroup from './OpsGroup.svelte';
   import SecSection from './SecSection.svelte';
   import AudMini from './AudMini.svelte';
-  import DelMenu, { type DelItem } from './DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import { detailHref, q } from '../../kit/kit.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { api, ApiError } from '../../../lib/api.ts';

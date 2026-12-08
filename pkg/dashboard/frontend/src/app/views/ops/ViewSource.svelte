@@ -13,7 +13,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref } from './ops.ts';
-  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { AuditPage } from './ops.ts';
   import type { Route } from '../../router.ts';

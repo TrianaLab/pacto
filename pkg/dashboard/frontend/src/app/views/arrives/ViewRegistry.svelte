@@ -12,7 +12,8 @@
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
   import Drawer from '../entity/Drawer.svelte';
-  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import ImportCatalog from './ImportCatalog.svelte';
   import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';

@@ -8,7 +8,8 @@
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   import { ageWords } from '../../data/api/vulns.ts';

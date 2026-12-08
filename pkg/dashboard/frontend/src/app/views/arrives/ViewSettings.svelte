@@ -11,7 +11,8 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Pv from '../../kit/Pv.svelte';
   import Term from '../../kit/Term.svelte';
-  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AudSection from '../ops/AudSection.svelte';

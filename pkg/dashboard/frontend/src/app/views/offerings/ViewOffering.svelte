@@ -20,11 +20,12 @@
   import KdHist from './KdHist.svelte';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import BuiltBy from './BuiltBy.svelte';
-  import DelActions, { type DelItem } from './DelActions.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import { offeringDelItems } from '../../kit/del.ts';
   import ContractEdit from './ContractEdit.svelte';
   import Impl from './Impl.svelte';
   import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money } from '../../kit/kit.ts';
-  import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
+  import { openDialog, toast, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
   import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
@@ -54,10 +55,7 @@
   const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'unnamed environment', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     : `${plural(d.consumers.total, 'service')} ${d.consumers.total === 1 ? 'requests' : 'request'} it${d.hiddenConsumers ? ` and ${plural(d.hiddenConsumers, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
-  const del = $derived<DelItem[]>(o ? [
-    { key: `retire-off:${o.n}`, label: 'Retire offering', verb: 'Retire', kind: 'offering', name: o.n, version: o.v, uses: ['teams can no longer start new requests', 'existing requests keep running and stay supported'], usesLabel: 'Impact' },
-    { key: `offering:${o.n}`, label: 'Delete offering', verb: 'Delete', kind: 'offering', name: o.n, uses: cs.map((c) => c.consumer.label), usesLabel: 'Services that request it' },
-  ] : []);
+  const del = $derived(o ? offeringDelItems(o.n, o.v, cs.map((c) => c.consumer.label)) : []);
   const pageN = $derived(+(route.query.get('page') ?? '') || 1);
 
   // Accept an inferred offering as a declared one: the server plans the record (fleet-declare), then publishes it signed
@@ -100,7 +98,7 @@
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}{#if !inferred}<ContractEdit kind="offering" name={o.n} summary={o.summary} team={o.owner} />{/if}<DelActions items={del} copyRef={ref} auditHref={withQ('#/audit', { obj: name })} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
+  <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}{#if !inferred}<ContractEdit kind="offering" name={o.n} summary={o.summary} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
   <BuiltBy />
   <p class="purpose">What platform teams offer.</p>
   <!-- the mockup's wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->

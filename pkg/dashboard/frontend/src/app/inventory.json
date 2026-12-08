@@ -7792,10 +7792,10 @@
   "kind": "builder",
   "phase": "M10",
   "area": "arrives",
-  "target": "src/app/views/arrives/DelDialog.svelte",
+  "target": "src/app/kit/DelMenu.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "delMenu",
@@ -7804,10 +7804,10 @@
   "kind": "builder",
   "phase": "M10",
   "area": "arrives",
-  "target": "src/app/views/arrives/DelMenu.svelte",
+  "target": "src/app/kit/DelMenu.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "delStatus",

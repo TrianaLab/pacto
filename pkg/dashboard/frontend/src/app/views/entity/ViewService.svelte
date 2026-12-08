@@ -30,7 +30,8 @@
   import Wins from './Wins.svelte';
   import AudMini from './AudMini.svelte';
   import SecSection from './SecSection.svelte';
-  import DelMenu, { svcDelItems } from './DelMenu.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
