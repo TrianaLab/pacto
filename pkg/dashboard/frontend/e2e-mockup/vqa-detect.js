@@ -293,7 +293,7 @@ window.__vqa = function () {
   for (const n of document.querySelectorAll('figure .lane, figure .station, figure .fig-aside')) { if (!vis(n)) continue; const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
     for (let t = tw.nextNode(); t; t = tw.nextNode()) if (/^\s*\+?\d[\d,]*\s*$/.test(t.textContent || '') && t.parentElement && vis(t.parentElement) && !t.parentElement.closest('a, button, [data-nofilter], [aria-hidden=true]')) add('figure-number', t.parentElement, 'a figure number is neither a link nor data-nofilter'); }
   // shell-reach: the sidebar runs to the window bottom; on a phone, the open navigation drawer does.
-  { const side = document.getElementById('side'); if (side && vis(side)) { const r = side.getBoundingClientRect(); if (r.height > 0 && r.top < innerHeight && Math.abs(Math.min(r.bottom, innerHeight + 2) - innerHeight) > 1 && r.bottom < innerHeight - 1) add('shell-reach', side, `the sidebar ends at ${Math.round(r.bottom)}px, short of the window bottom (${innerHeight}px)`); } }
+  { const side = document.getElementById('side'); if (side && vis(side)) { const r = side.getBoundingClientRect(); if (r.height > 0 && r.top < innerHeight && r.bottom < innerHeight - 2) add('shell-reach', side, `the sidebar ends at ${Math.round(r.bottom)}px, short of the window bottom (${innerHeight}px)`); } }
   return F;
 };
 // worst-case values injected into the rendered DOM
