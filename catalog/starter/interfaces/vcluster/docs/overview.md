@@ -34,7 +34,7 @@ Composition composes nothing (`MemberChartUnpinned`).
 | `kubernetesVersion` | contract | `1.35` or `1.36`, default `1.36`, set once |
 | `ttlHours` | tunable | 0 to 720, default 0: the virtual cluster never expires |
 
-`vcluster-small` caps the control plane at 1 CPU and 1Gi with a 5Gi volume;
+`vcluster-small` caps the control plane at 1 CPU and 2Gi with a 5Gi volume;
 `vcluster-standard` at 2 CPU and 4Gi with a 20Gi volume.
 
 ## Outputs

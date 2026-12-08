@@ -1,6 +1,6 @@
 # Class vcluster-small of the vcluster interface on the vcluster adapter: a
 # virtual cluster for previews and development, its control plane capped at
-# 1 CPU and 1Gi with a 5Gi volume.
+# 1 CPU and 2Gi with a 5Gi volume.
 #
 # In the XR's namespace its HelmReleases run as the ServiceAccount
 # pacto-composition-installer, which the Pacto chart renders there with its
@@ -272,7 +272,7 @@ spec:
                     # The requests keep its share of a busy node's CPU and memory.
                     resources:
                       requests: {cpu: 500m, memory: 512Mi}
-                      limits: {cpu: "1", memory: 1Gi}
+                      limits: {cpu: "1", memory: 2Gi}
                     persistence:
                       volumeClaim: {size: 5Gi, retentionPolicy: Retain}
                 sync:

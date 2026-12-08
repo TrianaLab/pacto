@@ -97,9 +97,9 @@ func TestVClusterExposesIdentity(t *testing.T) {
 }
 
 // vclusterSurvivesLoad: on a loaded node the control plane of class c keeps
-// a share of CPU and memory and is restarted only after it stops answering
-// for 3 minutes, each probe waiting 10s (the chart's default restarts it
-// after 2 minutes of 3s timeouts).
+// a share of CPU and memory, room to grow past it, and is restarted only
+// after it stops answering for 3 minutes, each probe waiting 10s (the
+// chart's default restarts it after 2 minutes of 3s timeouts).
 func vclusterSurvivesLoad(t *testing.T, c string, sts map[string]any) {
 	t.Helper()
 	probes, _ := sts["probes"].(map[string]any)
@@ -116,6 +116,13 @@ func vclusterSurvivesLoad(t *testing.T, c string, sts map[string]any) {
 	req := sts["resources"].(map[string]any)["requests"].(map[string]any)
 	if want == nil || req["cpu"] != want["cpu"] || req["memory"] != want["memory"] {
 		t.Errorf("%s: control plane requests %v, want %v", c, req, want)
+	}
+	// The limits leave headroom over the requests: the 1Gi small limit was
+	// OOMKilled under ordinary load.
+	wantLim := map[string]map[string]any{"vcluster-small": {"cpu": "1", "memory": "2Gi"}, "vcluster-standard": {"cpu": "2", "memory": "4Gi"}}[c]
+	lim := sts["resources"].(map[string]any)["limits"].(map[string]any)
+	if wantLim == nil || lim["cpu"] != wantLim["cpu"] || lim["memory"] != wantLim["memory"] {
+		t.Errorf("%s: control plane limits %v, want %v", c, lim, wantLim)
 	}
 }
 
