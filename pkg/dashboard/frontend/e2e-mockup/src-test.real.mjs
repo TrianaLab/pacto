@@ -16,10 +16,12 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
   const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
   ok(/ParameterOutOfRange/.test(await p.textContent('#app')) && (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
-  await p.locator('#app input[data-f="ep"]').fill('https://argocd.example.com'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle();
+  await p.locator('#app input[data-f="ep"]').fill('https://argocd.acme.example'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle(); // under the demo's sources.allowedHosts (*.acme.example)
   ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
   await p.click('#app .flow-nav [data-next]'); await p.settle(); ok(/What changes/.test(await p.textContent('#app')), `${T} Preview the impact`);
-  ok(await p.locator('#app [data-arrives="511-S9"]').isVisible() && !(await p.locator('#app a.btn.primary', { hasText: 'Publish' }).count()), `${T} publishing a source arrives with 511-S9 and publishes nothing`);
+  ok(/Read only: Pacto never writes to Argo CD/.test(await p.textContent('#app')) && /Pacto checked it: the document, the allowed hosts and the other appliers/.test(await p.textContent('#app')), `${T} Review says what Pacto reads and what it checked`);
+  await p.click('#app [data-srcpub]'); await p.waitForFunction(() => /Published as oci:\/\/\S+@sha256:[0-9a-f]{64}/.test(document.querySelector('#app')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  ok(/Published as oci:\/\/\S+@sha256:[0-9a-f]{64}\. Pacto reads it on its next snapshot/.test(await p.textContent('#app')), `${T} Publish signs the source declaration and names it by its digest`);
   await p.go('#/sources/connect?kind=k8s&step=2'); ok(await p.locator('#app a[href="#/sources/add-cluster"]').count() >= 1, `${T} a cluster connects by joining the fleet: Add a cluster`);
   await p.go('#/sources/add-cluster');
   ok(await p.locator('#app .card', { hasText: 'Clusters Pacto found' }).isVisible() && await p.locator('#app .card', { hasText: 'In the fleet' }).isVisible(), `${T} Add a cluster: found clusters and the fleet`);
