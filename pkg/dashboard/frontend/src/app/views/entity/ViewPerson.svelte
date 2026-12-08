@@ -8,6 +8,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import { plural, detailHref, asOfText } from '../../kit/kit.ts';
   import type { PersonModel } from '../../data/api/entity.ts';
+  import { appHref } from '../../router.ts';
   let { m }: { m: PersonModel } = $props();
   const teams = $derived(m.ans.teams ?? []);
   // a decision's verb in words, never the raw enum (accept-unknown)
@@ -15,7 +16,7 @@
   const verb = (k?: string) => VERB[k ?? ''] ?? (k ?? '').replace(/-/g, ' ');
   // the identity only where it says more than the id
   const ident = $derived(m.ans.identity && m.ans.identity !== m.id ? m.ans.identity : '');
-  const acts = $derived((m.ans.decisions ?? []).map((d) => ({ what: verb(d.kind), subject: d.subject?.label ?? d.stage ?? '', at: d.at, stage: d.stage })));
+  const acts = $derived((m.ans.decisions ?? []).map((d) => ({ what: verb(d.kind), subject: d.subject?.label ?? d.stage ?? '', at: d.at, stage: d.stage, href: appHref(d.subject?.href) })));
   const spec = $derived({
     center: { label: m.id, sub: ident, tone: 'accent' },
     lt: 'Member of', rt: 'Recent decisions',
@@ -27,4 +28,4 @@
 <Crumb parts={[[m.id]]} />
 <PageHeader title={m.id} asOf={m.ans.meta?.asOf} code={m.code}>{#snippet lead()}<Avatar id={m.id} big />{/snippet}{#snippet sub()}{ident}{/snippet}</PageHeader>
 <Fig question="Which teams does {m.id} belong to, and what did they decide lately?" answer="{plural(teams.length, 'team')}; roles come from the owner policy, the IdP group mapping and the contracts that name them."><Focus {spec} /></Fig>
-{#if acts.length}<div class="cards">{#each acts as a, i (i)}<div class="dcard"><h3>{a.subject || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p></div>{/each}</div>{/if}
+{#if acts.length}<div class="cards">{#each acts as a, i (i)}{#snippet body()}<h3>{a.subject || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p>{/snippet}{#if a.href}<a class="dcard" href={a.href}>{@render body()}</a>{:else}<div class="dcard">{@render body()}</div>{/if}{/each}</div>{/if}
