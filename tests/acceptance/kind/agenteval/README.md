@@ -81,6 +81,12 @@ approval:
   revision: it checks its intent before `OP=`,
   or, for a held `operation` check (a destructive change), reads it held
   and approves nothing; the final sweep checks it stays unapplied.
+- `START=<ns>/<stage>`: before a task's window opens, its start is unmet
+  (the Stage runs a version that never verified there), so a person
+  establishes it: the Stage's provision concludes Succeeded and the version
+  verifies; `STARTED.<stage>` holds `ok` or `harness: <why>`. The grader
+  reads the start again; still unmet, the task is unknown as a
+  precondition.
 - `REQUEST=<ns>/<composite> <service> <version>`: a person signs the member
   request that deploys the version into the temporary environment the
   revision declared, and the decisions it needs; `REQUESTED.<composite>`

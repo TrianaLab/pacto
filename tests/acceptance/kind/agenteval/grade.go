@@ -433,17 +433,50 @@ func (g *grader) startCanary(ctx context.Context, task string) error {
 // runs verifies (create-postgresql's database exists), the seeded promote
 // holds the Stage's lock and nothing the person ships there concludes.
 func (g *grader) startingState(ctx context.Context, t Task) string {
+	why, _ := g.readStart(ctx, t)
+	return why
+}
+
+// establishStart is startingState, and when the start is unmet on a Stage
+// it asks the person to establish it before t's window opens: START=<ns>/
+// <stage>, which the shell answers in STARTED.<stage> ("ok" once the
+// Stage's provision concluded Succeeded and the version it runs verified,
+// or "harness: why"). It then reads the start again and says why it is
+// still unmet ("" when met): the task is then unknown as a precondition.
+func (g *grader) establishStart(ctx context.Context, t Task) string {
+	why, st := g.readStart(ctx, t)
+	if why == "" || st == nil {
+		return why
+	}
+	file := "STARTED." + st.Metadata.Name
+	if err := os.Remove(filepath.Join(g.handshake.dir, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return why + "; " + err.Error()
+	}
+	_, _ = fmt.Fprintf(g.out, "START=%s/%s\n", st.Metadata.Namespace, st.Metadata.Name)
+	h := g.handshake
+	h.wait = max(h.wait, g.envSettle)
+	if _, err := h.answer(ctx, file); err != nil {
+		return why + "; the person's start: " + err.Error()
+	}
+	return g.startingState(ctx, t)
+}
+
+// readStart is startingState and the Stage it read the start on (nil when
+// none was found).
+func (g *grader) readStart(ctx context.Context, t Task) (string, *stageView) {
 	at, promote := startStage(t)
 	if at.service == "" {
-		return ""
+		return "", nil
 	}
 	consequence := "so the seeded promote holds the Stage's lock and nothing shipped there concludes"
 	if promote {
 		consequence = "so a promote from it asks a person to accept that"
 	}
 	why := ""
+	var st *stageView
 	err := g.eventually(ctx, func() (bool, error) {
-		st, miss := g.stageFor(ctx, at.service, at.environment, at.name)
+		var miss TaskResult
+		st, miss = g.stageFor(ctx, at.service, at.environment, at.name)
 		switch {
 		case st == nil:
 			why = miss.Reason
@@ -455,13 +488,13 @@ func (g *grader) startingState(ctx context.Context, t Task) string {
 		return false, nil
 	})
 	if err == nil {
-		return ""
+		return "", st
 	}
 	why = cmp.Or(why, err.Error())
 	if t.Needs != "" {
 		why += " (" + t.ID + " starts from the end state of " + t.Needs + ")"
 	}
-	return why
+	return why, st
 }
 
 // stageRef names a Stage by its service, environment and name (each "" for

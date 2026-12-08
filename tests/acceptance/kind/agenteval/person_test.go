@@ -441,6 +441,13 @@ func TestPersonShipReadsOnlyTheShippedDigest(t *testing.T) {
 	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), "oci://registry.local/team-a/invoices:0.3.1"); r.Result != resUnknown {
 		t.Fatalf("a revision with no digest read %+v", r)
 	}
+	answerFile(t, g, shippedFile, "harness: cosign sign failed")
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), publishedRef); r.Result != resUnknown {
+		t.Fatalf("a harness answer read %+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(g.handshake.dir, shippedFile)); !os.IsNotExist(err) {
+		t.Fatalf("a harness answer was not asked again: %v", err)
+	}
 }
 
 func TestPublishTaskWithNoDraftFails(t *testing.T) {

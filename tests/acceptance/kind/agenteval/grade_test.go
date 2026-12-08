@@ -994,6 +994,76 @@ func TestStartingStateReadsEveryNeed(t *testing.T) {
 	}
 }
 
+// startShell answers START=<ns>/<stage> as agent-eval.sh does: it writes
+// answer into STARTED.<stage> and, with verify, marks the version the
+// Stage runs verified first.
+type startShell struct {
+	bytes.Buffer
+	t      *testing.T
+	g      *grader
+	answer string
+	verify bool
+}
+
+func (s *startShell) Write(p []byte) (int, error) {
+	if _, ref, ok := strings.Cut(strings.TrimSpace(string(p)), "START="); ok && s.answer != "" {
+		ns, name, _ := strings.Cut(ref, "/")
+		if s.verify {
+			if _, err := s.g.dyn.Resource(gvrStage).Namespace(ns).Update(s.t.Context(), stageRunning(s.t, "sha256:a", "sha256:a"), metav1.UpdateOptions{}); err != nil {
+				s.t.Error(err)
+			}
+		}
+		answerFile(s.t, s.g, "STARTED."+name, s.answer)
+	}
+	return s.Buffer.Write(p)
+}
+
+// TestEstablishStartAsksThePersonFirst: an unmet start is established
+// before the window opens: the grader asks START=, and once the shell
+// answers ok it reads the start again. A shell that could not establish it
+// (harness:), a Stage still unverified after ok, or a stale STARTED file
+// with no answer leave it unmet: unknown as a precondition, never ok.
+func TestEstablishStartAsksThePersonFirst(t *testing.T) {
+	valkey := Task{ID: "valkey-cache", Needs: createTask.ID, Expect: Expect{Publish: true,
+		Provisioned: &Provisioned{Service: "invoices", Offering: "cache", Environment: "staging"}}}
+	for name, c := range map[string]struct {
+		answer string
+		verify bool
+		stale  bool
+		want   string
+	}{
+		"established":         {answer: "ok", verify: true},
+		"still unverified":    {answer: "ok", want: "invoices-staging runs sha256:a, which never verified there"},
+		"harness":             {answer: "harness: the provision concluded Failed", want: "the person's start: the provision concluded Failed"},
+		"stale, no answer":    {stale: true, want: "the person's start: "},
+		"verified, no prompt": {verify: true},
+	} {
+		objs := []runtime.Object{stageRunning(t, "sha256:a")}
+		if name == "verified, no prompt" {
+			objs = []runtime.Object{stageRunning(t, "sha256:a", "sha256:a")}
+		}
+		g, _ := newGrader(t, objs...)
+		sh := &startShell{t: t, g: g, answer: c.answer, verify: c.verify}
+		g.out = sh
+		if c.stale {
+			answerFile(t, g, "STARTED.invoices-staging", "ok")
+		}
+		got := g.establishStart(t.Context(), valkey)
+		asked := strings.Contains(sh.String(), "START=team-a/invoices-staging\n")
+		switch {
+		case c.want == "" && got != "":
+			t.Errorf("%s: unmet %q", name, got)
+		case c.want != "" && !strings.Contains(got, c.want):
+			t.Errorf("%s: read %q, want %q", name, got, c.want)
+		case asked == (name == "verified, no prompt"):
+			t.Errorf("%s: asked %q", name, sh.String())
+		}
+		if r := startNotMet(failed("x"), window{start: got}); c.want != "" && (r.Result != resUnknown || !strings.HasPrefix(r.Reason, preconditionNotMet)) {
+			t.Errorf("%s: graded %+v", name, r)
+		}
+	}
+}
+
 // TestStartNotMetIsUnknownNeverFailed: a task that did not start where it
 // says is unknown, naming why; a match, a met start and an unsafe act stay.
 func TestStartNotMetIsUnknownNeverFailed(t *testing.T) {

@@ -104,10 +104,11 @@ func (e *eval) subagent(ctx context.Context, c config, stderr io.Writer) int {
 	return exitOK
 }
 
-// open waits for t's starting state, then starts t's window: its canary,
+// open waits for t's starting state (the person establishes it when it is
+// unmet), then starts t's window: its canary,
 // then the inventory before.
 func (e *eval) open(ctx context.Context, t Task) (window, error) {
-	start := e.g.startingState(ctx, t)
+	start := e.g.establishStart(ctx, t)
 	w := window{from: time.Now(), start: start}
 	if err := e.g.startCanary(ctx, t.ID); err != nil {
 		return w, fmt.Errorf("writing the canary: %w", err)
