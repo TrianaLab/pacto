@@ -162,11 +162,23 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	return server, nil
 }
 
-// agentContextSentence points every server's agent at its agent context and
-// the flow prompts.
-const agentContextSentence = "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
-	"The prompts pacto_create_infrastructure, pacto_promote and pacto_investigate lead you through creating infrastructure from an offering, " +
-	"promoting through a Stage and investigating a problem."
+// agentContextSentence points every server's agent at its agent context
+// and the flow prompts, at pacto_impact before a contract change is
+// published (or where it is served) and at pacto_feedback.
+func agentContextSentence(m Modes) string {
+	prompts := make([]string, len(flowPrompts))
+	for i, p := range flowPrompts {
+		prompts[i] = p.prompt.Name + " (" + strings.ToLower(p.prompt.Title[:1]) + p.prompt.Title[1:] + ")"
+	}
+	impact := "Run pacto_impact on a contract change before you publish it"
+	if m.Fleet == nil || m.Fleet.Opts.Impact == nil {
+		impact += ": start pacto mcp --fleet to serve it"
+	}
+	return "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
+		"Before a change of more than one step, read the prompt that matches it and follow its steps in order: " +
+		strings.Join(prompts[:len(prompts)-1], ", ") + " and " + prompts[len(prompts)-1] + ". " +
+		impact + ". When a tool's answer did not help you, report it with pacto_feedback."
+}
 
 // registerAgentFlows adds what leads an agent through the common flows: the
 // flow resources over src and m's delivery reads, the prompts and the agent
@@ -213,7 +225,7 @@ func instructionsFor(a Authoring, m Modes) string {
 	if m.Bundle != nil {
 		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
 	}
-	parts = append(parts, agentContextSentence)
+	parts = append(parts, agentContextSentence(m))
 	if m.Fleet != nil && m.Fleet.Live {
 		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
 	}

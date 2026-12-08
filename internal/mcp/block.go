@@ -424,7 +424,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"path, such as a ladder's environments.<env>.offerings; with kind service and no start it plans a new revision of a published service with " +
 			"pacto_edit's fields, its checks, impact and version bump, from the newest version (start revision {digest} pins another). " +
 			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
-			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
+			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed. " +
+			"Start from a flow prompt, such as fix_problem." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
 			"name":         {Type: "string", Description: "The block's name"},
@@ -522,7 +523,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name. A plan holding codes that need a person writes nothing: the answer is " +
-			"the decision to prepare for that person.",
+			"the decision to prepare for that person. Run pacto_impact first.",
 		InputSchema: inputSchema(map[string]property{
 			"intent_digest": {Type: "string", Description: "The intentDigest of the plan you reviewed"},
 			"on_behalf_of":  {Type: "string", Description: "The person you act for (asserted, never verified)"},
