@@ -17,7 +17,7 @@
   const groups = $derived([['Your teams', mine.map((t) => [t, t])], ['Other teams', teams.filter((t) => !mine.includes(t)).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
 </script>
 
-{#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team or installation">
+{#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
   {#snippet after()}{#if sh.length}<a class="show-clear" href={withQ(pathOf(), { show: '' })} onclick={refocus}>· clear</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
 </Lbx>{/snippet}

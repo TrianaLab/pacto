@@ -11,7 +11,7 @@
   import { revOf, perService, type AffectedItem } from '../../data/api/vulns.ts';
   let { id, items, asOf }: { id: string; items: AffectedItem[]; asOf: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
-  const day = (d: number) => { const t = new Date(asOf || Date.now()); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+  const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
   const covered = $derived(items.filter((it) => it.exception));
   const svcs = $derived(perService(items));
   const open = $derived(svcs.filter((it) => !items.some((x) => x.serviceKey === it.serviceKey && x.exception)));

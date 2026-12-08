@@ -34,3 +34,28 @@ installHooks();
 // the palette searches the fleet as you type
 installPalette();
 startLive();
+// a tab or link the page redraws after you follow it keeps the focus (the new page draws the same link again)
+let refocus = '';
+let refocusT = 0;
+addEventListener('hashchange', () => {
+  const a = document.activeElement;
+  refocus = a instanceof HTMLAnchorElement && a.closest('#app') ? a.getAttribute('href') ?? '' : '';
+  clearTimeout(refocusT); refocusT = window.setTimeout(() => (refocus = ''), 10000); // ponytail: the page has drawn by then
+});
+addEventListener('pointerdown', () => (refocus = ''));
+new MutationObserver(() => {
+  if (!refocus || (document.activeElement && document.activeElement !== document.body)) return;
+  const l = [...document.querySelectorAll<HTMLAnchorElement>('#app a[href]')].find((x) => x.getAttribute('href') === refocus);
+  if (l) { l.focus({ preventScroll: true }); refocus = ''; }
+}).observe(document.body, { childList: true, subtree: true });
+// a link to a part of the page (#c-validation) opens and scrolls to that part; the address keeps naming the page
+document.addEventListener('click', (e) => {
+  const a = (e.target as Element | null)?.closest?.('a[href^="#"]:not([href^="#/"])');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const el = document.getElementById(decodeURIComponent(a.getAttribute('href')!.slice(1)));
+  if (!el) return;
+  e.preventDefault();
+  if (el instanceof HTMLDetailsElement) el.open = true;
+  el.scrollIntoView({ block: 'start' });
+  (el instanceof HTMLDetailsElement ? el.querySelector<HTMLElement>(':scope > summary') : el)?.focus({ preventScroll: true });
+});

@@ -122,10 +122,10 @@ inject:
 	    } \
 	    /<\/body>/ && !ns { \
 	      print "  <noscript>"; \
-	      print "    <div style=\"max-width:40rem;margin:0 auto;padding:4rem 1.5rem;color:var(--c-text,#f1f5f9);font-family:system-ui,sans-serif;line-height:1.6\">"; \
-	      print "      <h1 style=\"font-size:1.5rem;margin:0 0 1rem\">Pacto dashboard demo</h1>"; \
+	      print "    <div class=\"noscript\">"; \
+	      print "      <h1>Pacto dashboard demo</h1>"; \
 	      print "      <p>This demo has no backend. The Pacto engine is compiled to WebAssembly and runs inside this tab, so it needs JavaScript enabled. Nothing you do in it leaves your browser.</p>"; \
-	      print "      <p><a href=\"../examples/dashboard-demo/\" style=\"color:var(--c-accent,#818cf8)\">Read what the demo shows</a> — the same tour in prose, no JavaScript required.</p>"; \
+	      print "      <p><a href=\"../examples/dashboard-demo/\">Read what the demo shows</a> — the same tour in prose, no JavaScript required.</p>"; \
 	      print "    </div>"; \
 	      print "  </noscript>"; \
 	      ns=1 \

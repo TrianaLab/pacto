@@ -613,7 +613,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .tk { color: var(--c-text-2); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
 /* #600 M11: the Delivery token's .tk (further down) shares the class. A parameter name and the declared chip wrap whole,
    never cut (catalog-08): a dotted name breaks at its dots */
-.tn .tk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: anywhere; }
+.tn .tk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: normal; } /* a segment too long for the column ends in an ellipsis (.tk), never breaks mid-word */
 .offcards .dcard p .tag { display: inline; white-space: normal; line-height: 18px; }
 .opt { padding: 0 7px; border: 1px solid var(--c-accent-border); border-radius: var(--radius-pill); color: var(--c-text-2); } .opt.def { background: var(--c-accent-bg); color: var(--c-accent); }
 .track { position: relative; block-size: 4px; background: var(--c-accent-border); border-radius: var(--radius-2); } .track i { position: absolute; top: -4px; inline-size: 12px; block-size: 12px; margin-left: -6px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
@@ -1895,3 +1895,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
   li > .t1 > a { display: inline-block; min-block-size: 24px; line-height: 24px; }
   .lm-g, .lm-nb { min-inline-size: 24px; min-block-size: 24px; }
 }
+/* the demo's <noscript> block (examples/demo/Makefile inject): shown only with JavaScript off */
+.noscript { max-inline-size: 40rem; padding: var(--sp-8) var(--sp-5); color: var(--c-text); font-family: var(--font-sans); }
+.noscript h1 { font-size: var(--text-lg); }
+.noscript a { color: var(--c-accent); }
