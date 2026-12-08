@@ -197,6 +197,11 @@ member_forward() {
 # refused FILE WHY... — the person's step was refused: FILE in $HS says why,
 # and the grader fails the task with it.
 refused() { local f="$1"; shift; printf 'refused: %s\n' "$(tr '\n' ' ' <<<"$*")" > "$HS/$f"; }
+# harness_failed FILE WHY... — the harness, not the system, could not do the
+# person's step: FILE says why and the grader reads the task unknown, at
+# once and with the step loop still answering (run 5's expired CI Sigstore
+# certificate ended the whole end step instead).
+harness_failed() { local f="$1"; shift; printf 'harness: %s\n' "$(tr '\n' ' ' <<<"$*")" > "$HS/$f"; }
 
 # repo_digest REF — oci://host/path[:tag]@digest as host/path@digest.
 repo_digest() {
@@ -412,7 +417,8 @@ person_publish_draft() {
   fi
   ref="$(jq -r '.ref // empty' <<<"$out")"
   [[ "$ref" == oci://*@sha256:* ]] || fail "pacto block publish --pending $id printed no pinned ref: $out"
-  ci_sign "$(repo_digest "$ref" | sed "s|^$REG_HOST/||")"
+  ( ci_sign "$(repo_digest "$ref" | sed "s|^$REG_HOST/||")" ) \
+    || { harness_failed "PUBLISHED.$id" "the organization's CI could not sign $ref"; return 0; }
   echo "$ref" > "$HS/PUBLISHED.$id"
 }
 
@@ -433,7 +439,8 @@ person_ship() {
   ver="$(awk '$1 == "version:" { gsub(/"/, "", $2); print $2; exit }' "$dir/pacto.yaml")"
   [ -n "$svc" ] && [ -n "$ver" ] || fail "the Stage $st names no service, or $ref no version"
   digest="$(MANIFEST_ENV="$stage_env" artifact "$svc" "$ver" "$ref")"
-  ci_sign "acme/apps/$svc@$digest"
+  ( ci_sign "acme/apps/$svc@$digest" ) \
+    || { harness_failed "SHIPPED.$stage" "the organization's CI could not sign the deploy artifact of $svc $ver"; return 0; }
   oras tag --plain-http "$LREG/acme/apps/$svc@$digest" "$ver" >/dev/null || fail "tagging the deploy artifact of $svc $ver failed"
   eventually 90 published_in "$APP_NS" "$stage" "$digest" \
     || { refused "SHIPPED.$stage" "$st never published the deploy artifact of $svc $ver ($digest)"; return 0; }

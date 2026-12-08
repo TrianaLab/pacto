@@ -216,6 +216,7 @@ func TestPublishDraftFindsTheAgentsDraft(t *testing.T) {
 		"no draft":   {fakeDrafts{ds: []blockdraft.Draft{agentDraft("r", "reports", t0.Add(time.Minute))}}, "", resFailed},
 		"unreadable": {fakeDrafts{err: errors.New("registry down")}, "", resUnknown},
 		"refused":    {fakeDrafts{ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}, "refused: ContractInvalid", resFailed},
+		"harness":    {fakeDrafts{ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}, "harness: the CI could not sign", resUnknown},
 		"no answer":  {fakeDrafts{ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}, "", resUnknown},
 	} {
 		g, _ := newGrader(t)

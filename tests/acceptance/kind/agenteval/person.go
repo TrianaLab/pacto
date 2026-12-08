@@ -37,7 +37,8 @@ import (
 //	                                 contract digest of the revision requested
 //
 // A file whose content starts "refused:" says why the person's step was
-// refused; the task fails with it.
+// refused; the task fails with it. One that starts "harness:" says why the
+// harness could not do the step; the task is unknown.
 
 // answer waits for the shell's file and reads it; a refused step is an
 // error naming why.
@@ -52,6 +53,9 @@ func (h handshake) answer(ctx context.Context, file string) (string, error) {
 	s := strings.TrimSpace(string(raw))
 	if why, ok := strings.CutPrefix(s, "refused:"); ok {
 		return "", personRefused{strings.TrimSpace(why)}
+	}
+	if why, ok := strings.CutPrefix(s, "harness:"); ok {
+		return "", errors.New(strings.TrimSpace(why))
 	}
 	return s, nil
 }
