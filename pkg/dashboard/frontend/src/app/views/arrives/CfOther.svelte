@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { refusalOf } from '../../data/errors.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // The mockup's cfStep1..cfStep4 for the goals beyond offerings and golden paths (#600, M12d): add an environment,
   // control promotions with a gate and let agents act. Each step draws the mockup's fields over what Pacto reads (the
   // joined clusters, the ladders and their steps, the gate types the ladders use) and Review and publish plans the draft
@@ -11,7 +11,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan } from '../../../lib/api.ts';
   import { CF_STEPS, cfHref, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
   import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
@@ -120,26 +119,18 @@
     const target = d.where === 'vcluster' ? { offering: d.envOff.trim() } : { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) };
     return [{ kind: 'ladder', name: 'platform-map', values: doc }, { kind: 'placement', name: d.name, values: { environment: d.name, target } }];
   });
-  let plans = $state<{ c: Change; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
-  let busy = $state(false);
-  let published = $state('');
-  async function preview() {
-    busy = true; plans = [];
-    const cs = $state.snapshot(changes) as Change[];
-    plans = await Promise.all(cs.map(async (c) => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e) }; } }));
-    busy = false;
-  }
-  async function publish() {
-    busy = true; const refs: string[] = [];
-    try { for (const p of plans) refs.push((await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! })).ref); published = refs.join(', '); }
-    catch (e) { const r = refusalOf(e); plans = plans.map((p, i) => (i === refs.length ? { ...p, refused: r } : p)); } finally { busy = false; }
-  }
+  const flow = createBlockFlow(() => changes, { named: true });
+  const plans = $derived(flow.plans);
+  const busy = $derived(flow.busy);
+  const published = $derived(flow.published.map((x) => x.ref).join(', '));
+  const preview = () => flow.preview();
+  const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(changes));
   let planned = '';
   $effect(() => { if (step === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
-  const pErrs = $derived(plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))].map((e) => ({ ...e, message: `${p.c.kind} ${p.c.name}: ${e.message}` }))));
+  const pErrs = $derived(flow.errs);
   const decls = $derived(plans.filter((p) => p.plan?.declarations).map((p) => `# ${p.c.kind} ${p.c.name}\n${p.plan!.declarations}`).join('\n'));
-  const canPublish = $derived(plans.length > 0 && plans.every((p) => !!p.plan?.intentDigest) && !pErrs.length && !busy && !published);
+  const canPublish = $derived(flow.ready);
 
   const what = $derived(goal === 'environment'
     ? `Pacto creates ${d.where === 'namespace' ? `namespace ${d.ns || d.name || '<name>'} on ${d.cluster || 'the cluster you pick'}` : d.where === 'cluster' ? `the environment on cluster ${d.cluster || 'the cluster you pick'}` : 'a virtual cluster per request'} with these limits. ${Object.keys(d.joins).length ? `It joins ${ladders.filter((l) => d.joins[l.id]).map((l) => `${l.name} after ${d.joins[l.id]}`).join('; ')}.` : 'It joins no ladder: a standalone environment.'}`

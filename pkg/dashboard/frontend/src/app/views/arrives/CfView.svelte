@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { refusalOf } from '../../data/errors.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // The mockup's cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from what Pacto found, a release that runs or
   // a reference you point to, and Review and publish plans the draft through POST /api/block/plan and publishes the plan
@@ -12,7 +12,6 @@
   import KdHist from '../offerings/KdHist.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
@@ -62,7 +61,7 @@
   const nss = $derived([...new Set((releases ?? []).filter((r) => r.cluster === (nlCluster || clusters[0])).map((r) => r.ns))]);
   const rels = $derived([...new Map((releases ?? []).filter((r) => r.cluster === (nlCluster || clusters[0]) && r.ns === (nlNs || nss[0])).map((r) => [r.name, r])).values()]);
 
-  function pick(it: CfPick) { d.pick = it; if (!d.name || !touched.name) d.name = it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63); plan = null; refused = null; }
+  function pick(it: CfPick) { d.pick = it; if (!d.name || !touched.name) d.name = it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63); flow.reset(); }
   // a step change (Continue, Back, a step link) starts the new step at its heading, as the mockup's cfGo does: the page at
   // the top and focus on the heading the live region names
   let shownStep = 0;
@@ -74,24 +73,17 @@
   };
 
   // Review and publish: the plan of the draft, then the publish of the plan you reviewed
-  let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
-  let busy = $state(false);
-  let published = $state<{ ref: string; draft: boolean } | null>(null);
-  async function preview() {
-    busy = true; refused = null; plan = null; published = null;
-    try { plan = await api.blockPlan(cfChange(d)); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
-  }
-  async function publish() {
-    if (!plan?.intentDigest) return;
-    busy = true;
-    try { published = await api.blockPublish({ ...cfChange(d), intentDigest: plan.intentDigest }); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
-  }
+  const flow = createBlockFlow(() => [cfChange(d)]);
+  const plan = $derived(flow.plan);
+  const busy = $derived(flow.busy);
+  const published = $derived(flow.published[0] ?? null);
+  const preview = () => flow.preview();
+  const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
   $effect(() => { if (builds && at === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
-  const pErrs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
-  const canPublish = $derived(!!plan?.intentDigest && !pErrs.length && !busy && !published);
+  const pErrs = $derived(flow.errs);
+  const canPublish = $derived(flow.ready);
 
   const checks = $derived<[string, boolean][]>(k === 'offer'
     ? [['Name is a name a contract can carry', !errs.some((e) => e.f === 'name')], ['Something makes it' + (d.pick ? `: ${d.pick.id}` : ''), !!d.pick], ['A version above the newest', !errs.some((e) => e.f === 'version')], ['Planned by Pacto with no refusal', !!plan && !pErrs.length]]
@@ -125,7 +117,7 @@
     const i = I.indexOf(document.activeElement as HTMLElement);
     if (e.shiftKey && i <= 0) { e.preventDefault(); I.at(-1)?.focus(); } else if (!e.shiftKey && i === I.length - 1) { e.preventDefault(); I[0]?.focus(); }
   }
-  const fresh = () => { d = cfNew(k); touched = {}; plan = null; refused = null; published = null; planned = ''; location.hash = cfHref(k, 1); };
+  const fresh = () => { d = cfNew(k); touched = {}; flow.reset(); planned = ''; location.hash = cfHref(k, 1); };
 </script>
 
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}

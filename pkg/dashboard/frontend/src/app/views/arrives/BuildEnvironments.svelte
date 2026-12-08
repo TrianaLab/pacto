@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, type Refusal } from '../../data/errors.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // #/build/environments, the mockup's viewLadderEditor() (#600, M10b): the combined graph of the draft (the same layered
   // graph Delivery draws), one card per ladder with its path to reorder, extend or trim, one card per environment, how
   // Delivery groups targets, and the ladder's history. Step 3 plans the draft's declarations through POST /api/block/plan
@@ -19,7 +20,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
-  import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
+  import { api, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
   import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
@@ -45,7 +46,7 @@
   const src = $derived(codeSrc ?? yaml);
 
   function edit(fn: (x: EdDraft) => void, focus?: string) {
-    const x = $state.snapshot(d) as EdDraft; fn(x); d = x; edSave(x); fieldErr = {}; codeSrc = null; plan = null; refused = null; published = '';
+    const x = $state.snapshot(d) as EdDraft; fn(x); d = x; edSave(x); fieldErr = {}; codeSrc = null; flow.reset(); unErr = null;
     if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
   }
   function path(lid: string, p: string[], focus?: string) {
@@ -82,7 +83,7 @@
   // which services follow a ladder: an unset rule keeps the published one, which the read does not name
   const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
   const setRule = (lid: string, k: string, v?: string) => edit((x) => { const l = x.ladders.find((y) => y.id === lid)!; l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; });
-  const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; plan = null; refused = null; published = ''; } };
+  const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; flow.reset(); unErr = null; } };
   // the combined graph's controls lead to the card that edits them
   // the combined graph's gates and environments open the same panels Delivery's map opens
   let open = $state<{ kind: 'gate'; g: Gate; r: Rung; from: string } | { kind: 'env'; id: string; why: boolean } | null>(null);
@@ -91,10 +92,6 @@
   const X = $derived(G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null);
 
   // the plan of the draft, and its publish
-  let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
-  let busy = $state(false);
-  let published = $state('');
   // Runs on: the joined clusters and their labels, and the placement each environment's selector writes per matching cluster
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
@@ -108,7 +105,6 @@
   // a new environment offering plans the placement named after the environment again, with that target
   const placements = $derived(d.envs.flatMap((e) => [...(e.sel ? runsOn(e.sel).map((c) => ({ kind: 'placement', name: slug(`${e.name}-${c}`), values: { environment: slugName(e.name), target: { cluster: c } as Record<string, string> } })) : []),
     ...(e.off ? [{ kind: 'placement', name: slugName(e.name), values: { environment: slugName(e.name), target: { offering: e.off } as Record<string, string> } }] : [])]));
-  let pPlans = $state<{ c: (typeof placements)[number]; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
   // An environment the draft deletes (#600 M13c2): the Stages into it retire with it, and where it runs goes once the ladders
   // publish (a placement is kept while the map lists its environment): each placement Pacto writes for it (its own name,
   // or <environment>-<cluster> per target) is planned as a delete then, and one never published is not there to remove.
@@ -127,19 +123,22 @@
     }
   }
   const change = () => { const c = G ? ladderChange(G, d, src) : { code: 'NotFound', message: 'Pacto could not read the platform map.' }; if ('code' in c) throw c; return c; };
-  async function preview() {
-    busy = true; refused = null; plan = null;
-    const cs = $state.snapshot(placements) as typeof placements;
-    try { [plan, pPlans] = await Promise.all([api.blockPlan(change()), Promise.all(cs.map(async (c) => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e) }; } }))]); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
-  }
+  // the ladders and every placement are planned together, and the publish sends exactly what was planned; the
+  // placements of a deleted environment go after it
+  const flow = createBlockFlow(() => [change(), ...placements]);
+  const plan = $derived(flow.plan);
+  const busy = $derived(flow.busy);
+  const published = $derived(flow.published[0]?.ref ?? '');
+  let unErr = $state<Refusal | null>(null);
+  // what stopped the publish part way: a refused publish, or a placement of a deleted environment it could not remove
+  const refused = $derived(unErr ?? flow.refused);
+  const preview = () => flow.preview();
   async function publish() {
-    if (!plan?.intentDigest) return;
-    busy = true;
-    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); await unplace(); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    if (!(await flow.publish())) return;
+    try { await unplace(); edSave(null); } catch (e) { unErr = refusalOf(e); }
   }
-  $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
-  const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message })),
-    ...pPlans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: `placement ${p.c.name}: ${r.message}` })))]);
+  $effect(() => { if (step > 2 && map && !errs.length && !flow.plans.length && !flow.refused && !busy && !published) void preview(); });
+  const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(unErr ? [unErr] : []), ...flow.errs]);
 
   let tg = $state(tgPref());
   // the cluster label keys to group by (the mockup's LKEYS), read from the clusters the hub matched; the chosen one stays listed
@@ -179,7 +178,7 @@
     {@render errBox()}{@render graph()}
     <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label="Edit as"><button type="button" data-fc="form" aria-pressed={!code} onclick={() => go({ code: '' })}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => go({ code: '1' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the declarations Preview the impact plans' : 'the same draft as YAML'}</span></div>
     {#if code}
-      <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
+      <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); unErr = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
     {:else}
       <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}{@const o = G.ladders.find((x) => x.id === l.id)}
         <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><h3 class="lm-nh" id="edl-{l.id}">{l.name}</h3>

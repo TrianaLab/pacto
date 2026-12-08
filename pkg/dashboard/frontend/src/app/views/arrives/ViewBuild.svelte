@@ -1,5 +1,6 @@
 <script lang="ts">
   import { refusalOf } from '../../data/errors.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // The mockup's viewBuild() and cvInner() (#600, M10b): Your platform, the metro builder. Stations are environments and
   // lines are ladders, drawn from the environments read with the gates on each step; the palette holds the gate types the
   // ladders use, the recipes and the catalog's offerings; the golden paths shelf sits under the map. Code mode shows the
@@ -70,7 +71,7 @@
     const p = fn([...l.path]); const bad = edTryPath(d, lid, p);
     if (bad) { ladErr = `${bad[0]} ${bad[1]}`; return; }
     if (p.length < 2) { ladErr = 'ParameterOutOfRange A ladder needs at least two environments.'; return; }
-    const x = $state.snapshot(d) as EdDraft; x.ladders.find((y) => y.id === lid)!.path = p; d = x; edSave(x); ladErr = ''; plan = null; refused = null;
+    const x = $state.snapshot(d) as EdDraft; x.ladders.find((y) => y.id === lid)!.path = p; d = x; edSave(x); ladErr = ''; flow.reset();
   };
   // gates onto a line: drag a gate from the palette onto a line, or click the line and pick one under + Add gate (the
   // keyboard path); the step's card names what is there, and a second gate of a type is refused (GateAlreadyOnStep)
@@ -79,7 +80,7 @@
   const attach = (type: string | undefined, lid: string, seg: string) => {
     const l = M?.ladders.find((x) => x.id === lid); if (!type || !l) return;
     const [a, b] = seg.split('>'); const x = $state.snapshot(d) as EdDraft; const bad = edAddGate(x, gatesAt(l, a, b), lid, seg, type);
-    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; gSel = ''; plan = null; refused = null; }
+    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; gSel = ''; flow.reset(); }
     // the step's card opens either way: it names what is on the step now, or the refusal at its + Add gate
     if (location.hash !== mFHref(`env:${b}/gate:${lid}:${seg}`)) location.hash = mFHref(`env:${b}/gate:${lid}:${seg}`);
   };
@@ -87,7 +88,7 @@
   // without it, and the gate panel on Delivery deletes the gate block once no step names it
   const detach = (type: string, lid: string, seg: string) => {
     const x = $state.snapshot(d) as EdDraft; const bad = edDropGate(x, lid, seg, type);
-    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; plan = null; refused = null; }
+    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; flow.reset(); }
   };
   // a line is its wide hit path or the drawn segment over it (which takes the pointer where the two overlap)
   const lineAt = (e: Event) => { const t = e.target as Element; const h = t.closest?.<SVGElement>('[data-gdrop]'); if (h) return h.dataset.gdrop!.split('|'); const p = t.closest?.<SVGElement>('.mt-p[data-seg]'); const lid = p?.closest<SVGElement>('.mt-l[data-mhl]')?.dataset.mhl; return p && lid ? [lid, p.dataset.seg!] : undefined; };
@@ -98,37 +99,17 @@
   const yaml = $derived(M ? mapYaml(M, d) : '');
   let draft = $state<string | null>(null);
   const src = $derived(draft ?? yaml);
-  // the plan of the map draft, and its publish
-  let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
-  let busy = $state(false);
-  let published = $state('');
-  async function preview() {
-    busy = true; refused = null; plan = null; published = '';
-    const c = M ? ladderChange(M, d, src) : null;
-    if (!c || 'code' in c) { refused = c && 'code' in c ? c : null; busy = false; return; }
-    try {
-      plan = await api.blockPlan(c);
-    } catch (e) {
-      refused = refusalOf(e);
-    } finally { busy = false; }
-  }
+  // the plan of the map draft, and the publish of exactly the declarations it planned
+  const flow = createBlockFlow(() => { const c = M ? ladderChange(M, d, src) : null; return !c ? { code: 'NotFound', message: 'Pacto could not read the platform map.' } : 'code' in c ? c : [c]; });
+  const plan = $derived(flow.plan);
+  const busy = $derived(flow.busy);
+  const published = $derived(flow.published[0]?.ref ?? '');
+  const preview = () => flow.preview();
   // code mode checks as you type, the mockup's live cv-errs: the kernel plans the edited declarations a moment after the last key
   let checkT: ReturnType<typeof setTimeout> | undefined;
-  async function publish() {
-    if (!plan?.intentDigest) return;
-    busy = true;
-    try {
-      const c = ladderChange(M!, d, src);
-      if ('code' in c) throw new Error(c.message);
-      const r = await api.blockPublish({ ...c, intentDigest: plan.intentDigest });
-      published = r.ref;
-    } catch (e) {
-      refused = refusalOf(e);
-    } finally { busy = false; }
-  }
-  $effect(() => { if (impact && map && !plan && !refused && !busy) void preview(); });
-  const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
+  const publish = () => flow.publish();
+  $effect(() => { if (impact && map && !flow.plans.length && !flow.refused && !flow.busy) void preview(); });
+  const errs = $derived(flow.errs);
 
   // the offerings available in an environment (the mockup's d.avail): the draft's list, else what the published platform
   // map lists for it, else the declared offerings the catalog reports available there by its label; null when neither
@@ -144,7 +125,7 @@
   // the mockup's mDrop(env:<id>): the offering joins that environment's offerings in the draft; Preview the impact plans it
   const addTo = (r: Rung, name: string) => {
     const have = availIn(r); if (!have || have.includes(name)) return;
-    const x = $state.snapshot(d) as EdDraft; x.avail = { ...(x.avail ?? {}), [r.id]: [...have, name] }; d = x; edSave(x); plan = null; refused = null;
+    const x = $state.snapshot(d) as EdDraft; x.avail = { ...(x.avail ?? {}), [r.id]: [...have, name] }; d = x; edSave(x); flow.reset();
     addMsg = `${name} is available in ${r.name} in this draft.`;
   };
   // the mockup's ✕ refusal on a station: a refusal of the last plan whose path names that environment
@@ -264,7 +245,7 @@
     if (!SLUG.test(v)) { renErr = `NameInvalid ${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`; return; }
     if (list.some((e) => e.id !== id && e.name === v)) { renErr = `NameTaken ${v} is already the name of another ${what === 'env' ? 'environment' : 'ladder'}.`; return; }
     const it = list.find((e) => e.id === id); if (!it) return;
-    it.name = v; d = x; edSave(x); renErr = ''; plan = null; refused = null;
+    it.name = v; d = x; edSave(x); renErr = ''; flow.reset();
   };
   const NEW: [string, string][] = [['environment', '#/build/new?goal=environment&step=1'], ['ladder', '#/build/environments?step=2'], ['offering', '#/build/new?goal=offer&step=1'], ['golden path', '#/build/new?goal=golden-path&step=1'], ['gate', '#/build/new?goal=gate&step=1']];
 </script>
@@ -286,7 +267,7 @@
   </aside>
   {#if code}
     <section class="cv-main cv-codem" aria-labelledby="cvc-h"><h2 id="cvc-h" class="h4">Draft declarations <span class="more">edit them here; the map follows</span></h2>
-      <div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; clearTimeout(checkT); checkT = setTimeout(() => { if (map) void preview(); }, 600); }}></textarea></div>
+      <div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => { if (map) void preview(); }, 600); }}></textarea></div>
       <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{e.code}</b> {e.message}</li>{:else}{#if plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{busy ? 'Checking…' : 'Not checked yet: edit the declarations or Preview the impact to check them.'}</li>{/if}{/each}</ul>
     </section>
   {:else}
