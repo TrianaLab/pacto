@@ -1062,7 +1062,7 @@ func TestDeliveryDay2ParamsAreTheRequests(t *testing.T) {
 }
 
 // TestDeliveryWritesTheClusterRefusesAreTyped (sec-c p12 fixL): a create or
-// delete of an Operation the API server refuses (RBAC, admission) is a
+// delete of an Operation, or a list, the API server refuses (RBAC, admission) is a
 // definite ClusterRefused naming the reason, never CallFailed, and the
 // server's message, which names the identity it judged, is its cause, so a
 // remote caller reads the reason and fixed words for the rest.
@@ -1074,8 +1074,10 @@ func TestDeliveryWritesTheClusterRefusesAreTyped(t *testing.T) {
 	cl := d.Dynamic.(*dynamicfake.FakeDynamicClient)
 	cl.PrependReactor("create", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
 	cl.PrependReactor("delete", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	cl.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
 	_, err := d.createOperation(context.Background(), "prod", "x", "", nil, delivery.OperationSpec{Type: delivery.TypePromote})
-	for name, err := range map[string]error{"create": err, "cancel": d.Cancel(context.Background(), "prod", "x")} {
+	_, lerr := d.Stages(context.Background(), "finance")
+	for name, err := range map[string]error{"create": err, "cancel": d.Cancel(context.Background(), "prod", "x"), "list": lerr} {
 		r, ok := refusal.Of(err)
 		if !ok || r.Code != refusal.ClusterRefused || !strings.Contains(r.Message, "forbidden") {
 			t.Errorf("%s: %v", name, err)

@@ -352,7 +352,7 @@ func listInto[T any](ctx context.Context, r dynamic.NamespaceableResourceInterfa
 	}
 	list, err := ri.List(ctx, metav1.ListOptions{FieldSelector: strings.Join(fieldSelector, ",")})
 	if err != nil {
-		return nil, fmt.Errorf("listing %s in %s: %w", what, cmp.Or(ns, "every namespace"), err)
+		return nil, clusterRefusal(strings.ToLower(what), "listing "+what+" in "+cmp.Or(ns, "every namespace"), err)
 	}
 	// Converted from the decoded objects, not written back to JSON and read
 	// again: on a list of thousands that round trip was most of the work.

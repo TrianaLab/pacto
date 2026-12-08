@@ -3411,7 +3411,7 @@
   source: p12-independent
   severity: low
   actor: A1
-  scenario: 'A create or delete of an Operation the API server refused (RBAC or admission) reached the MCP and dashboard as an untyped error, which the remote-caller redaction turned into CallFailed ("whether it wrote anything is unknown") with fixed words -> an agent refused a propose or cancel for lack of rights read an unknown outcome, never that the cluster refused it.'
+  scenario: 'A create or delete of an Operation, or a list of Stages or Operations, the API server refused (RBAC or admission) reached the MCP and dashboard as an untyped error, which the remote-caller redaction turned into CallFailed ("whether it wrote anything is unknown") with fixed words -> an agent refused a propose or cancel for lack of rights read an unknown outcome, never that the cluster refused it.'
   owner: 510-S10
   files: [internal/app/delivery.go, internal/cli/dashboard_delivery.go]
   status: fixed
