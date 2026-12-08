@@ -23,7 +23,10 @@ const build = (id: string, c: Case): Scene => {
   ladderStack({ add: (o) => { o.id = nodes.length; nodes.push(o); return o; }, plats, edges, ...structuredClone(c.stack!) });
   return { nodes, plats, edges, label: id };
 };
-const svgOf = (html: string) => { const t = document.createElement('template'); t.innerHTML = `<svg><g class="vp">${html}</g></svg>`; return t.content.querySelector('.vp')!; };
+// The one deliberate difference from the copy: a model's name says what its plate shows under the name (its version range),
+// so the name a screen reader hears contains the words on screen (axe label-content-name-mismatch); geo.ts names it so.
+const named = (vp: Element) => { for (const g of vp.querySelectorAll('g.iso-n[aria-label]')) { const k = g.querySelector(':scope > .pl > text.k')?.textContent; if (k) g.setAttribute('aria-label', g.getAttribute('aria-label')!.replace(/, ([^,]+)$/, ` ${k}, $1`)); } return vp; };
+const svgOf = (html: string) => { const t = document.createElement('template'); t.innerHTML = `<svg><g class="vp">${html}</g></svg>`; return named(t.content.querySelector('.vp')!); };
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });

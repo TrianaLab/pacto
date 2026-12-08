@@ -1,5 +1,5 @@
 // The mockup's zoom memory, for every page that zooms through ?focus= (Build, Delivery, Audit log, Data sources, an
-// offering's History): a zoom opens on screen with focus on its heading, Escape closes it, and closing it brings back
+// offering's History) or opens a problem's drill through ?drill=: a zoom opens on screen with focus on its heading, Escape closes it, and closing it brings back
 // the scroll position and the focus of the item that opened it. One place, so no page has to remember it on its own.
 
 // what opened the zoom: where the page was scrolled and the item, by the attributes that name it
@@ -9,8 +9,9 @@ const mem = new Map<string, Mem>();
 const split = (h: string) => {
   const [p, q = ''] = h.replace(/^#/, '').split('?');
   const u = new URLSearchParams(q);
-  const f = u.get('focus') ?? '';
-  u.delete('focus');
+  // a zoom card (?focus=) or a problem's drill (?drill=, its steps ?dp=)
+  const f = u.get('focus') || u.get('drill') || '';
+  for (const k of ['focus', 'drill', 'dp']) u.delete(k);
   return { key: p + '?' + u.toString(), f };
 };
 // a selector for the item: its tag and the attributes that name it (an address, a label, its data-* keys)
@@ -19,7 +20,7 @@ function sigOf(el: Element | null): string {
   const at = [...el.attributes].filter((a) => a.name === 'href' || a.name === 'aria-label' || (a.name.startsWith('data-') && a.name !== 'data-zt'));
   return at.length ? el.tagName.toLowerCase() + at.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
 }
-const card = () => [...document.querySelectorAll<HTMLElement>('section.mt-card')].find((c) => c.checkVisibility?.() ?? true);
+const card = () => [...document.querySelectorAll<HTMLElement>('section.mt-card, .drill')].find((c) => c.checkVisibility?.() ?? true);
 const dialogOpen = () => [...document.querySelectorAll<HTMLElement>('dialog[open], [role=dialog], .dlg')].some((x) => x.checkVisibility?.() ?? true);
 // run f once the page has drawn what it waits for (a card to appear or go), at most about two seconds
 function when(ready: () => boolean, f: () => void, n = 40) {
@@ -29,24 +30,28 @@ function when(ready: () => boolean, f: () => void, n = 40) {
 function topbar() { return document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0; }
 
 export function installZoom() {
-  let lastY = 0, lastEl: Element | null = null;
-  // the item a click or a key opens the zoom from, read before the page redraws
-  addEventListener('click', (e) => { lastY = scrollY; lastEl = (e.target as Element | null)?.closest?.('a[href], button, [tabindex], [data-ev], [data-chz], [data-srcz], [data-mst], [data-mgate]') ?? null; }, true);
+  let lastY = 0, lastEl: Element | null = null, lastSig = '';
+  // the item a click or a key opens the zoom from, read before the page redraws: its signature too, since a page that
+  // redraws its map under the card (Data sources) has dropped the clicked node by the time the address changes
+  addEventListener('click', (e) => { lastY = scrollY; lastEl = (e.target as Element | null)?.closest?.('a[href], button, [tabindex], [data-ev], [data-chz], [data-srcz], [data-mst], [data-mgate]') ?? null; lastSig = sigOf(lastEl); }, true);
   addEventListener('hashchange', (e) => {
     const o = split(new URL(e.oldURL).hash), n = split(new URL(e.newURL).hash);
-    if (o.key !== n.key) return;
-    if (n.f && !o.f) {
+    // a link from another page that opens its zoom here (an Audit log row's version, ?focus=) is a navigation: the new
+    // page starts at the top, and its card is brought on screen with focus on its heading as a zoom opened here is
+    const away = o.key !== n.key;
+    if (away && !n.f) return;
+    if (n.f && (!o.f || away)) {
       const a = document.activeElement;
-      mem.set(n.key, { y: lastEl ? lastY : scrollY, sel: sigOf(a && a !== document.body ? a : lastEl) });
-      when(() => !!card(), () => {
+      if (!away) mem.set(n.key, { y: lastEl ? lastY : scrollY, sel: sigOf(a && a !== document.body ? a : null) || lastSig });
+      when(() => !!card() && !(away && document.querySelector('#app[aria-busy]')), () => {
         const c = card();
         if (!c) return;
         const h = c.querySelector<HTMLElement>('#mtc-h, h2, h3') ?? c;
         const r = h.getBoundingClientRect();
         if (r.top < topbar() || r.bottom > innerHeight) scrollBy(0, r.top - topbar() - 8);
         if (!c.contains(document.activeElement)) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
-      });
-    } else if (o.f && !n.f) {
+      }, away ? 180 : 40);
+    } else if (!away && o.f && !n.f) {
       const m = mem.get(n.key);
       if (!m) return;
       mem.delete(n.key);

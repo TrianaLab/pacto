@@ -6,7 +6,7 @@ import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
-import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
+import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
@@ -584,5 +584,12 @@ describe('a Stage whose newest candidate the plan refuses', () => {
     expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'held: readiness 70 below 90' });
     expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
     expect(blockedToks([{ row, p: { reasons: [{ code: 'Held', message: 'm' }] } } as never], rungs, ladders)).toEqual([]);
+  });
+});
+
+describe('mFocus', () => {
+  it('keeps a slash inside an environment name and splits only at the gate zoom', () => {
+    expect(mFocus('env:edge-cluster/staging')).toMatchObject({ env: 'edge-cluster/staging', gate: null, b: undefined });
+    expect(mFocus('env:prod/gate:main:edge-cluster/staging>prod')).toMatchObject({ env: 'prod', gate: 'main:edge-cluster/staging>prod' });
   });
 });

@@ -15,6 +15,7 @@
     if (!wrap) return;
     const R = wrap.getBoundingClientRect();
     const vert = getComputedStyle(wrap.querySelector('.lg-flow')!).flexDirection === 'column';
+    lineUp(vert);
     const out: typeof edges = [];
     for (const port of wrap.querySelectorAll<HTMLElement>('.lm-port[data-edge]')) {
       const [u] = port.dataset.edge!.split('>');
@@ -27,6 +28,18 @@
     }
     size = { w: Math.floor(R.width), h: Math.floor(R.height) };
     edges = out;
+  }
+  // stacked, a column's environments wrap into rows: side-by-side environments line their names up under ports of
+  // different heights (each name drops by what its row's tallest ports take more than its own)
+  function lineUp(vert: boolean) {
+    for (const col of wrap.querySelectorAll('.lg-col')) {
+      const hs = [...col.querySelectorAll<HTMLElement>(':scope > .lm-n > .lm-nh')];
+      for (const h of hs) h.style.marginTop = '';
+      if (!vert) continue;
+      const rows = new Map<number, HTMLElement[]>(); // by the card's top: the cards of one wrapped row
+      for (const h of hs) { const k = Math.round(h.parentElement!.offsetTop); rows.set(k, [...(rows.get(k) ?? []), h]); }
+      for (const row of rows.values()) { const top = Math.max(...row.map((h) => h.offsetTop)); for (const h of row) if (h.offsetTop < top) h.style.marginTop = `${top - h.offsetTop}px`; }
+    }
   }
   // redraw after every layout change: a new answer, a filter, a resize
   $effect(() => { void X; void lad; requestAnimationFrame(lgDraw); });

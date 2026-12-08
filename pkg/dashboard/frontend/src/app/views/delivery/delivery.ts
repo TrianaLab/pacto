@@ -108,11 +108,16 @@ export type MetroG = { rungs: { id: string; name: string }[]; lads: { id: string
 export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
 export const LINE_DASH = ['', '10 5', '2 4', '12 4 2 4', '6 3', '1 3'];
 // the mockup's mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
-export const mFocus = (f: string): MFocus => { if (!f) return null; const [a, b] = f.split('/'); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
+// the zoom inside an environment is /gate:…; an environment's own name may hold a slash (edge-cluster/staging)
+export const mFocus = (f: string): MFocus => { if (!f) return null; const i = f.indexOf('/gate:'); const a = i < 0 ? f : f.slice(0, i), b = i < 0 ? undefined : f.slice(i + 1); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
 export const mFHref = (f: string | null) => withQ(pathOf(), { focus: f || '' });
 export const mUp = (F: MFocus) => (!F ? null : F.b ? F.a : '');
-// closing a zoom goes one level up, replacing the address so Back leaves the page
-export const mZoomOut = (F: MFocus) => { localStorage.setItem('pacto-zoom-hint', '1'); location.replace(mFHref(mUp(F))); };
+// closing a zoom goes one level up, replacing the address so Back leaves the page; a gate opened straight from the map
+// closes back to the map, since the reader never opened the environment above it
+let direct = '';
+const focusIn = (u: string) => new URLSearchParams(new URL(u).hash.split('?')[1] ?? '').get('focus') ?? '';
+if (typeof addEventListener === 'function') addEventListener('hashchange', (e) => { const o = focusIn(e.oldURL), n = focusIn(e.newURL); direct = n.includes('/gate:') && !o ? n : n === direct ? direct : ''; });
+export const mZoomOut = (F: MFocus) => { localStorage.setItem('pacto-zoom-hint', '1'); location.replace(mFHref(F && F.raw === direct ? '' : mUp(F))); };
 // stations by depth over every ladder's edges, one column per depth
 export function mLayout(G: MetroG) {
   const edges = G.lads.flatMap((l) => l.path.slice(1).map((b, i) => [l.path[i], b])); const depth: Record<string, number> = {};

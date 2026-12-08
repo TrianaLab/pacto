@@ -1570,7 +1570,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ed-path { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 2px 4px 2px 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface-raised); font-size: var(--text-sm); max-inline-size: 100%; overflow-wrap: anywhere; cursor: grab; }
 .ed-chip .icon-btn { inline-size: 26px; block-size: 26px; min-block-size: 26px; padding: 0; }
-.ed-cb { display: inline-flex; gap: 2px; } .ed-arr { color: var(--c-text-3); }
+.ed-cb { display: inline-flex; flex-wrap: wrap; gap: 2px; min-width: 0; } .ed-arr { color: var(--c-text-3); }
 .ed-rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 8px; }
 .ed-add select { min-block-size: 34px; }
 .ovm { position: relative; display: inline-block; } .ovm > summary { list-style: none; cursor: pointer; min-inline-size: 40px; display: inline-flex; align-items: center; justify-content: center; } .ovm > summary::-webkit-details-marker { display: none; }
@@ -1994,13 +1994,13 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-mk path { stroke: none; fill: var(--ec); }
 .iso-ui { position: absolute; display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-raised); }
 .iso-ui.tl { inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); flex-wrap: wrap; max-inline-size: calc(100% - 70px); }
-.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); }
+.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); gap: 0; } /* the zoom stack is one joined control: .iso-ui's gap would split it */
 .iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
 .iso-crumb button { border: 0; background: none; color: var(--c-accent); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 .iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
 .iso-tip b { display: block; color: var(--c-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .iso-tip .st-l { display: inline-flex; align-items: center; gap: var(--iso-gap-5); } .iso-tip .st-l i { inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--st); }
-.iso-leg { position: absolute; z-index: var(--z-sticky); inset-block: var(--sp-3); inset-inline-end: var(--sp-3); inline-size: min(380px, calc(100% - 2 * var(--sp-3))); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overscroll-behavior: contain; touch-action: pan-y; user-select: text; }
+.iso-leg { position: absolute; z-index: var(--z-sticky); inset-block: var(--sp-3); inset-inline-end: var(--sp-3); inline-size: min(380px, calc(100% - 2 * var(--sp-3))); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overscroll-behavior: contain; touch-action: pan-y; user-select: text; } :has(> .iso-leg) > .zoom.iso-ui { display: none; } /* the open models list covers the right side: the zoom stack waits under it until it closes */
 .iso-leg h2 { margin: 0 0 var(--iso-2); font: 700 var(--text-md)/1.3 var(--font-display); }
 .iso-leg h3 { margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: var(--iso-ls-05); color: var(--c-text-2); }
 .iso-leg p { margin: 0; font-size: var(--text-xs); color: var(--c-text-3); }
