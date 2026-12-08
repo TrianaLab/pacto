@@ -79,6 +79,9 @@ const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives
 const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
 const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by |XRD |no provider declares )/.test(l);
 const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
+// the isometric models' plain words (src/app/iso/geo.ts M): a model's button reads its word, the fleet's name and its state
+const ISO_WORDS = [...fs.readFileSync(path.join(HERE, '../src/app/iso/geo.ts'), 'utf8').matchAll(/\['[^']+', '([^']+)', '(?:Block kinds|Offering families|Fleet entities|Delivery)'/g)].map((m) => m[1]);
+const isoModel = (l) => ISO_WORDS.some((w) => l.startsWith(w + ' ') && (/[(:]/.test(w) || /[,*#]/.test(l)));
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
@@ -87,6 +90,10 @@ const fold = (key0) => {
   if (k === 'button' && !key.includes(' > ') && /^[a-z0-9*-]+[✓?▲✕]\*, federated$/.test(l)) return 'button:<installation>, federated';
   if (ENV_MAP && k === 'button' && (l === '*' || l === 'Why *?')) return key.replace(/^button:(Why )?\*/, 'button:$1<env>');
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  // an isometric stage's model, rung, gate step or cluster chip names the fleet's data with its kind and state (#600 M15e:
+  // "Service *, Needs attention", "Environment *, now: Select to open this Stage", "Gate check +#"): a node of a figure,
+  // as the 2D figure's links it stands in for, so a row of the fleet's data
+  if (k === 'button' && !key.includes(' > ') && (isoModel(l) || /, (OK|Needs attention|Unknown|Breaking)$/.test(l) || /^(Environment \S+(, (reached|now|ahead))?(: |$)|(Next gate|Gate) |# more clusters in )/.test(l))) return 'link:<data rows>';
   // the map toolbar's #only-problems reads "Only problems" on both; the mockup's page links an address with problems= in it,
   // so the crawler took the word for an entity name and recorded "Only *": product copy, never a row of the fleet
   if (k === 'button' && !key.includes(' > ') && l === 'Only *') return 'button:Only problems';
