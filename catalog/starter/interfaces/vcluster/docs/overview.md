@@ -42,8 +42,10 @@ Composition composes nothing (`MemberChartUnpinned`).
 The resource status names the Secret `<environment>-kubeconfig`
 (`kubeconfigSecret`), whose key `kubeconfig` holds a kubeconfig for the
 virtual cluster with the server `https://<resource>.<namespace>.svc:443`,
-reachable inside the host cluster. `<environment>` is the resource's label
-`pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
+reachable inside the host cluster. A `<resource>` name longer than 53
+characters, the Helm release name limit, becomes its first 44 characters and
+8 hexadecimal digits of its SHA-256 hash. `<environment>` is the resource's
+label `pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
 issuer of the virtual cluster's service account tokens; `cluster.uid` and
 `cluster.memberKeyID` follow once the member Pacto runs, and `expiresAt`
 with `ttlHours`.

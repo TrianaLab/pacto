@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,6 +95,48 @@ func TestVClusterExposesIdentity(t *testing.T) {
 			t.Errorf("%s: the volume is not kept: %v", c, pvc)
 		}
 		vclusterSurvivesLoad(t, c, values["controlPlane"].(map[string]any)["statefulSet"].(map[string]any))
+	}
+}
+
+// TestVClusterReleaseNameFitsHelm: Helm refuses a release name over 53
+// bytes, so an XR named with 63 characters gets the release name of its
+// first 44 characters and 8 hex of its sha256 (the same on every render),
+// and the service the kubeconfig server, the issuer and the serving
+// certificate name agrees with it.
+func TestVClusterReleaseNameFitsHelm(t *testing.T) {
+	long := strings.Repeat("invoices-preview-", 4)[:63]
+	sum := sha256.Sum256([]byte(long))
+	want := long[:44] + "-" + hex.EncodeToString(sum[:])[:8]
+	svc := want + ".team-a.svc"
+	for _, pkg := range []string{"vcluster", "adapters/vcluster/vcluster/crossplane"} {
+		for _, c := range compositionNames(t, pkgDir(pkg)) {
+			xr := strings.Replace(vclusterXR(c, ""), "name: preview-env,", "name: "+long+",", 1)
+			r := render(t, renderCase{pkg: pkg, composition: c, xr: xr, required: []string{member("")}})
+			vc := r.byName("HelmRelease", long+"-vcluster")
+			if vc == nil {
+				t.Fatalf("%s: no vcluster HelmRelease in %v", c, r.all)
+			}
+			spec := vc["spec"].(map[string]any)
+			if got, _ := spec["releaseName"].(string); got != want || len(got) > 53 {
+				t.Errorf("%s: releaseName %q (%d bytes), want %q", c, got, len(got), want)
+			}
+			values := spec["values"].(map[string]any)
+			cp := values["controlPlane"].(map[string]any)
+			secrets := values["exportKubeConfig"].(map[string]any)["additionalSecrets"].([]any)[0].(map[string]any)
+			if secrets["server"] != "https://"+svc+":443" {
+				t.Errorf("%s: kubeconfig server %v, want https://%s:443", c, secrets["server"], svc)
+			}
+			if sans := cp["proxy"].(map[string]any)["extraSANs"].([]any); !slices.Contains(sans, any(svc)) {
+				t.Errorf("%s: serving certificate SANs %v, want %s", c, sans, svc)
+			}
+			args := cp["distro"].(map[string]any)["k8s"].(map[string]any)["apiServer"].(map[string]any)["extraArgs"].([]any)
+			if !slices.Contains(args, any("--service-account-issuer=https://"+svc)) {
+				t.Errorf("%s: API server args %v, want the issuer https://%s", c, args, svc)
+			}
+			if got := r.xr["status"].(map[string]any)["cluster"].(map[string]any)["oidcIssuer"]; got != "https://"+svc {
+				t.Errorf("%s: status oidcIssuer %v, want https://%s", c, got, svc)
+			}
+		}
 	}
 }
 
