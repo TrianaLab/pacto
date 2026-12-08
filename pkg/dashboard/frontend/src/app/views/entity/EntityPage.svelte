@@ -16,9 +16,10 @@
   import ViewDomains from './ViewDomains.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import type { ProductEntityRef } from '../../../lib/api.ts';
+  import { appHref } from '../../router.ts';
   type Props = { noun: string; name: string; model?: { kind: string }; candidates?: ProductEntityRef[]; missing?: boolean };
   let { noun, name, model, candidates = [], missing }: Props = $props();
-  const href = (e: ProductEntityRef) => '#' + (e.href ?? '').replace(/^\/fleet/, '').replace(/^\/revisions\/.*/, '/services/' + encodeURIComponent(e.parentService ?? e.label));
+  const href = (e: ProductEntityRef) => appHref(e.href, { parentService: e.parentService ?? e.label });
 </script>
 
 {#if missing}<div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>

@@ -10,10 +10,10 @@ import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ, complianceTone } from '../../kit/kit.ts';
+import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
-export const hrefOf = (h?: string) => (!h ? '' : '#' + h.replace(/^#/, '').replace(/^\/fleet\/(services|externals|owners|domains|offerings|sources|changes)\//, '/$1/'));
 
 // The scope a read asks for, always as owner keys: the reader's team (the mockup's "me" is the first of their teams, not
 // the API's me, which keeps only the services naming the person), the teams they chose, or everything (fleet).
@@ -32,7 +32,7 @@ export type FeedRow = { at: string; type: string; text: string; href: string; ke
 export type FeedPage = { rows: FeedRow[]; total: number; counts: Record<string, number>; hidden: number; complete: boolean; since: string; asOf: string; completeness: string; limitations: string[] };
 
 // two changes of one entity can share a second and a type, so the position keeps every row's key distinct
-const row = (e: FeedEvent, i: number): FeedRow => ({ at: e.at, type: e.type, text: e.text, href: hrefOf(e.entity?.href), key: `${e.at}|${e.type}|${e.entity?.key ?? ''}|${i}` });
+const row = (e: FeedEvent, i: number): FeedRow => ({ at: e.at, type: e.type, text: e.text, href: appHref(e.entity?.href), key: `${e.at}|${e.type}|${e.entity?.key ?? ''}|${i}` });
 
 // feedPage reads the change feed far enough to show page p of per rows: the API pages by cursor, so the pages before it
 // are read once (200 at a time) and cached with the snapshot. The total, the counts and what is hidden are the server's.
@@ -146,9 +146,9 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
       decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })),
     },
-    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: hrefOf(e.entity?.href) || '#/feed', at: e.at })),
+    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
-    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: hrefOf(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
+    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
     teams: owners,
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
@@ -186,7 +186,7 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
   const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}:${declaration ?? ''}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, viewScope: sq.scope, teams: sq.teams, declaration }));
   return {
     total: r.total,
-    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: complianceTone(e.status), inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.businessDomain ?? '' })),
+    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: appHref(e.href), status: complianceTone(e.status), inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.businessDomain ?? '' })),
   };
 }
 
@@ -293,7 +293,7 @@ const PAL_K: Record<string, string> = { service: 'Service', external: 'External 
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => ({
   k: e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service',
-  t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: hrefOf(e.href), mine: !!e.owner && scope.teams.includes(e.owner),
+  t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner),
 });
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;

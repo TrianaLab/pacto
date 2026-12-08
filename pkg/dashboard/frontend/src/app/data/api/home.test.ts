@@ -2,7 +2,8 @@ import { PAL_ACTIONS } from '../../palette.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, readTeams } from './home.ts';
+import { appHref as hrefOf } from '../../router.ts';
+import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, readTeams } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -49,7 +50,8 @@ describe('home data: the change feed', () => {
 
   it('maps the API hrefs onto the mockup scheme and leaves an entity with no page without a link', () => {
     expect(hrefOf('/fleet/owners/team-a')).toBe('#/owners/team-a');
-    expect(hrefOf('/fleet/revisions/x')).toBe('#/fleet/revisions/x');
+    expect(hrefOf('/fleet/revisions/x')).toBe('#/');
+    expect(hrefOf('/fleet/externals/stripe')).toBe('#/externals/stripe');
     expect(hrefOf(undefined)).toBe('');
   });
 });

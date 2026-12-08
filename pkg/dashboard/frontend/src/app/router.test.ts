@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { route, pageKey, viewKey, AREAS, type Area } from './router.ts';
+import { route, pageKey, viewKey, appHref, AREAS, type Area } from './router.ts';
 
 const PORTED = { ...AREAS };
 
@@ -74,5 +74,17 @@ describe('the port router', () => {
   it('keys a page without its pins and drill', () => {
     expect(pageKey('/delivery/stages/')).toBe('/delivery');
     expect(viewKey('#/services/a?pin=svc:b&drill=x&tab=c')).toBe('/services/a?tab=c');
+  });
+
+  it('turns every server entity href into the app address, one way for every caller (frontend-09)', () => {
+    for (const [from, to] of [
+      ['/fleet/services/payments', '#/services/payments'], ['/fleet/externals/stripe', '#/externals/stripe'], ['/fleet/owners/team-a', '#/owners/team-a'],
+      ['/fleet/domains/pay', '#/domains/pay'], ['/fleet/offerings/pg', '#/offerings/pg'], ['/fleet/sources/k8s-1', '#/sources/k8s-1'],
+      ['/fleet/targets/eu%2Fpay%2Fapi', '#/targets/eu%2Fpay%2Fapi'], ['/fleet/repositories/r', '#/repositories/r'], ['/fleet/changes/pay?old=a', '#/changes/pay?old=a'],
+      ['/fleet/revisions/x', '#/'], ['/fleet/environments/e', '#/'], ['/fleet/externals', '#/services?tab=externals'], ['/fleet/attention', '#/'],
+      ['#/services/a', '#/services/a'], ['/services/a', '#/services/a'], ['', ''], [undefined, ''],
+    ] as [string | undefined, string][]) expect(appHref(from), String(from)).toBe(to);
+    expect(appHref('/fleet/revisions/x', { parentService: 'payments' })).toBe('#/services/payments');
+    expect(route('#/fleet/externals/stripe')).toEqual({ kind: 'redirect', to: '#/externals/stripe' });
   });
 });

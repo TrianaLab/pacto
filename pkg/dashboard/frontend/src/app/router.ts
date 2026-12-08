@@ -31,7 +31,7 @@ export const DRILL = () => import('./views/home/RenderDrill.svelte');
 // listRedirect: the old list pages land on Home with their grouping).
 export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
-  [/^\/(fleet\/)?golden-paths\/?$/, '/offerings?tab=golden-paths'], [/^\/fleet\/golden-paths\/(.+)/, '/golden-paths/$1'], [/^\/fleet\/externals/, '/services?tab=externals'],
+  [/^\/(fleet\/)?golden-paths\/?$/, '/offerings?tab=golden-paths'], [/^\/fleet\/golden-paths\/(.+)/, '/golden-paths/$1'], [/^\/fleet\/externals\/(.+)/, '/externals/$1'], [/^\/fleet\/externals/, '/services?tab=externals'],
   [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
   [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed)(.*)/, '/$1$2'],
   [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
@@ -56,6 +56,22 @@ function keepQuery(to: string, q: URLSearchParams): string {
   q.forEach((v, k) => !m.has(k) && m.set(k, v));
   const s = m.toString();
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
+}
+
+// The redirect an address takes, if any.
+function redirectOf(hash: string): string | null {
+  const path = pathOf(hash);
+  for (const [re, to] of REDIRECTS) if (re.test(path)) return '#' + keepQuery(path.replace(re, to), queryOf(hash));
+  return null;
+}
+// appHref turns a server href (/fleet/<kind>/<key>, or an address already in the mockup's scheme) into the address the
+// app shows, through the same redirect table an old link takes. A revision has no page of its own: it opens the service
+// the caller names, else Home.
+export function appHref(h?: string | null, o: { parentService?: string } = {}): string {
+  if (!h) return '';
+  const hash = '#' + h.replace(/^#/, '');
+  if (o.parentService && /^\/fleet\/revisions\//.test(pathOf(hash))) return '#/services/' + encodeURIComponent(o.parentService);
+  return redirectOf(hash) ?? hash;
 }
 
 export type Resolved =
@@ -93,7 +109,8 @@ export function route(hash = location.hash): Resolved {
     if (sp === 'fleet') sq.set('show', 'all'); else sq.delete('show');
     return { kind: 'redirect', to: '#' + path + (sq.size ? '?' + sq : '') };
   }
-  for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + keepQuery(path.replace(re, to), queryOf(hash)) };
+  const to = redirectOf(hash);
+  if (to) return { kind: 'redirect', to };
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
   const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
   return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'missing', route: r };

@@ -3,7 +3,7 @@
   // and each severity shows 30 at a time. The items are the server's attention list for the address's scope.
   import { fmt } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
-  import { hrefOf } from '../data/api/home.ts';
+  import { appHref } from '../router.ts';
   import type { ProductAttentionList } from '../../lib/api.ts';
   import { focus, focusService, exitFocus } from './focus.svelte.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
@@ -15,7 +15,7 @@
     if (cur(it)) { exitFocus(); return; }
     const svc = it.service || it.entity?.key;
     if (svc && (await focusService(svc, { item: it }))) return;
-    const h = hrefOf(it.entity?.href); if (h) location.hash = h;
+    const h = appHref(it.entity?.href, { parentService: it.entity?.parentService }); if (h) location.hash = h;
   }
   let shown = $state<Record<string, number>>({ error: 30, warning: 30, info: 0 });
 </script>
