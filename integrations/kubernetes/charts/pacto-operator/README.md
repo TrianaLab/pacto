@@ -334,7 +334,7 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | dashboard.ociSecrets | list | `[]` | List of Secret names for OCI registry credentials. Supports Opaque (keys: registry + token, or registry + username + password) and kubernetes.io/dockerconfigjson secrets. When set, credentials from all secrets are merged; later secrets override earlier ones for the same registry. |
 | dashboard.repositories | list | `[]` | Deprecated: with `registry` set, the dashboard lists every golden path and offering published under it. Still read: oci:// references the dashboard reads beside the contracts it discovers from Pacto resources. |
 | dashboard.resources.limits.memory | string | `"512Mi"` | Memory limit for the dashboard container. The earlier default of 128Mi was OOMKilled while monitoring several OCI repositories and CRs at once; raise it further if the dashboard tracks a large fleet. |
-| dashboard.resources.requests.cpu | string | `"50m"` | CPU request for the dashboard container |
+| dashboard.resources.requests.cpu | string | `"100m"` | CPU request for the dashboard container. A fleet build is CPU-bound; the earlier 50m starved its /health answer on a busy node until the liveness probe restarted it. No CPU limit, as for the controller. |
 | dashboard.resources.requests.memory | string | `"128Mi"` | Memory request for the dashboard container |
 | dashboard.service.nodePort | string | `""` | Node port (only used when type is NodePort) |
 | dashboard.service.port | int | `3000` | Dashboard service port |

@@ -523,8 +523,10 @@ dashboard:
       # at once; raise it further if the dashboard tracks a large fleet.
       memory: 512Mi
     requests:
-      # -- CPU request for the dashboard container
-      cpu: 50m
+      # -- CPU request for the dashboard container. A fleet build is CPU-bound;
+      # the earlier 50m starved its /health answer on a busy node until the
+      # liveness probe restarted it. No CPU limit, as for the controller.
+      cpu: 100m
       # -- Memory request for the dashboard container
       memory: 128Mi
   observation:
