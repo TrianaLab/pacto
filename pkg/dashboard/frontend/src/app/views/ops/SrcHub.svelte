@@ -7,7 +7,7 @@
   // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import Copyable from './Copyable.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';

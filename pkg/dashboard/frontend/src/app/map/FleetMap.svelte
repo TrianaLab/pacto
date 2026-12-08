@@ -17,7 +17,7 @@
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
-  import { fmt } from '../kit/kit.ts';
+  import { fmt, G, STL, complianceTone } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
@@ -51,9 +51,10 @@
   let sel = $state<PlacedNode | null>(null);
   let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
   let hoverGroup: string | null = null;
-  const STATUS: Record<string, string> = { ok: 'Compliant', Compliant: 'Compliant', warn: 'Warning', Warning: 'Warning', err: 'Not compliant', NonCompliant: 'Not compliant', Invalid: 'Not compliant', unknown: 'Unknown', Unknown: 'Unknown', reference: 'Reference', Reference: 'Reference', NotEvaluated: 'Not judged' };
-  const COL: Record<string, string> = { Compliant: 'ok', Warning: 'warn', 'Not compliant': 'err', Unknown: 'neutral', Reference: 'info', 'Not judged': 'info' };
-  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STATUS[n.status ?? ''] ?? 'Unknown');
+  // a node's status is an API compliance status or already a tone; the badge colour follows the tone
+  const toneOfNode = (s?: string | null) => (s && s in G ? s : complianceTone(s));
+  const COL: Record<string, string> = { ok: 'ok', warn: 'warn', err: 'err', reference: 'info' };
+  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STL[toneOfNode(n.status)] ?? 'Unknown');
   const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
   const neighbours = (p: PlacedNode) => ({ out: pedges.filter((e) => e.a === p).map((e) => e.b), inc: pedges.filter((e) => e.b === p).map((e) => e.a) });
   const openNode = (n: PlacedNode['node']) => (location.hash = svcLink({ name: nameOf(n), external: n.external }));
@@ -350,7 +351,7 @@
     </div>
     <aside class="panel" id="panel" hidden={!sel} aria-label="Selected service">{#if sel}{@const v = sel.node}{@const nb = neighbours(sel)}{@const st = statusText(v)}<button type="button" class="icon-btn close" aria-label="Close" onclick={() => (sel = null)}>✕</button>
     <h2>{nameOf(v)}</h2>
-    <span class="badge" style="--fg:{v.external ? 'var(--c-text-2)' : v.inferred ? 'var(--c-neutral)' : `var(--c-${COL[st] ?? 'neutral'})`}"><i></i>{st}</span>
+    <span class="badge" style="--fg:{v.external ? 'var(--c-text-2)' : v.inferred ? 'var(--c-neutral)' : `var(--c-${COL[toneOfNode(v.status)] ?? 'neutral'})`}"><i></i>{st}</span>
     {#if v.inferred}<p class="note">Inferred: no contract declares it, so it has no owner, version or interfaces.</p>{/if}
     <dl>
       <dt>{groupBy === 'domain' ? 'Domain' : 'Group'}</dt><dd>{sel.group.label || sel.group.key}</dd>

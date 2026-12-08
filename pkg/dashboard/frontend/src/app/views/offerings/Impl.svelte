@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The offering page's Implements fold (#600 M15a, CI11): the canonical interface the offering implements, every adapter
   // its producers file binds per environment and class with that adapter's conformance, and each consumer configuration
   // with a portability mark (portable, or tied to the offering or an adapter, and why). Change adapter plans the binding of
@@ -56,7 +57,7 @@
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the binding</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (!env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<div class="folds"><details class="fold" id="off-impl" open><summary><b>Implements {impl.interface.name}</b><span class="more">{plural(impl.adapters.length, 'adapter')} · {P.portable} portable, {P.nonPortable} not portable</span></summary><div class="fold-b">
+<div class="folds"><Fold id="off-impl" open title={`Implements ${impl.interface.name}`}>{#snippet summary()}{plural(impl.adapters.length, 'adapter')} · {P.portable} portable, {P.nonPortable} not portable{/snippet}
   <p class="more">Services that ask for <a href="#/interfaces/{encodeURIComponent(impl.interface.name)}">{impl.interface.name}</a>{impl.interface.version ? ` ${impl.interface.version}` : ''} get the same thing on every platform; an adapter implements it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'}</p>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
   <h3 class="h5">Adapters by environment</h3>
@@ -66,4 +67,4 @@
   <h3 class="h5">Consumers <span class="more">{P.portable} portable, {P.nonPortable} not portable{P.truncated ? `, first ${P.items.length}` : ''}</span></h3>
   {#if P.items.length}<ul class="rows" data-portability="1">{#each P.items as c (c.consumer.key + c.configuration)}<li><a class="t1" href={detailHref('svc', c.consumer.label)}>{c.consumer.label}</a><span class="r">{#if c.keysUnread}<span class="stw" title={c.keysUnread}><span class="g g-unknown" aria-hidden="true">?</span>portability unknown</span>{:else if c.portable}<span class="stw"><span class="g g-ok" aria-hidden="true">✓</span>portable</span>{:else}<span class="stw" title={(c.reasons ?? []).map((r) => `${r.code}: ${r.message}`).join('\n')}><span class="g g-warn" aria-hidden="true">▲</span>tied to {c.adapters?.length ? c.adapters.join(', ') : name}</span>{/if}</span><span class="s">{c.configuration} · asks for {c.via === 'interface' ? `the interface${c.environments?.length ? ` in ${c.environments.join(', ')}` : ''}` : 'the offering'}</span></li>{/each}</ul>
   {:else}<p class="more">No service consumes it yet.</p>{/if}
-</div></details></div>
+</Fold></div>

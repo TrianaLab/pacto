@@ -9,7 +9,7 @@ import { cached } from '../core.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
-import { fmt, plural, withQ } from '../../kit/kit.ts';
+import { fmt, plural, withQ, complianceTone } from '../../kit/kit.ts';
 import type { components } from '../../../lib/generated/schema';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -175,7 +175,6 @@ export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
 export const unownedOf = (map: MapAns) => (map.groups ?? []).find((g) => g.kind === 'unowned')?.services ?? 0;
 export type ListRow = { _muted?: boolean; name: string; href: string; status: string; inferred: boolean; team: string; domain: string };
 export type ListPage = { rows: ListRow[]; total: number };
-const ST_OF: Record<string, string> = { Compliant: 'ok', Warning: 'warn', NonCompliant: 'err', Invalid: 'err', Unknown: 'unknown', Reference: 'reference' };
 // listPage reads one page of 50 services for the List fold's fine search, in the address's scope
 export async function listPage(text: string, page: number, lens = ''): Promise<ListPage> {
   const sq = scopeQuery();
@@ -187,7 +186,7 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
   const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}:${declaration ?? ''}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, viewScope: sq.scope, teams: sq.teams, declaration }));
   return {
     total: r.total,
-    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.businessDomain ?? '' })),
+    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: complianceTone(e.status), inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.businessDomain ?? '' })),
   };
 }
 

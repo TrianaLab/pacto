@@ -8,8 +8,7 @@ import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList,
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
-import { srcKind } from '../../kit/kit.ts';
-import { stateOf } from './entity.ts';
+import { srcKind, complianceTone } from '../../kit/kit.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -71,7 +70,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
   const seen = new Map<string, string>();
-  for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
+  for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
   const by = o.availability?.byEnvironment ?? [];
   const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
   const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
@@ -449,4 +448,3 @@ export async function goldenPathPage(name: string): Promise<GoldenPathPage | Inf
 
 // A fleet answer's status as the mockup's state word: only Compliant is fine, a contradiction is a problem and anything
 // Pacto did not judge is unknown, never fine.
-export const toneOf = (status?: string) => (status === 'Compliant' ? 'ok' : status === 'NonCompliant' || status === 'Invalid' ? 'err' : 'unknown');

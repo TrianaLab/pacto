@@ -2,7 +2,7 @@
   // The mockup's audRow(): one event of the Audit log, who did what to which object, its digest and signature. Compact
   // (c) leaves out the digest and the Referrers link, as an entity view's Audit log section does; there (mini) the row
   // carries data-aev instead of data-ev, as the mockup rewrites it.
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import { copyText } from '../../ui.svelte.ts';
   import { withQ } from '../../kit/kit.ts';
   import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, type AuditEvent, actWord } from './ops.ts';

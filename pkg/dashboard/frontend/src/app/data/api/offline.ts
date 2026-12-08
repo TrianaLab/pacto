@@ -7,7 +7,8 @@ import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import type { Route } from '../../router.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
-import { envsOf, stateOf, type ContractModel, type Dep, type ServiceModel } from './entity.ts';
+import { complianceTone } from '../../kit/kit.ts';
+import { envsOf, type ContractModel, type Dep, type ServiceModel } from './entity.ts';
 
 type Details = components['schemas']['ServiceDetails'];
 
@@ -32,7 +33,7 @@ export function offlineService(d: Details): ServiceModel {
   return {
     kind: 'service', name: d.name, key: d.name, team: d.owner?.team ?? '', domain: d.domain ?? '', version: d.version, summary: d.summary ?? '',
     contacts: (d.owner?.contacts ?? []).map((c) => ({ type: c.type, value: c.value, purpose: c.purpose ?? '' })), contactsTruncated: false,
-    status: null, state: stateOf(d.contractStatus), meta: META,
+    status: null, state: complianceTone(d.contractStatus), meta: META,
     consumers: [], hiddenConsumers: 0, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], problemsTotal: 0, code: codeOf(d),
     envs: envs(d), envTotal: d.environments?.length ?? 0, claims: [], sbom: null, aud: NONE, wins: [],

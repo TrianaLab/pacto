@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The mockup's viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
@@ -14,7 +15,7 @@
   import Term from '../../kit/Term.svelte';
   import Shape from './Shape.svelte';
   import PubChip from './PubChip.svelte';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import AudSection from './AudSection.svelte';
   import KdHist from './KdHist.svelte';
   import SetupPanel from '../../kit/SetupPanel.svelte';
@@ -22,12 +23,12 @@
   import DelActions, { type DelItem } from './DelActions.svelte';
   import ContractEdit from './ContractEdit.svelte';
   import Impl from './Impl.svelte';
-  import { plural, withQ, pathOf, detailHref, asOfText } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone } from '../../kit/kit.ts';
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
   import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
-  import { offeringCode, toneOf, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, type OfferingPage } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
   let { page, name, route }: { page: OfferingPage | null; name: string; route: Route } = $props();
@@ -49,7 +50,7 @@
   const code = $derived<CodeSpec | null>(o?.snippet ? offeringCode(o, page?.decl, `pacto fleet entities --kind offering --text ${o.n}`, 'pacto_fleet_get') : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
     : page?.record ? { title: name, ref: o?.ref ?? '', cmd: `pacto fleet get ${o?.key ?? name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'the inferred record Pacto read, not accepted', text: page.record }] } : null);
   const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
-  const left = $derived<FocusNode[]>(cs.slice(0, 7).map((c) => ({ label: c.consumer.label, sub: c.compatibility ? `accepts ${c.compatibility}` : '', tone: toneOf(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
+  const left = $derived<FocusNode[]>(cs.slice(0, 7).map((c) => ({ label: c.consumer.label, sub: c.compatibility ? `accepts ${c.compatibility}` : '', tone: complianceTone(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object)
   const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'unnamed environment', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
@@ -123,7 +124,7 @@
   <Fig question="Who uses {name}, and where do its resources run?" {answer} {why}>
     <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
   </Fig>
-  <div class="folds"><details class="fold" open><summary><b>What a consumer may set</b><span class="more">{plural(o.tune.length, 'parameter')}; anything else is refused</span></summary><div class="fold-b"><Shape {o} big /></div></details></div>
+  <div class="folds"><Fold open title="What a consumer may set">{#snippet summary()}{plural(o.tune.length, 'parameter')}; anything else is refused{/snippet}<Shape {o} big /></Fold></div>
   {#if page?.d?.entity.implementation}<Impl impl={page.d.entity.implementation} {name} />{/if}
   <Tv n={cs.length}><Table label="Consumers" page={pageN} rows={cs} cols={[{ l: 'Service', w: '50%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '50%', v: (c) => c.compatibility || 'any version' }]} /></Tv>
   {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'unnamed environment'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>

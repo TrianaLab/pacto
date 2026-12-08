@@ -6,7 +6,7 @@
   import Cli from '../../kit/Cli.svelte';
   import ChainOne from '../ops/ChainOne.svelte';
   import { chainObjs } from '../ops/ops.ts';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import { plural, withQ } from '../../kit/kit.ts';
   import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf } from './aud.ts';
   import type { AuditPage } from '../../../lib/api.ts';

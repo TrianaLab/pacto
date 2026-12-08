@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The mockup's audSection() on Delivery's views (maintainer amendment: a per-view Audit log section): the newest five
   // events of get-audit about one object, as the server answers them within the viewer's view. In a zoom card the
   // section folds, so the card keeps its size until the reader opens it. A registry that did not answer makes the
@@ -34,5 +35,5 @@
   <p class="more"><a {href}>Open in Audit log</a></p><Cli s={cmd} mcp={`pacto_fleet_audit {object: "${ref}"${env ? `, env: "${env}"` : ''}}`} />
 {/snippet}
 
-{#if fold}<section class="aud-mini aud-fold" aria-label="Audit log" data-aud-ref={ref} data-aud-cmd={cmd}><details class="fold"><summary><b>Audit log</b><span class="more">{sub}</span></summary><div class="fold-b">{@render body()}</div></details></section>
+{#if fold}<section class="aud-mini aud-fold" aria-label="Audit log" data-aud-ref={ref} data-aud-cmd={cmd}><Fold title="Audit log">{#snippet summary()}{sub}{/snippet}{@render body()}</Fold></section>
 {:else}<section class="sec aud-mini" aria-labelledby="audm-h" data-aud-ref={ref} data-aud-cmd={cmd}><h2 class="h4" id="audm-h">Audit log <span class="more">{sub}</span></h2>{@render body()}</section>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The mockup's viewWelcome() (#600, M10b): what Pacto found at install, before any contract. The counts come from the
   // fleet overview and the detected providers; Build your first block opens the create flow; the suggestions start from
   // what Pacto found; Who would a real change break previews the service most others call and its callers. Move your Argo CD
@@ -8,7 +9,7 @@
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Focus from '../../kit/Focus.svelte';
-  import Sw from '../entity/Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
   import { toYaml } from '../../data/api/delivery.ts';
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
@@ -66,14 +67,14 @@
 <h3 class="h4">Suggested from what Pacto found</h3>
 <div class="cards welcome-sug">{#each sug as [id, t, pay, use, href, kind] (id)}<article class="dcard"><h3>{t}</h3><span class="payoff pay-i" title={pay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{pay}</span></span><div class="actions"><a class="btn" {href}>Use {use}</a><AgentPrompt spec={sugSpec(t, kind, use)} /></div></article>{/each}</div>
 <div class="folds">
-  {#if breaks}<details class="fold"><summary><b>Who would a real change break?</b><span class="more">{breaks.name} {breaks.next}, previewed before it ships</span></summary><div class="fold-b">
+  {#if breaks}<Fold title="Who would a real change break?">{#snippet summary()}{breaks.name} {breaks.next}, previewed before it ships{/snippet}
     <Fig question="Who would a real change break?" answer="{breaks.name} {breaks.next} would reach {plural(breaks.total, 'service')} that call it. With a production gate it stops here.">
       <Focus spec={{ center: { label: `${breaks.name} ${breaks.next}`, sub: 'proposed change', tone: 'err' }, lt: 'Would break', rt: '', left: breaks.consumers.slice(0, 5).map((c) => ({ label: c.name, href: c.href, edge: { label: 'calls it', tone: 'err' } })), right: [{ label: 'production', sub: 'a gate would hold it here', tone: 'err', pk: `checks:${breaks.name}:deps`, edge: { label: 'stopped', tone: 'err' } }] }} />
-    </Fig></div></details>{/if}
+    </Fig></Fold>{/if}
   <section class="card report" aria-labelledby="vr-h"><h2 id="vr-h">What you built and what it gives your teams</h2>{#if found}<dl class="kv"><dt>Services Pacto reads</dt><dd>{fmt(found.services)}</dd><dt>Services with no contract yet</dt><dd>{fmt(found.inferred)}</dd><dt>Golden paths</dt><dd>{fmt(found.goldenPaths)}</dd></dl>{:else}<p class="more">Unknown: Pacto could not read the fleet.</p>{/if}<p class="more">From contract records{found ? `, ${asOfText(found.asOf)}` : ''}.</p>{#if found}<div class="actions"><button type="button" class="btn" data-copyreport="1" onclick={() => copyText(report(found!), 'Report copied')}>Copy as Markdown</button></div>{/if}</section>
 </div>
-<details class="fold"><summary><b>Move your Argo CD and Flux objects to OCI</b><span class="more">{adopt ? `${fromGit.length} read from Git today` : 'unknown: Pacto could not read them'}</span></summary><div class="fold-b"><section class="card adopt2" aria-labelledby="ad-h"><h2 id="ad-h">Your Argo CD Applications and Flux objects</h2>{#if !adopt}<p class="lede">Unknown: Pacto could not read the declared objects.</p>{:else}<p class="lede">{fromGit.length} read from Git today. Declare them and Pacto moves them to OCI.</p>{#if adopt.completeness === 'partial' && adopt.unlisted?.length}<p class="more">Partial: you may not list {adopt.unlisted.join(', ')}, so their objects are left out.</p>{:else if !adoptRows.length && adopt.reason}<p class="more">{adopt.reason}.</p>{/if}
+<Fold title="Move your Argo CD and Flux objects to OCI">{#snippet summary()}{adopt ? `${fromGit.length} read from Git today` : 'unknown: Pacto could not read them'}{/snippet}<section class="card adopt2" aria-labelledby="ad-h"><h2 id="ad-h">Your Argo CD Applications and Flux objects</h2>{#if !adopt}<p class="lede">Unknown: Pacto could not read the declared objects.</p>{:else}<p class="lede">{fromGit.length} read from Git today. Declare them and Pacto moves them to OCI.</p>{#if adopt.completeness === 'partial' && adopt.unlisted?.length}<p class="more">Partial: you may not list {adopt.unlisted.join(', ')}, so their objects are left out.</p>{:else if !adoptRows.length && adopt.reason}<p class="more">{adopt.reason}.</p>{/if}
    <ul class="rows">{#each adoptRows as x (x.object.kind + '/' + x.object.namespace + '/' + x.object.name)}<li><span class="t1">{x.object.name}</span><span class="more">{AK[x.object.kind] ?? x.object.kind}</span><span class="r">{#if x.step === 'oci'}<Sw status="ok" word="reads from OCI" />{:else}<Sw status="unknown" word="reads from Git" />{/if}</span><span class="s">namespace {x.object.namespace} · {x.revert}</span></li>{/each}</ul>{/if}
    <ol class="trace"><li>Annotate the object with <span class="mono">pacto.trianalab.io/declare: "true"</span>, or set <span class="mono">adoption.declare</span> in the chart values</li><li>Preview what moves to OCI and who it affects</li><li>The operator reconciles: it publishes the artifact and points the source at an OCIRepository</li><li>Remove the declaration to revert</li></ol>
-   <span class="payoff pay-i" title={adoptPay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{adoptPay}</span></span><div class="actions"><a class="btn" href="#/build/registry">Where your platform lives</a><AgentPrompt spec={adoptSpec} /></div></section></div></details>
+   <span class="payoff pay-i" title={adoptPay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{adoptPay}</span></span><div class="actions"><a class="btn" href="#/build/registry">Where your platform lives</a><AgentPrompt spec={adoptSpec} /></div></section></Fold>
 <p class="more"><a href="#/">Open the contract map of every service</a> · <a href="#/build">Open your platform</a> · <a href="#/build/registry">Where your platform lives</a></p>

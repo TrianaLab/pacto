@@ -1,4 +1,5 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { sigOf } from '../../kit/vocab.ts';
 import type { components } from '../../../lib/generated/schema';
 import { withQ } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
@@ -86,12 +87,8 @@ export function chainObjs(events: Ev[]): ChainObj[] {
 }
 // The status word of an event's signature, as the mockup's audSig().
 export function audSigOf(e: Ev): [tone: string, word: string] {
-  if (e.dangling) return ['err', 'dangling: the subject is not in its repository'];
-  if (e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
-  if (e.verdict === 'unsigned') return ['unknown', 'unsigned'];
-  if (e.verdict === 'untrusted') return ['warn', 'signed, but the signer is not a trusted publisher'];
-  if (e.verdict === 'invalid') return ['err', 'invalid: the signature does not match the content'];
-  return ['unknown', 'unknown: Pacto could not check the signature'];
+  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
+  return sigOf(e);
 }
 // The export's file name from the filters, as the mockup's audFile().
 export function audFile(p: URLSearchParams, ext: string, now = new Date()): string {

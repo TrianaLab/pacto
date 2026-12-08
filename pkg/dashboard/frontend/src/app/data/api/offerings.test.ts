@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -151,10 +151,6 @@ describe('the catalog read', () => {
     audit.mockRejectedValue(new Error('down'));
     expect(await auditOf(['postgresql'])).toBeNull();
     expect(await auditOf([])).toBeNull();
-  });
-
-  it('counts only Compliant as fine', () => {
-    expect(['Compliant', 'NonCompliant', 'Invalid', 'Unknown', 'NotEvaluated', undefined].map(toneOf)).toEqual(['ok', 'err', 'err', 'unknown', 'unknown', 'unknown']);
   });
 
   it('shows an inferred offering the record Pacto read it from, as the server serves it', async () => {

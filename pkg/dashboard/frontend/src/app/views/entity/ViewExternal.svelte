@@ -6,7 +6,7 @@
   import Focus from '../../kit/Focus.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
-  import Fold from './Fold.svelte';
+  import Fold from '../../kit/Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import { plural, detailHref, STL } from '../../kit/kit.ts';

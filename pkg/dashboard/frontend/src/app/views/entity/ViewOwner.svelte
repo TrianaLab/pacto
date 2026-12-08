@@ -10,7 +10,7 @@
   import Table from '../../kit/Table.svelte';
   import TeamCard from './TeamCard.svelte';
   import SvcCard from './SvcCard.svelte';
-  import Fold from './Fold.svelte';
+  import Fold from '../../kit/Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import AudMini from './AudMini.svelte';

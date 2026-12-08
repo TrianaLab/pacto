@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The mockup's viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
   // audSection() (#600, build-07) on the settings kind (511-S9): Pacto's chart values in the mockup's groups with Find a
   // setting, Form or Code, the pending change, its plan (POST /api/block/plan) and publish (POST /api/block/publish),
@@ -14,7 +15,7 @@
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AudSection from '../ops/AudSection.svelte';
-  import Sw from '../ops/Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { plural, withQ, navTo } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
@@ -219,7 +220,7 @@
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
 {/if}
-<details class="fold" data-sg="history"><summary><b>History</b><span class="more">{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}</span></summary><div class="fold-b">{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer && !gitops}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">Promote version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <span class="mono">{h.ref.split('@')[1]?.slice(0, 19) ?? h.ref}</span></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</div></details>
+<Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer && !gitops}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">Promote version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <span class="mono">{h.ref.split('@')[1]?.slice(0, 19) ?? h.ref}</span></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
 <section class="card set-export" id="set-export" aria-labelledby="sx-h"><h2 id="sx-h" class="h4">Installation <span class="more">Helm release pacto · revision unknown</span></h2>

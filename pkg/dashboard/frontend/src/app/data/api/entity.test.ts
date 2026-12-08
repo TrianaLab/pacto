@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -66,7 +66,6 @@ describe('the entity data', () => {
     expect(s.headline).toBe(s.dims.contract.r);
     // a dimension the server does not report is unknown, never fine
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
-    expect(stateOf('Bogus')).toBe('unknown');
   });
 
   it('resolves a mockup name by label, by key or by an inferred workload key\'s last step', () => {

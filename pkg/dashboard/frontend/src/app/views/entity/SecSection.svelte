@@ -3,8 +3,8 @@
   // revision's vulnerability state read from the signed SBOMs, scans and VEX statements attached to its images; with no
   // such evidence the SBOM is the current revision's own and every advisory reads unknown, which the production gate
   // never counts as safe. Rescan runs in the service's CI.
-  import Sec from './Sec.svelte';
-  import Sw from './Sw.svelte';
+  import Fold from '../../kit/Fold.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { fmt, plural } from '../../kit/kit.ts';
@@ -34,7 +34,7 @@
   const declare = $derived(promptOf({ kind: 'scan', name, goal: `Get an SBOM for ${name}`, ev: ['no contract describes it, so no SBOM is attached'], codes: [], cmd: `pacto block plan service --start workload:${name}`, mcp: 'pacto_fleet_explain', steps: ['Draft the contract from what runs.', 'A person declares it; pacto ci then generates and attaches the SBOM on the next build.'] }));
 </script>
 
-<Sec id="s-sec" title="Security" summary={sbom || sec ? summary : 'Unknown: no SBOM'}>
+<Fold id="s-sec" title="Security" summary={sbom || sec ? summary : 'Unknown: no SBOM'}>
   {#if sec && !(sec.status === 'unknown' && sec.reason === 'noSbom')}<dl class="kvg"><dt>SBOM</dt><dd><Sw status="ok" word="present" /> {sec.format || sbom?.format || 'unknown format'}{#if sec.sbomRef} · <Copyable full={sec.sbomRef} shown={sec.sbomRef.length > 36 ? sec.sbomRef.slice(0, 34) + '…' : sec.sbomRef} />{/if}</dd><dt>packages</dt><dd>{fmt(sec.packages)}</dd>{#if sec.lastScan}<dt>last scan</dt><dd><Sw status={sec.status === 'scanned' ? 'ok' : 'warn'} word={localStamp(sec.lastScan)} />{scanAge(sec.lastScan, promptCtx.asOf) ? `, ${scanAge(sec.lastScan, promptCtx.asOf)}` : ''}{sec.scanner ? ` by ${sec.scanner}` : ''}{sec.reason === 'scanTooOld' ? ' ' : ''}{#if sec.reason === 'scanTooOld'}<span class="mono">ScanTooOld</span>{/if}</dd>{/if}<dt>vulnerabilities</dt><dd>{#if sec.status !== 'scanned'}<Sw status="unknown" word="unknown" /> <span class="mono">{sec.reason}</span>: never safe, the production gate waits for a person{:else if counts}<Sw status={sec.open.critical || sec.open.high ? 'err' : 'warn'} word={counts} />{:else}<Sw status="ok" word="no open vulnerabilities" />{/if}{#if sec.notAffected}{' · '}{fmt(sec.notAffected)} not affected (VEX){/if}{#if sec.exceptions}{' · '}{fmt(sec.exceptions)} accepted by an exception{/if}{#if sec.version}{' · '}revision {sec.version}{/if}</dd></dl>
     {#if sec.status === 'scanned'}<h3 class="h4">Open vulnerabilities <span class="more">{fmt(nOpen)}{sec.notAffected ? ` · ${fmt(sec.notAffected)} not affected (VEX)` : ''}</span></h3><p class="sev-strip" role="img" aria-label={VSEV.map(([k, l]) => `${l} ${sec!.open[k]}`).join(', ')}>{#each VSEV as [k, l] (k)}<span class="sev-c sev-{k}{sec.open[k] ? '' : ' zero'}"><b>{sec.open[k]}</b> {l}</span>{/each}</p>
       {#if pkgs}<Focus spec={pkgs} />{:else}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> No package in the last scan has an open advisory.</p>{/if}{/if}
@@ -43,4 +43,4 @@
     {:else}<p class="more">Let <span class="mono">pacto ci</span> generate the SBOM on its next build, or point <span class="mono">publish.sbom</span> at your own.</p>{/if}
   {:else}<dl class="kvg"><dt>SBOM</dt><dd><Sw status="ok" word="present" /> {sbom.format}</dd><dt>packages</dt><dd>{fmt(sbom.packages)}</dd><dt>vulnerabilities</dt><dd><Sw status="unknown" word="unknown" /> Pacto could not read the scan of this image, so which advisories match its packages is unknown</dd></dl>{/if}
   {#if !inferred}<div class="actions"><button type="button" class="btn" onclick={() => void copyText(cmd, `Copied ${cmd}: rerun it in the CI of ${name} on its merged commit`)}>Rescan in CI</button><AgentPrompt spec={rescan} /></div><Cli s={cmd} mcp="pacto_fleet_get" />{/if}
-</Sec>
+</Fold>

@@ -6,7 +6,7 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import Fold from './Fold.svelte';
+  import Fold from '../../kit/Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import OpsGroup from './OpsGroup.svelte';

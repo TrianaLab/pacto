@@ -14,7 +14,7 @@ import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
-import { plural } from '../../kit/kit.ts';
+import { plural, complianceTone } from '../../kit/kit.ts';
 
 type Ref = components['schemas']['ProductRef'];
 type EntityStatus = components['schemas']['Fleet.EntityStatus'];
@@ -67,8 +67,6 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
 }
 
 // The list state of an entity, from the server's compliance word.
-export const stateOf = (s?: string) => ({ Compliant: 'ok', NonCompliant: 'err', Invalid: 'err', Warning: 'warn', Unknown: 'unknown', Reference: 'reference', NotEvaluated: 'reference' } as Record<string, string>)[s ?? ''] ?? 'unknown';
-export const STATE_WORD: Record<string, string> = { Compliant: 'compliant', NonCompliant: 'not compliant', Invalid: 'invalid', Warning: 'warning', Unknown: 'unknown', Reference: 'not judged', NotEvaluated: 'not evaluated' };
 
 // ── problems ─────────────────────────────────────────────────────────────────
 type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
@@ -251,9 +249,9 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated,
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
-    summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
-    consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: stateOf(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
+    summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
+    consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: complianceTone(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
@@ -598,7 +596,7 @@ export async function loadExternal(name: string) {
   const ch = e.provider?.change;
   const model: ExternalModel = {
     kind: 'external', name, label: e.label || d.entity.label, cls: e.class || d.entity.secondary || '', meta: metaOf(d.meta),
-    consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: stateOf(c.service?.status) })), owner: e.owner ?? '',
+    consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: complianceTone(c.service?.status) })), owner: e.owner ?? '',
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
     change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', e.owner || 'unknown'], ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
   };
@@ -623,7 +621,7 @@ export type OwnerModel = {
   nextEnv?: Record<string, string>;
 };
 export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: { list: Problem[]; total: number }, aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
-  const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
+  const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status), domain: s.businessDomain ?? '' }));
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
@@ -695,7 +693,7 @@ export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], 
   type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
   const rel = dm.relations as { callers?: Link[]; callees?: Link[]; teams?: { owner?: string; label?: string; services?: number }[] } | undefined;
   const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
-  const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status) }));
+  const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
     calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services?.total ?? sv.length], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
@@ -733,7 +731,7 @@ export async function loadCluster(name: string) {
   const model: ClusterModel = {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
-    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: stateOf(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
+    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
     ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '' } }),
   };

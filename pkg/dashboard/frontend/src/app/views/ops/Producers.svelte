@@ -10,7 +10,7 @@
   import DelActions from '../offerings/DelActions.svelte';
   import AudMini from '../entity/AudMini.svelte';
   import Term from '../../kit/Term.svelte';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import { G } from '../../kit/kit.ts';
   import { openDialog, toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -164,7 +164,7 @@
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
   <span class="t1"><b>{b.name}</b> <span class="mono more" title={b.ref}>{d?.version ?? ''} · {shortDig(d?.producer ?? b.ref)}</span></span>
   {#if d}<span class="more">{d.signer ? `signed by ${d.signer.replace(/^oidc:/, '')}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
-    <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = c.state === 'installed' ? 'ok' : c.state === 'missing' ? 'warn' : 'unknown'}<span class="stw"><span class="g g-{t}">{G[t]}</span><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {c.state === 'installed' ? 'healthy' : c.state === 'missing' ? 'missing, needed' : 'not read'}</span>{' '}{/each}</span>
+    <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = c.state === 'installed' ? 'ok' : c.state === 'missing' ? 'warn' : 'unknown'}<span class="stw"><span class="g g-{t}" aria-hidden="true">{G[t]}</span><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {c.state === 'installed' ? 'healthy' : c.state === 'missing' ? 'missing, needed' : 'not read'}</span>{' '}{/each}</span>
     {#if miss.length}<span class="more">{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} <Term k="render" text={(d.usedBy?.length ?? 0) > 1 ? 'render' : 'renders'} /> where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}
   {:else if d === null}<span class="more">Pacto could not read where it is installed, so its clusters are unknown.</span>{/if}
   <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelActions items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it' }]} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here (pacto block list --kind producer).</p>{/if}

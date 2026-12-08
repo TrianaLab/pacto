@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sigOf } from '../../kit/vocab.ts';
   // The mockup's viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
   // forks the registry into one repository per kind of artifact it holds, and the records and evidence that attach as
   // referrers; the card under it is the picked repository's newest signed versions, each opening its events in the Audit
@@ -35,7 +36,6 @@
   // the version the drawer opens: the artifact with that digest, from the track or from its own events
   const art = $derived(ver ? (events?.events.find((e) => e.digest === ver) ?? refs?.events.find((e) => e.digest === ver && !e.subject) ?? null) : null);
   const referrers = $derived((refs?.events ?? []).filter((e) => e.subject === ver));
-  const SIG: Record<string, string> = { verified: 'signature verifies', unsigned: 'not signed', invalid: 'signature does not verify', untrusted: 'signed by a key you do not trust', unknown: 'signature unknown' };
   const audHref = (e: { kind: string; object?: string }) => '#/audit?' + new URLSearchParams({ type: e.kind, ...(e.object ? { obj: e.object } : {}) }).toString();
   const spec = promptOf({ kind: 'registry', name: 'the connected registries', goal: 'Summarize what the registries hold and what Pacto could not read', cmd: 'pacto fleet audit', mcp: 'pacto_fleet_audit', scope: 'read-only',
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
@@ -60,7 +60,7 @@
 {#if ver && cur}{@const close = href(cur.k)}
   <Drawer title={art ? `${art.object || art.repository} ${(art.tags ?? [])[0] ?? short(art.digest, 14)}` : `Version ${short(ver, 14)}`} closeHref={close}>
     {#if !art}<p class="more">{refs ? 'Pacto reads no artifact with this digest in the registry: it may be deleted or outside your view.' : 'Pacto could not read this version: unknown.'}</p>
-    {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor || 'signer unknown'} · {SIG[art.verdict] ?? art.verdict}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
+    {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor || 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
       <h3 class="h4">Referrers <span class="more">{referrers.length}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor || 'signer unknown'}</span><span class="s mono">{short(r.digest, 19)}</span></li>{/each}</ul>{:else}<p class="more">No record refers to it yet.</p>{/if}
       <p class="more">Rolling back means promoting a previous digest through the gate.</p>{/if}
     {#snippet foot()}{#if art}<a class="btn" href={audHref(art)}>Open its events in the Audit log</a> {/if}<a class="btn" href={close}>Close</a>{/snippet}

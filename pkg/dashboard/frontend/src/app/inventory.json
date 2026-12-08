@@ -3022,7 +3022,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/Fold.svelte",
+  "target": "src/app/kit/Fold.svelte",
   "seed": false,
   "uses": 44,
   "status": "ported"
@@ -3525,7 +3525,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/Sw.svelte",
+  "target": "src/app/kit/Sw.svelte",
   "seed": false,
   "uses": 120,
   "status": "ported"
@@ -3549,7 +3549,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/Sec.svelte",
+  "target": "src/app/kit/Fold.svelte",
   "seed": false,
   "uses": 63,
   "status": "ported"

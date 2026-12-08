@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mockup's audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
   // and what refers to it, read from the log. Verify again asks the server to check the signature now.
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import Term from '../../kit/Term.svelte';
   import { withQ } from '../../kit/kit.ts';
   import { verifyAudit } from '../../data/api/ops.ts';

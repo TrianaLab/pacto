@@ -3,7 +3,7 @@
   // cluster through its services). The server answers within the viewer's view, so what a role may not read is counted as
   // hidden; a registry that did not answer says its events are unknown, and a failed read is unknown, never empty.
   import Cli from '../../kit/Cli.svelte';
-  import Fold from './Fold.svelte';
+  import Fold from '../../kit/Fold.svelte';
   import AudRow from '../ops/AudRow.svelte';
   import ChainOne from '../ops/ChainOne.svelte';
   import { chainObjs } from '../ops/ops.ts';

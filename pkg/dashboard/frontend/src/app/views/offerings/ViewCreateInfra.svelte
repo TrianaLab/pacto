@@ -20,7 +20,7 @@
   import Lbx from '../../kit/Lbx.svelte';
   import { withQ, pathOf, detailHref, GLOSS, lbxSummary, fmt } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import { checkValues, configsOf, offeringCode, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type PickPage, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';

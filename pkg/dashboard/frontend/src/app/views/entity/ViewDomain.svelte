@@ -3,7 +3,7 @@
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
-  import Fold from './Fold.svelte';
+  import Fold from '../../kit/Fold.svelte';
   import Treemap from '../../kit/Treemap.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';

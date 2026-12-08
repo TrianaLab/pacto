@@ -8,7 +8,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import DelActions from '../offerings/DelActions.svelte';
   import { memberDel } from './ops.ts';
   import { withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../../kit/Fold.svelte';
   // The mockup's Home and full-screen map (#v-overview .page: header, answer, headline tiles, map controls, summary, the
   // fleet map and its legend), markup character for character apart from Svelte syntax. The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
@@ -161,7 +162,7 @@
     </div>
   </section>
   {/snippet}
-  {#if fleet || fs}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><details class="fold" id="ov-cov"><summary><b>Coverage and match</b><span class="more">what runs vs its contract</span></summary><div class="fold-b">{@render answerTiles()}{@render tilesBlock()}</div></details>
+  {#if fleet || fs}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>
   {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
 
   <div class="bar" role="toolbar" aria-label="Map controls">

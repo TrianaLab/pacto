@@ -13,7 +13,7 @@
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Drawer from '../entity/Drawer.svelte';
-  import Sw from '../entity/Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import Copyable from '../entity/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';

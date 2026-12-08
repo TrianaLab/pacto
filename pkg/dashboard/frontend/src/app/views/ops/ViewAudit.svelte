@@ -9,7 +9,7 @@
   import Term from '../../kit/Term.svelte';
   import Cli from '../../kit/Cli.svelte';
   import PagedList from './PagedList.svelte';
-  import Sw from './Sw.svelte';
+  import Sw from '../../kit/Sw.svelte';
   import AudRow from './AudRow.svelte';
   import AudStrip from './AudStrip.svelte';
   import AudCard from './AudCard.svelte';

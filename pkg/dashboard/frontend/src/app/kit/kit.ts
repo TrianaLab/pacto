@@ -25,6 +25,14 @@ export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', u
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
 export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], warn: ['warn', 'Warning'], err: ['err', 'Not compliant'], unknown: ['unk', 'Unknown'], reference: ['info', 'Reference'], external: ['info', 'External'] };
+// The compliance statuses the API returns, as one table: the tone a glyph takes and the word a reader sees. NotEvaluated
+// and Reference are not judged, so they never read compliant; anything else the API sends reads unknown.
+const COMPLIANCE: Record<string, [State, string]> = { Compliant: ['ok', 'compliant'], NonCompliant: ['err', 'not compliant'], Invalid: ['err', 'invalid'], Warning: ['warn', 'warning'], Unknown: ['unknown', 'unknown'], Reference: ['reference', 'not judged'], NotEvaluated: ['reference', 'not evaluated'] };
+export const complianceTone = (s?: string | null): State => COMPLIANCE[s ?? '']?.[0] ?? 'unknown';
+export const complianceWord = (s?: string | null) => COMPLIANCE[s ?? '']?.[1] ?? 'unknown';
+// The mockup's sw() tones: the status words a glyph can take; anything it does not know reads unknown.
+const SW: Record<string, string> = { ok: 'ok', verified: 'ok', done: 'ok', 'in-range': 'ok', pass: 'ok', warn: 'warn', warning: 'warn', partial: 'warn', expired: 'warn', err: 'err', error: 'err', unverified: 'err', 'out-of-range': 'err', 'not-done': 'err', unresolved: 'err', fail: 'err', unknown: 'unknown', unsigned: 'unknown', deferred: 'unknown', skip: 'unknown' };
+export const swTone = (s: string) => SW[s] || 'unknown';
 export const PV: Record<string, [string, string]> = { declared: ['decl', 'D'], observed: ['obs', 'O'], inferred: ['', 'I'], external: ['ext', 'E'], contributed: ['', 'C'], linked: ['obs', 'L'] };
 
 // The hash query of the current route.

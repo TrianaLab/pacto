@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { sigOf } from '../../kit/vocab.ts';
 import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -601,14 +602,13 @@ export const planWord = (s?: string) => PLAN[s ?? ''] ?? 'unknown';
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 export type RepoRow = { kind: string; svc: string; rev: string; href: string; tone: string; word: string; outcome: string; url?: string; at?: string };
-const SIG: Record<string, [string, string]> = { verified: ['ok', 'signature verified'], unverified: ['err', 'signature not verified'], unsigned: ['unknown', 'unsigned'], unknown: ['unknown', 'signature unknown'], 'not-checked': ['unknown', 'signature not checked'] };
 // The Publish and CI runs list: each CI run its run records name (opening the service's runs in Metrics) and each version
 // published from the repository (opening the revision), newest first.
 export function repoRows(r: RepoDetail): RepoRow[] {
   const runs = (r.runs ?? []).map((x): RepoRow => ({ kind: x.kind ?? 'run', svc: x.service ?? '', rev: x.ref ?? '', href: x.service ? `#/metrics/runs?svc=${encodeURIComponent(x.service)}` : '#/metrics/runs',
     tone: x.state === 'clear' ? 'ok' : x.state === 'blocked' ? 'err' : 'unknown', word: planWord(x.state), outcome: x.joinedBy === 'service' ? "placed by its service's repository" : '', url: x.runUrl, at: x.at }));
   const pubs = (r.publishes ?? []).map((p): RepoRow => ({ kind: 'published', svc: p.service, rev: p.version ?? p.revision.label, href: p.version ? `#/services/${encodeURIComponent(p.service)}/v/${encodeURIComponent(p.version)}` : `#/services/${encodeURIComponent(p.service)}`,
-    tone: (SIG[p.signature] ?? SIG.unknown)[0], word: (SIG[p.signature] ?? SIG.unknown)[1], outcome: p.ref ?? '', at: p.at }));
+    tone: sigOf(p.signature)[0], word: sigOf(p.signature)[1], outcome: p.ref ?? '', at: p.at }));
   return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 // The README Markdown of one service's plan badge, served by this dashboard at /badge/<service>/ci-plan.svg and linked to
