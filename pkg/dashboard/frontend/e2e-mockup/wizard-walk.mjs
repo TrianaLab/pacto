@@ -18,26 +18,47 @@ const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a 
   ['golden path create service', '#/golden-paths/go-http-postgres/create', null, null],
   ['ladder', '#/build/environments?step=1', null, null],
 ];
+// the real build walks the same wizards on the demo's names: each create flow source by its pick, the golden path and
+// claim on demo names, and the platform map's environments; a flow ends at its publish answer (the demo signs as the
+// simulated person, or answers why it cannot), which is that wizard's end in the tab
+const { real } = await import('./names.mjs');
+const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${id}"]`).first().click(); };
+if (ENV.REAL) W.splice(0, W.length,
+  ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
+  ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
+  ['offering create (claim)', real('#/offerings/postgresql/create?step=1&svc=invoices'), null, null],
+  ['offering from a Composition found', '#/build/new?goal=offer&step=1', null, pick('found', 'found|s3-bucket')],
+  ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
+  ['offering from a starter', '#/build/new?goal=offer&step=1', null, pick('starter', 'starter|postgresql')],
+  ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, null],
+  ['environments', '#/build/environments?step=2', null, null],
+  ['gate', '#/build/new?goal=gate&step=1', null, null],
+  ['agent access', '#/build/new?goal=agent&step=1', null, null]);
 const PRIMARY = ['#app [data-cfnext]', '#app [data-cfpublish]:not([disabled])', '.flow-nav [data-next]:not([aria-disabled="true"])', '#app [data-cinext]', '#app .actions a.btn.primary:not([aria-disabled="true"])', '#app button.btn.primary:not([disabled]):not([aria-disabled="true"])', '#app a.btn.primary:not([aria-disabled="true"])'];
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 const open = async (p, u) => { for (let i = 0; ; i++) { try { return await p.goto(u, { timeout: 20000 }); } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } };
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]]) => { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(10000);
   try {
-  await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await p.waitForTimeout(700);
+  await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   const path = [await p.evaluate(() => location.hash)]; let stuck = '';
   if (first) { if (typeof first === 'function') await first(p); else await p.locator(first).first().click(); await p.waitForTimeout(600); path.push(await p.evaluate(() => location.hash)); }
   for (let i = 0; i < 12; i++) { const h0 = await p.evaluate(() => location.hash); const sig0 = await p.evaluate(() => document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));
     if (/step=done|step=7\b|js=4|\/create\?step=6/.test(h0) || (await p.locator('#app .peak, #app .del-st, #app .cf-done').count())) break;
     if (/environments\?step=[12]/.test(h0) && (await p.locator('[data-led="name"]').count())) { await p.locator('[data-led="name"]').first().fill('devbox'); await p.locator('[data-led="name"]').first().press('Tab'); await p.waitForTimeout(300); } // a ladder publish needs a change
-    if (/goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
+    if (ENV.REAL && /goal=offer/.test(h0) && /step=2/.test(h0) && (await p.locator('[data-cff="version"]').count()) && !(await p.locator('[data-cff="version"]').inputValue())) { await p.fill('[data-cff="version"]', '9.9.9'); await p.press('[data-cff="version"]', 'Tab'); }
+    if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cff="owner"]').count()) && !(await p.locator('[data-cff="owner"]').inputValue())) { await p.fill('[data-cff="owner"]', 'payments'); await p.keyboard.press('Escape'); await p.locator('[data-cff="owner"]').blur(); }
+    if (ENV.REAL && /environments\?step=2/.test(h0) && (await p.locator('[data-ld-name]').count())) { await p.locator('[data-ld-name]').first().fill('web-x'); await p.locator('[data-ld-name]').first().press('Tab'); await p.waitForTimeout(300); }
+    if (ENV.REAL && /goal=gate/.test(h0) && /step=2/.test(h0) && !(await p.locator('.cf-rule').count())) { await p.locator('[data-cfaddrule]:not([disabled])').first().click(); await p.waitForTimeout(200); }
+    if (ENV.REAL && /goal=agent/.test(h0) && /step=3/.test(h0)) { const id = p.locator('.cf-form input:visible').first(); if (await id.count() && !(await id.inputValue())) { await id.fill('oidc:agent@acme.example'); await id.press('Tab'); } }
+    if (!ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
     let el = null; for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) { el = l; break; } }
     if (!el) { stuck = `no primary action at ${h0}`; break; }
     const label = (await el.textContent()).trim().slice(0, 40); await el.click(); await p.waitForTimeout(450);
     const cf = p.locator('#dlg-root [data-confirm], #dlg-root [data-cfconfirm]').filter({ visible: true }).first(); if (await cf.count()) { await cf.click(); await p.waitForTimeout(800); }
     const h1 = await p.evaluate(() => location.hash); const sig1 = await p.evaluate(() => document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));
     if (h1 === h0 && sig1 === sig0) { stuck = `"${label}" did not advance at ${h0}`; break; } path.push(h1 === h0 ? `${h1} (in place: ${label})` : h1); }
-  const end = await p.evaluate(() => location.hash); const done = /step=done|step=[5-7]\b|js=|created|ready/i.test(end) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0;
+  const end = await p.evaluate(() => location.hash); const done = /step=done|step=[5-7]\b|js=|created|ready/i.test(end) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested/.test(await p.locator('#app').innerText()));
   ok(!stuck && done && !errs.length, `${name}: ${path.length - 1} steps → ${end}${stuck ? ' · ' + stuck : ''}${errs.length ? ' · errors ' + errs.join(' | ') : ''}`);
   } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); })); /* parallel: each iteration has its own page */
 // delete: the ⋯ menu's lifecycle dialog confirms and leaves a status with undo
