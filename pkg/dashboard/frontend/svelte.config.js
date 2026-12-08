@@ -9,7 +9,7 @@ const CLOSE = String.raw`(?<!\{[#:/@][^{}\n]*\})(?<=[^\s>])([ \t]+)(\{[/:][^{}\n
 export const keepBlockSpace = {
   name: 'keep-block-space',
   markup: ({ content }) => ({
-    code: content.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>)/i).map((part, i) => (i % 2 ? part
+    code: content.split(/(<script[\s\S]*?<\/script[^>]*>|<style[\s\S]*?<\/style[^>]*>)/i).map((part, i) => (i % 2 ? part
       : part.replace(new RegExp(OPEN, 'g'), "$1{'$2'}").replace(new RegExp(CLOSE, 'g'), "{'$1'}$2"))).join(''),
   }),
 };
