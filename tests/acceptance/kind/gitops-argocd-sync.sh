@@ -420,8 +420,16 @@ always 10 held || fail "the declared breaking change reached the cluster: sync=$
 pass "declared_blocks: annotated payments stays at its render error: $(app_error)"
 
 undeclare_gate
-# No restart: the next snapshot interval (5m) publishes the removal.
-eventually 120 listed NO || fail "the next adoptions statement still lists payments: $(adoptions)"
+# No restart: the next snapshot interval (5m) publishes the removal, recorded
+# once as a finding (GateRemoved, SEC-C-019): payments is still judged in
+# that statement. The statement after it lists payments no more.
+removal_recorded() {
+  adoptions | jq -e --arg ns "$ARGO_NS" 'any(.adoptions[]; .object.kind == "Application" and .object.namespace == $ns and
+    .object.name == "payments" and .gate == "unverified" and (.gateReason | startswith("GateRemoved:")))' >/dev/null
+}
+eventually 120 removal_recorded || fail "the next adoptions statement did not record the gate's removal: $(adoptions)"
+republish
+eventually 40 listed NO || fail "the statement after the recorded removal still lists payments: $(adoptions)"
 refresh payments
 eventually 60 synced_at 2.0.0 || fail "removing the declaration did not ungate payments: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
 pass "removing_declaration_ungates: one snapshot interval after the annotation went, the change syncs"

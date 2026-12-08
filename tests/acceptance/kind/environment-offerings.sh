@@ -600,6 +600,10 @@ member_provisioning() {
 # installation whose namespaces exist when it installs): the pointers it
 # creates verify against that copy.
 member_namespace() {
+  # The vcluster-small control plane restarts under load after the join, and
+  # the port-forward loop reaches it again once it is back.
+  vc_ready() { vc get --raw /readyz >/dev/null 2>&1; }
+  eventually 180 vc_ready || fail "the virtual cluster $XR never answered again after the join"
   vc create namespace "$ENV" --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "creating namespace $ENV in the member failed"
   vc -n "$ENV" create role pacto-operator-delivery-trusted-root --verb=get,patch,delete --resource=secrets --resource-name=pacto-trusted-root \
     --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "granting the member's promoter the trusted root in $ENV failed"
