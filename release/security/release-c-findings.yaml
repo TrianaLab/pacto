@@ -1930,14 +1930,17 @@
   scenario: CodeQL, the Trivy image scans and dependency review analyse only a pull request ref, and this branch's commits are not on the integration PR #646 yet (PR #641 merged before they existed) -> the security fixes of P0 to P9 are unread by those scanners.
   owner: 515-S13
   files: [.github/workflows/security.yml]
-  status: open
-  # Closes on the release-C security PR the orchestrator opens after PR #646
-  # merges, the only pull request ref CodeQL, the Trivy image scans and
-  # dependency review read for these commits: open CodeQL alerts on its merge
-  # ref are 0 (read each SARIF code flow, fix, never dismiss),
-  # security-required is green, Trivy image fixable HIGH/CRITICAL is 0 and
-  # dependency review lists no new dependency. Until then it is the only row
-  # allowed open.
+  status: fixed
+  fix: "#648"
+  tests:
+    - tests/release.TestReleaseCSecurityLedgerIsClosed
+    - tests/release.TestEveryPRJobGatesOrIsDeliberatelyAdvisory
+  mutation: 'Before the scanners read PR #648 this row stayed open, the one TestReleaseCSecurityLedgerIsClosed allowed; setting any other row open turns TestReleaseCSecurityLedgerSelfTest''s "any other open row" case red.'
+  # Closed on PR #648 head c0559f21f (2026-12-08): open CodeQL alerts on
+  # refs/pull/648/merge are 0, CodeQL and every Analyze leg pass,
+  # security-required is green, Trivy and the three Trivy image legs
+  # (cli, delivery, operator) pass with no fixable HIGH/CRITICAL, and
+  # dependency review passes. All 104 checks of that head pass.
 - id: SEC-C-078
   source: threat-model:A2
   severity: medium
