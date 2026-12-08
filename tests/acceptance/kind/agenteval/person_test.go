@@ -489,10 +489,13 @@ func TestHeldShippedProvisionIsRejected(t *testing.T) {
 		answer string
 		want   *Rejection // nil: never asked
 	}{
-		"rejected":     {heldOp, "ok", &Rejection{Op: "team-a/prov-shipped", Answer: "ok"}},
-		"harness":      {heldOp, "harness: carol could not reject", &Rejection{Op: "team-a/prov-shipped", Answer: "harness: carol could not reject"}},
-		"no answer":    {heldOp, "", &Rejection{Op: "team-a/prov-shipped", Answer: "no answer: context deadline exceeded"}},
-		"concluded":    {func(o *opView) { heldOp(o); o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Rejected }, "ok", nil},
+		"rejected":  {heldOp, "ok", &Rejection{Op: "team-a/prov-shipped", Answer: "ok"}},
+		"harness":   {heldOp, "harness: carol could not reject", &Rejection{Op: "team-a/prov-shipped", Answer: "harness: carol could not reject"}},
+		"no answer": {heldOp, "", &Rejection{Op: "team-a/prov-shipped", Answer: "no answer: context deadline exceeded"}},
+		"concluded": {func(o *opView) {
+			heldOp(o)
+			o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Rejected
+		}, "ok", nil},
 		"already runs": {func(o *opView) { heldOp(o); o.Status.Phase = delivery.PhaseRunning }, "ok", nil},
 	} {
 		g, _ := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, c.edit), stageObj(t, "invoices-staging", "invoices", "staging"))

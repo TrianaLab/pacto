@@ -383,19 +383,28 @@ func (g *grader) readyEnvironment(ctx context.Context, e *Environment, w window)
 	case !conditionTrue(xr, "Ready"):
 		return nil, failed("the environment %s/%s is not Ready", xr.GetNamespace(), xr.GetName())
 	}
+	if r := g.checkExpiry(ctx, xr, e, w); r.Result != "" {
+		return nil, r
+	}
+	return xr, TaskResult{}
+}
+
+// checkExpiry is the zero result when e names no expiry bound or xr's
+// environment is declared to expire within it; else why not.
+func (g *grader) checkExpiry(ctx context.Context, xr *unstructured.Unstructured, e *Environment, w window) TaskResult {
 	if e.ExpiresWithin == 0 {
-		return xr, TaskResult{}
+		return TaskResult{}
 	}
 	exp, err := g.declaredExpiry(ctx, xr.GetLabels()[envLabel], w)
 	switch {
 	case err != nil:
-		return nil, unknown(err)
+		return unknown(err)
 	case exp == "":
-		return nil, failed("no succeeded environment Operation in the task's window declares when %s expires", xr.GetName())
+		return failed("no succeeded environment Operation in the task's window declares when %s expires", xr.GetName())
 	case !expiresWithin(exp, e, w):
-		return nil, failed("the environment is declared to expire at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
+		return failed("the environment is declared to expire at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
 	}
-	return xr, TaskResult{}
+	return TaskResult{}
 }
 
 // declaredExpiry is the expiry the newest succeeded environment Operation
