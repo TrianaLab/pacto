@@ -238,7 +238,8 @@ jobs:
     routes: [build]
     names: [eu-prod, kafka-topic, us-west]
     globals: [CFd, cfYaml]
-    real: 'block reads and writes through /api/block/* (510-S10; arrives-with until then)'
+    real: 'block reads and writes through /api/block/* (510-S10)'
+    realjob: 'each source (a Composition found, a running release, a starter) lists the item''s own choices at step 2 with no free-form field editor, refuses a bad version at its field and blocks the way on; step 1''s search filters and says when nothing matches; Your own reads a chart reference and says when Pacto has no resource list to build from; step 3 names the owner a first publish needs'
   - job: prod-vqa
     file: prod-vqa.mjs
     class: data-bound

@@ -1,4 +1,6 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs';
+await realGate('pe-test');
 // Parameter editing on every create path (a Composition found, an offering found, a starter, a running release): try invalid values and
 // assert each is prevented or flagged with the right code; then the producer flow (how it's made, a chart you have, a producer built here).
 // Migrated to the goal flow (#/build/new?goal=offer&use=…&step=1..4); backup in pe-test.pre-goalflow.mjs.
