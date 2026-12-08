@@ -74,17 +74,32 @@ provision, so no adapter reports about it. A report about an earlier revision
 covers a configuration of the current revision only when all of these hold:
 
 - it is signed, fresh and `Observed` `Ready`;
+- the earlier revision lives in the current revision's repository;
 - the resource its `externalRef` names (`<Kind> <namespace>/<name>`) is in the
   namespace the current revision runs in, in that environment;
 - both revisions ask the same of the configuration in that environment: the
-  same `ref`, pinned by digest and naming no interface, and the same values,
-  with the environment's values file applied.
+  same `ref`, pinned by digest and resolving to an offering, never an
+  interface, and the same values, with the environment's values file applied.
+  Both declare the environment, unless one declares none;
+- no report is about the current revision itself, and every other fresh
+  report on the configuration in that environment covers it too.
+
+The current revision's own report always speaks for it, so a `Failed`,
+`Deleting` or `Provisioning` report about it is never covered by the past. A
+newer `Deleting` or `Failed` report about the earlier revision, from any
+adapter, leaves the configuration `Unknown`.
 
 The operational graph then reads the report's phase and names the earlier
 revision in `revision`. The Kubernetes integration's `contractStatus` and the
-promoter's verify gate apply the same rule. If any condition fails, the use
-stays `Unknown` with the reason `last report is for <earlier>; <current> has
-no report yet`, and a required configuration reads `EVIDENCE_INSUFFICIENT`.
+promoter's verify gate apply the same rule to the contract as published,
+before the Pacto's `spec.overrides`, as the provision plan compares it. If any
+condition fails, the configuration stays `Unknown`, and a required
+configuration reads `EVIDENCE_INSUFFICIENT`.
+
+An adapter that deletes a resource reports `Deleting` about the revision whose
+request the resource served, which replaces that revision's last `Ready`
+report. The first-party adapter reads that revision from the resource's
+`pacto.trianalab.io/revision` annotation.
 
 ## Usage reports
 
