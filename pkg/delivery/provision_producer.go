@@ -71,7 +71,11 @@ func installedNote(place RenderPlace, cluster, ref, subject string, isPackage bo
 	next := "pacto block get " + ref + " --detail install --cluster " + cluster
 	held, read := place.Producers[cluster]
 	if !read {
-		return note{result: Unknown, next: next, msg: subject + " needs producer " + name + " on cluster " + cluster + ", whose producer inventory was not read"}
+		msg := subject + " needs producer " + name + " on cluster " + cluster + ", whose producer inventory was not read"
+		if place.Unread != "" {
+			msg += ": " + place.Unread
+		}
+		return note{result: Unknown, next: next, msg: msg}
 	}
 	// A ref that is itself the package (an adapter's producer names the
 	// Crossplane package) is installed when the cluster lists its digest.

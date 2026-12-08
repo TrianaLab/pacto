@@ -671,7 +671,7 @@ const noProvisioningReports = "this client reads no provisioning reports"
 // configured reader; with none every adapter's conformance is unknown.
 func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
 	if p.d.AdapterProofs == nil {
-		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
+		return delivery.UnreadProofs(refs, "this client reads no conformance proofs, and the promoter reads them once the operation is proposed")
 	}
 	return p.d.AdapterProofs(ctx, refs)
 }
@@ -804,21 +804,31 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 // in the Stage's namespace reads, else as the server reads it (ClusterID),
 // else with the caller's token. A client cannot tell the hub it joined nor
 // read the producer inventory, so a control-plane change and every
-// producer's presence read unknown.
+// producer's presence read unknown, naming the promoter, which reads it.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	return delivery.RenderPlace{Cluster: p.cluster(ctx), Unread: unreadByClient}
+}
+
+// unreadByClient is why a client plan reads no producer inventory and no
+// conformance proofs: the promoter reads both once the operation is
+// proposed, so proposing it is how a person gets the question.
+const unreadByClient = "this client cannot read it, and the promoter reads it once the operation is proposed"
+
+// cluster is Place's cluster uid, "" when none can be read.
+func (p planSources) cluster(ctx context.Context) string {
 	if p.stage != nil && p.stage.Status.Cluster.ID != "" {
-		return delivery.RenderPlace{Cluster: p.stage.Status.Cluster.ID}
+		return p.stage.Status.Cluster.ID
 	}
 	if p.d.ClusterID != nil {
 		if id, ok := p.d.ClusterID(ctx); ok {
-			return delivery.RenderPlace{Cluster: id}
+			return id
 		}
 	}
 	if p.d.Dynamic == nil {
-		return delivery.RenderPlace{}
+		return ""
 	}
 	id, _ := kubecluster.ID(ctx, p.d.Dynamic) // unreadable reads no cluster, which plans Unknown
-	return delivery.RenderPlace{Cluster: id}
+	return id
 }
 
 func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {

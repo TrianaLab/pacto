@@ -173,3 +173,14 @@ func TestProvisionProducersFileUnreadableIsUnknown(t *testing.T) {
 		t.Fatal("a producers file that cannot be read is no binding")
 	}
 }
+
+// TestProvisionUnreadInventoryNamesWhoReadsIt: an inventory that was not
+// read leaves the producer's presence Unknown, and the reader's reason is
+// part of the message, so the caller learns who can read it.
+func TestProvisionUnreadInventoryNamesWhoReadsIt(t *testing.T) {
+	in := producersRef("producers: {staging: " + pgProducer + "}\n")
+	in.Place = RenderPlace{Cluster: "c1", Unread: "the promoter reads it"}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || !strings.HasSuffix(v.Message, "whose producer inventory was not read: the promoter reads it") {
+		t.Fatalf("%+v", v)
+	}
+}
