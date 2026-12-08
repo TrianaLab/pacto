@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('schema-mirror'); // on the real build: the same behaviours read from the real page (schema-mirror.real.mjs)
 import { arrivesGate } from './arrives.mjs'; await arrivesGate('schema-mirror'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // schema-mirror + cross-item-leakage: what a create step or detail page shows for an item must come from THAT item's own schema.
 // The truth is read from the page's own data (STARTER_SCHEMA, PROD_SCHEMA/PROD_XRD, CF_RUNNING, OFFERINGS, CF_GOALS), never hard-coded.
