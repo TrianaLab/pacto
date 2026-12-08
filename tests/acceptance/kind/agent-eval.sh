@@ -268,12 +268,33 @@ trust() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
+  dashboard_trust
   hub_upgrade --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --set dashboard.delivery.trust.configMap="$DASH_TRUST_CM" \
     --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
     --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust \
     || fail "helm upgrade with the trusted root, the member chart and its values did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
+# dashboard_trust — the ConfigMap $DASH_TRUST_CM in $NS holding the trust
+# config the dashboard verifies with (dashboard.delivery.trust.configMap,
+# fixtures/agent-eval/dashboard-trust.json): the recorder's key, which
+# History verifies delivery records with, and the upstream publisher's and
+# the organization's keys as role template over $REG_HOST/acme, the keys
+# golden_path_trust hands the CLI. Without template keys every golden-path
+# create over /mcp is refused BlockSignatureUnverified (run 6's
+# agent-service). TestAgentEvalSeedDashboardTrust checks the file.
+DASH_TRUST_CM=agent-eval-delivery-trust
+dashboard_trust() {
+  jq --rawfile RECORDER_PUB "$KEYS/recorder.pub" --rawfile UPSTREAM_PUB "$KEYS/upstream.pub" --rawfile ORG_PUB "$KEYS/org.pub" \
+    --arg REG_HOST "$REG_HOST" \
+    'walk(if type == "string" then gsub("\\$\\{(?<v>[A-Z_]+)\\}"; $ARGS.named[.v] // error("unset \(.v)")) else . end)' \
+    "$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/dashboard-trust.json" > "$WORK/dashboard-trust.yaml" \
+    || fail "rendering the dashboard's delivery trust config failed"
+  kubectl -n "$NS" create configmap "$DASH_TRUST_CM" --from-file=trust.yaml="$WORK/dashboard-trust.yaml" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 }
 
 # dashboard_pods — the dashboard's pods, one name per line.
@@ -1476,6 +1497,23 @@ APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/
 mcp_supervise
 DASH_LOGS="$WORK/dashboard-logs"
 dashboard_log_follower
+# golden_path_check — the grader plans what agent-service asks for over
+# /mcp, plan only, and withdraws the draft it wrote: a refusal there (run
+# 6's BlockSignatureUnverified, run 5's ladder) is the harness's, found here
+# instead of in a paid run.
+golden_path_check() {
+  local args out id
+  args="$(jq -nc --arg p "$AGENT_PATH_REF" \
+    '{kind: "golden-path", name: "triage-agent", language: "go", start: {golden_path: $p}, variables: {requestsPerMinute: 120}}')"
+  out="$(mcp_tool "$MCP_URL" "$(cat "$GRADER_TOKEN")" pacto_block_plan "$args")"
+  jq -e '.intentDigest' <<<"$out" >/dev/null 2>&1 \
+    || fail "the agent-service golden path does not plan over /mcp with the eval seed ($args): $(head -c 4000 <<<"$out")"
+  id="$(jq -r '.draft.id // empty' <<<"$out")"
+  [ -n "$id" ] || return 0
+  out="$(mcp_tool "$MCP_URL" "$(cat "$GRADER_TOKEN")" pacto_block_withdraw "$(jq -nc --arg i "$id" '{id: $i}')")"
+  [[ "$out" != ERROR:* ]] || fail "the grader could not withdraw its check draft $id: $out"
+}
+golden_path_check
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
 
 HS="$WORK/handshake"
