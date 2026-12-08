@@ -136,7 +136,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.matchConditions[0].expression
-          value: "request.namespace.startsWith('pacto-env-') || request.namespace in ['team-cache'] && !(request.resource.resource in ['configmaps', 'secrets'])"
+          value: "request.namespace.startsWith('pacto-env-') || request.namespace in ['team-cache'] && request.resource.resource != 'serviceaccounts'"
         documentIndex: 2
       - matchRegex:
           path: spec.variables[1].expression
@@ -164,7 +164,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.validations[0].expression
-          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps || variables.orphans
+          value: "!variables.guarded || variables.writer || variables.vcluster || variables.rootCA || variables.kube || variables.breakGlass || variables.keeps || variables.orphans"
         documentIndex: 2
       - matchRegex:
           path: spec.validations[0].messageExpression
@@ -198,7 +198,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.validations[0].expression
-          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps || variables.orphans
+          value: "!variables.guarded || variables.writer || variables.vcluster || variables.rootCA || variables.kube || variables.breakGlass || variables.keeps || variables.orphans"
         documentIndex: 2
   - it: with no break-glass group nobody is exempt from the one writer rule
     set:
@@ -221,6 +221,44 @@ tests:
       - matchRegex:
           path: spec.validations[1].messageExpression
           pattern: "^'InstallerAccountRefused: .*set its values in its own spec"
+        documentIndex: 2
+  - it: in a listed namespace the one writer rule guards only what the installer runs or reads, so a team's own Flux objects are admitted
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - equal:
+          path: spec.variables[9].name
+          value: reserved
+        documentIndex: 2
+      - equal:
+          path: spec.variables[9].expression
+          value: "!(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) && (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('pacto-installer-')"
+        documentIndex: 2
+      - equal:
+          path: spec.variables[10].expression
+          value: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "!has\\(object.spec.chart\\) &&\\s+\\(request.resource.resource == 'helmreleases' \\?\\s+has\\(object.spec.chartRef\\) && object.spec.chartRef.name.startsWith\\('pacto-installer-'\\) && \\(!has\\(object.spec.chartRef.namespace\\) \\|\\| object.spec.chartRef.namespace == request.namespace\\) :\\s+has\\(object.spec.sourceRef\\) && object.spec.sourceRef.name.startsWith\\('pacto-installer-'\\)"
+        documentIndex: 2
+  - it: in an environment's namespace only the writers, the kubelet and the ServiceAccount controller create a ServiceAccount or mint its token
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["*"]
+            operations: [CREATE, DELETE]
+            resources: [serviceaccounts, serviceaccounts/token]
+        documentIndex: 2
+      - equal:
+          path: spec.variables[11].expression
+          value: "request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ? request.userInfo.username.startsWith('system:node:') && 'system:nodes' in request.userInfo.groups : request.userInfo.username == 'system:serviceaccount:kube-system:service-account-controller')"
         documentIndex: 2
   - it: no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces
     set:

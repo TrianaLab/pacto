@@ -200,7 +200,7 @@ spec:
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
             metadata:
-              name: {{ $name }}-vcluster
+              name: pacto-installer-{{ $name }}-vcluster
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: vcluster-source
@@ -224,7 +224,7 @@ spec:
               serviceAccountName: {{ $installer }}
               releaseName: {{ $name }}
               interval: 10m
-              chartRef: {kind: OCIRepository, name: {{ $name }}-vcluster}
+              chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-vcluster}
               values:
                 rbac:
                   clusterRole: {enabled: false}
@@ -300,7 +300,7 @@ spec:
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
             metadata:
-              name: {{ $name }}-member
+              name: pacto-installer-{{ $name }}-member
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: member-source
@@ -331,7 +331,7 @@ spec:
               targetNamespace: pacto-operator-system
               storageNamespace: pacto-operator-system
               interval: 10m
-              chartRef: {kind: OCIRepository, name: {{ $name }}-member}
+              chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-member}
               # The member's API server can drop requests while its control
               # plane settles; a failed install or upgrade retries instead of
               # stalling until the release's values change.

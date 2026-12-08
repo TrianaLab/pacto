@@ -3272,6 +3272,9 @@
   # where helm-controller acts as the kubeconfig's identity, not as the
   # local installer. Moving the installer into a pacto-owned namespace was
   # rejected: a namespaced XR composes only in its own namespace.
+  # Narrowed by SEC-C-277: the allowlist in listed namespaces now covers only
+  # what the installer runs or reads, its sources tied by the pacto-installer-
+  # name prefix.
 - id: SEC-C-266
   source: p12-independent
   severity: medium
@@ -3462,3 +3465,49 @@
   # updates an object only to drop owner references: the composed label,
   # spec, data and binaryData stay, and every owner reference left was there
   # before.
+- id: SEC-C-277
+  source: p12-independent
+  severity: high
+  actor: A2
+  scenario: 'The one writer rule (SEC-C-264, SEC-C-265) covered every Flux source, HelmRelease and Kustomization in a namespace platform.compositionInstaller.namespaces lists -> a team could no longer deploy there with its own OCIRepository, HelmRelease or Kustomization without break-glass, every ordinary GitOps deploy was refused with InstallerAccountRefused, and the catalog kind harness needed break-glass for its own Kustomization.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, catalog/starter/crossplane/cache/composition-valkey.yaml, catalog/starter/crossplane/pacto/composition-pacto-installation.yaml, catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml, catalog/starter/crossplane/vcluster/composition-vcluster-standard.yaml, tests/acceptance/kind/idp-catalog-lib.sh]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerListedNamespaceReads
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerBreakGlassWrites
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in a listed namespace the one writer rule guards only what the installer runs or reads, so a team's own Flux objects are admitted"
+    - kind:security-attacks#team_flux_in_listed_namespace
+    - kind:security-attacks#installer_listed_namespace_reads
+  mutation: 'Against the parent commit''s template TestCompositionInstallerListedNamespaceReads was red (alice could not create her own OCIRepository in team-cache). Replacing the chartRef name check of the reads validation with true turned it red (Crossplane core composed an installer release that reads a team source); dropping variables.reserved from variables.guarded turned it red (alice created a pacto-installer- source). Restored green.'
+  # Decision: in listed namespaces the rule guards only what the installer
+  # runs or reads: a release that runs as it, an object that carries
+  # crossplane.io/composite and a Flux source whose name starts with
+  # pacto-installer-. Admission cannot read the object a release names, so
+  # the source is tied to the writers by name: nobody but the writers
+  # creates a pacto-installer- source, and a release that runs as the
+  # installer reads its chart or manifests only from one of its own
+  # namespace, never through chart.spec, besides no valuesFrom or
+  # substituteFrom. The starter compositions name their sources
+  # pacto-installer-<name>-<chart>. A team's own objects are admitted as
+  # before; pacto-env-* keeps the full writer allowlist.
+- id: SEC-C-278
+  source: p12-independent
+  severity: medium
+  actor: A2
+  scenario: 'The vcluster writer rule trusts any vc-* ServiceAccount of pacto-env-<environment> by name, and who could create such an account or mint its token there was left to RBAC -> a person with ServiceAccount rights in an environment''s namespace could create vc-evil, mint its token and write Secrets and ConfigMaps there as the vcluster.'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerEnvironmentAccounts
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only the writers, the kubelet and the ServiceAccount controller create a ServiceAccount or mint its token"
+    - kind:security-attacks#installer_namespace_writers
+  mutation: 'Against the parent commit''s template TestCompositionInstallerEnvironmentAccounts was red (alice created vc-evil in pacto-env-sec). Restored green.'
+  # ServiceAccounts and serviceaccounts/token join the writer allowlist in
+  # pacto-env-* (create and delete): the writers, the kubelet (system:node:*
+  # in system:nodes) for the tokens of the Pods it runs and the
+  # ServiceAccount controller for the default account. The vcluster writer
+  # stays checked by name, which now holds by construction.

@@ -35,11 +35,11 @@ const parentChart = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + membe
 func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 	t.Parallel()
 	r := render(t, renderCase{pkg: "pacto", composition: "pacto-installation", xr: pactoXR(", readerAuthRef: b-pull"), required: []string{parentChart}})
-	src := r.byName("OCIRepository", "team-pacto-pacto")["spec"].(map[string]any)
+	src := r.byName("OCIRepository", "pacto-installer-team-pacto-pacto")["spec"].(map[string]any)
 	if src["url"] != "oci://ghcr.io/trianalab/pacto/charts/pacto-operator" || !digestPin.MatchString(src["ref"].(map[string]any)["digest"].(string)) {
 		t.Errorf("chart source %v", src)
 	}
-	hr := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any)
+	hr := r.byName("HelmRelease", "pacto-installer-team-pacto-pacto")["spec"].(map[string]any)
 	if ref := hr["kubeConfig"].(map[string]any)["secretRef"].(map[string]any); ref["name"] != "cluster-b-kubeconfig" || ref["key"] != "value" {
 		t.Errorf("release targets %v", ref)
 	}
@@ -83,12 +83,12 @@ func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 	ready := "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: team-pacto-pacto, namespace: team-a, annotations: {crossplane.io/composition-resource-name: release}}\n" +
 		"status: {conditions: [{type: Ready, status: 'True', reason: InstallSucceeded}]}"
 	r = render(t, renderCase{pkg: "pacto", composition: "pacto-installation", xr: pactoXR(""), required: []string{parentChart}, observed: ready})
-	if hr := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any); hr["suspend"] != true {
+	if hr := r.byName("HelmRelease", "pacto-installer-team-pacto-pacto")["spec"].(map[string]any); hr["suspend"] != true {
 		t.Errorf("a Ready child is still reconciled by its parent: suspend %v", hr["suspend"])
 	}
 
 	r = render(t, renderCase{pkg: "pacto", composition: "pacto-installation", xr: pactoXR("")})
-	if v := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any)["values"].(map[string]any); v["delivery"] != nil {
+	if v := r.byName("HelmRelease", "pacto-installer-team-pacto-pacto")["spec"].(map[string]any)["values"].(map[string]any); v["delivery"] != nil {
 		t.Errorf("a child with no parent rule gets publishers %v", v["delivery"])
 	}
 }

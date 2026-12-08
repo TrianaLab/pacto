@@ -119,10 +119,10 @@ created under a name the composition uses keeps the composite unready until it i
 PactoInstallation (`cluster.kubeconfigRef`, which Flux reads) reach the
 cluster through the copy. For the Cache and PactoInstallation
 compositions, list the namespaces their composites are written in under
-`platform.compositionInstaller.namespaces`. People write Secrets and
-ConfigMaps there, so only those writers write Flux sources and releases, and
-a release that runs as the installer sets its values in its own spec, never
-from `valuesFrom` or `postBuild.substituteFrom`.
+`platform.compositionInstaller.namespaces`. Teams keep their own Flux
+objects there; only those writers write an installer release, a composed
+object or a `pacto-installer-*` source, and an installer release reads its
+chart from such a source and no `valuesFrom` or `postBuild.substituteFrom`.
 
 ## The vcluster reference composition
 

@@ -347,13 +347,13 @@ Approval made before a recorder restart never gets a record: approve again.
 In each `pacto-env-<environment>` namespace only Crossplane core, Pacto, the
 composition installer and the vcluster it installs write Flux sources,
 releases, ConfigMaps and Secrets; in `platform.compositionInstaller.namespaces`
-the same writers alone write Flux sources and releases. Break-glass groups
-write in both too. Crossplane never
-adopts an object another writer created under a name the composition uses
-(one left from before the upgrade, or written by the installer or the
-vcluster), and in a listed namespace a release that runs as
-`pacto-composition-installer` may not read values from a Secret or ConfigMap
-(`valuesFrom`, `postBuild.substituteFrom`). Either way the composite stays
+they alone write an installer release, a composed object or a
+`pacto-installer-*` source. Break-glass groups write in both too. Crossplane
+never adopts an object another writer created under a name the composition
+uses (one left from before the upgrade, or written by the installer or the
+vcluster), and in a listed namespace an installer release reads no
+`valuesFrom` or `postBuild.substituteFrom` and its chart only from a
+`pacto-installer-*` source. Either way the composite stays
 unready and its events read `InstallerAccountRefused`:
 
 ```bash

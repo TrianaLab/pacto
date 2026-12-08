@@ -73,7 +73,7 @@ func TestVClusterExposesIdentity(t *testing.T) {
 		if s["kubeconfigSecret"] != "preview-env-kubeconfig" || s["cluster"].(map[string]any)["oidcIssuer"] != "https://preview-env.team-a.svc" || s["expiresAt"] != "2026-12-03T10:00:00Z" {
 			t.Errorf("%s: status %v", c, s)
 		}
-		vc := r.byName("HelmRelease", "preview-env-vcluster")
+		vc := r.byName("HelmRelease", "pacto-installer-preview-env-vcluster")
 		if vc == nil {
 			t.Fatalf("%s: no vcluster HelmRelease in %v", c, r.all)
 		}
@@ -106,7 +106,7 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	const c = "vcluster-small"
 	extra := "  insecure: \"true\"\n  values: |\n    image: {pullPolicy: Never}\n    profile: default\n"
 	r := render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ""), required: []string{member(extra)}})
-	src := r.byName("OCIRepository", "preview-env-member")
+	src := r.byName("OCIRepository", "pacto-installer-preview-env-member")
 	if src == nil {
 		t.Fatalf("no member OCIRepository in %v", r.all)
 	}
@@ -114,11 +114,11 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	if ref := spec["ref"].(map[string]any); spec["url"] != "oci://registry.test/pacto-operator" || ref["digest"] != memberDigest || len(ref) != 1 || spec["insecure"] != true {
 		t.Errorf("member source %v, want the digest only", spec)
 	}
-	hr := r.byName("HelmRelease", "preview-env-member")["spec"].(map[string]any)
+	hr := r.byName("HelmRelease", "pacto-installer-preview-env-member")["spec"].(map[string]any)
 	if hr["kubeConfig"].(map[string]any)["secretRef"].(map[string]any)["name"] != "preview-env-vcluster-kubeconfig" {
 		t.Errorf("member release targets %v", hr["kubeConfig"])
 	}
-	if deps := hr["dependsOn"].([]any); deps[0].(map[string]any)["name"] != "preview-env-vcluster" {
+	if deps := hr["dependsOn"].([]any); deps[0].(map[string]any)["name"] != "pacto-installer-preview-env-vcluster" {
 		t.Errorf("member release depends on %v", deps)
 	}
 	values := hr["values"].(map[string]any)
@@ -131,7 +131,7 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 			t.Errorf("member values do not install %s: %v", k, platform)
 		}
 	}
-	chartSrc := r.byName("OCIRepository", "preview-env-vcluster")["spec"].(map[string]any)
+	chartSrc := r.byName("OCIRepository", "pacto-installer-preview-env-vcluster")["spec"].(map[string]any)
 	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(chartSrc["ref"].(map[string]any)["digest"].(string)) {
 		t.Errorf("the vcluster chart is not pinned by OCI digest: %v", chartSrc["ref"])
 	}

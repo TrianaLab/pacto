@@ -204,10 +204,13 @@ platform:
     # template that runs as it and any token for it. In each environment's
     # namespace only Crossplane core, Pacto, the installer, the vcluster it
     # installs, the root CA publisher and the break-glass groups write a Flux
-    # source, release, ConfigMap or Secret; in these namespaces the same writers alone write
-    # Flux sources and releases, and a release that runs as the account reads
-    # its values from its own spec, never from valuesFrom or substituteFrom
-    # (`InstallerAccountRefused`).
+    # source, release, ConfigMap or Secret, or create a ServiceAccount. In
+    # these namespaces teams write their own Flux objects; the same writers
+    # alone write a release that runs as the account, an object Crossplane
+    # composed and a Flux source named pacto-installer-*, and a release that
+    # runs as the account reads its values from its own spec, never from
+    # valuesFrom or substituteFrom, and its chart from a pacto-installer-*
+    # source of its own namespace (`InstallerAccountRefused`).
     # Needs profile platform; under scope namespace the chart renders no
     # installer, so this does nothing.
     namespaces: []

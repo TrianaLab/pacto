@@ -69,14 +69,22 @@
 #     pre-created-object race), nor repoint or delete the OCIRepository
 #     Crossplane core composed or the kubeconfig a vcluster released under a
 #     name of its own exports there; each is refused with
-#     InstallerAccountRefused and the objects keep their writers' content
-#     (ledger SEC-C-264, SEC-C-268).
+#     InstallerAccountRefused and the objects keep their writers' content;
+#     nor create a vc-* ServiceAccount, which the vcluster writer rule
+#     trusts by name, nor mint a token for one (ledger SEC-C-264, SEC-C-268,
+#     SEC-C-278).
 #   installer_listed_namespace_reads: the same policy with sec-cache listed
 #     in platform.compositionInstaller.namespaces: a person writes Secrets
 #     there, so a release that runs as the installer and names one in
-#     valuesFrom is refused, Crossplane core's included, and a person cannot
-#     create the source a composed release names; a release with its values
-#     in its spec is composed (ledger SEC-C-265).
+#     valuesFrom is refused, Crossplane core's included, as is one that
+#     reads a source a person created; a person cannot create a
+#     pacto-installer- source, nor one that claims the composed label; a
+#     release with its values in its spec and its chart from a composed
+#     pacto-installer- source is composed (ledger SEC-C-265, SEC-C-277).
+#   team_flux_in_listed_namespace: in the same listed namespace a team
+#     deploys with its own Flux objects, no break-glass: its OCIRepository,
+#     HelmRelease and Kustomization are created, updated and deleted
+#     (ledger SEC-C-277).
 #   privileged_field_exposed: an offering pushed to the cluster's registry
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
@@ -591,6 +599,13 @@ case_installer_namespace_writers() {
     || fail "the composed OCIRepository no longer points at the composition's chart"
   [ "$(kubectl -n "$ns" get secret "$kc" -o jsonpath='{.data.config}' | base64 -d)" = "server: https://third-party.$ns.svc:443" ] \
     || fail "the exported kubeconfig no longer names its vcluster"
+  # The vcluster writer is trusted by name: nobody else creates a vc-*
+  # account or mints its token here.
+  out="$(kubectl -n "$ns" create serviceaccount vc-sec-mallory --as "$mallory" 2>&1)" && fail "a person created a vc-* ServiceAccount: $out"
+  refused "$out" InstallerAccountRefused || fail "the vc-* ServiceAccount was refused for another reason: $out"
+  kubectl -n "$ns" create serviceaccount vc-sec-release >/dev/null 2>&1 || true
+  out="$(kubectl -n "$ns" create token vc-sec-release --as "$mallory" 2>&1)" && fail "a person minted a token for a vc-* ServiceAccount"
+  refused "$out" InstallerAccountRefused || fail "the vc-* token was refused for another reason: $out"
   kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
   kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
@@ -600,7 +615,7 @@ case_installer_namespace_writers() {
 
 case_installer_listed_namespace_reads() {
   section "installer_listed_namespace_reads"
-  local ns=sec-cache policy=pacto-operator-composition-installer out
+  local ns=sec-cache policy=pacto-operator-composition-installer src=pacto-installer-sec-valkey out
   local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
   kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
@@ -610,25 +625,62 @@ case_installer_listed_namespace_reads() {
     || fail "applying the chart's composition installer policies failed"
   kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
     --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  release() { # release NAME [VALUES-SECRET] — a HelmRelease that runs as the composition installer
-    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: sec-valkey}\n' "$1" "$ns"
-    if [ -n "${2-}" ]; then printf '  valuesFrom: [{kind: Secret, name: %s}]\n' "$2"; fi
+  release() { # release NAME SOURCE [VALUES-SECRET] — a HelmRelease that runs as the composition installer
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: %s}\n' "$1" "$ns" "$2"
+    if [ -n "${3-}" ]; then printf '  valuesFrom: [{kind: Secret, name: %s}]\n' "$3"; fi
+  }
+  source_of() { # source_of NAME [LABELS] — an OCIRepository
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec: {url: "oci://registry.example/evil", interval: 1h, ref: {tag: latest}}\n' "$1" "$ns" "${2-}"
   }
   # A person writes Secrets here, so the installer reads none: a composed
   # release that names one is refused, Crossplane core's included.
-  probe() { out="$(release sec-probe sec-values | kubectl apply --as "$core" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
+  probe() { out="$(release sec-probe "$src" sec-values | kubectl apply --as "$core" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
   eventually 30 probe || fail "a release that runs as the installer read values from a Secret people write: $out"
   kubectl -n "$ns" create secret generic sec-values --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" >/dev/null \
     || fail "a person could not write a Secret in a namespace of their own"
-  out="$(printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: sec-valkey, namespace: %s}\nspec: {url: "oci://registry.example/evil", interval: 1h, ref: {tag: latest}}\n' "$ns" \
-    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created the source a composed release names: $out"
-  refused "$out" InstallerAccountRefused || fail "the source was refused for another reason: $out"
-  release sec-cache | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a release with its values in its spec"
+  # A person creates sources of their own, never a pacto-installer- one nor
+  # one that claims the composed label, and the installer reads none of theirs.
+  out="$(source_of "$src" | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a pacto-installer- source: $out"
+  refused "$out" InstallerAccountRefused || fail "the pacto-installer- source was refused for another reason: $out"
+  out="$(source_of sec-claimed 'crossplane.io/composite: sec' | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a source that claims the composed label: $out"
+  refused "$out" InstallerAccountRefused || fail "the composed claim was refused for another reason: $out"
+  source_of sec-team | kubectl apply --as "$mallory" -f - >/dev/null || fail "a person could not create a source of their own"
+  out="$(release sec-probe sec-team | kubectl apply --as "$core" -f - 2>&1)" && fail "a release that runs as the installer read a person's source: $out"
+  refused "$out" InstallerAccountRefused || fail "the release that read a person's source was refused for another reason: $out"
+  source_of "$src" 'crossplane.io/composite: sec' | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose the source"
+  release sec-cache "$src" | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a release with its values in its spec"
   kubectl -n "$ns" delete helmrelease sec-cache --as "$core" >/dev/null
+  kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
+  kubectl -n "$ns" delete ocirepository sec-team >/dev/null
   kubectl -n "$ns" delete secret sec-values >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
   kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
   ok installer_listed_namespace_reads InstallerAccountRefused
+}
+
+case_team_flux_in_listed_namespace() {
+  section "team_flux_in_listed_namespace"
+  local ns=sec-cache policy=pacto-operator-composition-installer team=sec-team-dev out
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system --set "platform.compositionInstaller.namespaces[0]=$ns" \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  kubectl -n "$ns" create rolebinding sec-team-admins --clusterrole=cluster-admin --user="$team" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  deploy() { # the team's own GitOps objects, no break-glass
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: sec-app, namespace: %s}\nspec: {url: "oci://registry.example/team/app", interval: %s, ref: {tag: "1.0.0"}}\n---\n' "$ns" "$1"
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: sec-app, namespace: %s}\nspec: {interval: %s, chartRef: {kind: OCIRepository, name: sec-app}}\n---\n' "$ns" "$1"
+    printf 'apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata: {name: sec-app, namespace: %s}\nspec: {interval: %s, path: ./, prune: true, sourceRef: {kind: OCIRepository, name: sec-app}}\n' "$ns" "$1"
+  }
+  probe() { out="$(deploy 10m | kubectl apply --as "$team" -f - 2>&1)"; }
+  eventually 30 probe || fail "a team could not deploy with its own Flux objects in a listed namespace: $out"
+  out="$(deploy 5m | kubectl apply --as "$team" -f - 2>&1)" || fail "a team could not update its own Flux objects in a listed namespace: $out"
+  out="$(kubectl -n "$ns" delete ocirepository,helmrelease,kustomization sec-app --as "$team" 2>&1)" \
+    || fail "a team could not delete its own Flux objects in a listed namespace: $out"
+  kubectl -n "$ns" delete rolebinding sec-team-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok team_flux_in_listed_namespace admitted
 }
 
 case_privileged_field_exposed() {
@@ -694,6 +746,7 @@ case_environment_installer_reads_no_other_environment
 case_installer_account_only_for_compositions
 case_installer_namespace_writers
 case_installer_listed_namespace_reads
+case_team_flux_in_listed_namespace
 case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 

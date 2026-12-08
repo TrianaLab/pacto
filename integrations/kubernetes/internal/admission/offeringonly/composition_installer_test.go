@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -135,7 +136,7 @@ func TestCompositionInstallerActsOnlyForCompositions(t *testing.T) {
 	installerRefused(t, alice.SubResource("token").Create(ctx, sa, &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}))
 	tr := &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}
 	allowed(t, as(promoter).SubResource("token").Create(ctx, sa, tr))
-	worker := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: "worker"}}
+	worker := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: "team-break", Name: "worker"}}
 	allowed(t, alice.SubResource("token").Create(ctx, worker, &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}))
 }
 
@@ -295,8 +296,8 @@ func TestCompositionInstallerBreakGlassWrites(t *testing.T) {
 		allowed(t, ops.Create(ctx, hr))
 		allowed(t, ops.Delete(ctx, hr))
 		installerRefused(t, alice.Create(ctx, composedSource(ns, uniq("src"))))
-		installerRefused(t, alice.Create(ctx, helmReleaseIn(ns, "worker")))
 	}
+	installerRefused(t, alice.Create(ctx, helmReleaseIn(envNS, "worker")))
 	kubeconfig := secretIn(envNS, uniq("env")+"-vcluster-kubeconfig")
 	allowed(t, ops.Create(ctx, kubeconfig))
 	installerRefused(t, alice.Delete(ctx, kubeconfig))
@@ -304,40 +305,118 @@ func TestCompositionInstallerBreakGlassWrites(t *testing.T) {
 	installerRefused(t, alice.Create(ctx, secretIn(envNS, uniq("env")+"-vcluster-kubeconfig")))
 }
 
-// TestCompositionInstallerListedNamespaceReads (sec-c p12 fixK): in a
-// namespace platform.compositionInstaller.namespaces lists, people write
-// Secrets and ConfigMaps, so the installer trusts none of them: only the
-// writers of an environment's namespace write a Flux source or release
-// there, and a release that runs as the installer reads its values from its
-// own spec, never from valuesFrom or postBuild.substituteFrom, Crossplane's
-// included. Its kubeConfig is the person's own target cluster, where it acts
-// as that kubeconfig's identity. In an environment's namespace, where nobody
-// else writes a Secret, valuesFrom stays.
+// TestCompositionInstallerListedNamespaceReads (sec-c p12 fixK, fixM): in
+// a namespace platform.compositionInstaller.namespaces lists, teams deploy
+// with their own Flux objects, Secrets and ConfigMaps, so the one writer
+// rule guards only what the composition installer runs or reads: a release
+// that runs as the installer, an object Crossplane composed and a source
+// whose name starts with pacto-installer-, which only the writers create.
+// A release that runs as the installer reads its values from its own spec,
+// never from valuesFrom or postBuild.substituteFrom, and its chart from such
+// a source of its own namespace, never chart.spec, Crossplane's included.
+// Its kubeConfig is the person's own target cluster, where it acts as that
+// kubeconfig's identity. In an environment's namespace, where nobody else
+// writes a Secret, valuesFrom stays.
 func TestCompositionInstallerListedNamespaceReads(t *testing.T) {
 	ctx := context.Background()
 	alice, xp := as("alice"), as(core, xpGroup)
+	release := func(source string) *unstructured.Unstructured {
+		hr := helmReleaseIn(cacheNS, installer)
+		_ = unstructured.SetNestedField(hr.Object, source, "spec", "chartRef", "name")
+		return hr
+	}
+	source := "pacto-installer-" + uniq("cache")
 
+	// A team's own GitOps deploy: its source, release and Kustomization.
 	allowed(t, alice.Create(ctx, secretIn(cacheNS, uniq("values"))))
 	allowed(t, alice.Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: cacheNS, Name: uniq("values")}}))
-	pre := composedSource(cacheNS, uniq("src"))
-	pre.SetLabels(nil)
-	installerRefused(t, alice.Create(ctx, pre))
-	installerRefused(t, alice.Create(ctx, helmReleaseIn(cacheNS, "worker")))
+	own := composedSource(cacheNS, uniq("src"))
+	own.SetLabels(nil)
+	allowed(t, alice.Create(ctx, own))
+	allowed(t, update(alice, own, setSpec("url", "oci://registry.example/team/app")))
+	hr := helmReleaseIn(cacheNS, "worker")
+	allowed(t, alice.Create(ctx, hr))
+	allowed(t, alice.Create(ctx, object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", cacheNS, uniq("k"),
+		map[string]any{"serviceAccountName": "worker", "path": "./", "prune": true, "sourceRef": map[string]any{"kind": "OCIRepository", "name": own.GetName()}})))
+	allowed(t, alice.Delete(ctx, hr))
+	allowed(t, alice.Delete(ctx, own))
 
-	allowed(t, xp.Create(ctx, composedSource(cacheNS, uniq("src"))))
-	allowed(t, xp.Create(ctx, helmReleaseIn(cacheNS, installer)))
-	values := helmReleaseIn(cacheNS, installer)
+	// What the installer runs or reads stays the writers'.
+	installerRefused(t, alice.Create(ctx, composedSource(cacheNS, uniq("src"))))
+	claimed := secretIn(cacheNS, uniq("values"))
+	claimed.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	installerRefused(t, alice.Create(ctx, claimed))
+	installerRefused(t, alice.Create(ctx, helmReleaseIn(cacheNS, installer)))
+	reserved := composedSource(cacheNS, "pacto-installer-"+uniq("cache"))
+	reserved.SetLabels(nil)
+	installerRefused(t, alice.Create(ctx, reserved))
+	composed := composedSource(cacheNS, source)
+	allowed(t, xp.Create(ctx, composed))
+	installerRefused(t, update(alice, composed, setSpec("url", "oci://registry.example/evil")))
+	installerRefused(t, alice.Delete(ctx, composed))
+
+	// The installer's release reads a composed source of its own namespace.
+	allowed(t, xp.Create(ctx, release(source)))
+	installerRefused(t, xp.Create(ctx, release(uniq("team-src"))))
+	elsewhere := release(source)
+	_ = unstructured.SetNestedField(elsewhere.Object, "team-break", "spec", "chartRef", "namespace")
+	installerRefused(t, xp.Create(ctx, elsewhere))
+	spec := release(source)
+	unstructured.RemoveNestedField(spec.Object, "spec", "chartRef")
+	_ = unstructured.SetNestedMap(spec.Object, map[string]any{"spec": map[string]any{"chart": "valkey",
+		"sourceRef": map[string]any{"kind": "HelmRepository", "name": source}}}, "spec", "chart")
+	installerRefused(t, xp.Create(ctx, spec))
+	values := release(source)
 	_ = unstructured.SetNestedSlice(values.Object, []any{map[string]any{"kind": "Secret", "name": "values"}}, "spec", "valuesFrom")
 	installerRefused(t, xp.Create(ctx, values))
-	kubeconfig := helmReleaseIn(cacheNS, installer)
+	kubeconfig := release(source)
 	_ = unstructured.SetNestedMap(kubeconfig.Object, map[string]any{"secretRef": map[string]any{"name": "cluster", "key": "value"}}, "spec", "kubeConfig")
 	allowed(t, xp.Create(ctx, kubeconfig))
-	ks := object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", cacheNS, uniq("k"), map[string]any{
-		"serviceAccountName": installer, "path": "./", "prune": true,
-		"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vars"}}}})
-	installerRefused(t, xp.Create(ctx, ks))
+	ks := func(source string, extra map[string]any) *unstructured.Unstructured {
+		spec := map[string]any{"serviceAccountName": installer, "path": "./", "prune": true, "sourceRef": map[string]any{"kind": "OCIRepository", "name": source}}
+		maps.Copy(spec, extra)
+		return object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", cacheNS, uniq("k"), spec)
+	}
+	allowed(t, xp.Create(ctx, ks(source, nil)))
+	installerRefused(t, xp.Create(ctx, ks(uniq("team-src"), nil)))
+	installerRefused(t, xp.Create(ctx, ks(source, map[string]any{
+		"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vars"}}}})))
 
 	inEnv := helmRelease(installer)
 	_ = unstructured.SetNestedSlice(inEnv.Object, []any{map[string]any{"kind": "Secret", "name": "values"}}, "spec", "valuesFrom")
 	allowed(t, xp.Create(ctx, inEnv))
+}
+
+// TestCompositionInstallerEnvironmentAccounts (sec-c p12 fixM): in an
+// environment's namespace only the writers create or delete a
+// ServiceAccount or mint its token, so nobody else creates a vc-* account
+// the vcluster writer rule trusts, nor acts as one. The kubelet mints the
+// tokens of the Pods it runs, and the ServiceAccount controller creates the
+// default account. A namespace Pacto does not own is anyone's.
+func TestCompositionInstallerEnvironmentAccounts(t *testing.T) {
+	ctx := context.Background()
+	alice := as("alice")
+	installerSA := as("system:serviceaccount:" + envNS + ":" + installer)
+	secs := int64(600)
+	token := func() *authnv1.TokenRequest {
+		return &authnv1.TokenRequest{Spec: authnv1.TokenRequestSpec{ExpirationSeconds: &secs}}
+	}
+	account := func(ns, name string) *corev1.ServiceAccount {
+		return &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+	}
+
+	installerRefused(t, alice.Create(ctx, account(envNS, uniq("vc-evil"))))
+	vc := account(envNS, uniq("vc-env"))
+	allowed(t, installerSA.Create(ctx, vc))
+	installerRefused(t, alice.SubResource("token").Create(ctx, vc, token()))
+	allowed(t, as("system:node:kind-control-plane", "system:nodes").SubResource("token").Create(ctx, vc, token()))
+	installerRefused(t, as("system:node:kind-control-plane").SubResource("token").Create(ctx, vc, token()))
+	allowed(t, as(promoter).SubResource("token").Create(ctx, vc, token()))
+	installerRefused(t, alice.Delete(ctx, vc))
+	allowed(t, as("system:serviceaccount:kube-system:service-account-controller").Create(ctx, account(envNS, uniq("default"))))
+	allowed(t, installerSA.Delete(ctx, vc))
+
+	free := account(cacheNS, uniq("vc-team"))
+	allowed(t, alice.Create(ctx, free))
+	allowed(t, alice.SubResource("token").Create(ctx, free, token()))
 }
