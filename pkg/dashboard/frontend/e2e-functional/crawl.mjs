@@ -260,6 +260,10 @@ async function crawlRoute(ctx, r, vp) {
           if (hit) await p.mouse.click(hit.px, hit.py); else await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
+        // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
+        // loaded runner before it counts as doing nothing
+        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast;
+        if (quiet(fx) && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 0))) { await p.waitForTimeout(1500); fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true })); }
         // a click that asks the demo's simulated sign-in leaves for the identity provider on a live host and comes back:
         // the sign-in is answered, and the effect is what the person sees once back (the address it returns to only adds
         // the signed intent, which is no navigation of its own)

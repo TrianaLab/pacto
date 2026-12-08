@@ -13,6 +13,10 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # the crawler opens every overflow menu before it clicks (unfold); on a desktop an open menu floats on its own layer outside
+  # the view, so pressing its button closes it with no change the crawler reads. The mockup draws no menu on an interface or
+  # adapter page to record the same way; crud.spec.ts CRUD: interfaces and adapters opens it and picks its items
+  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface)@1440 button:More actions$', got: 'nothing happened' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
@@ -58,6 +62,15 @@ asymmetry:
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'isoReveal', match: '^(cluster|domain|external|golden-path|offering|offering-accept|person|source|vulnerability|target|repository) extra button:<problem marks>$' }
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
+  # an interface's and an adapter's CRUD (#600 M15b): Import, Edit, and Retire, Delete and Show in Audit log in the page's
+  # menu (crud.spec.ts CRUD: interfaces and adapters)
+  - { spec: UC-INTERFACES, asserts: 'Import an interface plans the copy by digest', match: '^offerings extra button:Import an interface( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'Import an adapter on an interface page plans the copy', match: '^x-interface extra button:Import an adapter( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^x-(adapter|interface) extra button:Edit( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface) extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
+  # the List fold's table numbers its pages only past 50 services: the mockup's fleet passes one page, the demo's fits one,
+  # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
+  - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^home(-[a-z]+)? missing button:<data rows>$' }
   # an entity's Audit log section draws its newest object's chain: a referrer whose subject the section's filter leaves out
   # hangs off a ghost that says so (platform.spec.ts UC-AUDIT)
   - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^domain extra button:subject hidden by the filters$' }

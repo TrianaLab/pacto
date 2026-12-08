@@ -1,12 +1,22 @@
 // Home, map, feed, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-FEED, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pages, settled } from './lib';
+import { test, expect, open, view, title, api, known, draws, pages, pagesIfLong, settled } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 
 test.describe('UC-HOME', () => {
+  test('[UC-HOME] edge: the List fold pages its services when they pass one table page (50), and the page numbers go with the pager', async ({ page }) => {
+    await open(page, '#/?group=team');
+    const fold = view(page).locator('#ov-list');
+    await fold.locator(':scope > summary').click();
+    const rows = await fold.locator('table tbody tr').count();
+    expect(rows, 'the table draws its first page').toBeGreaterThan(0);
+    // the demo's fleet fits one page, so no page number is drawn; a larger fleet numbers its pages beside the pager
+    if (rows < 50) await expect(fold.locator('button[aria-label^="Page "]'), 'a fleet that fits one page draws no page numbers').toHaveCount(0);
+    await pagesIfLong(page, fold);
+  });
   test('[UC-HOME] happy: Home leads with now live, wins and what waits for me, with real work', async ({ page }) => {
     await open(page, '#/');
     for (const h of ['Now live', 'Waiting for you']) await expect(view(page)).toContainText(h);
