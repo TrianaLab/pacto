@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { latest } from '../../kit/resource.svelte.ts';
   // The mockup's viewCreateInfra() as it ships (its later "one consumer path" form): use an offering in a service, step
   // by step. Picking the offering and its closed parameters come from the catalog: the service field suggests the
   // services a person may request for, and every parameter is a control within its schema field, checked as the server
@@ -77,9 +78,8 @@
   // ("Values in <env>"), whose tunable values go to the values file its environments[] entry names (e.<env>.<path> in the
   // address). A service in no environment keeps one set of values for wherever it runs.
   const envQ = $derived(route.query.get('env') || '');
-  let envs = $state<SvcEnv[] | null | undefined>(undefined);
-  let eseq = 0;
-  $effect(() => { const n = svc, my = ++eseq; envs = undefined; if (n) serviceEnvs(n).then((l) => { if (my === eseq) envs = l; }); });
+  const envsRead = latest<SvcEnv[] | null>(() => (svc ? serviceEnvs(svc) : null), () => svc);
+  const envs = $derived(envsRead.value);
   const picked = $derived.by(() => {
     if (!envs?.length) return [];
     const want = envQ === 'all' ? envs : envs.filter((e) => envQ.split(',').includes(e.name));

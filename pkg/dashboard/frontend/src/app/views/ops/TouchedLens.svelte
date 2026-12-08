@@ -8,14 +8,16 @@
   import { api, type BlockList } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
+  import { latest } from '../../kit/resource.svelte.ts';
+  import { whyText } from '../../data/errors.ts';
 
   let { route }: { route: Route } = $props();
   // the declared objects an adoption plans (pkg/block adoptionDocument): an observed one is adopted, an adopted one changes step or is released
   const ADOPTS = ['Application', 'Kustomization', 'HelmRelease'];
   const REL: [string, string, string][] = [['managed', 'Managed', 'Pacto created it and writes its labels'], ['adopted', 'Adopted', 'Pacto took ownership; labels written at adoption'], ['wrapped', 'Wrapped', 'rendered through a Composition; labels written when Pacto takes ownership'], ['observed', 'Observed', 'Pacto only reads it; never written']];
-  let page = $state<BlockList | null | undefined>(undefined);
-  let err = $state('');
-  $effect(() => { api.blockList({ touched: true }).then((p) => (page = p), (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; }); });
+  const read = latest<BlockList>(() => api.blockList({ touched: true }));
+  const page = $derived(read.error ? null : read.value);
+  const err = $derived(read.error ? whyText(read.error) : '');
   const rel = $derived(route.query.get('rel') || '');
   let qv = $state(untrack(() => route.query.get('q') || ''));
   const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, ns: o.namespace ?? '', where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
