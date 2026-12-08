@@ -747,7 +747,15 @@ TIMING_PHASE=catalog
 # The vcluster Compositions read their charts from the mirror the run pushes,
 # and a produced cluster installs this build's operator chart, pinned by
 # digest as platform.member (environment-offerings.sh).
-PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
+# The push renders every offering through crossplane render, whose function
+# containers fail to start under a loaded Docker (run 5's first setup: "has
+# no published binding for port 9443"): three tries, the same pack each time.
+for try in 1 2 3; do
+  PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")" && break
+  [ "$try" -lt 3 ] || fail "pushing the starter catalog failed three times"
+  echo "  pushing the starter catalog failed (try $try of 3), retrying" >&2
+  sleep 20
+done
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
 MEMBER_PUSH="$(helm push "$(package_chart "$PACTO_CHART")" "oci://$LREG/charts" --plain-http 2>&1)" \
   || fail "helm push of the operator chart failed: $MEMBER_PUSH"
