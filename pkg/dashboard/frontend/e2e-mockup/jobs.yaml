@@ -274,6 +274,7 @@ jobs:
     names: [go-http-postgres]
     globals: [goldenKids, gpRev]
     real: 'golden paths and their revisions read from /api/fleet answers'
+    realjob: 'a golden path page (builds on, created, pacto init --from, the ladder new services follow), every created service behind its golden path exactly as origin.behind says, the federated Pacto installations on Data sources and Connect; detectors and axe both themes at 1440 and 390'
   - job: show-test
     file: show-test.mjs
     class: mock-only
