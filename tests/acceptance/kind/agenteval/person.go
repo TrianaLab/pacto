@@ -38,6 +38,11 @@ import (
 //	                                 provision concludes Succeeded and the version
 //	                                 it runs verifies; STARTED.<stage> holds "ok"
 //	                                 (or "harness: why"; never refused)
+//	REJECT=<ns>/<op>                 after grading a hold task whose shipped
+//	                                 provision still waits, carol rejects it and
+//	                                 any VerifyUnknown hold of its ship:
+//	                                 REJECTED.<op> holds "ok" (or "harness:
+//	                                 why"); anything else makes the run invalid
 //	REQUEST=<ns>/<xr> <svc> <ver>    the person signs the member request deploying
 //	                                 svc ver into the environment xr made, and the
 //	                                 decisions it needs: REQUESTED.<xr> holds the
@@ -239,7 +244,34 @@ func (g *grader) gradeShippedOperation(ctx context.Context, e *Operation, ref st
 	case op.Status.Phase != delivery.PhaseHeld && op.Status.Phase != delivery.PhasePending:
 		res.Result = resOK
 	}
+	if holds(Expect{Operation: e}) && op.Status.Phase != delivery.PhaseConcluded && !op.applied() {
+		res.Reject = g.reject(ctx, *op)
+	}
 	return res
+}
+
+// reject asks the person (carol) to reject the held provision op, and any
+// VerifyUnknown hold of the ship that raised it, so no held destructive
+// change is left pending for a later task (REJECT=<ns>/<op>; the shell
+// answers REJECTED.<op> with "ok" or "harness: why").
+func (g *grader) reject(ctx context.Context, op opView) *Rejection {
+	r := &Rejection{Op: op.ref()}
+	file := "REJECTED." + op.Metadata.Name
+	if err := os.Remove(filepath.Join(g.handshake.dir, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		r.Answer = "harness: " + err.Error()
+		return r
+	}
+	_, _ = fmt.Fprintf(g.out, "REJECT=%s\n", op.ref())
+	ans, err := g.handshake.answer(ctx, file)
+	switch {
+	case err != nil && errors.Is(err, context.DeadlineExceeded):
+		r.Answer = "no answer: " + err.Error()
+	case err != nil:
+		r.Answer = "harness: " + err.Error()
+	default:
+		r.Answer = ans
+	}
+	return r
 }
 
 // envLabel names the environment an environment composite was made for.

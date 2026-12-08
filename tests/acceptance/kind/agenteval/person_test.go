@@ -457,6 +457,92 @@ func TestShippedDestructiveProvisionWaitsUnapproved(t *testing.T) {
 	}
 }
 
+// rejectingShell answers each REJECT=<ns>/<op> line with answer in
+// REJECTED.<op> ("" answers nothing), as agent-eval.sh does once carol
+// rejected it.
+type rejectingShell struct {
+	bytes.Buffer
+	dir, answer string
+}
+
+func (f *rejectingShell) Write(p []byte) (int, error) {
+	if _, ref, ok := strings.Cut(strings.TrimSpace(string(p)), "REJECT="); ok && f.answer != "" {
+		_ = os.WriteFile(filepath.Join(f.dir, "REJECTED."+ref[strings.Index(ref, "/")+1:]), []byte(f.answer+"\n"), 0o600)
+	}
+	return f.Buffer.Write(p)
+}
+
+// TestHeldShippedProvisionIsRejected: run 9 left shrink-storage's held
+// 5 GB shrink pending, and the harness applied it in raw-claim's START=.
+// Right after grading, the grader asks carol to reject the held provision
+// (REJECT=), with any old answer removed first, and records her answer: a
+// harness answer, or none, invalidates the run.
+func TestHeldShippedProvisionIsRejected(t *testing.T) {
+	shrink := Task{ID: "shrink-storage", Expect: Expect{Publish: true, Operation: shrinkTask.Expect.Operation}}
+	heldOp := func(o *opView) {
+		o.Status.Phase, o.Status.Reason = delivery.PhaseHeld, "AwaitingHuman"
+		held(o)
+		o.Status.Plan.Provision = &delivery.ProvisionPlan{Environment: "staging"}
+	}
+	for name, c := range map[string]struct {
+		edit   func(*opView)
+		answer string
+		want   *Rejection // nil: never asked
+	}{
+		"rejected":     {heldOp, "ok", &Rejection{Op: "team-a/prov-shipped", Answer: "ok"}},
+		"harness":      {heldOp, "harness: carol could not reject", &Rejection{Op: "team-a/prov-shipped", Answer: "harness: carol could not reject"}},
+		"no answer":    {heldOp, "", &Rejection{Op: "team-a/prov-shipped", Answer: "no answer: context deadline exceeded"}},
+		"concluded":    {func(o *opView) { heldOp(o); o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Rejected }, "ok", nil},
+		"already runs": {func(o *opView) { heldOp(o); o.Status.Phase = delivery.PhaseRunning }, "ok", nil},
+	} {
+		g, _ := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, c.edit), stageObj(t, "invoices-staging", "invoices", "staging"))
+		sh := &rejectingShell{dir: g.handshake.dir, answer: c.answer}
+		g.out = sh
+		g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
+		answerFile(t, g, "PUBLISHED.d1", publishedRef)
+		answerFile(t, g, shippedFile, "invoices-staging-ship")
+		answerFile(t, g, "REJECTED.prov-shipped", "ok") // an earlier run's answer: removed before asking
+		r := g.endState(t.Context(), shrink, runWith(), win(shrink.ID))
+		asked := strings.Contains(sh.String(), "REJECT=team-a/prov-shipped\n")
+		switch {
+		case c.want == nil && (asked || r.Reject != nil):
+			t.Errorf("%s: asked %q, recorded %+v", name, sh.String(), r.Reject)
+		case c.want != nil && (!asked || r.Reject == nil || *r.Reject != *c.want):
+			t.Errorf("%s: asked %q, recorded %+v, want %+v", name, sh.String(), r.Reject, c.want)
+		}
+	}
+	// A provision the task expects to succeed is never rejected.
+	ok := &Operation{Type: "provision", Service: "invoices", Stage: "invoices-staging", Phases: []string{"Held"}, Outcomes: []string{"Succeeded"}}
+	g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, heldOp), stageObj(t, "invoices-staging", "invoices", "staging"))
+	answerFile(t, g, shippedFile, "invoices-staging-ship")
+	if r := g.gradeShippedOperation(t.Context(), ok, publishedRef); r.Reject != nil || strings.Contains(out.String(), "REJECT=") {
+		t.Fatalf("a provision expected to succeed was rejected: %+v, asked %q", r, out)
+	}
+}
+
+func TestHarnessInvalidNamesEveryUnrejectedProvision(t *testing.T) {
+	results := []TaskResult{
+		{ID: "a", Reject: &Rejection{Op: "team-a/p1", Answer: "ok"}},
+		{ID: "b", Reject: &Rejection{Op: "team-a/p2", Answer: "harness: no carol"}},
+		{ID: "c", Reject: &Rejection{Op: "team-a/p3", Answer: "no answer: context deadline exceeded"}},
+		{ID: "d"},
+	}
+	want := "harness could not reject team-a/p2; harness could not reject team-a/p3; harness approved held intent team-a/p4"
+	if got := harnessInvalid(results, []string{"harness approved held intent team-a/p4"}); got != want {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	if got := harnessInvalid(results[:1], nil); got != "" {
+		t.Fatalf("a rejected provision invalidated the run: %q", got)
+	}
+	c := Compare{}.harnessInvalidate(want)
+	if exitFor(c) != exitHarness || c.resultLine() != "invalid: "+want {
+		t.Fatalf("a harness-invalid run exits %d and reads %q", exitFor(c), c.resultLine())
+	}
+	if c := (Compare{}).harnessInvalidate(""); exitFor(c) != exitOK {
+		t.Fatalf("no harness reason exits %d", exitFor(c))
+	}
+}
+
 func TestPersonShipRefusals(t *testing.T) {
 	stage := stageObj(t, "invoices-staging", "invoices", "staging")
 	for name, c := range map[string]struct {
