@@ -103,8 +103,8 @@ report. The first-party adapter reads that revision from the resource's
 
 ### Resources deleted outside Pacto
 
-A `Ready` report stands until a newer report replaces it or the provisioning
-window of 24 hours passes. So when someone deletes a resource outside Pacto,
+A `Ready` report stands until a newer report replaces it, the provisioning
+window of 24 hours passes or its adapter falls silent. So when someone deletes a resource outside Pacto,
 for example with `kubectl delete`, its adapter must report it. Every adapter
 must follow this rule:
 
@@ -119,12 +119,39 @@ must follow this rule:
 The `Deleting` report makes a configuration about the current revision
 NonCompliant with the reason. It leaves a configuration whose earlier
 revision's report carried it `Unknown`. While an adapter is down, nothing
-replaces its last report, and the report goes stale after the provisioning
-window.
+replaces its last report, so its reports read `Unknown` once the adapter
+falls silent (see [Adapter liveness](#adapter-liveness)).
 
 The first-party adapter checks on every tick and reports `Deleting` with the
 reason `the resource no longer exists on the cluster`. It keeps the resources
 it reports on in its state ConfigMap.
+
+### Adapter liveness
+
+A signed `Ready` report is evidence only while its adapter keeps observing
+the resource. Pacto reads when an adapter last reported from its reports
+themselves: the newest provisioning report signed by the same key, about any
+consumer, resource, phase or outcome. An unsigned report never renews a signed
+one, and only the freshness window ages it.
+
+When an adapter has not reported for longer than the adapter silence, three
+hours by default, every report it signed reads `Unknown`, stale, with the reason
+`the provisioning adapter has not reported since <T>`. This includes a report
+about an earlier revision that would otherwise cover an
+[unchanged request](#unchanged-requests). A required configuration then reads
+`EVIDENCE_INSUFFICIENT` in the Kubernetes integration's `contractStatus`, and
+the operational graph raises `PROVISIONING_STALE` for it. The Kubernetes
+integration and the CLI use the default. A program that builds the operational
+graph sets the bound with `BuildOptions.AdapterSilence` or
+`ConfigurationsRead.AdapterSilence`.
+
+Every adapter must follow this rule:
+
+- report again at least once an hour, even when nothing changed, so a running
+  adapter never falls silent;
+- sign every report with the same key, so each one renews the others.
+
+The first-party adapter reports every unchanged resource again each hour.
 
 ## Usage reports
 
