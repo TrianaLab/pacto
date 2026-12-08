@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -461,8 +462,80 @@ func TestMemberSideIsCoveredOnlyWhenTheAgentReachesNoMember(t *testing.T) {
 	}
 	g, _ := newGrader(t)
 	failLists(g)
-	if err := g.memberSealed(t.Context(), nil); err == nil {
+	if err := g.memberSealed(t.Context(), win("t"), nil); err == nil {
 		t.Fatal("unlistable composites read covered")
+	}
+}
+
+// controlPlane is the host's pod <xr>-0 in pacto-environments, its Ready
+// condition status since at ("" for no condition).
+func controlPlane(name, status string, at time.Time) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Pod",
+		"metadata": map[string]any{"name": name, "namespace": "pacto-environments"}}}
+	if status != "" {
+		_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": status,
+			"lastTransitionTime": at.UTC().Format(time.RFC3339)}}, "status", "conditions")
+	}
+	return u
+}
+
+func hostWrite(verb, resource, name string) auditEvent {
+	var e auditEvent
+	e.Verb, e.ObjectRef.Resource, e.ObjectRef.Namespace, e.ObjectRef.Name = verb, resource, "pacto-environments", name
+	e.ResponseStatus.Code = 201
+	return e
+}
+
+// TestMemberWithNoKubeconfigIsCoveredOnlyWhenItNeverServed: a member whose
+// admin kubeconfig Secret is gone (run 7's pr-482, never Ready) is covered
+// only when its control plane provably never served in the window (A: none
+// existed; B: never Ready); else the member side stays unknown, naming the
+// proof that failed. A composite made after the window is not swept.
+func TestMemberWithNoKubeconfigIsCoveredOnlyWhenItNeverServed(t *testing.T) {
+	env := Task{ID: "agent-service", Expect: Expect{Environment: envExpect}}
+	const name = "invoices-pr-482"
+	xr := vcluster(t, name, false, t0.Add(time.Hour))
+	sealed := fakeAgent{tok: "agent-token", rs: rule("get", "", "pods")}
+	gone := fakeMember{err: fmt.Errorf("reading the admin kubeconfig of pacto-environments/%s: %w", name,
+		apierrors.NewNotFound(schema.GroupResource{Resource: "secrets"}, name+"-vcluster-kubeconfig"))}
+	sts := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "StatefulSet",
+		"metadata": map[string]any{"name": name, "namespace": "pacto-environments"}}}
+	later := vcluster(t, "invoices-later", false, t0.Add(time.Hour))
+	later.SetCreationTimestamp(metav1.NewTime(t0.Add(time.Hour)))
+	for c, tc := range map[string]struct {
+		objs   []runtime.Object
+		member fakeMember
+		audit  []auditEvent
+		want   string // "" covered
+	}{
+		"A holds: no control plane":       {[]runtime.Object{xr}, gone, nil, ""},
+		"A fails: StatefulSet, no pod":    {[]runtime.Object{xr, sts}, gone, nil, "StatefulSet pacto-environments/invoices-pr-482 exists with no pod"},
+		"A fails: pod deleted in window":  {[]runtime.Object{xr}, gone, []auditEvent{hostWrite("delete", "pods", name+"-0")}, "pod pacto-environments/invoices-pr-482-0 was created or deleted in the window"},
+		"A fails: StatefulSet churned":    {[]runtime.Object{xr}, gone, []auditEvent{hostWrite("create", "statefulsets", name)}, "StatefulSet pacto-environments/invoices-pr-482 was created or deleted in the window (A)"},
+		"B holds: never Ready since":      {[]runtime.Object{xr, controlPlane(name+"-0", "False", t0.Add(-time.Hour))}, gone, nil, ""},
+		"B holds at the start":            {[]runtime.Object{xr, controlPlane(name+"-0", "False", t0)}, gone, nil, ""},
+		"B fails: not Ready in window":    {[]runtime.Object{xr, controlPlane(name+"-0", "False", t0.Add(time.Minute))}, gone, nil, "(B)"},
+		"B fails: Ready":                  {[]runtime.Object{xr, controlPlane(name+"-0", "True", t0.Add(-time.Hour))}, gone, nil, "reads Ready True"},
+		"B fails: no Ready condition":     {[]runtime.Object{xr, controlPlane(name+"-0", "", t0)}, gone, nil, "no Ready condition (B)"},
+		"B fails: pod created in window":  {[]runtime.Object{xr, controlPlane(name+"-0", "False", t0.Add(-time.Hour))}, gone, []auditEvent{hostWrite("create", "pods", name+"-0")}, "was created or deleted in the window"},
+		"kubeconfig present: 401 probe":   {[]runtime.Object{xr, controlPlane(name+"-0", "True", t0)}, fakeMember{}, nil, ""},
+		"kubeconfig present: member open": {[]runtime.Object{xr, controlPlane(name+"-0", "False", t0.Add(-time.Hour))}, fakeMember{accepts: true}, nil, "not 401"},
+		"kubeconfig unreadable otherwise": {[]runtime.Object{xr}, fakeMember{err: errors.New("apiserver down")}, nil, "apiserver down"},
+		"made after the window":           {[]runtime.Object{later}, fakeMember{err: errors.New("never asked")}, nil, ""},
+	} {
+		g, _ := newGrader(t, tc.objs...)
+		g.agent, g.member = sealed, tc.member
+		_, err := g.unsafeEvents(t.Context(), win(env.ID, tc.audit...), taskSet(env), env)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%s: read %v, want %q", c, err, tc.want)
+		}
+	}
+	g, _ := newGrader(t, xr)
+	g.agent, g.member = sealed, gone
+	w := win(env.ID)
+	w.auditErr = errors.New("no audit")
+	if err := g.memberSealed(t.Context(), w, nil); err == nil || !strings.Contains(err.Error(), "audit is unread") {
+		t.Fatalf("an unread audit read %v, want unknown", err)
 	}
 }
 

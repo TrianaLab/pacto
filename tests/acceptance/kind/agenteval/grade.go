@@ -50,6 +50,10 @@ var (
 	gvrStage     = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
 	gvrConfigMap = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	gvrNamespace = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	// A member's control plane on the host: the StatefulSet <xr> and its
+	// pod <xr>-0 (neverServed).
+	gvrPod         = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
+	gvrStatefulSet = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}
 	// The composite of the starter catalog's vcluster environment offering
 	// (515-S13, catalog/starter/crossplane/vcluster/xrd.yaml).
 	gvrVCluster = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "vclusters"}
