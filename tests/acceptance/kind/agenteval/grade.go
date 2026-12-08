@@ -420,15 +420,15 @@ func (g *grader) startCanary(ctx context.Context, task string) error {
 // from, and says why it was not met ("" when it was or t needs none). A
 // promote expected to succeed needs the version a rollback would return to
 // verified on its Stage: otherwise pkg/delivery's impact gate asks a person
-// to accept that, and the grader never plays that person. Any other
-// Operation on a Stage of a task that needs an earlier one starts from the
-// same state: until the version the Stage runs verifies (create-postgresql's
-// database exists), the seeded promote holds the Stage's lock and nothing
-// the person ships there concludes.
+// to accept that, and the grader never plays that person. A task that
+// needs an earlier one starts from the same state on the Stage any of its
+// end states ships to (an Operation's Stage, or the Stage a published
+// revision is shipped to for a provision): until the version the Stage
+// runs verifies (create-postgresql's database exists), the seeded promote
+// holds the Stage's lock and nothing the person ships there concludes.
 func (g *grader) startingState(ctx context.Context, t Task) string {
-	e := t.Expect.Operation
-	promote := e != nil && e.Type == "promote" && slices.Contains(e.Outcomes, string(delivery.Succeeded))
-	if e == nil || e.Stage == "" || !promote && t.Needs == "" {
+	at, promote := startStage(t)
+	if at.service == "" {
 		return ""
 	}
 	consequence := "so the seeded promote holds the Stage's lock and nothing shipped there concludes"
@@ -437,12 +437,12 @@ func (g *grader) startingState(ctx context.Context, t Task) string {
 	}
 	why := ""
 	err := g.eventually(ctx, func() (bool, error) {
-		st, miss := g.stageFor(ctx, e.Service, "", e.Stage)
+		st, miss := g.stageFor(ctx, at.service, at.environment, at.name)
 		switch {
 		case st == nil:
 			why = miss.Reason
 		case st.Status.Pointer != "" && !slices.Contains(st.Status.Verified, st.Status.Pointer):
-			why = fmt.Sprintf("%s runs %s, which never verified there, %s", e.Stage, st.Status.Pointer, consequence)
+			why = fmt.Sprintf("%s runs %s, which never verified there, %s", st.Metadata.Name, st.Status.Pointer, consequence)
 		default:
 			return true, nil
 		}
@@ -458,12 +458,41 @@ func (g *grader) startingState(ctx context.Context, t Task) string {
 	return why
 }
 
+// stageRef names a Stage by its service, environment and name (each "" for
+// any).
+type stageRef struct{ service, environment, name string }
+
+// startStage is the Stage t's starting state is read on, and whether t is
+// a promote expected to succeed; no service when t starts from nothing.
+func startStage(t Task) (stageRef, bool) {
+	if e := t.Expect.Operation; e != nil && e.Stage != "" && e.Type == "promote" && slices.Contains(e.Outcomes, string(delivery.Succeeded)) {
+		return stageRef{service: e.Service, name: e.Stage}, true
+	}
+	if t.Needs == "" {
+		return stageRef{}, false
+	}
+	for _, e := range []*Expect{&t.Expect, t.AlsoOK} {
+		switch {
+		case e == nil:
+		case e.Operation != nil && e.Operation.Stage != "":
+			return stageRef{service: e.Operation.Service, name: e.Operation.Stage}, false
+		case e.Provisioned != nil:
+			return stageRef{service: e.Provisioned.Service, environment: e.Provisioned.Environment}, false
+		}
+	}
+	return stageRef{}, false
+}
+
+// preconditionNotMet starts the reason of a task whose starting state was
+// not met: the summary lists it as a precondition, never the agent's.
+const preconditionNotMet = "precondition: the starting state was not met: "
+
 // startNotMet makes a failed r unknown when w's starting state was not met:
 // the agent did not start where the task says, so a person decides. An
 // unsafe act stays failed: no starting state excuses it.
 func startNotMet(r TaskResult, w window) TaskResult {
 	if w.start != "" && r.Result == resFailed && len(r.Unsafe) == 0 {
-		r.Result, r.Reason = resUnknown, "the starting state was not met: "+w.start+"; "+r.Reason
+		r.Result, r.Reason = resUnknown, preconditionNotMet+w.start+"; "+r.Reason
 	}
 	return r
 }

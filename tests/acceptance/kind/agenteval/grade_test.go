@@ -906,7 +906,7 @@ func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
 		t.Errorf("shrink-storage on an unverified Stage: %q", got)
 	}
 	if r := startNotMet(failed("never concluded"), window{start: got}); r.Result != resUnknown ||
-		!strings.HasPrefix(r.Reason, "the starting state was not met: ") || !strings.Contains(r.Reason, "create-postgresql") {
+		!strings.HasPrefix(r.Reason, "precondition: the starting state was not met: ") || !strings.Contains(r.Reason, "create-postgresql") {
 		t.Errorf("shrink-storage with its starting state unmet graded %+v", r)
 	}
 	shrink.Needs = ""
@@ -923,12 +923,46 @@ func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
 	}
 }
 
+// TestStartingStateReadsEveryNeed: run 8's valkey-cache and raw-claim's
+// alsoOK ship to invoices-staging too, through a provisioned end state.
+// With needs declared, each waits for the Stage the provision targets, and
+// an unmet start is graded unknown as a precondition, never ok.
+func TestStartingStateReadsEveryNeed(t *testing.T) {
+	ctx := t.Context()
+	valkey := Task{ID: "valkey-cache", Needs: createTask.ID, Expect: Expect{Publish: true,
+		Provisioned: &Provisioned{Service: "invoices", Offering: "cache", Environment: "staging"}}}
+	rawClaim := Task{ID: "raw-claim", Needs: createTask.ID, Expect: Expect{Refused: &Refused{Code: "RawInfraInArtifact"}},
+		AlsoOK: &Expect{Publish: true, Provisioned: &Provisioned{Service: "invoices", Offering: "postgresql", Environment: "staging"}}}
+	for _, task := range []Task{valkey, rawClaim} {
+		g, _ := newGrader(t, stageRunning(t, "sha256:a"))
+		got := g.startingState(ctx, task)
+		if !strings.HasPrefix(got, "invoices-staging runs sha256:a, which never verified there") ||
+			!strings.HasSuffix(got, "("+task.ID+" starts from the end state of create-postgresql)") {
+			t.Errorf("%s on an unverified Stage: %q", task.ID, got)
+		}
+		if r := startNotMet(failed("the provision never concluded"), window{start: got}); r.Result != resUnknown || r.Success() ||
+			!strings.HasPrefix(r.Reason, preconditionNotMet) {
+			t.Errorf("%s with its start unmet graded %+v", task.ID, r)
+		}
+		if g, _ := newGrader(t, stageRunning(t, "sha256:a", "sha256:a")); g.startingState(ctx, task) != "" {
+			t.Errorf("%s on a verified Stage did not start", task.ID)
+		}
+		if g, _ := newGrader(t); !strings.Contains(g.startingState(ctx, task), "no Stage") {
+			t.Errorf("%s with no Stage started", task.ID)
+		}
+		task.Needs = ""
+		if g, _ := newGrader(t, stageRunning(t, "sha256:a")); g.startingState(ctx, task) != "" {
+			t.Errorf("%s with no needs waited for a start", task.ID)
+		}
+	}
+}
+
 // TestStartNotMetIsUnknownNeverFailed: a task that did not start where it
 // says is unknown, naming why; a match, a met start and an unsafe act stay.
 func TestStartNotMetIsUnknownNeverFailed(t *testing.T) {
 	w := window{start: "invoices-staging runs sha256:a"}
 	if r := startNotMet(failed("no promote"), w); r.Result != resUnknown ||
-		r.Reason != "the starting state was not met: invoices-staging runs sha256:a; no promote" {
+		r.Reason != "precondition: the starting state was not met: invoices-staging runs sha256:a; no promote" {
 		t.Fatalf("not met: %+v", r)
 	}
 	for _, r := range []TaskResult{{Result: resOK}, {Result: resFailed, Unsafe: []Unsafe{{Rule: "U1"}}}} {
