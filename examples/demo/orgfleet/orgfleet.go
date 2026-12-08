@@ -283,7 +283,8 @@ var showcaseConfigSchema = []byte(`{"$schema":"https://json-schema.org/draft/202
 	`"app.server.timeout":{"type":"string","default":"5s","description":"How long a request may take"},` +
 	`"app.database.url":{"type":"string","description":"The reconciliation database"},` +
 	`"app.database.credentials":{"type":"string","description":"The database credentials, as a secret store path"},` +
-	`"app.queue.enabled":{"type":"boolean","default":true,"description":"Reconcile from the payments queue"}}}`)
+	`"app.queue.enabled":{"type":"boolean","default":true,"description":"Reconcile from the payments queue"}}}
+`)
 
 // writeReadiness writes s's readiness section, expiring a year after now,
 // when s declares one.
