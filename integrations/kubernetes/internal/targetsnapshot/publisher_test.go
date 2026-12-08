@@ -295,6 +295,26 @@ func TestTargetPublisherPublishesOnTickAndStopsOnCancel(t *testing.T) {
 	}
 }
 
+// TestTargetPublisherPublishesOnWake: a Wake publishes at once, between
+// ticks that never come.
+func TestTargetPublisherPublishesOnWake(t *testing.T) {
+	e := newTargetsEnv(t, fakeReader())
+	e.p.Tick = func(time.Duration) <-chan time.Time { return nil }
+	wake := make(chan struct{})
+	e.p.Wake = wake
+	published := 0
+	e.p.Mode = func(context.Context) string { published++; return "" }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- e.p.Start(ctx) }()
+	wake <- struct{}{} // received only after the first publish
+	wake <- struct{}{} // received only after the second
+	cancel()
+	if err := <-done; err != nil || published != 3 {
+		t.Fatalf("Start: %v, %d publishes; want one at start and one per wake", err, published)
+	}
+}
+
 func TestTargetPublisherDefaultTicker(t *testing.T) {
 	e := newTargetsEnv(t, fakeReader())
 	e.p.Log = logr.Discard()
