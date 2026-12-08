@@ -160,8 +160,11 @@ FIRST_VC_PORT=5710
 # whenever it dies (a pod that restarted or rolled, a connection to the
 # apiserver cut while the node is busy: run 4 lost its plain forwards of the
 # registry and of a virtual cluster that way); sets LOOP_PID, the loop's pid.
+# The loop holds none of the caller's stdio: a caller that pipes begin, end
+# or grade (RUN.md's `| tee`) would otherwise wait on the loop for EOF.
 forward_loop() {
-  ( trap - EXIT; while :; do kubectl -n "$1" port-forward "$2" "$3" >/dev/null 2>&1 || true; sleep 1; done ) &
+  ( trap - EXIT; while :; do kubectl -n "$1" port-forward "$2" "$3" >/dev/null 2>&1 || true; sleep 1; done ) \
+    </dev/null >/dev/null 2>&1 &
   LOOP_PID=$!
 }
 
@@ -217,7 +220,7 @@ ci_sign() {
 # trust hands to the hub and to the members.
 ci_sigstore() {
   mkdir -p "$OUT"
-  "$SIGN_BIN" -serve "$WORK/ci-sigstore.env" -root "$KEYS/root-ci.json" >"$WORK/ci-sigstore.log" 2>&1 &
+  "$SIGN_BIN" -serve "$WORK/ci-sigstore.env" -root "$KEYS/root-ci.json" </dev/null >"$WORK/ci-sigstore.log" 2>&1 &
   CI_SIGSTORE_PID=$!
   echo "$CI_SIGSTORE_PID" >> "$OUT/pids"
   eventually 20 test -s "$WORK/ci-sigstore.env" || fail "the CI Sigstore never served: $(cat "$WORK/ci-sigstore.log")"
@@ -310,7 +313,7 @@ dashboard_log_follower() {
           done ) &
       done
       sleep 5
-    done ) >/dev/null 2>&1 &
+    done ) </dev/null >/dev/null 2>&1 &
   echo "$!" >> "$OUT/pids"
 }
 
