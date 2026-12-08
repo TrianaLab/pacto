@@ -70,7 +70,9 @@
     const p = t.closest<SVGElement>('.iso-p[data-drill]'); if (p && onDrill) { if (onDrill(p.dataset.drill!)) gen++; return; }
     const g = t.closest<SVGElement>('.iso-n'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
     const n = sc.nodes[+g.dataset.i!];
-    if (onPick && onPick(n)) { gen++; return; } if (n.href) go(n.href);
+    if (onPick && onPick(n)) { gen++; return; }
+    // a model with nowhere to go answers a click as it answers focus: what it is, and its links lit
+    if (n.href) go(n.href); else { const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; }
   }
   let noclick = false;
   const tipAt = (n: INode | null, cx = 0, cy = 0) => { if (!n) { tip = null; return; } const r = host.getBoundingClientRect(); tip = { n, x: cx - r.left + 14, y: cy - r.top + 14 }; };

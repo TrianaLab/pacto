@@ -271,6 +271,10 @@ async function crawlRoute(ctx, r, vp) {
           if (fx.nav && h0 && unsigned(h0) === unsigned(h1)) fx.nav = false;
         }
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
+        // a glossary term, and an isometric model with no link (focusable as in the 3D copy), answer hover and focus, before
+        // any click, with what they are: the term's sentence in the one #gloss-tip, the model's card in its stage's .iso-tip
+        if (!fx.tip) fx.tip = await el.evaluate((x) => (x.matches('dfn.term[data-term]') && x.getAttribute('aria-describedby') === 'gloss-tip' && !document.querySelector('#gloss-tip')?.hidden) ||
+          (x.matches('g.iso-n') && !!x.closest('.iso-stage')?.querySelector('.iso-tip:not([hidden])'))).catch(() => false);
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
         const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
