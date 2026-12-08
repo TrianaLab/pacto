@@ -530,6 +530,25 @@ func TestBlockRegistryListUnderPrefix(t *testing.T) {
 	}
 }
 
+// TestBlockRegistryListEnvironmentOfferings: listing kind
+// environment-offering lists the offerings that produce a cluster, the
+// test the validator applies to add_environments[].offering, leaves out
+// every other offering and says how a service uses one.
+func TestBlockRegistryListEnvironmentOfferings(t *testing.T) {
+	e := newIdxEnv(t)
+	e.pushAt(t, "acme/vcluster", "pactoVersion: \"2.6\"\nservice: {name: vcluster, version: 2.0.0, offering: vcluster, owner: {team: platform}}\n"+
+		"capabilities:\n  - {type: extension, ref: pacto.trianalab.io/cluster}\n", "")
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	e.pushAt(t, "acme/postgresql", "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: platform}}\n", "")
+	page, err := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Kind: block.KindEnvironmentOffering})
+	if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != "vcluster" || page.Partial != "" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if len(page.Limitations) != 1 || !strings.Contains(page.Limitations[0], "add_environments[].offering") {
+		t.Fatalf("no word on how a service uses one: %q", page.Limitations)
+	}
+}
+
 // TestBlockRegistryListFilters: a consumable listing keeps the offerings
 // the caller may consume in its fleet, partial when that fleet was read in
 // part; the index holds no draft or inferred block, so those listings are
