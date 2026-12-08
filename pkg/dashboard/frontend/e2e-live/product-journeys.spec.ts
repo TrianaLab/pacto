@@ -79,7 +79,8 @@ test('C: the orders contract carries a content digest and its declaration', asyn
 test('D: the checkout target is a distinct entity matched to its running revision', async ({ page }) => {
   test.skip(!surfaceProvides(CAPABILITY_OPERATIONAL_TARGET), `the ${fixture.surface} surface provides no ${CAPABILITY_OPERATIONAL_TARGET}: nothing there reconciles a Pacto CR`);
   await open(page, entityUrl('services', fixture.checkoutName));
-  const link = view(page).locator('a[href^="#/targets/"]').first();
+  // a page holds folded or isometric copies of its links: the one a reader reaches is the visible one
+  const link = view(page).locator('a[href^="#/targets/"]').filter({ visible: true }).first();
   await expect(link).toBeVisible({ timeout: T });
   await link.click();
   await expect(page).toHaveURL(/#\/targets\//);
@@ -95,7 +96,7 @@ test('D: the checkout target is a distinct entity matched to its running revisio
 // E — the map draws the fleet, and the edge from orders to checkout is the backend's matched edge.
 test('E: the dependency map draws the fleet and the matched orders edge', async ({ page }) => {
   await open(page, '#/graph');
-  await expect(view(page).locator('canvas, svg').first()).toBeVisible({ timeout: T });
+  await expect(view(page).locator('canvas, svg').filter({ visible: true }).first()).toBeVisible({ timeout: T });
   const focus = await api(page, `/api/fleet/map/focus?service=${encodeURIComponent(fixture.ordersService)}`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dep = (focus.edges ?? []).filter((e: any) => e.relation === 'dependency' && `${e.from.label} ${e.to.label}`.includes(fixture.ordersName) && `${e.from.label} ${e.to.label}`.includes(fixture.checkoutName));
@@ -107,7 +108,8 @@ test('E: the dependency map draws the fleet and the matched orders edge', async 
 test('F: the managed observation source has its own page, kind and health', async ({ page }) => {
   await open(page, entityUrl('sources', fixture.observationSource));
   await expect(title(page)).toHaveText(fixture.observationSource);
-  await expect(view(page).locator('.ph .asof')).toHaveText('observation');
+  // the header names the source's kind, then when it was read
+  await expect(view(page).locator('.ph .asof')).toHaveText(/^observation\b/);
   await expect(view(page).locator('.ph')).toContainText('available');
 });
 
@@ -122,8 +124,10 @@ test('G: comparing the two published checkout revisions finds a breaking change 
 test('H: the external payments target is reachable and attributed to the Evidence Server', async ({ page }) => {
   await open(page, entityUrl('services', fixture.evidenceService));
   const link = view(page).locator('a[href^="#/targets/"]');
-  await expect(link).toHaveCount(1, { timeout: T }); // external: evidence is the only witness
-  await link.click();
+  // external: evidence is the only witness, so every link the page draws to a target names the one target
+  const targets = () => link.evaluateAll((as) => [...new Set(as.filter((a) => (a as HTMLElement).checkVisibility()).map((a) => a.getAttribute('href')))]);
+  await expect.poll(targets, { timeout: T }).toHaveLength(1);
+  await link.filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/#\/targets\//);
   await expect(view(page)).toContainText(fixture.evidenceSource, { timeout: T });
 });
