@@ -1,4 +1,6 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs';
+await realGate('code-test');
 // Code in every builder path. Create flow (a Composition found, an offering found, a starter, a running release): Form → Code
 // (the declaration), the field editor's YAML → Form, invalid value → refusal code at its line and the way forward blocked;
 // highlighting, wrap, focusable scroll, copy. Build › Environments and Settings keep the Form | Code switch.
