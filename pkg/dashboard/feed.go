@@ -107,6 +107,9 @@ func (r *feedRing) observe(q *fleet.Query, now time.Time) {
 	}
 	prev := r.last
 	r.last = q
+	// A paged read pins its cursor to the snapshot's content identity, a hash of the whole snapshot computed once per
+	// snapshot: worked out here, off the path of the first read that pages (the vulnerability page at fleet scale).
+	go q.ContentID()
 	if prev == nil || prev.SnapshotForSerialization().Completeness == fleet.CompletenessEmpty {
 		// A snapshot still discovering would report every read as new.
 		r.seen, r.states = revisionKeys(q), nil
