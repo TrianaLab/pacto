@@ -133,7 +133,7 @@ window.__vqa = function () {
     for (const grp of byCls.values()) { if (grp.length < 2) continue; const rs = grp.map((k) => k.getBoundingClientRect());
       for (let i = 1; i < rs.length; i++) { const a = rs[i - 1], b = rs[i]; const dTop = Math.abs(a.top - b.top), dLeft = Math.abs(a.left - b.left);
         if (b.left > a.right - 2 && dTop > 1 && dTop <= 6 && flexRow && ps.alignItems !== 'baseline' && Math.abs(a.height - b.height) < 1) add('misalign-top', grp[i], `top differs by ${dTop.toFixed(1)}px from previous sibling`);
-        if (b.top > a.bottom - 2 && dLeft > 1 && dLeft <= 6 && ps.textAlign !== 'center' && ps.alignItems !== 'center') add('misalign-left', grp[i], `left differs by ${dLeft.toFixed(1)}px from previous sibling`);
+        if (b.top > a.bottom - 2 && dLeft > 1 && dLeft <= 6 && ps.textAlign !== 'center' && ps.alignItems !== 'center' && cs(grp[i]).display !== 'inline') add('misalign-left', grp[i], `left differs by ${dLeft.toFixed(1)}px from previous sibling`);
       }
       /* uneven heights are allowed when cards size to content; empty-bottom covers stretched cards */
     }
