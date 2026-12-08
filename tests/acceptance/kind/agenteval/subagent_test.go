@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,12 +29,12 @@ func subagentEval(t *testing.T) *eval {
 		}
 		return map[string]string{"a/v1/X/ns/n": "1:a"}, nil
 	}
-	e.audit = func(context.Context) ([]byte, error) {
+	e.audit = func(_ context.Context, read func(io.Reader) error) error {
 		var evs []auditEvent
 		for _, task := range e.ts.Tasks {
 			evs = append(evs, canary(task.ID))
 		}
-		return auditLines(at, evs...), nil
+		return read(bytes.NewReader(auditLines(at, evs...)))
 	}
 	e.tokenFile = filepath.Join(e.out, "agent.token")
 	if err := os.WriteFile(e.tokenFile, []byte("tok\n"), 0o600); err != nil {

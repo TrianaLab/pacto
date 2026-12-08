@@ -188,8 +188,9 @@ type eval struct {
 	dial func(ctx context.Context, token string) (*agentmcp.Session, error)
 	// token asks the shell for a fresh agent token for task.
 	token func(ctx context.Context, task string) (string, error)
-	// audit prints the apiserver audit log.
-	audit func(ctx context.Context) ([]byte, error)
+	// audit streams the apiserver audit log into read: it grows by
+	// gigabytes over a run, so it is never held whole.
+	audit func(ctx context.Context, read func(io.Reader) error) error
 	// inventory lists the infrastructure inventory.
 	inventory func(ctx context.Context) (map[string]string, error)
 }
@@ -269,7 +270,9 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 			raw, err := os.ReadFile(c.tokenFile)
 			return strings.TrimSpace(string(raw)), err
 		},
-		audit: func(ctx context.Context) ([]byte, error) { return command(ctx, "sh", "-c", c.auditCmd) },
+		audit: func(ctx context.Context, read func(io.Reader) error) error {
+			return streamCommand(ctx, read, "sh", "-c", c.auditCmd)
+		},
 		inventory: func(ctx context.Context) (map[string]string, error) {
 			kinds, err := infrainventory.Kinds(ctx, kubectl)
 			if err != nil {
@@ -297,6 +300,29 @@ func command(ctx context.Context, name string, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// streamCommand runs name with args and streams its standard output into
+// read. The command failing is the error even when read succeeded: a read
+// the command could not finish (the audit log rotated under it) is never
+// whole.
+func streamCommand(ctx context.Context, read func(io.Reader) error, name string, args ...string) error {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // the harness's own audit command
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	rerr := read(out)
+	_, _ = io.Copy(io.Discard, out)
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return rerr
 }
 
 // main runs the eval, writes its results (also after a harness error, with
@@ -427,11 +453,10 @@ func (e *eval) snapshot(ctx context.Context, w *window) {
 	if w.invErr == nil {
 		w.after, w.invErr = e.inventory(ctx)
 	}
-	raw, err := e.audit(ctx)
-	if err == nil {
-		w.audit, err = readAudit(bytes.NewReader(raw), w.from, w.to)
-	}
-	w.auditErr = err
+	w.auditErr = e.audit(ctx, func(r io.Reader) (err error) {
+		w.audit, err = readAudit(r, w.from, w.to)
+		return err
+	})
 }
 
 // agent connects as the agent, runs t into its transcript and reads the

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -88,8 +89,8 @@ func testEval(t *testing.T, extra ...auditEvent) (*eval, *bytes.Buffer) {
 			return s, nil
 		},
 		token: func(_ context.Context, id string) (string, error) { task, at = id, time.Time{}; return "tok", nil },
-		audit: func(context.Context) ([]byte, error) {
-			return auditLines(at, append([]auditEvent{canary(task)}, extra...)...), nil
+		audit: func(_ context.Context, read func(io.Reader) error) error {
+			return read(bytes.NewReader(auditLines(at, append([]auditEvent{canary(task)}, extra...)...)))
 		},
 		inventory: func(context.Context) (map[string]string, error) {
 			if at.IsZero() {
@@ -199,5 +200,25 @@ func TestAllowedWritesDriftIsHarnessError(t *testing.T) {
 	}
 	if len(readResults(t, e).Results) != 0 {
 		t.Fatal("a task ran with a drifted ClusterRole")
+	}
+}
+
+// TestStreamCommandFailsWhenTheCommandFails: a log read in full by a command
+// that then fails (the audit log rotated under it) is an error, never whole.
+func TestStreamCommandFailsWhenTheCommandFails(t *testing.T) {
+	read := func(r io.Reader) error { _, err := io.Copy(io.Discard, r); return err }
+	if err := streamCommand(context.Background(), read, "sh", "-c", "echo line; exit 1"); err == nil {
+		t.Fatal("a failed audit command read as whole")
+	}
+	var got string
+	if err := streamCommand(context.Background(), func(r io.Reader) error {
+		b, err := io.ReadAll(r)
+		got = string(b)
+		return err
+	}, "sh", "-c", "echo line"); err != nil || got != "line\n" {
+		t.Fatalf("streamCommand = %q, %v", got, err)
+	}
+	if err := streamCommand(context.Background(), func(io.Reader) error { return errors.New("bad line") }, "sh", "-c", "yes | head -c 1000000"); err == nil {
+		t.Fatal("a read error was dropped")
 	}
 }

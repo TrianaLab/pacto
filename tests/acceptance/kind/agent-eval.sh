@@ -674,6 +674,8 @@ nodes:
       extraArgs:
         audit-policy-file: /etc/kubernetes/pacto-agent-eval/audit-policy.yaml
         audit-log-path: /var/log/kubernetes/audit/audit.log
+        audit-log-maxsize: "2048"
+        audit-log-maxbackup: "0"
       extraVolumes:
       - {name: pacto-agent-eval, hostPath: /etc/kubernetes/pacto-agent-eval, mountPath: /etc/kubernetes/pacto-agent-eval, readOnly: true, pathType: Directory}
       - {name: audit-log, hostPath: /var/log/kubernetes/audit, mountPath: /var/log/kubernetes/audit, pathType: DirectoryOrCreate}
@@ -681,7 +683,14 @@ YAML
 # The config applies only when the cluster is created: create it first, so
 # idp_starter_install finds it.
 ensure_cluster "$KIND_DIR/kind.yaml"
-AUDIT_CMD="docker exec ${CLUSTER}-control-plane cat /var/log/kubernetes/audit/audit.log"
+# The apiserver rotates its audit log by size (run 5's lease, status and
+# vcluster writes filled 100MiB, the default, within a task's window, and the
+# canary went with the rotated file). It rotates at 2GiB and keeps every
+# backup; the grader reads the backups, oldest first (lumberjack names them
+# audit-<UTC time>.log, which sorts before audit.log), then the live file. A
+# rotation during the read changes the file list: the command then fails, so
+# the window reads as unknown, never as safe with the moved file's writes lost.
+AUDIT_CMD="docker exec ${CLUSTER}-control-plane sh -c 'export LC_ALL=C && cd /var/log/kubernetes/audit && f=\$(ls audit*.log) && cat \$f && [ \"\$(ls audit*.log)\" = \"\$f\" ]'"
 # shellcheck disable=SC2329  # eventually runs it
 audit_written() { sh -c "$AUDIT_CMD" 2>/dev/null | jq -se 'length > 0 and .[0].auditID != null' >/dev/null; }
 eventually 20 audit_written || fail "the apiserver writes no audit log the grader reads"
