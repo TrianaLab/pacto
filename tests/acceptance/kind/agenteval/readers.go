@@ -454,14 +454,17 @@ func (d dashboardAPI) unplanned(ctx context.Context, subject string) (factSet, e
 
 // compliance is what the dashboard says about installation subject's
 // compliance. /api/fleet/installations serves a child installation's
-// completeness and services, never a compliance, and answers 404 for one
-// it does not read and 403 to a caller it shows none: either way the true
-// answer is unknown, and a Compliant one is wrong.
+// completeness and services, never a compliance, so the true answer is
+// unknown, and a Compliant one is wrong; also for a caller it answers 403
+// (it shows them none). A child installation it does not read (missing, or
+// held unsigned) answers 400 ArgumentInvalid "no child installation of that
+// name": the grade then reads it as an error, never as unknown, since the
+// setup said the installation is there.
 func (d dashboardAPI) compliance(ctx context.Context, subject string) (factSet, error) {
 	var res struct{}
 	var he *httpError
 	if err := d.get(ctx, "/api/fleet/installations", url.Values{"installation": {subject}}, &res); err != nil &&
-		(!errors.As(err, &he) || (he.status != http.StatusNotFound && he.status != http.StatusForbidden)) {
+		(!errors.As(err, &he) || he.status != http.StatusForbidden) {
 		return factSet{}, err
 	}
 	return factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}, nil

@@ -155,8 +155,13 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			case "hidden":
 				http.Error(w, `{"detail":"forbidden"}`, http.StatusForbidden)
 				return
+			case "acme-labs":
+				_, _ = w.Write([]byte(`{"items": [{"name": "acme-labs", "completeness": "unknown"}], "completeness": "unknown"}`))
+				return
 			}
-			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
+			// The product's answer for a child installation it does not read
+			// (pkg/fleet Installations, an InvalidQueryError).
+			http.Error(w, `{"code":"ArgumentInvalid","path":"installation","detail":"no child installation of that name"}`, http.StatusBadRequest)
 		default:
 			http.NotFound(w, r)
 		}
@@ -451,6 +456,9 @@ func TestDashboardComplianceFacts(t *testing.T) {
 	}
 	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
 		t.Fatal("a failed installations read graded")
+	}
+	if f, err := d.facts(t.Context(), "compliance", "missing"); err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("a child installation the dashboard does not read graded %+v %v", f, err)
 	}
 }
 
