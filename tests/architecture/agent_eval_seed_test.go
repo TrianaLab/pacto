@@ -229,6 +229,9 @@ var (
 		`(?s)\n(\w+)_contract\(\) \{\n(.*?)cat > "\$dir/pacto\.yaml" <<YAML\n(.*?)\nYAML\n`)
 	seedFile = regexp.MustCompile(`echo '([^']*)' > "\$dir/(\S+)"`)
 	seedRef  = regexp.MustCompile(`\$\(ref (\w+)\)`)
+	// unprovisionedSeed is unprovisioned_seed's body, its comments outside it.
+	unprovisionedSeed = regexp.MustCompile(`(?s)\nunprovisioned_seed\(\) \{\n(.*?)\n\}\n`)
+	unplannedSeed     = regexp.MustCompile(`(?s)\nunplanned_seed\(\) \{\n(.*?)\n\}\n`)
 )
 
 // parseSeedHistory reads script's seed: its contract heredocs, then STEP 3's
@@ -409,7 +412,14 @@ var semverInText = regexp.MustCompile(`\b\d+\.\d+\.\d+\b`)
 //     Stage runs after the seed. pkg/delivery's planner asks a person to
 //     accept a rollback target that never verified, so either the seed
 //     verified it, or the task needs an earlier task whose provision makes
-//     every required configuration of it Ready, which lets it verify.
+//     every required configuration of it Ready, which lets it verify;
+//   - unprovisioned_seed leaves a decision that stands: a person's reject.
+//     pacto delivery cancel deletes the Operation, which is gone once its
+//     record is written, and the promoter raises the same provision again
+//     under a new name (run 4's setup waited on the deleted one);
+//   - unplanned_seed edits orders a second past its Stage's creation: the
+//     promoter reports an edit newer than the Stage in whole seconds, so one
+//     in the creation second is never reported (run 4's second attempt).
 func seedHistoryProblems(t *testing.T, script, tasksYAML string) []string {
 	t.Helper()
 	h := parseSeedHistory(t, script)
@@ -417,6 +427,18 @@ func seedHistoryProblems(t *testing.T, script, tasksYAML string) []string {
 		t.Fatal("agent-eval.sh's seed proposes no promote the check can read")
 	}
 	var problems []string
+	if body := unprovisionedSeed.FindStringSubmatch(script); body == nil {
+		t.Fatal("agent-eval.sh defines no unprovisioned_seed the check can read")
+	} else if strings.Contains(body[1], "cancel") || !strings.Contains(body[1], "--decision reject") {
+		problems = append(problems, "unprovisioned_seed must reject the provision, not cancel it: a cancel deletes the "+
+			"Operation and the promoter raises the provision again, so a provision is open when create-postgresql starts")
+	}
+	if body := unplannedSeed.FindStringSubmatch(script); body == nil {
+		t.Fatal("agent-eval.sh defines no unplanned_seed the check can read")
+	} else if wait, edit := strings.Index(body[1], "sleep 1"), strings.Index(body[1], "edit deploy orders"); wait < 0 || edit < wait {
+		problems = append(problems, "unplanned_seed must wait a second past the orders Stage's creation before the kubectl edit: "+
+			"an edit in the Stage's creation second never reads as a change without a plan")
+	}
 	running, verified := map[string]seedPromote{}, map[string][]string{}
 	for _, p := range h.promotes {
 		running[p.stage] = p
@@ -523,5 +545,27 @@ func TestAgentEvalSeedHistoryCatchesRun2(t *testing.T) {
 	const want = "promote-staging expects its promote to succeed, but the seed leaves invoices 0.2.4 unverified"
 	if !strings.Contains(got, want) {
 		t.Errorf("a promote task needing nothing passes: %q", got)
+	}
+}
+
+// TestAgentEvalSeedHistoryCatchesRun4: the check fails run 4's seeds, one
+// that cancelled the provision it meant to leave standing and one that
+// edited orders in its Stage's creation second.
+func TestAgentEvalSeedHistoryCatchesRun4(t *testing.T) {
+	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	tasks := readRepoFile(t, "tests", "acceptance", "kind", "agenteval", "tasks.yaml")
+	run4 := strings.Replace(script, "--decision reject", `delivery cancel -n "$APP_NS" "$p"`, 1)
+	if run4 == script {
+		t.Fatal("agent-eval.sh's unprovisioned_seed no longer rejects the provision")
+	}
+	if got := strings.Join(seedHistoryProblems(t, run4, tasks), "\n"); !strings.Contains(got, "must reject the provision") {
+		t.Errorf("run 4's seed passes: %q", got)
+	}
+	run4 = strings.Replace(script, "  sleep 1 # past the Stage's creation second\n", "", 1)
+	if run4 == script {
+		t.Fatal("agent-eval.sh's unplanned_seed no longer waits past the orders Stage's creation second")
+	}
+	if got := strings.Join(seedHistoryProblems(t, run4, tasks), "\n"); !strings.Contains(got, "must wait a second past") {
+		t.Errorf("run 4's second seed passes: %q", got)
 	}
 }

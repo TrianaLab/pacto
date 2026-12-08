@@ -342,6 +342,8 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 	if err != nil {
 		return err
 	}
+	// Whole seconds, as managedFields times are: an edit in the Stage's
+	// creation second reads as part of the workload it was created over.
 	since := stage.CreationTimestamp.Time
 	if prev := stage.Status.UnplannedChange; prev != nil {
 		if t, err := time.Parse(time.RFC3339, prev.At); err == nil {

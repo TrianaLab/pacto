@@ -35,7 +35,7 @@
 #   - the dashboard's stats repository, so pacto_feedback leaves run records,
 #     and its push credential, so the drafts agents plan wait as pending;
 #   - the seed: invoices 0.2.4 running in invoices-staging, its PostgreSQL
-#     (small, 20 GiB) declared but never provisioned (a person cancelled the
+#     (small, 20 GiB) declared but never provisioned (a person rejected the
 #     provision the promoter raised), so its promote waits held VerifyUnknown
 #     until create-postgresql makes the database and verifies it (the
 #     starting state promote-staging needs), 0.3.0 released (a
@@ -910,7 +910,10 @@ sources_seed() {
 # unplanned_seed — orders, a Deployment in $APP_NS behind a hand-written
 # Stage no operation ever moved, edited by hand with kubectl edit (field
 # manager kubectl-edit): the promoter reports it as a change without a
-# plan, the finding change-without-plan asks about.
+# plan, the finding change-without-plan asks about. The edit waits a second
+# past the Stage's creation: the promoter reports a hand edit newer than the
+# Stage, and managedFields and creationTimestamp are whole seconds, so an
+# edit in the Stage's creation second never reads newer (run 4's setup).
 unplanned_seed() {
   kubectl -n "$APP_NS" create deployment orders --image="${PAUSE_IMG%@*}" --dry-run=client -o yaml | kubectl -n "$APP_NS" create -f - >/dev/null
   kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
@@ -930,6 +933,10 @@ YAML
 sed -i.bak 's/^  replicas: 1$/  replicas: 2/' "$1"
 SH
   chmod +x "$WORK/edit-replicas.sh"
+  # shellcheck disable=SC2329  # eventually runs it
+  seeded() { [ -n "$(kubectl -n "$APP_NS" get stage orders -o jsonpath='{.status.stream.id}')" ]; }
+  eventually 60 seeded || fail "the promoter never took the orders Stage: $(kubectl -n "$APP_NS" get stage orders -o json | jq -c .status)"
+  sleep 1 # past the Stage's creation second
   KUBE_EDITOR="$WORK/edit-replicas.sh" kubectl -n "$APP_NS" edit deploy orders >/dev/null || fail "kubectl edit of the orders Deployment failed"
   # shellcheck disable=SC2329  # eventually runs it
   reported() {
@@ -993,22 +1000,34 @@ settle_shipped() {
 # verify_unknown NS OP — OP shipped and waits held VerifyUnknown.
 verify_unknown() { held "$1" "$2" && [ "$(field "$1" "$2" reason)" = VerifyUnknown ]; }
 
-# unprovisioned_seed SERVICE VERSION — carol cancels the provision the
+# unprovisioned_seed SERVICE VERSION — carol rejects the provision the
 # promoter raises for the database SERVICE VERSION declares, so the database
-# is declared but never made (create-postgresql). A cancelled provision
-# stands: the promoter never raises the same one again.
+# is declared but never made and no provision is open (create-postgresql).
+# A reject, not a cancel: pacto delivery cancel deletes the Operation, which
+# is gone once its record is written, and the promoter raises the same
+# provision again under a new name (raisedBefore reads live Operations). A
+# rejected one stays, and stands.
 unprovisioned_seed() {
   local p
   p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
   eventually 60 held "$APP_NS" "$p" \
     || fail "the provision $p of $1 $2 was never held for a person: $(field "$APP_NS" "$p" phase)"
-  person_cancel "$APP_NS" "$p"
+  reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$p" -n "$APP_NS" --keyless=false \
+    --decision reject --note "the seed leaves the database unmade" >/dev/null \
+    || fail "carol could not reject $APP_NS/$p"
   eventually 80 concluded "$APP_NS" "$p" \
-    || fail "the cancelled provision $p never concluded: $(field "$APP_NS" "$p" phase)"
-  [[ "$(outcome "$APP_NS" "$p")" == Cancelled/* ]] \
-    || fail "the provision $p concluded $(outcome "$APP_NS" "$p"), want Cancelled"
+    || fail "the rejected provision $p never concluded: $(field "$APP_NS" "$p" phase)"
+  [[ "$(outcome "$APP_NS" "$p")" == Rejected/* ]] \
+    || fail "the provision $p concluded $(outcome "$APP_NS" "$p"), want Rejected"
+  no_open_prov "$1-staging"
   ! kubectl -n "$APP_NS" get "postgresqls.$GROUP" "$1-database-staging" >/dev/null 2>&1 \
-    || fail "the $1 database exists although its provision was cancelled"
+    || fail "the $1 database exists although its provision was rejected"
+}
+# no_open_prov STAGE — no provision of STAGE waits open: the agent proposes it.
+no_open_prov() {
+  local open
+  open="$(ops "$APP_NS" | jq -c --arg s "$1" '[.items[] | select(.spec.stage == $s and .spec.type == "delivery.pacto.trianalab.io/provision" and .status.phase != "Concluded") | {n: .metadata.name, p: .status.phase}]')"
+  [ "$open" = "[]" ] || fail "a provision of $1 is open, the agent must propose it: $open"
 }
 
 # payments_seed — payments 1.0.0 runs in eu-prod in $PAYMENTS_NS: alice
@@ -1137,7 +1156,7 @@ verify_unknown "$APP_NS" invoices-staging-0-2-4 \
     "$(field "$APP_NS" invoices-staging-0-2-4 message)"
 runs "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $(d invoices 0.2.4)"
 # The promoter raises the provision of the database 0.2.4 asks for; carol
-# cancels it, so create-postgresql starts with the database declared and
+# rejects it, so create-postgresql starts with the database declared and
 # nothing made.
 unprovisioned_seed invoices 0.2.4
 # CI releases 0.3.0: a candidate on both Stages, promoted nowhere (advise),
@@ -1154,6 +1173,7 @@ ladder_seed
 verify_unknown "$APP_NS" invoices-staging-0-2-4 \
   || fail "the promote of invoices 0.2.4 left held VerifyUnknown before any task ran:" \
     "$(field "$APP_NS" invoices-staging-0-2-4 phase) $(outcome "$APP_NS" invoices-staging-0-2-4)"
+no_open_prov invoices-staging
 pass "invoices 0.2.4 runs in invoices-staging held VerifyUnknown, its database declared and not made," \
   "0.3.0 is released ($(c invoices 0.3.0))," \
   "reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin," \

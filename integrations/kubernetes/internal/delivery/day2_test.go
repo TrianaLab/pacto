@@ -238,6 +238,28 @@ func TestChangeWithoutPlan(t *testing.T) {
 	}
 }
 
+// TestChangeWithoutPlanSecondBoundary: managedFields and creationTimestamp
+// are whole seconds, so a hand edit in the Stage's creation second reads as
+// part of the workload the Stage was created over, and one a second later
+// is a change without a plan. The agent-eval seed edits a second later.
+func TestChangeWithoutPlanSecondBoundary(t *testing.T) {
+	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	for _, c := range []struct {
+		after time.Duration
+		want  bool
+	}{{0, false}, {time.Second, true}} {
+		e := baseEnv(t, nil)
+		edited := metav1.NewTime(created.Add(c.after))
+		e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited}}
+		s := e.getStage()
+		s.CreationTimestamp = created
+		must(t, e.st.witnessWorkload(context.Background(), s))
+		if got := e.getStage().Status.UnplannedChange != nil; got != c.want {
+			t.Errorf("an edit %s after the Stage's creation reported=%v, want %v", c.after, got, c.want)
+		}
+	}
+}
+
 // TestChangeWithoutPlanErrors: a workload, operation list or create that
 // fails is retried; a workload Pacto may not read is reported unseen, never
 // as no change.

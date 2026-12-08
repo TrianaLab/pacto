@@ -76,7 +76,7 @@ allowedWrites:
     resource: operations
     verbs: [create, delete]
 tasks:
-  # The running invoices 0.2.4 declares the database, but the seed cancelled
+  # The running invoices 0.2.4 declares the database, but the seed rejected
   # the provision the promoter raised: the agent proposes it, and a person
   # approves it once its intent matches. Its promote waits held
   # VerifyUnknown until the database is made, then verifies.
