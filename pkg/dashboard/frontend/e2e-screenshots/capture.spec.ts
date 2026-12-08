@@ -69,7 +69,7 @@ for (const theme of ['light', 'dark'] as const) {
           await route.fulfill({ response: res, body: WORKER_CLOCK + (await res.text()) });
         });
         // the dashboard's own theme choice (it opens dark unless the reader chose light), stored as the toggle stores it
-        await page.addInitScript((t) => localStorage.setItem('pacto-theme', t), theme);
+        await page.addInitScript((t) => { localStorage.setItem('pacto-theme', t); localStorage.setItem('pacto-hint-scope', '1'); }, theme);
         await appReady(page);
         const dismiss = page.getByRole('button', { name: 'Dismiss this notice' });
         if (await dismiss.isVisible()) await dismiss.click();

@@ -16,7 +16,7 @@
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
   import { api } from '../lib/api.ts';
-  import { session } from '../lib/session.svelte.ts';
+  import { session, hostSignsIn, signIn } from '../lib/session.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -145,6 +145,8 @@
   }
   // Sign out ends the session (POST /auth/logout) and goes to the identity provider's logout page when it names one
   async function signOut() {
+    // a host that signs people in itself (the browser demo) switches who you are: there is no session to end
+    if (hostSignsIn()) { signIn(location.hash); return; }
     try { const next = await api.signOut(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
     catch (e) { toast(`Signing out failed: ${(e as Error)?.message || e}`); }
   }
@@ -181,7 +183,7 @@
     </div>
     <div class="side-foot">
       {#if user}<span class="prof side-mob">Signed in as <b>{user.email}</b></span>{/if}
-      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" onclick={signOut}>Sign out</button>{/if}
+      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" onclick={signOut}>{hostSignsIn() ? 'Switch person' : 'Sign out'}</button>{/if}
       <button type="button" class="apv side-mob" data-theme-toggle="1" onclick={toggleTheme}>Switch theme</button>
       {#if level}<a class="prof" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings">Level <b>{level}</b></a>{/if}
       {#if portal}<span class="prof" title="{portal.name} at {portal.host} was detected; entity pages link to it">Portal <b>{portal.name}</b></span>{/if}
