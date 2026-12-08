@@ -107,9 +107,13 @@ spec:
                   registry: ""
                   repository: {{ $repo }}
                   tag: {{ trimPrefix (printf "%s:" $repo) $image | quote }}
-                # One StatefulSet whatever the count, so a change of replicas
-                # never moves the primary's data.
-                replica: {enabled: true, replicas: {{ $spec.replicas }}}
+                # A persistent cache runs one StatefulSet whatever the count,
+                # so a change of replicas never moves the primary's data; the
+                # chart refuses replication with no volume, so a cache without
+                # persistence runs one standalone server. persistence is set
+                # once, so the mode never flips, and Pacto and the XRD refuse
+                # more than one replica without it (ReplicasNeedPersistence).
+                replica: {enabled: {{ $spec.persistence }}, replicas: {{ $spec.replicas }}}
                 auth:
                   enabled: true
                   usersExistingSecret: {{ $auth }}

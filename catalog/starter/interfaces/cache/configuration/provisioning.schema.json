@@ -37,5 +37,23 @@
     "extensions": {
       "type": "object"
     }
+  },
+  "if": {
+    "properties": {
+      "replicas": {
+        "minimum": 2
+      }
+    },
+    "required": ["replicas"]
+  },
+  "then": {
+    "properties": {
+      "persistence": {
+        "const": true
+      }
+    },
+    "required": ["persistence"],
+    "x-pacto-refusal": "ReplicasNeedPersistence",
+    "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1"
   }
 }

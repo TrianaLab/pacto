@@ -187,6 +187,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
 | `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
+| `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
 
 ## Delivery
 
