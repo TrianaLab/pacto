@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -373,13 +374,19 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 	}
 	expires, unreadExpiry := statusExpiry(obj)
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
-	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
+	// observeApplied reports it again only once its phase, reason, expiry or
+	// produced cluster changes.
+	key := c.Namespace + "/" + c.Name
 	if o.phase == evidence.PhaseReady {
-		if o = r.ready(o, c, obj, sch, ad); o.why != "" {
-			return o, nil
+		checked := r.ready(o, c, obj, sch, ad)
+		if checked.why != "" {
+			r.track(key, o)
+			return checked, nil
 		}
+		o = checked
 	}
 	observeCluster(&o, c, obj, p.Environment)
+	r.track(key, o)
 	return o, nil
 }
 
@@ -399,13 +406,16 @@ func (r *Runner) track(key string, o outcome) {
 }
 
 // appliedSig is the part of a report that, when it changes, is reported
-// again: the phase, the reason and the expiry.
+// again: the phase, the reason, the expiry and the cluster it produced.
 func appliedSig(o outcome) string {
-	exp := ""
+	exp, cluster := "", ""
 	if o.expiresAt != nil {
 		exp = o.expiresAt.UTC().Format(time.RFC3339)
 	}
-	return string(o.phase) + "|" + o.reason + "|" + exp
+	if c := o.cluster; c != nil {
+		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
+	}
+	return string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster
 }
 
 // observeApplied reports again every object the adapter applied whose phase,
@@ -444,6 +454,8 @@ func (r *Runner) observeApplied(ctx context.Context) {
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
 				expiresAt: expires, reason: reportReason(obj, unread)}
+			p, c := wrapContext(obj)
+			observeCluster(&o, c, obj, p.Environment)
 			if remember {
 				r.remember(key, f, obj, o)
 			}
@@ -451,7 +463,6 @@ func (r *Runner) observeApplied(ctx context.Context) {
 				continue
 			}
 			r.track(key, o)
-			p, c := wrapContext(obj)
 			r.report(p, c, o)
 		}
 	}
@@ -543,13 +554,16 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	return send(ctx, ri, existing, obj, c)
 }
 
-// annotate sets the revision, offering and wrap annotations of obj; a
+// annotate sets the revision, offering, produces and wrap annotations of obj; a
 // non-empty reason means a managed wrap may not take existing over.
 func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstructured, p delivery.ProvisionIntent,
 	c delivery.ProvisionIntentChange, sch offeringSchema, kind string) (string, error) {
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	ann[AnnotationIntentStream] = p.Stream()
+	if produces(c.ProvisionChange) {
+		ann[envoffering.AnnotationProduces] = envoffering.ProducesCluster // observeApplied reads the cluster it produced
+	}
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
 		ann[AnnotationWrapPhase] = WrapManaged // a later update keeps the switch: an apply that left it out would drop it
 	}

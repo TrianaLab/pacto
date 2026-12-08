@@ -108,4 +108,51 @@ func TestRunnerReportsProducedCluster(t *testing.T) {
 	if got.Cluster == nil || got.Cluster.UID != "4b2a-uid" || got.Cluster.KubeconfigSecret != "team-billing/staging-kubeconfig" {
 		t.Fatalf("report %+v", got)
 	}
+	// The next tick reads the same cluster and reports nothing again.
+	e.tick()
+	if n := len(e.reports()); n != 1 {
+		t.Fatalf("an unchanged environment was reported again: %d reports", n)
+	}
+}
+
+// TestObserveAppliedReportsProducedCluster: the adapter reports an
+// environment's composite again with the cluster it produced. A cluster its
+// status names only after it read Ready is reported on the next tick, and a
+// composite that left Ready and came back is reported Ready with its
+// cluster: a report naming no cluster would replace the one the recorder
+// joins the member by, and the member would never join.
+func TestObserveAppliedReportsProducedCluster(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].Produces = envoffering.ProducesCluster
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	e.push(e.key, p)
+	e.tick()
+	if got := provisioned(t, e.reports()[0]); got.Cluster != nil {
+		t.Fatalf("a composite whose status names no cluster yet reported %+v", got.Cluster)
+	}
+	update := func(edit func(u *unstructured.Unstructured)) {
+		u := e.object()
+		edit(u)
+		must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+		e.tick()
+	}
+	update(func(u *unstructured.Unstructured) { withCluster(u, "4b2a-uid", "https://oidc.example", "member-1") })
+	r := e.reports()
+	if len(r) != 2 || provisioned(t, r[1]).Cluster == nil || provisioned(t, r[1]).Cluster.UID != "4b2a-uid" {
+		t.Fatalf("the cluster named after Ready was not reported: %d reports", len(r))
+	}
+	update(func(u *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "False"}}, "status", "conditions")
+	})
+	update(markReady)
+	r = e.reports()
+	if got := provisioned(t, r[len(r)-1]); len(r) != 4 || got.Phase != evidence.PhaseReady || got.Cluster == nil || got.Cluster.MemberKeyID != "member-1" {
+		t.Fatalf("a composite Ready again reported %+v (%d reports)", got, len(r))
+	}
+	// One unchanged is not reported again.
+	e.tick()
+	if n := len(e.reports()); n != 4 {
+		t.Fatalf("an unchanged composite was reported again: %d reports", n)
+	}
 }
