@@ -3,6 +3,7 @@
 // delivery ladder (ladderStack). The mockup builds SVG strings; here every primitive is a shape record and the layout is
 // a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an HTML sink.
 // Geometry, class names and copy are the mockup's.
+import { measure } from '../kit/focus.ts';
 
 /* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */
 export const U = 30;
@@ -118,6 +119,23 @@ export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel
 // occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
 export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; occ: { q: Q; id?: string }[] };
 
+// How wide a label draws: measured on a hidden copy of its own markup, so every rule that reaches it counts (the copy
+// estimated a width per character, and a plate's kind line, drawn in small capitals with letter spacing, ran under its
+// state badge). Without layout (a test) measure.width answers, which a test replaces with the copy's estimates.
+type Probe = 'name' | 'kl' | 'lb' | 'flag';
+const FONT: Record<Probe, string> = { name: '500 12px', kl: '500 10.5px', lb: '500 11px', flag: '600 11.5px' };
+let probe: Record<Probe, SVGTextElement> | null = null;
+function probeOf(): typeof probe {
+  if (probe?.name.isConnected) return probe;
+  if (typeof document === 'undefined' || !document.body) return null;
+  const NS = 'http://www.w3.org/2000/svg'; const el = (tag: string, cls: string, up: Element) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); up.append(e); return e; };
+  const svg = el('svg', 'iso-svg', document.body); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;visibility:hidden;inline-size:0;block-size:0;overflow:hidden;pointer-events:none');
+  const pl = el('g', 'pl', el('g', 'iso-n', svg));
+  const t = { name: el('text', '', pl), kl: el('text', 'k', pl), lb: el('text', '', el('g', 'lb', el('g', 'iso-e', svg))), flag: el('text', '', el('g', 'pl iso-flag', svg)) } as Record<Probe, SVGTextElement>;
+  if (typeof t.name.getComputedTextLength !== 'function') { svg.remove(); return null; }
+  return (probe = t);
+}
+const tw = (s: string, k: Probe) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt0 = (n: number) => n.toLocaleString('en-US');
 
@@ -153,7 +171,7 @@ export function scene(sc: Scene): Layout {
     return { cls, href: p.href || undefined, drill: p.drill, aria: p.href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
   });
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
-  const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = f.text.length * 6.6 + 18, h = 20; let best: [number, number, Q] | null = null;
+  const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;
     for (let u = 0.5; !best && u <= p.w - 0.3; u += 0.3) for (const v of [0.4, p.d / 2, p.d - 0.4]) { const [sx, sy] = P(p.x + u, p.y + v, z); const q = rectQ(sx - 8, sy - 34, w, h); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } }
     if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); best = [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
     return { cls: `pl iso-flag ${f.cls || ''}`, href: f.href, aria: f.href ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
@@ -161,12 +179,12 @@ export function scene(sc: Scene): Layout {
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const w = Math.max(cut(n.name).length * 6.9, (n.kl || '').length * 5.9) + (ST_G[n.state] ? 32 : 18); const ph = n.kl ? 32 : 19; const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
+    const w = Math.max(tw(cut(n.name), 'name'), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = n.kl ? 32 : 19; const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
     const hide = occ.hit(grow(q, 2), 'n' + n.id); if (!hide) { occ.add(q); vbq.push(q); }
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: cut(n.name), kl: n.kl || undefined, g: ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
-    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = e.label.length * 6.1 + 14; const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
+    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14; const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
       let best: [number, number, Q] | null = null; for (const f of e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9]) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
       const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }

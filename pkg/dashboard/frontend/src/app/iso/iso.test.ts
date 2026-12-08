@@ -8,6 +8,11 @@ import IsoStage from './IsoStage.svelte';
 import { scene, ladderStack, sat, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { canonAll } from '../kit/canon.ts';
+import { measure } from '../kit/focus.ts';
+
+// the copy's per-character estimates, by the label's font size, so both sides lay out the same widths
+const PER: Record<string, number> = { 12: 6.9, 10.5: 5.9, 11: 6.1, 11.5: 6.6 };
+measure.width = (t: string, font: string) => t.length * PER[/(\d+(?:\.\d+)?)px/.exec(font)![1]];
 import type { ServiceModel } from '../data/api/entity.ts';
 
 type Case = { stack?: Omit<StackIn, 'add' | 'plats' | 'edges'>; scene?: Omit<Scene, 'label'>; vb: string; html: string };

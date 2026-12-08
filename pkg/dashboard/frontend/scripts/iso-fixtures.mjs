@@ -13,8 +13,13 @@ const start = html.indexOf("'use strict';\n(() => {\n  /* ── Projection");
 const end = html.indexOf('  window.ISO = {', start);
 if (start < 0 || end < 0) throw new Error('the isometric library was not found in the mockup copy');
 const window = {};
-const lib = new Function('window', 'matchMedia', `${html.slice(start, end)}  window.ISO = { scene, ladderStack, pack };\n})();`);
-lib(window, () => ({ matches: false }));
+// a stand-in document for the copy's label measure: each text draws its per-character width by the label it stands for
+// (12px name 6.9, 10.5px kind line 5.9, 11px conduit label 6.1, 11.5px flag 6.6), as iso.test.ts measures
+const PER = (e) => (e.class === 'k' ? 5.9 : e.parent?.class === 'lb' ? 6.1 : /iso-flag/.test(e.parent?.class ?? '') ? 6.6 : 6.9);
+const node = () => ({ isConnected: true, setAttribute(k, v) { this[k] = v; }, append(c) { c.parent = this; }, textContent: '', getComputedTextLength() { return this.textContent.length * PER(this); } });
+const document = { body: node(), createElementNS: () => node() };
+const lib = new Function('window', 'matchMedia', 'document', `${html.slice(start, end)}  window.ISO = { scene, ladderStack, pack };\n})();`);
+lib(window, () => ({ matches: false }), document);
 const { scene, ladderStack } = window.ISO;
 const cases = JSON.parse(readFileSync(file, 'utf8'));
 for (const [id, c] of Object.entries(cases)) {

@@ -161,8 +161,9 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
 const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k, name] = (n.ent || '').split(/:(.*)/); const t = `${n.label} ${n.sub || ''}`.toLowerCase();
   return ({ svc: 'service', ext: 'external', off: kindOfOffering(name || n.label), team: 'owner', cl: 'cluster-member', src: 'source', dom: 'domain', stage: 'stage', chg: 'revision' } as Record<string, string>)[k]
     || (/golden path/.test(t) ? 'golden-path' : /cluster/.test(t) ? 'cluster-member' : /target/.test(t) ? 'target' : /offering/.test(t) ? kindOfOffering(n.label) : /gate|policy/.test(t) ? 'policy' : /repositor/.test(t) ? 'repository' : /team|owner/.test(t) ? 'owner' : /decision|approv/.test(t) ? 'operation' : /external/.test(t) ? 'external' : /image|sbom|scan|advisory/.test(t) ? 'source' : /environment/.test(t) ? 'environment' : 'service'); };
-// the routes whose focus figure is drawn in isometric: the focused entity pages (owner, impact, compare and the overviews stay 2D)
-export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|owners|targets|repositories)\/[^/]+$/;
+// the routes whose focus figure is drawn in isometric: the focused entity pages of the copy's DETAIL_ROUTES; an owner
+// stays 2D (the maintainer's M14 scope: lists only), as do impact, compare, history charts and the overviews
+export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|targets|repositories)\/[^/]+$/;
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 4.2;
   const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge'] }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
