@@ -64,7 +64,11 @@
 #            --environment pr-482 publishes payments 0.9.0 (declaring pr-482,
 #            a route and its certificate), reports waiting for pr-482 while
 #            the promoter (never the run) creates it, then names the promotion
-#            a person confirms; after it the route answers over HTTPS.
+#            a person confirms; after it the route answers over HTTPS. Then,
+#            while pr-482 is alive, payments 0.9.1 declares a second
+#            environment pr-483: the promoter creates it in its own
+#            namespace (pacto-env-pr-483) and both read Ready, two members
+#            joined.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
@@ -84,6 +88,7 @@ NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/environments"
 ENVNS=pacto-environments # the organization's shared member Secrets
 ENV=pr-482
+ENV2=pr-483 # the ci phase's second environment, beside ENV
 # envns ENV — the environment's own namespace its composite and vcluster live
 # in (delivery.EnvironmentNamespaceOf, for a short name).
 envns() { echo "pacto-env-$1"; }
@@ -112,6 +117,7 @@ dump_environments() {
   echo "--- composites (pacto-env-*) and the member baseline ---"
   kubectl get "$VCXRD,$CLOUD_XRD" -A -o yaml 2>/dev/null || true
   kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
+  kubectl -n "$(envns "$ENV2")" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
   if [ -n "${VC_KUBECONFIG:-}" ]; then
     echo "--- the member: operations, XRs, gateways and the adapter ---"
@@ -383,11 +389,13 @@ add_signer() { # hub|member ISSUER ROOT_FILE
     HUB_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$HUB_SIGNERS")"
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$HUB_SIGNERS" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the signer of $2"
-    # The hub reads the member's requests from its next detection snapshot,
-    # published every 5 minutes: a request before it reads
-    # MemberTakesNoRequests or IssuerNotAccepted. A decision on an intent
-    # record never asks the hub which issuers the member takes, so only a
-    # request signer, listed on the member just before, waits for it.
+    # The hub reads the member's requests from its next target snapshot: the
+    # member's intake rereads its signers every 30 seconds and wakes the
+    # snapshot publisher when their issuers change, so it does not wait the
+    # 5-minute interval. A request before it reads MemberTakesNoRequests or
+    # IssuerNotAccepted. A decision on an intent record never asks the hub
+    # which issuers the member takes, so only a request signer, listed on
+    # the member just before, waits for it.
     if [ -n "${M_UID:-}" ]; then
       eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
         || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
@@ -954,7 +962,9 @@ phase_ci() {
   (cd "$_PACTO_ROOT" && go build -o "$JOINSIGN" ./tests/acceptance/kind/joinsign) || fail "building joinsign failed"
   section "CI (undeclared): pacto ci --publish --environment pr-999 publishes nothing"
   TIMING_PHASE=undeclared
-  payments_commit 0.9.0 "$(env_entry "$ENV" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')" "$(payments_route)"
+  local entry
+  entry="$(env_entry "$ENV" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')"
+  payments_commit 0.9.0 "$entry" "$(payments_route)"
   export REG_HOST
   local out
   out="$(cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment pr-999 2>&1)" \
@@ -1006,6 +1016,36 @@ phase_ci() {
   intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
   applied_after_break_glass 0.9.0 "$DEPLOY_0_9_0"
   route_up
+
+  section "CI (second): a second environment $ENV2 runs beside $ENV, each in its own namespace"
+  TIMING_PHASE=second
+  second_environment "$entry"
+}
+
+# second_environment ENTRY — while ENV is alive, payments 0.9.1 declares
+# ENV2 beside it (ENTRY, ENV's declaration unchanged): the organization's CI
+# signs it, the promoter creates ENV2 with no person, its composite and
+# vcluster run in their own namespace, and both read Ready with two members
+# joined. vcluster refuses two virtual clusters in one namespace, so this
+# fails if the environments ever share one.
+second_environment() {
+  local first="$M_UID" uid2
+  payments_publish 0.9.1 "$1
+$(env_entry "$ENV2" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')" "$(payments_route)"
+  ci_sign "acme/payments@$BUNDLE_0_9_1" "acme/apps/payments@$DEPLOY_0_9_1"
+  trust
+  created "$ENV2"
+  eventually 400 composite_ready "$VCXRD" "$ENV2" || fail "the VCluster of $ENV2 never read Ready beside $ENV: $(composite "$VCXRD" "$ENV2" | jq -c .status)"
+  composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV no longer reads Ready beside $ENV2: $(composite "$VCXRD" "$ENV" | jq -c .status)"
+  [ "$(composite "$VCXRD" "$ENV2" | jq -r .metadata.namespace)" = "$(envns "$ENV2")" ] \
+    || fail "the VCluster of $ENV2 is not in $(envns "$ENV2"): $(composite "$VCXRD" "$ENV2" | jq -c .metadata)"
+  uid2="$(composite "$VCXRD" "$ENV2" | jq -r '.status.cluster.uid // empty')"
+  [ -n "$uid2" ] && [ "$uid2" != "$first" ] || fail "the VCluster of $ENV2 names no member of its own: '$uid2' beside $first"
+  eventually 120 row_is "$uid2" '.state == "approved" and .approver == "provision:'"$DNS/$OP"'" and .provision.environment == "'"$ENV2"'"' \
+    || fail "pacto cluster list does not read $uid2 approved by provision:$DNS/$OP for $ENV2: $(member_row "$uid2")"
+  row_is "$first" '.state == "approved" and .provision.environment == "'"$ENV"'"' \
+    || fail "the member $first of $ENV no longer reads approved beside $ENV2: $(member_row "$first")"
+  pass "$ENV in $(envns "$ENV") and $ENV2 in $(envns "$ENV2") both read Ready, members $first and $uid2 approved"
 }
 
 case "$ENV_OFFERINGS_PHASES" in

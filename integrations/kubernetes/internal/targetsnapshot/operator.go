@@ -69,6 +69,9 @@ type Config struct {
 	// Requests is what the join block says about member requests; nil says
 	// nothing.
 	Requests func() *core.JoinRequests
+	// Wake publishes between ticks whenever it fires (the intake's issuers
+	// changed); nil never does.
+	Wake <-chan struct{}
 	// RecorderKey is the delivery recorder's key (--recorder-trust-file);
 	// nil names none in the join block.
 	RecorderKey *core.TrustedKey
@@ -118,7 +121,7 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		// The publisher claim, inlined: the operator never links the delivery packages.
 		Publisher:  "system:serviceaccount:" + cfg.Namespace + ":" + cfg.ServiceAccount,
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
-		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
+		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests, Wake: cfg.Wake,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
 		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
 		Judge: cfg.Judge, FluxGate: cfg.FluxGate, Refresher: cfg.Refresher, Scope: cfg.Scope,
