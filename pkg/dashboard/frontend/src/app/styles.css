@@ -359,7 +359,7 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 .steps li.cur { color: var(--c-text); border-color: var(--c-accent); } .steps li.cur::before { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
 .fld { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); min-width: 0; }
 .fld > span { color: var(--c-text-2); font-weight: var(--weight-medium); } .fld small { color: var(--c-text-3); font-size: var(--text-xs); }
-.fld textarea { height: auto; min-height: 80px; padding: var(--sp-2); }
+.fld textarea { height: auto; min-height: 80px; padding: var(--sp-2); appearance: none; } /* a themed field, never the browser look (its light surface is white too) */
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .btn.danger { color: var(--c-err); border-color: var(--c-err-border); }

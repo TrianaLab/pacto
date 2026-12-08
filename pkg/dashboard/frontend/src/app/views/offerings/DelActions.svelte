@@ -17,7 +17,8 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   // story, by and hint: a write this page cannot plan yet names what brings it and what to do until then
-  let { items, copyRef = '', auditHref = '', story = '', by = '', hint = '' }: { items: DelItem[]; copyRef?: string; auditHref?: string; story?: string; by?: string; hint?: string } = $props();
+  // sm: the small buttons of a row's actions (a page header keeps the full size)
+  let { items, copyRef = '', auditHref = '', story = '', by = '', hint = '', sm = false }: { items: DelItem[]; copyRef?: string; auditHref?: string; story?: string; by?: string; hint?: string; sm?: boolean } = $props();
   const extra = $derived(!!(copyRef || auditHref));
   const n = $derived(items.length + (extra ? 2 : 0));
   let cur = $state<DelItem | null>(null);
@@ -58,5 +59,5 @@
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || cmd(x)}</pre></details>
   <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
 
-{#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
+{#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del{sm ? ' sm' : ''}" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{#if copyRef}<button type="button" class="ovm-i" data-copyref={copyRef} onclick={copy}>Copy reference</button>{/if}{#if auditHref}<a class="ovm-i" href={auditHref}>Show in Audit log</a>{/if}{#each items as x (x.key)}<button type="button" class="ovm-i" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}</div></details>{/if}
