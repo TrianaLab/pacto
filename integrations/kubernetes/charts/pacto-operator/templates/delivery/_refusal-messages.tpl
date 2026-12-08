@@ -12,11 +12,17 @@ BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest with pacto loc
 {{- define "pacto-operator.refusal.BlockSignatureUnverified" -}}
 BlockSignatureUnverified: {{ . }}. Next: add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)
 {{- end }}
+{{- define "pacto-operator.refusal.BreakGlassCredentialRefused" -}}
+BreakGlassCredentialRefused: {{ . }}. Next: ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>
+{{- end }}
 {{- define "pacto-operator.refusal.ControllerOutOfBounds" -}}
 ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs of the promoter and the recorder
 {{- end }}
 {{- define "pacto-operator.refusal.FreshLoginRequired" -}}
 FreshLoginRequired: {{ . }}. Next: pacto login
+{{- end }}
+{{- define "pacto-operator.refusal.InstallerAccountRefused" -}}
+InstallerAccountRefused: {{ . }}. Next: provision through an offering: pacto block plan service/<name>; a release of your own runs as another ServiceAccount
 {{- end }}
 {{- define "pacto-operator.refusal.NamespaceNotOwned" -}}
 NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>

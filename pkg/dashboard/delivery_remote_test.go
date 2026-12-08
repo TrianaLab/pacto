@@ -202,7 +202,7 @@ func TestRemoteErrorPartialClusterListing(t *testing.T) {
 	expect(t, inbox["completeness"] == "partial", "partial: %v", inbox["completeness"])
 	cls := inbox["clusters"].([]any)
 	why := func(i int) string { return cls[i].(map[string]any)["why"].(string) }
-	expect(t, len(cls) == 5 && why(1) == "the review took longer than 5s" && why(2) == "connection refused" && why(3) == "operations forbidden",
+	expect(t, len(cls) == 5 && why(1) == refusal.CauseHidden && why(2) == refusal.CauseHidden && why(3) == refusal.CauseHidden,
 		"each unread cluster says why: %v", cls)
 	expect(t, cls[4].(map[string]any)["asOf"] == "2026-11-20T08:00:00Z" && cls[4].(map[string]any)["completeness"] == "complete",
 		"a recorded cluster carries its records' time: %v", cls[4])
@@ -262,7 +262,7 @@ func TestUnknownClusterIs404(t *testing.T) {
 		}
 	}
 	code, body := call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod&stage=payments&cluster=down-uid", nil)
-	expect(t, code == http.StatusServiceUnavailable && body["code"] == "ClusterUnreachable" && strings.Contains(body["detail"].(string), "down"),
+	expect(t, code == http.StatusServiceUnavailable && body["code"] == "ClusterUnreachable" && !strings.Contains(body["detail"].(string), "unreachable"),
 		"down: %d %v", code, body)
 }
 

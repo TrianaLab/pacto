@@ -186,15 +186,31 @@ platform:
     # Empty means only targets with no ProviderConfig (such as a vcluster
     # in-cluster target); every other target waits for a person.
     unattendedTargets: []
-    # -- How many temporary environments one owner may hold with no person;
-    # past it, a new one waits for a person. 0 sets no cap.
+    # -- How many environments the accepted contracts of one service owner may declare with no
+    # person, whatever their lifetime or the owner an entry names; past it, a new one waits for a
+    # person. A contract's environment that is not temporary always waits. 0 sets no cap.
     maxUnattendedPerOwner: 3
   compositionInstaller:
-    # -- Namespaces, besides pacto-environments, where the chart renders the
-    # ServiceAccount pacto-composition-installer, its Role and RoleBinding:
-    # the account the HelmReleases of the vcluster, cache and
-    # pacto-installation starter compositions run as. List each namespace a
-    # Cache or PactoInstallation composite is written in; each must exist.
+    # -- Namespaces where the chart renders the ServiceAccount
+    # pacto-composition-installer and its RoleBinding to the
+    # <fullname>-composition-installer ClusterRole: the account the
+    # HelmReleases of the cache and pacto-installation starter compositions
+    # run as. List each namespace a Cache or PactoInstallation composite is
+    # written in; each must exist, and none may be pacto-environments. The
+    # promoter binds the same account in each environment's own namespace
+    # (pacto-env-<environment>) for the vcluster composition. Only Crossplane
+    # core and Pacto's own identities make the account act: an admission
+    # policy refuses anyone else's HelmRelease, Kustomization, Pod or pod
+    # template that runs as it and any token for it. In each environment's
+    # namespace only Crossplane core, Pacto, the installer, the vcluster it
+    # installs, the root CA publisher and the break-glass groups write a Flux
+    # source, release, ConfigMap or Secret, or create a ServiceAccount. In
+    # these namespaces teams write their own Flux objects; the same writers
+    # alone write a release that runs as the account, an object Crossplane
+    # composed and a Flux source named pacto-installer-*, and a release that
+    # runs as the account reads its values from its own spec, never from
+    # valuesFrom or substituteFrom, and its chart from a pacto-installer-*
+    # source of its own namespace (`InstallerAccountRefused`).
     # Needs profile platform; under scope namespace the chart renders no
     # installer, so this does nothing.
     namespaces: []
@@ -261,6 +277,12 @@ blocks:
   # stays classical until Sigstore issues post-quantum certificates, is
   # refused with `PostQuantumSignatureRequired`. See "Post-quantum readiness".
   requirePostQuantum: false
+  # -- Helm https repositories a producer import may read on a loopback,
+  # private or link-local address: `{url, allowPrivate: true}`, the same shape
+  # as a gate provider, matched by host and port (443 by default). Any other
+  # repository is read on public addresses only. Only a person changes this
+  # list. At most 16.
+  helmRepositories: []
 
 sources:
   # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
@@ -295,8 +317,9 @@ hub:
   # certificate chains to a public CA.
   publicCAConfigMap: ""
   # -- The name of a Secret (key `key.pem`, a PKCS#8 PEM Ed25519 key) the
-  # organization provisions in `pacto-environments`, the namespace of each
-  # produced cluster, for that cluster's own delivery recorder. With
+  # organization provisions in `pacto-environments`, which the vcluster
+  # composition copies into each produced cluster's namespace, for that
+  # cluster's own delivery recorder. With
   # `memberEvidenceTrustSecret` it lets a produced cluster provision its own
   # offerings (its provider adapter runs). Every produced cluster signs with
   # this one key. Empty: a produced cluster provisions nothing.
@@ -1109,7 +1132,9 @@ delivery:
     # -- Turn on the break-glass operation (`delivery.pacto.trianalab.io/break-glass`), the only way to
     # elevate: a person asks for a fixed role in a Stage's namespace, another person approves and the
     # promoter hands over a token of the chart's `pacto-break-glass-<role>` ServiceAccount that expires
-    # on its own after `minutes`. The promoter holds no `bind` or `escalate`.
+    # on its own after `minutes`. The promoter holds no `bind` or `escalate`. In each listed namespace an
+    # admission policy refuses every other credential of those ServiceAccounts: a token Secret, a Pod or
+    # workload that runs as one, and a token anyone but the promoter asks for (`BreakGlassCredentialRefused`).
     enabled: false
     # -- The longest elevation, in minutes.
     windowMinutes: 60
@@ -1129,7 +1154,8 @@ delivery:
       - pacto:break-glass
     # -- Set it to narrow who may answer to the owner teams: a contract owner team `T` is then
     # the group `T` (with `""`) or this prefix followed by `T` (for example `acme:`). A `system:`
-    # group is never a team. Unset, whoever may update the Stage's workload answers.
+    # group is never a team. Unset, whoever may update the Stage's workload answers, except for a
+    # declared approval gate: only its listed people and members of its listed teams answer it.
     teamGroupPrefix: null
     # -- A held question whose service and consumers declare no owner team is answered by nobody,
     # and only break-glass can override. False lets whoever may update the workload answer it.

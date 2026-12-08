@@ -177,6 +177,30 @@ func TestMemberHelloStopsWhenTheKeyCannotSign(t *testing.T) {
 	}
 }
 
+// secondSignFails signs the key proof, then fails the hello.
+type secondSignFails struct {
+	crypto.Signer
+	calls *int
+}
+
+func (s secondSignFails) Sign(r io.Reader, d []byte, o crypto.SignerOpts) ([]byte, error) {
+	if *s.calls++; *s.calls > 1 {
+		return nil, errors.New("hsm offline")
+	}
+	return s.Signer.Sign(r, d, o)
+}
+
+// The key proof on the upgrade request and the hello are both signed: a key
+// that stops signing between them stops the session too.
+func TestMemberHelloStopsWhenTheKeyStopsSigning(t *testing.T) {
+	srv, roots := fakeHub(t, func(ws *websocket.Conn) { _, _ = challenge(ws) })
+	_, key, _ := ed25519.GenerateKey(nil)
+	m := NewMember(MemberOptions{URL: srv.URL, RootCAs: roots, Cluster: "c1", KeyID: "kid-1", Key: secondSignFails{key, new(int)}, Logger: quiet})
+	if linked, err := m.session(context.Background(), hubURL(t, srv.URL)); linked || err == nil || !strings.Contains(err.Error(), "hsm offline") {
+		t.Fatalf("linked = %v, err = %v", linked, err)
+	}
+}
+
 func TestMemberRefusesBadChallenge(t *testing.T) {
 	srv, roots := fakeHub(t, func(ws *websocket.Conn) { _ = websocket.Message.Send(ws, `{"type":"review","id":1}`) })
 	m := newTestMember(srv.URL, roots, nil)

@@ -102,7 +102,7 @@ func TestClientMembersEqualMembersOf(t *testing.T) {
 			return r.fetch(ctx, repo, e.repo, ref)
 		},
 		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey, Open: openTargets, Now: e.clock})
-	want := collected(t, delivery.MembersOf(list, func(uid string) (delivery.TargetSnapshot, error) {
+	want := collected(t, delivery.MembersOf(context.Background(), list, func(uid string) (delivery.TargetSnapshot, error) {
 		return r.member(t.Context(), repo, e.repo, delivery.JoinTrust(list.Clusters), uid)
 	}, "prod", nil, e.clock, &fleet.Cluster{ID: joinHub}))
 	if len(got) != 2 || !reflect.DeepEqual(got, want) {

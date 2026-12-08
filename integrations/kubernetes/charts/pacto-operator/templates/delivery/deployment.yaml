@@ -96,6 +96,9 @@ spec:
             {{- if and (include "pacto-operator.platform" .) (dig "environments" "provision" true .Values.delivery) }}
             - --environment-provision
             {{- end }}
+            {{- if include "pacto-operator.delivery.provisionEnvironments" . }}
+            - --environment-installer-role={{ include "pacto-operator.fullname" . }}-composition-installer
+            {{- end }}
             {{- if dig "environments" "offerings" dict .Values.delivery }}
             - --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
             {{- end }}

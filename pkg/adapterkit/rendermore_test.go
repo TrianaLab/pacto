@@ -161,6 +161,16 @@ func TestRandomFixtureKeepsBelow(t *testing.T) {
 	}
 }
 
+// TestPlatformParseKeepsTheCauseApart: platform values that do not parse
+// refuse in their own words, the parse error kept apart, so a remote caller
+// reads fixed words for it (sec-c p12 fixF item 2).
+func TestPlatformParseKeepsTheCauseApart(t *testing.T) {
+	_, r := platformValues(withFile(load(t, "aws-rds"), PlatformFile, "region: [\n"))
+	if r == nil || r.Message == r.Served().Message || r.Served().Message != "the adapter's platform values do not parse: "+refusal.CauseHidden {
+		t.Fatalf("%+v", r)
+	}
+}
+
 // TestComposedKindsSecretShapes: the render and live legs allow a composed
 // Secret only when it is the connection Secret the adapter's outputs
 // declare for the composite (producer.ComposedSecretAllowed), whether it

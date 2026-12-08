@@ -93,6 +93,14 @@ type Runner struct {
 	Handoffs []string
 	// Cluster is this cluster's uid.
 	Cluster string
+	// Placement is the hub's verified placement policy
+	// (LoadHandoffPlacement): a hand-off create or update runs only where a
+	// rule places it on its member. nil refuses every one.
+	Placement *delivery.PlacementPolicy
+	// Registry is the installation's registry (host/path): a hand-off
+	// change pulls offerings and adapters only under it. Empty refuses
+	// every hand-off create or update.
+	Registry string
 	// Dynamic reads the XRDs and reads and writes the objects.
 	Dynamic dynamic.Interface
 	// Client gets and updates the state ConfigMap Namespace/State, which the
@@ -211,6 +219,13 @@ func (r *Runner) applyStream(ctx context.Context, stream string) error {
 	if len(intents) == 0 {
 		return nil
 	}
+	if gap && stream != delivery.ProvisionIntentStream(r.Cluster) {
+		// A member's stream that skips seqs is applied no further: the hub
+		// never takes a member's intent out of order (sec-c p12 F14).
+		r.Log.Error(nil, "a hand-off stream skips provision intents: none of it is applied until the missing ones are readable",
+			"stream", stream, "after", last, "next", intents[0].Intent.Seq)
+		return nil
+	}
 	if gap {
 		r.Log.Error(nil, "provision intents are missing: they are unreadable or past the listing bound, and are not applied",
 			"stream", stream, "after", last, "next", intents[0].Intent.Seq)
@@ -296,6 +311,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
+	if why := r.handoffScope(p, c); why != "" {
+		return outcome{why: why}, nil
+	}
 	ad, why, err := r.adapter(ctx, c)
 	if why != "" || err != nil {
 		return outcome{why: why}, err
@@ -335,7 +353,7 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if c.Values, err = resolveDependencyRefs(c.Values, sch.doc, p.Environment, renderedBy(p)); err != nil {
 		return outcome{why: err.Error()}, nil
 	}
-	if existing == nil || !appliedBy(existing, p, c) {
+	if existing == nil || r.otherStream(existing, p) != "" || !appliedBy(existing, p, c) {
 		if why, err := r.write(ctx, ri, existing, p, c, sch, ad, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
@@ -497,6 +515,9 @@ func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
 // allows it.
 func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
 	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, xrds []unstructured.Unstructured, kind string) (string, error) {
+	if why := r.otherStream(existing, p); why != "" {
+		return why, nil
+	}
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
@@ -528,6 +549,7 @@ func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstr
 	c delivery.ProvisionIntentChange, sch offeringSchema, kind string) (string, error) {
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
+	ann[AnnotationIntentStream] = p.Stream()
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
 		ann[AnnotationWrapPhase] = WrapManaged // a later update keeps the switch: an apply that left it out would drop it
 	}
@@ -610,6 +632,9 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 		r.forget(ctx, c.Namespace+"/"+c.Name)
 		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
 	}
+	if why := r.otherStream(existing, p); why != "" {
+		return outcome{why: why}, nil
+	}
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return outcome{why: why}, nil
 	}
@@ -630,6 +655,52 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 	}
 	r.forget(ctx, c.Namespace+"/"+c.Name)
 	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
+}
+
+// otherStream is why intent p may not update or delete existing: another
+// intent stream wrote it (an object with no stream annotation is the
+// cluster's own stream's). A member's hand-off stream therefore changes
+// only what it created, never the hub's own objects or another member's,
+// and a seq compares only within one stream (sec-c p12 F14).
+func (r *Runner) otherStream(existing *unstructured.Unstructured, p delivery.ProvisionIntent) string {
+	if existing == nil {
+		return ""
+	}
+	wrote := cmp.Or(existing.GetAnnotations()[AnnotationIntentStream], delivery.ProvisionIntentStream(r.Cluster))
+	if wrote == p.Stream() {
+		return ""
+	}
+	return string(refusal.HandoffOutOfScope) + ": intent stream " + wrote + " wrote it, and a change from " + p.Stream() + " never updates or deletes it"
+}
+
+// handoffScope is why a member's hand-off change c of p may not run here:
+// it names an offering or adapter outside the installation's registry, or,
+// for anything but a delete (otherStream bounds that to what the member
+// created), no rule of the hub's verified placement policy places p's
+// service and environment on that member in c's namespace (sec-c p12 F14).
+// "" for the cluster's own stream.
+func (r *Runner) handoffScope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange) string {
+	if p.Stream() == delivery.ProvisionIntentStream(r.Cluster) {
+		return ""
+	}
+	prefix := fleet.RepositoryKey(contract.TrimOCIScheme(r.Registry)) + "/"
+	for _, repo := range []string{c.OfferingRepository, c.Adapter} {
+		if repo != "" && (r.Registry == "" || !strings.HasPrefix(fleet.RepositoryKey(contract.TrimOCIScheme(repo)), prefix)) {
+			return string(refusal.HandoffRepositoryNotAllowed) + ": " + repo + " is outside the hub's registry " + r.Registry +
+				", so a change from " + p.Stream() + " never pulls it"
+		}
+	}
+	switch {
+	case c.Action == delivery.ProvisionDelete:
+		return ""
+	case r.Placement == nil:
+		return string(refusal.HandoffOutOfScope) + ": the hub has no verified placement policy, so a change from " + p.Stream() + " creates nothing"
+	}
+	if ns, ok := delivery.PlacedNamespace(r.Placement.Rules, p.Cluster, p.Service.Name, p.Environment); !ok || ns != c.Namespace {
+		return string(refusal.HandoffOutOfScope) + ": no rule of the hub's placement policy places " + p.Service.Name + " in " +
+			p.Environment + " on member " + p.Cluster + " in namespace " + c.Namespace
+	}
+	return ""
 }
 
 // appliedBy reports whether p already wrote u for c: it carries this use's

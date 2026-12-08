@@ -893,6 +893,7 @@
       }
     },
     "registry": {
+      "x-pacto-tier": "sensitive-person",
       "type": "string",
       "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
@@ -913,6 +914,7 @@
           "pattern": "^((https|wss)://.+)?$"
         },
         "caConfigMap": {
+          "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to."
         },
@@ -922,14 +924,17 @@
           "pattern": "^(https://.+)?$"
         },
         "publicCAConfigMap": {
+          "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
         },
         "memberRecorderKeySecret": {
+          "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of a Secret (key key.pem, an Ed25519 key) the organization provisions in pacto-environments for each produced cluster's delivery recorder."
         },
         "memberEvidenceTrustSecret": {
+          "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
         }
@@ -1097,6 +1102,7 @@
           }
         },
         "allowed": {
+          "x-pacto-tier": "sensitive-person",
           "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile platform only). An empty list allows nothing.",
           "type": "object",
           "additionalProperties": false,
@@ -1216,6 +1222,7 @@
               }
             },
             "allowStaticCredentials": {
+              "x-pacto-tier": "sensitive-person",
               "type": "array",
               "maxItems": 50,
               "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
@@ -1273,6 +1280,7 @@
               "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
             },
             "providerRepositories": {
+              "x-pacto-tier": "sensitive-person",
               "type": "array",
               "description": "Provider repositories (registry/path prefixes, lowercase, no trailing slash) the adapter's key may report ResourceProvisioned about; empty is registry.",
               "items": {
@@ -1305,6 +1313,7 @@
               "description": "Run Pacto's producer installer under profile platform while pkg.crossplane.io/v1 is served; needs registry."
             },
             "publishers": {
+              "x-pacto-tier": "sensitive-person",
               "type": "array",
               "description": "The signers trusted for the kind producer; empty trusts none.",
               "items": {
@@ -1332,6 +1341,7 @@
       "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the ConfigMap <fullname>-blocks.",
       "properties": {
         "publishers": {
+          "x-pacto-tier": "sensitive-person",
           "type": "array",
           "maxItems": 32,
           "description": "Publishers whose blocks are accepted on import: {identity, issuer} keyless or {key} a PEM public key, with optional kinds. Empty trusts no publisher.",
@@ -1352,6 +1362,7 @@
           }
         },
         "catalogs": {
+          "x-pacto-tier": "sensitive-person",
           "type": "array",
           "maxItems": 16,
           "description": "Catalogs blocks are listed from: {name, ref, identity, issuer}; each entry is still judged by publishers.",
@@ -1372,8 +1383,24 @@
           }
         },
         "requirePostQuantum": {
+          "x-pacto-tier": "sensitive-person",
           "type": "boolean",
           "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
+        },
+        "helmRepositories": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "Helm https repositories a producer import may read on a loopback, private or link-local address: {url, allowPrivate: true}, matched by host and port. Any other repository is read on public addresses only.",
+          "x-pacto-tier": "sensitive-person",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url"],
+            "properties": {
+              "url": { "type": "string", "maxLength": 512, "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$" },
+              "allowPrivate": { "type": "boolean" }
+            }
+          }
         }
       }
     },
@@ -1383,6 +1410,7 @@
       "description": "The data source settings, rendered with the building-block trust list into the ConfigMap <fullname>-blocks.",
       "properties": {
         "allowedHosts": {
+          "x-pacto-tier": "sensitive-person",
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
@@ -1423,6 +1451,7 @@
       }
     },
     "insecureRegistries": {
+      "x-pacto-tier": "sensitive-person",
       "type": "array",
       "items": {
         "type": "string",
@@ -1640,11 +1669,13 @@
           }
         },
         "externalCatalog": {
+          "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "Organization external catalog merged over Pacto's default, as oci://REPOSITORY@sha256:DIGEST. Empty uses only the default catalog.",
           "pattern": "^$|^oci://[^@]+@sha256:[a-f0-9]{64}$"
         },
         "auth": {
+          "x-pacto-tier": "sensitive-person",
           "type": "object",
           "additionalProperties": false,
           "description": "Sign-in for the dashboard: people sign in before it shows anything, every view follows their Kubernetes RBAC and delivery actions run with their own token.",
@@ -2982,6 +3013,7 @@
               "x-pacto-tier": "sensitive-person"
             },
             "caBundle": {
+              "x-pacto-tier": "sensitive-person",
               "type": "object",
               "additionalProperties": false,
               "properties": {
@@ -3095,6 +3127,7 @@
           "x-pacto-tier": "sensitive-person"
         },
         "insecureRegistries": {
+          "x-pacto-tier": "sensitive-person",
           "type": "array",
           "items": {
             "type": "string",
@@ -3149,6 +3182,7 @@
               ]
             },
             "allow": {
+              "x-pacto-tier": "sensitive-person",
               "type": "object",
               "additionalProperties": false,
               "properties": {
@@ -3308,6 +3342,7 @@
           "x-pacto-tier": "sensitive-person"
         },
         "emailIssuers": {
+          "x-pacto-tier": "sensitive-person",
           "type": [
             "array",
             "null"
@@ -3400,6 +3435,7 @@
               "description": "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while its impact reads blocked."
             },
             "allowUnverified": {
+              "x-pacto-tier": "sensitive-person",
               "type": "boolean",
               "description": "Lift the Flux gate's hold when the impact reads unverified."
             }

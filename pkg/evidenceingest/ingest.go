@@ -263,13 +263,25 @@ func NewAcceptor(trust evidenceenvelope.TrustStore, resolver ContractResolver, s
 // with the durable write), so it is the last step and never leaves a phantom
 // reservation on failure. Every error is safe to surface (no secrets).
 func (a *Acceptor) Accept(ctx context.Context, data []byte) (Record, error) {
-	env, err := evidenceenvelope.Decode(data)
+	env, err := a.verified(data)
 	if err != nil {
-		return Record{}, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
-	}
-	if err := evidenceenvelope.Verify(env, a.trust, a.now()); err != nil {
 		return Record{}, err
 	}
+	return a.accept(ctx, env)
+}
+
+// verified decodes data and checks its signature against the trust store,
+// with no I/O: an unsigned body never reaches the registry.
+func (a *Acceptor) verified(data []byte) (evidenceenvelope.Envelope, error) {
+	env, err := evidenceenvelope.Decode(data)
+	if err != nil {
+		return env, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
+	}
+	return env, evidenceenvelope.Verify(env, a.trust, a.now())
+}
+
+// accept is Accept for an envelope verified already.
+func (a *Acceptor) accept(ctx context.Context, env evidenceenvelope.Envelope) (Record, error) {
 	if errs := evidence.ValidateEvidenceSet(env.EvidenceSet); len(errs) > 0 {
 		// The detail is for the server log (the handler logs err and answers
 		// with classifyAcceptError's generic message), so a producer can be told
@@ -561,12 +573,29 @@ func (a *Acceptor) List(ctx context.Context) ListResult {
 }
 
 // TargetKey identifies the operational target a record reports on: the producer
-// environment plus the subject service. Exported so a store can fold records
-// into the latest-per-target projection under the same key the handler and the
-// fleet source use.
+// environment plus the subject service, in the contract repository it reports
+// on, so a record attached in one repository never stands for another's target
+// (sec-c p12 F25). Exported so a store can fold records into the
+// latest-per-target projection under the same key.
 func TargetKey(rec Record) string {
 	env := rec.Envelope
-	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name))
+	repo, _, _ := strings.Cut(contract.TrimOCIScheme(env.EvidenceSet.ContractRef), "@")
+	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name)) + "\x00" + repo
+}
+
+// Admitted says a record read back from the registry could be accepted
+// under trust now: its key is trusted, names its producer and may report
+// on its contract repository, and it is no contribution. A store reads
+// records signed once at ingestion without verifying them again, so a
+// writer to one repository under a subject prefix could otherwise plant a
+// trusted producer's record for another repository's target, or poison the
+// producer's sequence everywhere (sec-c p12 F25). A record of a key the
+// trust store no longer lists is not read.
+func Admitted(trust evidenceenvelope.TrustStore, rec Record) bool {
+	env := rec.Envelope
+	entry, ok := trust.Entry(env.Producer.KeyID)
+	return ok && (entry.ProducerID == "" || entry.ProducerID == env.Producer.ID) &&
+		!underInferred(env.EvidenceSet.ContractRef) && validateContractRef(env.EvidenceSet.ContractRef, entry.ContractRepos) == nil
 }
 
 // maxSourceTargets bounds the number of targets GET /targets returns so a large
@@ -730,18 +759,25 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 }
 
 func (h *Handler) handleEnvelope(w http.ResponseWriter, r *http.Request) {
-	// Refuse ingestion until the durable store is reachable: a write cannot be
-	// replay-protected against a history nobody can read.
-	if h.ready != nil && !h.ready(r.Context()) {
-		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
-		return
-	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, evidenceenvelope.MaxEnvelopeBytes+1))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_envelope", "the request body could not be read")
 		return
 	}
-	rec, err := h.acceptor.Accept(r.Context(), data)
+	// The signature is checked first, with no I/O, so an unsigned body never
+	// makes the server read the registry (sec-c p12 F26). Then ingestion
+	// waits for the durable store: a write cannot be replay-protected against
+	// a history nobody can read.
+	env, err := h.acceptor.verified(data)
+	var rec Record
+	switch {
+	case err != nil:
+	case h.ready != nil && !h.ready(r.Context()):
+		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
+		return
+	default:
+		rec, err = h.acceptor.accept(r.Context(), env)
+	}
 	if err != nil {
 		status, code, msg := classifyAcceptError(err)
 		// The DETAILED error is logged server-side only; the client gets a stable

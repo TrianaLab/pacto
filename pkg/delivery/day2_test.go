@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +44,8 @@ func TestAdmitDay2ClosedParameters(t *testing.T) {
 		{"scale needs a reason", OperationSpec{Type: TypeScaleOverride, Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterRequired"},
 		{"scale past expiry", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-01T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale over a week", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-20T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale past 1000 replicas", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(1001), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale below zero", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(-1), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale ok", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, ""},
 		{"rotate needs claim and key", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, "ParameterRequired"},
 		{"break-glass role from the fixed list", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "cluster-admin", Minutes: 10}}, "ParameterOutOfRange"},
@@ -248,5 +251,28 @@ func TestRotateSecretFollowsTheClaimsProducer(t *testing.T) {
 		if got != tc.code {
 			t.Errorf("%s: %s %v, want code %q", tc.name, p.Predicted, p.Conflicts, tc.code)
 		}
+	}
+}
+
+// TestRotateSecretRecordHasNoValue pins S-26: a rotate-secret names a claim
+// and a key, never a value. A caller that sends a value along has it dropped
+// at decode, so the signed operation record never carries it.
+func TestRotateSecretRecordHasNoValue(t *testing.T) {
+	const canary = "rotated-canary-9f2c"
+	var spec OperationSpec
+	raw := `{"type":"rotate-secret","stage":"invoices-staging","params":{"claim":"database","key":"password","value":"` + canary + `","newValue":"` + canary + `"}}`
+	if err := json.Unmarshal([]byte(raw), &spec); err != nil {
+		t.Fatal(err)
+	}
+	rec := NewOperationRecord(RecordInput{Operation: OperationObject{Spec: spec}})
+	b, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), canary) {
+		t.Fatalf("the rotate-secret record carries the value: %s", b)
+	}
+	if spec.Params.Key != "password" {
+		t.Fatalf("the claim and key travel: %+v", spec.Params)
 	}
 }

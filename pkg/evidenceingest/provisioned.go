@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ProvisionedReader reads the provisioning reports of the Evidence Servers at
@@ -38,11 +39,11 @@ func ProvisionedReader(c *http.Client, urls ...string) func(ctx context.Context)
 func readProvisioned(ctx context.Context, c *http.Client, url string) ([]fleet.RawProvisioning, string) {
 	data, err := getTargets(ctx, c, strings.TrimRight(url, "/")+TargetsPath)
 	if err != nil {
-		return nil, "the Evidence Server " + url + " could not be read (" + err.Error() + ")"
+		return nil, "the Evidence Server " + url + " could not be read (" + refusal.Cause(ctx, err) + ")"
 	}
 	col, err := TargetsCollection("evidence", data)
 	if err != nil {
-		return nil, "the Evidence Server " + url + " answered what Pacto cannot read (" + err.Error() + ")"
+		return nil, "the Evidence Server " + url + " answered what Pacto cannot read (" + refusal.Cause(ctx, err) + ")"
 	}
 	why := make([]string, 0, len(col.Limitations))
 	for _, l := range col.Limitations {

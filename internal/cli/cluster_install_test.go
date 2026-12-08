@@ -201,7 +201,7 @@ func TestClusterInstallSaysWhatItCouldNotRead(t *testing.T) {
 		t.Errorf("inventory off, flux: %v", err)
 	}
 	unknown := detect.Clusters{AsOf: time.Now(), Sources: []detect.InventorySource{{Source: detect.SourceFlux, Completeness: detect.Unknown, Reason: "the operator may not list Flux Kustomizations and HelmReleases"}}}
-	if _, err := run(unknown, "flux"); err == nil || !strings.Contains(err.Error(), "refs were not read: the operator may not list Flux") {
+	if _, err := run(unknown, "flux"); !errors.As(err, new(dashboard.HubReadError)) || !strings.Contains(err.Error(), "refs were not read: the operator may not list Flux") {
 		t.Errorf("flux unknown: %v", err)
 	}
 	ref := detect.KubeConfigRef{Kind: "Secret", Namespace: "flux-system", Name: "us"}

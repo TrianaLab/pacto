@@ -212,7 +212,7 @@ func (r *reviewedDelivery) get(ctx context.Context, ns, name string, res authn.R
 	ok, err := r.may(ctx, ns, res, "get")
 	switch {
 	case err != nil:
-		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+err.Error())
+		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+refusal.Cause(ctx, err))
 	case !ok:
 		return deliveryRefusalOf(apierrors.NewNotFound(schema.GroupResource{Group: res.Group, Resource: res.Resource}, name))
 	}
@@ -364,7 +364,7 @@ func (r *reviewedDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, e
 	allowed, err := r.may(ctx, in.HeartbeatNamespace(), res, "get")
 	switch {
 	case err != nil:
-		return nil, nil, dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+err.Error())
+		return nil, nil, dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterReviewFailed, "cluster "+r.cluster.Name+": "+refusal.Cause(ctx, err))
 	case !allowed:
 		return nil, nil, deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Group: res.Group, Resource: res.Resource}, res.Name,
 			errors.New("you may not get it in namespace "+in.HeartbeatNamespace()+" of cluster "+r.cluster.Name)))

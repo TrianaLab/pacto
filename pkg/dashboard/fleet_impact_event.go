@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fleetImpactEvent answers what happens if b.ServiceKey becomes unavailable,
@@ -118,11 +119,11 @@ func (s *Server) regressionEvidence(ctx context.Context, service fleet.ServiceKe
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
-		return &impact.Regression{Unavailable: deliveryReason(err)}
+		return &impact.Regression{Unavailable: deliveryReason(ctx, err)}
 	}
 	all, _, listing, err := s.lists(ctx, api, false)
 	if err != nil {
-		return &impact.Regression{Unavailable: deliveryReason(err)}
+		return &impact.Regression{Unavailable: deliveryReason(ctx, err)}
 	}
 	domain, name := fleet.ParseServiceKey(service)
 	var stages []delivery.StageObject
@@ -143,7 +144,7 @@ func (s *Server) regressionEvidence(ctx context.Context, service fleet.ServiceKe
 		where := stages[i].Metadata.Namespace + "/" + stages[i].Metadata.Name
 		switch {
 		case errs[i] != nil:
-			why = append(why, "the history of "+where+" was not read: "+deliveryReason(errs[i]))
+			why = append(why, "the history of "+where+" was not read: "+deliveryReason(ctx, errs[i]))
 		case h != nil:
 			histories = append(histories, delivery.StageHistory{Namespace: stages[i].Metadata.Namespace, History: *h})
 		}
@@ -153,11 +154,14 @@ func (s *Server) regressionEvidence(ctx context.Context, service fleet.ServiceKe
 }
 
 // deliveryReason is why a delivery read failed: a refusal's own detail, or
-// the error.
-func deliveryReason(err error) string {
+// the error; a remote caller reads either in fixed words (refusal.Cause).
+func deliveryReason(ctx context.Context, err error) string {
 	var de *DeliveryError
 	if errors.As(err, &de) {
+		if refusal.IsRemote(ctx) {
+			return de.Refusal.Served().Message
+		}
 		return de.Detail
 	}
-	return "delivery evidence could not be read: " + err.Error()
+	return "delivery evidence could not be read: " + refusal.Cause(ctx, err)
 }

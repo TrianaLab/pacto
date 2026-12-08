@@ -19,6 +19,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	authnv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -131,6 +132,8 @@ type env struct {
 	// managed is the managedFields every unstructured workload Get returns:
 	// the fake client keeps none.
 	managed []metav1.ManagedFieldsEntry
+	// tokens are the TokenRequests the promoter asked, in order.
+	tokens []*authnv1.TokenRequest
 	// mu guards fails and reg.hosts: RunChecks runs the gates concurrently.
 	mu sync.Mutex
 }
@@ -254,6 +257,9 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 			SubResourceCreate: func(ctx context.Context, c client.Client, sub string, obj, subObj client.Object, opts ...client.SubResourceCreateOption) error {
 				if err := e.injected(sub, obj); err != nil {
 					return err
+				}
+				if tr, ok := subObj.(*authnv1.TokenRequest); ok {
+					e.tokens = append(e.tokens, tr)
 				}
 				return c.SubResource(sub).Create(ctx, obj, subObj, opts...)
 			},

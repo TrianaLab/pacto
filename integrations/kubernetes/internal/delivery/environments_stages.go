@@ -75,6 +75,11 @@ type managedState struct {
 	// Sources are, by managed Stage UID, the source each declared
 	// application applied from when its adopt was raised.
 	Sources []recordedSource `json:"sources,omitempty"`
+	// DeclarationTags are, by document (ladder, gate/<name>,
+	// placement/<name>), the tag of the newest declaration the promoter
+	// verified: one of a lower sequence is never used, after a restart
+	// either (sec-c p12 F1, F5).
+	DeclarationTags map[string]string `json:"declarationTags,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string

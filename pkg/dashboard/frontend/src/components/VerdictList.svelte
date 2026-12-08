@@ -62,9 +62,10 @@
         {#if v.result === 'Unknown'}
           <p class="vl-unknown t-body-2" data-testid="verdict-unknown">{unknownHelp(v, provision)} Until it can, a person accepts the unknown or rejects the change. <a href={UNKNOWN_DOCS} target="_blank" rel="noopener noreferrer">What Unknown means</a></p>
         {/if}
-        {#if (v.citation && Object.keys(v.citation).length) || v.rerun}
+        {#if (v.citation && Object.keys(v.citation).length) || v.rerun || v.cause}
           <details class="vl-more disclosure">
             <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Proof</summary>
+            {#if v.cause}<p class="vl-proof t-body-2" data-testid="verdict-cause">Cause: <code>{v.cause}</code></p>{/if}
             {#if v.citation && Object.keys(v.citation).length}
               <dl class="vl-cite t-body-2">
                 {#each proofOf(v, pactos) as [k, val] (k)}

@@ -82,7 +82,7 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 // TestRemoteBlockCallerReadsNoServerState: over HTTP a start that reads a
 // folder answers ExecuteNeedsStdio.
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
@@ -140,6 +140,24 @@ func TestRemoteBlockCallerResolvesServerMembers(t *testing.T) {
 	}
 }
 
+// TestRemoteBlockCallerPinsTheRegistry: a registry the caller names is the
+// installation's or under it, never another host the server would open with
+// its own credentials, and a server with no installation registry reads none
+// (p12-independent F4, F21).
+func TestRemoteBlockCallerPinsTheRegistry(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
+	ctx := t.Context()
+	for reg, code := range map[string]refusal.Code{"attacker.example/x": refusal.NotAllowed, "reg.io/acme-evil": refusal.NotAllowed, "10.0.0.1:5000/acme": refusal.NotAllowed,
+		"oci://reg.io/acme/sub": "", "reg.io/acme": ""} {
+		_, err := plan(ctx, block.Change{Kind: block.KindSettings, Registry: reg}, block.Approval{})
+		r, _ := refusal.As(err)
+		expect(t, (code == "" && err == nil) || (r != nil && r.Code == code && r.Path == "registry"), "%s: %v", reg, err)
+	}
+	_, err := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)(ctx, block.Change{Kind: block.KindSettings, Registry: "reg.io/acme"}, block.Approval{})
+	r, ok := refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "registry", "pacto mcp over HTTP names no registry: %v", err)
+}
+
 // TestMCPAuthoringReadsTheExternalCatalog: over stdio --external-catalog is
 // the catalog a new contract's external systems are classified with.
 func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
@@ -152,10 +170,11 @@ func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
 
 // TestRemoteBlockCallerPlansAgainstTheInstallationRegistry: an HTTP caller's
 // change that names no registry plans against the dashboard's own, and one
-// that names a registry keeps it.
+// that names a registry under it keeps it (another registry is refused,
+// TestRemoteBlockCallerPinsTheRegistry).
 func TestRemoteBlockCallerPlansAgainstTheInstallationRegistry(t *testing.T) {
 	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
-	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/other": "reg.io/other"} {
+	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/acme/team": "reg.io/acme/team"} {
 		ctx, err := plan(t.Context(), block.Change{Kind: block.KindSource, Name: "argo-prod", Registry: named}, block.Approval{})
 		expect(t, err == nil, "%q: %v", named, err)
 		got := app.BlockCallerOf(ctx).Declare.Registry

@@ -1234,6 +1234,93 @@ eventually 60 stage_event EnvironmentCreated || fail "the new Stage test/payment
 kubectl -n test delete stage payments-envevent --wait=true >/dev/null
 eventually 60 stage_event EnvironmentDeleted || fail "the deleted Stage test/payments-envevent emitted no EnvironmentDeleted Event"
 pass "concluded operations are counted, the frozen Stage is in its gauge and holds, freezes and Stage creation and deletion emit Events"
+section "case_referrer_deleted_holds"
+# SEC-C-047: receipts R1 is signed, shipped in test and replaced by R2; then
+# its signature referrer is deleted from the registry and a person promotes R1
+# again. The published gate still admits R1, because the Stage remembers
+# that Flux verified it once, so the hold comes from Flux: the apply
+# OCIRepository verifies every digest it is pointed at, refuses R1 and never
+# fetches it. The operation never applies, the Deployment keeps R2 and the
+# execution deadline concludes the operation Errored and freezes the Stage.
+RCPT="$(contract receipts 1.0.0 service)"
+R1="$(publish R1 "$RCPT" receipts)"
+R2="$(publish R2 "$RCPT" receipts)"
+apply_env test receipts "$R1"
+eventually 60 reconciled test receipts || fail "test/receipts was never reconciled"
+kubectl -n test apply -f - >/dev/null <<YAML
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: receipts-candidates}
+spec: {interval: $CANDIDATE_INTERVAL, insecure: true, url: "oci://${REG_HOST}/apps/receipts", ref: {tag: candidate}, $VERIFY}
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: receipts}
+spec:
+  service: {name: receipts}
+  environment: test
+  applyRef: {name: receipts}
+  candidates: {ociRepositoryRef: {name: receipts-candidates}}
+  startLevel: advise
+  deadlines: {execution: 2m}
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
+YAML
+# receipts_propose NAME DIGEST — alice promotes receipts to DIGEST; carol
+# answers the floor when the plan asks a person.
+receipts_propose() {
+  as_person alice team-receipts propose -n test --stage receipts --to "$2" --name "$1" --reason "the kind run ships $2" >/dev/null
+  eventually 30 held_or_concluded test "$1" || fail "test/$1 was never planned: $(field test "$1" message)"
+  ! held test "$1" || decide test "$1" carol team-receipts "$(field test "$1" plan.floor.decision)" "the kind run ships it"
+}
+candidate R1 receipts
+eventually 60 published_in test receipts "$R1" || fail "R1 was never verified as published in test"
+first test receipts team-receipts "$R1"
+candidate R2 receipts
+eventually 60 published_in test receipts "$R2" || fail "R2 was never verified as published in test"
+receipts_propose receipts-r2 "$R2"
+wait_concluded test receipts-r2 Succeeded/Verified
+# Every signature of R1: its referrers and the tag a legacy cosign writes.
+RCPT_REPO="127.0.0.1:${LOCAL_REG_PORT}/apps/receipts"
+R1_SIG_TAG="sha256-${R1#sha256:}.sig"
+r1_signatures() {
+  oras discover --plain-http --format json "$RCPT_REPO@$R1" | jq -r --arg s "$R1" \
+    '[.. | objects | select(.digest? and .digest != $s and ((.artifactType // "") | test("sigstore|cosign"))) | .digest] | unique | .[]'
+}
+DELETED=0
+for m in $(r1_signatures); do
+  oras manifest delete --plain-http --force "$RCPT_REPO@$m" >/dev/null || fail "oras could not delete R1's signature $m"
+  DELETED=$((DELETED + 1))
+done
+if oras manifest fetch --plain-http "$RCPT_REPO:$R1_SIG_TAG" >/dev/null 2>&1; then
+  oras manifest delete --plain-http --force "$RCPT_REPO:$R1_SIG_TAG" >/dev/null || fail "oras could not delete R1's signature tag"
+  DELETED=$((DELETED + 1))
+fi
+[ "$DELETED" -gt 0 ] || fail "R1 has no signature in the registry to delete"
+[ -z "$(r1_signatures)" ] && ! oras manifest fetch --plain-http "$RCPT_REPO:$R1_SIG_TAG" >/dev/null 2>&1 \
+  || fail "R1 still has a signature after its deletion"
+# R1 was published and verified before, so its plan proceeds without a person
+# (pacto.published reads the Stage's record of it): the operation runs and
+# waits for Flux, which is the check under test.
+as_person alice team-receipts propose -n test --stage receipts --to "$R1" --name receipts-r1-again --reason "the kind run ships $R1" >/dev/null
+r1_planned() { held_or_concluded test receipts-r1-again || [ "$(field test receipts-r1-again phase)" = Running ]; }
+eventually 30 r1_planned || fail "test/receipts-r1-again was never planned: $(field test receipts-r1-again message)"
+! held test receipts-r1-again || decide test receipts-r1-again carol team-receipts "$(field test receipts-r1-again plan.floor.decision)" "the kind run ships it"
+flux_refuses_r1() {
+  kubectl -n test get ocirepository receipts -o json | jq -e --arg d "$R1" '.spec.ref.digest == $d and
+    ([.status.conditions[]? | select(.status == "False") | .message] | any(test("verif"; "i")))' >/dev/null
+}
+eventually 60 flux_refuses_r1 || fail "Flux did not refuse R1 once its signature was gone: $(kubectl -n test get ocirepository receipts -o jsonpath='{.status.conditions}')"
+still_r2() {
+  [ "$(kubectl -n test get deploy receipts -o jsonpath='{.spec.template.metadata.annotations.version}')" = R2 ] &&
+    [ "$(field test receipts-r1-again outcome)" != Succeeded ]
+}
+always 10 still_r2 || fail "R1 ran in test after its signature was deleted: $(field test receipts-r1-again phase) $(field test receipts-r1-again message)"
+eventually 60 concluded test receipts-r1-again || fail "receipts-r1-again never concluded: $(field test receipts-r1-again phase) $(field test receipts-r1-again message)"
+[ "$(field test receipts-r1-again outcome)" = Errored ] && field test receipts-r1-again reason | grep -q '^ExecutionDeadline' \
+  || fail "receipts-r1-again concluded $(outcome test receipts-r1-again) ($(field test receipts-r1-again reason)), want Errored at its execution deadline"
+[ "$(kubectl -n test get stage receipts -o jsonpath='{.status.frozen}')" = true ] || fail "the Stage did not freeze when R1 could not be applied"
+still_r2 || fail "R1 ran in test after its signature was deleted"
+pass "case_referrer_deleted_holds: R1's signature deleted, its next promotion held by Flux's verify, never ran, and the Stage froze"
 share B C F OPC OPF C120
 
 echo "DELIVERY CORE PASS"
@@ -1614,10 +1701,12 @@ control_reached() {
 eventually 60 control_reached || fail "the control check never reached the sink: $(field "$H" "$OPX" phase) $(verdict "$OPX" control .)"
 SINK_LOG="$(kubectl -n "$HOSTILE_NS" logs deploy/hostile)"
 # case_external_check_refused CASE CHECK PATH — CHECK read Unknown because its
-# dial was refused, and the sink never received a request on PATH.
+# dial was refused (the verdict's cause), and the sink never received a request
+# on PATH.
 case_external_check_refused() {
   [ "$(verdict "$OPX" "$2" .result)" = '"Unknown"' ] || fail "$2 did not read Unknown: $(verdict "$OPX" "$2" .)"
-  verdict "$OPX" "$2" .message | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .message)"
+  # The refused dial is the verdict's cause; its message says so in fixed words.
+  verdict "$OPX" "$2" '.cause // ""' | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .)"
   ! grep -qF " $3" <<<"$SINK_LOG" || fail "the sink received a request on $3: $SINK_LOG"
   echo "ok $1 Unknown"
 }

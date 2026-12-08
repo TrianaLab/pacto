@@ -1,6 +1,8 @@
 package delivery
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fakeMira answers /api/v1/query like Mira: `rows` and a `next` cursor while
@@ -194,6 +198,12 @@ func TestMiraFailedReadsAreUnknown(t *testing.T) {
 			t.Errorf("%s read: %+v", name, v)
 		}
 	}
+	// A restricted remote caller reads the failed read in fixed words
+	// (sec-c p12 fixH).
+	v := Mira{URL: "http://127.0.0.1:1", Client: http.DefaultClient}.Check(refusal.Remote(context.Background()), gateIn(), nil)
+	if strings.Contains(v.Message, "127.0.0.1") || !strings.HasSuffix(v.Message, refusal.CauseHidden) {
+		t.Errorf("remote: %+v", v)
+	}
 }
 
 // TestMiraCountsOneSpanKind: the gate counts server spans by default, a
@@ -276,5 +286,67 @@ func TestMiraParams(t *testing.T) {
 		if v.Result != Unknown || !strings.Contains(v.Message, strings.Fields(name)[0]) {
 			t.Errorf("%s: %+v", name, v)
 		}
+	}
+}
+
+// TestMiraPagesAreBoundedOnTheWire: a hostile Mira answering a small gzip
+// body that inflates past the page cap gets no gzip, since the gate asks for
+// the page uncompressed and counts its rows as they stream by; a page over
+// the cap on the wire is refused, and odd but valid pages count as Mira
+// means them (sec-c p12 F24).
+func TestMiraPagesAreBoundedOnTheWire(t *testing.T) {
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	_, _ = io.WriteString(w, `{"rows":[`)
+	for range (miraMaxPageBytes + 1) / 3 {
+		_, _ = io.WriteString(w, `{},`)
+	}
+	_, _ = io.WriteString(w, `{}]}`)
+	_ = w.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			rw.Header().Set("Content-Encoding", "gzip")
+			_, _ = rw.Write(gz.Bytes())
+			return
+		}
+		_, _ = io.WriteString(rw, `{"stats":{"x":[1,{"y":null}]},"rows":[{"a":[{}]},{}],"next":null}`)
+	}))
+	defer srv.Close()
+	m := Mira{URL: srv.URL, Client: srv.Client()}
+	if n, err := m.count(context.Background(), miraQuery{}); err != nil || n != 2 {
+		t.Fatalf("count = %d, %v; want 2 rows read uncompressed", n, err)
+	}
+	big := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(rw, `{"rows":[`)
+		for range (miraMaxPageBytes + 1) / 3 {
+			_, _ = io.WriteString(rw, `{},`)
+		}
+		_, _ = io.WriteString(rw, `{}]}`)
+	}))
+	defer big.Close()
+	if _, err := (Mira{URL: big.URL, Client: big.Client()}).count(context.Background(), miraQuery{}); err == nil || !strings.Contains(err.Error(), "more than 64 MiB") {
+		t.Fatalf("a page over the cap: %v", err)
+	}
+	for body, want := range map[string]string{
+		`{"rows":null}`:        "without rows",
+		`{"rows":{}}`:          "not the expected JSON",
+		`[]`:                   "not the expected JSON",
+		`{"rows":[1,}`:         "not the expected JSON",
+		`{"rows":[],"next":1}`: "not the expected JSON",
+		`{"rows":[]`:           "not the expected JSON",
+		`{"rows":[]` + "\x00":  "not the expected JSON",
+		`{"x":[}`:              "not the expected JSON",
+		`{`:                    "not the expected JSON",
+		`{"rows":[]]`:          "not the expected JSON",
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(rw, body) }))
+		_, err := (Mira{URL: s.URL, Client: s.Client()}).count(context.Background(), miraQuery{})
+		s.Close()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", body, err, want)
+		}
+	}
+	if _, err := (Mira{URL: "http://\x7f", Client: http.DefaultClient}).count(context.Background(), miraQuery{}); err == nil || !strings.Contains(err.Error(), "does not parse") {
+		t.Fatalf("bad url: %v", err)
 	}
 }

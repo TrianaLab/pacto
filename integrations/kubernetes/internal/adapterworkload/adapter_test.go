@@ -89,7 +89,8 @@ func TestAdapterGateOnAppliesDeployment(t *testing.T) {
 		!slices.Equal(c.Command, []string{"/crossplane-adapter"}) ||
 		!slices.Contains(c.Args, "--evidence-url=http://pacto-evidence.test-ns.svc:8686") ||
 		!slices.Contains(c.Args, "--key-secret=pacto-crossplane-adapter-key") ||
-		!slices.Contains(c.Args, "--state-configmap=pacto-crossplane-adapter-state") {
+		!slices.Contains(c.Args, "--state-configmap=pacto-crossplane-adapter-state") ||
+		!slices.Contains(c.Args, "--registry=ghcr.io/acme") {
 		t.Errorf("deployment = %+v", d.Spec.Template.Spec)
 	}
 	if e := r.Adapter.Entry(); e.Value != "on" || e.Kind != fleet.ProviderProvisioner {

@@ -249,3 +249,27 @@ func TestStaleScanFileRefusedOnDisk(t *testing.T) {
 		t.Fatalf("stale: %v", err)
 	}
 }
+
+// TestScannerReadsNoCredentialOfPacto: a scanner found on PATH runs without
+// the registry password, signing key password and tokens Pacto runs with;
+// its own settings and the rest of the environment stay (SEC-C-076).
+func TestScannerReadsNoCredentialOfPacto(t *testing.T) {
+	t.Setenv("PACTO_REGISTRY_PASSWORD", "reg-canary")
+	t.Setenv("COSIGN_PASSWORD", "cosign-canary")
+	t.Setenv("GH_TOKEN", "gh-canary")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "aws-canary")
+	t.Setenv("GRYPE_DB_AUTO_UPDATE", "kept-grype")
+	t.Setenv("SYFT_REGISTRY_AUTH_PASSWORD", "kept-syft")
+	out, err := runTool(context.Background(), 0, "/usr/bin/env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leaked := range []string{"reg-canary", "cosign-canary", "gh-canary", "aws-canary"} {
+		if strings.Contains(string(out), leaked) {
+			t.Errorf("the scanner read %s", leaked)
+		}
+	}
+	if !strings.Contains(string(out), "kept-grype") || !strings.Contains(string(out), "kept-syft") || !strings.Contains(string(out), "PATH=") {
+		t.Errorf("the scanner's own settings and PATH stay: %s", out)
+	}
+}

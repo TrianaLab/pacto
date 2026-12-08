@@ -27,9 +27,8 @@ func TestWriteRepo(t *testing.T) {
 		"settings":    {block.Plan{Change: block.Change{Kind: block.KindSettings, Registry: "r/acme"}}, nil, settingsRepo("r/acme")},
 		"environment": {block.Plan{Change: block.Change{Kind: block.KindEnvironmentOffering, Registry: "r/acme"}}, nil, ""},
 	} {
-		doc := map[string]bool{"ladder": true, "gate": true, "placement": true, "agentaccess": true, "settings": true}[name]
-		if got := WriteRepo(tc.p, tc.seen); got != tc.want || doc != IsDocument(tc.p.Change.Kind) {
-			t.Errorf("%s: %q, want %q (document %v)", name, got, tc.want, IsDocument(tc.p.Change.Kind))
+		if got := WriteRepo(tc.p, tc.seen); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
 }

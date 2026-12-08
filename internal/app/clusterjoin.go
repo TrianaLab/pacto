@@ -434,7 +434,7 @@ func (s *Service) PlanMembers(joins *JoinOptions) func(ctx context.Context, envi
 		if list.Hub.UID != "" {
 			home = &fleet.Cluster{ID: list.Hub.UID, Name: list.Hub.Name}
 		}
-		return delivery.MembersOf(list, read, environment, known, r.now, home)
+		return delivery.MembersOf(ctx, list, read, environment, known, r.now, home)
 	}
 }
 

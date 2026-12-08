@@ -595,7 +595,7 @@ const outsideView = "is not a revision in your fleet view (asOf 2026-11-13T10:00
 func TestMCPImpactHTTPRefusesRefOutsideView(t *testing.T) {
 	svc, pulled := pullRecorder()
 	_, err := httpImpact(svc, false)(context.Background(), viewSnapshot(), pactomcp.ImpactRequest{OldRef: "oci://reg.example/orders:1", NewRef: "oci://reg.example/ledger:2"})
-	if err == nil || err.Error() != "new_ref "+outsideView {
+	if err == nil || !strings.HasSuffix(err.Error(), ": new_ref "+outsideView) {
 		t.Fatalf("hidden ref: %v", err)
 	}
 	if len(*pulled) != 0 {
@@ -632,7 +632,7 @@ func TestMCPImpactHTTPDigestOnForeignHostResolvesPinnedRef(t *testing.T) {
 func TestMCPImpactHTTPRefusesLocalSourceRevision(t *testing.T) {
 	svc, pulled := pullRecorder()
 	_, err := httpImpact(svc, false)(context.Background(), viewSnapshot(), pactomcp.ImpactRequest{OldRef: "oci://reg.example/local:1", NewRef: "oci://reg.example/orders:2"})
-	if err == nil || !strings.HasPrefix(err.Error(), "old_ref "+outsideView) || !strings.Contains(err.Error(), "local filesystem path") || len(*pulled) != 0 {
+	if err == nil || !strings.HasPrefix(err.Error(), "old_ref: old_ref "+outsideView) || !strings.Contains(err.Error(), "local filesystem path") || len(*pulled) != 0 {
 		t.Fatalf("local-source revision: %v (resolved %v)", err, *pulled)
 	}
 }

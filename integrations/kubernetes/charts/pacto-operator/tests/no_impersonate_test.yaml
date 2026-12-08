@@ -138,7 +138,8 @@ tests:
           pattern: ^(impersonate|escalate|\*)$
         documentSelector: {path: kind, value: ClusterRole, matchMany: true, skipEmptyTemplates: true}
       # The promoter binds each service's deployer account to the
-      # <fullname>-deployer ClusterRole, and to no other.
+      # <fullname>-deployer ClusterRole and each environment's installer
+      # account to the <fullname>-composition-installer one, and to no other.
       - notMatchRegex:
           path: rules[?(@.resources[0] != "clusterroles")].verbs[*]
           pattern: ^bind$
@@ -148,7 +149,7 @@ tests:
           content:
             apiGroups: [rbac.authorization.k8s.io]
             resources: [clusterroles]
-            resourceNames: [pacto-operator-delivery-deployer]
+            resourceNames: [pacto-operator-delivery-deployer, pacto-operator-composition-installer]
             verbs: [bind]
         template: templates/delivery/rbac.yaml
         documentIndex: 1

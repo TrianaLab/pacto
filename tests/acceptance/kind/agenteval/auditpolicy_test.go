@@ -13,7 +13,9 @@ import (
 // who wrote what from the apiserver audit log, so agent-eval.sh's policy logs
 // every write verb on every resource at Metadata, before any rule could drop
 // one, and nothing else. The only rules ahead of it log more, never less:
-// the pod status writes in pacto-environments at Request (neverServed).
+// the pod status writes at Request in every namespace, since each member's
+// control plane runs in its environment's own pacto-env-<environment>
+// (neverServed).
 func TestAuditPolicyCoversWrites(t *testing.T) {
 	var p struct {
 		Kind  string `json:"kind"`
@@ -38,10 +40,10 @@ func TestAuditPolicyCoversWrites(t *testing.T) {
 	}
 	ps := p.Rules[0]
 	podStatus := []any{map[string]any{"group": "", "resources": []any{"pods/status"}}}
-	if ps.Level != "Request" || !slices.Equal(ps.Namespaces, []string{"pacto-environments"}) ||
+	if ps.Level != "Request" || len(ps.Namespaces) > 0 ||
 		!slices.Equal(slices.Sorted(slices.Values(ps.Verbs)), []string{"patch", "update"}) ||
 		fmt.Sprint(ps.Resources) != fmt.Sprint(podStatus) || len(ps.Users)+len(ps.UserGroups) > 0 {
-		t.Errorf("the first rule is %+v, want pods/status update and patch in pacto-environments at Request", ps)
+		t.Errorf("the first rule is %+v, want pods/status update and patch in every namespace at Request", ps)
 	}
 	w := p.Rules[1]
 	verbs := slices.Sorted(slices.Values(w.Verbs))

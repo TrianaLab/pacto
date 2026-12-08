@@ -92,7 +92,7 @@ spec:
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
             metadata:
-              name: {{ $name }}-pacto
+              name: pacto-installer-{{ $name }}-pacto
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: source
@@ -122,7 +122,7 @@ spec:
               targetNamespace: pacto-operator-system
               storageNamespace: pacto-operator-system
               interval: 10m
-              chartRef: {kind: OCIRepository, name: {{ $name }}-pacto}
+              chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-pacto}
               # A cold image pull can outlast Helm's default wait, so each attempt
               # gets 10m and a failed install or upgrade retries instead of
               # leaving the release Failed for good.

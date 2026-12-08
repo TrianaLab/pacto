@@ -268,6 +268,13 @@ func TestResultDeclared(t *testing.T) {
 	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Profile != nil || d.ScanMaxAge != 0 {
 		t.Errorf("a block with no profile or scan age declared %v %v", d.Profile, d.ScanMaxAge)
 	}
+	// The chart's sources.allowedHosts reach the reader with the trust list
+	// (p12-independent F22): without them every source URL is held.
+	hosts := []string{"opencost.opencost.svc", "*.acme.io"}
+	if d := (Result{Installation: &Installation{Blocks: &block.Trust{Sources: block.SourceSettings{AllowedHosts: hosts}}}}).Declared("x"); d.Trust == nil ||
+		!slices.Equal(d.Trust.Sources.AllowedHosts, hosts) {
+		t.Errorf("sources.allowedHosts declared %+v", d.Trust)
+	}
 	for adv, want := range map[string]time.Duration{"72h": 72 * time.Hour, "7d": 0, "-1h": 0} {
 		if d := (Result{Installation: &Installation{ScanMaxAge: adv}}).Declared("x"); d.ScanMaxAge != want {
 			t.Errorf("scan age %q declared %v, want %v", adv, d.ScanMaxAge, want)

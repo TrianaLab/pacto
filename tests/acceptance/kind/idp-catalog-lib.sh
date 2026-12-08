@@ -758,7 +758,10 @@ break_glass() {
 # The apply-ref label makes the OCIRepository a delivery pointer, which
 # admission lets only the GitOps controller or break-glass create; the
 # harness stands in for the organization's GitOps repository under
-# break-glass. The Stage starts at LEVEL (default auto-nonbreaking).
+# break-glass. The Kustomization is the team's own, written without
+# break-glass: where platform.compositionInstaller.namespaces lists $APP_NS
+# the one writer rule guards only what the composition installer runs or
+# reads (sec-c p12 fixM). The Stage starts at LEVEL (default auto-nonbreaking).
 flux() {
   local bg
   mapfile -t bg < <(break_glass)

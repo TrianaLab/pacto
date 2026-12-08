@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
@@ -138,10 +139,12 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		promoteReads(ctx, src, stage, &in)
 		in.Place = src.Place(ctx)
 		in.PeerStages, in.PeerStagesErr = src.PeerStages(ctx, stage)
+		in.PeerStagesErr = refusal.CauseErr(ctx, in.PeerStagesErr)
 	}
 	pactos, listErr := src.Pactos(ctx)
-	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Stages, in.StagesErr = stagesOf(ctx, src)
 	ks, ksErr := src.Kustomizations(ctx)
+	ksErr = refusal.CauseErr(ctx, ksErr)
 	pactos, in.Misplaced = EnvironmentPactos(pactos, in.Stages, ks, errors.Join(in.StagesErr, ksErr), stage.Spec.Environment)
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
@@ -168,7 +171,7 @@ func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
 // makes when it asks, and the read of the error budget a budget gate makes
 // when it asks.
 func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
-	in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	in.ProvisionBase, in.ProvisionBaseWhy, in.ProvisionBaseCause = provisionBase(ctx, src, stage, in.From)
 	in.ErrorBudget = func(ctx context.Context, source string) ErrorBudget { return src.ErrorBudget(ctx, stage, source) }
 	if stage.Spec.Gates.Vulnerabilities != nil {
 		to := in.To
@@ -181,18 +184,20 @@ func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *P
 // provisionBase is the revision the Stage's last succeeded provision handed
 // off, read (from when it is the same one, empty for none), or why it is
 // unknown: the provision a promote raises plans from it.
-func provisionBase(ctx context.Context, src PlanSources, stage StageObject, from Revision) (*Revision, string) {
+func provisionBase(ctx context.Context, src PlanSources, stage StageObject, from Revision) (_ *Revision, why, cause string) {
 	last, err := src.LastProvisioned(ctx, stage)
 	switch {
 	case err != nil:
-		return nil, "the provisions of Stage " + stage.Metadata.Name + " could not be listed: " + err.Error()
+		cctx, causes := refusal.CollectCauses(ctx)
+		why = "the provisions of Stage " + stage.Metadata.Name + " could not be listed: " + refusal.Cause(cctx, err)
+		return nil, why, causes()
 	case last == "":
-		return &Revision{}, ""
+		return &Revision{}, "", ""
 	case sameRef(last, from.ContractRef):
-		return &from, ""
+		return &from, "", ""
 	}
 	r := src.Contract(ctx, stage, last)
-	return &r, ""
+	return &r, "", ""
 }
 
 // assembleAutonomy gathers a level change. A raise asks the team of the
@@ -205,7 +210,7 @@ func assembleAutonomy(ctx context.Context, src PlanSources, stage StageObject, i
 	if Level(in.Spec.Params.To).rank() <= Level(in.Spec.Params.From).rank() {
 		return
 	}
-	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Stages, in.StagesErr = stagesOf(ctx, src)
 	running := stage.Status.Pointer
 	if running == "" && stage.Status.ObservedRevision != nil {
 		running = stage.Status.ObservedRevision.Digest
@@ -221,7 +226,7 @@ func assembleAutonomy(ctx context.Context, src PlanSources, stage StageObject, i
 // callers copy the policy afterwards; rampGate reads the Stage the policy
 // names through Candidates when they disagree.
 func assembleRamp(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
-	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Stages, in.StagesErr = stagesOf(ctx, src)
 	in.Candidates = src.Describe
 	if prod := RampProductionStage(stage.Spec.Service, in.Stages, nil); prod != nil && prod.Status.Pointer != "" {
 		in.From = src.Describe(ctx, *prod, prod.Status.Pointer)
@@ -256,15 +261,16 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 		ir, env := src.Interfaces(ctx, stage), stage.Spec.Environment
 		in.From, in.To = ResolveInterfaces(ctx, in.From, env, ir), ResolveInterfaces(ctx, in.To, env, ir)
 	}
-	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Stages, in.StagesErr = stagesOf(ctx, src)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
 	if refs := adapterRefs(in.To); len(refs) > 0 {
 		in.Adapters = src.AdapterProofs(ctx, stage, refs)
 	}
 	in.Place = src.Place(ctx)
-	raws, why := src.Provisioned(ctx)
+	pctx, causes := refusal.CollectCauses(ctx)
+	raws, why := src.Provisioned(pctx)
 	col := &fleet.Collection{Provisioning: raws}
-	if in.ProvisionedWhy = why; why != "" {
+	if in.ProvisionedWhy, in.ProvisionedCause = why, causes(); why != "" {
 		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
 	}
 	in.StatusValues, in.Provisioned = StatusValues(pactos), raws
@@ -279,6 +285,18 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	return in, err
 }
 
+// runningRevision is RunningRevision with why the Pactos could not be
+// listed, the failed call kept apart as its cause (sec-c p12 fixL).
+func runningRevision(ctx context.Context, stage StageObject, pointer Revision, pactos []PactoView, listErr error) (running, why, cause string) {
+	running, why = RunningRevision(stage, pointer, pactos)
+	if why != "" && listErr != nil {
+		cctx, causes := refusal.CollectCauses(ctx)
+		why += "; the Pactos could not be listed: " + refusal.Cause(cctx, listErr)
+		cause = causes()
+	}
+	return running, why, cause
+}
+
 // assembleRunning reads the revision running in the Stage's environment,
 // the one the last provision handed off, and each of them the provision
 // names (To and From) when it is that very revision.
@@ -287,10 +305,7 @@ func assembleRunning(ctx context.Context, src PlanSources, in *PlanInput, stage 
 	if stage.Status.Pointer != "" {
 		_, pointer = src.Revisions(ctx, stage, stage.Status.Pointer, stage.Status.Pointer)
 	}
-	in.Running, in.RunningWhy = RunningRevision(stage, pointer, pactos)
-	if in.RunningWhy != "" && listErr != nil {
-		in.RunningWhy += "; the Pactos could not be listed: " + listErr.Error()
-	}
+	in.Running, in.RunningWhy, in.RunningCause = runningRevision(ctx, stage, pointer, pactos, listErr)
 	last, err := src.LastProvisioned(ctx, stage)
 	if err != nil {
 		return fmt.Errorf("the provisions of Stage %s could not be listed: %w", stage.Metadata.Name, err)
@@ -347,4 +362,12 @@ func offeringRefs(revs ...Revision) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// stagesOf lists the Stages, the listing's error as the caller of ctx may
+// read it (refusal.CauseErr): every gate and note that names it reads the
+// same words (sec-c p12 fixH).
+func stagesOf(ctx context.Context, src PlanSources) ([]StageObject, error) {
+	s, err := src.Stages(ctx)
+	return s, refusal.CauseErr(ctx, err)
 }

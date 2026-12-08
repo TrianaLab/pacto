@@ -299,8 +299,9 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // remoteBlocks serves the block tools over HTTP: the reads, narrowed by
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
-// publish, no approve. registry is the installation's own, which a change
-// that names none plans against ("" for none); trust is the trust config
+// publish, no approve. registry is the installation's (the dashboard's
+// --registry), "" for pacto mcp, which has none: a plan reads only it, and
+// a change that names none plans against it; trust is the trust config
 // file the server was started with (--delivery-trust).
 func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry, trust string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
@@ -335,21 +336,22 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // caller's own credential (nil for a token that reads the fleet only) and
 // the installation detected names; never this server's working tree,
 // kubeconfig or cluster credentials. So a start that reads a folder or
-// another registry is ExecuteNeedsStdio (remoteStart), and what only this
-// server's credentials read (a placement's target cluster, the objects
-// Pacto manages) stays unread. A change that names no registry plans
-// against registry, the installation's own: an agent on the dashboard's
-// /mcp knows no registry host, and the platform map, gates and sources it
-// plans against live there. A producer or cluster-member change resolves
-// its members from members, the hub's list as pacto_fleet_clusters shows it
-// to the caller (nil leaves the caller's own credential to read them): a
-// caller's token reads no join records, and the list it may see names no
-// more than that tool does. A golden path is verified with the template
-// keys of trust, the server's own trust config ("" reads
-// $PACTO_DELIVERY_TRUST), as the refusal's next step says.
+// another registry, or a registry other than the installation's, is
+// refused (remoteStart), and what only this server's credentials read (a
+// placement's target cluster, the objects Pacto manages) stays unread. A
+// change that names no registry plans against registry, the installation's
+// own: an agent on the dashboard's /mcp knows no registry host, and the
+// platform map, gates and sources it plans against live there. A producer
+// or cluster-member change resolves its members from members, the hub's
+// list as pacto_fleet_clusters shows it to the caller (nil leaves the
+// caller's own credential to read them): a caller's token reads no join
+// records, and the list it may see names no more than that tool does. A
+// golden path is verified with the template keys of trust, the server's
+// own trust config ("" reads $PACTO_DELIVERY_TRUST), as the refusal's next
+// step says.
 func remoteBlockCaller(svc *app.Service, detected, registry, trust string, members pactomcp.ClustersProvider) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
-		if rf := remoteStart(c.Start); rf != nil {
+		if rf := remoteStart(c, registry); rf != nil {
 			return ctx, rf
 		}
 		c.Registry = cmp.Or(c.Registry, registry)
@@ -372,12 +374,18 @@ func remoteBlockCaller(svc *app.Service, detected, registry, trust string, membe
 	}
 }
 
-// remoteStart refuses over HTTP a start that reads what only this server
-// holds: its folders, or another organization's registry (an import or a
-// catalog entry) with its registry credentials.
-func remoteStart(s *block.Start) *refusal.Refusal {
+// remoteStart refuses over HTTP a change that reads what only this server
+// holds: its folders, or a registry other than the installation's (an
+// import, a catalog entry or a registry the caller names) with its registry
+// credentials. registry is the installation's, "" when the server has none.
+func remoteStart(c block.Change, registry string) *refusal.Refusal {
 	next := ": plan it with pacto mcp --transport stdio beside you, or with pacto block plan on your machine"
+	s, reg := c.Start, contract.TrimOCIScheme(c.Registry)
 	switch {
+	case reg != "" && registry == "":
+		return refusal.New(refusal.ExecuteNeedsStdio, "registry", "over HTTP this server reads no registry you name, since it would read it with its own registry credentials"+next)
+	case reg != "" && reg != registry && !strings.HasPrefix(reg, registry+"/"):
+		return refusal.New(refusal.NotAllowed, "registry", "this server plans only under its installation's registry "+registry+", not "+reg+next)
 	case s == nil:
 		return nil
 	case s.Scratch != nil && s.Scratch.Dir != "":
@@ -812,36 +820,42 @@ func mcpImpactProvider(cmd *cobra.Command, svc *app.Service, d deps, addMissing,
 
 // errRunningRestricted refuses a running question on a server whose answers
 // are restricted to the caller's view.
-var errRunningRestricted = errors.New("running needs every target of the service, and your view hides some")
+var errRunningRestricted error = refusal.New(refusal.ArgumentInvalid, "running", "running needs every target of the service, and your view hides some")
 
 // refuseUntrustedImpact keeps an HTTP caller from naming a file path, a
 // local ref or a revision outside their fleet view: the server would read
 // them with its own access. Over HTTP the returned request carries each
-// revision's pinned ResolvedRef in place of the caller's string.
+// revision's pinned ResolvedRef in place of the caller's string. Each
+// refusal is ArgumentInvalid, so a remote caller reads it as it is: only a
+// call's plain error reads fixed words over HTTP (sec-c p12 fixF).
 func refuseUntrustedImpact(req pactomcp.ImpactRequest, trusted bool, snap *fleet.FleetSnapshot) (pactomcp.ImpactRequest, error) {
 	switch {
 	case trusted:
 		return req, nil
 	case req.TracesPath != "":
-		return req, errors.New("this server answers over HTTP: it reads no file path a caller names")
+		return req, refusal.New(refusal.ArgumentInvalid, "traces", "this server answers over HTTP: it reads no file path a caller names")
 	case req.Event != nil:
 		return req, nil
 	case req.Running:
 		if graph.ParseDependencyRef(req.NewRef).IsLocal() {
-			return req, errors.New("this server answers over HTTP: pass an oci:// reference")
+			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "this server answers over HTTP: pass an oci:// reference")
 		}
 		pinned, err := pinVisibleRef(snap, req.NewRef)
 		if err != nil {
-			return req, fmt.Errorf("new_ref %w", err)
+			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "new_ref "+err.Error())
 		}
 		req.NewRef = pinned
 		return req, nil
 	case graph.ParseDependencyRef(req.OldRef).IsLocal() || graph.ParseDependencyRef(req.NewRef).IsLocal():
-		return req, errors.New("this server answers over HTTP: pass oci:// references")
+		return req, refusal.New(refusal.ArgumentInvalid, "old_ref", "this server answers over HTTP: pass oci:// references for old_ref and new_ref")
 	}
 	var err error
 	req.OldRef, req.NewRef, err = pinVisibleRefs(snap, req.OldRef, req.NewRef, "old_ref", "new_ref")
-	return req, err
+	if err != nil {
+		arg, _, _ := strings.Cut(err.Error(), " ") // pinVisibleRefs names old_ref or new_ref first
+		return req, refusal.New(refusal.ArgumentInvalid, arg, err.Error())
+	}
+	return req, nil
 }
 
 // mcpNoDelivery says why an HTTP server reads no delivery for its callers.

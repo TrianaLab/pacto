@@ -310,3 +310,14 @@ func TestParentOfIgnoresTheApplierOwnFieldManagers(t *testing.T) {
 		}
 	}
 }
+
+// TestGateRemovedReasonNamesTheEditor: a gate's removal is a finding that
+// names who last wrote the annotations, or says nobody is known.
+func TestGateRemovedReasonNamesTheEditor(t *testing.T) {
+	if r := delivery.GateRemovedReason("kubectl-annotate"); !strings.HasPrefix(r, "GateRemoved: ") || !strings.Contains(r, "kubectl-annotate") {
+		t.Fatalf("%s", r)
+	}
+	if r := delivery.GateRemovedReason(""); !strings.Contains(r, "an unknown manager") {
+		t.Fatalf("%s", r)
+	}
+}

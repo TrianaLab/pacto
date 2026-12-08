@@ -580,13 +580,30 @@ func EnvironmentMetadata(environment string) map[string]any {
 // who can publish a version could have a ClusterRoleBinding applied with no
 // person asked.
 func DeployerObjects(service, namespace, clusterRole string) []map[string]any {
-	name := deployerName(service)
-	meta := map[string]any{"name": name, "namespace": namespace,
-		"labels": map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service}}
+	return boundAccount(deployerName(service), namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service})
+}
+
+// boundAccount is the ServiceAccount name in namespace and its RoleBinding
+// to clusterRole, both labelled labels.
+func boundAccount(name, namespace, clusterRole string, labels map[string]any) []map[string]any {
+	meta := map[string]any{"name": name, "namespace": namespace, "labels": labels}
 	return []map[string]any{
 		{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta},
 		{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": maps.Clone(meta),
 			"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": clusterRole},
 			"subjects": []any{map[string]any{"kind": "ServiceAccount", "name": name, "namespace": namespace}}},
 	}
+}
+
+// InstallerAccount is the ServiceAccount the HelmReleases of an
+// environment's composition run as, in that environment's own namespace
+// (EnvironmentNamespaceOf).
+const InstallerAccount = "pacto-composition-installer"
+
+// InstallerObjects are the installer identity of the environment namespace
+// ns: InstallerAccount and its RoleBinding to clusterRole, which reaches ns
+// alone. The promoter binds it with bind on that one ClusterRole, never
+// escalate.
+func InstallerObjects(namespace, clusterRole string) []map[string]any {
+	return boundAccount(InstallerAccount, namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy})
 }

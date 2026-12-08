@@ -364,7 +364,7 @@ func listInto[T any](ctx context.Context, r dynamic.NamespaceableResourceInterfa
 	}
 	list, err := ri.List(ctx, metav1.ListOptions{FieldSelector: strings.Join(fieldSelector, ",")})
 	if err != nil {
-		return nil, fmt.Errorf("listing %s in %s: %w", what, cmp.Or(ns, "every namespace"), err)
+		return nil, clusterRefusal(strings.ToLower(what), "listing "+what+" in "+cmp.Or(ns, "every namespace"), err)
 	}
 	// Converted from the decoded objects, not written back to JSON and read
 	// again: on a list of thousands that round trip was most of the work.
@@ -779,7 +779,7 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 		var obj *unstructured.Unstructured
 		if obj, err = d.applierObject(ctx, ns, stage.Spec.ApplyRef); err == nil {
 			ks, ksErr := d.kustomizations(ctx)
-			target := delivery.ManifestTargetOf(stage, obj.Object, ks, ksErr)
+			target := delivery.ManifestTargetOf(stage, obj.Object, ks, refusal.CauseErr(ctx, ksErr))
 			target.Infra = d.Infra
 			scope := delivery.BuiltinScope
 			if d.Scope != nil {
@@ -788,7 +788,7 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 			return delivery.InspectRevision(ctx, reg, repo, digest, target, scope)
 		}
 	}
-	return delivery.ManifestInspection{Namespace: ns, Unread: []string{"the applier: " + err.Error()}}
+	return delivery.ManifestInspection{Namespace: ns, Unread: []string{"the applier: " + refusal.Cause(ctx, err)}}
 }
 
 // applierObject reads the object the Stage's applyRef names.
@@ -1218,7 +1218,7 @@ func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string,
 	}}
 	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("creating the Operation: %w", err)
+		return nil, clusterRefusal(ns+"/"+cmp.Or(name, prefix), "creating the Operation", err)
 	}
 	op := &delivery.OperationObject{}
 	b, _ := created.MarshalJSON()
@@ -1231,10 +1231,34 @@ func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string,
 // cancelling an operation it did not propose itself.
 func (d *Delivery) Cancel(ctx context.Context, ns, name string) error {
 	if err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil {
-		return fmt.Errorf("cancelling Operation %s/%s: %w", ns, name, err)
+		return clusterRefusal(ns+"/"+name, "cancelling Operation "+ns+"/"+name, err)
 	}
 	return nil
 }
+
+// clusterRefusal is err of a write the API server answered (RBAC,
+// admission) as a typed refusal (sec-c p12 fixL): the reason in the message,
+// and the server's message, which names the identity it judged, as the
+// cause a remote caller reads in fixed words, refused at the Operation
+// (path, namespace/name). It still wraps err, so a server answers the API
+// server's status code. Any other err is what as context.
+func clusterRefusal(path, what string, err error) error {
+	var api apierrors.APIStatus
+	if !errors.As(err, &api) {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	st := api.Status()
+	r := refusal.New(refusal.FromAPIStatus(string(st.Reason)), path, what+": "+strings.ToLower(string(st.Reason))).WithCause(err)
+	return refusedCall{r, err}
+}
+
+// refusedCall is a typed refusal that wraps the call error behind it.
+type refusedCall struct {
+	*refusal.Refusal
+	call error
+}
+
+func (e refusedCall) Unwrap() []error { return []error{e.Refusal, e.call} }
 
 // Freshness is the login freshness the Stage of operation name publishes:
 // how old a login the promoter counts an approval from, zero when any login

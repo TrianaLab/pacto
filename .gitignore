@@ -65,3 +65,6 @@ release/proofs/
 # the blind agent evaluation's binaries (its own module, built by hand)
 /tests/acceptance/kind/agenteval/agenteval
 /tests/acceptance/kind/agenteval/mcpcall/mcpcall
+
+# Actual output a golden test writes beside its golden when they differ
+*.got

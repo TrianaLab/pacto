@@ -148,8 +148,13 @@ func TestAcceptDraftSignatureChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Asker.Subject = "mallory@acme.com"
-	if _, err := draftSignature(d, bundle, e.root); refusalCode(err) != refusal.SignerUnverified {
+	_, err = draftSignature(d, bundle, e.root)
+	if refusalCode(err) != refusal.SignerUnverified {
 		t.Fatal(err)
+	}
+	// The verifier's error is a cause kept apart: served, it reads fixed words.
+	if de := refusalOf(t, err); de.Served().Message != "the draft is not signed by the asker it names: "+refusal.CauseHidden {
+		t.Fatalf("served %q", de.Served().Message)
 	}
 	d.Asker = contract.InferredSigner{Issuer: signerKey}
 	if note, err := draftSignature(d, bundle, e.root); err != nil || !strings.Contains(note, "names no identity") {

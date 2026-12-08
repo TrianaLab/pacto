@@ -48,7 +48,7 @@ func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	p, err := planDeclared(ctx, pl.s, req)
 	if r, ok := refusal.As(err); ok && r.Code == refusal.BlockSignatureUnverified {
 		r.Message += "; " + whoSigns
-		r.WithCLI(templateKeyNext)
+		r = r.WithCLI(templateKeyNext)
 		p.NeedsPerson, p.Refusals = []refusal.Code{r.Code}, []refusal.Refusal{*r}
 	}
 	if dp := seen(ctx).DeclarePlan; err == nil && dp != nil && dp.Create != nil {

@@ -228,6 +228,11 @@ WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
 PostQuantumSignatureRequired
+DeclarationReplayed
+BreakGlassCredentialRefused
+InstallerAccountRefused
+HandoffOutOfScope
+HandoffRepositoryNotAllowed
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent

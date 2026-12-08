@@ -513,8 +513,8 @@ const (
 )
 
 // UndoOfferFor is the undo offer of the change the Stage st runs, from its blame
-// (b, or err when its history could not be read); nil when there is no
-// blame to read.
+// (b, or err when its history could not be read, as the caller may read it:
+// refusal.CauseErr); nil when there is no blame to read.
 func UndoOfferFor(st StageObject, b *Blame, err error, caller Caller) *Offer {
 	o := &Offer{Action: "undo"}
 	switch {
@@ -597,7 +597,7 @@ func NarrowOffers(ctx context.Context, rows []*StageRow, can CanCreate) {
 			defer func() { <-sem }()
 			switch ok, err := can(ctx, ns); {
 			case err != nil:
-				refused[i] = "Pacto could not ask the apiserver whether you may create Operations in " + ns + " (" + err.Error() + "), so nothing is offered"
+				refused[i] = "Pacto could not ask the apiserver whether you may create Operations in " + ns + " (" + refusal.Cause(ctx, err) + "), so nothing is offered"
 			case !ok:
 				refused[i] = "your Kubernetes RBAC does not let you create Operations in " + ns
 			}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -118,10 +119,15 @@ func backoff(n int) time.Duration {
 func (m *Member) session(ctx context.Context, u *url.URL) (linked bool, err error) {
 	origin := *u
 	origin.Scheme = "https"
+	proof, err := Proof(m.opts.Key, u.Host, m.opts.Cluster, m.opts.KeyID, time.Now())
+	if err != nil {
+		return false, err
+	}
 	cfg := &websocket.Config{
 		Location: u, Origin: &origin, Version: websocket.ProtocolVersionHybi13,
 		Protocol:  []string{Subprotocol},
 		TlsConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: m.opts.RootCAs},
+		Header:    http.Header{ProofHeader: {proof}},
 	}
 	ws, err := cfg.DialContext(ctx)
 	if err != nil {

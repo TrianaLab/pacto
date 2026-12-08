@@ -407,6 +407,15 @@ describe('CreateServicePanel', () => {
     expect(acceptFn.mock.calls[0][0].revision).toBe(`pacto-create:${ID}:2026-11-23T10:02:11Z`);
   });
 
+  it('lists the sensitive files a person reviews, ahead of the preview', async () => {
+    sessionStorage.setItem('pacto-create:sha256:i1', JSON.stringify({ name: 'invoices', owner: '', namespace: 'team-billing', repository: '', revision: '', once: {}, perEnv: {}, env: '', draft: null }));
+    planFn.mockResolvedValue(answer({ ...FRESH, signedIn: true }, { sensitive: ['.github/workflows/x.yml'], files: [{ path: '.github/workflows/x.yml', text: 'on: push\n' }], filesTotal: 66 }));
+    render({ signed: 'sha256:i1' });
+    await vi.waitFor(() => expect(tid('create-sensitive-files')).toBeTruthy());
+    expect(text(tid('create-sensitive-files'))).toContain('.github/workflows/x.yml');
+    expect(text(tid('create-files'))).toContain('Sensitive: a person reviews this file');
+  });
+
   it('shows the values file pacto init reads, in the plan and in the handover', async () => {
     const valuesFile = { path: 'pacto-create-values.yaml', text: 'configurations:\n  - name: database\n', truncated: false };
     sessionStorage.setItem('pacto-create:sha256:i1', JSON.stringify({ name: 'invoices', owner: '', namespace: 'team-billing', repository: '', revision: '', once: {}, perEnv: {}, env: '', draft: null }));

@@ -126,7 +126,10 @@ hub:
 
 The member's operator dials `wss://pacto.acme.com/api/members/connect`,
 checks the hub's TLS certificate and signs a hub nonce with its approved
-installation key. It opens no port and holds no impersonate right. Over that
+installation key. Its upgrade request already carries a signature by that key,
+so the hub holds no handshake for a connection that cannot sign. Upgrade the
+members with the hub: a member of an older release sends no such signature,
+and the hub refuses its link. It opens no port and holds no impersonate right. Over that
 [live channel](glossary.md#live-channel) the hub asks one question: may this
 person list this resource in this namespace? The member answers with its own
 SubjectAccessReview, so each member decides what a person reads there. A

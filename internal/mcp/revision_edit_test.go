@@ -113,9 +113,10 @@ func TestRevisionEditorRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// An external dependency with no ref and an empty ref reach validation.
+	// An external dependency with no ref and an empty ref reach validation,
+	// which refuses the edited contract as ContractInvalid.
 	_, err := RevisionEditor(nil, nil)(t.Context(), publishedInvoices(t), map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db"}}}, nil)
-	if _, ok := refusal.As(err); ok || err == nil {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || !strings.Contains(r.Message, "edited contract fails validation") {
 		t.Fatalf("an empty ref: %v", err)
 	}
 }

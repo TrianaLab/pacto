@@ -1,7 +1,10 @@
 package delivery
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestPromotePlanCarriesProvisionPreview: a promote lists the resources the
@@ -50,8 +53,14 @@ func TestPromotePreviewPlansFromTheLastProvision(t *testing.T) {
 	if p := autonomousPlan(in); p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].Action != ProvisionCreate {
 		t.Fatalf("want the create the provision will ask for, got %+v", p.Provision)
 	}
-	in.ProvisionBase, in.ProvisionBaseWhy = nil, "forbidden"
-	if p := autonomousPlan(in); p.Provision == nil || len(p.Provision.Unknown) != 1 {
+	in.ProvisionBase, in.ProvisionBaseWhy, in.ProvisionBaseCause = nil, "the provisions could not be listed: "+refusal.CauseInVerdict, "forbidden"
+	p := autonomousPlan(in)
+	if p.Provision == nil || len(p.Provision.Unknown) != 1 {
 		t.Errorf("an unknown base previews %+v", p.Provision)
+	}
+	// The preview is no verdict, so its cause rides on the impact verdict,
+	// here on the last one since the plan stopped before it (sec-c p12 fixL).
+	if len(p.Verdicts) == 0 || !strings.Contains(p.Verdicts[len(p.Verdicts)-1].Cause, "forbidden") {
+		t.Errorf("the provision base's cause reaches no verdict: %+v", p.Verdicts)
 	}
 }

@@ -201,11 +201,12 @@ func TestApplyEffects(t *testing.T) {
 func TestTeamsWaiting(t *testing.T) {
 	p := ClassPolicy{TeamGroupPrefix: "acme:", TeamNarrowing: true}
 	owners := []string{"checkout", "orders"}
-	got := AnsweredTeams(p, owners, []string{"acme:checkout", "checkout"}, nil)
+	plan := &Plan{Floor: Floor{Owners: owners}}
+	got := AnsweredTeams(p, plan, ApprovalSpec{Groups: []string{"acme:checkout", "checkout"}}, nil)
 	if strings.Join(got, ",") != "checkout" || strings.Join(TeamsWaiting(owners, got), ",") != "orders" {
 		t.Fatalf("answered %v, waiting %v", got, TeamsWaiting(owners, got))
 	}
-	if got = AnsweredTeams(p, owners, []string{"acme:checkout", "acme:orders"}, got); len(TeamsWaiting(owners, got)) != 0 {
+	if got = AnsweredTeams(p, plan, ApprovalSpec{Groups: []string{"acme:checkout", "acme:orders"}}, got); len(TeamsWaiting(owners, got)) != 0 {
 		t.Fatalf("every team answered: %v", got)
 	}
 }
@@ -281,7 +282,7 @@ func TestSamePersonNeverMatchesNobody(t *testing.T) {
 // approval answers every owner team.
 func TestAnsweredTeamsOneApprovalWithoutNarrowing(t *testing.T) {
 	owners := []string{"orders", "checkout"}
-	got := AnsweredTeams(ClassPolicy{}, owners, []string{"devs"}, nil)
+	got := AnsweredTeams(ClassPolicy{}, &Plan{Floor: Floor{Owners: owners}}, ApprovalSpec{Groups: []string{"devs"}}, nil)
 	if len(got) != 2 || len(TeamsWaiting(owners, got)) != 0 {
 		t.Fatalf("answered %v, waiting %v", got, TeamsWaiting(owners, got))
 	}

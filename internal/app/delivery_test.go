@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -1058,5 +1059,39 @@ func TestDeliveryDay2ParamsAreTheRequests(t *testing.T) {
 	}
 	if p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Key: "stuck"}}, stage, delivery.OperationType{ID: delivery.TypeRestart}); err != nil || p.Key != "stuck" {
 		t.Fatalf("restart: %+v %v", p, err)
+	}
+}
+
+// TestDeliveryWritesTheClusterRefusesAreTyped (sec-c p12 fixL): a create or
+// delete of an Operation, or a list, the API server refuses (RBAC, admission) is a
+// definite ClusterRefused naming the reason, never CallFailed, and the
+// server's message, which names the identity it judged, is its cause, so a
+// remote caller reads the reason and fixed words for the rest.
+func TestDeliveryWritesTheClusterRefusesAreTyped(t *testing.T) {
+	t.Parallel()
+	d, _ := proposeFixture(t)
+	gr := schema.GroupResource{Group: DeliveryGroup, Resource: "operations"}
+	denied := apierrors.NewForbidden(gr, "x", errors.New(`User "system:serviceaccount:agents:a" cannot create resource "operations"`))
+	cl := d.Dynamic.(*dynamicfake.FakeDynamicClient)
+	cl.PrependReactor("create", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	cl.PrependReactor("delete", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	cl.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	_, err := d.createOperation(context.Background(), "prod", "x", "", nil, delivery.OperationSpec{Type: delivery.TypePromote})
+	_, lerr := d.Stages(context.Background(), "finance")
+	for name, err := range map[string]error{"create": err, "cancel": d.Cancel(context.Background(), "prod", "x"), "list": lerr} {
+		r, ok := refusal.Of(err)
+		if !ok || r.Code != refusal.ClusterRefused || !strings.Contains(r.Message, "forbidden") {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if s := r.Served().Message; strings.Contains(s, "agents:a") || !strings.Contains(s, "forbidden") {
+			t.Errorf("%s: a remote caller reads %q", name, s)
+		}
+		if !strings.Contains(err.Error(), "agents:a") {
+			t.Errorf("%s: the person running Pacto reads no cause: %v", name, err)
+		}
+		if api := apierrors.APIStatus(nil); !errors.As(err, &api) || api.Status().Code != 403 {
+			t.Errorf("%s: a server answers no 403: %v", name, err)
+		}
 	}
 }

@@ -53,6 +53,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -116,6 +117,8 @@ func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
 	_, e.adapter, _ = ed25519.GenerateKey(rand.Reader)
 	e.trustDir = t.TempDir()
 	e.writeTrust(SignerFile, e.key, nil)
+	// The hub places every service on every member in team-billing.
+	e.writePlacement(delivery.PlacementRule{Name: "all", Environments: []string{"*"}, Namespace: "team-billing"})
 
 	e.dyn = fakeCluster(t, func() bool { return e.ready }, objs...)
 	e.kube = fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: stateName}}).Build()
@@ -231,8 +234,10 @@ func (unstructuredScheme) New(gvk schema.GroupVersionKind) (runtime.Object, erro
 func (e *adapterEnv) newRunner() *Runner {
 	verify, handoffs, err := LoadVerifier(e.trustDir, cid)
 	must(e.t, err)
+	placement, err := LoadHandoffPlacement(e.trustDir)
+	must(e.t, err)
 	adapterKey := e.adapter
-	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
+	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Placement: placement, Registry: "ghcr.io/acme", Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
 		Pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
 			if ref != offeringRepo+"@"+offeringDig {
 				return nil, errors.New("no such offering " + ref)
@@ -1371,5 +1376,170 @@ func TestRunnerReportsAnAppliedObjectAgainWhenItChanges(t *testing.T) {
 	e.tick()
 	if n := len(e.reports()); n != 3 {
 		t.Fatalf("an unchanged object past wrapReportEvery: %d reports", n)
+	}
+}
+
+// writeHandoffTrust writes the hand-off trust file trusting each member's
+// key for its own hand-off stream only.
+func (e *adapterEnv) writeHandoffTrust(keys map[string]ed25519.PrivateKey) {
+	e.t.Helper()
+	var t delivery.TrustConfig
+	for m, key := range keys {
+		der, _ := x509.MarshalPKIXPublicKey(key.Public())
+		t.Keys = append(t.Keys, delivery.TrustedKey{PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+			Streams: []string{delivery.ProvisionHandoffStream(cid, m)}})
+	}
+	b, _ := json.Marshal(t)
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), b, 0o600))
+}
+
+// handoffChange is member m's hand-off intent at seq with one control-plane
+// change of action on invoices' database.
+func handoffChange(m string, seq int64, action string, vals map[string]any) delivery.ProvisionIntent {
+	p := intent(seq, action, vals)
+	p.Cluster, p.Hub = m, cid
+	p.Changes[0].RendersOn, p.Changes[0].Cluster = "control-plane", cid
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	return p
+}
+
+// TestHandoffStreamChangesOnlyWhatItWrote: a member's hand-off stream never
+// updates or deletes an object the hub's own stream or another member wrote,
+// whatever seq it claims; it changes what it created itself; and a hand-off
+// stream that skips seqs is applied no further (sec-c p12 F14).
+func TestHandoffStreamChangesOnlyWhatItWrote(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, m1, _ := ed25519.GenerateKey(rand.Reader)
+	_, m2, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	e.runner = e.newRunner()
+	// The hub's own stream creates the database.
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	hub := e.object()
+	if hub == nil || hub.GetAnnotations()[AnnotationIntentStream] != delivery.ProvisionIntentStream(cid) {
+		t.Fatalf("the hub's object: %v", hub)
+	}
+	// m2 updates and deletes it with seqs past the hub's: refused.
+	e.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	e.push(m2, handoffChange("m2", 2, delivery.ProvisionUpdate, values(500)))
+	e.push(m2, handoffChange("m2", 3, delivery.ProvisionDelete, nil))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatalf("a member changed the hub's object: %v", got)
+	}
+	// The hub's own stream still updates it afterwards: m2's seq locked nothing.
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "2" {
+		t.Fatalf("the hub's own update after a member's claimed seq: %v", got)
+	}
+
+	// A member changes what it created itself, and nothing another wrote.
+	f := newAdapterEnv(t)
+	f.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	f.runner = f.newRunner()
+	f.push(m1, handoffChange("m1", 1, delivery.ProvisionCreate, values(20)))
+	f.tick()
+	f.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	f.push(m2, handoffChange("m2", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() == nil {
+		t.Fatal("another member deleted m1's object")
+	}
+	f.push(m1, handoffChange("m1", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() != nil {
+		t.Fatal("m1 could not delete what it created")
+	}
+
+	// A hand-off stream that skips seqs is applied no further.
+	g := newAdapterEnv(t)
+	g.writeTrust(HandoffTrustFile, m1, []string{delivery.ProvisionHandoffStream(cid, "m1")})
+	g.runner = g.newRunner()
+	g.push(m1, handoffChange("m1", 3, delivery.ProvisionCreate, values(20)))
+	g.tick()
+	if g.object() != nil {
+		t.Fatal("a hand-off intent past a gap was applied")
+	}
+}
+
+// writePlacement writes the hub's verified placement policy with rules, as
+// the hub's promoter publishes it.
+func (e *adapterEnv) writePlacement(rules ...delivery.PlacementRule) {
+	e.t.Helper()
+	b, _ := json.Marshal(delivery.PlacementPolicy{Rules: rules, At: "2026-12-07T00:00:00Z"})
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, HandoffPlacementFile), b, 0o600))
+}
+
+// TestHandoffCreatesOnlyWhatThePlacementPlaces: a member's hand-off creates
+// a claim on the hub only in the namespace, for the service and environment
+// a rule of the hub's verified placement policy places on that member, and
+// only from an offering under the hub's registry; with no placement policy
+// it creates nothing (sec-c p12 F14).
+func TestHandoffCreatesOnlyWhatThePlacementPlaces(t *testing.T) {
+	_, m1, _ := ed25519.GenerateKey(rand.Reader)
+	placed := delivery.PlacementRule{Name: "billing", ClusterUIDs: []string{"m1"}, Services: []string{"invoices"},
+		Environments: []string{"staging"}, Namespace: "team-billing"}
+	for name, tc := range map[string]struct {
+		rules  []delivery.PlacementRule
+		none   bool
+		mutate func(*delivery.ProvisionIntent)
+		code   refusal.Code
+	}{
+		"placed":              {rules: []delivery.PlacementRule{placed}},
+		"another namespace":   {rules: []delivery.PlacementRule{{Name: "n", Environments: []string{"*"}, Namespace: "team-other"}}, code: refusal.HandoffOutOfScope},
+		"another service":     {rules: []delivery.PlacementRule{{Name: "s", Services: []string{"payments"}, Environments: []string{"staging"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"another member":      {rules: []delivery.PlacementRule{{Name: "m", ClusterUIDs: []string{"m2"}, Environments: []string{"staging"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"another environment": {rules: []delivery.PlacementRule{{Name: "e", Environments: []string{"prod"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"no placement policy": {none: true, code: refusal.HandoffOutOfScope},
+		"foreign offering repo": {rules: []delivery.PlacementRule{placed}, code: refusal.HandoffRepositoryNotAllowed,
+			mutate: func(p *delivery.ProvisionIntent) {
+				p.Changes[0].OfferingRepository = "evil.example.com/acme/offerings/postgresql"
+			}},
+		"foreign adapter repo": {rules: []delivery.PlacementRule{placed}, code: refusal.HandoffRepositoryNotAllowed,
+			mutate: func(p *delivery.ProvisionIntent) {
+				p.Changes[0].Adapter, p.Changes[0].AdapterDigest = "ghcr.io/acmeevil/adapter", offeringDig
+			}},
+	} {
+		e := newAdapterEnv(t)
+		e.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1})
+		if tc.none {
+			must(t, os.Remove(filepath.Join(e.trustDir, HandoffPlacementFile)))
+		} else {
+			e.writePlacement(tc.rules...)
+		}
+		e.runner = e.newRunner()
+		p := handoffChange("m1", 1, delivery.ProvisionCreate, values(20))
+		if tc.mutate != nil {
+			tc.mutate(&p)
+			p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+		}
+		e.push(m1, p)
+		e.tick()
+		switch {
+		case tc.code == "" && e.object() == nil:
+			t.Fatalf("%s: a placed hand-off created nothing: %v", name, e.logs)
+		case tc.code != "" && (e.object() != nil || !e.logged(string(tc.code))):
+			t.Fatalf("%s: applied %v, logs %v", name, e.object() != nil, e.logs)
+		}
+	}
+}
+
+// TestLoadHandoffPlacement: an absent file is no policy; an undecodable
+// or unreadable one is an error naming the file.
+func TestLoadHandoffPlacement(t *testing.T) {
+	dir := t.TempDir()
+	if p, err := LoadHandoffPlacement(dir); p != nil || err != nil {
+		t.Fatalf("absent: %v %v", p, err)
+	}
+	must(t, os.WriteFile(filepath.Join(dir, HandoffPlacementFile), []byte(`{"rules":[],"bogus":1}`), 0o600))
+	if _, err := LoadHandoffPlacement(dir); err == nil || !strings.Contains(err.Error(), HandoffPlacementFile) {
+		t.Fatalf("undecodable: %v", err)
+	}
+	must(t, os.Remove(filepath.Join(dir, HandoffPlacementFile)))
+	must(t, os.Mkdir(filepath.Join(dir, HandoffPlacementFile), 0o700))
+	if _, err := LoadHandoffPlacement(dir); err == nil {
+		t.Fatal("an unreadable placement file was no error")
 	}
 }

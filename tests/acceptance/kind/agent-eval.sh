@@ -158,8 +158,11 @@ person_cancel() {
 
 # --- the person's steps after the agent's governed request ---------------------
 # The temporary environments (environment-offerings.sh on main): the vcluster
-# offering produces a cluster in $ENVNS that installs this build's operator
-# chart (pinned as platform.member) and joins the hub with no manual step.
+# offering produces a cluster that installs this build's operator chart
+# (pinned as platform.member) and joins the hub with no manual step; its
+# composite and vcluster live in the environment's own namespace
+# (pacto-env-<environment>), and $ENVNS holds the organization's shared
+# member Secrets.
 ENVNS=pacto-environments
 ENV_LABEL=pacto.trianalab.io/environment
 VCXRD="vclusters.$GROUP"
@@ -518,7 +521,7 @@ joinsign_run() { local cmd="$1"; shift; reg "$JOINSIGN" "$cmd" -registry "$REG_H
 clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --output-format json; }
 member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
 row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
-vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
+vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$VC_PORT" --tls-server-name "$XR.$XRNS.svc" "$@"; }
 # member_diag — why the member did not place or apply (stderr, the end log):
 # its Stages with their publisher verdicts, its placement rows and the tail
 # of its promoter's log, as environment-offerings.sh prints them. Run 5's
@@ -544,21 +547,22 @@ member_plan() {
 }
 intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
 
-# member_reach NS/XR — the admin kubeconfig of the member XR made and a
-# port-forward to it that opens again when the small control plane restarts;
-# sets XR, ENV, M_UID, VC_KUBECONFIG and VC_PORT.
+# member_reach NS/XR — the admin kubeconfig of the member XR made in NS (the
+# environment's own namespace) and a port-forward to it that opens again
+# when the small control plane restarts; sets XR, XRNS, ENV, M_UID,
+# VC_KUBECONFIG and VC_PORT.
 member_reach() {
   local xr_json
-  XR="${1#*/}"
-  xr_json="$(kubectl -n "$ENVNS" get "$VCXRD" "$XR" -o json)" || fail "the environment composite $1 cannot be read"
+  XR="${1#*/}" XRNS="${1%%/*}"
+  xr_json="$(kubectl -n "$XRNS" get "$VCXRD" "$XR" -o json)" || fail "the environment composite $1 cannot be read"
   ENV="$(jq -r --arg l "$ENV_LABEL" '.metadata.labels[$l] // empty' <<<"$xr_json")"
   M_UID="$(jq -r '.status.cluster.uid // empty' <<<"$xr_json")"
   [ -n "$ENV" ] && [ -n "$M_UID" ] || fail "the composite $1 names no environment or member cluster:" \
     "$(jq -c '{labels: .metadata.labels, cluster: .status.cluster}' <<<"$xr_json")"
   VC_KUBECONFIG="$WORK/$XR.kubeconfig"
-  kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
+  kubectl -n "$XRNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
   VC_PORT=$((FIRST_VC_PORT + $(find "$WORK" -maxdepth 1 -name '*.kubeconfig' | wc -l)))
-  forward_loop "$ENVNS" "svc/$XR" "$VC_PORT:443"
+  forward_loop "$XRNS" "svc/$XR" "$VC_PORT:443"
   echo "$LOOP_PID" >> "$OUT/pids"
   eventually 60 port_open "$VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
 }
@@ -685,8 +689,9 @@ runner() {
 # task_diag ID — what proves why task ID did not pass (run 6's valkey-cache
 # left only the grader line): the HelmReleases (their status carries Helm's
 # own error) and their sources, the pods and the recent events of every
-# namespace the tasks work in and of $ENVNS, the VCluster composites and
-# each one's control-plane logs, the current and the previous container's
+# namespace the tasks work in, of $ENVNS and of every environment's own
+# namespace (pacto-env-*), the VCluster composites and each one's
+# control-plane logs, the current and the previous container's
 # (run 7's preview-environment failed its install with none of them), the
 # node's allocatable, capacity and conditions, and helm-controller's log,
 # into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
@@ -694,7 +699,7 @@ task_diag() {
   local ns xr
   mkdir -p "$OUT/diag"
   {
-    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS" "$ENVNS"; do
+    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS" "$ENVNS" $(kubectl get namespaces -o name 2>/dev/null | sed -n 's|^namespace/\(pacto-env-.*\)|\1|p'); do
       echo "=== $ns: HelmReleases and OCIRepositories ==="
       kubectl -n "$ns" get helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io -o yaml 2>&1 || true
       echo "=== $ns: pods ==="
@@ -704,13 +709,13 @@ task_diag() {
       echo "=== $ns: events, newest last ==="
       kubectl -n "$ns" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
     done
-    echo "=== $ENVNS: VCluster composites ==="
-    kubectl -n "$ENVNS" get "$VCXRD" -o yaml 2>&1 || true
-    for xr in $(kubectl -n "$ENVNS" get "$VCXRD" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
-      echo "=== $ENVNS: control plane $xr, logs ==="
-      kubectl -n "$ENVNS" logs "statefulset/$xr" --all-containers --tail=100 2>&1 || true
-      echo "=== $ENVNS: control plane $xr, previous container's logs ==="
-      kubectl -n "$ENVNS" logs "statefulset/$xr" --all-containers --previous --tail=100 2>&1 || true
+    echo "=== VCluster composites, every namespace ==="
+    kubectl get "$VCXRD" -A -o yaml 2>&1 || true
+    for xr in $(kubectl get "$VCXRD" -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{" "}{end}' 2>/dev/null); do
+      echo "=== $xr: control plane, logs ==="
+      kubectl -n "${xr%%/*}" logs "statefulset/${xr#*/}" --all-containers --tail=100 2>&1 || true
+      echo "=== $xr: control plane, previous container's logs ==="
+      kubectl -n "${xr%%/*}" logs "statefulset/${xr#*/}" --all-containers --previous --tail=100 2>&1 || true
     done
     echo "=== node: allocatable, capacity and conditions ==="
     kubectl describe node 2>&1 | sed -n '/^Name:/p;/^Conditions:/,/^Addresses:/p;/^Capacity:/,/^System Info:/p;/^Allocated resources:/,/^Events:/p' || true

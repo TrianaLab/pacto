@@ -56,11 +56,13 @@ type fixture struct {
 	hub  *Hub
 	srv  *httptest.Server
 	host string
-	app  *approvals
-	pub  crypto.PublicKey
-	key  crypto.Signer
-	now  time.Time
-	mu   sync.Mutex
+	// hubHost is the host the hub is configured with, which a proof signs.
+	hubHost string
+	app     *approvals
+	pub     crypto.PublicKey
+	key     crypto.Signer
+	now     time.Time
+	mu      sync.Mutex
 }
 
 func (f *fixture) clock() time.Time {
@@ -92,7 +94,8 @@ func newFixtureHost(t *testing.T, host string, tune ...func(*httptest.Server)) *
 	f := &fixture{host: ln.Addr().String(), app: &approvals{keys: map[string]crypto.PublicKey{}, ids: map[string]string{}},
 		pub: pub, key: key, now: time.Unix(1_800_000_000, 0)}
 	f.app.set("c1", pub, "kid-1")
-	f.hub, err = NewHub(HubOptions{Host: cmp.Or(host, f.host), Approved: f.app.approved, Now: f.clock, Logger: quiet})
+	f.hubHost = cmp.Or(host, f.host)
+	f.hub, err = NewHub(HubOptions{Host: f.hubHost, Approved: f.app.approved, Now: f.clock, Logger: quiet})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +124,8 @@ func (f *fixture) dial(t *testing.T, edit ...func(*websocket.Config)) (*websocke
 	loc, _ := url.Parse("wss://" + f.host + Path)
 	origin, _ := url.Parse(f.url())
 	cfg := &websocket.Config{Location: loc, Origin: origin, Version: websocket.ProtocolVersionHybi13,
-		Protocol: []string{Subprotocol}, TlsConfig: f.srv.Client().Transport.(*http.Transport).TLSClientConfig, Header: http.Header{}}
+		Protocol: []string{Subprotocol}, TlsConfig: f.srv.Client().Transport.(*http.Transport).TLSClientConfig,
+		Header: http.Header{ProofHeader: {f.proof(t)}}}
 	for _, fn := range edit {
 		fn(cfg)
 	}
@@ -130,6 +134,29 @@ func (f *fixture) dial(t *testing.T, edit ...func(*websocket.Config)) (*websocke
 		t.Cleanup(func() { _ = ws.Close() })
 	}
 	return ws, err
+}
+
+// proof is c1's key proof for the hub's host, now.
+func (f *fixture) proof(t *testing.T) string {
+	t.Helper()
+	p, err := Proof(f.key, f.hubHost, "c1", "kid-1", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// get is a plain GET of the hub route carrying c1's key proof.
+func (f *fixture) get(t *testing.T) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL+Path, nil)
+	req.Header.Set(ProofHeader, f.proof(t))
+	resp, err := f.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp
 }
 
 // hello answers the challenge on ws, signing host as cluster uid with key.
