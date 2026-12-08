@@ -72,7 +72,9 @@
       "views": [
         "arrives"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "changes": {
       "views": [
@@ -84,7 +86,9 @@
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "delivery": {
       "views": [
@@ -101,13 +105,17 @@
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "externals": {
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "externals/*/changes": {
       "views": [
@@ -137,7 +145,9 @@
       "views": [
         "offerings"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "graph": {
       "views": [
@@ -170,25 +180,33 @@
       "views": [
         "offerings"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "owners": {
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "people": {
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "repositories": {
       "views": [
         "arrives"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "services": {
       "views": [
@@ -196,6 +214,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",
         "e2e/service-security.spec.ts",
         "e2e/webkit.spec.ts"
@@ -205,7 +224,9 @@
       "views": [
         "changes"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "settings": {
       "views": [
@@ -220,6 +241,7 @@
         "ops"
       ],
       "specs": [
+        "e2e/iso3d.spec.ts",
         "e2e/sources-evidence.spec.ts"
       ]
     },
@@ -227,13 +249,17 @@
       "views": [
         "delivery"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "targets": {
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
     },
     "vulnerabilities": {
       "views": [
@@ -241,6 +267,7 @@
       ],
       "specs": [
         "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/iso3d.spec.ts",
         "e2e/vulnerabilities.spec.ts"
       ]
     },

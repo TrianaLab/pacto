@@ -420,7 +420,7 @@ function withPactoCR(code: CodeSpec, name: string, ref: string, target?: string)
   const f0 = code.files[0];
   if (!ref || !f0 || f0.kind !== 'contract') return code;
   const t = target ? targetParts(target) : null;
-  const text = `apiVersion: pacto.trianalab.io/v1alpha1\nkind: Pacto\nmetadata:\n  name: ${name}${t?.ns ? `\n  namespace: ${t.ns}` : ''}\nspec:\n  contractRef:\n    oci: ${ref.replace(/^oci:\/\//, "")}${t?.name ? `\n  target:\n    workloadRef:\n      kind: ${t.kind}\n      name: ${t.name}` : ''}`;
+  const text = `apiVersion: pacto.trianalab.io/v1\nkind: Pacto\nmetadata:\n  name: ${name}${t?.ns ? `\n  namespace: ${t.ns}` : ''}\nspec:\n  contractRef:\n    oci: ${ref.replace(/^oci:\/\//, "")}${t?.name ? `\n  target:\n    workloadRef:\n      kind: ${t.kind}\n      name: ${t.name}` : ''}`;
   return { ...code, files: [f0, { name: 'service.yaml', kind: 'Pacto CR', text }, ...code.files.slice(1)] };
 }
 

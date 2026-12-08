@@ -223,14 +223,16 @@ func TestInfoCodesNeverRefuse(t *testing.T) {
 }
 
 // TestNoRemovedCode: the codes one code per mistake removed (they were
-// never released) appear nowhere in the tree, CHANGELOGs aside.
+// never released) appear nowhere in the tree, CHANGELOGs and the mockup's
+// code fold aside.
 func TestNoRemovedCode(t *testing.T) {
 	removed := []string{"Template" + "NameInvalid", "Template" + "NameTaken", "Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
 	args := []string{"-C", "../..", "grep", "-n", "-w"}
 	for _, c := range removed {
 		args = append(args, "-e", c)
 	}
-	args = append(args, "--", "pkg", "internal", "examples", "docs", "tests", ":!**/CHANGELOG.md")
+	// ax-allow.json records the approved mockup's codes and the code each folded into.
+	args = append(args, "--", "pkg", "internal", "examples", "docs", "tests", ":!**/CHANGELOG.md", ":!pkg/dashboard/frontend/e2e-mockup/ax-allow.json")
 	out, err := exec.Command("git", args...).CombinedOutput()
 	if err == nil {
 		t.Fatalf("removed codes are still used:\n%s", out)
