@@ -290,11 +290,8 @@ func (c Config) Validate() error {
 	if c.Namespace == "" {
 		return fmt.Errorf("dashboard namespace must be set (defaults to operator namespace)")
 	}
-	// Reject "latest" tag
-	if component.HasLatestTag(c.Image) {
-		return fmt.Errorf("dashboard image must not use 'latest' tag: %s", c.Image)
-	}
-	if err := c.Resources.Validate("dashboard"); err != nil {
+	// the image pinned to a version and the resource overrides, as every managed workload checks them
+	if err := (component.Workload{Name: "dashboard", Image: c.Image, Resources: c.Resources}).Validate(); err != nil {
 		return err
 	}
 	if a := c.Auth; a.IssuerURL != "" && (a.ClientID == "" || a.RedirectURL == "") {
