@@ -146,10 +146,13 @@ func (d EnvironmentDeclaration) subject() string {
 }
 
 // EnvironmentCreation is what the environment that exists was created
-// from: its lifetime and expiry at creation, and the offering digest and
-// values its composite renders now.
+// from: its lifetime and expiry at creation, and the offering reference,
+// digest and values its composite renders now. The reference is what a
+// delete reads the offering from once nothing declares the environment:
+// without it the adapter cannot tell which kind to delete.
 type EnvironmentCreation struct {
 	Lifetime, Expires string
+	Offering          string
 	OfferingDigest    string
 	Values            map[string]any
 }
