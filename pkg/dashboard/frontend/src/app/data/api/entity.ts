@@ -24,14 +24,17 @@ type EntityStatus = components['schemas']['Fleet.EntityStatus'];
 export type Resolved = { key: string; ref?: ProductEntityRef } | { candidates: ProductEntityRef[] } | null;
 
 const lastStep = (key: string) => decodeURIComponent(key).split('/').pop() ?? key;
-// matchName keeps the entities a mockup name names exactly: its label, its key or an inferred workload's last key step.
+// matchName keeps the entities a mockup name names exactly: its key (a key always wins), else its label, else an inferred
+// workload's last key step.
 export const matchName = (name: string, list: ProductEntityRef[]) => {
-  const exact = list.filter((e) => e.label === name || e.key === name);
-  return exact.length ? exact : list.filter((e) => lastStep(e.key) === name);
+  for (const f of [(e: ProductEntityRef) => e.key === name, (e: ProductEntityRef) => e.label === name, (e: ProductEntityRef) => lastStep(e.key) === name]) { const hit = list.filter(f); if (hit.length) return hit; }
+  return [];
 };
 
-export async function resolve(kind: EntityKind, seg: string): Promise<Resolved> {
-  if (seg.includes(':') && kind !== 'target') return { key: seg };
+// resolve is the one name resolver (frontend-10). A segment holding ':' is a key as is, unless the caller needs the
+// entity's ref (withRef), when it is looked up like a name.
+export async function resolve(kind: EntityKind, seg: string, o: { withRef?: boolean } = {}): Promise<Resolved> {
+  if (seg.includes(':') && kind !== 'target' && !o.withRef) return { key: seg };
   const ans = await cached(`ents:${kind}:${seg}`, () => api.fleetEntities({ text: seg, kinds: [kind], limit: 50 }));
   const hits = matchName(seg, ans.entities ?? []);
   if (hits.length === 1) return { key: hits[0].key, ref: hits[0] };

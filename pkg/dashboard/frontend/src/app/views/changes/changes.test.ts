@@ -151,6 +151,16 @@ describe('the changes data', () => {
     expect(await resolve('service', 'a')).toBeNull();
   });
 
+  it('resolves as the entity pages do: an inferred service by its workload key\'s last step (frontend-10)', async () => {
+    const page = (entities: object[]) => Promise.resolve({ entities } as Awaited<ReturnType<typeof api.fleetEntities>>);
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(page([{ ...ref('workload checkout'), key: 'inferred:k8s/shop/checkout', version: '' }]));
+    expect(await resolve('service', 'checkout')).toMatchObject({ key: 'inferred:k8s/shop/checkout' });
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(page([{ ...ref('svc:a'), key: 'svc:b' }, { ...ref('other'), key: 'svc:a', version: '1.2.0' }]));
+    expect(await resolve('service', 'svc:a'), 'a key wins over a label').toMatchObject({ key: 'svc:a', version: '1.2.0' });
+  });
+
   it('turns the compare form\'s words into fleet-compare names', () => {
     expect(['running in production', 'Latest', 'last breaking', 'first version', '1.2.0'].map(compareToken)).toEqual(['running:production', 'latest', 'last-breaking', 'first', '1.2.0']);
   });

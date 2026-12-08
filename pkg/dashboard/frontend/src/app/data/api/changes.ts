@@ -2,6 +2,7 @@
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
 // resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
+import { resolve as resolveEntity } from './entity.ts';
 import { api, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -16,16 +17,12 @@ export type Consumer = ProductImpact['consumers']['items'] extends (infer C)[] |
 
 const svcOf = (r: Ref): Svc => ({ key: r.key, name: r.label || r.key, version: r.version || '', owner: r.owner || '' });
 
-// A segment holding ':' is a key as is; anything else is a key or an exact name only one entity of the kind has. Several entities
-// with that name answer 'ambiguous' (the caller opens the search list); none answers null.
+// The service or external system an address names, resolved as the entity pages resolve it (entity.resolve): several
+// entities answer 'ambiguous' (the caller opens the search list); none answers null.
 export async function resolve(kind: 'service' | 'external', seg: string): Promise<Svc | 'ambiguous' | null> {
-  const page = await cached(`chg:ent:${kind}:${seg}`, () => api.fleetEntities({ kinds: [kind], text: seg, limit: 50 }));
-  const all = page.entities ?? [];
-  // an external system's address carries its key (stripe), a service's its name; a key always wins over a label
-  const byKey = all.filter((e) => e.key === seg);
-  const hit = byKey.length || seg.includes(':') ? byKey : all.filter((e) => e.label === seg);
-  if (hit.length > 1) return 'ambiguous';
-  return hit[0] ? svcOf(hit[0]) : null;
+  const r = await resolveEntity(kind, seg, { withRef: true });
+  if (!r) return null;
+  return 'candidates' in r ? 'ambiguous' : r.ref ? svcOf(r.ref) : null;
 }
 
 // ponytail: numeric localeCompare orders x.y.z; a pre-release sorts after its release, which a picker can live with
