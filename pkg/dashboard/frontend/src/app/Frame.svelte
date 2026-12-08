@@ -94,7 +94,7 @@
           if (e.shiftKey && i <= 0) { e.preventDefault(); f.at(-1)!.focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
         }
       }
-      if (e.key === 'Escape' && ui.dialog) { e.preventDefault(); e.stopImmediatePropagation(); closeDialog(); return; }
+      if (e.key === 'Escape' && ui.dialog && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); closeDialog(); return; }
       if (e.key === 'Escape' && ui.palette) { e.preventDefault(); e.stopImmediatePropagation(); closeSearch(); return; }
     }
     if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
@@ -128,8 +128,8 @@
       const i = rows.indexOf(document.activeElement as HTMLElement);
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))].focus();
     }
-    // Escape on a drawer navigates to its close link
-    if (e.key === 'Escape') {
+    // Escape on a drawer navigates to its close link, unless it closes an open list inside it first (a dropdown's own Escape)
+    if (e.key === 'Escape' && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) {
       const a = document.querySelector<HTMLAnchorElement>('.drawer header a');
       if (a) location.hash = a.getAttribute('href') ?? '#/';
     }

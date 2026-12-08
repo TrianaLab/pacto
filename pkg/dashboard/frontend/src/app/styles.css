@@ -186,7 +186,7 @@ body.ov .graph { block-size: clamp(460px, calc(100dvh - 330px), 1100px); }
 .badge i { inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: currentColor; }
 
 /* Attention rail */
-.rail { display: flex; flex-direction: column; min-width: 0; max-block-size: clamp(420px, calc(100dvh - 300px), 1100px); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden; }
+.rail { display: flex; flex-direction: column; align-self: start; min-width: 0; max-block-size: clamp(420px, calc(100dvh - 300px), 1100px); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden; }
 body.ov .rail { max-block-size: clamp(460px, calc(100dvh - 330px), 1100px); }
 .rail-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--c-border); }
 .rail-head h2 { margin: 0; font: italic 600 var(--text-md)/1.35 var(--font-display); }

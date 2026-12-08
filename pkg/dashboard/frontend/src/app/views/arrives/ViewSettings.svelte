@@ -116,7 +116,7 @@
   // a person decides it, and the dialog shows what the kernel answers
   const scopeOf = (g: BlockView) => `${g.name.charAt(0).toUpperCase()}${g.name.slice(1)} scope`;
   const revokeOf = (g: BlockView): DelItem[] => [
-    ...(idsOf(g).length > 1 ? idsOf(g).map((id): DelItem => ({ key: `agent-id:${g.name}|${id}`, label: `Revoke ${id}`, verb: 'Revoke', kind: 'agent access', name: `${id} from ${scopeOf(g)}`, short: 'Revoke', sensitive: true, usesLabel: 'Impact',
+    ...(idsOf(g).length > 1 ? idsOf(g).map((id): DelItem => ({ key: `agent-id:${g.name}|${id}`, label: `Revoke ${id.replace(/^agent:/, "")}`, verb: 'Revoke', kind: 'agent access', name: `${id} from ${scopeOf(g)}`, short: 'Revoke', sensitive: true, usesLabel: 'Impact',
       uses: [`${id} loses this scope's tools at its next call; the other identities keep them`, 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: id, action: 'delete' } })) : []),
     { key: 'agent-scope:' + g.name, label: 'Revoke agent access', verb: 'Revoke', kind: 'agent access', name: scopeOf(g), short: 'Revoke', sensitive: true, usesLabel: 'Impact',
       uses: ['agents with this scope lose its tools at their next call', 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: g.name, action: 'delete' } }];

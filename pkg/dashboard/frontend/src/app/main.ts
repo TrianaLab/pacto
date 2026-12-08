@@ -9,6 +9,7 @@ import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
 import { installHooks } from './hooks.ts';
+import { installZoom } from './kit/zoom.ts';
 import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
@@ -31,22 +32,27 @@ installActing();
 installPost();
 installOvm();
 installHooks();
+// a zoom opens on screen and closing it brings the reader back to the item that opened it
+installZoom();
 // the palette searches the fleet as you type
 installPalette();
 startLive();
 // a tab or link the page redraws after you follow it keeps the focus (the new page draws the same link again)
-let refocus = '';
+// and closing a panel the address opened (a drawer, ?do=) hands focus back to the link that opens it
+let refocus: string[] = [];
 let refocusT = 0;
-addEventListener('hashchange', () => {
+addEventListener('hashchange', (e) => {
   const a = document.activeElement;
-  refocus = a instanceof HTMLAnchorElement && a.closest('#app') ? a.getAttribute('href') ?? '' : '';
-  clearTimeout(refocusT); refocusT = window.setTimeout(() => (refocus = ''), 10000); // ponytail: the page has drawn by then
+  const was = new URL(e.oldURL).hash, path = (h: string) => h.split('?')[0];
+  refocus = [a instanceof HTMLAnchorElement && a.closest('#app') ? a.getAttribute('href') ?? '' : '', path(was) === path(location.hash) ? was : ''].filter(Boolean);
+  clearTimeout(refocusT); refocusT = window.setTimeout(() => (refocus = []), 10000); // ponytail: the page has drawn by then
 });
-addEventListener('pointerdown', () => (refocus = ''));
+addEventListener('pointerdown', () => (refocus = []));
 new MutationObserver(() => {
-  if (!refocus || (document.activeElement && document.activeElement !== document.body)) return;
-  const l = [...document.querySelectorAll<HTMLAnchorElement>('#app a[href]')].find((x) => x.getAttribute('href') === refocus);
-  if (l) { l.focus({ preventScroll: true }); refocus = ''; }
+  if (!refocus.length || (document.activeElement && document.activeElement !== document.body)) return;
+  const as = [...document.querySelectorAll<HTMLAnchorElement>('#app a[href], .view.on a[href]')];
+  const l = refocus.map((h) => as.find((x) => x.getAttribute('href') === h)).find(Boolean);
+  if (l) { l.focus({ preventScroll: true }); refocus = []; }
 }).observe(document.body, { childList: true, subtree: true });
 // a link to a part of the page (#c-validation) opens and scrolls to that part; the address keeps naming the page
 document.addEventListener('click', (e) => {
