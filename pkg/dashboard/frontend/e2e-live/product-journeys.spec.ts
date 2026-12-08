@@ -127,7 +127,9 @@ test('H: the external payments target is reachable and attributed to the Evidenc
   // external: evidence is the only witness, so every link the page draws to a target names the one target
   const targets = () => link.evaluateAll((as) => [...new Set(as.filter((a) => (a as HTMLElement).checkVisibility()).map((a) => a.getAttribute('href')))]);
   await expect.poll(targets, { timeout: T }).toHaveLength(1);
-  await link.filter({ visible: true }).first().click();
+  // follow the link the page shows (checkVisibility, as targets() reads it): the figure's node link can have no box
+  // Playwright calls visible while the browser draws it
+  await link.evaluateAll((as) => (as.find((a) => (a as HTMLElement).checkVisibility()) as HTMLElement).click());
   await expect(page).toHaveURL(/#\/targets\//);
   await expect(view(page)).toContainText(fixture.evidenceSource, { timeout: T });
 });
