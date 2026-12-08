@@ -23,7 +23,7 @@ func fakeMCP(t *testing.T) (url string, seen *[]string) {
 	var got []string
 	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, &mcpsdk.ServerOptions{Instructions: "fake instructions"})
 	obj := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"type": "string"}}}
-	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "search tool\nIt searches the fleet by name.", InputSchema: obj},
+	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "search tool. It reads names.\nIt searches the fleet by name.", InputSchema: obj},
 		func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 			got = append(got, req.Session.InitializeParams().ClientInfo.Name+" "+string(req.Params.Arguments))
 			return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "found reports"}}}, nil
@@ -60,9 +60,10 @@ func envFile(t *testing.T, url string) (env, dir string) {
 }
 
 // TestListPrintsInstructionsPromptsThenAToolIndex: list puts the server's
-// instructions first, the prompts next and one line per tool last, no
-// schema (run 7's 48 KB list came back as a 2 KB preview); --schemas and
-// tool print the schemas.
+// instructions first, the prompts next and one line per tool last, its
+// description's first sentence and no schema (run 7's 48 KB list came back
+// as a 2 KB preview, run 8's as a file the agent read); --schemas and tool
+// print the schemas.
 func TestListPrintsInstructionsPromptsThenAToolIndex(t *testing.T) {
 	url, _ := fakeMCP(t)
 	env, dir := envFile(t, url)
@@ -79,11 +80,11 @@ func TestListPrintsInstructionsPromptsThenAToolIndex(t *testing.T) {
 		return i
 	}
 	if !(at("fake instructions") < at("## pacto_promote") && at("## pacto_promote") < at("promote prompt") &&
-		at("promote prompt") < at("- refuse: refuse tool\n") && at("- refuse: refuse tool\n") < at("- search: search tool\n")) {
+		at("promote prompt") < at("- refuse: refuse tool\n") && at("- refuse: refuse tool\n") < at("- search: search tool.\n")) {
 		t.Fatalf("list is not instructions, prompts, tool index in order:\n%s", got)
 	}
-	if strings.Contains(got, `"properties"`) || strings.Contains(got, "It searches the fleet") {
-		t.Fatalf("list prints schemas or whole descriptions:\n%s", got)
+	if strings.Contains(got, `"properties"`) || strings.Contains(got, "It reads names") || strings.Contains(got, "It searches the fleet") {
+		t.Fatalf("list prints schemas or more than each tool's first sentence:\n%s", got)
 	}
 	out.Reset()
 	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list", "--schemas"}, &out, &errb, dial); code != 0 ||
