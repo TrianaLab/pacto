@@ -491,28 +491,47 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 	return bc, installedPlatform(ctx, svc, c, &bc)
 }
 
+// callerNeed is what a change of one kind reads, beyond the kernel, before
+// it plans (go-internal-05: one table instead of a kind switch per read).
+type callerNeed struct {
+	// cluster is why it reads the ambient cluster; detected is why it does
+	// only under a k8s: detection.
+	cluster, detected string
+	// joins: it reads the hub's members; platform: it is checked against the
+	// installed platform map and gate types.
+	joins, platform bool
+}
+
+// callerNeeds is the callerNeed of every kind that reads more than the kernel.
+var callerNeeds = map[block.Kind]callerNeed{
+	block.KindProducer:      {cluster: "resolving the producer's members", joins: true},
+	block.KindClusterMember: {cluster: "reading the hub's members", joins: true},
+	block.KindSettings:      {detected: "reading who applies the release of "},
+	block.KindLadder:        {platform: true},
+	block.KindPolicy:        {platform: true},
+	block.KindPlacement:     {platform: true},
+}
+
 // clusterNeed is why change c reads the ambient cluster, "" when it reads
 // none.
 func clusterNeed(c block.Change, req app.DeclareRequest) string {
+	k8s := strings.HasPrefix(req.Detected, "k8s:")
+	n := callerNeeds[c.Kind]
 	switch {
 	case c.Start.Name() == "workload" && req.Dir == "":
 		return "planning a workload"
-	case c.Start.Name() == "inferred" && strings.HasPrefix(req.Detected, "k8s:"):
+	case c.Start.Name() == "inferred" && k8s:
 		return "reading the detection " + req.Detected
-	case c.Kind == block.KindProducer:
-		return "resolving the producer's members"
-	case c.Kind == block.KindSettings && strings.HasPrefix(req.Detected, "k8s:"):
-		return "reading who applies the release of " + req.Detected
-	case c.Kind == block.KindClusterMember:
-		return "reading the hub's members"
+	case n.detected != "" && k8s:
+		return n.detected + req.Detected
 	}
-	return ""
+	return n.cluster
 }
 
 // producerJoins is how a producer or cluster-member change c reads the
 // hub's members through dyn, nil for any other change or with no cluster.
 func producerJoins(c block.Change, dyn dynamic.Interface, registry string) *app.JoinOptions {
-	if c.Kind != block.KindProducer && c.Kind != block.KindClusterMember || dyn == nil {
+	if !callerNeeds[c.Kind].joins || dyn == nil {
 		return nil
 	}
 	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
@@ -553,8 +572,7 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 	if c.Kind == block.KindPlacement {
 		bc.OpenAPI, bc.Objects = placementOpenAPI(placementCluster(c)), placementObjects(placementCluster(c))
 	}
-	namesLadder := c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
-	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement && !namesLadder) {
+	if c.Registry == "" || !readsPlatform(c) {
 		return nil
 	}
 	var err error
@@ -565,6 +583,13 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
 	}
 	return err
+}
+
+// readsPlatform reports whether change c is checked against the installed
+// platform map and gate types: a ladder, gate or placement, or a golden path
+// that names a ladder.
+func readsPlatform(c block.Change) bool {
+	return callerNeeds[c.Kind].platform || c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
 }
 
 // workloadProposals are, for a workload start with --backstage-url, the
