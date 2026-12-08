@@ -60,4 +60,3 @@ export function formatCount(n: number): string {
 export function countOf(n: number, one: string, many: string = `${one}s`): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
-

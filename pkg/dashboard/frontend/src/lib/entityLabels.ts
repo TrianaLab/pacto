@@ -81,4 +81,3 @@ export function attentionCause(code: string | undefined): string {
 /** The businessDomain filter values for the services with no domain and for those
  *  whose domain Pacto cannot tell. Neither is a domain slug. */
 export const NO_DOMAIN = '(none)';
-

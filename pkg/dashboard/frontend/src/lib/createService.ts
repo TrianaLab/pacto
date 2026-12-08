@@ -19,4 +19,3 @@ export function createFieldError(name: string, owner: string, namespace: string)
   if (namespace.length > 63 || !NAME.test(namespace)) return { field: 'namespace', message: 'A namespace uses lower-case letters, digits and dashes, at most 63' };
   return { field: '', message: '' };
 }
-

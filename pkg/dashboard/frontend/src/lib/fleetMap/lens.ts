@@ -60,4 +60,3 @@ export function groupCount(g: MapGroup, lens: Lens): number {
 const SPECIAL = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
 /** A special group (externals, no owner, no domain, unknown, folded) sits at the rim and draws no match ring. */
 export const isSpecial = (g: MapGroup): boolean => SPECIAL.has(g.kind);
-

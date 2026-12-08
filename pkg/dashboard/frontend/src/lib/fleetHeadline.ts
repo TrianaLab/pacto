@@ -30,4 +30,3 @@ export function matchOfCoverage(c: CoverageRecord['match'] | null | undefined): 
     ...(all ? { coverage: Math.floor((observable * 100) / all) } : {}),
   };
 }
-

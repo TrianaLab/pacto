@@ -801,4 +801,3 @@ describe('platform map words (#600 M15c)', () => {
     expect(followsWords(null)).toBeNull();
   });
 });
-

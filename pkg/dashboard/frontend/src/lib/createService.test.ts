@@ -11,4 +11,3 @@ describe('createFieldError', () => {
     expect(createFieldError('ok', 'billing', 'team-b')).toEqual({ field: '', message: '' });
   });
 });
-

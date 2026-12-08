@@ -45,4 +45,3 @@ describe('reasonWords', () => {
     expect([reasonWords('noSbom'), reasonWords('scanTooOld'), reasonWords('somethingNew'), reasonWords(undefined)]).toEqual(['no SBOM', 'scan too old', 'somethingNew', 'no evidence']);
   });
 });
-

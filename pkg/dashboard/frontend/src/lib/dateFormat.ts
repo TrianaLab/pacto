@@ -12,4 +12,3 @@ export function formatDateTime(iso: string | null | undefined): string {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
 }
-

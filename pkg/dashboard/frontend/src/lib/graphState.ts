@@ -21,4 +21,3 @@ export function differenceLabel(d: string | undefined): string {
     default: return d || 'Unknown';
   }
 }
-

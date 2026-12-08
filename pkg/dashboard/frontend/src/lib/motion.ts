@@ -24,4 +24,3 @@ export function prefersReducedMotion(): boolean {
  * against on the CSS side.
  */
 export const MOTION = { feedback: 90, row: 160, reveal: 240 } as const;
-

@@ -22,4 +22,3 @@ export function approveCommand(uid: string, name: string, keyID: string, registr
 export function removeCommand(uid: string, registry: string): string {
   return ['pacto cluster remove', shellQuote(uid), ...(registry ? ['--registry', shellQuote(registry)] : [])].join(' ');
 }
-

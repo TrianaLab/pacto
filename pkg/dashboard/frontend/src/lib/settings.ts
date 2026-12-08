@@ -153,4 +153,3 @@ export function parseInput(f: Field, raw: string | boolean): unknown {
   if (f.enumBool && (raw === 'true' || raw === 'false')) return raw === 'true';
   return raw;
 }
-

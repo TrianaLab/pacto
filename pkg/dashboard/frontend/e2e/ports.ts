@@ -19,4 +19,3 @@ export const DOC_PORT = Number(process.env.PW_DOC_PORT || 4323);
 
 /** DOC_ORIGIN is the absolute origin of the offline export server. */
 export const DOC_ORIGIN = `http://127.0.0.1:${DOC_PORT}`;
-

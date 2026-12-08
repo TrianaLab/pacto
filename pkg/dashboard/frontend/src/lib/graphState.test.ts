@@ -23,4 +23,3 @@ describe('difference vocabulary (backend-authoritative, never color-only)', () =
     expect(differenceLabel(undefined)).toBe('Unknown');
   });
 });
-

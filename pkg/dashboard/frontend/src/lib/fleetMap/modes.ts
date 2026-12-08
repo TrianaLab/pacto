@@ -92,4 +92,3 @@ export function ribbonEmphasis(r: MapRibbon, m: Mode): number {
   if (m.kind === 'gaps') return [...m.gaps].reduce((a, k) => a + (r[FIELD[k]] ?? 0), 0);
   return 0;
 }
-

@@ -13,4 +13,3 @@ describe('approveCommand', () => {
     expect(approveCommand('9f1c4e2a', "eu prod; rm -rf ~ 'x'", KEY, '')).toBe(`pacto cluster approve 9f1c4e2a --key sha256:${KEY} --name 'eu prod; rm -rf ~ '\\''x'\\'''`);
   });
 });
-

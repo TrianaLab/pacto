@@ -13,4 +13,3 @@ describe('formatDateTime', () => {
     expect(formatDateTime('not-a-date')).toBe('');
   });
 });
-
