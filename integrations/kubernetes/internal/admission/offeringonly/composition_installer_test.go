@@ -225,6 +225,30 @@ func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
 }
 
+// TestCompositionInstallerGarbageCollectorOrphans (sec-c p12 fixL): a
+// stateful environment's composite is deleted orphaning what it composed, so
+// the garbage collector drops the composite from each composed object's
+// owner references. That update, and only one that changes nothing else,
+// passes in an environment's namespace, or the composite never goes.
+func TestCompositionInstallerGarbageCollectorOrphans(t *testing.T) {
+	ctx := context.Background()
+	gc := as("system:serviceaccount:kube-system:generic-garbage-collector")
+	owner := metav1.OwnerReference{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "VCluster", Name: "env", UID: "0a1b2c"}
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: envNS, Name: uniq("values"),
+		Labels: map[string]string{"crossplane.io/composite": "env"}, OwnerReferences: []metav1.OwnerReference{owner}},
+		Data: map[string]string{"values.yaml": "replicas: 1"}}
+	allowed(t, as(core, xpGroup).Create(ctx, cm))
+
+	adopted := cm.DeepCopy()
+	adopted.OwnerReferences = append(adopted.OwnerReferences, metav1.OwnerReference{APIVersion: "v1", Kind: "ConfigMap", Name: "other", UID: "3d4e5f"})
+	installerRefused(t, gc.Update(ctx, adopted))
+	changed := cm.DeepCopy()
+	changed.OwnerReferences, changed.Data["values.yaml"] = nil, "replicas: 9"
+	installerRefused(t, gc.Update(ctx, changed))
+	cm.OwnerReferences = nil
+	allowed(t, gc.Update(ctx, cm))
+}
+
 // TestCompositionInstallerVclusterHostCopy (sec-c p12 fixL): vcluster syncs
 // the member's recorder key and Evidence Server trust in from the copies the
 // composition composes, and back out as host copies of the virtual Secrets

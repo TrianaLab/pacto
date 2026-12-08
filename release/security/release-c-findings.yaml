@@ -3442,3 +3442,20 @@
   # included, updates such a copy, so no composition adopts an object a
   # vcluster account wrote. A composed object without the label stays
   # refused to it, as before.
+- id: SEC-C-276
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'The one writer rule (SEC-C-264) let the garbage collector delete in pacto-env-<environment> but treated any owner reference change as a write, and a stateful environment''s composite is deleted with propagation Orphan, so the garbage collector removes the composite from each composed object''s owner references -> admission refused the orphaning, the composite kept its orphan finalizer and an expired environment never retired (found by PR #648 CI, kind environment-offerings-lifecycle).'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerGarbageCollectorOrphans
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+  mutation: 'Before the fix TestCompositionInstallerGarbageCollectorOrphans was red (generic-garbage-collector dropping the owner reference of a composed ConfigMap refused with InstallerAccountRefused, the error kube-controller-manager logged in CI). Replacing the owner references subset check in variables.orphans with true turned it red (the garbage collector added an owner reference). Restored green.'
+  # A reaper (namespace controller, garbage collector, kube-controller-manager)
+  # updates an object only to drop owner references: the composed label,
+  # spec, data and binaryData stay, and every owner reference left was there
+  # before.

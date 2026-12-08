@@ -152,7 +152,11 @@ tests:
         documentIndex: 2
       - matchRegex:
           path: spec.validations[3].expression
-          pattern: "oldObject.metadata.labels.* == '' \\|\\|\\s+!\\(has\\(oldObject.metadata.labels\\) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels\\) \\|\\|\\s+variables.hostCopy \\|\\| variables.breakGlass$"
+          pattern: "oldObject.metadata.labels.* == '' \\|\\|\\s+!\\(has\\(oldObject.metadata.labels\\) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels\\) \\|\\|\\s+variables.hostCopy \\|\\| variables.breakGlass \\|\\| variables.orphans$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[7].expression
+          pattern: "^request.operation == 'UPDATE' && request.userInfo.username in \\['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector', 'system:kube-controller-manager'\\] &&[\\s\\S]*object.metadata.ownerReferences : \\[\\]\\).all\\(r, r in "
         documentIndex: 2
       - equal:
           path: spec.variables[4].expression
@@ -160,7 +164,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.validations[0].expression
-          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps
+          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps || variables.orphans
         documentIndex: 2
       - matchRegex:
           path: spec.validations[0].messageExpression
@@ -194,7 +198,7 @@ tests:
         documentIndex: 2
       - equal:
           path: spec.validations[0].expression
-          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps
+          value: variables.writer || variables.vcluster || variables.rootCA || variables.breakGlass || variables.keeps || variables.orphans
         documentIndex: 2
   - it: with no break-glass group nobody is exempt from the one writer rule
     set:
