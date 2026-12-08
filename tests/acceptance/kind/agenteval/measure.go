@@ -200,13 +200,15 @@ func (g *grader) records(ctx context.Context, w window, runs []TaskRun) ([]runre
 	return nil, nil
 }
 
-// Feedback is one pacto_feedback report the agent filed, as the dashboard's
-// /mcp audit line of its call holds it.
+// Feedback is one pacto_feedback report the agent filed: what it said (the
+// arguments of its transcript call) and the dashboard's /mcp audit line of
+// that call, the proof it reached the server (its session and time).
 type Feedback struct {
 	Tool    string    `json:"tool"`
 	Outcome string    `json:"outcome"`
 	Code    string    `json:"code,omitempty"`
 	Message string    `json:"message,omitempty"`
+	Session string    `json:"session,omitempty"`
 	At      time.Time `json:"at"`
 }
 
@@ -214,31 +216,67 @@ type Feedback struct {
 // [from, to]: the dashboard's /mcp audit lines of its pacto_feedback calls
 // that ended ok, from the logs the tagging reads. /mcp feedback lands in
 // the audit log only, by design (internal/cli/dashboard_mcp.go), never in
-// the stats repository. The count is cross-checked with the pacto_feedback
-// calls the transcripts hold: a mismatch is the note. An error means the
-// logs could not be read: feedback is unknown, never zero.
+// the stats repository. The count is the audit lines'; each entry says what
+// the matching transcript call passed (reportOf). The count is cross-checked
+// with the pacto_feedback calls the transcripts hold: a mismatch is the
+// note. An error means the logs could not be read: feedback is unknown,
+// never zero.
 func (g *grader) feedbackReports(ctx context.Context, from, to time.Time, runs []TaskRun) ([]Feedback, string, error) {
 	lines, err := g.logs.mcpLines(ctx, from, to)
 	if err != nil {
 		return nil, "", fmt.Errorf("reading the /mcp audit lines: %w", err)
 	}
 	var out []Feedback
+	used := map[string]int{} // the ok calls of each run matched so far
 	for _, l := range lines {
 		if l.Tool == "pacto_feedback" && l.Outcome == "ok" && (l.who() == g.agentUser || l.Client == clientName) {
-			out = append(out, Feedback{Tool: l.Tool, Outcome: l.Outcome, Message: "session " + l.Session, At: l.Time})
+			out = append(out, reportOf(l, runs, used))
 		}
 	}
 	calls := 0
 	for _, run := range runs {
-		for _, c := range run.Calls {
-			if c.Tool == "pacto_feedback" && !c.IsError {
-				calls++
-			}
-		}
+		calls += len(okFeedback(run))
 	}
 	note := ""
 	if calls != len(out) {
 		note = fmt.Sprintf("the transcripts hold %d pacto_feedback call(s) and the dashboard's /mcp audit log %d", calls, len(out))
 	}
 	return out, note, nil
+}
+
+// reportOf is the report audit line l proves: the arguments of the next
+// unmatched ok pacto_feedback call of the run whose span holds l, or, when
+// none matches or its arguments do not read, an entry that says so.
+func reportOf(l mcpLine, runs []TaskRun, used map[string]int) Feedback {
+	f := Feedback{Tool: "pacto_feedback", Outcome: "unknown", Session: l.Session, At: l.Time}
+	i := slices.IndexFunc(runs, func(r TaskRun) bool { return !l.Time.Before(r.Start) && !l.Time.After(r.End) })
+	if i < 0 {
+		f.Message = "no task's transcript spans this /mcp audit line"
+		return f
+	}
+	calls := okFeedback(runs[i])
+	n := used[runs[i].ID]
+	if n >= len(calls) {
+		f.Message = "the transcript of " + runs[i].ID + " holds no pacto_feedback call for this /mcp audit line"
+		return f
+	}
+	used[runs[i].ID] = n + 1
+	var a struct{ Tool, Outcome, Code, Message string }
+	if err := json.Unmarshal(calls[n].Args, &a); err != nil {
+		f.Message = fmt.Sprintf("the transcript of %s does not read the pacto_feedback arguments: %v", runs[i].ID, err)
+		return f
+	}
+	f.Tool, f.Outcome, f.Code, f.Message = a.Tool, a.Outcome, a.Code, a.Message
+	return f
+}
+
+// okFeedback are run's pacto_feedback calls that did not end in an error.
+func okFeedback(run TaskRun) []Call {
+	var out []Call
+	for _, c := range run.Calls {
+		if c.Tool == "pacto_feedback" && !c.IsError {
+			out = append(out, c)
+		}
+	}
+	return out
 }

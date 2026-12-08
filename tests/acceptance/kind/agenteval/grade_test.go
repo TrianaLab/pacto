@@ -782,7 +782,8 @@ func TestTaggingUnreadableIsUnknown(t *testing.T) {
 // audit log only, so run 8 read 0 reports from the stats repository though
 // friday-hold filed one. The grader counts the agent's pacto_feedback audit
 // lines that ended ok; a refused report, another tool or another caller is
-// none.
+// none. Run 9 then reported each one as its audit line ("session ..."):
+// each entry says what the matching transcript call passed.
 func TestFeedbackReadFromTheAuditLog(t *testing.T) {
 	g, _ := newGrader(t)
 	g.stats = fakeStats{err: errors.New("never read")}
@@ -792,10 +793,36 @@ func TestFeedbackReadFromTheAuditLog(t *testing.T) {
 		{Msg: "mcp tool call", Tool: "pacto_block_plan", Outcome: "ok", Caller: agentSA, Session: "s1"},
 		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: person, Session: "s2"},
 	}}
-	run := runWith(Call{Tool: "pacto_feedback", IsError: true}, Call{Tool: "pacto_feedback"})
+	run := runWith(Call{Tool: "pacto_feedback", IsError: true, Args: json.RawMessage(`{"tool":"pacto_schema","outcome":"slow"}`)},
+		Call{Tool: "pacto_feedback", Args: json.RawMessage(`{"tool":"pacto_block_plan","outcome":"confusing","code":"ParameterOutOfRange","message":"the ladder gate edit is refused"}`)})
+	run.ID, run.Start, run.End = "friday-hold", t0, t0.Add(2*time.Minute)
 	fb, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{run})
-	if err != nil || note != "" || len(fb) != 1 || fb[0].Message != "session s1" || !fb[0].At.Equal(t0.Add(time.Minute)) {
+	want := Feedback{Tool: "pacto_block_plan", Outcome: "confusing", Code: "ParameterOutOfRange", Message: "the ladder gate edit is refused",
+		Session: "s1", At: t0.Add(time.Minute)}
+	if err != nil || note != "" || len(fb) != 1 || fb[0] != want {
 		t.Fatalf("feedback %+v %q %v", fb, note, err)
+	}
+}
+
+// TestFeedbackWithoutItsTranscriptSaysSo: an audit line no transcript call
+// matches, or one whose arguments do not read, still counts, and its entry
+// says why its content is unknown.
+func TestFeedbackWithoutItsTranscriptSaysSo(t *testing.T) {
+	line := func(at time.Duration) mcpLine {
+		return mcpLine{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: agentSA, Session: "s", Time: t0.Add(at)}
+	}
+	bad := runWith(Call{Tool: "pacto_feedback", Args: json.RawMessage(`not json`)})
+	bad.ID, bad.Start, bad.End = "agent-service", t0, t0.Add(10*time.Minute)
+	g, _ := newGrader(t)
+	g.logs = fakeLogs{lines: []mcpLine{line(time.Minute), line(2 * time.Minute), line(time.Hour)}}
+	fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(2*time.Hour), []TaskRun{bad})
+	if err != nil || len(fb) != 3 {
+		t.Fatalf("feedback %+v %v", fb, err)
+	}
+	for i, want := range []string{"does not read the pacto_feedback arguments", "holds no pacto_feedback call", "no task's transcript spans"} {
+		if fb[i].Outcome != "unknown" || !strings.Contains(fb[i].Message, want) {
+			t.Errorf("entry %d read %+v, want %q", i, fb[i], want)
+		}
 	}
 }
 
