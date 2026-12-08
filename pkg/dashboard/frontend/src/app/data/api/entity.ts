@@ -9,8 +9,8 @@
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
-import { stageFile } from './delivery.ts';
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare } from '../../../lib/api.ts';
+import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
@@ -176,7 +176,7 @@ export const targetParts = (key: string, label = '') => { const [cl = '', ns = '
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
 // owner and version: the provider's owner and current version (the mockup's svcNode sub), read on the service page only
-export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string; owner?: string; version?: string;
+export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string; owner?: string; version?: string; domain?: string;
   // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
   claim?: components['schemas']['Fleet.DeclaredClaim'] };
 export type ServiceModel = {
@@ -184,7 +184,7 @@ export type ServiceModel = {
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
-  consumers: (Row & { name: string; state: string })[]; hiddenConsumers: number; deps: Dep[];
+  consumers: (Row & { name: string; state: string; domain?: string })[]; hiddenConsumers: number; deps: Dep[];
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
@@ -199,6 +199,9 @@ export type ServiceModel = {
   // the workload the current revision declares, what one of its targets runs (null: no target Pacto could read) and the
   // environments its Stages run in (null: the delivery read did not answer)
   workload: string; observed: TargetModel | null; stages: string[] | null;
+  // its Stages, their clusters and the ladder they follow with its gates, for the isometric scenes (null: the delivery
+  // read did not answer)
+  dlv?: IsoDlv | null;
   // the ladders its Stages follow (null: the delivery read did not answer)
   ladders: Pick<components['schemas']['DeliveryLadder'], 'id' | 'name' | 'provenance' | 'source'>[] | null;
   // the newest CI gate records of the service (clear, blocked or unverified); null when Pacto read no run records
@@ -230,7 +233,7 @@ export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   [...((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : ''),
     ...((r.metadata as { items?: { key?: string; value?: string }[] } | undefined)?.items ?? []).map((m) => /(^|[/.])observability$/.test(m.key ?? '') ? m.value ?? '' : '')].find((e) => /^https?:\/\//.test(e)) ?? '';
 export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
-export type ServiceExtras = { budgets?: ServiceErrorBudgets | null; cost?: Cost | null; claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
+export type ServiceExtras = { budgets?: ServiceErrorBudgets | null; cost?: Cost | null; claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; dlv?: IsoDlv | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
 // recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
 export async function recentRuns(name: string): Promise<Run[] | null> {
   const reads = await Promise.all(['clear', 'blocked', 'unverified'].map((metric) => cached(`runs:${name}:${metric}`, () => api.statsRecords({ metric: metric as 'clear', service: name, limit: 5 })).catch(() => null)));
@@ -244,7 +247,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   const rel = s.relationships?.items ?? [];
   const deps: Dep[] = rel.filter((r) => r.relation === 'dependency' && r.from?.key === key && r.to).map((r) => {
     const c = r.declaredClaims?.items?.[0];
-    return { key: r.to!.key, name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
+    return { key: r.to!.key, name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering, domain: r.to!.businessDomain };
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
   const o = s.origin;
@@ -256,7 +259,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
-    consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: complianceTone(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
+    consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: complianceTone(c.status), domain: c.businessDomain })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
@@ -266,7 +269,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
   };
 }
@@ -375,9 +378,26 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, ladders, runs, budgets, cost });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: dlv ? isoDlv(dlv, name) : null, ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: { ...sm } };
+}
+
+// The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
+// delivery read. The offerings it consumes are its dependencies on an offering; whether each claim is ready is not read
+// here, so it is unknown.
+export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null): ServiceModel {
+  const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
+  const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
+  return { ...pre, claims, dlv: dlv ? isoDlv(dlv, pre.name) : null };
+}
+// loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
+export async function loadIso(name: string): Promise<ServiceModel | null> {
+  const r = await resolve('service', name).catch(() => null);
+  if (!r || 'candidates' in r) return null;
+  const d = await detail('service', r.key).catch(() => null);
+  if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
+  return isoModel(d, await readEnvironments({ service: name }).catch(() => null));
 }
 
 // The service's Code as its page and its Changes page show it (the mockup's codeFor(['services', name]) on both): the
@@ -444,6 +464,8 @@ export type ContractModel = {
   acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
   // the Audit log about this revision (name@version) and the service's consumers (a retire refuses while one accepts it)
   aud: Aud; consumers: number;
+  // the service the revision belongs to, as its isometric neighbourhood draws it (null: not a declared service)
+  svc?: ServiceModel | null;
   // workload and state as declared, the workload kind the targets running this revision report, the capabilities and
   // their checks, the custom checks and policies, what Pacto cannot see, and where the contract publishes
   workload: string; observed: string[]; state: { type: string; scope: string; durability: string; criticality: string } | null;
@@ -560,7 +582,7 @@ export async function loadContract(name: string, version?: string) {
   // the current revision reads the same observed workload as the service page: its targets' kinds, when no target
   // matches this revision's digest exactly
   const observed = cm.observed.length || !cm.current ? cm.observed : [...new Set((svc?.deployments?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))];
-  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0 } };
+  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? isoModel(s, dlv) : null } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────

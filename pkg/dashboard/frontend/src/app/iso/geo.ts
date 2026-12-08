@@ -1,0 +1,232 @@
+// The isometric scene of the 3D mockup copy (#600 M15e, 452-post-C-dashboard.iso3d-explore.html): the projection, one
+// hand-built model per product kind, the scene layout with its one label collision pass, grid packing and the nested
+// delivery ladder (ladderStack). The mockup builds SVG strings; here every primitive is a shape record and the layout is
+// a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an HTML sink.
+// Geometry, class names and copy are the mockup's.
+
+/* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */
+export const U = 30;
+const KP = U / 22, CX = Math.cos(Math.PI / 6) * U, SY = U / 2, R2 = Math.SQRT2;
+export type V3 = [number, number, number?];
+export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * CX, (x + y) * SY - z * U];
+const f1 = (n: number) => Math.round(n * 10) / 10;
+const pts = (a: V3[]) => a.map((p) => P(p[0], p[1], p[2]).map(f1).join(',')).join(' ');
+const F2 = (p: [number, number]) => p.map(f1).join(',');
+
+export type Shape =
+  | { e: 'polygon'; c: string; p: string }
+  | { e: 'path'; c: string; d: string }
+  | { e: 'ellipse'; c: string; cx: number; cy: number; rx: number; ry: number }
+  | { e: 'circle'; c: string; cx: number; cy: number; r: number };
+
+/* ── Primitives: a box shows its +y (left), +x (right) and top faces; everything else derives from it ── */
+const pg = (a: V3[], c: string): Shape => ({ e: 'polygon', c, p: pts(a) });
+const box = (x: number, y: number, z: number, w: number, d: number, h: number, a = ''): Shape[] => [
+  pg([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + h], [x, y + d, z + h]], 'ql' + a),
+  pg([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, z + h], [x + w, y, z + h]], 'qr' + a),
+  pg([[x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]], 'qt' + a),
+];
+const ell = (cx: number, cy: number, z: number, r: number, c: string): Shape => { const [sx, sy] = P(cx, cy, z); return { e: 'ellipse', c, cx: f1(sx), cy: f1(sy), rx: f1(R2 * r * CX), ry: f1(R2 * r * SY) }; };
+const frus = (cx: number, cy: number, z: number, r0: number, r1: number, h: number, a = ''): Shape[] => { // a cylinder when r0 === r1
+  const [sx, sy] = P(cx, cy, z); const ty = sy - h * U; const x0 = R2 * r0 * CX, y0 = R2 * r0 * SY, x1 = R2 * r1 * CX, y1 = R2 * r1 * SY; const F = f1;
+  return [
+    { e: 'path', c: 'ql' + a, d: `M${F(sx - x1)},${F(ty)}L${F(sx - x0)},${F(sy)}A${F(x0)} ${F(y0)} 0 0 0 ${F(sx)},${F(sy + y0)}L${F(sx)},${F(ty + y1)}A${F(x1)} ${F(y1)} 0 0 1 ${F(sx - x1)},${F(ty)}Z` },
+    { e: 'path', c: 'qr' + a, d: `M${F(sx)},${F(ty + y1)}L${F(sx)},${F(sy + y0)}A${F(x0)} ${F(y0)} 0 0 0 ${F(sx + x0)},${F(sy)}L${F(sx + x1)},${F(ty)}A${F(x1)} ${F(y1)} 0 0 1 ${F(sx)},${F(ty + y1)}Z` },
+    ell(cx, cy, z + h, r1, 'qt' + a),
+  ];
+};
+const cyl = (cx: number, cy: number, z: number, r: number, h: number, a?: string) => frus(cx, cy, z, r, r, h, a);
+const pyr = (x: number, y: number, z: number, w: number, d: number, h: number, a = ''): Shape[] => { const A: V3 = [x + w / 2, y + d / 2, z + h]; return [pg([[x, y + d, z], [x + w, y + d, z], A], 'ql' + a), pg([[x + w, y, z], [x + w, y + d, z], A], 'qr' + a)]; };
+const pyrDown = (x: number, y: number, z: number, w: number, d: number, h: number, a = ''): Shape[] => { const A: V3 = [x + w / 2, y + d / 2, z - h]; return [pg([[x, y + d, z], [x + w, y + d, z], A], 'ql' + a), pg([[x + w, y, z], [x + w, y + d, z], A], 'qr' + a)]; };
+const ball = (x: number, y: number, z: number, r: number, a = 'qta'): Shape => { const [sx, sy] = P(x, y, z); return { e: 'circle', c: a, cx: f1(sx), cy: f1(sy), r: f1(r * KP) }; };
+const ln = (a: V3, b: V3, c = 'qln'): Shape => ({ e: 'path', c, d: `M${F2(P(a[0], a[1], a[2]))}L${F2(P(b[0], b[1], b[2]))}` });
+const lamp = (x: number, y: number, z: number) => ell(x, y, z, 0.09, 'qs');
+const wire = (x: number, y: number, z: number, w: number, d: number, h: number): Shape[] => { const c = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]; const s: Shape[] = []; for (let i = 0; i < 4; i++) { const [a, b] = c[i], [e, g] = c[(i + 1) % 4]; s.push(ln([a, b, z + h], [e, g, z + h], 'qwf'), ln([a, b, z], [a, b, z + h], 'qwf')); } return s; };
+const qln = (d: string): Shape => ({ e: 'path', c: 'qln', d });
+
+/* ── The model library: one hand-built model per product kind (pkg/block KindSpec rows, pkg/fleet entity kinds, delivery).
+   Each row: product kind name, plain word, family, drawing. Footprint within one cell, origin at its centre. ── */
+type Model = [kind: string, word: string, family: string, draw: () => Shape[]];
+export const M: Record<string, Model> = {
+  service: ['service', 'Service', 'Block kinds', () => [...box(-.42, -.42, 0, .84, .84, .95, 'a'), ...[.22, .45, .68].map((h) => ln([-.32, .42, h], [.3, .42, h])), ...[.22, .45, .68].map((h) => ln([.42, -.3, h], [.42, .3, h])), lamp(0, 0, .95)]],
+  offering: ['offering', 'Offering (generic, or provided by a service)', 'Block kinds', () => [...box(-.4, -.4, 0, .8, .8, .62), ln([-.4, .4, 0], [.4, .4, .62]), ln([.4, .4, 0], [-.4, .4, .62]), ln([.4, -.4, 0], [.4, .4, .62]), ln([.4, .4, 0], [.4, -.4, .62]), lamp(0, 0, .62)]],
+  'golden-path': ['golden-path', 'Golden path', 'Block kinds', () => [...box(-.5, -.16, 0, 1, .32, .04, 'a'), ...[-.3, -.02, .26].flatMap((x) => box(x, -.04, .04, .08, .08, .015)), ...box(-.06, -.36, 0, .12, .12, .7), ...box(-.06, .24, 0, .12, .12, .7), ...box(-.08, -.38, .7, .16, .76, .12, 'a'), lamp(0, 0, .82)]],
+  'environment-offering': ['environment-offering', 'Environment offering (provisions an environment)', 'Block kinds', () => [...box(-.46, -.46, 0, .92, .92, .07), ...wire(-.38, -.38, .07, .76, .76, .62), ...box(-.12, -.12, .07, .24, .24, .2, 'a'), lamp(.3, .3, .07)]],
+  ladder: ['ladder', 'Platform map (environments in promotion order)', 'Block kinds', () => [...box(-.5, -.45, 0, .34, .9, .16), ...box(-.16, -.45, 0, .33, .9, .38), ...box(.17, -.45, 0, .33, .9, .6, 'a'), lamp(.33, 0, .6)]],
+  policy: ['policy', 'Policy: a gate that holds a change', 'Block kinds', () => [...box(-.48, -.48, 0, .96, .96, .04), ...box(-.46, -.08, .04, .16, .16, .58), ...box(-.3, -.03, .42, .78, .06, .08, 'a'), ...[-.18, .06, .3].map((x) => pg([[x, .03, .42], [x + .12, .03, .42], [x + .12, .03, .5], [x, .03, .5]], 'qh')), lamp(-.38, 0, .62)]],
+  'agent-access': ['agent-access', 'Agent access', 'Block kinds', () => [...box(-.3, -.3, 0, .6, .6, .42), ...box(-.24, -.24, .46, .48, .48, .34, 'a'), pg([[-.14, .24, .58], [-.04, .24, .58], [-.04, .24, .66], [-.14, .24, .66]], 'qh'), pg([[.06, .24, .58], [.16, .24, .58], [.16, .24, .66], [.06, .24, .66]], 'qh'), ln([0, 0, .8], [0, 0, 1.04]), lamp(0, 0, 1.04)]],
+  settings: ['settings', 'Settings', 'Block kinds', () => [...box(-.44, -.32, 0, .88, .64, .3), ...[-.2, 0, .2].flatMap((y, i) => [ln([-.34, y, .3], [.34, y, .3]), ...box([-.2, .1, -.05][i], y - .05, .3, .1, .1, .1, 'a')]), lamp(.34, .26, .3)]],
+  adoption: ['adoption', 'Adoption (move a GitOps object to OCI)', 'Block kinds', () => [...box(-.46, -.46, 0, .92, .92, .05), ...box(-.4, -.05, .05, .36, .36, .3), ln([.18, -.18, .05], [.18, -.18, .55]), ...pyr(.06, -.3, .55, .24, .24, .3, 'a'), ...box(.02, -.34, .05, .32, .32, .04, 'a'), lamp(-.22, .13, .35)]],
+  source: ['source', 'Source (what Pacto reads from)', 'Block kinds', () => [...cyl(0, 0, 0, .3, .1), ln([0, 0, .1], [0, 0, 1]), ...[.45, .68, .9].map((h, i): Shape => ({ e: 'ellipse', c: 'qln', cx: f1(P(0, 0, h)[0]), cy: f1(P(0, 0, h)[1]), rx: f1((i + 1) * 5 * KP), ry: f1((i + 1) * 2.5 * KP) })), lamp(0, 0, 1)]],
+  'source-registry': ['source', 'Source: registry listing', 'Block kinds', () => [...box(-.42, -.32, 0, .84, .64, .84), ...[.22, .46, .7].map((h) => ln([-.36, .32, h], [.36, .32, h])), ...[.12, .36, .6].flatMap((h) => box(-.06, .32, h, .12, .03, .04, 'a')), lamp(.25, 0, .84)]],
+  producer: ['producer', 'Producer (what makes an offering)', 'Block kinds', () => [...box(-.46, -.3, 0, .92, .6, .42), ...pyr(-.46, -.3, .42, .46, .6, .26), ...pyr(0, -.3, .42, .46, .6, .26, 'a'), ...cyl(.32, -.22, .42, .07, .5), lamp(-.3, .3, .2)]],
+  'cluster-member': ['cluster-member', 'Cluster member', 'Block kinds', () => [...box(-.48, -.48, 0, .96, .96, .08), ...[[-.42, -.42], [.06, -.42], [-.42, .06], [.06, .06]].flatMap(([x, y], i) => box(x, y, .08, .36, .36, .36, i === 3 ? 'a' : '')), lamp(.24, .24, .44)]],
+  catalog: ['catalog', 'Shared catalog', 'Block kinds', () => [...box(-.42, -.32, 0, .84, .64, .13), ...box(-.36, -.28, .13, .76, .58, .13, 'a'), ...box(-.4, -.3, .26, .8, .6, .13), lamp(0, 0, .39)]],
+  placement: ['placement', 'Placement (where an environment lands)', 'Block kinds', () => [...box(-.42, -.42, 0, .84, .84, .06), ...pyrDown(-.1, -.1, .56, .2, .2, .5, 'a'), ball(0, 0, .66, 6.5), lamp(.28, .28, .06)]],
+  'offering-database': ['offering', 'Database', 'Offering families', () => [...cyl(0, 0, 0, .4, .26), ...cyl(0, 0, .3, .4, .26), ...cyl(0, 0, .6, .4, .26, 'a'), lamp(0, 0, .86)]],
+  'offering-cache': ['offering', 'Cache', 'Offering families', () => [...box(-.44, -.44, 0, .88, .88, .34), pg([[-.05, -.34, .34], [.2, -.34, .34], [.03, -.02, .34], [.28, -.02, .34], [-.12, .36, .34], [.0, .04, .34], [-.24, .04, .34]], 'qta'), lamp(.28, .28, .34)]],
+  'offering-queue': ['offering', 'Queue', 'Offering families', () => [...box(-.5, -.32, 0, 1, .64, .08), ...[-.44, -.13, .18].flatMap((x, i) => box(x, -.22, .08, .24, .44, .3, i === 2 ? 'a' : '')), pg([[.44, -.12, .08], [.5, 0, .08], [.44, .12, .08]], 'qta'), lamp(.3, -.1, .38)]],
+  'offering-bucket': ['offering', 'Bucket', 'Offering families', () => [...frus(0, 0, 0, .28, .42, .62), ell(0, 0, .62, .34, 'qh'), qln(`M${F2(P(-.42, .3, .62))}Q${F2(P(0, 0, 1.2))} ${F2(P(.3, -.42, .62))}`), lamp(.25, .25, .1)]],
+  'offering-model': ['offering', 'Model (AI model offering)', 'Offering families', () => [...box(-.4, -.4, 0, .8, .8, .08), ...pyrDown(-.26, -.26, .55, .52, .52, .4, 'a'), ...pyr(-.26, -.26, .55, .52, .52, .38, 'a'), lamp(.28, .28, .08)]],
+  revision: ['revision', 'Revision (a published version)', 'Fleet entities', () => [...cyl(.06, .06, 0, .32, .08), ...cyl(0, 0, .1, .32, .08), ...cyl(-.06, -.06, .2, .32, .08, 'a'), pg([[-.06, -.3, .28], [.06, -.3, .28], [.0, -.18, .28]], 'qh'), lamp(-.06, -.06, .28)]],
+  target: ['target', 'Target (where a revision runs)', 'Fleet entities', () => [ell(0, 0, 0, .46, 'qt'), ell(0, 0, 0.001, .34, 'qh'), ell(0, 0, 0.002, .22, 'qt'), ...box(-.14, -.14, 0, .28, .28, .42, 'a'), lamp(0, 0, .42)]],
+  owner: ['owner', 'Owner (team)', 'Fleet entities', () => [...box(-.46, -.46, 0, .92, .92, .04), ...cyl(.16, -.16, .04, .14, .42), ball(.16, -.16, .62, 5.5), ...cyl(-.16, .16, .04, .14, .36, 'a'), ball(-.16, .16, .54, 5.5), lamp(.3, .3, .04)]],
+  domain: ['domain', 'Domain (drawn as a raised platform)', 'Fleet entities', () => [...box(-.5, -.5, 0, 1, 1, .22), ...box(-.3, -.3, .22, .6, .6, .02, 'a')]],
+  external: ['external', 'External system', 'Fleet entities', () => [...cyl(0, 0, 0, .44, .1), { e: 'path', c: 'qta', d: `M${F2(P(-.44 / R2, .44 / R2, .1))}A${f1(R2 * .44 * CX)} ${f1(.62 * U)} 0 0 1 ${F2(P(.44 / R2, -.44 / R2, .1))}A${f1(R2 * .44 * CX)} ${f1(R2 * .44 * SY)} 0 0 1 ${F2(P(-.44 / R2, .44 / R2, .1))}Z` }, qln(`M${F2(P(-.31, .31, .1))}Q${F2(P(0, 0, 1.25))} ${F2(P(.31, -.31, .1))}`), lamp(0, 0, .72)]],
+  repository: ['repository', 'Repository', 'Fleet entities', () => [...box(-.42, -.42, 0, .84, .84, .12), ln([-.12, .12, .12], [-.12, .12, .95]), ln([-.12, .12, .4], [.2, -.2, .7]), ball(-.12, .12, .3, 4.5, 'qt'), ball(-.12, .12, .95, 4.5, 'qta'), ball(.2, -.2, .7, 4.5, 'qt'), lamp(.28, .28, .12)]],
+  environment: ['environment', 'Environment', 'Fleet entities', () => [...box(-.48, -.48, 0, .96, .96, .18), ln([.3, -.3, .18], [.3, -.3, 1.05]), pg([[.3, -.3, 1.05], [.3, -.3, .78], [-.1, -.3, .92]], 'qla'), lamp(-.2, .2, .18)]],
+  stage: ['Stage', 'Stage (a service on its path)', 'Delivery', () => [...box(-.48, -.3, 0, .96, .6, .18), ...[-.36, -.18, 0, .18, .36].map((x) => ln([x, .3, .03], [x, .3, .15])), ...box(-.16, -.16, .18, .32, .32, .28, 'a'), lamp(.36, -.18, .18)]],
+  operation: ['operation', 'Day-2 operation', 'Delivery', () => [...box(-.36, -.36, 0, .72, .72, .3), ln([0, 0, .3], [.16, .18, .78]), ball(.16, .18, .8, 4.5), pg([[-.2, -.06, .3], [.2, -.06, .3], [.2, .06, .3], [-.2, .06, .3]], 'qh'), lamp(-.24, -.24, .3)]],
+};
+// the models, drawn once per stage inside <defs> and placed with <use>
+let DEFS: [string, Shape[]][] | null = null;
+export const defs = () => (DEFS ||= Object.entries(M).map(([k, m]) => [k, m[3]()]));
+export const EDGE_CLS = ['calls', 'called', 'consumes', 'provisions', 'delivers', 'other', 'breaking'] as const;
+export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: 'var(--c-warn)', consumes: 'var(--c-info)', provisions: 'var(--c-text-3)', delivers: 'var(--c-ok)', other: 'var(--c-edge)', breaking: 'var(--c-err)' };
+export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
+export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Needs attention', unknown: 'Unknown', breaking: 'Breaking' };
+export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
+const cut = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+export const kindOfOffering = (n: string) => (/postgres|mysql|database|rds/.test(n) ? 'offering-database' : /redis|cache|memcache/.test(n) ? 'offering-cache' : /queue|kafka|topic|sqs|rabbit/.test(n) ? 'offering-queue' : /bucket|s3|minio|object/.test(n) ? 'offering-bucket' : /env|namespace|preview|sandbox/.test(n) ? 'environment-offering' : /model|llm/.test(n) ? 'offering-model' : 'offering');
+
+/* ── Geometry for the label pass: every label, plate, platform name and model is a convex quad in SVG units ── */
+export type Q = [number, number][];
+const rectQ = (x: number, y: number, w: number, h: number): Q => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const aabb = (q: Q) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of q) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
+export const sat = (A: Q, B: Q) => { for (const Qd of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Qd[i], [x2, y2] = Qd[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } if (a1 <= b0 || b1 <= a0) return false; } return true; };
+function Occ() { const L: { q: Q; b: number[]; id?: string }[] = []; return { add(q: Q, id?: string) { L.push({ q, b: aabb(q), id }); }, hit(q: Q, ignore?: string) { const b = aabb(q); for (const o of L) { if (o.id != null && o.id === ignore) continue; if (o.b[0] >= b[2] || o.b[2] <= b[0] || o.b[1] >= b[3] || o.b[3] <= b[1]) continue; if (sat(o.q, q)) return true; } return false; }, all: L }; }
+const grow = (q: Q, m = 3): Q => [[q[0][0] - m, q[0][1] - m], [q[1][0] + m, q[1][1] - m], [q[2][0] + m, q[2][1] + m], [q[3][0] - m, q[3][1] + m]];
+const autoPath = (a: number[], b: number[]) => (Math.abs(a[0] - b[0]) < 1e-6 || Math.abs(a[1] - b[1]) < 1e-6 ? [a, b] : [a, [b[0], a[1]], b]); // x first, then y
+const PH = 0.5; // platform thickness: deep enough for the engraved name
+
+/* ── Scene input ── */
+export type INode = {
+  id?: number; kind: string; name: string; state: St; sub?: string; href?: string | null; act?: string; kl?: string;
+  x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
+};
+export type Flag = { text: string; cls?: string; href?: string; aria?: string };
+export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
+export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean };
+
+/* ── Scene output: what IsoStage draws ── */
+export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
+export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
+export type OEdge = { cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
+export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; kl?: string; g?: string; gx: number };
+export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
+// occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
+export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; occ: { q: Q; id?: string }[] };
+
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt0 = (n: number) => n.toLocaleString('en-US');
+
+/* ── Scene: platforms, conduits, then models back to front, in one SVG. Labels go through one collision pass:
+   a label that would touch another label, a model or a platform name slides along its conduit or waits for hover. ── */
+export function scene(sc: Scene): Layout {
+  const { plats, nodes, edges } = sc; const labels = sc.plates !== false; const occ = Occ(); const vbq: Q[] = [];
+  nodes.forEach((n, i) => { n.id ??= i; if (!M[n.kind]) n.kind = 'service'; });
+  // conduits: world polylines with z, shortened at both ends so arrows show
+  const EP = edges.map((e) => {
+    let pp = (e.path || autoPath(e.a!, e.b!)).map((p) => [p[0], p[1], p[2] ?? (e.z ?? 0.02)]); pp = pp.filter((p, k) => !k || Math.hypot(p[0] - pp[k - 1][0], p[1] - pp[k - 1][1], p[2] - pp[k - 1][2]) > 1e-6);
+    if (pp.length < 2) return null;
+    const cut2 = (i: number, j: number, s: number) => { const a = pp[i], b = pp[j]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const t = Math.min(0.5, s / L); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    const n = pp.length; const last = cut2(n - 1, n - 2, e.short ?? 0.55); const first = e.from0 === false ? pp[0] : cut2(0, 1, 0.45); pp[n - 1] = last; pp[0] = first;
+    return { e, pp, d: 'M' + pp.map((p) => F2(P(p[0], p[1], p[2]))).join('L') };
+  }).filter((x): x is NonNullable<typeof x> => !!x);
+  // 1. models occupy their silhouette
+  const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
+  // 2. platform names on a stretch of a side face that no conduit crosses
+  const crosses = (p: IPlat) => { const L: number[] = [], R: number[] = []; const fy = p.y + p.d, rx = p.x + p.w; for (const { pp } of EP) for (let k = 1; k < pp.length; k++) { const [x1, y1] = pp[k - 1], [x2, y2] = pp[k]; if ((y1 - fy) * (y2 - fy) < 0 || Math.abs(y1 - fy) < 1e-6) { const x = y1 === y2 ? null : x1 + ((fy - y1) * (x2 - x1)) / (y2 - y1); if (x === null) L.push(-1e9); else if (x >= p.x && x <= rx) L.push(x - p.x); } if ((x1 - rx) * (x2 - rx) < 0) { const y = y1 + ((rx - x1) * (y2 - y1)) / (x2 - x1); if (y >= p.y && y <= fy) R.push(fy - y); } } return { L, R }; };
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = txt.length * 7.4 * fs + 4; const Lu = Lpx / U;
+    for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
+      if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
+      const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
+      const q: Q = [[S[0], S[1] - 11 * fs], [S[0] + dx, S[1] + dy - 11 * fs], [S[0] + dx, S[1] + dy + 1], [S[0], S[1] + 1]];
+      if (occ.hit(q)) continue; occ.add(q); vbq.push(q);
+      return { cls: 'eng' + (p.big ? ' big' : ''), m: `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})`, text: txt };
+    } return null; };
+  const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
+    const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
+    const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; for (let n = full.length - 2; !nm && want && n >= 6; n -= 3) nm = nameAt(p, cut(full, n));
+    const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${p.href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
+    return { cls, href: p.href || undefined, drill: p.drill, aria: p.href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
+  });
+  // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
+  const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = f.text.length * 6.6 + 18, h = 20; let best: [number, number, Q] | null = null;
+    for (let u = 0.5; !best && u <= p.w - 0.3; u += 0.3) for (const v of [0.4, p.d / 2, p.d - 0.4]) { const [sx, sy] = P(p.x + u, p.y + v, z); const q = rectQ(sx - 8, sy - 34, w, h); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } }
+    if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); best = [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
+    return { cls: `pl iso-flag ${f.cls || ''}`, href: f.href, aria: f.href ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
+  // 3. plates float above their model, worst state and selection first; a plate that would touch waits for hover
+  const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
+  const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
+  const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
+    const w = Math.max(cut(n.name).length * 6.9, (n.kl || '').length * 5.9) + (ST_G[n.state] ? 32 : 18); const ph = n.kl ? 32 : 19; const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
+    const hide = occ.hit(grow(q, 2), 'n' + n.id); if (!hide) { occ.add(q); vbq.push(q); }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: cut(n.name), kl: n.kl || undefined, g: ST_G[n.state], gx: f1(w - 11) }; }
+  // 4. edge labels slide along their conduit to the first free spot
+  const ED = EP.map(({ e, pp, d }): OEdge => {
+    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = e.label.length * 6.1 + 14; const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
+      const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
+      let best: [number, number, Q] | null = null; for (const f of e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9]) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
+      lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
+    return { cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
+  });
+  const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
+    const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
+    const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
+    const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
+    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false ? null : `${M[n.kind][1]} ${n.name}, ${ST_WORD[n.state]}`, sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+  });
+  let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
+  if (!vbq.length) { a = b = 0; c = dd = 100; }
+  const pad = 28; const vb = [a - pad, b - pad, c - a + 2 * pad, dd - b + 2 * pad].map(f1);
+  return { vb, plats: PS, edges: ED, nodes: ND, flags: FL, occ: occ.all };
+}
+
+/* ── Grid packing on a platform ── */
+export const pack = (items: INode[], x0: number, y0: number, cols: number, sp = 2.9, pad = 1.3) => { cols = Math.max(1, Math.min(cols, items.length)); items.forEach((it, i) => { it.x = x0 + pad + (i % cols) * sp; it.y = y0 + pad + Math.floor(i / cols) * sp; }); const rows = Math.ceil(items.length / cols) || 1; return { x: x0, y: y0, w: Math.max(3.4, (cols - 1) * sp + 2 * pad), d: (rows - 1) * sp + 2 * pad + 0.5 }; }; // ponytail: 3.4 is the narrowest platform an engraved name fits on
+
+/* ── Delivery as one nested composition, shared by every scene that draws it: the ladder is the base platform, each
+   environment a rung standing on it in promotion order (rising left to right, production on top), each gate on its own
+   step between the two rungs it guards, and each rung carries that environment's Stages with the clusters they deliver
+   to right behind them (and the targets running there). The stair shape carries the order, so no conduit draws it.
+   now: index of the rung the revision stands on (-1: none yet; undefined: no progress drawn), nowLabel its flag.
+   attach: { x, y, w } joins the base to the platform the service stands on, so the two read as one object.
+   expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip) and every target, stacked
+   behind its cluster; the summary scenes show 3 clusters and one target per cluster. ── */
+export type Rung = { env: INode; gate?: INode | null; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
+export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; attach?: { x: number; y: number; w: number }; expanded?: boolean };
+export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, attach, expanded }: StackIn) {
+  const SP = 2.5, PAD = 1.2, IN = 0.35, RISE = 0.8, GW = 2.4, GX = 1.1, MAXC = expanded ? Infinity : 3; // inside a rung SP; between rungs GX, a gate step and GX again
+  const anyS = rungs.some((r) => r.stages?.length), anyC = rungs.some((r) => r.clusters?.length), anyT = rungs.some((r) => r.targets?.length);
+  const tOf = (r: Rung, c: INode) => (r.targets || []).filter((t) => t.cluster === c.name).slice(0, expanded ? Infinity : 1); // ponytail: one column per cluster; wrap if a cluster ever carries many targets
+  const TN = Math.max(1, ...rungs.flatMap((r) => (r.clusters || []).map((c) => tOf(r, c).length)));
+  const SR = 0, CR = anyS ? 1 : 0, TR = CR + 1; const NR = Math.max(2, (anyS ? 1 : 0) + (anyC ? 1 : 0) + (anyC && anyT ? TN : 0));
+  const D = (NR - 1) * SP + 2 * PAD + 0.5, Y = (r: number) => y0 + IN + PAD + r * SP;
+  const prog = (i: number) => (now === undefined ? '' : i < now ? ' reached' : i === now ? ' now' : ' ahead');
+  const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = n.state && n.state !== 'ok'; return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
+  const link = (a: INode, b: INode, path?: number[][] | null) => edges.push({ path: (path || [[a.x!, a.y!], [b.x!, b.y!]]).map(([x, y], k, L) => [x, y, (k < L.length - 1 ? a.z! : b.z!) + 0.02]), cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
+  const head = at(ladder, x0 + IN + PAD, 0, 0); const ag = agent ? at(agent, head.x!, 1, 0) : null;
+  let x = x0 + IN + 2 * PAD + GX; let first: INode | null = null;
+  rungs.forEach((r, i) => {
+    const z = RISE * (i + 1), e = r.env;
+    if (r.gate && i) { const zg = z - RISE / 2; const nx = now !== undefined && i === now + 1; const g = at(Object.assign(r.gate, { focus: false, quiet: false }), x + GW / 2, (NR - 1) / 2, zg);
+      plats.push({ x, y: y0 + IN, w: GW, d: D, z: zg, h: zg, label: '', cls: 'gstep' + (nx ? ' next' : ''), href: g.href, state: g.state, aria: `${nx ? 'Next gate' : 'Gate'} ${g.name}${g.act ? ': ' + g.act : ''}`, title: `${g.name} · ${g.sub || 'gate'}` }); x += GW + GX; }
+    const st = (r.stages || []).map((s, k) => ({ ...s, n: at(s.n, x + PAD + k * SP, SR, z, i) })); first ||= st[0]?.n ?? null;
+    const shown = (r.clusters || []).slice(0, MAXC), more = (r.clusters || []).length - shown.length; const used = new Set<number>(), cn: Record<string, INode> = {}; let maxc = Math.max(0, st.length - 1);
+    shown.forEach((c) => { let k = st.findIndex((s) => s.cluster === c.name); if (k < 0 || used.has(k)) for (k = 0; used.has(k); k++); used.add(k); maxc = Math.max(maxc, k); cn[c.name] = at(c, x + PAD + k * SP, CR, z, i); });
+    st.forEach((s) => { const c = cn[s.cluster]; if (c) link(s.n, c, s.n.x === c.x ? null : [[s.n.x!, s.n.y!], [s.n.x!, (s.n.y! + c.y!) / 2], [c.x!, (s.n.y! + c.y!) / 2], [c.x!, c.y!]]); });
+    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and rung, the rest are in the table
+    const w = Math.max(e.name.length * 0.34 + 0.9, maxc * SP + 2 * PAD); const flags: Flag[] = [];
+    if (prog(i) === ' now' && nowLabel) flags.push({ text: nowLabel, cls: 'now' });
+    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open the table` });
+    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, big: true, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
+      aria: `Environment ${e.name}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` }); x += w + GX;
+  });
+  if (ag && first) link(ag, first);
+  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, cls: 'base' });
+  if (attach && attach.y < y0) plats.push({ x: attach.x, y: attach.y, w: attach.w, d: y0 - attach.y, label: '', cls: 'base' });
+  return { head, w: W, d: D + 2 * IN };
+}

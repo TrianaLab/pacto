@@ -1,0 +1,726 @@
+{
+ "nested-ladder": {
+  "stack": {
+   "ladder": {
+    "kind": "ladder",
+    "name": "default",
+    "state": "ok",
+    "kl": "ladder",
+    "href": "#/build"
+   },
+   "label": "Ladder default",
+   "rungs": [
+    {
+     "env": {
+      "kind": "environment",
+      "name": "dev",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "dev",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "hub"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "hub",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/hub",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "staging",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "readiness at least 70",
+      "state": "ok",
+      "kl": "policy",
+      "href": "#/build/environments",
+      "sub": "gate before staging"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-1)",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "eu-1"
+      },
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-2)",
+        "state": "attention",
+        "kl": "Stage"
+       },
+       "cluster": "eu-2"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "eu-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-1",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "eu-2",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-2",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "audit",
+      "state": "attention",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "manual approval",
+      "state": "attention",
+      "kl": "policy",
+      "sub": "gate before audit"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "audit",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "a-1"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "a-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-1",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-2",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-2",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-3",
+       "state": "unknown",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-3",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-4",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-4",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-5",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-5",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": [],
+     "moreHref": "#/stages/svc/audit"
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "production",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "production approval",
+      "state": "breaking",
+      "kl": "policy",
+      "sub": "gate before production"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "production",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "prod-1"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "prod-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/prod-1",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": [
+      {
+       "cluster": "prod-1",
+       "n": {
+        "kind": "target",
+        "name": "checkout-api",
+        "state": "breaking",
+        "kl": "target · production",
+        "href": "#/targets/x"
+       }
+      }
+     ]
+    }
+   ],
+   "now": 1,
+   "nowLabel": "now · v1.2.0",
+   "agent": null
+  },
+  "vb": "-251.4 -54 1240.8 781.1",
+  "html": "<g class=\"iso-p base\"  ><title>Ladder default</title><polygon class=\"ql\" points=\"-223.4,144 737.9,699 737.9,684 -223.4,129\"/><polygon class=\"qr\" points=\"961.3,570 737.9,699 737.9,684 961.3,555\"/><polygon class=\"qt\" points=\"0,0 961.3,555 737.9,684 -223.4,129\"/><text class=\"eng\" transform=\"matrix(.866,.5,0,1,-215.6,144.9)\">Ladder default</text></g><g class=\"iso-p rung reached hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment dev, reached\" ><title>dev · environment</title><polygon class=\"ql\" points=\"-114.3,181.5 -52,217.5 -52,193.5 -114.3,157.5\"/><polygon class=\"qr\" points=\"153.3,99 -52,217.5 -52,193.5 153.3,75\"/><polygon class=\"qt\" points=\"90.9,39 153.3,75 -52,193.5 -114.3,157.5\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,-106.5,173.4)\">dev</text></g><g class=\"iso-p gstep hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Gate readiness at least 70\" ><title>readiness at least 70 · gate before staging</title><polygon class=\"ql\" points=\"-23.4,234 39,270 39,234 -23.4,198\"/><polygon class=\"qr\" points=\"244.2,151.5 39,270 39,234 244.2,115.5\"/><polygon class=\"qt\" points=\"181.9,79.5 244.2,115.5 39,234 -23.4,198\"/></g><g class=\"iso-p rung now hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment staging, now\" ><title>staging · environment · now · v1.2.0</title><polygon class=\"ql\" points=\"67.5,286.5 194.9,360 194.9,312 67.5,238.5\"/><polygon class=\"qr\" points=\"400.1,241.5 194.9,360 194.9,312 400.1,193.5\"/><polygon class=\"qt\" points=\"272.8,120 400.1,193.5 194.9,312 67.5,238.5\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,75.3,254.4)\">staging</text></g><g class=\"iso-p gstep next s-attention\"  ><title>manual approval · gate before audit</title><polygon class=\"ql\" points=\"223.4,376.5 285.8,412.5 285.8,352.5 223.4,316.5\"/><polygon class=\"qr\" points=\"491,294 285.8,412.5 285.8,352.5 491,234\"/><polygon class=\"qt\" points=\"428.7,198 491,234 285.8,352.5 223.4,316.5\"/></g><g class=\"iso-p rung ahead hit s-attention\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment audit, ahead\" ><title>audit · environment</title><polygon class=\"ql\" points=\"314.4,429 506.6,540 506.6,468 314.4,357\"/><polygon class=\"qr\" points=\"711.9,421.5 506.6,540 506.6,468 711.9,349.5\"/><polygon class=\"qt\" points=\"519.6,238.5 711.9,349.5 506.6,468 314.4,357\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,322.2,372.9)\">audit</text></g><g class=\"iso-p gstep s-breaking\"  ><title>production approval · gate before production</title><polygon class=\"ql\" points=\"535.2,556.5 597.6,592.5 597.6,508.5 535.2,472.5\"/><polygon class=\"qr\" points=\"802.8,474 597.6,592.5 597.6,508.5 802.8,390\"/><polygon class=\"qt\" points=\"740.5,354 802.8,390 597.6,508.5 535.2,472.5\"/></g><g class=\"iso-p rung ahead hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment production, ahead\" ><title>production · environment</title><polygon class=\"ql\" points=\"626.1,609 737.9,673.5 737.9,577.5 626.1,513\"/><polygon class=\"qr\" points=\"943.1,555 737.9,673.5 737.9,577.5 943.1,459\"/><polygon class=\"qt\" points=\"831.4,394.5 943.1,459 737.9,577.5 626.1,513\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,633.9,528.9)\">production</text></g><g class=\"iso-e delivers\" data-e=\"1 2\"><path class=\"ch\" d=\"M79.2,81.2L40.3,103.7\"/><path class=\"flw\" d=\"M79.2,81.2L40.3,103.7\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"4 6\"><path class=\"ch\" d=\"M261.1,162.1L222.1,184.6\"/><path class=\"flw\" d=\"M261.1,162.1L222.1,184.6\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"5 7\"><path class=\"ch\" d=\"M326.1,199.6L287.1,222.1\"/><path class=\"flw\" d=\"M326.1,199.6L287.1,222.1\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"9 10\"><path class=\"ch\" d=\"M507.9,280.7L469,303.2\"/><path class=\"flw\" d=\"M507.9,280.7L469,303.2\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"14 15\"><path class=\"ch\" d=\"M819.7,436.7L780.7,459.2\"/><path class=\"flw\" d=\"M819.7,436.7L780.7,459.2\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"15 16\"><path class=\"ch\" d=\"M754.7,474.2L715.8,496.7\"/><path class=\"flw\" d=\"M754.7,474.2L715.8,496.7\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-n s-ok\" data-i=\"0\" tabindex=\"0\" role=\"link\" aria-label=\"Platform map (environments in promotion order) default, OK\"><use href=\"#iso-m-ladder\" transform=\"translate(0,46.5)\"/><g class=\"pl q\" transform=\"translate(-33.2,-26)\"><rect width=\"66.3\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">default</text><text class=\"k\" x=\"8\" y=\"27\">ladder</text></g></g><g class=\"iso-n s-ok\" data-i=\"1\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) dev, OK\"><use href=\"#iso-m-stage\" transform=\"translate(90.9,75)\"/><g class=\"pl q\" transform=\"translate(71.6,15.5)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">dev</text></g></g><g class=\"iso-n s-ok\" data-i=\"2\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member hub, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(26,112.5)\"/><g class=\"pl hide q\" transform=\"translate(6.6,53)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">hub</text></g></g><g class=\"iso-n s-ok\" data-i=\"3\" ><use href=\"#iso-m-policy\" transform=\"translate(116.9,153)\"/><g class=\"pl hide\" transform=\"translate(35.5,80.5)\"><rect width=\"162.9\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">readiness at least 70</text><text class=\"k\" x=\"8\" y=\"27\">policy</text></g></g><g class=\"iso-n s-ok\" data-i=\"4\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-1), OK\"><use href=\"#iso-m-stage\" transform=\"translate(272.8,156)\"/><g class=\"pl q\" transform=\"translate(215.5,96.5)\"><rect width=\"114.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-1)</text></g></g><g class=\"iso-n s-attention halo\" data-i=\"5\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-2), Needs attention\"><use href=\"#iso-m-stage\" transform=\"translate(337.7,193.5)\"/><g class=\"pl hide\" transform=\"translate(273.4,134)\"><rect width=\"128.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-2)</text><g class=\"bdg\" transform=\"translate(117.6,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">▲</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"6\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(207.8,193.5)\"/><g class=\"pl q\" transform=\"translate(185,134)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-1</text></g></g><g class=\"iso-n s-ok\" data-i=\"7\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-2, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(272.8,231)\"/><g class=\"pl q\" transform=\"translate(250,171.5)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-2</text></g></g><g class=\"iso-n s-attention halo\" data-i=\"8\" ><use href=\"#iso-m-policy\" transform=\"translate(363.7,271.5)\"/><g class=\"pl hide\" transform=\"translate(296,199)\"><rect width=\"135.5\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">manual approval</text><text class=\"k\" x=\"8\" y=\"27\">policy</text><g class=\"bdg\" transform=\"translate(124.5,16)\"><circle r=\"6.5\"/><text y=\"3.2\">▲</text></g></g></g><g class=\"iso-n s-ok dim\" data-i=\"9\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) audit, OK\"><use href=\"#iso-m-stage\" transform=\"translate(519.6,274.5)\"/><g class=\"pl hide q\" transform=\"translate(493.4,215)\"><rect width=\"52.5\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">audit</text></g></g><g class=\"iso-n s-ok dim\" data-i=\"10\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(454.7,312)\"/><g class=\"pl q\" transform=\"translate(435.3,252.5)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-1</text></g></g><g class=\"iso-n s-ok dim\" data-i=\"11\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-2, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(519.6,349.5)\"/><g class=\"pl q\" transform=\"translate(500.3,290)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-2</text></g></g><g class=\"iso-n s-unknown halo\" data-i=\"12\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-3, Unknown\"><use href=\"#iso-m-cluster-member\" transform=\"translate(584.6,387)\"/><g class=\"pl\" transform=\"translate(558.2,327.5)\"><rect width=\"52.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-3</text><g class=\"bdg\" transform=\"translate(41.7,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">?</text></g></g></g><g class=\"iso-n s-breaking halo\" data-i=\"13\" ><use href=\"#iso-m-policy\" transform=\"translate(675.5,427.5)\"/><g class=\"pl hide\" transform=\"translate(593.9,355)\"><rect width=\"163.1\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">production approval</text><text class=\"k\" x=\"8\" y=\"27\">policy</text><g class=\"bdg\" transform=\"translate(152.1,16)\"><circle r=\"6.5\"/><text y=\"3.2\">✕</text></g></g></g><g class=\"iso-n s-ok dim\" data-i=\"14\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) production, OK\"><use href=\"#iso-m-stage\" transform=\"translate(831.4,430.5)\"/><g class=\"pl q\" transform=\"translate(787.9,371)\"><rect width=\"87\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">production</text></g></g><g class=\"iso-n s-ok dim\" data-i=\"15\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member prod-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(766.4,468)\"/><g class=\"pl q\" transform=\"translate(736.7,408.5)\"><rect width=\"59.4\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">prod-1</text></g></g><g class=\"iso-n s-breaking halo\" data-i=\"16\" tabindex=\"0\" role=\"link\" aria-label=\"Target (where a revision runs) checkout-api, Breaking\"><use href=\"#iso-m-target\" transform=\"translate(701.5,505.5)\"/><g class=\"pl hide\" transform=\"translate(644.1,446)\"><rect width=\"114.8\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">checkout-api</text><g class=\"bdg\" transform=\"translate(103.8,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">✕</text></g></g></g><g class=\"pl iso-flag now\"><rect x=\"82.9\" y=\"206\" width=\"97.2\" height=\"20\" rx=\"10\"/><text x=\"131.5\" y=\"220\">now · v1.2.0</text><path class=\"stem\" d=\"M90.9,240V226\"/></g><g class=\"pl iso-flag \" data-href=\"#/stages/svc/audit\" tabindex=\"0\" role=\"link\" aria-label=\"2 more clusters in audit: open the table\"><rect x=\"514.2\" y=\"218\" width=\"90.6\" height=\"20\" rx=\"10\"/><text x=\"559.5\" y=\"232\">+2 clusters</text><path class=\"stem\" d=\"M522.2,252V238\"/></g>"
+ },
+ "nested-ladder-expanded": {
+  "stack": {
+   "ladder": {
+    "kind": "service",
+    "name": "checkout-api",
+    "state": "ok",
+    "sel": true,
+    "href": "#/services/checkout-api"
+   },
+   "label": "Ladder default",
+   "rungs": [
+    {
+     "env": {
+      "kind": "environment",
+      "name": "dev",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "dev",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "hub"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "hub",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/hub",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "staging",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "readiness at least 70",
+      "state": "ok",
+      "kl": "policy",
+      "href": "#/build/environments",
+      "sub": "gate before staging"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-1)",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "eu-1"
+      },
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-2)",
+        "state": "attention",
+        "kl": "Stage"
+       },
+       "cluster": "eu-2"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "eu-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-1",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "eu-2",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-2",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "audit",
+      "state": "attention",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "manual approval",
+      "state": "attention",
+      "kl": "policy",
+      "sub": "gate before audit"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "audit",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "a-1"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "a-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-1",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-2",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-2",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-3",
+       "state": "unknown",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-3",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-4",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-4",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "a-5",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/a-5",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": [],
+     "moreHref": "#/stages/svc/audit"
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "production",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "production approval",
+      "state": "breaking",
+      "kl": "policy",
+      "sub": "gate before production"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "production",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "prod-1"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "prod-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/prod-1",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": [
+      {
+       "cluster": "prod-1",
+       "n": {
+        "kind": "target",
+        "name": "checkout-api",
+        "state": "breaking",
+        "kl": "target · production",
+        "href": "#/targets/x"
+       }
+      }
+     ]
+    }
+   ],
+   "expanded": true
+  },
+  "vb": "-251.4 -41 1370.7 843.1",
+  "html": "<g class=\"iso-p base\"  ><title>Ladder default</title><polygon class=\"ql\" points=\"-223.4,144 867.8,774 867.8,759 -223.4,129\"/><polygon class=\"qr\" points=\"1091.2,645 867.8,774 867.8,759 1091.2,630\"/><polygon class=\"qt\" points=\"0,0 1091.2,630 867.8,759 -223.4,129\"/><text class=\"eng\" transform=\"matrix(.866,.5,0,1,-215.6,144.9)\">Ladder default</text></g><g class=\"iso-p rung hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment dev\" ><title>dev · environment</title><polygon class=\"ql\" points=\"-114.3,181.5 -52,217.5 -52,193.5 -114.3,157.5\"/><polygon class=\"qr\" points=\"153.3,99 -52,217.5 -52,193.5 153.3,75\"/><polygon class=\"qt\" points=\"90.9,39 153.3,75 -52,193.5 -114.3,157.5\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,-106.5,173.4)\">dev</text></g><g class=\"iso-p gstep hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Gate readiness at least 70\" ><title>readiness at least 70 · gate before staging</title><polygon class=\"ql\" points=\"-23.4,234 39,270 39,234 -23.4,198\"/><polygon class=\"qr\" points=\"244.2,151.5 39,270 39,234 244.2,115.5\"/><polygon class=\"qt\" points=\"181.9,79.5 244.2,115.5 39,234 -23.4,198\"/></g><g class=\"iso-p rung hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment staging\" ><title>staging · environment</title><polygon class=\"ql\" points=\"67.5,286.5 194.9,360 194.9,312 67.5,238.5\"/><polygon class=\"qr\" points=\"400.1,241.5 194.9,360 194.9,312 400.1,193.5\"/><polygon class=\"qt\" points=\"272.8,120 400.1,193.5 194.9,312 67.5,238.5\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,75.3,254.4)\">staging</text></g><g class=\"iso-p gstep s-attention\"  ><title>manual approval · gate before audit</title><polygon class=\"ql\" points=\"223.4,376.5 285.8,412.5 285.8,352.5 223.4,316.5\"/><polygon class=\"qr\" points=\"491,294 285.8,412.5 285.8,352.5 491,234\"/><polygon class=\"qt\" points=\"428.7,198 491,234 285.8,352.5 223.4,316.5\"/></g><g class=\"iso-p rung hit s-attention\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment audit\" ><title>audit · environment</title><polygon class=\"ql\" points=\"314.4,429 636.5,615 636.5,543 314.4,357\"/><polygon class=\"qr\" points=\"841.8,496.5 636.5,615 636.5,543 841.8,424.5\"/><polygon class=\"qt\" points=\"519.6,238.5 841.8,424.5 636.5,543 314.4,357\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,322.2,372.9)\">audit</text></g><g class=\"iso-p gstep s-breaking\"  ><title>production approval · gate before production</title><polygon class=\"ql\" points=\"665.1,631.5 727.5,667.5 727.5,583.5 665.1,547.5\"/><polygon class=\"qr\" points=\"932.7,549 727.5,667.5 727.5,583.5 932.7,465\"/><polygon class=\"qt\" points=\"870.4,429 932.7,465 727.5,583.5 665.1,547.5\"/></g><g class=\"iso-p rung hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment production\" ><title>production · environment</title><polygon class=\"ql\" points=\"756,684 867.8,748.5 867.8,652.5 756,588\"/><polygon class=\"qr\" points=\"1073,630 867.8,748.5 867.8,652.5 1073,534\"/><polygon class=\"qt\" points=\"961.3,469.5 1073,534 867.8,652.5 756,588\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,763.8,603.9)\">production</text></g><g class=\"iso-e delivers\" data-e=\"1 2\"><path class=\"ch\" d=\"M79.2,81.2L40.3,103.7\"/><path class=\"flw\" d=\"M79.2,81.2L40.3,103.7\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"4 6\"><path class=\"ch\" d=\"M261.1,162.1L222.1,184.6\"/><path class=\"flw\" d=\"M261.1,162.1L222.1,184.6\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"5 7\"><path class=\"ch\" d=\"M326.1,199.6L287.1,222.1\"/><path class=\"flw\" d=\"M326.1,199.6L287.1,222.1\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"9 10\"><path class=\"ch\" d=\"M507.9,280.7L469,303.2\"/><path class=\"flw\" d=\"M507.9,280.7L469,303.2\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"16 17\"><path class=\"ch\" d=\"M949.6,511.7L910.6,534.2\"/><path class=\"flw\" d=\"M949.6,511.7L910.6,534.2\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"17 18\"><path class=\"ch\" d=\"M884.6,549.2L845.7,571.7\"/><path class=\"flw\" d=\"M884.6,549.2L845.7,571.7\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-n s-ok\" data-i=\"0\" tabindex=\"0\" role=\"link\" aria-label=\"Service checkout-api, OK\"><polygon class=\"selg\" points=\"0,27.7 32.2,46.3 0,64.9 -32.2,46.3\"/><use href=\"#iso-m-service\" transform=\"translate(0,46.5)\"/><g class=\"pl q\" transform=\"translate(-50.4,-13)\"><rect width=\"100.8\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">checkout-api</text></g></g><g class=\"iso-n s-ok\" data-i=\"1\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) dev, OK\"><use href=\"#iso-m-stage\" transform=\"translate(90.9,75)\"/><g class=\"pl q\" transform=\"translate(71.6,15.5)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">dev</text></g></g><g class=\"iso-n s-ok\" data-i=\"2\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member hub, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(26,112.5)\"/><g class=\"pl hide q\" transform=\"translate(6.6,53)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">hub</text></g></g><g class=\"iso-n s-ok\" data-i=\"3\" ><use href=\"#iso-m-policy\" transform=\"translate(116.9,153)\"/><g class=\"pl hide\" transform=\"translate(35.5,80.5)\"><rect width=\"162.9\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">readiness at least 70</text><text class=\"k\" x=\"8\" y=\"27\">policy</text></g></g><g class=\"iso-n s-ok\" data-i=\"4\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-1), OK\"><use href=\"#iso-m-stage\" transform=\"translate(272.8,156)\"/><g class=\"pl q\" transform=\"translate(215.5,96.5)\"><rect width=\"114.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-1)</text></g></g><g class=\"iso-n s-attention halo\" data-i=\"5\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-2), Needs attention\"><use href=\"#iso-m-stage\" transform=\"translate(337.7,193.5)\"/><g class=\"pl hide\" transform=\"translate(273.4,134)\"><rect width=\"128.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-2)</text><g class=\"bdg\" transform=\"translate(117.6,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">▲</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"6\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(207.8,193.5)\"/><g class=\"pl q\" transform=\"translate(185,134)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-1</text></g></g><g class=\"iso-n s-ok\" data-i=\"7\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-2, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(272.8,231)\"/><g class=\"pl q\" transform=\"translate(250,171.5)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-2</text></g></g><g class=\"iso-n s-attention halo\" data-i=\"8\" ><use href=\"#iso-m-policy\" transform=\"translate(363.7,271.5)\"/><g class=\"pl hide\" transform=\"translate(296,199)\"><rect width=\"135.5\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">manual approval</text><text class=\"k\" x=\"8\" y=\"27\">policy</text><g class=\"bdg\" transform=\"translate(124.5,16)\"><circle r=\"6.5\"/><text y=\"3.2\">▲</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"9\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) audit, OK\"><use href=\"#iso-m-stage\" transform=\"translate(519.6,274.5)\"/><g class=\"pl q\" transform=\"translate(493.4,215)\"><rect width=\"52.5\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">audit</text></g></g><g class=\"iso-n s-ok\" data-i=\"10\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(454.7,312)\"/><g class=\"pl q\" transform=\"translate(435.3,252.5)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-1</text></g></g><g class=\"iso-n s-ok\" data-i=\"11\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-2, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(519.6,349.5)\"/><g class=\"pl q\" transform=\"translate(500.3,290)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-2</text></g></g><g class=\"iso-n s-unknown halo\" data-i=\"12\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-3, Unknown\"><use href=\"#iso-m-cluster-member\" transform=\"translate(584.6,387)\"/><g class=\"pl\" transform=\"translate(558.2,327.5)\"><rect width=\"52.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-3</text><g class=\"bdg\" transform=\"translate(41.7,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">?</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"13\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-4, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(649.5,424.5)\"/><g class=\"pl q\" transform=\"translate(630.2,365)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-4</text></g></g><g class=\"iso-n s-ok\" data-i=\"14\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member a-5, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(714.5,462)\"/><g class=\"pl q\" transform=\"translate(695.1,402.5)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">a-5</text></g></g><g class=\"iso-n s-breaking halo\" data-i=\"15\" ><use href=\"#iso-m-policy\" transform=\"translate(805.4,502.5)\"/><g class=\"pl hide\" transform=\"translate(723.9,430)\"><rect width=\"163.1\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">production approval</text><text class=\"k\" x=\"8\" y=\"27\">policy</text><g class=\"bdg\" transform=\"translate(152.1,16)\"><circle r=\"6.5\"/><text y=\"3.2\">✕</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"16\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) production, OK\"><use href=\"#iso-m-stage\" transform=\"translate(961.3,505.5)\"/><g class=\"pl q\" transform=\"translate(917.8,446)\"><rect width=\"87\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">production</text></g></g><g class=\"iso-n s-ok\" data-i=\"17\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member prod-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(896.3,543)\"/><g class=\"pl q\" transform=\"translate(866.6,483.5)\"><rect width=\"59.4\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">prod-1</text></g></g><g class=\"iso-n s-breaking halo\" data-i=\"18\" tabindex=\"0\" role=\"link\" aria-label=\"Target (where a revision runs) checkout-api, Breaking\"><use href=\"#iso-m-target\" transform=\"translate(831.4,580.5)\"/><g class=\"pl hide\" transform=\"translate(774,521)\"><rect width=\"114.8\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">checkout-api</text><g class=\"bdg\" transform=\"translate(103.8,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">✕</text></g></g></g>"
+ },
+ "nested-ladder-no-progress": {
+  "stack": {
+   "ladder": {
+    "kind": "ladder",
+    "name": "platform",
+    "state": "ok",
+    "kl": "ladder"
+   },
+   "rungs": [
+    {
+     "env": {
+      "kind": "environment",
+      "name": "dev",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "dev",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "hub"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "hub",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/hub",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    },
+    {
+     "env": {
+      "kind": "environment",
+      "name": "staging",
+      "state": "ok",
+      "href": "#/build/environments",
+      "kl": "environment"
+     },
+     "gate": {
+      "kind": "policy",
+      "name": "readiness at least 70",
+      "state": "ok",
+      "kl": "policy",
+      "href": "#/build/environments",
+      "sub": "gate before staging"
+     },
+     "stages": [
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-1)",
+        "state": "ok",
+        "kl": "Stage"
+       },
+       "cluster": "eu-1"
+      },
+      {
+       "n": {
+        "kind": "stage",
+        "name": "staging (eu-2)",
+        "state": "attention",
+        "kl": "Stage"
+       },
+       "cluster": "eu-2"
+      }
+     ],
+     "clusters": [
+      {
+       "kind": "cluster-member",
+       "name": "eu-1",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-1",
+       "sub": "cluster member"
+      },
+      {
+       "kind": "cluster-member",
+       "name": "eu-2",
+       "state": "ok",
+       "kl": "cluster-member",
+       "href": "#/clusters/eu-2",
+       "sub": "cluster member"
+      }
+     ],
+     "targets": []
+    }
+   ],
+   "x0": -0.35,
+   "y0": 4,
+   "attach": {
+    "x": 0,
+    "y": 2,
+    "w": 2.6
+   }
+  },
+  "vb": "-299.5 0.8 632.9 430.1",
+  "html": "<g class=\"iso-p base\"  ><title></title><polygon class=\"ql\" points=\"-103.9,75 -36.4,114 -36.4,99 -103.9,60\"/><polygon class=\"qr\" points=\"15.6,84 -36.4,114 -36.4,99 15.6,69\"/><polygon class=\"qt\" points=\"-52,30 15.6,69 -36.4,99 -103.9,60\"/></g><g class=\"iso-p base\"  ><title>Ladder</title><polygon class=\"ql\" points=\"-271.5,161.3 146.8,402.8 146.8,387.8 -271.5,146.3\"/><polygon class=\"qr\" points=\"305.3,311.3 146.8,402.8 146.8,387.8 305.3,296.3\"/><polygon class=\"qt\" points=\"-113,54.8 305.3,296.3 146.8,387.8 -271.5,146.3\"/><text class=\"eng\" transform=\"matrix(.866,.5,0,1,-263.7,162.2)\">Ladder</text></g><g class=\"iso-p rung hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment dev\" ><title>dev · environment</title><polygon class=\"ql\" points=\"-162.4,198.8 -100,234.8 -100,210.8 -162.4,174.8\"/><polygon class=\"qr\" points=\"40.3,153.8 -100,234.8 -100,210.8 40.3,129.8\"/><polygon class=\"qt\" points=\"-22.1,93.8 40.3,129.8 -100,210.8 -162.4,174.8\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,-154.6,190.7)\">dev</text></g><g class=\"iso-p gstep hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Gate readiness at least 70\" ><title>readiness at least 70 · gate before staging</title><polygon class=\"ql\" points=\"-71.4,251.3 -9.1,287.3 -9.1,251.3 -71.4,215.3\"/><polygon class=\"qr\" points=\"131.2,206.3 -9.1,287.3 -9.1,251.3 131.2,170.3\"/><polygon class=\"qt\" points=\"68.8,134.3 131.2,170.3 -9.1,251.3 -71.4,215.3\"/></g><g class=\"iso-p rung hit\" data-href=\"#/build/environments\" tabindex=\"0\" role=\"link\" aria-label=\"Environment staging\" ><title>staging · environment</title><polygon class=\"ql\" points=\"19.5,303.8 146.8,377.3 146.8,329.3 19.5,255.8\"/><polygon class=\"qr\" points=\"287.1,296.3 146.8,377.3 146.8,329.3 287.1,248.3\"/><polygon class=\"qt\" points=\"159.8,174.8 287.1,248.3 146.8,329.3 19.5,255.8\"/><text class=\"eng big\" transform=\"matrix(.866,.5,0,1,27.3,271.7)\">staging</text></g><g class=\"iso-e delivers\" data-e=\"1 2\"><path class=\"ch\" d=\"M-33.8,135.9L-72.7,158.4\"/><path class=\"flw\" d=\"M-33.8,135.9L-72.7,158.4\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"4 6\"><path class=\"ch\" d=\"M148.1,216.9L109.1,239.4\"/><path class=\"flw\" d=\"M148.1,216.9L109.1,239.4\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-e delivers\" data-e=\"5 7\"><path class=\"ch\" d=\"M213,254.4L174.1,276.9\"/><path class=\"flw\" d=\"M213,254.4L174.1,276.9\" marker-end=\"url(#iso-a-delivers)\" /></g><g class=\"iso-n s-ok\" data-i=\"0\" tabindex=\"0\" role=\"link\" aria-label=\"Platform map (environments in promotion order) platform, OK\"><use href=\"#iso-m-ladder\" transform=\"translate(-113,101.3)\"/><g class=\"pl q\" transform=\"translate(-149.6,28.8)\"><rect width=\"73.2\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">platform</text><text class=\"k\" x=\"8\" y=\"27\">ladder</text></g></g><g class=\"iso-n s-ok\" data-i=\"1\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) dev, OK\"><use href=\"#iso-m-stage\" transform=\"translate(-22.1,129.8)\"/><g class=\"pl q\" transform=\"translate(-41.4,70.3)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">dev</text></g></g><g class=\"iso-n s-ok\" data-i=\"2\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member hub, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(-87,167.3)\"/><g class=\"pl hide q\" transform=\"translate(-106.4,107.8)\"><rect width=\"38.7\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">hub</text></g></g><g class=\"iso-n s-ok\" data-i=\"3\" ><use href=\"#iso-m-policy\" transform=\"translate(36.4,189)\"/><g class=\"pl hide\" transform=\"translate(-45.1,116.5)\"><rect width=\"162.9\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">readiness at least 70</text><text class=\"k\" x=\"8\" y=\"27\">policy</text></g></g><g class=\"iso-n s-ok\" data-i=\"4\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-1), OK\"><use href=\"#iso-m-stage\" transform=\"translate(159.8,210.8)\"/><g class=\"pl q\" transform=\"translate(102.5,151.3)\"><rect width=\"114.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-1)</text></g></g><g class=\"iso-n s-attention halo\" data-i=\"5\" tabindex=\"0\" role=\"link\" aria-label=\"Stage (a service on its path) staging (eu-2), Needs attention\"><use href=\"#iso-m-stage\" transform=\"translate(224.7,248.3)\"/><g class=\"pl hide\" transform=\"translate(160.4,188.8)\"><rect width=\"128.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">staging (eu-2)</text><g class=\"bdg\" transform=\"translate(117.6,9.5)\"><circle r=\"6.5\"/><text y=\"3.2\">▲</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"6\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-1, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(94.8,248.3)\"/><g class=\"pl q\" transform=\"translate(72,188.8)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-1</text></g></g><g class=\"iso-n s-ok\" data-i=\"7\" tabindex=\"0\" role=\"link\" aria-label=\"Cluster member eu-2, OK\"><use href=\"#iso-m-cluster-member\" transform=\"translate(159.8,285.8)\"/><g class=\"pl q\" transform=\"translate(137,226.3)\"><rect width=\"45.6\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">eu-2</text></g></g>"
+ },
+ "dense-labels": {
+  "scene": {
+   "nodes": [
+    {
+     "kind": "service",
+     "name": "payments-api-gateway-long-name",
+     "state": "ok",
+     "x": 0,
+     "y": 0,
+     "kl": "service",
+     "sel": true,
+     "id": 0
+    },
+    {
+     "kind": "service",
+     "name": "orders",
+     "state": "breaking",
+     "x": 1.2,
+     "y": 0,
+     "kl": "service",
+     "id": 1
+    },
+    {
+     "kind": "owner",
+     "name": "team-a",
+     "state": "ok",
+     "x": 0,
+     "y": 1.2,
+     "kl": "owner",
+     "id": 2
+    },
+    {
+     "kind": "external",
+     "name": "stripe",
+     "state": "ok",
+     "x": 4,
+     "y": 0,
+     "id": 3
+    },
+    {
+     "kind": "offering",
+     "name": "postgresql",
+     "state": "unknown",
+     "x": 0,
+     "y": -3,
+     "kl": "offering",
+     "id": 4
+    }
+   ],
+   "plats": [
+    {
+     "x": -1.3,
+     "y": -1.3,
+     "w": 4,
+     "d": 4,
+     "label": "payments",
+     "count": 12
+    },
+    {
+     "x": 3,
+     "y": -1,
+     "w": 2.6,
+     "d": 2.6,
+     "label": "Outside your fleet",
+     "out": true
+    },
+    {
+     "x": -1.3,
+     "y": -4.3,
+     "w": 2.6,
+     "d": 2.6,
+     "label": "Offerings it consumes",
+     "drill": "off",
+     "verb": "Open"
+    }
+   ],
+   "edges": [
+    {
+     "path": [
+      [
+       0,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       2,
+       1.2
+      ],
+      [
+       1.2,
+       0
+      ]
+     ],
+     "cls": "calls",
+     "label": "accepts ^2.0.0",
+     "ids": "0 1"
+    },
+    {
+     "path": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ]
+     ],
+     "cls": "calls",
+     "label": "calls out",
+     "ids": "0 3"
+    },
+    {
+     "path": [
+      [
+       0,
+       1.2
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "cls": "other",
+     "label": "owns",
+     "ids": "2 0"
+    },
+    {
+     "path": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       -3
+      ]
+     ],
+     "cls": "consumes",
+     "label": "consumes",
+     "ids": "0 4"
+    },
+    {
+     "path": [
+      [
+       1.2,
+       0
+      ],
+      [
+       4,
+       0
+      ]
+     ],
+     "cls": "breaking",
+     "label": "unresolved",
+     "ids": "1 3",
+     "wd": 3
+    }
+   ]
+  },
+  "vb": "-131.9 -145.5 331.5 296.6",
+  "html": "<g class=\"iso-p drill\"  data-drill=\"off\" tabindex=\"0\" role=\"button\" aria-label=\"Open Offerings it consumes\"><title>Offerings it consumes</title><polygon class=\"ql\" points=\"10.4,-30 77.9,9 77.9,-6 10.4,-45\"/><polygon class=\"qr\" points=\"145.5,-30 77.9,9 77.9,-6 145.5,-45\"/><polygon class=\"qt\" points=\"77.9,-84 145.5,-45 77.9,-6 10.4,-45\"/><text class=\"eng\" transform=\"matrix(.866,-.5,0,1,85.7,0.9)\">Offeri…</text></g><g class=\"iso-p\"  ><title>payments · 12</title><polygon class=\"ql\" points=\"-103.9,36 0,96 0,81 -103.9,21\"/><polygon class=\"qr\" points=\"103.9,36 0,96 0,81 103.9,21\"/><polygon class=\"qt\" points=\"0,-39 103.9,21 0,81 -103.9,21\"/><text class=\"eng\" transform=\"matrix(.866,.5,0,1,-96.1,36.9)\">payments · 12</text></g><g class=\"iso-p out\"  ><title>Outside your fleet</title><polygon class=\"ql\" points=\"36.4,84 103.9,123 103.9,108 36.4,69\"/><polygon class=\"qr\" points=\"171.5,84 103.9,123 103.9,108 171.5,69\"/><polygon class=\"qt\" points=\"103.9,30 171.5,69 103.9,108 36.4,69\"/><text class=\"eng\" transform=\"matrix(.866,.5,0,1,44.2,84.9)\">Outsid…</text></g><g class=\"iso-e calls\" data-e=\"0 1\"><path class=\"ch\" d=\"M11.7,6.2L52,29.4L20.8,47.4L27.2,28.8\"/><path class=\"flw\" d=\"M11.7,6.2L52,29.4L20.8,47.4L27.2,28.8\" marker-end=\"url(#iso-a-calls)\" /><g class=\"lb\"><rect x=\"-16.1\" y=\"31.5\" width=\"99.4\" height=\"17\" rx=\"8.5\"/><text x=\"33.6\" y=\"44\">accepts ^2.0.0</text></g></g><g class=\"iso-e calls\" data-e=\"0 3\"><path class=\"ch\" d=\"M11.7,6.2L89.6,51.2\"/><path class=\"flw\" d=\"M11.7,6.2L89.6,51.2\" marker-end=\"url(#iso-a-calls)\" /><g class=\"lb hide\"><rect x=\"16.2\" y=\"20.2\" width=\"68.9\" height=\"17\" rx=\"8.5\"/><text x=\"50.7\" y=\"32.7\">calls out</text></g></g><g class=\"iso-e other\" data-e=\"2 0\"><path class=\"ch\" d=\"M-19.5,10.7L-14.3,7.7\"/><path class=\"flw\" d=\"M-19.5,10.7L-14.3,7.7\" marker-end=\"url(#iso-a-other)\" /><g class=\"lb hide\"><rect x=\"-36.1\" y=\"0.7\" width=\"38.4\" height=\"17\" rx=\"8.5\"/><text x=\"-16.9\" y=\"13.2\">owns</text></g></g><g class=\"iso-e consumes\" data-e=\"0 4\"><path class=\"ch\" d=\"M11.7,-7.3L63.7,-37.3\"/><path class=\"flw\" d=\"M11.7,-7.3L63.7,-37.3\" marker-end=\"url(#iso-a-consumes)\" /><g class=\"lb hide\"><rect x=\"6.3\" y=\"-30.8\" width=\"62.8\" height=\"17\" rx=\"8.5\"/><text x=\"37.7\" y=\"-18.3\">consumes</text></g></g><g class=\"iso-e breaking\" data-e=\"1 3\"><path class=\"ch\" d=\"M42.9,24.2L89.6,51.2\"/><path class=\"flw\" d=\"M42.9,24.2L89.6,51.2\" marker-end=\"url(#iso-a-breaking)\" style=\"stroke-width:3\"/><g class=\"lb hide\"><rect x=\"28.8\" y=\"29.2\" width=\"75\" height=\"17\" rx=\"8.5\"/><text x=\"66.3\" y=\"41.7\">unresolved</text></g></g><g class=\"iso-n s-unknown\" data-i=\"4\" tabindex=\"0\" role=\"link\" aria-label=\"Offering (generic, or provided by a service) postgresql, Unknown\"><use href=\"#iso-m-offering\" transform=\"translate(77.9,-45)\"/><g class=\"pl\" transform=\"translate(27.4,-117.5)\"><rect width=\"101\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">postgresql</text><text class=\"k\" x=\"8\" y=\"27\">offering</text><g class=\"bdg\" transform=\"translate(90,16)\"><circle r=\"6.5\"/><text y=\"3.2\">?</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"0\" tabindex=\"0\" role=\"link\" aria-label=\"Service payments-api-gateway-long-name, OK\"><polygon class=\"selg\" points=\"0,-18.7 32.2,-0.1 0,18.5 -32.2,-0.1\"/><use href=\"#iso-m-service\" transform=\"translate(0,0)\"/><g class=\"pl hide\" transform=\"translate(-84.9,-72.5)\"><rect width=\"169.8\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">payments-api-gateway-…</text><text class=\"k\" x=\"8\" y=\"27\">service</text></g></g><g class=\"iso-n s-breaking\" data-i=\"1\" tabindex=\"0\" role=\"link\" aria-label=\"Service orders, Breaking\"><use href=\"#iso-m-service\" transform=\"translate(31.2,18)\"/><g class=\"pl hide\" transform=\"translate(-5.5,-54.5)\"><rect width=\"73.4\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">orders</text><text class=\"k\" x=\"8\" y=\"27\">service</text><g class=\"bdg\" transform=\"translate(62.4,16)\"><circle r=\"6.5\"/><text y=\"3.2\">✕</text></g></g></g><g class=\"iso-n s-ok\" data-i=\"2\" tabindex=\"0\" role=\"link\" aria-label=\"Owner (team) team-a, OK\"><use href=\"#iso-m-owner\" transform=\"translate(-31.2,18)\"/><g class=\"pl hide\" transform=\"translate(-60.9,-54.5)\"><rect width=\"59.4\" height=\"32\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"32\" rx=\"1\"/><text x=\"8\" y=\"13.5\">team-a</text><text class=\"k\" x=\"8\" y=\"27\">owner</text></g></g><g class=\"iso-n s-ok ext\" data-i=\"3\" tabindex=\"0\" role=\"link\" aria-label=\"External system stripe, OK\"><use href=\"#iso-m-external\" transform=\"translate(103.9,60)\"/><g class=\"pl hide\" transform=\"translate(74.2,0.5)\"><rect width=\"59.4\" height=\"19\" rx=\"3\"/><rect class=\"stripe\" width=\"3\" height=\"19\" rx=\"1\"/><text x=\"8\" y=\"13.5\">stripe</text></g></g>"
+ }
+}

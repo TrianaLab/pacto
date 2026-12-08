@@ -132,6 +132,16 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
   return { rungs, ladders };
 }
 
+// The delivery read the isometric scenes draw (#600 M15e): one service's Stages (the environment each delivers to, the
+// cluster it runs on, whether it holds or Pacto cannot tell) and the ladder they follow with its gates per step. A Stage
+// that names no cluster runs where Pacto runs, as graphOf says.
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean }[] };
+export function isoDlv(env: Env, service: string): IsoDlv {
+  const rows = (env.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown }));
+  const lad = graphOf(env).ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
+  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows };
+}
+
 const TOK_ST: Record<string, Tok['st']> = { moving: 'moving', verifying: 'running', waiting: 'waiting' };
 const opKey = (ns: string, name: string) => `${ns}/${name}`;
 
