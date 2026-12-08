@@ -165,6 +165,12 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 			t.Errorf("%s: %v", why, c.err)
 		}
 	}
+	// Nothing is stored, so the refusal claims nothing is held, and says
+	// where a person registers the key.
+	if r, _ := refusal.As(plan(block.Ref{Version: "1.1.0"}, f.dir, nil, "")); r == nil || strings.Contains(r.Message, "held") ||
+		!strings.Contains(r.CLI, "dashboard.delivery.trust.configMap") {
+		t.Errorf("unsigned: %+v", r)
+	}
 	write := func(body string) string {
 		dir := t.TempDir()
 		_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(body), 0o644)

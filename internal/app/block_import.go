@@ -301,7 +301,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	caller := BlockCallerOf(ctx)
 	at := src.String()
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return "", "", importNotTrusted(at, at+" is held: the trust list could not be read, so whether its publisher is trusted is unknown")
+		return "", "", importNotTrusted(at, at+" is not imported: the trust list could not be read, so whether its publisher is trusted is unknown")
 	}
 	reg := s.store(caller.Declare)
 	verifiers, err := s.trustedVerifiers(caller, kind)
@@ -326,15 +326,15 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 		if kind == block.KindProducer && slices.Contains(caller.AcceptUnsigned, src.Digest) {
 			return signedByNobody, trustedByPerson, nil
 		}
-		return "", "", importUnverified(at, at+" is held: no signature is attached to it")
+		return "", "", importUnverified(at, at+" is not imported: no signature is attached to it")
 	}
 	if tm, rerr := declareRoot(caller.Declare.Signing.TrustedRoot); rerr == nil {
 		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", src.Repo, src.Digest)
 		if len(signers) > 0 {
-			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, at+" is held: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
+			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, at+" is not imported: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
 		}
 	}
-	return "", "", importUnverified(at, at+" is held: no signature attached to it verifies under a publisher this installation trusts")
+	return "", "", importUnverified(at, at+" is not imported: no signature attached to it verifies under a publisher this installation trusts")
 }
 
 // adapterProofs is the kernel's AdapterProofs: the conformance proofs

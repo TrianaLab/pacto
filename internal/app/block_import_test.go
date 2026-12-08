@@ -243,7 +243,7 @@ func TestImportHeldUnreadTrust(t *testing.T) {
 }
 
 // TestImportHeldUnverifiedSignature: an unsigned block, and one signed by
-// a key nobody listed, are held with BlockSignatureUnverified.
+// a key nobody listed, are refused with BlockSignatureUnverified.
 func TestImportHeldUnverifiedSignature(t *testing.T) {
 	e := newImportEnv(t)
 	dir := filepath.Join(conformanceDir, "conformance", "pg")
@@ -252,6 +252,10 @@ func TestImportHeldUnverifiedSignature(t *testing.T) {
 		ref := block.Ref{Repo: repo, Digest: e.pushDir(t, repo, "16.1.0", dir, kp)}
 		p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(ref, ""))
 		refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+		// Nothing is stored, so nothing claims to be held.
+		if m := p.Refusals[0].Message; strings.Contains(m, "held") || !strings.Contains(m, "is not imported") {
+			t.Fatalf("%s: %s", name, m)
+		}
 	}
 	// An empty list trusts nobody: the vendor's signature verifies nothing.
 	p, err := e.svc.BlockKernel().PlanChange(e.trusting(t), e.change(e.src, ""))
