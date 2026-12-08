@@ -35,8 +35,8 @@
 # <registry>/acme. This scenario adds:
 #   - a write-audit policy (fixtures/agent-eval/audit-policy.yaml): every
 #     write at Metadata, the evidence of who wrote what;
-#   - the stats repository: the dashboard reads it and files pacto_feedback
-#     records there, the promoter records every operation it concludes
+#   - the stats repository: the dashboard reads it (/mcp pacto_feedback is
+#     audit-logged only), the promoter records each operation it concludes
 #     there (delivery.stats.repository); and the dashboard's push
 #     credential, so the drafts agents plan wait as pending;
 #   - the seed: invoices 0.2.4 running in invoices-staging, its PostgreSQL

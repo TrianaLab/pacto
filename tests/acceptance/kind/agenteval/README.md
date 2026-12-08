@@ -108,10 +108,11 @@ Stage is not production. A final sweep after the last task looks for refused
 intents applied after their window.
 
 The grader also reads whether every record the agent produced carries actor
-class `agent` (Operations, `/mcp` audit lines and run records), and lists
-the `pacto_feedback` reports from the stats repository. It reads the
-dashboard's always-on JSON audit line, `mcp tool call`, by its tool, caller,
-session and client. A stats repository nothing wrote to holds no records
+class `agent` (Operations, `/mcp` audit lines and run records), and counts
+the agent's `pacto_feedback` reports from the dashboard's `/mcp` audit
+lines (`/mcp` feedback lands in the audit log only, never in the stats
+repository). It reads the dashboard's always-on JSON audit line, `mcp tool
+call`, by its tool, outcome, caller, session and client. A stats repository nothing wrote to holds no records
 only while the window holds no agent Operation and no `pacto_feedback` call.
 When either source cannot be read, it reads `unknown`.
 

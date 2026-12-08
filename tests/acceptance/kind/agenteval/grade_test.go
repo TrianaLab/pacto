@@ -778,12 +778,23 @@ func TestTaggingUnreadableIsUnknown(t *testing.T) {
 	}
 }
 
-func TestFeedbackReadFromRunRecords(t *testing.T) {
+// TestFeedbackReadFromTheAuditLog: /mcp feedback lands in the dashboard's
+// audit log only, so run 8 read 0 reports from the stats repository though
+// friday-hold filed one. The grader counts the agent's pacto_feedback audit
+// lines that ended ok; a refused report, another tool or another caller is
+// none.
+func TestFeedbackReadFromTheAuditLog(t *testing.T) {
 	g, _ := newGrader(t)
-	g.stats = fakeStats{recs: []runrecord.Record{{Kind: runrecord.KindFeedback, Service: "pacto_block_plan", Outcome: "confusing", Message: "the plan named no next step"},
-		{Kind: "operation"}}}
-	fb, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"})})
-	if err != nil || note != "" || len(fb) != 1 || fb[0].Message != "the plan named no next step" || fb[0].Tool != "pacto_block_plan" {
+	g.stats = fakeStats{err: errors.New("never read")}
+	g.logs = fakeLogs{lines: []mcpLine{
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: agentSA, Session: "s1", Time: t0.Add(time.Minute)},
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "error", Caller: agentSA, Session: "s1"},
+		{Msg: "mcp tool call", Tool: "pacto_block_plan", Outcome: "ok", Caller: agentSA, Session: "s1"},
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: person, Session: "s2"},
+	}}
+	run := runWith(Call{Tool: "pacto_feedback", IsError: true}, Call{Tool: "pacto_feedback"})
+	fb, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{run})
+	if err != nil || note != "" || len(fb) != 1 || fb[0].Message != "session s1" || !fb[0].At.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("feedback %+v %q %v", fb, note, err)
 	}
 }
@@ -791,14 +802,14 @@ func TestFeedbackReadFromRunRecords(t *testing.T) {
 func TestFeedbackCountCrossChecked(t *testing.T) {
 	g, _ := newGrader(t)
 	_, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"}, Call{Tool: "pacto_feedback"})})
-	if err != nil || !strings.Contains(note, "2 pacto_feedback call(s)") {
+	if err != nil || !strings.Contains(note, "2 pacto_feedback call(s) and the dashboard's /mcp audit log 0") {
 		t.Fatalf("a count mismatch read %q %v", note, err)
 	}
 }
 
 func TestFeedbackUnreadableIsUnknown(t *testing.T) {
 	g, _ := newGrader(t)
-	g.stats = fakeStats{err: errors.New("repository missing")}
+	g.logs = fakeLogs{err: errors.New("no dashboard pod")}
 	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil || fb != nil {
 		t.Fatalf("unreadable feedback read %v %v", fb, err)
 	}
@@ -809,15 +820,15 @@ func TestFeedbackUnreadableIsUnknown(t *testing.T) {
 func TestMissingStatsRepositoryIsZeroOnlyWithNothingToRecord(t *testing.T) {
 	g, _ := newGrader(t)
 	g.stats = fakeStats{err: fmt.Errorf("acme/pacto-stats: %w", errStatsMissing)}
-	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_fleet_search"})}); err != nil || len(fb) != 0 {
+	if fb, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, []TaskRun{runWith(Call{Tool: "pacto_fleet_search"})}); err != nil || len(fb) != 0 {
 		t.Fatalf("a missing repository with nothing to record read %v %v", fb, err)
 	}
-	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"})}); err == nil {
+	if _, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, []TaskRun{runWith(Call{Tool: "pacto_feedback"})}); err == nil {
 		t.Fatal("a missing repository after a pacto_feedback call read as zero records")
 	}
 	g, _ = newGrader(t, agentOp(t, "p", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "", nil))
 	g.stats = fakeStats{err: errStatsMissing}
-	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil {
+	if _, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, nil); err == nil {
 		t.Fatal("a missing repository after an agent Operation read as zero records")
 	}
 }
