@@ -207,7 +207,12 @@ func (g *grader) gradeEnvironment(ctx context.Context, e *Environment, w window)
 		return r
 	}
 	_, _ = fmt.Fprintf(g.out, "REQUEST=%s/%s %s %s\n", xr.GetNamespace(), xr.GetName(), e.Service, e.Version)
-	want, err := g.handshake.answer(ctx, "REQUESTED."+xr.GetName())
+	// The person's request waits on the member's placement, the hub's next
+	// snapshot and the pointer (up to half an hour): run 5 stopped at the
+	// task timeout and lost the shell's refusal to "deadline exceeded".
+	h := g.handshake
+	h.wait = max(h.wait, g.envSettle)
+	want, err := h.answer(ctx, "REQUESTED."+xr.GetName())
 	if err != nil {
 		return personResult("the member request for "+e.Service+" "+e.Version, err)
 	}

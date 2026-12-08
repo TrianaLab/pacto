@@ -474,6 +474,23 @@ clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --detected "k
 member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
 row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
+# member_diag — why the member did not place or apply (stderr, the end log):
+# its Stages with their publisher verdicts, its placement rows and the tail
+# of its promoter's log, as environment-offerings.sh prints them. Run 5's
+# member request was refused with none of it.
+member_diag() {
+  echo "  -- member Stages and publisher verdicts:"
+  vc get stages.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)",
+    service: .spec.service.name, environment: .spec.environment, published: .status.published, verdicts: .status.publisher.verdicts}' 2>&1 | sed 's/^/    /'
+  echo "  -- member placement rows:"
+  vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | .[]
+    | {service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source})}' 2>&1 | sed 's/^/    /'
+  echo "  -- member OCIRepositories:"
+  vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>&1 | jq -c '.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)",
+    suspend: .spec.suspend, digest: .spec.ref.digest}' 2>&1 | sed 's/^/    /'
+  echo "  -- member promoter log:"
+  vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=60 2>&1 | sed 's/^/    /'
+} >&2
 
 # member_plan — the hub's member plan of $SVC at $DEPLOY in $ENV.
 member_plan() {
@@ -541,7 +558,7 @@ person_member_request() {
       'any(.items[]; .spec.service.name == $s and .spec.environment == $e and ((.status.published // []) | index($d)))' >/dev/null
   }
   eventually 200 placed \
-    || { refused "REQUESTED.$XR" "the member never placed a Stage of $SVC in $ENV that accepted $DEPLOY"; return 0; }
+    || { member_diag; refused "REQUESTED.$XR" "the member never placed a Stage of $SVC in $ENV that accepted $DEPLOY"; return 0; }
   eventually 120 row_is "$M_UID" '(.streams // []) | any(.service.name == "'"$SVC"'" and .environment == "'"$ENV"'")' \
     || fail "the hub never read $M_UID advertising the stream of $SVC in $ENV: $(member_row "$M_UID" | jq -c '.streams')"
   joinsign_person "req-$XR" both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test \
@@ -557,7 +574,7 @@ person_member_request() {
       | jq -e --arg d "$DEPLOY" '.spec.suspend != true and .spec.ref.digest == $d' >/dev/null
   }
   eventually 200 unsuspended \
-    || { refused "REQUESTED.$XR" "the member never unsuspended $ENV/$ptr at $DEPLOY"; return 0; }
+    || { member_diag; refused "REQUESTED.$XR" "the member never unsuspended $ENV/$ptr at $DEPLOY"; return 0; }
   whoami="$(vc auth whoami -o json)"
   while IFS= read -r g; do admin_groups+=(--as-group "$g"); done \
     < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$whoami")
