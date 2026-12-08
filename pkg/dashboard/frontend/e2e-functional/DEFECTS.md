@@ -83,6 +83,7 @@ a finding a journey title names that is neither in a row nor here.
 - [catalog-11] An offering's revisions are in version and publish order: invariants `[UC-OFFER-AUTHOR] edge: an offering's revisions are in version and date order`.
 - [metrics-11] The coverage chart draws the records its tiles read: invariants `[UC-METRICS] edge: the coverage chart is not empty while its tiles show the series`.
 - [catalog-19] The inferred golden path the list shows opens its own page: audit `[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page`.
+- [frontend-08] Accepting a golden path from the list asks for a fresh sign-in before it signs, then ends signed: offerings `[UC-GP-ACCEPT] happy: accepting from the list asks for a fresh sign-in before it signs, then ends signed`.
 - [metrics-13] The Showing filter sits in the Metrics header row: audit `[UC-METRICS] edge: the Showing filter sits in the page header row`.
 - [metrics-10] A deep link to Metrics opens on the scope a click opens: audit `[UC-METRICS] edge: a deep link and a click give the same default scope`.
 - [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.
