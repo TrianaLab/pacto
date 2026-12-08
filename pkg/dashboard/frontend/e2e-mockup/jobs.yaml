@@ -351,6 +351,7 @@ jobs:
     routes: [build]
     globals: [CF_GOALS, CFd, HP_CATALOG, SCRd, STARTER_SCHEMA, apText, cfDraft, cfFields, cfItems, cfYaml, hpParse, hpYaml, offConsumers]
     real: 'create-flow fields and YAML from the server (block plan); arrives-with until /api/block/*'
+    realjob: 'the create-flow acceptance checks the real flow carries: one menu of goals, an offering in six decisions through plan and publish, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, a gate of two rules, the mobile sheet'
   - job: cost-test
     file: cost-test.mjs
     class: source
