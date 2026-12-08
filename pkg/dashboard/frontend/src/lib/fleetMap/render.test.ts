@@ -114,6 +114,23 @@ describe('fleet map render', () => {
     expect(ribbonStrokes(one.calls)).toHaveLength(1);
   });
 
+  it('past 200 ribbons the ribbon dashes are drawn three times as long', () => {
+    const a = mapAnswer();
+    const many = Array.from({ length: 201 }, () => a.ribbons![0]);
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { ribbons: many }));
+    expect(ribbonStrokes(ctx.calls).find((c) => c.strokeStyle === 'info')?.dash).toEqual(EDGE_DASH.expectedOnly.map((d) => d * 3));
+  });
+
+  it('a ribbon wholly off screen draws nothing', () => {
+    const a = mapAnswer();
+    const far = { ...a.groups![1], key: 'far', label: 'Far', x: 9000 }, farther = { ...far, key: 'farther', label: 'Farther', y: 600 };
+    const ctx = recordingContext();
+    const res = render(ctx, scene(0.8, { lens: 'expected', groups: [...a.groups!, far, farther], ribbons: [a.ribbons![0], { ...a.ribbons![0], from: 2, to: 3 }] }));
+    expect(res.ribbons).toBe(2);
+    expect(ribbonStrokes(ctx.calls)).toHaveLength(1);
+  });
+
   it('node coordinates are the group centre plus the node offset', () => {
     const a = mapAnswer();
     const g = a.groups![1]; // checkout at (200, 0)

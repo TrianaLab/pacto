@@ -273,6 +273,9 @@ function prio(a: PlacedNode, b: PlacedNode): number {
     || ((y.in ?? 0) + (y.out ?? 0)) - ((x.in ?? 0) + (x.out ?? 0)) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0);
 }
 
+/** Past this many ribbons, ribbon dashes are drawn DASH_LOD times as long. */
+const MANY_RIBBONS = 200, DASH_LOD = 3;
+
 /** The ribbon strands of Both: field, gap kind, colour and dash. */
 const STRANDS = [
   ['matched', null, 'text3', EDGE_DASH.matched],
@@ -286,17 +289,22 @@ function drawRibbons(ctx: CanvasRenderingContext2D, s: Scene, a1: number, hg: st
   // Ribbons are the Groups level's edges; at the Services level they stay as faint bundles.
   const al = a1 < 1 ? 1 - a1 * 0.4 : 0.6;
   let drawn = 0;
+  // Past MANY_RIBBONS the dashes are drawn DASH_LOD times as long: a dash costs the canvas a segment, and at fleet scale
+  // the ribbons' fine dots were most of the Groups level's frame. Pattern and colour still tell the strands apart.
+  const lod = s.ribbons.length > MANY_RIBBONS ? DASH_LOD : 1;
   const curve = (A: MapGroup, B: MapGroup, off: number, w: number, color: string, alpha: number, dash: readonly number[]) => {
     const [ax, ay] = toScreen(s.view, A.x, A.y), [bx, by] = toScreen(s.view, B.x, B.y);
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
     const p0x = ax + ux * (A.r * k + 6) + nx * off, p0y = ay + uy * (A.r * k + 6) + ny * off;
     const p1x = bx - ux * (B.r * k + 6) + nx * off, p1y = by - uy * (B.r * k + 6) + ny * off;
-    const bend = Math.min(40, len * 0.08);
+    const bend = Math.min(40, len * 0.08), cx = (p0x + p1x) / 2 + nx * bend, cy = (p0y + p1y) / 2 + ny * bend;
+    // a curve wholly off screen (its ends and control point bound it) is not drawn
+    if (Math.max(p0x, p1x, cx) < -w || Math.min(p0x, p1x, cx) > s.w + w || Math.max(p0y, p1y, cy) < -w || Math.min(p0y, p1y, cy) > s.h + w) return;
     ctx.beginPath();
     ctx.moveTo(p0x, p0y);
-    ctx.quadraticCurveTo((p0x + p1x) / 2 + nx * bend, (p0y + p1y) / 2 + ny * bend, p1x, p1y);
+    ctx.quadraticCurveTo(cx, cy, p1x, p1y);
     // ponytail: the canvas dashes the whole path, off-screen part included; very long dashed curves draw solid.
-    ctx.setLineDash(dash.length && len > Math.max(s.w, s.h) * 1.5 ? [] : [...dash]);
+    ctx.setLineDash(dash.length && len > Math.max(s.w, s.h) * 1.5 ? [] : dash.map((d) => d * lod));
     ctx.lineWidth = w; ctx.strokeStyle = color; ctx.globalAlpha = al * alpha;
     ctx.stroke();
   };
@@ -603,7 +611,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
   // The dot sits on the card's left edge, or on its right edge when the right side is taken.
   for (const cx of [sx - 8, sx - w + 8]) {
     const r: Rect = [cx - 2, y - 2, cx + w + 2, y + h + 2];
-    if (dots.count(r) <= 1 && occ.tryAdd(r)) { x = cx; break; }
+    if (dots.count(r, 1) <= 1 && occ.tryAdd(r)) { x = cx; break; }
   }
   if (x === null) return false;
   const dim = isDim(s, p);

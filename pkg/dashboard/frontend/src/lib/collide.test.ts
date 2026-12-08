@@ -20,6 +20,13 @@ describe('collide', () => {
     expect(o.tryAdd([90, 10, 120, 30])).toBe(true); // touching is free
   });
 
+  it('counts up to stop + 1 when asked to stop', () => {
+    const o = new Occupancy(200, 100, 16);
+    for (const r of [[10, 10, 90, 30], [0, 0, 5, 5], [0, 0, 6, 6]] as Rect[]) o.add(r);
+    expect(o.count([0, 0, 200, 100], 1)).toBe(2);
+    expect(o.count([0, 0, 200, 100])).toBe(3);
+  });
+
   it('agrees with a plain scan over many random boxes', () => {
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const o = new Occupancy(1000, 1000), held: Rect[] = [];
