@@ -14842,7 +14842,7 @@ export interface operations {
                 actor?: string[] | null;
                 /** @description Services or blocks (io.pacto.object), comma-separated */
                 object?: string[] | null;
-                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
+                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone */
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
@@ -14907,7 +14907,7 @@ export interface operations {
                 actor?: string[] | null;
                 /** @description Services or blocks (io.pacto.object), comma-separated */
                 object?: string[] | null;
-                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone */
+                /** @description Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone */
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;

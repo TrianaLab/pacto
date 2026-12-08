@@ -122,6 +122,6 @@
 <AuditSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />
 {#if accepting}{@const close = withQ('#/offerings', { tab: 'golden-paths', accept: '' })}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <Drawer title="Accept {accepting.n} as a golden path" closeHref={close}><p class="lede">Accepting declares the template {portalOf(accepting)} holds as a golden path: one signed contract, published to the registry. Create service then offers it.</p>
+  <Drawer title="Accept {accepting.n} as a golden path" closeHref={close}><p class="lede">Accepting declares the template {portalOf(accepting)} holds as a golden path: one contract, signed and published to the registry. Create service then offers it.</p>
       {#if result}<p class="callout {result.ok ? 'ok' : 'warn'}" role={result.ok ? 'status' : 'alert'}>{#if result.code}<b class="mono">{result.code}</b> {/if}{result.text}.</p>{/if}{#snippet foot()}<div class="actions"><button class="btn primary" type="button" disabled={busy || !!result?.ok} onclick={() => acceptGp(accepting)}>Accept and sign</button><a class="btn" href={close}>Cancel</a></div>{/snippet}</Drawer>
 {/if}

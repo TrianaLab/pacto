@@ -97,7 +97,7 @@
   const envName = (id: string) => slugName(map?.rungs.find((x) => x.id === id)?.name ?? id);
   type Doc = { environments: Record<string, unknown>[]; ladders: { name: string; path: string[]; gates?: Record<string, string[]> }[] };
   // The changes the draft plans, each the document of its own kind: an environment is an entry of the platform map (the
-  // ladder document) plus where it runs (a placement); a gate is one gate block per rule, attached to its step by the
+  // platform map) plus where it runs (a placement); a gate is one gate block per rule, attached to its step by the
   // platform map; agent access is one agent-access document. Nothing Pacto invents beyond the draft's own fields.
   type Change = { kind: string; name: string; values: Record<string, unknown> };
   const changes = $derived.by((): Change[] => {

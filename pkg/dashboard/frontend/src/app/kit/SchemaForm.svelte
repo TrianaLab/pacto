@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // A block parameter form drawn from its input_schema only (#600, M10b; the building-block system's SchemaForm), in the
+  // A block parameter form drawn from its input_schema only (#600, M10b; the block system's SchemaForm), in the
   // mockup's markup (viewCreateInfra's ci-envv fieldset): an enum or a boolean is a select, a number an input within its
   // bounds, an object its fields by dotted name, a writeOnly field a locked control that never takes a literal, and in an
   // environment's form a field the schema does not mark tunable is set once in the contract. The form judges nothing

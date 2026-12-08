@@ -1,6 +1,6 @@
 <script lang="ts">
   // The mockup's vRing(): the package at the centre; the revisions that carry it on a ring, grouped by where they run (a
-  // band per group); the consumers that call them as the outer ring, the blast radius. VEX not affected is muted; Unknown
+  // band per group); the consumers that call them as the outer ring, the consumers it reaches. VEX not affected is muted; Unknown
   // is hatched, never safe. Same geometry as the mockup; the labels are text nodes, never markup from the API.
   import { TONE, GL, fitTxt, measure } from '../../kit/focus.ts';
   export type RingHit = { svc: string; rev: string; st: 'affected' | 'notAffected' | 'unknown'; where: 'production' | 'running' | 'none'; ver: string; on: string; owner: string; exc: boolean; why: string };
@@ -23,7 +23,7 @@
   const nw = $derived(Math.min(260, Math.max(196, Math.ceil(Math.max(0, ...R.map((h) => tw((GL[tone(h)] ? GL[tone(h)] + ' ' : '') + nm(h), `600 13px ${sans()}`)))) + 30)));
   const l2 = (h: RingHit) => (h.st === 'unknown' ? `${h.why}: Unknown, never safe` : `${h.ver}${h.st === 'notAffected' ? ' · VEX not affected' : h.exc ? ' · an exception covers it' : ''}`);
   const l3 = (h: RingHit) => `${h.where === 'none' ? 'not deployed' : h.on} · ${h.owner}`;
-  // the blast radius: who calls each revision, as dots on the outer ring around it (one row up to 16, then two)
+  // the reach: who calls each revision, as dots on the outer ring around it (one row up to 16, then two)
   const blast = $derived(R.map((h, i) => {
     const L = cons.filter((x) => x.via === h.svc); if (!L.length) return null;
     const show = L.slice(0, 32); const rows = show.length > 16 ? 2 : 1; const per = Math.ceil(show.length / rows); const span = Math.min(step * 0.85, 0.09 * per); const [hx, hy] = P(ang[i], NX, NY);

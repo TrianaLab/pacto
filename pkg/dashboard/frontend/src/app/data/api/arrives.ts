@@ -319,7 +319,7 @@ export function rulesOf(blocks: { name: string; values?: Record<string, unknown>
     if (a.default === true) out[a.ladder] = { k: 'default' }; else for (const k of ['domain', 'team', 'label'] as const) if (typeof a[k] === 'string') { out[a.ladder] = { k, v: a[k] as string }; break; } }
   return out;
 }
-// The offerings each environment offers, from the newest platform map the registry holds (the ladder document named
+// The offerings each environment offers, from the newest platform map the registry holds (the platform map named
 // platform-map, newest first in the list); undefined when none was read, so every environment stays unknown
 export function availOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string[]> | undefined {
   const envs = blocks?.find((b) => b.name === 'platform-map')?.values?.environments;
@@ -364,7 +364,7 @@ export function readBundles(key: string): Promise<Bundle[] | null> {
   })()));
 }
 
-// The platform map as the ladder document takes it (ladder.schema.json): the environments, the named ladders over them
+// The platform map as its document takes it (ladder.schema.json): the environments, the named ladders over them
 // with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the
 // read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
 // as its slug. Code mode shows it as YAML and Preview the impact plans it.
@@ -392,7 +392,7 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   let values: unknown = src === mapYaml(m, d) ? mapDoc(m, d) : null;
   // an edited Code view is read as the YAML it shows (JSON is read too); a line it cannot read is refused at that line
   if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
-  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a ladder document: write environments and ladders as keys, or Discard the edit to plan the form.' };
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a platform map: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
 

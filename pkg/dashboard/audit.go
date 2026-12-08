@@ -58,7 +58,7 @@ type AuditFilterParams struct {
 	Action      []string `query:"action" doc:"Actions (io.pacto.action), comma-separated"`
 	Actor       []string `query:"actor" doc:"Actors (io.pacto.actor), comma-separated"`
 	Object      []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
-	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone"`
+	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"`
 	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`

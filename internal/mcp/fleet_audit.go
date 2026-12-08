@@ -57,7 +57,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 			"action":     list("actions, such as published, approved or promoted"),
 			"actor":      list("actors, such as a person, an agent on behalf of a person, or a CI identity"),
 			"object":     list("services or blocks"),
-			"verdict":    list("signature verdicts: verified, unsigned, invalid, untrusted, unknown, or dangling for referrers whose subject is gone"),
+			"verdict":    list("signature verdicts: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"),
 			"env":        list("environments: the events about them, such as a Stage decision into one"),
 			"since":      {Type: "string", Description: "RFC 3339 time, inclusive"},
 			"until":      {Type: "string", Description: "RFC 3339 time, exclusive"},

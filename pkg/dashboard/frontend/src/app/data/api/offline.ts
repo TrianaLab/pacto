@@ -24,7 +24,7 @@ const depsOf = (d: Details): Dep[] => (d.dependencies ?? []).map((x) => ({
 // The Code view of an export: the export carries the contract's reading, not its document, so the view says where it is.
 const codeOf = (d: Details): CodeSpec => ({
   title: `${d.name} ${d.version}`.trim(), ref: d.resolvedRef || d.name, cmd: `pacto doc ${d.resolvedRef || d.name}`, mcp: 'pacto_check',
-  files: [{ name: 'pacto.yaml', kind: 'static export', text: `# This page is a static export of ${d.name} ${d.version}.\n# Its contract document is in the bundle the export was written from.` }],
+  files: [{ name: 'pacto.yaml', kind: 'static export', text: `# A static export of ${d.name} ${d.version}.\n# Its contract document is in the bundle the export was written from.` }],
 });
 
 const envs = (d: Details) => envsOf({ environments: { items: d.environments ?? [], total: d.environments?.length ?? 0 } } as never);
@@ -58,11 +58,11 @@ export function offlineContract(d: Details): ContractModel {
     keys: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', value: x.value, secretRef: /^\$\{[^}]+\}$/.test(x.value) }))),
     // a static export reads no configuration schema: its keys list names the values only
     props: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: /^\$\{[^}]+\}$/.test(x.value) ? x.value : '' }))),
-    prov: { source: d.source, sig: null, ownerRight: null, signers: [], referrers: null, referrersWhy: 'This page is a static export without its bundle', checkedAt: '', sbom: null },
+    prov: { source: d.source, sig: null, ownerRight: null, signers: [], referrers: null, referrersWhy: 'A static export carries no bundle', checkedAt: '', sbom: null },
     breaks: (d.breaks ?? []).flatMap((b) => (b.consumers ?? []).map((consumer) => ({ reason: b.reason, consumer, expires: b.expires ?? '' }))), breaksHidden: 0,
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE, consumers: 0,
     // a static export reads no acceptance records, targets or bundle: unknown, never none
-    acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'This page is a static export without its bundle',
+    acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'A static export carries no bundle',
     workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], limitationsTotal: 0, publish: null,
   };
 }

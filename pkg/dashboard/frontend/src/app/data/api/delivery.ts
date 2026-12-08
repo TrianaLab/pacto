@@ -608,7 +608,7 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
     status: may ? 'Waiting for you.' : 'Waiting for a person.', why: `proposed from ${from}: confirm it`,
     where: [...new Set(P.map((r) => r.upstream).filter((u): u is string => !!u))].map((u) => ({ name: u, sub: 'it promotes from here', state: 'ok' })).concat(P.map((r) => ({ name: r.name, sub: `proposed from ${r.source}: confirm it`, state: 'unknown' }))),
     plan: [...P.map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Services can promote into it through the gates its Stages declare'],
-    impact: `No service moves now; ${names} becomes an environment Stages can promote to.`,
+    impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Proposal', l.proposalDigest.slice(0, 19)], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
     whyYou: may ? 'You may approve the installation ladder; the apiserver checks the signed confirmation when it is applied.' : l.unread ? `Nothing can be confirmed until the ladder records are read: ${l.unread}.` : 'The apiserver does not allow you to approve the installation ladder.',
     refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, `Confirm ${names}`]] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
@@ -853,7 +853,7 @@ export function ladderPlan(id: string): ActionPlan | null {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
   const names = (l.proposal ?? []).map((r) => r.name).join(', ');
   // the mockup's approve:ladder-perf: Consumers, Gate and Signer
-  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment Stages can promote to.`, why: 'You may confirm the installation ladder; the promoter counts the signed record.', signed: true, done: `Confirmed ${names}`,
+  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`, why: 'You may confirm the installation ladder; the promoter counts the signed record.', signed: true, done: `Confirmed ${names}`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, as yourself`]] };
 }
 async function ladderConfirm(id: string): Promise<Done> {

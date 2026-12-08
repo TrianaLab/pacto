@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's station(): one stop of a flow, its state glyph, name, a line under it and an optional extra.
+  // The mockup's station(): one step of a flow, its state glyph, name, a line under it and an optional extra.
   import type { Snippet } from 'svelte';
   import { G } from './kit.ts';
   let { name, sub, state, extra }: { name: string; sub: string | Snippet; state: string; extra?: Snippet } = $props();
