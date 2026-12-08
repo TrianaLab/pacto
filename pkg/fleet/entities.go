@@ -1451,10 +1451,15 @@ func entityInService(r EntityRef, service string) bool {
 }
 
 // matchEntityName says r is the entity name names exactly (EntityFilter.Name):
-// its key, its label or its key's last step. A key is never escaped here; the
-// address that carried name decoded it (ADR-2: routes stay in the transport).
+// its key, its label or its key's last step, read with the key's own escaping
+// undone (unescapeKeyPart: an inferred workload's key escapes "/" as %2F), as
+// an address carries it.
 func matchEntityName(r EntityRef, name string) bool {
-	return name == "" || r.Key == name || r.Label == name || r.Key[strings.LastIndex(r.Key, "/")+1:] == name
+	if name == "" || r.Key == name || r.Label == name {
+		return true
+	}
+	k := unescapeKeyPart(r.Key)
+	return k[strings.LastIndex(k, "/")+1:] == name
 }
 
 // matchEntityText matches text as a case-insensitive substring over the label,

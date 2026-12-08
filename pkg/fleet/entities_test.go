@@ -64,8 +64,8 @@ func TestEntities_TextScopeStatus(t *testing.T) {
 	if byName.Total != 1 || byName.Entities[0].Label != "beta" {
 		t.Errorf("name beta = %+v", byName.Entities)
 	}
-	if !matchEntityName(EntityRef{Key: "k8s:c1/shop/Deployment/web-api"}, "web-api") || matchEntityName(EntityRef{Key: "k8s:c1/shop/Deployment/web-api"}, "web") {
-		t.Error("a key's last step names the entity exactly")
+	if !matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web-api") || matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web") {
+		t.Error("a key's last step, its escaping undone, names the entity exactly")
 	}
 
 	byScope, _ := q.Entities(EntityFilter{Scope: "prod"})
