@@ -37,7 +37,7 @@ export const matchName = (name: string, list: ProductEntityRef[]) => {
 // entity's ref (withRef), when it is looked up like a name.
 export async function resolve(kind: EntityKind, seg: string, o: { withRef?: boolean } = {}): Promise<Resolved> {
   if (seg.includes(':') && kind !== 'target' && !o.withRef) return { key: seg };
-  const ans = await cached(`ents:${kind}:${seg}`, () => api.fleetEntities({ text: seg, kinds: [kind], limit: 50 }));
+  const ans = await cached(`ents:${kind}:${seg}`, () => api.fleetEntities({ name: seg, kinds: [kind], limit: 50 }));
   const hits = matchName(seg, ans.entities ?? []);
   if (hits.length === 1) return { key: hits[0].key, ref: hits[0] };
   return hits.length ? { candidates: hits } : null;

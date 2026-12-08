@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -15,7 +16,12 @@ import (
 // EntityFilter constrains a global entity search. The zero
 // value matches every entity of every kind, bounded by the default limit.
 type EntityFilter struct {
-	Text  string
+	Text string
+	// Name keeps the entities an address names exactly: whose key or label is
+	// Name, or whose key's last step is (an inferred workload). It is a lookup,
+	// so the answer holds every match where Text, a substring, may page past
+	// the one asked for.
+	Name  string
 	Kinds []EntityKind // empty means every kind
 	// Owner is free-text owner SEARCH: an entity matches when at least one contract
 	// revision behind it declares an owner whose team, DRI or any contact value
@@ -1138,7 +1144,7 @@ func (q *Query) owners() []string {
 // (fields read directly off the reference) live in matchScalarFields; the checks that
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
-	return matchScalarFields(r, f) && taxonomyMatches(r, f) &&
+	return matchScalarFields(r, f) && taxonomyMatches(r, f) && matchEntityName(r, f.Name) &&
 		q.matchEntityTextOrClass(r, f) && q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f, x) &&
@@ -1447,6 +1453,19 @@ func entityInService(r EntityRef, service string) bool {
 
 // matchEntityText matches text as a case-insensitive substring over the label,
 // key, secondary context and domain.
+// matchEntityName says r is the entity name names exactly (EntityFilter.Name):
+// its key's last step is read decoded, as an address carries it.
+func matchEntityName(r EntityRef, name string) bool {
+	if name == "" || r.Key == name || r.Label == name {
+		return true
+	}
+	k, err := url.PathUnescape(r.Key)
+	if err != nil {
+		k = r.Key
+	}
+	return k[strings.LastIndex(k, "/")+1:] == name
+}
+
 func matchEntityText(r EntityRef, text string) bool {
 	if text == "" {
 		return true

@@ -17798,6 +17798,8 @@ export interface operations {
         parameters: {
             query?: {
                 text?: string;
+                /** @description The entity an address names, exactly: its key or label, or its key's last step (an inferred workload). A lookup, where text is a substring search that pages */
+                name?: string;
                 /** @description Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme. An interface is a canonical interface and an adapter one implementation of it, each keyed by its service key and never consumable */
                 kinds?: ("service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "repository" | "environment" | "interface" | "adapter")[] | null;
                 /** @description Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts */

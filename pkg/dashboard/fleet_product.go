@@ -91,6 +91,7 @@ func (s *Server) fleetOverview(_ context.Context, q *fleet.Query, _ *struct{}) (
 
 type fleetEntitiesInput struct {
 	Text            string   `query:"text"`
+	Name            string   `query:"name" maxLength:"1024" doc:"The entity an address names, exactly: its key or label, or its key's last step (an inferred workload). A lookup, where text is a substring search that pages"`
 	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment,interface,adapter" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme. An interface is a canonical interface and an adapter one implementation of it, each keyed by its service key and never consumable"`
 	Owner           string   `query:"owner" doc:"Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts"`
 	OwnerKey        string   `query:"ownerKey" doc:"Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing"`
@@ -189,7 +190,7 @@ func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEnt
 	}
 	res, err := q.Entities(fleet.EntityFilter{
 		Audience: aud, Installations: installations,
-		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Text: in.Text, Name: in.Name, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract, NeedsSomeone: in.NeedsSomeone, Linked: in.Linked,

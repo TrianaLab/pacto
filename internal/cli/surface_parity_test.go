@@ -145,6 +145,7 @@ func fleetRows() []surfaceRow {
 			{"fleet offerings --family", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same family on pacto_fleet_entities and GET /api/fleet/entities"},
 			{"", "pacto_fleet_get.offering", "", "an agent's one-call offering read; the CLI and the dashboard read the same detail with pacto fleet entity offering <name> and GET /api/fleet/entities/offering"},
 			{"fleet entities [text]", "pacto_fleet_entities.text", "GET /api/fleet/entities?text", ""},
+			{"", "", "GET /api/fleet/entities?name", "browser only: the dashboard resolves the name an address carries to its entity; the CLI and MCP search with text and read the entity by the key it answers"},
 		},
 		alike("fleet attention", "pacto_fleet_attention", "GET /api/fleet/attention", "", "business-domain", "category", "limit", "offset", "owner", "owner-key", "service", "severity",
 			"key", "kind", "source", "stale-only", "status"),
