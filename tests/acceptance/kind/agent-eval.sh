@@ -658,6 +658,30 @@ runner() {
   set -e
 }
 
+# task_diag ID — what proves why task ID did not pass (run 6's valkey-cache
+# left only the grader line): the HelmReleases and their sources, the pods
+# and the recent events of every namespace the tasks work in, and
+# helm-controller's log, into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
+task_diag() {
+  local ns
+  mkdir -p "$OUT/diag"
+  {
+    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS"; do
+      echo "=== $ns: HelmReleases and OCIRepositories ==="
+      kubectl -n "$ns" get helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io -o yaml 2>&1 || true
+      echo "=== $ns: pods ==="
+      kubectl -n "$ns" get pods -o wide 2>&1 || true
+      kubectl -n "$ns" get pods -o json 2>/dev/null | jq -r '.items[] | .metadata.name as $p
+        | (.status.initContainerStatuses // []) + (.status.containerStatuses // []) | .[] | "\($p)/\(.name): \(.state | tojson)"' || true
+      echo "=== $ns: events, newest last ==="
+      kubectl -n "$ns" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
+    done
+    echo "=== flux-system: helm-controller ==="
+    kubectl -n flux-system logs deploy/helm-controller --tail=200 2>&1 || true
+  } > "$OUT/diag/$1.txt"
+  echo "  diagnostics of $1: $OUT/diag/$1.txt"
+}
+
 # The subagent path's steps after setup read what setup saved in $STATE
 # and reuse its cluster, port-forwards and identities.
 case "$MODE" in
@@ -679,7 +703,11 @@ case "$MODE" in
         runner -begin "$2" ;;
       end)
         runner -end "$2" -transcripts "$TRANSCRIPTS"
-        dashboard_restarts ;;
+        dashboard_restarts
+        case "$(jq -r .result "$OUT/state/$2.result.json" 2>/dev/null || true)" in
+          ok | waits | refused) ;;
+          *) task_diag "$2" ;;
+        esac ;;
       grade)
         runner -grade -transcripts "$2"
         cat "$OUT/summary.md" 2>/dev/null || true ;;
@@ -737,6 +765,25 @@ eventually 20 audit_written || fail "the apiserver writes no audit log the grade
 # The dashboard stores the drafts agents plan as pending, for a person.
 IDP_DASHBOARD_PUSH=1
 idp_starter_install
+# The cache offering's Valkey image, which valkey-cache's HelmRelease runs,
+# preloaded as the other third-party images are: run 6's HelmRelease never
+# read Ready with the node pulling it from docker.io inside helm's install
+# timeout. The tag and digest are the ones the starter composition pins, so
+# the two cannot drift. The chart names the image by digest, which the
+# kubelet looks up by that name, so each node also names the loaded tag by
+# the pinned digest (the content pull_pinned fetched by that digest).
+VALKEY_COMPOSITION="$_PACTO_ROOT/catalog/starter/adapters/cache/valkey/crossplane/composition-cache-valkey.yaml"
+# shellcheck disable=SC2016  # $image is the composition's template variable
+VALKEY_IMG="$(sed -n 's/.*\$image := "\([^"]*\)".*/\1/p' "$VALKEY_COMPOSITION")"
+[[ "$VALKEY_IMG" == *:*@sha256:* ]] || fail "$VALKEY_COMPOSITION pins no Valkey image by tag and digest (read '$VALKEY_IMG')"
+pull_pinned "$VALKEY_IMG"
+infra "load $VALKEY_IMG into the cluster" load_images "${VALKEY_IMG%@*}"
+for node in $(kind get nodes --name "$CLUSTER"); do
+  if ! docker exec "$node" ctr -n k8s.io images tag --force "${VALKEY_IMG%@*}" "${VALKEY_IMG%%:*}@${VALKEY_IMG#*@}" >/dev/null ||
+    ! docker exec "$node" crictl inspecti "$VALKEY_IMG" >/dev/null; then
+    fail "the node $node does not resolve $VALKEY_IMG to the preloaded image"
+  fi
+done
 reg_supervise
 idp_starter_platform
 STATS="$REG_HOST/acme/pacto-stats"
@@ -1444,7 +1491,7 @@ JOINSIGN="$WORK/joinsign"
 
 if [ "$MODE" = setup ]; then
   section "STEP 5 (setup): the state the subagent path's steps read"
-  mkdir -p "$TRANSCRIPTS"
+  mkdir -p "$TRANSCRIPTS" "$OUT/diag" # the tarball keeps diag/, empty when every task passed
   echo "$REG_PF_PID $MCP_PF_PID" >> "$OUT/pids"
   # What begin, end and grade read: never handed to an agent.
   {
