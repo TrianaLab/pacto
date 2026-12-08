@@ -38,16 +38,8 @@ type Catalogs interface {
 // organization index, or the catalogs the installation reads. A consumable
 // listing lists offerings only.
 func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
-	if r := touchedOnly(q); r != nil {
+	if r := listRefusal(q); r != nil {
 		return ListPage{}, r
-	}
-	switch {
-	case q.State != "" && !slices.Contains(States, q.State):
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
-	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
-	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
 	}
 	if q.Consumable {
 		q.Kind = KindOffering
@@ -59,6 +51,40 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 		return k.listCatalogs(ctx, q)
 	}
 	return k.listRegistry(ctx, q)
+}
+
+// listRefusal refuses a listing q names wrongly: a filter of the touched
+// objects, a kind, state or source Pacto does not know, or a consumable
+// listing of another kind than offering.
+func listRefusal(q ListQuery) *refusal.Refusal {
+	if r := touchedOnly(q); r != nil {
+		return r
+	}
+	switch {
+	case q.Kind != "" && !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return s.Kind == q.Kind }):
+		return unknownKind(q.Kind)
+	case q.State != "" && !slices.Contains(States, q.State):
+		return refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
+	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
+		return refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
+	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
+		return refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
+	}
+	return nil
+}
+
+// unknownKind refuses a listing of a kind Pacto does not know, naming the
+// kinds it does and the one kind spelled with dashes for underscores.
+func unknownKind(kind Kind) *refusal.Refusal {
+	var names []string
+	for _, s := range Kinds() {
+		names = append(names, string(s.Kind))
+	}
+	closest := strings.ReplaceAll(string(kind), "_", "-")
+	if !slices.Contains(names, closest) {
+		closest = ""
+	}
+	return refusal.New(refusal.ArgumentInvalid, "kind", "no kind "+string(kind)+": the kinds are "+strings.Join(names, ", ")).WithClosest(closest)
 }
 
 // listRegistry is one page of the registry's organization index, within

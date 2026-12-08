@@ -298,6 +298,23 @@ func TestKernelListFilters(t *testing.T) {
 	}
 }
 
+// TestKernelListRefusesAnUnknownKind: a kind Pacto does not know is
+// refused with the kinds it does, never answered with an empty page; the
+// kind spelled with an underscore is the closest.
+func TestKernelListRefusesAnUnknownKind(t *testing.T) {
+	reg := &listQueries{}
+	k := NewKernel(Options{Registry: reg})
+	_, err := k.List(t.Context(), ListQuery{Kind: "golden_path"})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "kind" || r.Closest != "golden-path" ||
+		!strings.Contains(r.Message, "environment-offering") || len(reg.got) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, _ := refusal.As(func() error { _, err := k.List(t.Context(), ListQuery{Kind: "widget"}); return err }()); r == nil || r.Closest != "" {
+		t.Fatalf("widget: %+v", r)
+	}
+}
+
 // TestKernelListNarrowedByText: q keeps the blocks whose name holds it,
 // ignoring case (A38).
 func TestKernelListNarrowedByText(t *testing.T) {
