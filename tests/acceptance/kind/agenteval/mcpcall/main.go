@@ -178,7 +178,7 @@ func readEnv(path string) (map[string]string, error) {
 }
 
 // list prints the server's instructions, each prompt with its description
-// and one line per tool, its name and the first line of its description;
+// and one line per tool, its name and the first sentence of its description;
 // with schemas, each tool's whole description and input schema instead.
 func list(ctx context.Context, sess *agentmcp.Session, schemas bool, w io.Writer) error {
 	defs, err := sess.ToolDefs(ctx)
@@ -206,10 +206,20 @@ func list(ctx context.Context, sess *agentmcp.Session, schemas bool, w io.Writer
 			}
 			continue
 		}
-		first, _, _ := strings.Cut(strings.TrimSpace(d.Description), "\n")
-		_, _ = fmt.Fprintf(w, "- %s: %s\n", d.Name, first)
+		_, _ = fmt.Fprintf(w, "- %s: %s\n", d.Name, firstSentence(d.Description))
 	}
 	return nil
+}
+
+// firstSentence is the first sentence of a tool description, up to its
+// first ". " or line end, so list fits inline (run 8's 60-88 KB list came
+// back as a persisted file the agent had to read).
+func firstSentence(desc string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(desc), "\n")
+	if i := strings.Index(first, ". "); i >= 0 {
+		return first[:i+1]
+	}
+	return first
 }
 
 // tool prints the description and input schema of the tool name.
