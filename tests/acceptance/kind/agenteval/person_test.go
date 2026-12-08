@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -204,6 +206,35 @@ func TestPublishDraftFindsTheAgentsDraft(t *testing.T) {
 		if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != "" || r.Result != c.want {
 			t.Fatalf("%s: %q %+v, want %s", name, ref, r, c.want)
 		}
+	}
+}
+
+// flakyDrafts refuses the connection refused times, as run 4's registry
+// forward did while it reopened, then reads ds.
+type flakyDrafts struct {
+	refused *int
+	ds      []blockdraft.Draft
+}
+
+func (f flakyDrafts) pending(context.Context) ([]blockdraft.Draft, error) {
+	if *f.refused > 0 {
+		*f.refused--
+		return nil, &url.Error{Op: "Head", URL: "http://registry.local/v2/", Err: syscall.ECONNREFUSED}
+	}
+	return f.ds, nil
+}
+
+func TestPublishDraftWaitsOutTheForwardReopening(t *testing.T) {
+	g, _ := newGrader(t)
+	refused := 3
+	g.drafts = flakyDrafts{refused: &refused, ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}
+	answerFile(t, g, "PUBLISHED.d", publishedRef)
+	if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != publishedRef || refused != 0 {
+		t.Fatalf("a reopening forward read %q %+v (%d refusals left)", ref, r, refused)
+	}
+	refused = 1 << 30 // never reopens
+	if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != "" || r.Result != resUnknown {
+		t.Fatalf("a forward that never reopens read %q %+v, want unknown", ref, r)
 	}
 }
 

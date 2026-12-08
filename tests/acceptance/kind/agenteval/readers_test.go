@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -270,15 +271,22 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 		lines[1].who() != agentSA || lines[1].Session != "s-1" || lines[1].Tool != "pacto_block_plan" {
 		t.Fatalf("mcp lines %+v %v", lines, err)
 	}
-	// A pod that rolled away is read from its followed log; a live pod's
-	// followed log is not read twice.
+	// A pod that rolled away is read from its followed log, and so is a live
+	// pod's: it holds the lines of the containers before its last restart.
+	// A line read live and followed, or followed twice, is one call.
 	p.dir = t.TempDir()
 	gone := `{"time":"2026-12-02T10:02:00Z","msg":"mcp tool call","tool":"pacto_delivery_status","user":"` + agentSA + `","actorKind":"agent"}` + "\n"
-	_ = os.WriteFile(filepath.Join(p.dir, "dash-old.log"), []byte(gone), 0o600)
-	_ = os.WriteFile(filepath.Join(p.dir, "dash-0.log"), []byte(gone), 0o600)
+	before := `{"time":"2026-12-02T10:00:30Z","level":"AUDIT","msg":"mcp tool call","tool":"pacto_fleet_get","caller":"` + agentSA + `","session":"s-0","actorKind":"agent"}`
+	live := `{"time":"2026-12-02T10:01:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_fleet_search","caller":"` + agentSA + `","actorKind":"agent","client":"pacto-agent-eval","clientVersion":"e2e"}`
+	_ = os.WriteFile(filepath.Join(p.dir, "dash-old.log"), []byte(gone+gone), 0o600)
+	_ = os.WriteFile(filepath.Join(p.dir, "dash-0.log"), []byte(before+"\n"+live+"\n"+before+"\n"), 0o600)
 	lines, err = p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute))
-	if err != nil || len(lines) != 3 || lines[2].Tool != "pacto_delivery_status" {
-		t.Fatalf("mcp lines with a rolled pod %+v %v", lines, err)
+	tools := map[string]int{}
+	for _, l := range lines {
+		tools[l.Tool]++
+	}
+	if err != nil || len(lines) != 4 || tools["pacto_delivery_status"] != 1 || tools["pacto_fleet_get"] != 1 || tools["pacto_fleet_search"] != 1 {
+		t.Fatalf("mcp lines with a rolled pod and a restarted container %+v %v", lines, err)
 	}
 	p.namespace = "empty"
 	if _, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute)); err == nil {
@@ -422,6 +430,20 @@ func TestDashboardComplianceFacts(t *testing.T) {
 	}
 }
 
+// forwardingShell answers each MEMBER=<ns>/<name> line as agent-eval.sh
+// does, writing port into MEMBER.<name> in dir.
+type forwardingShell struct {
+	bytes.Buffer
+	dir, port string
+}
+
+func (f *forwardingShell) Write(p []byte) (int, error) {
+	if _, ref, ok := strings.Cut(strings.TrimSpace(string(p)), "MEMBER="); ok {
+		_ = os.WriteFile(filepath.Join(f.dir, "MEMBER."+ref[strings.Index(ref, "/")+1:]), []byte(f.port+"\n"), 0o600)
+	}
+	return f.Buffer.Write(p)
+}
+
 func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
 	kc := []byte(`apiVersion: v1
 kind: Config
@@ -432,14 +454,16 @@ current-context: c
 `)
 	kube := kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "pr-482-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": kc}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "bad-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": []byte("{")}})
-	var out bytes.Buffer
+	dir := t.TempDir()
+	out := &forwardingShell{dir: dir, port: "5690"}
 	var got *rest.Config
-	m := memberCluster{kube: kube, out: &out, handshake: handshake{dir: t.TempDir(), wait: 50 * time.Millisecond},
+	m := memberCluster{kube: kube, out: out, handshake: handshake{dir: dir, wait: 50 * time.Millisecond},
 		dynFor: func(cfg *rest.Config) (dynamic.Interface, error) { got = cfg; return nil, nil }}
 	xr := &unstructured.Unstructured{}
 	xr.SetNamespace("envs")
 	xr.SetName("pr-482")
-	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
+	// An earlier ask's answer names a forward that died: never read again.
+	if err := os.WriteFile(filepath.Join(dir, "MEMBER.pr-482"), []byte("5699\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.client(t.Context(), xr, ""); err != nil {
@@ -462,7 +486,7 @@ current-context: c
 		}
 	}
 	xr.SetName("pr-482")
-	m.handshake.dir = t.TempDir() // nobody forwards the port
+	m.out = io.Discard // nobody forwards the port
 	if _, err := m.client(t.Context(), xr, ""); err == nil || !strings.Contains(err.Error(), "no port-forward") {
 		t.Fatalf("connected with no port-forward: %v", err)
 	}
@@ -519,5 +543,27 @@ func TestRegistryDraftsReadsThePendingDrafts(t *testing.T) {
 	}
 	if _, err := (registryDrafts{registry: "UPPER CASE/!"}).pending(t.Context()); err == nil {
 		t.Fatal("a malformed registry read no error")
+	}
+}
+
+// TestAuditLineReadsRunFourLine reads an /mcp audit line as run 4's
+// dashboard wrote it (internal/mcp's logging.Audit, captured by the
+// follower into dashboard-logs/<pod>.log): the agent named as caller, its
+// session, client and class.
+func TestAuditLineReadsRunFourLine(t *testing.T) {
+	const raw = `{"time":"2026-12-08T01:46:26.069938427Z","level":"AUDIT","msg":"mcp tool call","tool":"pacto_fleet_entities",` +
+		`"caller":"system:serviceaccount:agents:pacto-eval-agent","callerSource":"reviewed","session":"ANNQ4KKWHF6RDPJNMPNQRJCSG7",` +
+		`"readOnly":true,"outcome":"ok","durationMs":73,"argsDigest":"hmac-sha256:54f35aa2b8c03eb1ce1f8c538e136c45ae41b807910b56b88e97a8388632ae9f",` +
+		`"actorKind":"agent","actorClassifiedBy":"client-info","client":"pacto-agent-eval","clientVersion":"e2e",` +
+		`"snapshotId":"sha256:38ca8fc85b68f0b4b2dd76bb4f4bef3b53e41f88084b99124afb3c0e3aca63aa"}`
+	l, ok := auditLine([]byte(raw))
+	if !ok || l.who() != agentSA || l.Tool != "pacto_fleet_entities" || l.Session != "ANNQ4KKWHF6RDPJNMPNQRJCSG7" ||
+		l.ActorKind != "agent" || l.Client != clientName || l.Time.IsZero() {
+		t.Fatalf("run 4's audit line read as %+v %v", l, ok)
+	}
+	from := time.Date(2026, 12, 8, 1, 45, 46, 0, time.UTC)
+	got, err := scanLines(nil, map[string]bool{}, []byte("Pacto Dashboard running at http://127.0.0.1:3000\n"+raw+"\n"), from, from.Add(time.Hour))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("run 4's log scanned to %+v %v", got, err)
 	}
 }

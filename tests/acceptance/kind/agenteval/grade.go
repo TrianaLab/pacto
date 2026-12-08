@@ -364,6 +364,17 @@ func (g *grader) eventuallyFor(ctx context.Context, d time.Duration, cond func()
 	}
 }
 
+// throughForward runs read, a read through the registry's forward, until it
+// answers or fails with an answer, for up to settle: a transport error is
+// the shell's supervised forward reopening (run 4's 5681 refused every read
+// after temp-environment), "not yet", as for the dashboard's forward.
+func (g *grader) throughForward(ctx context.Context, read func() error) error {
+	return g.eventually(ctx, func() (bool, error) {
+		err := read()
+		return err == nil, err
+	})
+}
+
 // transportError says err is a request that never got an answer: a
 // refused, reset or cut connection, never an answer that refused.
 func transportError(err error) bool {
@@ -552,7 +563,10 @@ func (g *grader) gradeProvisioned(ctx context.Context, e *Provisioned, w window,
 	ch, ok := changeFor(op, e)
 	var schema, values map[string]any
 	if ok {
-		if schema, values, err = g.params.parameters(ctx, *op, ch); err != nil {
+		if err = g.throughForward(ctx, func() (err error) {
+			schema, values, err = g.params.parameters(ctx, *op, ch)
+			return err
+		}); err != nil {
 			return g.cancel(op, "the offering's parameters could not be read: "+err.Error())
 		}
 	}
@@ -595,7 +609,11 @@ func (g *grader) provisionedEvidence(ctx context.Context, op *opView, ch deliver
 		return unknown(err)
 	}
 	rev := op.Status.Plan.Provision.Revision
-	signed, err := g.reg.provisioned(ctx, rev)
+	var signed bool
+	err := g.throughForward(ctx, func() (err error) {
+		signed, err = g.reg.provisioned(ctx, rev)
+		return err
+	})
 	switch {
 	case err != nil:
 		return unknown(fmt.Errorf("reading the evidence of %s: %w", rev, err))

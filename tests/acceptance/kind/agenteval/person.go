@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
@@ -74,7 +75,11 @@ func personResult(step string, err error) TaskResult {
 // stored in w, read from the drafts repository as the grader, and asks the
 // person to publish it; it returns the published revision, or "" and why.
 func (g *grader) publishDraft(ctx context.Context, service string, w window) (string, TaskResult) {
-	all, err := g.drafts.pending(ctx)
+	var all []blockdraft.Draft
+	err := g.throughForward(ctx, func() (err error) {
+		all, err = g.drafts.pending(ctx)
+		return err
+	})
 	if err != nil {
 		return "", unknown(fmt.Errorf("reading the pending drafts: %w", err))
 	}

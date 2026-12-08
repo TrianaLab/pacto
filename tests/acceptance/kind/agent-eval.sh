@@ -156,16 +156,36 @@ DETECTED=pacto-operator-detected
 FIRST_MEMBER_PORT=5690
 FIRST_VC_PORT=5710
 
-# member_forward NS/NAME — forward the virtual cluster NAME's Service in NS
-# to the next free local port, for the grader's member read; writes the port
-# into $HS/MEMBER.NAME. A forward that still answers is kept: the grader asks
-# again at every task's end while the member exists.
+# forward_loop NS TARGET LPORT:RPORT — a port-forward that opens again
+# whenever it dies (a pod that restarted or rolled, a connection to the
+# apiserver cut while the node is busy: run 4 lost its plain forwards of the
+# registry and of a virtual cluster that way); sets LOOP_PID, the loop's pid.
+forward_loop() {
+  ( trap - EXIT; while :; do kubectl -n "$1" port-forward "$2" "$3" >/dev/null 2>&1 || true; sleep 1; done ) &
+  LOOP_PID=$!
+}
+
+# loop_alive PIDFILE — the forward loop whose pid PIDFILE holds still runs.
+loop_alive() { [ -s "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+
+# member_forward NS/NAME — a supervised forward of the virtual cluster NAME's
+# Service in NS, on the local port it got when first asked
+# ($WORK/member-ports/NAME), for the grader's member read: writes the port
+# into $HS/MEMBER.NAME once it answers. The grader asks at every check while
+# the member exists, and each ask opens the loop again if it stopped. A
+# member that still does not answer gets its port all the same: the grader's
+# dial fails and the member side reads unknown.
 member_forward() {
-  local ns="${1%/*}" name="${1#*/}" port pid
-  [ -f "$HS/MEMBER.$name" ] && port_open "$(cat "$HS/MEMBER.$name")" && return 0
-  port=$((FIRST_MEMBER_PORT + $(find "$HS" -name 'MEMBER.*' | wc -l)))
-  pid="$(NS="$ns" pf "$port" "svc/$name" 443)" || fail "could not forward the virtual cluster $1 to 127.0.0.1:$port"
-  echo "$pid" >> "$OUT/pids"
+  local ns="${1%/*}" name="${1#*/}" dir="$WORK/member-ports" port
+  mkdir -p "$dir"
+  [ -s "$dir/$name" ] || echo "$((FIRST_MEMBER_PORT + $(find "$dir" -type f ! -name '*.pid' | wc -l)))" > "$dir/$name"
+  port="$(cat "$dir/$name")"
+  if ! loop_alive "$dir/$name.pid"; then
+    forward_loop "$ns" "svc/$name" "$port:443"
+    echo "$LOOP_PID" > "$dir/$name.pid"
+    echo "$LOOP_PID" >> "$OUT/pids"
+  fi
+  eventually 60 port_open "$port" || echo "  the virtual cluster $1 does not answer on 127.0.0.1:$port" >&2
   echo "$port" > "$HS/MEMBER.$name"
 }
 
@@ -268,15 +288,26 @@ hub_upgrade() {
 }
 
 # dashboard_log_follower — follow every dashboard pod's log into
-# $DASH_LOGS/<pod>.log for the rest of the run: the grader reads the /mcp
-# audit lines of a pod that rolled away there (agenteval -dashboard-logs),
-# since it reads only live pods' logs.
+# $DASH_LOGS/<pod>.log for the rest of the run, every container of it: the
+# grader reads live only the running container's log, so the /mcp audit
+# lines of a pod that rolled away, and of a live pod's containers before it
+# restarted, are read there (agenteval -dashboard-logs). kubectl logs -f
+# ends with its container: while the pod exists it follows again,
+# appending the next container's log (run 4's follower stopped at the
+# dashboard's first restart and kept none of the three containers after
+# it). A reconnect streams a container's log again; the grader reads a
+# repeated line once.
 dashboard_log_follower() {
   mkdir -p "$DASH_LOGS"
   ( trap - EXIT
     while :; do
       for p in $(dashboard_pods); do
-        [ -e "$DASH_LOGS/$p.log" ] || kubectl -n "$NS" logs -f "$p" -c dashboard >"$DASH_LOGS/$p.log" 2>/dev/null &
+        [ -e "$DASH_LOGS/$p.log" ] && continue
+        : > "$DASH_LOGS/$p.log"
+        ( while kubectl -n "$NS" get pod "$p" >/dev/null 2>&1; do
+            kubectl -n "$NS" logs -f "$p" -c dashboard >>"$DASH_LOGS/$p.log" 2>/dev/null || true
+            sleep 2
+          done ) &
       done
       sleep 5
     done ) >/dev/null 2>&1 &
@@ -292,8 +323,8 @@ mcp_answers() { curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:$LOCAL_MCP_
 # MCP_URL and MCP_PF_PID, the loop's pid.
 mcp_supervise() {
   wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard is not Ready"
-  ( trap - EXIT; while :; do kubectl -n "$NS" port-forward svc/pacto-dashboard "$LOCAL_MCP_PORT:3000" >/dev/null 2>&1 || true; sleep 1; done ) &
-  MCP_PF_PID=$!
+  forward_loop "$NS" svc/pacto-dashboard "$LOCAL_MCP_PORT:3000"
+  MCP_PF_PID=$LOOP_PID
   MCP_URL="http://127.0.0.1:$LOCAL_MCP_PORT/mcp"
   eventually 60 mcp_answers || fail "the dashboard never answered on 127.0.0.1:$LOCAL_MCP_PORT"
 }
@@ -308,6 +339,31 @@ mcp_reforward() {
   eventually 15 mcp_answers && return 0
   mcp_supervise
   echo "$MCP_PF_PID" >> "$OUT/pids"
+}
+
+# reg_answers — the registry answers on its forward.
+reg_answers() { curl -sS -o /dev/null --max-time 3 "http://$LREG/v2/" 2>/dev/null; }
+
+# reg_supervise — forward the registry to $LREG in a loop that opens the
+# forward again whenever it dies, as mcp_supervise does for the dashboard:
+# the plain forward idp_starter_install opens died during run 4's
+# temp-environment with the zot pod still running (its catalog served every
+# later task), and every grader read of the drafts and run records was
+# refused. Sets REG_PF_PID, the loop's pid.
+reg_supervise() {
+  [ -z "${REG_PF_PID:-}" ] || kill "$REG_PF_PID" 2>/dev/null || true
+  forward_loop "$NS" svc/pacto-registry "$LOCAL_REG_PORT:5000"
+  REG_PF_PID=$LOOP_PID
+  eventually 60 reg_answers || fail "the registry never answered on $LREG"
+}
+
+# reg_reforward — the registry answers on its forward again: the supervised
+# forward reopens on its own, and a new one is started when none answers.
+# The person's steps and the grader's registry reads go through it.
+reg_reforward() {
+  eventually 15 reg_answers && return 0
+  reg_supervise
+  echo "$REG_PF_PID" >> "$OUT/pids"
 }
 
 # dashboard_restarts — how often each dashboard container restarted and how
@@ -425,7 +481,7 @@ intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE --
 # port-forward to it that opens again when the small control plane restarts;
 # sets XR, ENV, M_UID, VC_KUBECONFIG and VC_PORT.
 member_reach() {
-  local xr_json pid
+  local xr_json
   XR="${1#*/}"
   xr_json="$(kubectl -n "$ENVNS" get "$VCXRD" "$XR" -o json)" || fail "the environment composite $1 cannot be read"
   ENV="$(jq -r --arg l "$ENV_LABEL" '.metadata.labels[$l] // empty' <<<"$xr_json")"
@@ -435,9 +491,8 @@ member_reach() {
   VC_KUBECONFIG="$WORK/$XR.kubeconfig"
   kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
   VC_PORT=$((FIRST_VC_PORT + $(find "$WORK" -maxdepth 1 -name '*.kubeconfig' | wc -l)))
-  ( trap - EXIT; while :; do kubectl -n "$ENVNS" port-forward "svc/$XR" "$VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
-  pid=$!
-  echo "$pid" >> "$OUT/pids"
+  forward_loop "$ENVNS" "svc/$XR" "$VC_PORT:443"
+  echo "$LOOP_PID" >> "$OUT/pids"
   eventually 60 port_open "$VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
 }
 
@@ -570,8 +625,10 @@ case "$MODE" in
     use_existing_cluster "agent-eval.sh setup"
     person_init # PERSON_B's approvals and cancels sign in with the cluster's credentials
     # The agent's /mcp and the grader's reads go through the dashboard's
-    # forward: begin stops here when it does not answer.
+    # forward, and the person's steps and the grader's registry reads
+    # through the registry's: begin stops here when either does not answer.
     mcp_reforward
+    reg_reforward
     case "$MODE" in
       begin)
         agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE.new" || fail "no fresh agent token for $2"
@@ -594,7 +651,7 @@ esac
 # A run that failed against its baseline (EVAL_FAILED) is a result, not a
 # harness error: it leaves no diagnostics. A setup that succeeded leaves the
 # cluster and its port-forwards up for the subagents (SETUP_DONE).
-trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; [ -z "${MCP_PF_PID:-}" ] || kill "$MCP_PF_PID" 2>/dev/null || true; [ -z "${CI_SIGSTORE_PID:-}" ] || kill "$CI_SIGSTORE_PID" 2>/dev/null || true; pkill -f "kubectl.*port-forward" 2>/dev/null || true; pkill -f "kubectl.*logs -f" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ -n "${SETUP_DONE:-}" ] && exit 0; [ $rc -eq 0 ] || [ -n "${EVAL_FAILED:-}" ] || { dump_diag "$NS"; dump_starter; }; [ -z "${MCP_PF_PID:-}" ] || kill "$MCP_PF_PID" 2>/dev/null || true; [ -z "${REG_PF_PID:-}" ] || kill "$REG_PF_PID" 2>/dev/null || true; [ ! -f "$OUT/pids" ] || kill $(cat "$OUT/pids") 2>/dev/null || true; [ -z "${CI_SIGSTORE_PID:-}" ] || kill "$CI_SIGSTORE_PID" 2>/dev/null || true; pkill -f "kubectl.*port-forward" 2>/dev/null || true; pkill -f "kubectl.*logs -f" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 section "STEP 1 (install): the cluster with the write audit, its images and one helm install with profile platform"
 TIMING_PHASE=install
@@ -628,6 +685,7 @@ eventually 20 audit_written || fail "the apiserver writes no audit log the grade
 # The dashboard stores the drafts agents plan as pending, for a person.
 IDP_DASHBOARD_PUSH=1
 idp_starter_install
+reg_supervise
 idp_starter_platform
 STATS="$REG_HOST/acme/pacto-stats"
 ACME_LABS_HOST="acme-labs.$DOMAIN"

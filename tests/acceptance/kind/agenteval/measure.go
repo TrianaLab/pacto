@@ -173,7 +173,11 @@ func agentOperation(ops []opView, r runrecord.Record) bool {
 // agent and no pacto_feedback call in runs. Otherwise its absence is an
 // error, never zero records.
 func (g *grader) records(ctx context.Context, w window, runs []TaskRun) ([]runrecord.Record, error) {
-	records, err := g.stats.records(ctx, w.from, w.to)
+	var records []runrecord.Record
+	err := g.throughForward(ctx, func() (err error) {
+		records, err = g.stats.records(ctx, w.from, w.to)
+		return err
+	})
 	if !errors.Is(err, errStatsMissing) {
 		if err != nil {
 			return nil, fmt.Errorf("reading the run records: %w", err)

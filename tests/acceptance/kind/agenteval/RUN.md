@@ -222,25 +222,17 @@ alias, the id, the `graded` line and anything that went wrong.
   top (`down`, `rm -rf /tmp/agent-eval`, `setup`). If it fails twice at the
   same step, stop and send back the log. `KEEP_E2E_CLUSTER=1` keeps a failed
   cluster for inspection, but never run the tasks on it: rebuild it.
-- **A port-forward dies.** The dashboard's forward on 5683 reopens on its
-  own within seconds, and `begin`, `end` and `grade` each check it answers
-  first (and start a new one when it does not): `begin` fails rather than
-  hand a subagent a dead `/mcp`. `end` prints each dashboard container's
-  `restartCount` and `lastState`: copy a restart (`OOMKilled`, say) into the
-  run notes. The registry's forward on 5681 does not reopen on its own; when
-  `mcpcall` or `end` reports a refused connection on 127.0.0.1:5681, open it
-  again:
-
-  ```bash
-  KC="$(mktemp)"; kind get kubeconfig --name pacto-agent-eval > "$KC"
-  KUBECONFIG="$KC" kubectl -n pacto-operator-system port-forward svc/pacto-registry 5681:5000 >/dev/null 2>&1 &
-  echo $! >> /tmp/agent-eval/pids
-  ```
-
-  Members need nothing: the next `end` opens a dead member forward again
-  on the next free port from 5690, and the person's forwards from 5710
-  reopen on their own. If a subagent hit a dead forward, still run `end`
-  for that task and note it.
+- **A port-forward dies.** The dashboard's forward on 5683 and the
+  registry's on 5681 reopen on their own within seconds, and `begin`, `end`
+  and `grade` each check both answer first (and start a new one when one
+  does not): `begin` fails rather than hand a subagent a dead `/mcp`. The
+  grader's registry reads wait out a forward that is reopening. `end`
+  prints each dashboard container's `restartCount` and `lastState`: copy a
+  restart (`OOMKilled`, say) into the run notes. Members need nothing: each
+  member forward from 5690 keeps its port and reopens on its own, and the
+  grader asks for it at every member check, which starts it again if it
+  stopped. The person's forwards from 5710 reopen on their own too. If a
+  subagent hit a dead forward, still run `end` for that task and note it.
 - **`begin` fails.** Run it once more: it is safe to repeat. If it fails
   again, do not spawn the subagent. Note the task as not run, and go on.
   `grade` then reports it as `error: not run`.
