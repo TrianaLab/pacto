@@ -197,10 +197,12 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 	registerAgentContext(server)
 }
 
-// instructionsFor joins the texts of the contract tools and of every active
-// mode, in registration order.
+// instructionsFor opens with the agent context sentence, so a client that
+// shows only the start of the instructions still points its agent at the
+// flow prompts, pacto_impact and pacto_feedback, then joins the texts of the
+// contract tools and of every active mode, in registration order.
 func instructionsFor(a Authoring, m Modes) string {
-	parts := []string{baseFor(a)}
+	parts := []string{agentContextSentence(m), baseFor(a)}
 	if m.Blocks != nil {
 		parts = append(parts, blockSentence(m.Blocks))
 	}
@@ -225,7 +227,6 @@ func instructionsFor(a Authoring, m Modes) string {
 	if m.Bundle != nil {
 		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
 	}
-	parts = append(parts, agentContextSentence(m))
 	if m.Fleet != nil && m.Fleet.Live {
 		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
 	}
