@@ -3,12 +3,12 @@ package dashboard
 import (
 	"cmp"
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // ── the path to autonomy ───────────────────────────────────────────────
@@ -368,9 +368,6 @@ func autonomy(stages []delivery.StageObject, callers []uncontractedCaller) ([]Au
 	return rows, blockers, count
 }
 
-// namespaceName is a Kubernetes namespace name (an RFC 1123 label).
-var namespaceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
-
 // fixFor is what a person copies for a blocker: a pacto init command for a
 // missing contract, a dependencies entry for a range the consumer does not
 // declare. service is the Stage's service the blocker came from; an
@@ -382,7 +379,7 @@ func fixFor(kind, subject, service string, have *BlockerFix) *BlockerFix {
 		cmd := "pacto init --cluster --out ./pacto-drafts"
 		// The caller name comes from telemetry, so only a Kubernetes namespace
 		// name reaches the shell command a person copies.
-		if namespaceName.MatchString(ns) {
+		if k8sname.Label(ns) { // a Kubernetes namespace name (an RFC 1123 label)
 			cmd = "pacto init --cluster --namespace " + ns + " --out ./pacto-drafts"
 		}
 		return &BlockerFix{Command: cmd}
