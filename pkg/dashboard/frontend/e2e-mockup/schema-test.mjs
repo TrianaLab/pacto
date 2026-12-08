@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('schema-test'); // on the real build: the same behaviours read from the real page (schema-test.real.mjs)
 import { arrivesGate } from './arrives.mjs'; await arrivesGate('schema-test'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // Schema-aware authoring on every kind: the schema source note on every wizard, parameters bound to real fields (no free
 // "Add parameter"), completion in Code (fields, then enum values), validation at the field path, a version-exact Reference.

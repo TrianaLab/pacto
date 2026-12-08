@@ -333,6 +333,7 @@ jobs:
     routes: [build, settings]
     names: [eu-prod]
     globals: [cfDraft, cfItems]
+    realjob: 'every form that writes a block names its schema, where Pacto read it and its Reference; no free-form Add parameter; choices from the item, values checked by the plan; detectors and axe'
   - job: prod-test
     file: prod-test.mjs
     class: data-bound
