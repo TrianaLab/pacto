@@ -225,6 +225,33 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --environment-create-namespaces
 
+  # S-18: the promoter binds the composition's installer account in each
+  # environment's own namespace, to the -composition-installer ClusterRole
+  # alone; without provisioning it binds none.
+  - it: under platform the promoter binds the composition installer in each environment's namespace
+    set:
+      profile: platform
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-installer-role=d-pacto-operator-composition-installer
+
+  - it: under platform with delivery.environments.provision off the promoter binds no composition installer
+    set:
+      profile: platform
+      delivery.environments.provision: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-installer-role=d-pacto-operator-composition-installer
+        template: templates/delivery/deployment.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [d-pacto-operator-delivery-deployer], verbs: [bind]}
+        template: templates/delivery/rbac.yaml
+        documentIndex: 1
+
   - it: outside platform the promoter creates no Flux object and binds no deployer role
     asserts:
       - notContains:
@@ -249,7 +276,7 @@ tests:
     asserts:
       - contains:
           path: rules
-          content: {apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [d-pacto-operator-delivery-deployer], verbs: [bind]}
+          content: {apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [d-pacto-operator-delivery-deployer, d-pacto-operator-composition-installer], verbs: [bind]}
         documentIndex: 1
       - contains:
           path: rules

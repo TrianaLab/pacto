@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -46,13 +47,13 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 	}
 	src, err := fleetsrc.NewBackstageSource(backstage.SourceKind, baseURL, token, s.env().now)
 	if err != nil {
-		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", err.Error())
+		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "the Backstage URL cannot be read").WithCause(err)
 	}
 	col, _ := src.Collect(ctx) // ponytail: Collect never fails; its state says why
 	u, _ := url.Parse(baseURL) // NewBackstageSource parsed it
 	host := u.Host
 	if st := col.State; st.Status == fleet.SourceUnavailable {
-		return nil, refusal.New(refusal.TemplateCatalogUnavailable, "--backstage-url", "the catalog at "+host+" could not be read: "+st.Error.Message)
+		return nil, refusal.New(refusal.TemplateCatalogUnavailable, "--backstage-url", "the catalog at "+host+" could not be read").WithCause(errors.New(st.Error.Message))
 	}
 	// ponytail: one memory source does no I/O, so the build cannot fail.
 	snap, _ := fleet.Build(context.WithoutCancel(ctx), fleet.BuildOptions{Now: s.env().now}, fleet.NewMemorySource(src.ID(), src.Kind(), col))

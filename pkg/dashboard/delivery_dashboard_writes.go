@@ -67,7 +67,7 @@ func (s *Server) deliveryLadderConfirm(ctx context.Context, in *ladderConfirmInp
 	case !l.CanConfirm:
 		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "the apiserver does not allow you to approve environmentladders")
 	}
-	c, ok := api.(LadderConfirmer)
+	c, ok := deliveryAs[LadderConfirmer](api)
 	if !ok {
 		return nil, Refuse(http.StatusNotImplemented, refusal.PersonSigningUnavailable, "this dashboard signs no ladder confirmation as you: run "+cmd)
 	}
@@ -115,7 +115,7 @@ func (s *Server) deliveryDay2Facts(ctx context.Context, in *day2FactsInput) (*da
 	}
 	out := &day2FactsOutput{}
 	out.Body.Namespace, out.Body.Max = in.Namespace, delivery.MaxReplicas
-	r, ok := api.(Day2FactsReader)
+	r, ok := deliveryAs[Day2FactsReader](api)
 	if !ok {
 		out.Body.Why = "this dashboard reads no workload or ResourceQuota"
 		return out, nil

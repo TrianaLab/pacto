@@ -125,3 +125,28 @@ func TestReadLiveValuesRefusesWhatItCannotDecode(t *testing.T) {
 		t.Errorf("a key only the release sets: %+v", d)
 	}
 }
+
+// TestSelfAdoptionPublishesNoSecret pins S-06: adopting the values Pacto's
+// release runs with never copies a credential into the registry. A literal
+// where the chart takes a Secret reference, or a URL that carries one, is
+// refused with ParameterSensitive and nothing is published.
+func TestSelfAdoptionPublishesNoSecret(t *testing.T) {
+	const canary = "adopt-canary-51f0"
+	for name, values := range map[string]map[string]any{
+		"credential literal": {"delivery": map[string]any{"gates": map[string]any{"providers": []any{
+			map[string]any{"name": "checks", "type": "http", "url": "https://checks.example", "credential": canary}}}}},
+		"URL with a password": {"delivery": map[string]any{"gates": map[string]any{"providers": []any{
+			map[string]any{"name": "checks", "type": "http", "url": "https://ci:" + canary + "@checks.example"}}}}},
+	} {
+		e := newSettingsEnv(t)
+		person := e.person
+		person.Live = &LiveValues{Values: values, Source: "Helm release pacto-system/pacto v3"}
+		_, r, err := e.publish(t, person, block.Approval{}, block.Change{})
+		if codeOf(err) != refusal.ParameterSensitive || r.Version != "" {
+			t.Errorf("%s: adopted and published %+v: %v", name, r, err)
+		}
+		if err != nil && strings.Contains(err.Error(), canary) {
+			t.Errorf("%s: the refusal repeats the secret: %v", name, err)
+		}
+	}
+}

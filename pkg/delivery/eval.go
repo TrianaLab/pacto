@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // ProviderEval is a suite runner: it runs one of the checks a version ships.
@@ -246,7 +247,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 	}
 	var raw json.RawMessage
 	if err := postJSON(ctx, e.Client, e.URL, maxAnswer, map[string]any{"input": in, "params": params}, &raw); err != nil {
-		return Verdict{Result: Unknown, Message: err.Error()}
+		return Verdict{Result: Unknown, Message: refusal.Cause(ctx, err)}
 	}
 	var signed bytes.Buffer
 	_ = json.Compact(&signed, raw) // postJSON decoded it, so it is JSON
@@ -255,7 +256,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 	}
 	st, runner, err := OpenEvalAnswer(signed.Bytes(), e.Verify)
 	if err != nil {
-		return Verdict{Result: Unknown, Message: "the runner's answer is not signed by a runner this provider trusts: " + err.Error()}
+		return Verdict{Result: Unknown, Message: "the runner's answer is not signed by a runner this provider trusts: " + refusal.Cause(ctx, err)}
 	}
 	a, subject := st.Predicate, st.Version()
 	if why := answerProblem(in, a, subject); why != "" {

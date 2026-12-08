@@ -492,7 +492,8 @@ export type DecisionM = {
 };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
 // a gate verdict in words; an unknown one always says why, never a bare unknown (delivery-28)
-const verdictWords = (v: { result: string; message?: string }, q: string, f = (m: string) => m) => `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + f(v.message) : v.result === 'Unknown' ? (v.message ? ': ' + f(v.message) : ': the gate gave no reason') : ''}`;
+// the cause (the failed call kept apart from the message) closes the proof; a restricted caller is served none
+const verdictWords = (v: { result: string; message?: string; cause?: string }, q: string, f = (m: string) => m) => `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + f(v.message) : v.result === 'Unknown' ? (v.message ? ': ' + f(v.message) : ': the gate gave no reason') : ''}${v.cause ? ` (cause: ${v.cause})` : ''}`;
 // why a held change offers this person no decision, in words (the code stays in the fact)
 const REFUSAL: Record<string, string> = {
   AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',

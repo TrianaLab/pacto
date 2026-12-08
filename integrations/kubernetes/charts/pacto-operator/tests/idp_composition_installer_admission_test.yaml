@@ -1,0 +1,283 @@
+# The composition installer (S-18): the starter compositions' HelmReleases run
+# as pacto-composition-installer, the owner of each cluster they install. The
+# policy refuses every other way to make that account act: a HelmRelease or
+# Kustomization that runs as it, a Pod or pod template, a token Secret and a
+# token request, from anyone but Crossplane core and Pacto's own identities.
+# internal/admission/offeringonly runs it on a real apiserver.
+suite: idp composition installer admission
+templates:
+  - templates/idp/composition-installer-admission.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing outside profile platform
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing under scope namespace
+    set:
+      profile: platform
+      scope: namespace
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: under platform only Crossplane core and Pacto's identities make the composition installer act
+    set:
+      profile: platform
+      platform.namespaceGuard.crossplaneNamespace: crossplane-system
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].resources
+          content: serviceaccounts/token
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [helmreleases]
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE]
+            resources: [kustomizations]
+        documentIndex: 0
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'InstallerAccountRefused: "
+        documentIndex: 0
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 1
+  - it: with Crossplane installed by the chart, its core runs in the release namespace
+    set:
+      profile: platform
+      platform.crossplane.install: true
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:pacto-operator-system:crossplane'"
+        documentIndex: 0
+  - it: with the Crossplane namespace unset, Crossplane core is read from crossplane-system
+    set:
+      profile: platform
+    asserts:
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane'"
+        documentIndex: 0
+  - it: in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets
+    set:
+      profile: platform
+      platform.namespaceGuard.crossplaneNamespace: crossplane-system
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.name
+          value: pacto-operator-composition-installer-writers
+        documentIndex: 2
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [source.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [ocirepositories, helmrepositories, gitrepositories, buckets, helmcharts, externalartifacts]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [helmreleases]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [kustomizations]
+        documentIndex: 2
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["*"]
+            operations: [CREATE, UPDATE, DELETE]
+            resources: [configmaps, secrets]
+        documentIndex: 2
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.namespace.startsWith('pacto-env-') || request.namespace in ['team-cache'] && request.resource.resource != 'serviceaccounts'"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[1].expression
+          pattern: "'system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'\\] \\|\\|\\s+request.userInfo.username == 'system:serviceaccount:' \\+ request.namespace \\+ ':pacto-composition-installer'"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "^\\(request.operation == 'DELETE' \\|\\| .*':vc-' \\+ object.metadata.labels\\['vcluster.loft.sh/managed-by'\\]\\)\\) &&\\s+\\(oldObject == null \\|\\| .*':vc-' \\+ oldObject.metadata.labels\\['vcluster.loft.sh/managed-by'\\]\\)\\)$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: ".*':vc-'\\) &&\\s+!request.userInfo.username.startsWith\\('system:serviceaccount:' \\+ request.namespace \\+ ':vc-workload-'\\) &&\\s+\\(!variables.composed \\|\\| variables.hostCopy\\)$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "oldObject.metadata.labels.* == '' \\|\\|\\s+!\\(has\\(oldObject.metadata.labels\\) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels\\) \\|\\|\\s+variables.hostCopy \\|\\| variables.breakGlass \\|\\| variables.orphans$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[7].expression
+          pattern: "^request.operation == 'UPDATE' && request.userInfo.username in \\['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector', 'system:kube-controller-manager'\\] &&[\\s\\S]*object.metadata.ownerReferences : \\[\\]\\).all\\(r, r in "
+        documentIndex: 2
+      - equal:
+          path: spec.variables[4].expression
+          value: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
+        documentIndex: 2
+      - equal:
+          path: spec.validations[0].expression
+          value: "!variables.guarded || variables.writer || variables.vcluster || variables.rootCA || variables.kube || variables.breakGlass || variables.keeps || variables.orphans"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'InstallerAccountRefused: "
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "^request.operation != 'UPDATE' \\|\\| .*oldObject.metadata.labels.* != '' \\|\\| .*object.metadata.labels.* == ''$"
+        documentIndex: 2
+      - equal:
+          path: spec.policyName
+          value: pacto-operator-composition-installer-writers
+        documentIndex: 3
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 3
+  - it: the break-glass groups are exempt from the one writer rule, and a person in no break-glass group is still refused
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+      delivery.identities.breakGlassGroups: [pacto:break-glass, acme:oncall]
+    asserts:
+      - equal:
+          path: spec.variables[5].name
+          value: breakGlass
+        documentIndex: 2
+      - equal:
+          path: spec.variables[5].expression
+          value: "request.userInfo.groups.exists(g, g in ['pacto:break-glass', 'acme:oncall'])"
+        documentIndex: 2
+      - equal:
+          path: spec.validations[0].expression
+          value: "!variables.guarded || variables.writer || variables.vcluster || variables.rootCA || variables.kube || variables.breakGlass || variables.keeps || variables.orphans"
+        documentIndex: 2
+  - it: with no break-glass group nobody is exempt from the one writer rule
+    set:
+      profile: platform
+      delivery.identities.breakGlassGroups: []
+    asserts:
+      - equal:
+          path: spec.variables[5].expression
+          value: "request.userInfo.groups.exists(g, g in [])"
+        documentIndex: 2
+  - it: in a listed namespace a release that runs as the installer reads no values from a Secret or ConfigMap people write
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "^request.namespace.startsWith\\('pacto-env-'\\) \\|\\| !variables.installs \\|\\|\\s+\\(!has\\(object.spec.valuesFrom\\) \\|\\| size\\(object.spec.valuesFrom\\) == 0\\) &&\\s+!\\(has\\(object.spec.postBuild\\) && has\\(object.spec.postBuild.substituteFrom\\)"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[1].messageExpression
+          pattern: "^'InstallerAccountRefused: .*set its values in its own spec"
+        documentIndex: 2
+  - it: in a listed namespace the one writer rule guards only what the installer runs or reads, so a team's own Flux objects are admitted
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - equal:
+          path: spec.variables[9].name
+          value: reserved
+        documentIndex: 2
+      - equal:
+          path: spec.variables[9].expression
+          value: "!(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) && (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('pacto-installer-')"
+        documentIndex: 2
+      - equal:
+          path: spec.variables[10].expression
+          value: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "!has\\(object.spec.chart\\) &&\\s+\\(request.resource.resource == 'helmreleases' \\?\\s+has\\(object.spec.chartRef\\) && object.spec.chartRef.name.startsWith\\('pacto-installer-'\\) && \\(!has\\(object.spec.chartRef.namespace\\) \\|\\| object.spec.chartRef.namespace == request.namespace\\) :\\s+has\\(object.spec.sourceRef\\) && object.spec.sourceRef.name.startsWith\\('pacto-installer-'\\)"
+        documentIndex: 2
+  - it: in an environment's namespace only the writers, the kubelet and the ServiceAccount controller create a ServiceAccount or mint its token
+    set:
+      profile: platform
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["*"]
+            operations: [CREATE, DELETE]
+            resources: [serviceaccounts, serviceaccounts/token]
+        documentIndex: 2
+      - equal:
+          path: spec.variables[11].expression
+          value: "request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ? request.userInfo.username.startsWith('system:node:') && 'system:nodes' in request.userInfo.groups : request.userInfo.username == 'system:serviceaccount:kube-system:service-account-controller')"
+        documentIndex: 2
+  - it: no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.compositionInstaller.namespaces: [team-cache]
+    asserts:
+      - notExists:
+          path: spec.paramKind
+      - notExists:
+          path: spec.paramRef
+  - it: without the chart's Flux no installer policy reads a param either
+    set:
+      profile: platform
+      platform.flux.install: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - notExists:
+          path: spec.paramKind
+      - notExists:
+          path: spec.paramRef

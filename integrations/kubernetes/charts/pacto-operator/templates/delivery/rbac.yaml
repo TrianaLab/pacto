@@ -152,8 +152,10 @@ rules:
   {{- if include "pacto-operator.delivery.createAppliers" . }}
   # Under profile platform it creates, for a service no applier runs, the suspended
   # Flux objects of each environment and the service's deployer account,
-  # bound to the -deployer ClusterRole alone: bind on that one role, never
-  # escalate. promoter-managed holds every write to labelled objects.
+  # bound to the -deployer ClusterRole alone, and in the namespace of each
+  # environment it provisions the composition's installer account, bound to
+  # the -composition-installer ClusterRole alone: bind on those two roles,
+  # never escalate. promoter-managed holds every write to labelled objects.
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [ocirepositories]
     verbs: [get, create, patch, delete]
@@ -171,7 +173,7 @@ rules:
     verbs: [get, create, patch, delete]
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-deployer]
+    resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-deployer{{ if include "pacto-operator.delivery.provisionEnvironments" . }}, {{ include "pacto-operator.fullname" . }}-composition-installer{{ end }}]
     verbs: [bind]
   {{- end }}
   {{- end }}

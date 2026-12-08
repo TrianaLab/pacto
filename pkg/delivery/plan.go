@@ -219,9 +219,11 @@ type PlanInput struct {
 	// the limits a Stage's gates.vulnerabilities may only tighten.
 	VulnerabilityDefaults VulnerabilityDefaults
 	// Running is the consumer contract reference running in the Stage's
-	// environment (RunningRevision) for a provision, and RunningWhy why it
-	// is unknown.
-	Running, RunningWhy string
+	// environment (RunningRevision) for a provision, RunningWhy why it is
+	// unknown and RunningCause the failed call behind it, which the verdict
+	// that says RunningWhy carries in its cause (sec-c p12 fixL; the same
+	// for ProvisionBaseCause and ProvisionedCause).
+	Running, RunningWhy, RunningCause string
 	// LastProvisioned is the consumer contract reference the Stage's last
 	// succeeded provision handed off ("" for none): the only From a
 	// provision may plan from (PlanSources.LastProvisioned).
@@ -231,8 +233,8 @@ type PlanInput struct {
 	// raises plans from it, so its preview does too. Nil when it is unknown
 	// (ProvisionBaseWhy says why) or not read; the preview then plans from
 	// From.
-	ProvisionBase    *Revision
-	ProvisionBaseWhy string
+	ProvisionBase                        *Revision
+	ProvisionBaseWhy, ProvisionBaseCause string
 	// RestoreTarget is a restore's target namespace as the reader sees it
 	// (PlanSources.Namespace); nil when it was not read.
 	RestoreTarget *NamespaceView
@@ -245,7 +247,7 @@ type PlanInput struct {
 	Adapters []AdapterProofs
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
-	ProvisionedWhy string
+	ProvisionedWhy, ProvisionedCause string
 	// Allowed are the lists of the installation the Stage runs in (the
 	// promoter's --allowed-* flags) that a provision's values are judged
 	// against; nil when none was read, which leaves every field closed
@@ -306,8 +308,42 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		return p
 	}
 	planByType(ctx, in, &p)
+	inputCauses(in, &p)
 	conclude(ctx, in, &p)
 	return p
+}
+
+// inputCauses puts each failed call the plan input collected on the
+// verdicts that say its why (sec-c p12 fixL), so the person running Pacto
+// and the promoter's plan read why and a remote caller reads fixed words
+// (refusal.HideCauses). A promote's provision preview is no verdict, so the
+// provision base's cause rides on its impact verdict, or on its last verdict
+// when the plan stopped before the impact gate.
+// ponytail: matches a verdict by the why text it embeds; a gate that
+// rewords a why loses its cause, which TestPlanInputCausesReachTheVerdicts
+// catches.
+func inputCauses(in PlanInput, p *Plan) {
+	add := func(v *Verdict, cause string) {
+		if !strings.Contains(v.Cause, cause) {
+			v.Cause = strings.TrimPrefix(v.Cause+"; "+cause, "; ")
+		}
+	}
+	for _, c := range [][2]string{{in.RunningWhy, in.RunningCause}, {in.ProvisionedWhy, in.ProvisionedCause}} {
+		for i := range p.Verdicts {
+			if c[1] != "" && strings.Contains(p.Verdicts[i].Message, c[0]) {
+				add(&p.Verdicts[i], c[1])
+			}
+		}
+	}
+	if in.ProvisionBaseCause != "" && p.Provision != nil && slices.ContainsFunc(p.Provision.Unknown, func(u string) bool { return strings.Contains(u, in.ProvisionBaseWhy) }) {
+		i := slices.IndexFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateImpact })
+		if i < 0 {
+			i = len(p.Verdicts) - 1
+		}
+		if i >= 0 {
+			add(&p.Verdicts[i], in.ProvisionBaseCause)
+		}
+	}
 }
 
 // planByType fills p with the gates and floor the operation's type plans.
@@ -321,20 +357,20 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		levelPromote(in, p)
 		wavesGate(in, p)
-		errorBudgetGate(ctx, in, p)
-		declaredGates(ctx, in, p)
+		ownCause(ctx, in, p, errorBudgetGate)
+		ownCause(ctx, in, p, declaredGates)
 		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
 		autonomyGate(in, p)
 		routeToServiceTeam(in, p)
 	case TypeRollback:
-		rollbackImpact(ctx, in, p)
+		ownCause(ctx, in, p, rollbackImpact)
 		routeToServiceTeam(in, p)
 	case TypeTrust:
 		trustFloor(in, p)
 	case TypeAutonomyRamp:
-		rampGate(ctx, in, p)
+		ownCause(ctx, in, p, rampGate)
 		routeToServiceTeam(in, p)
 	case TypeProvision:
 		if in.Environment != nil {
@@ -708,7 +744,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 	if in.InspectManifests && in.Manifests != nil {
 		var ok bool
 		var unread string
-		ins, ok, unread = manifestsGate(ctx, in, p, pub)
+		ownCause(ctx, in, p, func(ctx context.Context, in PlanInput, p *Plan) { ins, ok, unread = manifestsGate(ctx, in, p, pub) })
 		if !ok {
 			return
 		}
@@ -737,8 +773,8 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		p.Question = "Pacto cannot tell whether pacto publish published " + short(p.To) + ": " + pub.Message + ". Accept the unknown?"
 		return
 	}
-	diffV := diffGate(ctx, in)
-	p.Verdicts = append(p.Verdicts, diffV)
+	ownCause(ctx, in, p, func(ctx context.Context, in PlanInput, p *Plan) { p.Verdicts = append(p.Verdicts, diffGate(ctx, in)) })
+	diffV := p.Verdicts[len(p.Verdicts)-1]
 	if diffV.Result != Pass {
 		// Without both contracts there is nothing to project onto the graph.
 		p.Verdicts = append(p.Verdicts, Verdict{Gate: GateImpact, Phase: "pre", Result: Unknown,
@@ -752,7 +788,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		return
 	}
-	impactGate(ctx, in, p)
+	ownCause(ctx, in, p, impactGate)
 	suitesGate(in, p)
 	if !environmentGate(in, p, ins) {
 		return
@@ -1005,7 +1041,9 @@ func environmentFindings(c *contract.Contract, bundleFS fs.FS, refs validation.C
 func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unread []string) {
 	readiness := func(_ context.Context, in PlanInput, p *Plan) (bool, string) { return readinessGate(in, p) }
 	for _, gate := range []func(context.Context, PlanInput, *Plan) (bool, string){readiness, vulnerabilityGate} {
-		passed, why := gate(ctx, in, p)
+		var passed bool
+		var why string
+		ownCause(ctx, in, p, func(ctx context.Context, in PlanInput, p *Plan) { passed, why = gate(ctx, in, p) })
 		if !passed {
 			return false, nil
 		}
@@ -1014,6 +1052,23 @@ func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unr
 		}
 	}
 	return true, unread
+}
+
+// ownCause runs one pre-gate on a cause collector of its own (sec-c p12
+// fixK): the error of a call it could not complete is the cause of each
+// verdict it adds, apart from the message, so the person running Pacto and
+// the promoter's status read why and a remote caller reads fixed words
+// (refusal.HideCauses). A gate whose read failed writes no text without a
+// verdict, so a cause never outlives the verdict that carries it.
+func ownCause(ctx context.Context, in PlanInput, p *Plan, gate func(context.Context, PlanInput, *Plan)) {
+	gctx, causes := refusal.CollectCauses(ctx)
+	n := len(p.Verdicts)
+	gate(gctx, in, p)
+	if cause := causes(); cause != "" {
+		for i := n; i < len(p.Verdicts); i++ {
+			p.Verdicts[i].Cause = strings.TrimPrefix(p.Verdicts[i].Cause+"; "+cause, "; ")
+		}
+	}
 }
 
 // holdFor asks a person to decide, adding why to a question already asked:

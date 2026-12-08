@@ -262,7 +262,7 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 	r := block.ParseRef(ref)
 	b, err := blockRegistry{s}.pull(ctx, r)
 	if err != nil {
-		out.Err = err.Error()
+		out.Err = refusal.Cause(ctx, err)
 		return out
 	}
 	rec, recErr := contract.ReadInferredRecord(b.FS)
@@ -303,7 +303,7 @@ func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
 // reported reports whether a verified provisioning report names the
 // resource of environment name.
 func reported(snap *fleet.FleetSnapshot, name string) bool {
-	object := delivery.EnvironmentNamespace + "/" + delivery.ResourceName("", name, "environment", name)
+	object := delivery.EnvironmentNamespaceOf(name) + "/" + delivery.ResourceName("", name, "environment", name)
 	return slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool {
 		_, obj, _ := strings.Cut(r.ExternalRef, " ")
 		return r.Verified && obj == object

@@ -65,7 +65,7 @@ func (e *jpEnv) op(name, env, action string, outcome delivery.Outcome, seq int64
 func (e *jpEnv) report(env, phase string, p peer, key string) {
 	r := fleet.RawProvisioning{Kind: "configuration", Name: fleet.EnvironmentUse, Environment: env, Phase: phase, Verified: true, ObservedAt: e.now}
 	if key != "" {
-		r.Cluster = &evidence.ProducedCluster{UID: p.uid, MemberKeyID: key, OIDCIssuer: "https://" + env, KubeconfigSecret: "pacto-environments/" + env + "-kubeconfig"}
+		r.Cluster = &evidence.ProducedCluster{UID: p.uid, MemberKeyID: key, OIDCIssuer: "https://" + env, KubeconfigSecret: delivery.EnvironmentNamespaceOf(env) + "/" + env + "-kubeconfig"}
 	}
 	e.reports = append(e.reports, r)
 }

@@ -223,6 +223,10 @@ func scope(a, b Source) string {
 	return b.str("namespace")
 }
 
+// HostRefusal refuses a source URL whose host sources.allowedHosts does
+// not list, or any URL when the settings were not read.
+func HostRefusal(s Source, f Facts) *refusal.Refusal { return hostRefusal(s, f, false) }
+
 // hostRefusal refuses a source URL whose host sources.allowedHosts does
 // not list, or any URL when the settings were not read. A URL that does
 // not parse, or names no host in a document the schema refuses, is the

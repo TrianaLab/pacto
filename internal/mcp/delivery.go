@@ -363,12 +363,12 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *de
 			// PlanStale (or a refused create) after planning: hand back the fresh plan.
 			r, ok := asRefusal(err)
 			if !ok {
-				r = failed("pacto_delivery_operation_propose", err.Error())
+				r = failed("pacto_delivery_operation_propose", refusal.Cause(ctx, err))
 			}
 			return refusedWith(r, "plan", plan, struct {
 				Error string              `json:"error"`
 				Plan  delivery.PlanAnswer `json:"plan"`
-			}{err.Error(), plan})
+			}{refusal.Cause(ctx, err), plan})
 		}
 		if err != nil {
 			return nil, nil, err
@@ -689,7 +689,7 @@ var clusterProperty = property{Type: "string", Description: "The cluster id of t
 // shape it answers its own cluster in.
 func clusterRead(ctx context.Context, reads DeliveryReads, route string, q url.Values, out any) error {
 	if reads == nil {
-		return errors.New("this server reads no other cluster")
+		return refusal.New(refusal.ArgumentInvalid, "cluster", "this server reads no other cluster")
 	}
 	body, err := reads(ctx, route, q)
 	if err != nil {

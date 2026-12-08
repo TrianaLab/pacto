@@ -1823,6 +1823,7 @@ api:
     "stage": {today: "RecordPanel", home: {page: decision, section: record}}
     "trust": {today: "RecordPanel", home: {page: decision, section: record}}
     "verdicts": {container: its fields have their own entries}
+    "verdicts[].cause": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].citation": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].gate": {today: "parent: RecordPanel", home: {page: decision, section: record}}
     "verdicts[].message": {today: "parent: RecordPanel", home: {page: decision, section: record}}
@@ -1970,6 +1971,7 @@ api:
     "unreadable": {today: "none", home: {page: stage, section: blame}}
     "unsigned": {today: "BlamePanel", home: {page: stage, section: blame}}
     "verdicts": {container: its fields have their own entries}
+    "verdicts[].cause": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "verdicts[].citation": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "verdicts[].gate": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "verdicts[].message": {today: "parent: BlamePanel", home: {page: stage, section: blame}}

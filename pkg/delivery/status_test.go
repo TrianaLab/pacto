@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -493,6 +495,9 @@ func TestUndoOfferForBlame(t *testing.T) {
 	if o := UndoOfferFor(running, nil, errors.New("forbidden"), human); o == nil || o.Available || o.Reason != "could not read its history: forbidden" {
 		t.Fatalf("error %+v", o)
 	}
+	if o := UndoOfferFor(running, nil, refusal.CauseErr(refusal.Remote(context.Background()), errors.New("dial tcp 10.0.0.1:443")), human); o.Reason != "could not read its history: "+refusal.CauseHidden {
+		t.Fatalf("remote error %+v", o)
+	}
 	if o := UndoOfferFor(running, nil, nil, human); o != nil {
 		t.Fatalf("nil blame %+v", o)
 	}
@@ -549,6 +554,9 @@ func TestNarrowOffersFailsClosed(t *testing.T) {
 	}
 	expectNarrowed(t, rows[2], "your Kubernetes RBAC does not let you create Operations in denied")
 	expectNarrowed(t, rows[3], "Pacto could not ask the apiserver whether you may create Operations in broken (timeout), so nothing is offered")
+	remote := []*StageRow{row("broken", true)}
+	NarrowOffers(refusal.Remote(context.Background()), remote, can)
+	expectNarrowed(t, remote[0], "Pacto could not ask the apiserver whether you may create Operations in broken ("+refusal.CauseHidden+"), so nothing is offered")
 }
 
 // expectNarrowed: r offers nothing, every offer that was available says

@@ -59,7 +59,11 @@ const expiresLayout = "20060102T150405Z"
 const (
 	AnnotationDeletionPolicy = "pacto.trianalab.io/deletion-policy"
 	AnnotationIntentSeq      = "pacto.trianalab.io/intent-seq"
-	AnnotationIntentRecord   = "pacto.trianalab.io/intent-record"
+	// AnnotationIntentStream is the intent stream whose intent wrote the
+	// object: only that stream updates or deletes it, and its intent-seq
+	// orders that stream's intents alone.
+	AnnotationIntentStream = "pacto.trianalab.io/intent-stream"
+	AnnotationIntentRecord = "pacto.trianalab.io/intent-record"
 )
 
 // ponytail: the Crossplane field paths are constants; P12 Step 0 checks them

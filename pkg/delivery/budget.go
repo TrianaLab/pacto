@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Error budget sources delivery.gates.providers may configure beside the
@@ -205,7 +206,7 @@ func (b *Budgets) Read(ctx context.Context, service, environment, source string,
 			err = fmt.Errorf("answered %v, which is not a share of an error budget (at most 1)", f)
 		}
 		if err != nil {
-			whys = append(whys, n.name+" ("+n.typ+"): "+err.Error())
+			whys = append(whys, n.name+" ("+n.typ+"): "+refusal.Cause(ctx, err))
 			continue
 		}
 		pct := int(math.Floor(f*100 + 1e-9)) // the epsilon keeps 0.1 from reading 9.999...

@@ -250,26 +250,26 @@ func TestCapabilitiesClustersJoinedAndPending(t *testing.T) {
 // members, the rest counted; a failed review hides and counts them and
 // makes the list partial.
 func TestVisibleJoins(t *testing.T) {
-	v := visibleJoins(hubList(), true, nil)
+	v := visibleJoins(t.Context(), hubList(), true, nil)
 	expect(t, len(v.Clusters) == 3 && v.Hidden == 0 && v.CanApprove, "approver = %+v", v)
-	v = visibleJoins(hubList(), false, nil)
+	v = visibleJoins(t.Context(), hubList(), false, nil)
 	expect(t, len(v.Clusters) == 1 && v.Clusters[0].UID == euProd && v.Hidden == 2 && !v.CanApprove && v.Completeness == fleet.CompletenessComplete,
 		"non-approver = %+v", v)
 	// Limitations name no cluster and no approver, so a non-approver keeps
 	// them as they are (R1-1).
 	l := hubList()
 	l.Limitations = []fleet.Limitation{{Code: fleet.LimitationSourceUnavailable, Message: "the approvers of 1 cluster could not be checked"}}
-	v = visibleJoins(l, false, nil)
+	v = visibleJoins(t.Context(), l, false, nil)
 	expect(t, len(v.Limitations) == 1 && !strings.Contains(v.Limitations[0].Message, "bbbb0000"), "non-approver limitations = %+v", v.Limitations)
 	mapped := hubList()
 	for i := range mapped.Clusters {
 		mapped.Clusters[i].Mappings = []delivery.GroupMappingState{{Issuer: "https://login.acme.dev", ApprovedBy: "oidc:alice@acme.dev"}}
 	}
-	v = visibleJoins(mapped, false, nil)
+	v = visibleJoins(t.Context(), mapped, false, nil)
 	expect(t, len(v.Clusters) == 1 && v.Clusters[0].Mappings == nil, "a non-approver reads no group mapping: %+v", v.Clusters)
-	v = visibleJoins(mapped, true, nil)
+	v = visibleJoins(t.Context(), mapped, true, nil)
 	expect(t, len(v.Clusters[0].Mappings) == 1, "an approver reads the group mappings: %+v", v.Clusters)
-	v = visibleJoins(hubList(), true, errors.New("timeout"))
+	v = visibleJoins(t.Context(), hubList(), true, errors.New("timeout"))
 	expect(t, len(v.Clusters) == 1 && v.Hidden == 2 && !v.CanApprove && v.Completeness == fleet.CompletenessPartial &&
 		len(v.Limitations) == 1 && strings.HasSuffix(v.Limitations[0].Message, ": timeout"), "failed review = %+v", v)
 }
@@ -289,10 +289,10 @@ func candidateList() delivery.ClusterJoinList {
 }
 
 func TestVisibleJoinsHidesCandidates(t *testing.T) {
-	v := visibleJoins(candidateList(), true, nil)
+	v := visibleJoins(t.Context(), candidateList(), true, nil)
 	expect(t, len(v.Candidates) == 2 && v.HiddenCandidates == 0 && len(v.Limitations) == 1, "approver = %+v", v)
 	for _, err := range []error{nil, errors.New("timeout")} {
-		v = visibleJoins(candidateList(), false, err)
+		v = visibleJoins(t.Context(), candidateList(), false, err)
 		data, _ := json.Marshal(v)
 		expect(t, v.Candidates == nil && v.HiddenCandidates == 2 && v.CandidatesAsOf == "" && v.CandidatesCompleteness == "" &&
 			!strings.Contains(string(data), "argocd") && !strings.Contains(string(data), "flux"), "non-approver (%v) = %s", err, data)
@@ -300,8 +300,8 @@ func TestVisibleJoinsHidesCandidates(t *testing.T) {
 }
 
 func TestVisibleJoinsDropsInventoryEnvironments(t *testing.T) {
-	v := visibleJoins(candidateList(), false, nil)
+	v := visibleJoins(t.Context(), candidateList(), false, nil)
 	expect(t, len(v.Clusters) == 1 && v.Clusters[0].InventoryEnvironments == nil, "non-approver = %+v", v.Clusters)
-	v = visibleJoins(candidateList(), true, nil)
+	v = visibleJoins(t.Context(), candidateList(), true, nil)
 	expect(t, len(v.Clusters[0].InventoryEnvironments) == 1, "approver = %+v", v.Clusters)
 }

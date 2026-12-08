@@ -1064,3 +1064,15 @@ func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+// TestPrintVerdictShowsTheCause: the person running the CLI reads a gate
+// verdict's cause, the failed call the promoter kept apart from the
+// message (sec-c p12 fixI).
+func TestPrintVerdictShowsTheCause(t *testing.T) {
+	var b strings.Builder
+	printVerdict(&b, "  ", delivery.Verdict{Gate: "health", Phase: "verify", Result: delivery.Unknown,
+		Message: refusal.CauseInVerdict, Cause: "dial tcp 10.0.0.1:5000: connect: connection refused"})
+	if want := "  health            Unknown  " + refusal.CauseInVerdict + "\n      cause: dial tcp 10.0.0.1:5000: connect: connection refused\n"; b.String() != want {
+		t.Fatalf("got %q, want %q", b.String(), want)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 type progressInput struct {
@@ -44,7 +45,7 @@ func (s *Server) deliveryProgress(ctx context.Context, in *progressInput) (*prog
 	}
 	pin := delivery.ProgressInput{Stage: *st, Caller: caller, AsOf: asOf}
 	if ops, err := api.Operations(ctx, in.Namespace); err != nil {
-		pin.OpsErr = err.Error()
+		pin.OpsErr = refusal.Cause(ctx, err)
 	} else {
 		for _, o := range ops {
 			if o.Spec.Stage == in.Stage && (o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded) {
@@ -54,7 +55,7 @@ func (s *Server) deliveryProgress(ctx context.Context, in *progressInput) (*prog
 	}
 	pin.Access = delivery.PersonAccess(ctx, caller, *st, pin.Ops, delivery.AccessMemo([]delivery.StageObject{*st}, api.WorkloadAccess))
 	if ok, err := delivery.CreateOperations(api.Can)(ctx, in.Namespace); err != nil {
-		pin.RBACErr = err.Error()
+		pin.RBACErr = refusal.Cause(ctx, err)
 	} else {
 		pin.MayCreate = &ok
 	}
@@ -63,7 +64,7 @@ func (s *Server) deliveryProgress(ctx context.Context, in *progressInput) (*prog
 	pin.Team = read[st.Status.Pointer].Team
 	if req, ok := delivery.ProgressPlanRequest(*st); ok {
 		if p, err := api.Plan(ctx, req); err != nil {
-			pin.PlanErr = err.Error()
+			pin.PlanErr = refusal.Cause(ctx, err)
 		} else {
 			pin.Plan = &p
 		}

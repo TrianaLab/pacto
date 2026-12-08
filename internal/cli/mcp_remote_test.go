@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 )
 
@@ -878,6 +879,17 @@ func TestFleetOnlyModesHint(t *testing.T) {
 	expect(t, m.Delivery == nil && m.Bundle == nil && m.DeliveryHidden, "fleet-only modes serve delivery: %+v", m)
 	expect(t, !fleetOnlyModes(pactomcp.Modes{}, "").DeliveryHidden, "a host with no delivery hides none")
 	expect(t, strings.HasSuffix(m.FleetOnlyHint, "--audience pacto-dashboard --audience https://kubernetes.default.svc"), "hint: %s", m.FleetOnlyHint)
+}
+
+// TestFederationScopeRefusesWrites pins S-09: a token that reads the fleet
+// only, as a parent installation's fleet-read credential does, gets no
+// delivery tools and stores no pending block draft on this /mcp; the
+// caller with both audiences keeps them.
+func TestFederationScopeRefusesWrites(t *testing.T) {
+	full := pactomcp.Modes{Delivery: &pactomcp.DeliveryMode{Writes: true}, Blocks: &pactomcp.BlockMode{Plans: true, Drafts: true, Pending: &draftstore.Store{}}}
+	m := fleetOnlyModes(full, "")
+	expect(t, m.Delivery == nil && m.Blocks != nil && m.Blocks.Pending == nil, "the fleet-only modes write: %+v", m.Blocks)
+	expect(t, full.Blocks.Pending != nil, "the full modes keep their draft store")
 }
 
 // TestScopeQueryOnlyNarrows: ?scope=read-only drops the write tools the

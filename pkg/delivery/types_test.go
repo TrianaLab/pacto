@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestTier0Types(t *testing.T) {
@@ -323,6 +324,11 @@ func TestResolveRevisionGivesUpOnARegistryThatNeverAnswers(t *testing.T) {
 	cancel()
 	if r := ResolveRevision(ctx, hangingRegistry{}, "r/a", dA); r.Err != context.Canceled.Error() {
 		t.Fatalf("cancelled lookup: %+v", r)
+	}
+	// A restricted remote caller reads a failed read in fixed words
+	// (sec-c p12 fixH).
+	if r := ResolveRevision(refusal.Remote(ctx), hangingRegistry{}, "r/a", dA); r.Err != refusal.CauseHidden {
+		t.Fatalf("remote lookup: %+v", r)
 	}
 	ctx, done := WithRegistryTimeout(context.Background())
 	defer done()

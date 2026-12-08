@@ -238,7 +238,8 @@ func TestExchangedTokenMustBeForMemberAlone(t *testing.T) {
 		ok  bool
 	}{
 		"member only":       {f.srv.URL, "pacto-member-u1", true},
-		"member and extra":  {f.srv.URL, []string{"pacto-member-u1", "account"}, true},
+		"member and extra":  {f.srv.URL, []string{"pacto-member-u1", "account"}, false},
+		"member in a list":  {f.srv.URL, []string{"pacto-member-u1"}, true},
 		"dashboard":         {f.srv.URL, []string{"dash"}, false},
 		"member and client": {f.srv.URL, []string{"pacto-member-u1", "dash"}, false},
 		"no audience":       {f.srv.URL, nil, false},

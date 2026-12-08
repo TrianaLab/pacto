@@ -24,7 +24,7 @@ import (
 // produces a cluster, as the environment plan names it.
 func envChange(offering string) delivery.ProvisionChange {
 	return delivery.ProvisionChange{Action: delivery.ProvisionCreate, Configuration: "environment", Produces: envoffering.ProducesCluster,
-		Namespace: delivery.EnvironmentNamespace, Name: delivery.ResourceName("", "pr-482", "environment", "pr-482"),
+		Namespace: delivery.EnvironmentNamespaceOf("pr-482"), Name: delivery.ResourceName("", "pr-482", "environment", "pr-482"),
 		Offering: offering, Class: "small", DeletionPolicy: delivery.DeletionOrphan}
 }
 
@@ -44,7 +44,7 @@ func TestRenderEnvironmentInManagedNamespace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if obj.GetNamespace() != "pacto-environments" || obj.GetName() != c.Name || obj.GetLabels()[LabelEnvironment] != "pr-482" {
+		if obj.GetNamespace() != "pacto-env-pr-482" || obj.GetName() != c.Name || obj.GetLabels()[LabelEnvironment] != "pr-482" {
 			t.Errorf("%s: object %s/%s labels %v", offering, obj.GetNamespace(), obj.GetName(), obj.GetLabels())
 		}
 		if secret := str(t, obj, claimSecretRef...); offering == "bucket" && secret != "pr-482-kubeconfig" {
@@ -56,9 +56,9 @@ func TestRenderEnvironmentInManagedNamespace(t *testing.T) {
 func TestClusterOfReadsInterfaceV1(t *testing.T) {
 	u := &unstructured.Unstructured{Object: map[string]any{}}
 	withCluster(u, "4b2a-uid", "https://oidc.pr-482.example", "member-1")
-	got, missing := clusterOf(u, "pacto-environments", "pr-482")
+	got, missing := clusterOf(u, "pacto-env-pr-482", "pr-482")
 	want := evidence.ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
-		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+		KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}
 	if got == nil || *got != want || missing != nil {
 		t.Fatalf("cluster = %+v, missing %v", got, missing)
 	}

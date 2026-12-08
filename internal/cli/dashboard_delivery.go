@@ -412,14 +412,22 @@ func deliveryRefusalOf(err error) error {
 	if errors.As(err, &who) {
 		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
 	}
-	if r, ok := refusal.Of(err); ok {
-		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
-		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
-	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), refusal.FromAPIStatus(string(st.Reason)), string(st.Reason)+": "+st.Message)
+		// The API server's message names the identity it judged and what it
+		// holds: a cause, kept apart from the refusal (sec-c p12 fixF). A
+		// typed refusal that wraps it keeps its words and the status code.
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message))
+		}
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(int(st.Code), r)
+	}
+	if r, ok := refusal.Of(err); ok {
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
 	}
 	var netErr net.Error
 	switch {
@@ -428,8 +436,57 @@ func deliveryRefusalOf(err error) error {
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
 		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, err.Error())
 	}
-	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error())
+	// Everything else is delivery saying no to the request itself, in its
+	// own words; an error it wraps (a registry, cluster, signing or parse
+	// call) is a cause kept apart (sec-c p12 fixG).
+	return dashboard.FromRefusal(http.StatusUnprocessableEntity, ownWords(err))
+}
+
+// ownWords is err as a Refused refusal: the words err adds around the errors
+// it wraps are the message, the wrapped errors the cause. An errors.Join
+// keeps the words of each error it joins; an error that wraps none is the
+// message whole (sec-c p12 fixH).
+func ownWords(err error) *refusal.Refusal {
+	own, causes := splitCauses(err)
+	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...))
+}
+
+// splitCauses walks err's wrap tree: a single %w whose text ends err's is a
+// cause, and so is each error of several %w; the errors an errors.Join holds
+// are walked in turn, their words joined with "; ".
+func splitCauses(err error) (string, []error) {
+	msg := err.Error()
+	switch u := err.(type) {
+	case interface{ Unwrap() error }:
+		if c := u.Unwrap(); c != nil {
+			if own, ok := strings.CutSuffix(msg, ": "+c.Error()); ok {
+				return own, []error{c}
+			}
+		}
+	case interface{ Unwrap() []error }:
+		errs := u.Unwrap()
+		texts := make([]string, len(errs))
+		for i, e := range errs {
+			texts[i] = e.Error()
+		}
+		if msg == strings.Join(texts, "\n") { // errors.Join
+			var owns []string
+			var causes []error
+			for _, e := range errs {
+				own, c := splitCauses(e)
+				owns, causes = append(owns, own), append(causes, c...)
+			}
+			return strings.Join(slices.DeleteFunc(owns, func(s string) bool { return s == "" }), "; "), causes
+		}
+		for _, t := range texts {
+			if strings.Contains(msg, ": "+t) {
+				t = ": " + t
+			}
+			msg = strings.Replace(msg, t, "", 1)
+		}
+		return strings.Trim(msg, " :;,"), errs
+	}
+	return msg, nil
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
@@ -569,12 +626,12 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+refusal.Cause(ctx, err))
 		}
 	}
 	for _, ref := range refs {
 		if err := a.applyRefusalsOf(ctx, ref, streams[ref], listed, out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+refusal.Cause(ctx, err))
 		}
 	}
 	return a.memberRefusals(ctx, out), nil
@@ -597,7 +654,7 @@ func (a dashDelivery) refusalStages(ctx context.Context, ns string) ([]delivery.
 	for _, n := range nss {
 		s, err := a.d.Stages(ctx, n)
 		if err != nil {
-			unread = append(unread, n+": "+err.Error())
+			unread = append(unread, n+": "+refusal.Cause(ctx, err))
 			continue
 		}
 		stages = append(stages, s...)

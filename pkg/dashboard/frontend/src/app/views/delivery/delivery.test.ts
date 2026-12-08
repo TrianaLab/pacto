@@ -292,6 +292,12 @@ describe('a decision and a Stage', () => {
     expect(locate('nope', ENV, INBOX)).toBeNull();
   });
 
+  it('folds the cause of a verdict that could not complete a call into its proof', () => {
+    const verdicts = [{ gate: 'health', phase: 'verify', result: 'Unknown', message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }];
+    const D = decisionOf({ ...OP, explanation: { summary: 'waits for a person', verdicts } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
+    expect(D.facts).toContainEqual(['Health gate', "? unknown: reading spans from Mira: the call failed; the verdict's cause says why (cause: dial tcp 10.0.0.1:5000: connect: connection refused)"]);
+  });
+
   it('reads a held operation as a decision: the facts it rests on, unknown gates kept unknown, and who may decide', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     expect(D.title).toBe('Approve: payments-service 1.5.0 to prod');

@@ -116,6 +116,46 @@ spec:
   scope: Namespaced
   versions:
   - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: helmreleases.helm.toolkit.fluxcd.io}
+spec:
+  group: helm.toolkit.fluxcd.io
+  names: {kind: HelmRelease, plural: helmreleases, singular: helmrelease, listKind: HelmReleaseList}
+  scope: Namespaced
+  versions:
+  - {name: v2, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: ocirepositories.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: OCIRepository, plural: ocirepositories, singular: ocirepository, listKind: OCIRepositoryList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: buckets.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: Bucket, plural: buckets, singular: bucket, listKind: BucketList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: helmcharts.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: HelmChart, plural: helmcharts, singular: helmchart, listKind: HelmChartList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
 `
 
 // cluster holds the namespaces, the writers' grant and the adapter's. The
@@ -137,6 +177,34 @@ metadata: {name: team-free}
 apiVersion: v1
 kind: Namespace
 metadata: {name: crossplane-system}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pacto-break-glass-edit, namespace: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: worker, namespace: team-break}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: pacto-env-sec}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-cache}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pacto-composition-installer, namespace: pacto-env-sec}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: worker, namespace: pacto-env-sec}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -240,6 +308,12 @@ func setup() error {
 	if err := applyTrustedRootPolicies(ctx); err != nil {
 		return err
 	}
+	if err := applyBreakGlassPolicy(ctx); err != nil {
+		return err
+	}
+	if err := applyInstallerPolicy(ctx); err != nil {
+		return err
+	}
 	probes := map[string]func() error{
 		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
 		"the trusted root policy": func() error {
@@ -248,6 +322,15 @@ func setup() error {
 		"the promoter-managed policy": func() error {
 			return as(iPromoter).Create(ctx, rootSecret(free, uniq("probe"), map[string]string{managedBy: "pacto"}, nil))
 		},
+	}
+	probes["the break-glass credentials policy"] = func() error {
+		return as("alice").Create(ctx, bgPod(uniq("probe"), "pacto-break-glass-edit"))
+	}
+	probes["the composition installer policy"] = func() error {
+		return as("alice").Create(ctx, installerPod(installer))
+	}
+	probes["the composition installer writers policy"] = func() error {
+		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {

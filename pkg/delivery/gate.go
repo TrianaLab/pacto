@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/netguard"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // GateRuntime is the built-in claim gate: what the running version does
@@ -161,7 +162,20 @@ type bearer struct {
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return b.base.RoundTrip(r)
+	resp, err := b.base.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	// A provider that echoes the credential never gets it into a verdict,
+	// which lands in Stage status and signed records (SEC-C-068). Bounded
+	// one past maxAnswer, so an answer over it is still refused as one.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(bytes.ReplaceAll(data, []byte(b.token), []byte("[redacted]"))))
+	return resp, nil
 }
 
 // withCredential is client sending token, client itself without one.
@@ -318,8 +332,18 @@ var CheckTimeout = time.Minute
 
 // checkWithin runs one check, giving up on it after CheckTimeout even when the
 // gate ignores its context. A gate that panics is Unknown: a bug in one
-// provider must not take the whole promoter down.
+// provider must not take the whole promoter down. A call the gate could not
+// complete is the verdict's cause, apart from its message (refusal.Cause):
+// the promoter persists the verdict, which remote callers read in fixed
+// words (sec-c p12 fixI).
 func checkWithin(ctx context.Context, g Gate, in GateInput, params map[string]string) Verdict {
+	ctx, causes := refusal.CollectCauses(ctx)
+	v := checkOrTimeout(ctx, g, in, params)
+	v.Cause = causes()
+	return v
+}
+
+func checkOrTimeout(ctx context.Context, g Gate, in GateInput, params map[string]string) Verdict {
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
 	done := make(chan Verdict, 1)
@@ -469,19 +493,12 @@ func postJSON(ctx context.Context, client Doer, u string, limit int, body, out a
 // doJSON sends req to the provider at u and decodes a 2xx answer into out,
 // with postJSON's errors. An answer over limit bytes is refused.
 func doJSON(client Doer, req *http.Request, u string, limit int, out any) error {
-	resp, err := client.Do(req)
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err // its text repeats the url, query and all
-	}
+	resp, err := send(client, req, u)
 	if err != nil {
-		return fmt.Errorf("%s did not answer: %w", where(u), err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
-	}
 	if len(data) > limit {
 		return fmt.Errorf("%s answered more than %d MiB", where(u), limit>>20)
 	}
@@ -489,6 +506,24 @@ func doJSON(client Doer, req *http.Request, u string, limit int, out any) error 
 		return fmt.Errorf("%s answered something that is not the expected JSON", where(u))
 	}
 	return nil
+}
+
+// send sends req to the provider at u and answers its 2xx response, with
+// postJSON's errors otherwise; the caller closes the body.
+func send(client Doer, req *http.Request, u string) (*http.Response, error) {
+	resp, err := client.Do(req)
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err // its text repeats the url, query and all
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s did not answer: %w", where(u), err)
+	}
+	if resp.StatusCode/100 != 2 {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
+	}
+	return resp, nil
 }
 
 // where names a provider URL for messages: scheme, host and path, with no
@@ -522,7 +557,7 @@ func (w Webhook) Check(ctx context.Context, in GateInput, params map[string]stri
 	err := postJSON(ctx, w.Client, w.URL, maxAnswer, map[string]any{"input": in, "params": params}, &a)
 	switch {
 	case err != nil:
-		return Verdict{Result: Unknown, Message: err.Error()}
+		return Verdict{Result: Unknown, Message: refusal.Cause(ctx, err)}
 	case a.Result != Pass && a.Result != Fail && a.Result != Unknown:
 		return Verdict{Result: Unknown, Message: fmt.Sprintf("%s answered result %q", where(w.URL), a.Result)}
 	case !slices.Contains(in.Subjects, a.Subject):

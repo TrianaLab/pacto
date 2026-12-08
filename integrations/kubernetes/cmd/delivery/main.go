@@ -63,6 +63,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -185,6 +186,9 @@ func runPromoter(args []string) error {
 			"deployer identity (profile platform). Needs --environment-deployer-role.")
 	deployerRole := fs.String("environment-deployer-role", "",
 		"The ClusterRole each service's deployer account is bound to in its own namespace by a RoleBinding.")
+	installerRole := fs.String("environment-installer-role", "",
+		"The ClusterRole the composition's installer account is bound to, by a RoleBinding, in the namespace of "+
+			"each environment Pacto provisions (profile platform). Empty binds none.")
 	createNamespaces := fs.Bool("environment-create-namespaces", false,
 		"Create the namespace a service is placed in when it does not exist: at once for a declared or observed "+
 			"placement, once a person's installation ladder confirmation allows it for any other.")
@@ -263,12 +267,12 @@ func runPromoter(args []string) error {
 	}
 	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure, pinSigner, recordRule), peers)
-	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
-		mgr.GetClient(), keychain, insecure, pinSigner, recordRule)); err != nil {
-		return err
-	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
 	if err != nil {
+		return err
+	}
+	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+		mgr.GetClient(), keychain, insecure, pinSigner, recordRule), pubs.VerifiedPlacement); err != nil {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
@@ -294,9 +298,9 @@ func runPromoter(args []string) error {
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
-		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
-		TrustedRoot: rootJSON, EnvironmentOfferings: rungs, ProvisionEnvironments: *provisionEnvironments,
-		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
+		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, InstallerRole: *installerRole,
+		CreateNamespaces: *createNamespaces, TrustedRoot: rootJSON, EnvironmentOfferings: rungs,
+		ProvisionEnvironments: *provisionEnvironments, RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
 	if err := firstErr(func() error { return readDeclarations(envs, *registry, recordOpts) },
@@ -433,7 +437,7 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 			if tag == "" {
 				continue
 			}
-			b, _, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+			b, _, err := settings.FetchDeclaration(ctx, repo, tag)
 			if err != nil {
 				return nil, err
 			}
@@ -587,7 +591,11 @@ func startPromoter(mgr manager.Manager, user string) error {
 		return err
 	}
 	ctrl.Log.Info("starting the Pacto delivery promoter", "version", version, "controllerUser", user)
-	return mgr.Start(ctrl.SetupSignalHandler())
+	// What the promoter writes in Stage and Operation status, remote callers
+	// of the dashboard and an HTTP MCP server read: a failed call's error is
+	// logged, never written there, but a gate verdict keeps it in its cause
+	// (sec-c p12 fixI).
+	return mgr.Start(refusal.LogCauses(ctrl.SetupSignalHandler()))
 }
 
 // promoterPolicy resolves the promoter's own apiserver username (derived from
@@ -603,9 +611,11 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 
 // addMemberHandoff keeps the approved members' hand-off keys in ref (the
 // --handoff-configmap, namespace/name) on a hub that reads joins, under the
-// record trust's requirePostQuantum rule o carries; nothing on a member,
-// without a targets repository or with no ref.
-func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
+// record trust's requirePostQuantum rule o carries, with the verified
+// placement policy placement reads; nothing on a member, without a targets
+// repository or with no ref.
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions,
+	placement func(context.Context) (*core.PlacementPolicy, string)) error {
 	ns, name, ok := strings.Cut(ref, "/")
 	if !ok || member || o.Repository == "" {
 		return nil
@@ -615,7 +625,7 @@ func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.P
 		return err
 	}
 	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name,
-		RequirePostQuantum: o.RequirePostQuantum})
+		RequirePostQuantum: o.RequirePostQuantum, Placement: placement})
 }
 
 // trustRule is the requirePostQuantum rule of the trust config in file,

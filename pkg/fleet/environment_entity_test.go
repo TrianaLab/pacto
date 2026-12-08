@@ -48,7 +48,7 @@ func previewTarget(service, version, ns, env string) RawTarget {
 func envReport(phase evidence.ProvisionPhase) RawProvisioning {
 	return report(func(r *RawProvisioning) {
 		r.Service, r.Digest, r.Name, r.Environment, r.Phase, r.ExternalRef = "payments", testDigest(acme, "payments", "0.9.0"), EnvironmentUse, "pr-482", string(phase), "pr-482"
-		r.Cluster = &evidence.ProducedCluster{UID: clusterA, OIDCIssuer: "https://pr-482.example", MemberKeyID: "sha256:ab", KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+		r.Cluster = &evidence.ProducedCluster{UID: clusterA, OIDCIssuer: "https://pr-482.example", MemberKeyID: "sha256:ab", KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}
 	})
 }
 

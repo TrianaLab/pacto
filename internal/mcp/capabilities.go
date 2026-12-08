@@ -138,7 +138,7 @@ func fleetInstallation(ctx context.Context, opts FleetOptions, in *fleet.Install
 	}
 	if c := opts.Clusters; c != nil {
 		l, err := c(ctx)
-		productview.InstallationPending(in, l, err)
+		productview.InstallationPending(ctx, in, l, err)
 	}
 }
 

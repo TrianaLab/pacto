@@ -27,7 +27,7 @@ import (
 func (re *recEnv) envConcluded(name string, seq int64, outcome delivery.Outcome, edit ...func(*dv1.Operation)) *dv1.Operation {
 	re.t.Helper()
 	c := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Configuration: "environment", Produces: envoffering.ProducesCluster,
-		Namespace: delivery.EnvironmentNamespace, Name: "pr-482"}
+		Namespace: delivery.EnvironmentNamespaceOf("pr-482"), Name: "pr-482"}
 	o := envOp(name, "pr-482", promoterSA)
 	o.Spec.Params = delivery.Params{To: contractRef(c1), PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c})}
 	o.Spec.RequestedBy = &delivery.PublisherIdentity{Subject: "agent@acme", Class: delivery.ClassAgent}

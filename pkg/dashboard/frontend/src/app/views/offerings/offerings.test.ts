@@ -275,6 +275,23 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
   });
 
+  it('lists the sensitive files a person reviews, ahead of the preview', async () => {
+    plan.mockResolvedValue({ plan: { service: 'gifts', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/gifts', initCli: 'pacto init gifts', sensitive: ['.github/workflows/x.yml'], files: [{ path: '.github/workflows/x.yml', text: 'on: push\n' }], filesTotal: 66 }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
+    show('#/golden-paths/http-service/create', { gp });
+    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
+    set(0, 'gifts'); set(1, 'payments-team');
+    flushSync();
+    // the first Publish stops at the sensitive files: a person reads them before anything is written
+    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
+    await settle();
+    expect(accept).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="create-sensitive-files"]')?.textContent).toContain('.github/workflows/x.yml');
+    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
+    await settle();
+    expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i' }));
+  });
+
   it('downloads the zip before a name is typed, as the placeholder service, and writes nothing (catalog-16)', async () => {
     plan.mockResolvedValue({ plan: { service: 'my-service', contract: { text: 'x' }, files: [{ path: 'pacto.yaml', content: 'x' }] }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
     const url = vi.fn(() => 'blob:x');

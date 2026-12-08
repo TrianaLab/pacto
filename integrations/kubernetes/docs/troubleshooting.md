@@ -341,3 +341,30 @@ has not signed it. The recorder signs only Approvals made after it first saw
 the approval admission policy, and it keeps that moment in memory, so an
 Approval made before a recorder restart never gets a record: approve again.
 [Signed approvals](delivery-signed-approvals.md) has the rest.
+
+## A composition stays unready with `InstallerAccountRefused`
+
+In each `pacto-env-<environment>` namespace only Crossplane core, Pacto, the
+composition installer and the vcluster it installs write Flux sources,
+releases, ConfigMaps and Secrets; in `platform.compositionInstaller.namespaces`
+they alone write an installer release, a composed object or a
+`pacto-installer-*` source. Break-glass groups write in both too. Crossplane
+never adopts an object another writer created under a name the composition
+uses (one left from before the upgrade, or written by the installer or the
+vcluster), and in a listed namespace an installer release reads no
+`valuesFrom` or `postBuild.substituteFrom` and its chart only from a
+`pacto-installer-*` source. Either way the composite stays
+unready and its events read `InstallerAccountRefused`:
+
+```bash
+kubectl get events -n <namespace> --field-selector involvedObject.name=<composite>
+```
+
+The event names the object. Remove it and the composition creates its own.
+Only the writers above delete in `pacto-env-<environment>`, so a person's
+deletion is refused with `InstallerAccountRefused` too: delete the composite
+first, then the object as Crossplane core, which needs impersonation rights:
+`kubectl delete --as system:serviceaccount:<crossplane-namespace>:crossplane`.
+Then create the composite again. For a release that
+reads values from a Secret or ConfigMap, set the values in the release's own
+spec in the composition.

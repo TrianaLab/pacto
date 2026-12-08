@@ -151,7 +151,7 @@ func TestNarrowedVariableIsBreaking(t *testing.T) {
 func TestSensitiveTemplateFileFlagged(t *testing.T) {
 	base := pathBundle("1.0.0", map[string]string{"Dockerfile": "FROM a\n", "CODEOWNERS": "* @a\n", "deploy.yaml": "x: 1\n", "README.md": "a\n"})
 	next := pathBundle("1.1.0", map[string]string{"Dockerfile": "FROM a\n", ".github/workflows/ci.yml": "on: push\n",
-		"deploy.yaml": "valueFrom:\n  secretKeyRef: {}\n", "README.md": "b\n"})
+		"deploy.yaml": "valueFrom:\n  secretKeyRef: {}\n", "README.md": "b\n", "skeletons/go/.github/workflows/pr.yml": "on: pull_request_target\n"})
 	p := &ci.Plan{}
 	(&Service{}).ciGoldenPaths(t.Context(), p, []*ciFolder{{row: ci.Row{Changed: "yes"}, b: next, base: base}}, nil)
 	var got []string
@@ -161,7 +161,7 @@ func TestSensitiveTemplateFileFlagged(t *testing.T) {
 		}
 		got = append(got, r.Path)
 	}
-	if !slices.Equal(got, []string{".github/workflows/ci.yml", "CODEOWNERS", "deploy.yaml"}) {
+	if !slices.Equal(got, []string{".github/workflows/ci.yml", "CODEOWNERS", "deploy.yaml", "skeletons/go/.github/workflows/pr.yml"}) {
 		t.Fatalf("sensitive = %v", got)
 	}
 }

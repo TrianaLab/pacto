@@ -156,6 +156,7 @@ is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 {{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
 {{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
 {{- with $b.requirePostQuantum }}{{ $_ := set $out "requirePostQuantum" . }}{{ end }}
+{{- with $b.helmRepositories }}{{ $_ := set $out "helmRepositories" . }}{{ end }}
 {{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
 {{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}
@@ -940,6 +941,16 @@ service no applier runs: the ladder runs under profile platform with Flux on.
 {{- if and (include "pacto-operator.delivery.environments" .) (include "pacto-operator.platform" .) (include "pacto-operator.delivery.flux" .) }}true{{ end -}}
 {{- end }}
 
+{{/*
+"true" when the promoter provisions environments and binds the composition's
+installer account in each environment's own namespace: it creates appliers
+(profile platform with Flux, whose HelmReleases the compositions compose) and
+delivery.environments.provision is on, outside scope namespace.
+*/}}
+{{- define "pacto-operator.delivery.provisionEnvironments" -}}
+{{- if and (include "pacto-operator.delivery.createAppliers" .) (dig "environments" "provision" true .Values.delivery) (not (include "pacto-operator.hardened" .)) }}true{{ end -}}
+{{- end }}
+
 {{- define "pacto-operator.rbac.clusterIdentityRule" -}}
 - apiGroups: [""]
   resources: [namespaces]
@@ -958,6 +969,12 @@ upgrade from a release without the key rendering. Empty means cluster-wide.
 {{- range $list }}
 {{- if eq . $.Values.nodeAgent.namespace }}
 {{- fail (printf "controller.watchNamespaces must not hold the node agent namespace %s: the operator already holds its own rules there" .) }}
+{{- end }}
+{{- if eq . "pacto-environments" }}
+{{- fail "controller.watchNamespaces must not hold pacto-environments: the organization's member recorder key and Evidence Server trust live there, and a watch Role reads Secrets" }}
+{{- end }}
+{{- if hasPrefix "pacto-env-" . }}
+{{- fail (printf "controller.watchNamespaces must not hold an environment's namespace %s: that environment cluster's admin kubeconfig lives there, and a watch Role reads Secrets" .) }}
 {{- end }}
 {{- end }}
 {{- toYaml $list }}

@@ -133,6 +133,9 @@ tests:
       - equal:
           path: spec.matchConditions[0].expression
           value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer'"
+      - equal:
+          path: spec.validations[0].expression
+          value: "has(object.metadata.labels) && 'pacto.trianalab.io/block' in object.metadata.labels"
       - matchRegex:
           path: spec.validations[1].expression
           pattern: skipDependencyResolution == true
@@ -170,7 +173,16 @@ tests:
           pattern: "crossplane.io/composite.*system:serviceaccount:pacto-operator-system:pacto-"
       - matchRegex:
           path: spec.matchConditions[0].expression
-          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator'\\)"
+          pattern: "!\\(request.userInfo.username in \\['system:serviceaccount:pacto-operator-system:pacto-operator', 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-operator-system:pacto-operator-idp-installer'\\]\\)"
+      # The idp installer installs Envoy Gateway and cert-manager, whose CRDs
+      # and namespaces are access kinds, so it is one of the release's own
+      # (sec-c p12 fixL).
+      # A provider named after the release (pacto-operator-x, SA
+      # pacto-pacto-operator-x or pacto-operator-x) stays guarded: the
+      # exemption is by exact name, never by prefix (sec-c p12 F20).
+      - notMatchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator"
 
   - it: the operator runs the installer
     template: templates/deployment.yaml

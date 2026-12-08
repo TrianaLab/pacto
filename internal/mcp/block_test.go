@@ -495,7 +495,8 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 		}
 	}
 	viewErr = errors.New("review failed")
-	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
+	// Over HTTP the failed review reads fixed words (sec-c p12 fixD).
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
 		t.Errorf("list with an unreadable view: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
@@ -555,7 +556,7 @@ func TestBlockGetConsumersViewLostAndHistory(t *testing.T) {
 		return map[string]bool{block.ParseRef(pgRef).Repo: true}, nil
 	}}
 	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: once})), "pacto_block_get",
-		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
+		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
 		t.Errorf("consumers with a view lost: %s", contentText(res))
 	}
 	older := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{Registry: olderBlocks{&fakeBlocks{blocks: []block.Block{pgBlock(t)}}}})}}))

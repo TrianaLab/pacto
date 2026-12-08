@@ -343,6 +343,14 @@ func (r PlacementRule) Places(service, environment string) bool {
 	return servesService(r.Services, service) && (slices.Contains(r.Environments, environment) || slices.Contains(r.Environments, "*"))
 }
 
+// PlacedNamespace is the namespace the first rule of rules that places
+// service in environment on the cluster with uid cluster renders, as
+// ResolvePlacement renders it; false when no rule places it.
+func PlacedNamespace(rules []PlacementRule, cluster, service, environment string) (string, bool) {
+	p, ok, _ := placeByPolicy(PlacementInput{Service: ServiceRef{Name: service}, Rung: environment, ClusterUID: cluster, Policy: rules})
+	return p.Namespace, ok
+}
+
 func placeByPolicy(in PlacementInput) (Placement, bool, string) {
 	for _, r := range in.Policy {
 		if (len(r.ClusterUIDs) == 0 || slices.Contains(r.ClusterUIDs, in.ClusterUID)) && r.Places(in.Service.Name, in.Rung) {

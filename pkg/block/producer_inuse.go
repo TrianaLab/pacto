@@ -24,7 +24,7 @@ func producerWrites() []GVK {
 func producerDocCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, producer.File, err.Error())}
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, producer.File, "the producer declaration does not parse").WithCause(err)}
 	}
 	return producer.Check(d)
 }

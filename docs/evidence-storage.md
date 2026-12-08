@@ -47,3 +47,19 @@ keys:
     allowedObservationKinds: [ResourceProvisioned]
     allowedContractRepos: [ghcr.io/acme/payments]
 ```
+
+## Reading evidence back
+
+The Evidence Server reads a stored record only when its trust store admits it
+now: the record's key is listed, names the record's producer and may report on
+the record's contract repository (`allowedContractRepos`). It skips a record
+dated in the future and keeps each target apart per contract repository. A
+writer to one repository under a subject prefix therefore controls only the
+evidence a trusted key may report there. A record of a key you remove from the
+trust store stops being read. A malformed artifact on a revision only a ledger
+names blocks writes to that revision alone.
+
+`/ready` and `/targets` read the registry at most once every 5 seconds and
+share that read between concurrent callers; an accepted envelope starts a new
+read. The server checks a posted envelope's signature before it reads the
+registry, so an unsigned body costs no registry request.

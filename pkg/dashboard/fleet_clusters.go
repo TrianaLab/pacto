@@ -74,14 +74,14 @@ func (s *Server) getClusterInstall(ctx context.Context, in *clusterInstallInput)
 	l, err := s.opts.ClusterJoins(ctx)
 	switch {
 	case err != nil:
-		return nil, huma.Error502BadGateway("the member clusters could not be read from the registry: " + err.Error())
+		return nil, huma.Error502BadGateway("the member clusters could not be read from the registry: " + refusal.Cause(ctx, err))
 	case !l.CanApprove:
 		return nil, huma.Error403Forbidden("the member install is for those who may approve clusterjoins")
 	}
 	b, err := s.opts.ClusterInstall(ctx, in.From)
 	switch {
 	case errors.As(err, new(HubReadError)):
-		return nil, huma.Error502BadGateway("the hub could not be read for the member install: " + err.Error())
+		return nil, huma.Error502BadGateway("the hub could not be read for the member install: " + refusal.Cause(ctx, err))
 	case errors.Is(err, delivery.ErrNoChartVersion):
 		return nil, huma.Error422UnprocessableEntity("the hub's operator advertises no chart version: run pacto cluster install --from " + in.From + " --chart-version <version>")
 	case err != nil:
@@ -160,7 +160,7 @@ func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*
 	if !caller.Policy.IsHuman(caller.Identity) {
 		return nil, Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot approve a member cluster: the apiserver says "+caller.User+" is an agent")
 	}
-	a, ok := api.(ClusterApprover)
+	a, ok := deliveryAs[ClusterApprover](api)
 	if !ok {
 		return nil, Refuse(http.StatusNotImplemented, refusal.PersonSigningUnavailable, "this dashboard signs no join approval as you: run "+cmd)
 	}
@@ -193,7 +193,7 @@ type clustersOutput struct {
 func (s *Server) getClusters(ctx context.Context, _ *struct{}) (*clustersOutput, error) {
 	l, err := s.opts.ClusterJoins(ctx)
 	if err != nil {
-		return nil, huma.Error502BadGateway("the member clusters could not be read from the registry: " + err.Error())
+		return nil, huma.Error502BadGateway("the member clusters could not be read from the registry: " + refusal.Cause(ctx, err))
 	}
 	return &clustersOutput{Body: l}, nil
 }

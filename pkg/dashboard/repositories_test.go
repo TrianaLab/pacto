@@ -134,7 +134,10 @@ func TestWithRunsRestrictedReads(t *testing.T) {
 		return stats.RecordSet{}, errors.New("dial tcp secret.internal")
 	}
 	for _, view := range []func(context.Context, *fleet.Query) (*fleet.Query, error){nil, shopView} {
-		o.View = view
+		o.View, o.Auth = view, nil
+		if view == nil {
+			o.Auth = localAuth()
+		}
 		rec := badgeGet(o, "/api/fleet/entities?kinds=repository")
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "ghcr.io/acme/stats") || strings.Contains(rec.Body.String(), "secret.internal") != (view == nil) {
 			t.Errorf("read error (view %v): %d %s", view != nil, rec.Code, rec.Body)

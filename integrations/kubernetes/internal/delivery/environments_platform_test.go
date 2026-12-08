@@ -40,15 +40,136 @@ func signedMap(t *testing.T, ss *sigtest.Sigstore, m block.PlatformMap, kind str
 // declaration.
 func signedDoc(t *testing.T, ss *sigtest.Sigstore, doc, kind string, agent bool) []byte {
 	t.Helper()
+	return signedDocAt(t, ss, delivery.SettingsDeclaration{Values: doc, Kind: kind, Agent: agent})
+}
+
+// signedDocAt is d signed keyless by ana@acme.com.
+func signedDocAt(t *testing.T, ss *sigtest.Sigstore, d delivery.SettingsDeclaration) []byte {
+	t.Helper()
 	signer, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return sigtest.Token("ana@acme.com", personIssuer), nil }, ss.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := delivery.SignSettings(t.Context(), signer, delivery.SettingsDeclaration{Values: doc, Kind: kind, Agent: agent})
+	b, err := delivery.SignSettings(t.Context(), signer, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// TestOlderDeclarationsAreNeverRead: once the promoter verified a
+// declaration of a platform map, gate block or placement, one of a lower
+// sequence (an older one a person signed, read as the newest after the newer
+// tags were deleted) is never used: the last verified one stays
+// (sec-c p12 F1, F5).
+func TestOlderDeclarationsAreNeverRead(t *testing.T) {
+	ss := sigtest.New(t)
+	doc, _ := yaml.Marshal(twoLadders.Values())
+	ladder := func(tag string) []byte {
+		return signedDocAt(t, ss, delivery.SettingsDeclaration{Values: string(doc), Kind: string(block.KindLadder), Tag: tag})
+	}
+	gate := func(tag string) []byte {
+		return signedDocAt(t, ss, delivery.SettingsDeclaration{Values: "type: approval\napprovers: [platform]\n", Kind: string(block.KindPolicy), Tag: tag})
+	}
+	here := "environment: staging\ntarget: {cluster: team-a, namespace: team-a-staging}\n"
+	place := func(tag string) []byte {
+		return signedDocAt(t, ss, delivery.SettingsDeclaration{Values: here, Kind: string(block.KindPlacement), Tag: tag})
+	}
+	var mapB, gateB, placeB []byte
+	r := &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss), ClusterName: "team-a",
+		Platform: func(context.Context) ([]byte, string, error) {
+			return mapB, "sha256:" + string(mapB[len(mapB)-8:]), nil
+		},
+		Gate:       func(context.Context, string) ([]byte, string, error) { return gateB, "reg/pacto-gates@sha256:g", nil },
+		Placements: func(context.Context) (map[string][]byte, error) { return map[string][]byte{"staging-a": placeB}, nil }}
+	mapB, gateB, placeB = ladder("ladder-2"), gate("prod-approval-2"), place("staging-a-2")
+	if m, unread := r.platformReader().readPlatform(t.Context()); m == nil || unread != "" {
+		t.Fatal(unread)
+	}
+	if g := r.gateBlock(t.Context(), "prod-approval"); g.Unread != "" {
+		t.Fatal(g.Unread)
+	}
+	if rules, why := r.platformReader().placementRules(t.Context()); len(rules) != 1 || why != "" {
+		t.Fatal(why)
+	}
+	mapB, gateB, placeB = ladder("ladder-1"), gate("prod-approval-1"), place("staging-a-1")
+	if _, unread := r.platformReader().readPlatform(t.Context()); !strings.Contains(unread, "ladder-1, older than ladder-2") || !strings.Contains(unread, "stays") {
+		t.Fatal(unread)
+	}
+	if g := r.gateBlock(t.Context(), "prod-approval"); !strings.Contains(g.Unread, "prod-approval-1, older than prod-approval-2") {
+		t.Fatal(g.Unread)
+	}
+	if rules, why := r.platformReader().placementRules(t.Context()); len(rules) != 0 || !strings.Contains(why, "staging-a-1, older than staging-a-2") {
+		t.Fatal(why)
+	}
+	// A newer one is read again.
+	mapB = ladder("ladder-3")
+	if m, unread := r.platformReader().readPlatform(t.Context()); m == nil || unread != "" {
+		t.Fatal(unread)
+	}
+}
+
+// TestNewestDeclarationTagsSurviveARestart: the newest platform map, gate
+// block and placement tags a promoter verified are kept in the private
+// state, so a promoter started after the newer tags were deleted still
+// refuses the older declarations (DeclarationReplayed), and one that cannot
+// read the private state takes none as newer (sec-c p12 F1, F5).
+func TestNewestDeclarationTagsSurviveARestart(t *testing.T) {
+	ss := sigtest.New(t)
+	doc, _ := yaml.Marshal(twoLadders.Values())
+	sign := func(values, kind, tag string) []byte {
+		return signedDocAt(t, ss, delivery.SettingsDeclaration{Values: values, Kind: kind, Tag: tag})
+	}
+	here := "environment: staging\ntarget: {cluster: team-a, namespace: team-a-staging}\n"
+	var mapB, gateB, placeB []byte
+	f := newEnvFixture(t, interceptor.Funcs{})
+	wire := func(r *EnvironmentReconciler) {
+		r.Policy, r.ClusterName = withSigners(delivery.ClassPolicy{}, ss), "team-a"
+		r.Platform = func(context.Context) ([]byte, string, error) { return mapB, "sha256:m", nil }
+		r.Gate = func(context.Context, string) ([]byte, string, error) { return gateB, "reg/pacto-gates@sha256:g", nil }
+		r.Placements = func(context.Context) (map[string][]byte, error) { return map[string][]byte{"staging-a": placeB}, nil }
+	}
+	wire(f.r)
+	mapB = sign(string(doc), string(block.KindLadder), "ladder-2")
+	gateB = sign("type: approval\napprovers: [platform]\n", string(block.KindPolicy), "prod-approval-2")
+	placeB = sign(here, string(block.KindPlacement), "staging-a-2")
+	if m, unread := f.r.platformReader().readPlatform(t.Context()); m == nil || unread != "" {
+		t.Fatal(unread)
+	}
+	if g := f.r.gateBlock(t.Context(), "prod-approval"); g.Unread != "" {
+		t.Fatal(g.Unread)
+	}
+	if rules, why := f.r.platformReader().placementRules(t.Context()); len(rules) != 1 || why != "" {
+		t.Fatal(why)
+	}
+	if err := f.r.writePlacements(t.Context(), nil, &placementState{}); err != nil {
+		t.Fatal(err)
+	}
+	// A restart: a new promoter over the same private state.
+	restarted := &EnvironmentReconciler{Client: f.c, APIReader: f.c, Namespace: deliveryNS}
+	wire(restarted)
+	mapB = sign(string(doc), string(block.KindLadder), "ladder-1")
+	gateB = sign("type: approval\napprovers: [platform]\n", string(block.KindPolicy), "prod-approval-1")
+	placeB = sign(here, string(block.KindPlacement), "staging-a-1")
+	if m, unread := restarted.platformReader().readPlatform(t.Context()); m != nil || !strings.Contains(unread, "DeclarationReplayed: it is ladder-1, older than ladder-2") {
+		t.Fatal(unread)
+	}
+	if g := restarted.gateBlock(t.Context(), "prod-approval"); !strings.Contains(g.Unread, "prod-approval-1, older than prod-approval-2") {
+		t.Fatal(g.Unread)
+	}
+	if rules, why := restarted.platformReader().placementRules(t.Context()); len(rules) != 0 || !strings.Contains(why, "staging-a-1, older than staging-a-2") {
+		t.Fatal(why)
+	}
+	// A private state that cannot be read takes no declaration as newer.
+	broken := &EnvironmentReconciler{APIReader: interceptor.NewClient(f.c, interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return errors.New("apiserver down")
+		}}), Namespace: deliveryNS}
+	wire(broken)
+	mapB = sign(string(doc), string(block.KindLadder), "ladder-3")
+	if _, unread := broken.platformReader().readPlatform(t.Context()); !strings.Contains(unread, "could not be read (apiserver down)") {
+		t.Fatal(unread)
+	}
 }
 
 // TestReadPlatformVerifiesTheMap: a person's map is used as it is, the
