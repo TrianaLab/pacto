@@ -323,6 +323,22 @@ func TestSummaryCounts(t *testing.T) {
 	if s := Summarize(Evidence{Err: "eof"}, opts, nil); s.Status != SecurityUnknown || s.Reason != ReasonEvidenceUnreadable {
 		t.Errorf("unreadable summary = %+v", s)
 	}
+	// OpenFindings names what Summarize counts open, each once.
+	open := OpenFindings(Evidence{Images: []Image{a, b}}, opts, ex)
+	if len(open) != len(want.Findings) {
+		t.Errorf("open findings = %+v", open)
+	}
+	if OpenFindings(Evidence{NoImage: true}, opts, nil) != nil || OpenFindings(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), opts, nil) != nil {
+		t.Error("no image or no scan has open findings")
+	}
+	// Findings are bounded; every one still counts.
+	var many []Finding
+	for i := range MaxSummaryFindings + 1 {
+		many = append(many, Finding{ID: fmt.Sprintf("CVE-2026-%04d", i), Severity: SeverityLow})
+	}
+	if s := Summarize(one(gateImage(many...)), opts, nil); len(s.Findings) != MaxSummaryFindings || s.Open.Low != MaxSummaryFindings+1 {
+		t.Errorf("bounded summary: %d findings, %d low", len(s.Findings), s.Open.Low)
+	}
 }
 
 func gateImage(fs ...Finding) Image {

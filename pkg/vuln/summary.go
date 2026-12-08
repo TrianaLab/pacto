@@ -193,7 +193,11 @@ func OpenFindings(e Evidence, o Options, ex []Exception) []Finding {
 		}
 		for _, f := range v.scan.Findings {
 			all := append([]string{f.ID}, f.Aliases...)
-			if !seen[f.ID] && !clears(v.cover(all)) && !excepted(ex, all, o.Now) {
+			// A VEX statement clears a finding for its own image only, as in addImage.
+			if seen[f.ID] || clears(v.cover(all)) {
+				continue
+			}
+			if !excepted(ex, all, o.Now) {
 				out = append(out, f)
 			}
 			seen[f.ID] = true

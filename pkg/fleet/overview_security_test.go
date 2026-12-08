@@ -1,6 +1,10 @@
 package fleet
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/vuln"
+)
 
 // TestOverviewSecurityNamesTheOpenAdvisories: the overview names each open
 // advisory a running revision carries with the services in production; a VEX
@@ -37,5 +41,23 @@ func TestOverviewEvidenceTally(t *testing.T) {
 	}
 	if e := buildDomainSnap(t, "oci", &Collection{}).Overview().Evidence; e.Revisions != 0 || e.Scanned != 0 {
 		t.Fatalf("an empty fleet reads %+v", e)
+	}
+}
+
+// TestOverviewSecurityCountsUnknownAndRanks: a revision whose security is
+// unknown is counted, and with checkout's VEX statement gone advisories rank by severity, then reach, then id.
+func TestOverviewSecurityCountsUnknownAndRanks(t *testing.T) {
+	q := securityFleet(t)
+	for _, r := range q.snap.Revisions {
+		if r.Security != nil && r.evidence != nil {
+			r.Security.Status = vuln.SecurityUnknown
+			for i := range r.evidence.Images {
+				r.evidence.Images[i].VEX = nil
+			}
+		}
+	}
+	s := q.overviewSecurity(fixedNow())
+	if s == nil || s.Unknown == 0 || len(s.Advisories) < 2 {
+		t.Fatalf("security = %+v", s)
 	}
 }

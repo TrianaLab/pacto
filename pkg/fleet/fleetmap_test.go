@@ -502,6 +502,10 @@ func TestMapExternalsGroup(t *testing.T) {
 		m.Totals.Externals != 1 || g.Match.Percent != nil {
 		t.Errorf("groups %+v", m.Groups)
 	}
+	// An audience counts the externals its own services consume.
+	if m := mustMap(t, q, MapQuery{Audience: &Audience{OwnerKeys: []string{"team:a"}}}); m.Totals.Externals != 1 {
+		t.Errorf("audience totals %+v", m.Totals)
+	}
 }
 
 func TestMapGroupsFoldPastMax(t *testing.T) {
