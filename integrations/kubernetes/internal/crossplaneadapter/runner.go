@@ -123,6 +123,9 @@ type Runner struct {
 	// applied is what the adapter last reported of each object it applied,
 	// by namespace/name: its phase, reason and expiry, and when.
 	applied map[string]appliedTrack
+	// seen is every object observeApplied reports on, by namespace/name, as
+	// the state ConfigMap holds it once seenSaved: what reports one gone.
+	seen, seenSaved map[string]seenObject
 	// failed is the intent (stream and seq) the last ticks failed on,
 	// failedTries how many in a row.
 	failed      string
@@ -401,6 +404,8 @@ func (r *Runner) observeApplied(ctx context.Context) {
 		r.Log.Error(err, "applied objects not observed; retrying on the next tick")
 		return
 	}
+	remember := r.loadSeen(ctx)
+	listed := map[string]bool{}
 	for i := range xrds {
 		f, err := formOfXRD(&xrds[i])
 		if err != nil {
@@ -414,12 +419,16 @@ func (r *Runner) observeApplied(ctx context.Context) {
 		for j := range list.Items {
 			obj := &list.Items[j]
 			key := obj.GetNamespace() + "/" + obj.GetName()
+			listed[key] = true
 			if obj.GetAnnotations()[AnnotationRevision] == "" || r.wraps[key] != nil {
 				continue
 			}
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
 				expiresAt: expires, reason: reportReason(obj, unread)}
+			if remember {
+				r.remember(key, f, obj, o)
+			}
 			if t, ok := r.applied[key]; ok && t.sig == appliedSig(o) && r.now().Sub(t.at) < wrapReportEvery {
 				continue
 			}
@@ -428,6 +437,21 @@ func (r *Runner) observeApplied(ctx context.Context) {
 			r.report(p, c, o)
 		}
 	}
+	if remember {
+		r.reportGone(ctx, listed)
+		r.saveSeen(ctx)
+	}
+}
+
+// remember keeps obj, at key, as an object whose deletion outside Pacto the
+// adapter reports. One already Deleting it forgets: its Deleting report is
+// this one or went before.
+func (r *Runner) remember(key string, f form, obj *unstructured.Unstructured, o outcome) {
+	if o.phase == evidence.PhaseDeleting {
+		delete(r.seen, key)
+		return
+	}
+	r.seen[key] = seenOf(f, obj)
 }
 
 // ready is what the Ready object obj of c comes to: the paths where it
@@ -583,6 +607,7 @@ func existingObject(u *unstructured.Unstructured) map[string]any {
 func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
 	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ref string) (outcome, error) {
 	if existing == nil {
+		r.forget(ctx, c.Namespace+"/"+c.Name)
 		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
 	}
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
@@ -603,6 +628,7 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
 		return outcome{}, err
 	}
+	r.forget(ctx, c.Namespace+"/"+c.Name)
 	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
 }
 

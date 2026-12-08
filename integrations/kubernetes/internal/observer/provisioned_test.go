@@ -18,6 +18,8 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -281,6 +283,58 @@ func TestProvisionedUnchangedRequestVerifies(t *testing.T) {
 			v := delivery.ContractVerdict(delivery.ContractCheck{ContractRef: in.ContractRef, Applied: true,
 				Pactos: []delivery.PactoView{p}})
 			if v.Result != tc.gate {
+				t.Errorf("verify gate %s (%s), want %s", v.Result, v.Message, tc.gate)
+			}
+		})
+	}
+}
+
+// A resource deleted outside Pacto, which the adapter reports Deleting with crossplaneadapter.GoneReason over
+// its last Ready report, never reads Ready on any surface: its configuration is NonCompliant with the reason
+// when the report is about the current revision, and Unknown when it is about an earlier revision whose
+// Ready report the current one carried, so the promote is held either way.
+func TestProvisionedGoneResourceIsNeverReady(t *testing.T) {
+	goneAt := provNow.Add(-30 * time.Second)
+	deleted := func(r *fleet.RawProvisioning) {
+		r.Phase, r.Reason, r.ObservedAt, r.AcceptedAt = "Deleting", crossplaneadapter.GoneReason, goneAt, &goneAt
+	}
+	earlier := func(r *fleet.RawProvisioning) {
+		r.Digest, r.ExternalRef = provDigest("payments", "0.8.0"), "XRoute pr-482/payments-route-pr-482"
+	}
+	cases := []struct {
+		name  string
+		raws  []fleet.RawProvisioning
+		carry bool
+		want  string
+		gate  delivery.Result
+		msg   string
+	}{
+		{"about the current revision", []fleet.RawProvisioning{routeReport(), routeReport(deleted)}, false,
+			"NonCompliant", delivery.Fail, "its provider reports Deleting: " + crossplaneadapter.GoneReason},
+		{"about the earlier revision carried", []fleet.RawProvisioning{routeReport(earlier), routeReport(earlier, deleted)}, true,
+			"Unknown", delivery.Unknown, "last report is for 0.8.0; 0.9.0 has no report yet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := provInput(tc.raws, "")
+			if tc.carry {
+				in.PublishedContract = in.Contract
+				in.EarlierRevision = func(context.Context, string) *contract.Bundle {
+					return &contract.Bundle{Contract: payments("0.8.0"), FS: fstest.MapFS{}}
+				}
+			} else if fleet := fleetState(t, tc.raws, "pr-482"); fleet != tc.want {
+				t.Errorf("fleet %s, want %s", fleet, tc.want)
+			}
+			status, msg := operatorStatus(t, in)
+			if status != tc.want || !strings.Contains(msg, tc.msg) {
+				t.Fatalf("operator %s %q, want %s %q", status, msg, tc.want, tc.msg)
+			}
+			var p delivery.PactoView
+			p.Metadata.Namespace, p.Metadata.Name = "pr-482", "payments"
+			p.Status.ContractStatus = status
+			p.Status.EvaluatedRevision = &delivery.EvaluatedView{ContractDigest: in.BundleDigest}
+			if v := delivery.ContractVerdict(delivery.ContractCheck{ContractRef: in.ContractRef, Applied: true,
+				Pactos: []delivery.PactoView{p}}); v.Result != tc.gate {
 				t.Errorf("verify gate %s (%s), want %s", v.Result, v.Message, tc.gate)
 			}
 		})
