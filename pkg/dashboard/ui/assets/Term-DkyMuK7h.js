@@ -1,0 +1,1 @@
+import{Br as e,Nr as t,Sr as n,Xr as r,Zr as i,dn as a,rr as o,wr as s,xr as c}from"./index-CV30xYSg.js";var l=s(`<dfn class="term" tabindex="0"> </dfn>`);function u(s,u){i(u,!0);var d=l(),f=e(d,!0);t(()=>{o(d,`data-term`,u.k),c(f,u.text||a[u.k][0])}),n(s,d),r()}export{u as t};
