@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -82,10 +84,14 @@ func TestNewBlockCallerWorkloadAndSettings(t *testing.T) {
 		t.Fatal("an unreadable release reads as none")
 	}
 	dep := obj("apps/v1", "Deployment", "pacto", "pacto", map[string]any{})
-	dep.SetLabels(map[string]string{"kubernetes.io/instance": "pacto"})
+	dep.SetLabels(map[string]string{"app.kubernetes.io/instance": "pacto"})
 	dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{{Version: "v1", Resource: "secrets"}: "SecretList"}, dep)
 	if bc, err = NewBlockCaller(t.Context(), svc, DeclareRequest{Detected: "k8s:pacto/pacto"}, settings, RunTrust{}, &bytes.Buffer{}, dyn); err != nil || bc.Release == nil {
 		t.Fatalf("%+v %v", bc.Release, err)
+	}
+	// the release's instance label names the Helm release whose Secrets hold the live values
+	if !slices.ContainsFunc(dyn.Actions(), func(a k8stesting.Action) bool { return a.GetVerb() == "list" && a.GetResource().Resource == "secrets" }) {
+		t.Fatalf("the live values were never read: %v", dyn.Actions())
 	}
 }
 

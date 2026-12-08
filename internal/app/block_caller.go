@@ -139,7 +139,7 @@ func settingsCaller(ctx context.Context, svc *Service, req DeclareRequest, bc *B
 	}
 	var err error
 	if bc.Release, err = PactoRelease(ctx, req.Dynamic, req.Detected); err == nil {
-		if rel := bc.Release.Labels["kubernetes.io/instance"]; rel != "" {
+		if rel := bc.Release.Labels["app.kubernetes.io/instance"]; rel != "" {
 			// ponytail: a release Pacto cannot read (no rights on its
 			// Secrets) shows no drift rather than refusing the plan.
 			bc.Live, _ = ReadLiveValues(ctx, req.Dynamic, bc.Release.Namespace, rel)
