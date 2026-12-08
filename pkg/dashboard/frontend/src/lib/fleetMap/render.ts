@@ -26,6 +26,7 @@ import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdg
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
 import { L1, L2, L3, NODE_R, gapOf, smooth, toScreen, toWorld, type View } from './view';
 import type { GroupPage } from './store.svelte';
+import { Occupancy, type Rect } from '../collide.ts';
 
 export interface Palette {
   bg: string; raised: string; border: string; borderStrong: string;
@@ -75,7 +76,7 @@ export function placeEdges(page: GroupPage, nodes: readonly PlacedNode[]): Place
   return out;
 }
 
-export type Rect = [number, number, number, number];
+export type { Rect } from '../collide.ts';
 
 /** One drawn label: its text, rectangle in CSS pixels and font size in pixels. */
 export interface DrawnLabel { text: string; x: number; y: number; w: number; h: number; size: number; font: string }
@@ -189,28 +190,6 @@ function edgeFloor(c: string, bg: string): number {
   return f;
 }
 
-/** Occupancy of screen rectangles, so labels never overlap and never cross the canvas edge. */
-class Occ {
-  private m = new Map<number, Rect[]>();
-  constructor(private w: number, private h: number) {}
-  private cells(r: Rect, f: (k: number) => void) {
-    for (let x = Math.floor(r[0] / 64); x <= Math.floor(r[2] / 64); x++) for (let y = Math.floor(r[1] / 64); y <= Math.floor(r[3] / 64); y++) f(x * 100000 + y);
-  }
-  /** count is how many held rectangles r overlaps. */
-  count(r: Rect): number {
-    const seen = new Set<Rect>();
-    this.cells(r, (k) => { for (const q of this.m.get(k) ?? []) if (r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) seen.add(q); });
-    return seen.size;
-  }
-  free(r: Rect): boolean { return this.count(r) === 0; }
-  add(r: Rect) { this.cells(r, (k) => { const a = this.m.get(k); if (a) a.push(r); else this.m.set(k, [r]); }); }
-  tryAdd(r: Rect): boolean {
-    if (r[0] < 0 || r[1] < 0 || r[2] > this.w || r[3] > this.h || !this.free(r)) return false;
-    this.add(r);
-    return true;
-  }
-}
-
 const widths = new Map<string, number>();
 /** clearWidths forgets every measured width: a webfont that arrived late draws wider or narrower than its fallback. */
 export function clearWidths(): void { widths.clear(); }
@@ -245,7 +224,7 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   const edges = a1 > 0 ? drawEdges(ctx, s, a1, a2, inView) : 0;
   const nodes = a1 > 0 ? drawDots(ctx, s, a1, inView) : 0;
 
-  const occ = new Occ(s.w, s.h);
+  const occ = new Occupancy(s.w, s.h);
   for (const r of s.reserved ?? []) occ.add(r);
   const halo: Halo = (txt, x, y, size, font, color, alpha, align) => {
     ctx.font = font; ctx.globalAlpha = alpha; ctx.textAlign = align; ctx.textBaseline = 'middle';
@@ -260,7 +239,7 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   // Cards first: each needs room around its own service only.
   const carded = new Set<PlacedNode>();
   if (a3 > 0 && shown.length) {
-    const dots = new Occ(Infinity, Infinity);
+    const dots = new Occupancy(Infinity, Infinity);
     for (const p of shown) { const [sx, sy] = toScreen(s.view, p.x, p.y); dots.add([sx - rpx, sy - rpx, sx + rpx, sy + rpx]); }
     for (const p of shown.filter((q) => q.vis === 1).sort(prio)) {
       if (carded.size >= MAX_CARDS) break;
@@ -579,7 +558,7 @@ const FAR_STEPS = [26, 48, 72, 100, 130, 165, 200];
 const FAR_DIRS: readonly [number, number][] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1], [2, -1], [-2, -1], [2, 1], [-2, 1], [1, -2], [-1, -2], [1, 2], [-1, 2]];
 
 /** labelNode names a service with its version beside its dot, or omits it when no side is free. */
-function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occ, halo: Halo): boolean {
+function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occupancy, halo: Halo): boolean {
   const P = s.palette, n = p.node;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const nf = `500 ${MIN_FONT}px ${P.sans}`, vf = `400 ${MIN_FONT}px ${P.sans}`, gf = `700 ${MIN_FONT}px ${P.sans}`;
@@ -622,7 +601,7 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
 const KNOWN: Record<string, string> = { matched: 'observed', 'expected-only': 'not running', 'observed-only': 'observed, not declared', insufficient: 'no evidence' };
 
 /** drawCard draws a service's card beside its dot: name, version and owner, interfaces and what Pacto knows, worst attention item. */
-function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: Occ, dots: Occ, alpha: number, halo: Halo): boolean {
+function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: Occupancy, dots: Occupancy, alpha: number, halo: Halo): boolean {
   const P = s.palette, n = p.node;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const nf = `600 ${MIN_FONT}px ${P.sans}`, mf = `400 ${MIN_FONT}px ${P.sans}`;
@@ -660,7 +639,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
 
 const compact = (n: number) => (n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n));
 
-function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: number, sev: 'error' | 'warning', alpha: number, occ: Occ, labels: Halo): number {
+function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: number, sev: 'error' | 'warning', alpha: number, occ: Occupancy, labels: Halo): number {
   const P = s.palette, col = sev === 'error' ? P.err : P.warn;
   const txt = `${SEVERITY_GLYPH[sev]} ${compact(n)}`, font = `600 ${MIN_FONT}px ${P.sans}`;
   const w = Math.max(24, textW(ctx, txt, font) + 10), h = 18;
@@ -674,7 +653,7 @@ function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: 
 
 /** outsideBadge draws a node's count of resources outside the contract at its top-right
  *  corner, in the neutral outline of the attention pills: no new colour, no ring change. */
-function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rpx: number, alpha: number, occ: Occ, labels: Halo) {
+function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rpx: number, alpha: number, occ: Occupancy, labels: Halo) {
   const P = s.palette;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const txt = compact(p.node.outsideContract ?? 0), font = `600 ${MIN_FONT}px ${P.sans}`;
@@ -704,7 +683,7 @@ function onDisc(s: Scene, r: Rect, self: MapGroup): boolean {
   return false;
 }
 
-function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: number, occ: Occ, halo: Halo, dense: boolean) {
+function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: number, occ: Occupancy, halo: Halo, dense: boolean) {
   const P = s.palette, m = s.mode ?? null;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
   const R = gr.r * s.view.k;
@@ -734,18 +713,21 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const lh = lines.map(([, f]) => (f === tf ? fs * 1.15 : cs * 1.35));
   const nt = tl.length;
   // The full label inside, then shorter ones; below the bubble only when bubbles are few. A bubble too small for its
-  // title still carries it (home-18): the title alone goes under it, then over it, before only the count is drawn.
-  const tries: [number, 0 | 1 | -1][] = dense ? [[lines.length, 0], [nt + 1, 0], [nt, 0], [nt, 1], [nt, -1]]
-    : [[lines.length, 0], [nt + 1, 0], [nt, 0], [lines.length, 1], [nt, 1], [nt, -1]];
+  // title still carries it (home-18): the title alone goes under it, over it, right of it, then left of it (a
+  // neighbour's pills or title may hold one side), before only the count is drawn.
+  const tries: [number, 0 | 1 | -1 | 2 | -2][] = dense ? [[lines.length, 0], [nt + 1, 0], [nt, 0], [nt, 1], [nt, -1], [nt, 2], [nt, -2]]
+    : [[lines.length, 0], [nt + 1, 0], [nt, 0], [lines.length, 1], [nt, 1], [nt, -1], [nt, 2], [nt, -2]];
   for (const [nl, at] of tries) {
     const ls = lines.slice(0, nl);
     const w = Math.max(...ls.map(([t, f]) => textW(ctx, t, f))), h = ls.reduce((a, _, i) => a + lh[i], 0);
     if (!at && !(w < R * 2.05 && h < R * 1.6)) continue;
-    const y0 = !at ? sy - h / 2 : at > 0 ? sy + R + 8 : sy - R - 8 - h;
-    const box: Rect = [sx - w / 2 - 3, y0, sx + w / 2 + 3, y0 + h];
+    const side = Math.abs(at) === 2;
+    const x = side ? sx + Math.sign(at) * (R + 6 + w / 2) : sx;
+    const y0 = !at || side ? sy - h / 2 : at > 0 ? sy + R + 8 : sy - R - 8 - h;
+    const box: Rect = [x - w / 2 - 3, y0, x + w / 2 + 3, y0 + h];
     if (onDisc(s, box, gr) || !occ.tryAdd(box)) continue;
     let y = y0;
-    ls.forEach(([t, f, size, c], i) => { halo(t, sx, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
+    ls.forEach(([t, f, size, c], i) => { halo(t, x, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
     return;
   }
   const short = formatCount(n);
@@ -754,7 +736,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
 }
 
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
-function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occ, halo: Halo) {
+function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
   const R = gr.r * s.view.k;
@@ -775,7 +757,7 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
 }
 
 /** Sub-clusters (teams inside a domain past 40 teams, each preview) are named over their rim from the Services level on. */
-function subLabels(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occ, halo: Halo) {
+function subLabels(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette, f = `500 ${MIN_FONT}px ${P.sans}`;
   for (const c of gr.subs ?? []) {
     const [cx, cy] = toScreen(s.view, gr.x + c.x, gr.y + c.y);

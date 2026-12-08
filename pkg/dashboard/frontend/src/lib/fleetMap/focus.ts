@@ -23,6 +23,7 @@ import { attentionCause, attentionCategoryLabel, provenanceLabel } from '../enti
 import { differenceLabel } from '../graphState';
 import type { FleetMapFocusAnswer } from '../api';
 import { EDGE_DASH, MIN_FONT, SEVERITY_GLYPH, type DrawnLabel, type Palette, type Rect } from './render';
+import { Occupancy } from '../collide.ts';
 import { FIT_MARGIN, toScreen, viewFor, type View, type Viewport } from './view';
 
 export type FocusAnswer = FleetMapFocusAnswer;
@@ -238,7 +239,6 @@ export interface FocusScene {
 
 export interface FocusFrame { labels: DrawnLabel[]; rects: Map<string, Rect>; geo: Map<string, Geo> }
 
-const free = (taken: Rect[], r: Rect) => taken.every((q) => r[0] >= q[2] || r[2] <= q[0] || r[1] >= q[3] || r[3] <= q[1]);
 const KNOWN: Record<string, string> = { matched: 'declared and observed', 'expected-only': 'declared, not running', 'observed-only': 'observed, not declared', insufficient: 'declared, no evidence' };
 
 /** renderFocus draws the focus diagram; it returns every drawn label and the geometry hit testing reads. */
@@ -250,14 +250,15 @@ export function renderFocus(ctx: CanvasRenderingContext2D, L: FocusLayout, s: Fo
   ctx.fillRect(0, 0, s.w, s.h);
   const rects = screenRects(L, s.view);
   const geo = edgeGeometry(L.edges, rects);
-  const taken: Rect[] = [...rects.values()];
+  // the cards are held first: a header or an edge label never covers one
+  const taken = new Occupancy(s.w, s.h);
+  for (const r of rects.values()) taken.add(r);
   const text = (t: string, x: number, y: number, size: number, font: string, color: string, align: CanvasTextAlign = 'left') => {
     ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
     ctx.fillText(t, x, y);
     const w = ctx.measureText(t).width;
     labels.push({ text: t, x: align === 'center' ? x - w / 2 : x, y: y - size * 0.575, w, h: size * 1.15, size, font });
   };
-  const fits = (r: Rect) => r[0] >= 0 && r[1] >= 0 && r[2] <= s.w && r[3] <= s.h && free(taken, r);
   ctx.globalAlpha = s.t;
 
   // Column headers, when they fit.
@@ -268,8 +269,7 @@ export function renderFocus(ctx: CanvasRenderingContext2D, L: FocusLayout, s: Fo
       const hf = `600 15px ${P.display}`, sf = `400 ${MIN_FONT}px ${P.sans}`;
       ctx.font = hf; const w1 = ctx.measureText(title).width; ctx.font = sf; const w2 = ctx.measureText(sub).width;
       const w = Math.max(w1, w2), r: Rect = [cx - w / 2, cy - 44, cx + w / 2, cy - 6];
-      if (!fits(r)) continue;
-      taken.push(r);
+      if (!taken.tryAdd(r)) continue;
       text(title, cx, cy - 34, 15, hf, P.text2, 'center');
       text(sub, cx, cy - 16, MIN_FONT, sf, P.text3, 'center');
     }
@@ -307,10 +307,9 @@ export function renderFocus(ctx: CanvasRenderingContext2D, L: FocusLayout, s: Fo
       let placed: Rect | null = null;
       for (const t of [0.5, 0.38, 0.62, 0.3, 0.7]) {
         const [mx, my] = bez(g, t), r: Rect = [mx - w / 2, my - h / 2, mx + w / 2, my + h / 2];
-        if (fits(r)) { placed = r; break; }
+        if (taken.tryAdd(r)) { placed = r; break; }
       }
       if (!placed) continue;
-      taken.push(placed);
       const col = hot ? P.accent : lab.sev === 2 ? P.err : lab.sev === 1 ? P.warn : P.text2;
       ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.roundRect(placed[0], placed[1], w, h, 10); ctx.fillStyle = P.bg; ctx.fill();

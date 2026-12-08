@@ -277,6 +277,15 @@ describe('fleet map render', () => {
     expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['partner-', 'integrations']));
   });
 
+  it('puts the title of a small bubble beside it when the bubbles above and under it hold those spots (home-18)', () => {
+    const g0 = mapAnswer().groups![0];
+    const at = (key: string, label: string, y: number) => ({ ...g0, key, label, kind: 'team', x: 0, y, r: 20, attention: { errors: 0, warnings: 0 } });
+    const groups = [at('m', 'mobile-team', 0), at('a', 'a', 52), at('b', 'b', -52)] as MapGroup[];
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'team' }));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['mobile-', 'team']));
+  });
+
   it('TestFleetMapStatesNotColourOnly', () => {
     // Every legend state has a shape, a glyph or a dash of its own: none differs from another by colour alone.
     const cue = (e: (typeof LEGEND)[number]) => `${e.shape}|${e.glyph ?? ''}|${(e.dash ?? []).join(',')}`;
@@ -335,6 +344,7 @@ describe('fleet map render', () => {
         if (!inside) expect(dx * dx + dy * dy, `${l.text} on a disc`).toBeGreaterThanOrEqual(r * r);
       }
     }
-    expect(texts(ctx.calls)).not.toContain('Alpha');
+    // with under and over held, Alpha's name goes beside its bubble (home-18), still on no disc
+    expect(texts(ctx.calls)).toContain('Alpha');
   });
 });

@@ -5,6 +5,7 @@ import { withQ, plural, localStamp } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
+import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
 // passed: per environment, the changes History lists as verified into it on the map's day (the mockup's "✓ 2 passed")
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
@@ -133,30 +134,69 @@ export function mtFit(root: ParentNode, H: Record<string, number>) { let grew = 
 // do not all fit folds into its one step chip (chunking: its ladders listed inside), and the map is placed again.
 export const MT_GFIT = 2; // a ladder shows up to two gate icons on a step; more fold into one chip
 const MK_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9].concat(Array.from({ length: 64 }, (_, i) => 0.67 - i * 0.01), [0.93, 0.96]);
+// One gate marker of a metro map: the step it sits on (edge; a marker with none never folds), its size, its segment's
+// length (shorter segments place first) and where along its segment it may sit (at: a fraction of the segment to a screen
+// point). A step chip (chip) shows only when its step folds; a marker shows only while its step does not.
+export type MarkerIn = { edge?: string; chip?: boolean; w: number; h: number; len: number; at: (f: number) => [number, number] };
+// placeMarkers is the gate layout every metro map draws (pure: the boxes of the stations and the markers, no DOM). Each
+// shown marker takes the first point, walking back from its destination, where it clears the stations and the markers
+// already placed, else the point that overlaps least; a step whose markers cannot all clear folds into its chip, and
+// every marker is placed again. Returns each marker's centre (null when it is not shown) and the folded steps.
+export function placeMarkers(stations: Rect[], ms: MarkerIn[], pad = 2): { pos: ([number, number] | null)[]; folded: Set<string> } {
+  const S = stations.map(([l, t, r, b]): Rect => [l - pad, t - pad, r + pad, b + pad]);
+  const chips = new Set(ms.filter((m) => m.chip && m.edge).map((m) => m.edge!));
+  const folded = new Set<string>();
+  const shown = (m: MarkerIn) => (m.chip ? !!m.edge && folded.has(m.edge) : !m.edge || !folded.has(m.edge));
+  const order = ms.map((m, i) => i).sort((a, b) => ms[a].len - ms[b].len);
+  const place = () => {
+    const pos: ([number, number] | null)[] = ms.map(() => null); const placed = new Occupancy(); const bad = new Set<string>();
+    for (const i of order) {
+      const m = ms[i]; if (!shown(m)) continue;
+      let best: { cost: number; pt: [number, number]; R: Rect } | null = null;
+      for (const f of MK_PREF) {
+        const pt = m.at(f), R: Rect = [pt[0] - m.w / 2 - pad, pt[1] - m.h / 2 - pad, pt[0] + m.w / 2 + pad, pt[1] + m.h / 2 + pad];
+        const cost = S.reduce((a, x) => a + overlapArea(R, x), 0) * 40 + placed.area(R) * 1000;
+        if (!best || cost < best.cost) best = { cost, pt, R };
+        if (cost === 0) break;
+      }
+      if (!best) continue;
+      if (best.cost > 0 && m.edge) bad.add(m.edge);
+      placed.add(best.R); pos[i] = best.pt;
+    }
+    return { pos, bad };
+  };
+  let r = place();
+  for (let i = 0; r.bad.size && i < 4; i++) {
+    const go = [...r.bad].filter((e) => chips.has(e) && !folded.has(e)); if (!go.length) break;
+    go.forEach((e) => folded.add(e)); r = place();
+  }
+  return { pos: r.pos, folded };
+}
+// mtPlace draws placeMarkers on every metro map after paint: it reads the stations' and markers' boxes and segments and
+// writes where each marker sits and which step chips show.
 export function mtPlace(root: ParentNode = document) {
   for (const map of root.querySelectorAll<HTMLElement>('.mt-map')) {
     if (map.classList.contains('z') || !map.checkVisibility?.()) continue;
-    const MR = map.getBoundingClientRect(); const pad = 2; type B = { l: number; r: number; t: number; b: number };
-    const ov = (a: B, b: B) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-    const S = [...map.querySelectorAll('.mt-st')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - pad, r: r.right + pad, t: r.top - pad, b: r.bottom + pad }; });
+    const MR = map.getBoundingClientRect();
+    const box = (e: Element): Rect => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
     const segOf = (m: HTMLElement) => { const [lad, sg] = m.dataset.mseg!.split('|'); return map.querySelector<SVGPathElement>(`.mt-l[data-mhl="${CSS.escape(lad)}"] path.mt-p[data-seg="${CSS.escape(sg)}"]`); };
-    const place = () => {
-      const placed: B[] = []; const bad = new Set<string>();
-      for (const m of [...map.querySelectorAll<HTMLElement>('[data-mseg]')].filter((m) => !m.hidden).map((m) => [m, segOf(m)?.getTotalLength?.() ?? 1e9] as const).sort((x, y) => x[1] - y[1]).map((x) => x[0])) {
-        const path = segOf(m); const ctm = path?.getScreenCTM?.(); if (!path || !ctm) continue;
-        const L = path.getTotalLength(); const w = m.offsetWidth, h = m.offsetHeight; let best: { cost: number; pt: DOMPoint; R: B } | null = null;
-        for (const f of MK_PREF) { const pt = path.getPointAtLength(L * f).matrixTransform(ctm); const R = { l: pt.x - w / 2 - pad, r: pt.x + w / 2 + pad, t: pt.y - h / 2 - pad, b: pt.y + h / 2 + pad }; const cost = S.reduce((a, x) => a + ov(R, x), 0) * 40 + placed.reduce((a, x) => a + ov(R, x), 0) * 1000; if (!best || cost < best.cost) best = { cost, pt, R }; if (cost === 0) break; }
-        if (!best) continue; if (best.cost > 0 && m.dataset.edge) bad.add(m.dataset.edge);
-        placed.push(best.R); m.style.left = `${best.pt.x - MR.left}px`; m.style.top = `${best.pt.y - MR.top}px`;
-      }
-      return bad;
-    };
-    const fold = (edge: string, on: boolean) => map.querySelectorAll<HTMLElement>(`[data-edge="${CSS.escape(edge)}"][data-mseg]`).forEach((m) => { m.hidden = m.classList.contains('mt-sfold') ? !on : on; });
-    map.querySelectorAll<HTMLElement>('.mt-sfold').forEach((c) => fold(c.dataset.sfold!, false));
-    for (let i = 0, bad = place(); bad.size && i < 4; i++) {
-      const go = [...bad].filter((e) => map.querySelector(`.mt-sfold[data-sfold="${CSS.escape(e)}"][hidden]`)); if (!go.length) break;
-      go.forEach((e) => fold(e, true)); bad = place();
-    }
+    // every step starts unfolded: its chip hidden, its markers shown; a marker hidden for another reason stays out
+    for (const c of map.querySelectorAll<HTMLElement>('.mt-sfold')) map.querySelectorAll<HTMLElement>(`[data-edge="${CSS.escape(c.dataset.sfold!)}"][data-mseg]`).forEach((m) => { m.hidden = m.classList.contains('mt-sfold'); });
+    const els = [...map.querySelectorAll<HTMLElement>('[data-mseg]')].filter((m) => m.classList.contains('mt-sfold') || !m.hidden);
+    const ins = els.flatMap((m) => {
+      const path = segOf(m), ctm = path?.getScreenCTM?.(); if (!path || !ctm) return [];
+      const L = path.getTotalLength();
+      const at = (f: number): [number, number] => { const p = path.getPointAtLength(L * f).matrixTransform(ctm); return [p.x, p.y]; };
+      return [{ el: m, in: { edge: m.dataset.edge, chip: m.classList.contains('mt-sfold'), w: m.offsetWidth, h: m.offsetHeight, len: L, at } }];
+    });
+    // a hidden chip measures nothing: measure it shown (placeMarkers decides whether it stays)
+    for (const x of ins) if (x.in.chip) { x.el.hidden = false; x.in.w = x.el.offsetWidth; x.in.h = x.el.offsetHeight; }
+    const { pos } = placeMarkers([...map.querySelectorAll('.mt-st')].map(box), ins.map((x) => x.in));
+    ins.forEach((x, i) => {
+      const p = pos[i];
+      x.el.hidden = !p;
+      if (p) { x.el.style.left = `${p[0] - MR.left}px`; x.el.style.top = `${p[1] - MR.top}px`; }
+    });
   }
 }
 // neighbours under the zoomed card keep their shape but not their text
