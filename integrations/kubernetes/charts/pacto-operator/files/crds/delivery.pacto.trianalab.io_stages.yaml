@@ -1130,6 +1130,12 @@ spec:
                     description: Operation is the unplanned-change operation that
                       recorded it.
                     type: string
+                  unknown:
+                    description: |-
+                      Unknown is why Pacto cannot tell whether the write was a change
+                      without a plan, so a person decides (delivery.SameSecondUnknown); empty
+                      when it is one.
+                    type: string
                   workload:
                     description: Workload is "Kind name".
                     type: string
@@ -2304,6 +2310,12 @@ spec:
                   operation:
                     description: Operation is the unplanned-change operation that
                       recorded it.
+                    type: string
+                  unknown:
+                    description: |-
+                      Unknown is why Pacto cannot tell whether the write was a change
+                      without a plan, so a person decides (delivery.SameSecondUnknown); empty
+                      when it is one.
                     type: string
                   workload:
                     description: Workload is "Kind name".

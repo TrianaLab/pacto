@@ -935,7 +935,11 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 	}
 	_, _ = fmt.Fprintln(w)
 	if u := s.UnplannedChange; u != nil {
-		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+		possible, unknown := "", ""
+		if u.Unknown != "" {
+			possible, unknown = "possible ", "; unknown: "+u.Unknown
+		}
+		_, _ = fmt.Fprintf(w, "%schange without a plan: %s edited %s at %s (recorded by %s)%s\n", possible, u.Manager, u.Workload, u.At, u.Operation, unknown)
 	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)

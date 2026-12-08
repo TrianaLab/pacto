@@ -112,17 +112,49 @@ func TestUnplannedWrite(t *testing.T) {
 		{Manager: "kubectl", Subresource: "status", Time: at(55)},
 		{Manager: "pacto-operator", Time: at(60)},
 	}
-	if w, ok := UnplannedWrite(writes, t0, nil); !ok || w.Manager != "kubectl-scale" {
-		t.Fatalf("newest hand edit: %+v %v", w, ok)
+	if w, possible, ok := UnplannedWrite(writes, t0, time.Time{}, nil); !ok || possible || w.Manager != "kubectl-scale" {
+		t.Fatalf("newest hand edit: %+v %v %v", w, possible, ok)
 	}
-	if w, ok := UnplannedWrite(writes, at(35), []time.Time{at(39)}); ok {
+	if w, _, ok := UnplannedWrite(writes, t0, at(35), []time.Time{at(39)}); ok {
 		t.Fatalf("a hand edit right after a workload operation is planned, got %+v", w)
 	}
-	if w, ok := UnplannedWrite(writes, t0, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
+	if w, _, ok := UnplannedWrite(writes, t0, time.Time{}, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
 		t.Fatalf("an operation long before or after the edit does not plan it: %+v %v", w, ok)
 	}
-	if _, ok := UnplannedWrite(writes, at(40), nil); ok {
+	if _, _, ok := UnplannedWrite(writes, t0, at(40), nil); ok {
 		t.Fatal("a write already seen is reported once")
+	}
+	if _, _, ok := UnplannedWrite(writes, at(41), time.Time{}, nil); ok {
+		t.Fatal("a write before the Stage's creation is not a change without a plan")
+	}
+}
+
+// TestUnplannedWriteSameSecond: creationTimestamp and managedFields times
+// are whole seconds, so a hand write in the Stage's creation second cannot
+// be ordered against it. It is reported as possible, for a person, never
+// dropped; a second later it is confirmed; an excluded manager or status
+// write in that second is still not reported, and once that second was
+// reported it is not reported again.
+func TestUnplannedWriteSameSecond(t *testing.T) {
+	created := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name           string
+		w              FieldWrite
+		seen           time.Time
+		possible, want bool
+	}{
+		{"hand edit in the creation second", FieldWrite{Manager: "kubectl-edit", Time: created}, time.Time{}, true, true},
+		{"the workload's creation in that second", FieldWrite{Manager: "kubectl-create", Time: created}, time.Time{}, true, true},
+		{"hand edit a second later", FieldWrite{Manager: "kubectl-edit", Time: created.Add(time.Second)}, time.Time{}, false, true},
+		{"applier in the creation second", FieldWrite{Manager: "argocd-controller", Time: created}, time.Time{}, false, false},
+		{"Pacto in the creation second", FieldWrite{Manager: "pacto-operator", Time: created}, time.Time{}, false, false},
+		{"status write in the creation second", FieldWrite{Manager: "kubectl", Subresource: "status", Time: created}, time.Time{}, false, false},
+		{"creation second already reported", FieldWrite{Manager: "kubectl-edit", Time: created}, created, false, false},
+	} {
+		w, possible, ok := UnplannedWrite([]FieldWrite{tc.w}, created, tc.seen, nil)
+		if ok != tc.want || possible != tc.possible || ok && w != tc.w {
+			t.Errorf("%s: got %+v possible=%v ok=%v, want possible=%v ok=%v", tc.name, w, possible, ok, tc.possible, tc.want)
+		}
 	}
 }
 

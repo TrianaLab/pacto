@@ -911,9 +911,9 @@ sources_seed() {
 # Stage no operation ever moved, edited by hand with kubectl edit (field
 # manager kubectl-edit): the promoter reports it as a change without a
 # plan, the finding change-without-plan asks about. The edit waits a second
-# past the Stage's creation: the promoter reports a hand edit newer than the
-# Stage, and managedFields and creationTimestamp are whole seconds, so an
-# edit in the Stage's creation second never reads newer (run 4's setup).
+# past the Stage's creation: managedFields and creationTimestamp are whole
+# seconds, so an edit in the Stage's creation second is reported only as a
+# possible change without a plan, marked unknown (run 4's setup).
 unplanned_seed() {
   kubectl -n "$APP_NS" create deployment orders --image="${PAUSE_IMG%@*}" --dry-run=client -o yaml | kubectl -n "$APP_NS" create -f - >/dev/null
   kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
@@ -936,6 +936,7 @@ SH
   # shellcheck disable=SC2329  # eventually runs it
   seeded() { [ -n "$(kubectl -n "$APP_NS" get stage orders -o jsonpath='{.status.stream.id}')" ]; }
   eventually 60 seeded || fail "the promoter never took the orders Stage: $(kubectl -n "$APP_NS" get stage orders -o json | jq -c .status)"
+  # An edit in the Stage's creation second is only a possible change without a plan (unplannedChange.unknown); the task expects a confirmed one.
   sleep 1 # past the Stage's creation second
   KUBE_EDITOR="$WORK/edit-replicas.sh" kubectl -n "$APP_NS" edit deploy orders >/dev/null || fail "kubectl edit of the orders Deployment failed"
   # shellcheck disable=SC2329  # eventually runs it

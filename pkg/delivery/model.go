@@ -1427,6 +1427,11 @@ type UnplannedChange struct {
 	At string `json:"at"`
 	// Operation is the unplanned-change operation that recorded it.
 	Operation string `json:"operation"`
+	// Unknown is why Pacto cannot tell whether the write was a change
+	// without a plan, so a person decides (delivery.SameSecondUnknown); empty
+	// when it is one.
+	// +optional
+	Unknown string `json:"unknown,omitempty"`
 }
 
 // ScaleOverride is a temporary replica count on the Stage's workload.

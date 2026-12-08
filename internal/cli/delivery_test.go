@@ -1064,3 +1064,14 @@ func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+// A change without a plan Pacto cannot order against the Stage's creation is
+// printed as possible, with why it is unknown.
+func TestPrintStageNowPossibleChangeWithoutPlan(t *testing.T) {
+	var b strings.Builder
+	printStageNow(&b, delivery.StageNow{Name: "orders", UnplannedChange: &delivery.UnplannedChange{
+		Manager: "kubectl-edit", Workload: "Deployment orders", At: "2026-10-20T09:30:00Z", Operation: "orders-unplanned-1", Unknown: delivery.SameSecondUnknown}})
+	if !strings.Contains(b.String(), "possible change without a plan: kubectl-edit edited Deployment orders at 2026-10-20T09:30:00Z (recorded by orders-unplanned-1); unknown: written in the second the Stage was created; whether it came before or after cannot be told") {
+		t.Fatal(b.String())
+	}
+}

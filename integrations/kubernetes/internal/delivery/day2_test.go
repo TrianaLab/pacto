@@ -239,24 +239,78 @@ func TestChangeWithoutPlan(t *testing.T) {
 }
 
 // TestChangeWithoutPlanSecondBoundary: managedFields and creationTimestamp
-// are whole seconds, so a hand edit in the Stage's creation second reads as
-// part of the workload the Stage was created over, and one a second later
-// is a change without a plan. The agent-eval seed edits a second later.
+// are whole seconds, so a hand edit in the Stage's creation second cannot be
+// ordered against it: it is reported as a possible change without a plan,
+// marked unknown with the reason, for a person to decide, never dropped. One
+// a second later is confirmed. An excluded manager in that second is still
+// not reported, and the creation second is reported once. The agent-eval
+// seed edits a second later, for a confirmed one.
 func TestChangeWithoutPlanSecondBoundary(t *testing.T) {
 	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
 	for _, c := range []struct {
-		after time.Duration
-		want  bool
-	}{{0, false}, {time.Second, true}} {
+		manager string
+		after   time.Duration
+		want    bool
+		unknown string
+	}{
+		{"kubectl-edit", 0, true, delivery.SameSecondUnknown},
+		{"kubectl-edit", time.Second, true, ""},
+		{"kustomize-controller", 0, false, ""},
+	} {
 		e := baseEnv(t, nil)
 		edited := metav1.NewTime(created.Add(c.after))
-		e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited}}
+		e.managed = []metav1.ManagedFieldsEntry{{Manager: c.manager, Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited}}
 		s := e.getStage()
 		s.CreationTimestamp = created
 		must(t, e.st.witnessWorkload(context.Background(), s))
-		if got := e.getStage().Status.UnplannedChange != nil; got != c.want {
-			t.Errorf("an edit %s after the Stage's creation reported=%v, want %v", c.after, got, c.want)
+		u := e.getStage().Status.UnplannedChange
+		if got := u != nil; got != c.want {
+			t.Fatalf("%s's edit %s after the Stage's creation reported=%v, want %v", c.manager, c.after, got, c.want)
 		}
+		if u == nil {
+			continue
+		}
+		if u.Unknown != c.unknown {
+			t.Errorf("%s's edit %s after the Stage's creation: unknown %q, want %q", c.manager, c.after, u.Unknown, c.unknown)
+		}
+		var reasons []string
+		for _, o := range e.ops() {
+			if o.Spec.Type == delivery.TypeUnplannedChange {
+				reasons = append(reasons, o.Spec.Reason)
+			}
+		}
+		if len(reasons) != 1 {
+			t.Fatalf("%s's edit %s after the Stage's creation recorded %q", c.manager, c.after, reasons)
+		}
+		possible := strings.HasPrefix(reasons[0], "possible change without a plan: ") && strings.HasSuffix(reasons[0], "; "+delivery.SameSecondUnknown)
+		if possible != (c.unknown != "") {
+			t.Errorf("%s's edit %s after the Stage's creation recorded %q", c.manager, c.after, reasons)
+		}
+	}
+}
+
+// TestChangeWithoutPlanSecondReportedOnce: the Stage's creation second is
+// reported once as possible, then a hand edit a second later replaces it as
+// a confirmed change without a plan.
+func TestChangeWithoutPlanSecondReportedOnce(t *testing.T) {
+	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	e := baseEnv(t, nil)
+	same, next := created, metav1.NewTime(created.Add(time.Second))
+	e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-create", Operation: metav1.ManagedFieldsOperationUpdate, Time: &same}}
+	for range 2 {
+		s := e.getStage()
+		s.CreationTimestamp = created
+		must(t, e.st.witnessWorkload(context.Background(), s))
+	}
+	if u := e.getStage().Status.UnplannedChange; u == nil || u.Unknown == "" || len(e.ops()) != 1 {
+		t.Fatalf("the creation second is reported once as possible: %+v, %d operations", u, len(e.ops()))
+	}
+	e.managed = append(e.managed, metav1.ManagedFieldsEntry{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &next})
+	s := e.getStage()
+	s.CreationTimestamp = created
+	must(t, e.st.witnessWorkload(context.Background(), s))
+	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-edit" || u.Unknown != "" {
+		t.Fatalf("a hand edit a second later is a confirmed change without a plan: %+v", u)
 	}
 }
 

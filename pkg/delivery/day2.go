@@ -191,22 +191,33 @@ type FieldWrite struct {
 // the write and hands the person the kubectl command instead.
 const PlannedWindow = time.Hour
 
-// UnplannedWrite is the newest write after since made by hand, with no
+// SameSecondUnknown is why a hand write in the Stage's creation second is
+// only a possible change without a plan: creationTimestamp and managedFields
+// times are whole seconds, and no finer time of either write is readable.
+const SameSecondUnknown = "written in the second the Stage was created; whether it came before or after cannot be told"
+
+// UnplannedWrite is the newest write made by hand after created (the Stage's
+// creation) and after seen (the last one reported, zero for none), with no
 // workload operation on the Stage created up to PlannedWindow before it, or
 // ok false. By hand means a kubectl or k9s field manager: appliers (Argo CD,
 // Flux, Helm), controllers and Pacto itself write under their own names.
+// A write in created's own second cannot be ordered against the Stage's
+// creation: unless seen already covers that second it is returned with
+// possible true, for a person to decide (SameSecondUnknown), never dropped.
 // ponytail: a manager-name heuristic; another interactive client (a custom
 // script's manager) passes unseen until it is named here.
-func UnplannedWrite(writes []FieldWrite, since time.Time, planned []time.Time) (w FieldWrite, ok bool) {
+func UnplannedWrite(writes []FieldWrite, created, seen time.Time, planned []time.Time) (w FieldWrite, possible, ok bool) {
 	for _, f := range writes {
 		byHand := strings.HasPrefix(f.Manager, "kubectl") || f.Manager == "k9s"
-		if !byHand || f.Subresource == "status" || !f.Time.After(since) || ok && !f.Time.After(w.Time) {
+		same := f.Time.Equal(created) && seen.Before(created)
+		newer := f.Time.After(created) && f.Time.After(seen)
+		if !byHand || f.Subresource == "status" || !same && !newer || ok && !f.Time.After(w.Time) {
 			continue
 		}
 		if slices.ContainsFunc(planned, func(p time.Time) bool { return !p.After(f.Time) && f.Time.Sub(p) <= PlannedWindow }) {
 			continue
 		}
-		w, ok = f, true
+		w, possible, ok = f, same, true
 	}
-	return w, ok
+	return w, possible, ok
 }

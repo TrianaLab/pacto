@@ -437,7 +437,7 @@ func seedHistoryProblems(t *testing.T, script, tasksYAML string) []string {
 		t.Fatal("agent-eval.sh defines no unplanned_seed the check can read")
 	} else if wait, edit := strings.Index(body[1], "sleep 1"), strings.Index(body[1], "edit deploy orders"); wait < 0 || edit < wait {
 		problems = append(problems, "unplanned_seed must wait a second past the orders Stage's creation before the kubectl edit: "+
-			"an edit in the Stage's creation second never reads as a change without a plan")
+			"an edit in the Stage's creation second reads only as a possible change without a plan, and the task expects a confirmed one")
 	}
 	running, verified := map[string]seedPromote{}, map[string][]string{}
 	for _, p := range h.promotes {
