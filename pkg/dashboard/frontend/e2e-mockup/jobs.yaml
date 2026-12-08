@@ -121,6 +121,7 @@ jobs:
     routes: [build]
     globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
     real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+    realjob: 'each relation read from the rendered create flow, Code views and pages and from the platform map and clusters answers fetched from the page; enum-shape and vocab over every real route'
   - job: dlv-large
     file: dlv-large.mjs
     class: data-bound
@@ -264,6 +265,7 @@ jobs:
     checks: 'starters, Pacto labels on every object, ObjectNotLabeled, Expose the UI composite, Touched by Pacto'
     routes: [build, offerings, sources]
     names: [invoices, kafka-topic]
+    realjob: 'the starter catalog grouped with every starter offering catalog/starter ships, the labels and source annotation Pacto writes (offer review, offering page), Touched by Pacto with its four relations, search and relation filter; detectors and axe both themes at 1440 and 390'
   - job: gpfed-test
     file: gpfed-test.mjs
     class: mock-only
@@ -363,6 +365,7 @@ jobs:
     routes: [build, offerings]
     globals: [CF_GOALS, CF_RUNNING, PROD_SCHEMA, PROD_XRD, STARTER_SCHEMA, cfItems]
     real: 'the item schema read from the server answer through the page'
+    realjob: 'the offer flow lists only each item''s own choices (a found offering its classes, a starter none), offering pages name their own parameters, no parameter leaks to another item or goal'
   - job: audit-src-test
     file: audit-src-test.mjs
     class: source

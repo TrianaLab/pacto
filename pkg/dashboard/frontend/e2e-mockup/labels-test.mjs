@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('labels-test'); // on the real build: the same behaviours read from the real page (labels-test.real.mjs)
 // Starters (secrets-store, agent-sandbox, cache, observability, backup), Pacto's labels on every object, ObjectNotLabeled,
 // "Expose the UI" composite (UIExposedWithoutLogin), Touched by Pacto. Concurrent contexts, seeds by addInitScript.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
