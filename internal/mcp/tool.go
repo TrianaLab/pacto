@@ -248,9 +248,20 @@ func acceptedArguments(ctx context.Context, next mcpsdk.MethodHandler, call *mcp
 			return ""
 		}
 		names := slices.Sorted(maps.Keys(schema.Properties))
-		return "the arguments " + t.Name + " accepts: " + strings.Join(names, ", ")
+		accepts := "the arguments " + t.Name + " accepts: " + strings.Join(names, ", ")
+		if ex := argumentExamples[t.Name]; ex != "" {
+			accepts += "; for example " + t.Name + " " + ex
+		}
+		return accepts
 	}
 	return ""
+}
+
+// argumentExamples is one right call of a tool agents often call with an
+// argument it does not take, shown beside the arguments it accepts. It is no
+// alias: the wrong argument is still refused.
+var argumentExamples = map[string]string{
+	"pacto_fleet_search": `{"text": "payments"}`,
 }
 
 // logged writes one audit record per call of tool t, always and as JSON

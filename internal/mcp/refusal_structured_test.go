@@ -182,6 +182,18 @@ func TestSchemaInvalidArgumentsAreArgumentInvalid(t *testing.T) {
 	}
 }
 
+// TestFleetSearchFirstGuessShowsARightCall: fleet_search's first guess,
+// {query}, is still refused, with the accepted arguments and one right call
+// (agents tried it first in five run-9 sessions).
+func TestFleetSearchFirstGuessShowsARightCall(t *testing.T) {
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))}})
+	res := callToolOn(t, server, "pacto_fleet_search", map[string]any{"query": "agent"})
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Closest, "text, workload") ||
+		!strings.HasSuffix(r.Closest, `; for example pacto_fleet_search {"text": "payments"}`) || !strings.Contains(resultText(t, res), `{"text": "payments"}`) {
+		t.Errorf("fleet_search {query}: %+v", r)
+	}
+}
+
 // TestGeneratedToolKeepsUpstreamError: a generated service tool answers the
 // service's own error, with no refusal and no injected output schema.
 func TestGeneratedToolKeepsUpstreamError(t *testing.T) {
