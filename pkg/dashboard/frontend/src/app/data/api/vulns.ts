@@ -9,6 +9,10 @@ import { plural } from '../../kit/kit.ts';
 
 // A scan age as a gate or the installation names it (a Go duration such as 168h or 72h30m), read in hours: 168 hours.
 // Anything else stays as written.
+// Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
+// reason this list does not know keeps its identifier, so a new one is never hidden
+const REASON_WORDS: Record<string, string> = { noSbom: 'no SBOM', notScanned: 'not scanned', scanTooOld: 'scan too old', evidenceUnsigned: 'evidence unsigned', evidenceUnreadable: 'evidence unreadable', sbomTooLarge: 'SBOM too large', versionUnreadable: 'version unreadable', indexIncomplete: 'index incomplete' };
+export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'no evidence');
 export function ageWords(d: string): string {
   const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:0s)?$/);
   if (!m || (!m[1] && !m[2])) return d;

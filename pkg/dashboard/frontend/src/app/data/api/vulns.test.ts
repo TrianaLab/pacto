@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, ageWords, scanAge, type AffectedItem } from './vulns.ts';
+import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, ageWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
@@ -39,3 +39,10 @@ describe('vulns', () => {
     expect(found({ ...a, summary: { ...a.summary, affected: 0, notAffected: 0 } })).toBe(false);
   });
 });
+
+describe('reasonWords', () => {
+  it('reads an unknown reason as words and keeps an identifier it does not know', () => {
+    expect([reasonWords('noSbom'), reasonWords('scanTooOld'), reasonWords('somethingNew'), reasonWords(undefined)]).toEqual(['no SBOM', 'scan too old', 'somethingNew', 'no evidence']);
+  });
+});
+
