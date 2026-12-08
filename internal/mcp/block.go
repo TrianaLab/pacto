@@ -1054,9 +1054,10 @@ func prepareDecision(p block.Plan) string {
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
 // refusing change c, as a missing block, when a block it pins or the
-// published block it changes with no start lies outside that view. An
-// installation's own documents (a ladder, a gate, settings) are no one's
-// block, so every caller plans them.
+// published block it changes with no start lies outside that view. A pinned
+// block of a catalog kind under the installation's registry is in it, as
+// pacto_block_list lists it. An installation's own documents (a ladder, a
+// gate, settings) are no one's block, so every caller plans them.
 func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
 	if b.view == nil {
 		return ctx, nil
@@ -1065,13 +1066,36 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	if err != nil {
 		return ctx, err
 	}
-	switch blockdraft.Outside(c, q.BundleRepos()) {
+	scope := q.BundleRepos()
+	lq := block.ListQuery{Visible: scope, Registry: b.Registry}
+	for _, r := range blockdraft.PinnedRefs(c) {
+		if !scope[r.Repo] && b.sharedBlock(ctx, lq, r) {
+			scope[r.Repo] = true
+		}
+	}
+	switch blockdraft.Outside(c, scope) {
 	case "block":
-		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet"+partialView(q))
 	case "name":
-		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+partialView(q))
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
+}
+
+// partialView says why a view that hides clusters is partial, so a missing
+// block there may only be hidden: each CLUSTER_HIDDEN limitation the view's
+// own meta already carries. It is said whether or not such a block exists.
+func partialView(q *fleet.Query) string {
+	var why []string
+	for _, l := range q.SnapshotForSerialization().Limitations {
+		if l.Code == fleet.LimitationClusterHidden {
+			why = append(why, l.Message)
+		}
+	}
+	if len(why) == 0 {
+		return ""
+	}
+	return "; your view is partial (" + strings.Join(why, "; ") + "), so a block of a service there may be hidden from you rather than missing"
 }
 
 // withCaller is ctx with what the planners read of the caller for c.
