@@ -178,7 +178,7 @@ for (const [s, e] of scripts) {
 for (const r of rows) {
   if (!r.target || r.kind === 'data') { r.status = r.kind === 'data' ? 'store' : r.kind; continue; }
   const f = join(ROOT, r.target);
-  r.status = existsSync(f) && (r.target.endsWith('.svelte') || new RegExp(`\\b${r.name.replace(/\$/g, '\\$')}\\b`).test(readFileSync(f, 'utf8'))) ? 'ported' : 'pending';
+  r.status = existsSync(f) && (r.target.endsWith('.svelte') || new RegExp(`\\b${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(readFileSync(f, 'utf8'))) ? 'ported' : 'pending';
 }
 writeFileSync(join(ROOT, 'src/app/inventory.json'), JSON.stringify(rows, null, 1) + '\n');
 const count = (k) => rows.filter((r) => r.kind === k).length;

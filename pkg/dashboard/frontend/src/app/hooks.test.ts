@@ -11,7 +11,7 @@ describe('suite hooks', () => {
     const added = Object.keys(window).filter((k) => !before.has(k));
     const suite = ['vqa-routes.mjs', 'vqa.mjs', 'no-remount-on-live-tick.mjs', 'dialog-keys.mjs', 'bench.mjs', 'dlv-ladder.mjs', 'gate-dup.mjs', 'domain-model-test.real.mjs'].map((f) => readFileSync(join(__dirname, '../../e2e-mockup', f), 'utf8')).join('\n');
     expect(added.length).toBeGreaterThan(5);
-    for (const k of added) expect(suite, k).toMatch(new RegExp(`\\b${k.replace(/\$/g, '\\$')}\\b`));
+    for (const k of added) expect(suite, k).toMatch(new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
   });
 
   it('delDialog opens the removal the key names, else the first of its kind', () => {

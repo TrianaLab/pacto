@@ -126,7 +126,7 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
     if (r.total === undefined || POLLS.has(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
-    const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.]/g, '\\.')}(?![\\d]|[.,:/-]\\d)`));
+    const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
     if (!labels.some((t) => whole.some((re) => re.test(t)))) out.push(`${r.path} answers a total of ${n} that no list label states`);
   }
   return [...new Set(out)];

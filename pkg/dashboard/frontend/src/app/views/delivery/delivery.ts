@@ -86,7 +86,7 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replaceAll('>', ' -> '), g.map((x) => x.type)])) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

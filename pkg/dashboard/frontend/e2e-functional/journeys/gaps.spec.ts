@@ -219,7 +219,7 @@ const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team',
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the mockup
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
-const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replace('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replace('*', '.*')))).first(); };
+const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {
   for (const [r, key] of SUGGESTS) {
     test(`[UC-SEARCH-SUGGEST] happy: ${r} ${key} suggests matches for a prefix`, async ({ page }) => {

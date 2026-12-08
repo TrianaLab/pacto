@@ -34,7 +34,7 @@ describe('mockup inventory', () => {
   });
 
   it('marks a logic function ported only where its module names it', () => {
-    for (const r of rows.filter((x) => x.status === 'ported' && !x.target!.endsWith('.svelte'))) expect(readFileSync(join(ROOT, r.target!), 'utf8'), r.name).toMatch(new RegExp(`\\b${r.name.replace(/\$/g, '\\$')}\\b`));
+    for (const r of rows.filter((x) => x.status === 'ported' && !x.target!.endsWith('.svelte'))) expect(readFileSync(join(ROOT, r.target!), 'utf8'), r.name).toMatch(new RegExp(`\\b${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
   });
 
   it('has no kit component that is not a mockup builder', () => {

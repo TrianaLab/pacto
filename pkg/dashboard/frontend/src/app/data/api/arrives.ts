@@ -474,7 +474,7 @@ export function edDropGate(d: EdDraft, lid: string, seg: string, type: string): 
 // publishes; the kernel refuses deleting one a step still names (BlockInUse).
 export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders'>, to: string, from: string, type: string) {
   const full = { ...m, gates: [], asOf: '', completeness: '' }; const d = edFrom(full); const steps: string[] = [];
-  for (const l of m.ladders) l.path.forEach((x, i) => { const seg = `${l.path[i - 1]}>${x}`; if (i && x === to && (!from || l.path[i - 1] === from) && l.gates[seg]?.some((g) => g.type === type)) { edDropGate(d, l.id, seg, type); steps.push(`${l.name}: ${seg.replace('>', ' → ')}`); } });
+  for (const l of m.ladders) l.path.forEach((x, i) => { const seg = `${l.path[i - 1]}>${x}`; if (i && x === to && (!from || l.path[i - 1] === from) && l.gates[seg]?.some((g) => g.type === type)) { edDropGate(d, l.id, seg, type); steps.push(`${l.name}: ${seg.replaceAll('>', ' → ')}`); } });
   const g = edGraph(full, d);
   return { steps, change: { kind: 'ladder', name: 'platform-map', values: mapDoc(g, d) }, stillUsed: g.ladders.some((l) => Object.values(l.gates).some((gs) => gs.some((x) => x.type === type))) };
 }

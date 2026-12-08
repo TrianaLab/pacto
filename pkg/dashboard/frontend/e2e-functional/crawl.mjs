@@ -233,7 +233,7 @@ async function crawlRoute(ctx, r, vp) {
       if (c.kind === 'text') {
         const before = await el.evaluate((x) => x.value ?? x.textContent);
         rec.editable = false;
-        if (!c.ro) { const sample = c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.includes(sample)); } catch { rec.editable = false; } }
+        if (!c.ro) { const sample = c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
         if (rec.editable && !/^(number|email|url|date|time|datetime-local|month|week|password)$/.test(c.ty)) { const seed = (before && /^[a-z]/i.test(before) ? before : 'pa').slice(0, 2); await el.fill(''); await el.type(seed, { delay: 40 }); await p.waitForTimeout(350); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); }
         dirty = true; rec.eff = rec.editable ? 'value' : 'none';
       } else if (c.kind === 'select') {
