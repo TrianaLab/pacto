@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // Edit (#600 M13c2, M15b): the next version of a published offering, golden path, interface or adapter sets its summary and owner team, planned
   // through POST /api/block/plan as service.summary and service.owner.team edit paths (pacto block plan --set, the same
   // call pacto_block_plan makes). The form starts from what the block declares; the plan keeps every other file of its
@@ -6,7 +7,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   let { kind, name, summary = '', team = '' }: { kind: 'offering' | 'golden-path' | 'interface' | 'adapter'; name: string; summary?: string; team?: string } = $props();
   const what = $derived(kind === 'golden-path' ? 'golden path' : kind);
   // the owner the list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
@@ -30,7 +31,7 @@
   async function preview() {
     busy = true; plan = null; refused = null;
     try { plan = await api.blockPlan({ kind, name, edit: $state.snapshot(edit) }); const r = plan.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; }
-    catch (e) { refused = e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' }; }
+    catch (e) { refused = refusalOf(e); }
     finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: what, name, goal: `Change the summary or owner of the ${what} ${name}`, cmd: cli, mcp: 'pacto_block_plan, then pacto_edit in the folder', steps: ['Plan the next version with pacto_block_plan (service.summary and service.owner.team edit paths).', `Apply the declarations in the ${what}'s folder with pacto_edit and review them.`, 'A person publishes the next version with pacto publish.'] }));

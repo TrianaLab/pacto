@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   import Fold from '../../kit/Fold.svelte';
   // The offering page's Implements fold (#600 M15a, CI11): the canonical interface the offering implements, every adapter
   // its producers file binds per environment and class with that adapter's conformance, and each consumer configuration
@@ -10,7 +11,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { detailHref, plural } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   import { bindingEdit, confOf, servesOf, type Binding, type Implementation } from '../../data/api/canonical.ts';
 
   let { impl, name }: { impl: Implementation; name: string } = $props();
@@ -25,7 +26,6 @@
   let done = $state<{ ref: string; draft: boolean } | null>(null);
   const edit = $derived(bindingEdit(env, ref));
   const cli = $derived(`pacto block plan offering/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' });
   function open(e: string, b?: Binding) {
     env = e; ref = b?.ref ?? ''; plan = null; refused = null; done = null;
     openDialog({ kind: 'custom', label: `Change the adapter of ${name} in ${e || 'every environment'}`, body: dlg });
@@ -33,13 +33,13 @@
   async function preview() {
     busy = true; plan = null; refused = null;
     try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
-    catch (e) { refused = why(e); } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
     try { done = await api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : `Published ${done.ref}.`); }
-    catch (e) { refused = why(e); plan = null; } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'offering binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));
 </script>

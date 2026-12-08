@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The mockup's delMenu and delDialog: one lifecycle for everything a person can remove, beside the header actions and
   // never the primary. Opening the dialog plans the change through the kernel; its refusals (VersionInUse, a person
   // needed, a change the kind does not take) show with their code, and a plan with no refusal publishes on the confirm
@@ -41,7 +42,7 @@
   // and the refusal agree
   const why = (e: unknown) => {
     if (e instanceof ApiError && e.impact.length && x) x = { ...x, uses: e.impact };
-    return e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' };
+    return refusalOf(e);
   };
   // open is also the page's own trigger (a × on a chip, a map node's ⋯ item): bind:this and call it
   export async function open(i: DelItem) {

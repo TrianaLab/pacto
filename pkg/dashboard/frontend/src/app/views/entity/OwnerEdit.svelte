@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // Edit owner (#600 M13c2): the service's next version reassigns its owner (team, dri) and adds, changes or removes its
   // contact routes, planned through POST /api/block/plan as service.owner.* edit paths (pacto block plan --set, the same
   // call pacto_block_plan makes). The form starts from the owner and contact routes the service declares; the plan's
@@ -6,7 +7,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   type Contact = { type: string; value: string; purpose: string };
   let { svc, team, contacts, truncated = false }: { svc: string; team: string; contacts: Contact[]; truncated?: boolean } = $props();
   const TYPES = ['email', 'url', 'group', 'oncall', 'chat', 'other'];
@@ -33,7 +34,7 @@
   async function preview() {
     busy = true; plan = null; refused = null;
     try { plan = await api.blockPlan({ kind: 'service', name: svc, edit: $state.snapshot(edit) }); const r = plan.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; }
-    catch (e) { refused = e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' }; }
+    catch (e) { refused = refusalOf(e); }
     finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'service', name: svc, goal: `Change the owner and contact routes of ${svc}`, cmd: cli, mcp: 'pacto_block_plan, then pacto_edit in the folder', steps: ['Plan the next version with pacto_block_plan (service.owner.* edit paths).', 'Apply the declarations in the service folder with pacto_edit and review them.', 'A person publishes the next version with pacto publish.'] }));

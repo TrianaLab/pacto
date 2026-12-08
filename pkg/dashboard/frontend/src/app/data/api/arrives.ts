@@ -2,8 +2,9 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { refusalOf } from '../errors.ts';
 import { sigOf } from '../../kit/vocab.ts';
-import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
+import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
@@ -397,11 +398,6 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
 
-// A refused plan or publish as the page shows it: the refusal code and message the route answers. A dashboard with no
-// registry to publish to serves no block routes: it says so, never a bare 404.
-export const refusalOf = (e: unknown): { code: string; message: string } => e instanceof ApiError
-  ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
-  : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'unknown', message: String(e) };
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
 export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };
@@ -579,7 +575,7 @@ export function installSettingsActs() {
       const p = await api.blockPlan({ kind: 'settings', values });
       planned.set(id, { values, intent: p.intentDigest ?? '' });
       if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
-    } catch (e) { refused = e instanceof ApiError ? `${e.code || e.status}: ${e.message}` : String(e); }
+    } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
     return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Promoted settings version ${v}`, refused };
   };
   actions.confirm = async (id) => {

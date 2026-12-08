@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // Import a catalog (#600 M15b, the catalog kind's create and update): another installation's signed catalog of
   // offerings and golden paths, read beside the trust list's blocks.catalogs, planned as a catalog block through POST
   // /api/block/plan (the call pacto block plan catalog/<name> --values and pacto_block_plan make). The plan reads the
@@ -9,7 +10,7 @@
   import { openDialog, toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   type Doc = { name: string; ref: string; identity: string; issuer: string };
   const EMPTY: Doc = { name: '', ref: '', identity: '', issuer: 'https://token.actions.githubusercontent.com' };
   let d = $state<Doc>({ ...EMPTY });
@@ -23,7 +24,6 @@
   const change = $derived({ kind: 'catalog', name: values.name, values });
   const ready = $derived(!!(values.name && values.ref && values.identity && values.issuer));
   const cli = $derived(`pacto block plan catalog/${values.name || '<name>'} --values catalog.yaml`);
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' });
   const reset = () => { plan = null; refused = null; done = null; };
   async function open() {
     d = { ...EMPTY }; editing = ''; reset(); imported = null;
@@ -35,13 +35,13 @@
   async function preview() {
     busy = true; reset();
     try { plan = await api.blockPlan($state.snapshot(change)); const r = plan.refusals?.[0]; if (r) { refused = { code: r.code, message: r.message }; plan = null; } }
-    catch (e) { refused = why(e); } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
     try { done = await api.blockPublish({ ...$state.snapshot(change), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); }
-    catch (e) { refused = why(e); plan = null; } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'catalog', name: values.name || 'a new catalog', goal: `Import the catalog ${values.ref || '(reference)'} into this platform`, cmd: cli, mcp: 'pacto_block_plan {kind: "catalog", values}, then pacto_block_publish', person: true, personAct: 'import the catalog',
     steps: ['Name the catalog, its OCI reference and the identity and issuer its signature carries.', 'Plan the import with pacto_block_plan and read its refusals.', 'Stop before publishing: a person publishes the import with their own signature.'] }));

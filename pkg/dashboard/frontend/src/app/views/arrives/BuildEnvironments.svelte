@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // #/build/environments, the mockup's viewLadderEditor() (#600, M10b): the combined graph of the draft (the same layered
   // graph Delivery draws), one card per ladder with its path to reorder, extend or trim, one card per environment, how
   // Delivery groups targets, and the ladder's history. Step 3 plans the draft's declarations through POST /api/block/plan
@@ -20,7 +21,7 @@
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();

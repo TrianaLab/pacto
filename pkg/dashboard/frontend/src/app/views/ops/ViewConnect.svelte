@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The mockup's viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
   // its source block's closed fields (SRC_DOC); Review and publish plans the block (POST /api/block/plan, kind source),
@@ -13,7 +14,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode } from './ops.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -56,7 +57,7 @@
     // the endpoint's refusal: one at its path, or HostNotAllowed, which the plan may answer as a refused request
     const at = 'values.' + (doc?.ep === 'account' ? 'account' : doc?.ep);
     const mine = (rs: { code: string; path?: string; message: string }[], dig = '') => { if (my !== epSeq) return; choiceDigest = dig; epRef = doc?.ep ? rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null : null; };
-    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine(why(e)));
+    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
   });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
   // the mockup's ap() on the flow: plan the connection, show what it reads, a person publishes
@@ -71,19 +72,18 @@
   let busy = $state(false);
   const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
   const change = () => ({ kind: 'source', name, values });
-  const why = (e: unknown) => (e instanceof ApiError ? [{ code: e.code || String(e.status), message: e.message }] : [{ code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' }]);
   let planned = '';
   $effect(() => {
     if (step !== 3 || !k || bad) return;
     const sig = JSON.stringify(change());
     if (sig === planned) return;
     planned = sig; plan = null; refusals = []; busy = true;
-    api.blockPlan(change()).then((r) => { plan = r; refusals = (r.refusals ?? []).map((x) => ({ code: x.code, path: x.path, message: x.message })); }, (e) => (refusals = why(e))).finally(() => (busy = false));
+    api.blockPlan(change()).then((r) => { plan = r; refusals = (r.refusals ?? []).map((x) => ({ code: x.code, path: x.path, message: x.message })); }, (e) => (refusals = [refusalOf(e)])).finally(() => (busy = false));
   });
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { const r = await api.blockPublish({ ...change(), intentDigest: plan.intentDigest }); forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = why(e); } finally { busy = false; }
+    try { const r = await api.blockPublish({ ...change(), intentDigest: plan.intentDigest }); forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
   }
 </script>
 

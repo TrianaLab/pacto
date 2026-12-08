@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The mockup's cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from what Pacto found, a release that runs or
   // a reference you point to, and Review and publish plans the draft through POST /api/block/plan and publishes the plan
@@ -11,7 +12,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
@@ -77,17 +78,14 @@
   let refused = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
   let published = $state<{ ref: string; draft: boolean } | null>(null);
-  const why = (e: unknown) => e instanceof ApiError
-    ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
-    : { code: 'unknown', message: String(e) };
   async function preview() {
     busy = true; refused = null; plan = null; published = null;
-    try { plan = await api.blockPlan(cfChange(d)); } catch (e) { refused = why(e); } finally { busy = false; }
+    try { plan = await api.blockPlan(cfChange(d)); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { published = await api.blockPublish({ ...cfChange(d), intentDigest: plan.intentDigest }); } catch (e) { refused = why(e); } finally { busy = false; }
+    try { published = await api.blockPublish({ ...cfChange(d), intentDigest: plan.intentDigest }); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';

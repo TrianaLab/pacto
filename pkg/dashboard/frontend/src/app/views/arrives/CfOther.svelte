@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The mockup's cfStep1..cfStep4 for the goals beyond offerings and golden paths (#600, M12d): add an environment,
   // control promotions with a gate and let agents act. Each step draws the mockup's fields over what Pacto reads (the
   // joined clusters, the ladders and their steps, the gate types the ladders use) and Review and publish plans the draft
@@ -11,7 +12,7 @@
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
   import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 

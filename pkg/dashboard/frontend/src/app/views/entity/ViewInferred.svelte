@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { whyText } from '../../data/errors.ts';
   // The mockup's viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
   // right, then Declare this service (the server's plan: sign as yourself, or save a draft for its owner) and its drafts.
   // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
@@ -61,7 +62,7 @@
       // the plan loads into Declare this service, which opens where it is: the page stays (the mockup's toast)
       toast(`Loaded the plan of ${d.tag}${notes ? `: ${notes === 1 ? '1 requested range is' : notes + ' requested ranges are'} listed above Declare` : ''}.`);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
+      toast(whyText(e));
     }
   }
   // Edit a draft (#600 M13c2): a saved draft is immutable, so Edit loads it into Declare this service and Save draft saves
@@ -93,7 +94,7 @@
       window.dispatchEvent(new Event('pacto:refresh'));
       toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.${superseded}` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
+      toast(whyText(e));
     } finally {
       busy = '';
     }

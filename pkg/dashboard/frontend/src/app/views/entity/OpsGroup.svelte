@@ -29,6 +29,7 @@
 </script>
 
 <script lang="ts">
+  import { whyText } from '../../data/errors.ts';
   import { readEnvironments } from '../../data/api/fleet.ts';
   // The mockup's opsGroup and opDialog: the governed day-2 operations of a service in one environment, with the mockup's
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
@@ -43,7 +44,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { plural } from '../../kit/kit.ts';
   import { cached, forget } from '../../data/core.ts';
-  import { api, ApiError, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
+  import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
   // claims: the offerings the service's claims request (the mockup's offUse), for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
@@ -163,7 +164,6 @@
     ...(o[0] === 'restore' ? { restore: f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {} } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });
-  const why = (e: unknown) => (e instanceof ApiError ? e.message : (e as Error)?.message || 'Pacto did not answer');
   // The mockup's one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),
   // and proposes it with the plan's intent digest unless the plan refuses it; a refused plan stays in the dialog with its
   // verdicts. The operation policy and the Stage's approvals decide what happens next.
@@ -191,7 +191,7 @@
       // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
       const ph = r.operation?.status?.phase;
       toast(`${o[1]} of ${svc} in ${at} ${ph === 'Held' ? 'waits for an approval' : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'confirmed' : 'requested'} on Stage ${stage!.stage} · recorded in its signed record`);
-    } catch (e) { fail = why(e); } finally { busy = false; }
+    } catch (e) { fail = whyText(e); } finally { busy = false; }
   }
 </script>
 

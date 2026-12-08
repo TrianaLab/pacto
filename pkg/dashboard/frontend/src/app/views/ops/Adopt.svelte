@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // Adopt, Change step and Release on a touched Application, Kustomization or HelmRelease (#600 M13c2). Adopt and Change
   // step plan one adoption step through POST /api/block/plan (kind adoption, values kind, namespace and step: the same
   // call pacto block plan and pacto_block_plan make): the declarations are the annotations a person commits in Git next
@@ -7,7 +8,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   let { kind, name, namespace = '', adopted }: { kind: string; name: string; namespace?: string; adopted: boolean } = $props();
   // the steps an adoption plan asks for: '' is the next one after where the object stands
   const STEPS: [string, string][] = [['', 'the next step'], ['gate', 'gate: Pacto checks impact before each change'], ['oci', 'oci: switch the source to the signed bundle'], ['revert', 'revert: step back from the signed bundle to the gate']];
@@ -25,7 +26,7 @@
   async function preview() {
     busy = true; plan = null; refused = null;
     try { plan = await api.blockPlan({ kind: 'adoption', name, values: $state.snapshot(values) }); const r = plan.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; }
-    catch (e) { refused = e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' }; }
+    catch (e) { refused = refusalOf(e); }
     finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'adoption', name: `${kind}/${name}`, goal: mode === 'release' ? `Hand ${kind} ${name} back to its Git source` : `Plan adopting ${kind} ${name}`, cmd: cli, mcp: 'pacto_block_plan', person: true, personAct: mode === 'release' ? 'remove the annotations in Git' : 'commit the annotations in Git',

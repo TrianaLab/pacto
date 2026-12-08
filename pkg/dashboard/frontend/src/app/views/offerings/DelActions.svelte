@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The mockup's delMenu() and delDialog() on the catalog's pages: Retire and Delete sit beside the header actions, never
   // as the primary one; with an offering's Copy reference and Show in Audit log they fold into one "⋯" menu. The dialog
   // shows the steps and what uses the item, read from the fleet. Its button plans the retire or delete through the
@@ -12,7 +13,7 @@
   // clean plan the dialog's Retire or Delete publishes the plan you reviewed by its intent digest, signed as you or saved
   // as a draft a person accepts.
   import { openDialog, copyText, toast } from '../../ui.svelte.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
@@ -30,15 +31,14 @@
   let refusal = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
   let done = $state<{ ref: string; draft: boolean } | null>(null);
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' });
   async function planIt(x: DelItem) {
     busy = true; refusal = null; plan = null;
-    try { const p = await api.blockPlan(change(x)); const r = p.refusals?.[0]; if (r) refusal = { code: r.code, message: r.message }; else plan = p; } catch (e) { refusal = why(e); } finally { busy = false; }
+    try { const p = await api.blockPlan(change(x)); const r = p.refusals?.[0]; if (r) refusal = { code: r.code, message: r.message }; else plan = p; } catch (e) { refusal = refusalOf(e); } finally { busy = false; }
   }
   async function publish(x: DelItem) {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { done = await api.blockPublish({ ...change(x), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); } catch (e) { refusal = why(e); plan = null; } finally { busy = false; }
+    try { done = await api.blockPublish({ ...change(x), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); } catch (e) { refusal = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const stepAt = $derived(done ? 3 : plan ? 2 : refusal ? 1 : 0);
   const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.heading ?? x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };

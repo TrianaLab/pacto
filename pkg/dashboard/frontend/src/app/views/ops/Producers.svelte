@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, the mockup's producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
@@ -17,7 +18,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { audAbout, type Aud } from '../../data/api/entity.ts';
-  import { api, ApiError, type BlockList, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockList, type BlockPlan } from '../../../lib/api.ts';
   import type { components } from '../../../lib/generated/schema.ts';
   type Detail = components['schemas']['Block.InstallDetail'];
   type Ident = components['schemas']['Block.CloudIdentity'];
@@ -42,19 +43,18 @@
   });
   const shortDig = (ref: string) => { const d = ref.split('@')[1] ?? ''; return d ? `${d.slice(0, 19)}…` : ''; };
   const missing = (d: Detail | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' });
 
   // one plan-then-publish flow for every write of this panel
   type Flow = { plan: BlockPlan | null; refused: { code: string; message: string } | null; busy: boolean; done: { ref: string; draft: boolean } | null };
   const fresh = (): Flow => ({ plan: null, refused: null, busy: false, done: null });
   async function planOf(f: Flow, change: Record<string, unknown>) {
     f.busy = true; f.plan = null; f.refused = null; f.done = null;
-    try { const p = await api.blockPlan(change as never); const r = p.refusals?.[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = why(e); } finally { f.busy = false; }
+    try { const p = await api.blockPlan(change as never); const r = p.refusals?.[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); } finally { f.busy = false; }
   }
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
     f.busy = true;
-    try { f.done = await api.blockPublish({ ...change, intentDigest: f.plan.intentDigest } as never); forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = why(e); f.plan = null; } finally { f.busy = false; }
+    try { f.done = await api.blockPublish({ ...change, intentDigest: f.plan.intentDigest } as never); forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
 
   // Install a producer: any Crossplane package by reference, pinned by digest, on the clusters you choose; the kernel

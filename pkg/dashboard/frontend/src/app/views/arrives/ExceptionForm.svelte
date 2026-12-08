@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refusalOf } from '../../data/errors.ts';
   // The vulnerability exception's create, read, update and delete (#600 M15b), inside Add an exception on the advisory's
   // page. Each revision fleet-affected says an exception covers lists its last day, signer and reason. Add, Change until and
   // Withdraw each plan one acceptance record on the service's newest published version (POST /api/block/plan with
@@ -7,7 +8,7 @@
   // id wins, so a new until supersedes the exception and a withdrawal ends it.
   import { toast } from '../../ui.svelte.ts';
   import { forget } from '../../data/core.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
   import { revOf, perService, type AffectedItem } from '../../data/api/vulns.ts';
   let { id, items, asOf }: { id: string; items: AffectedItem[]; asOf: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
@@ -27,20 +28,19 @@
   const cli = $derived(mode === 'withdraw' ? `pacto block plan service/${target} --withdraw-vulnerability ${id} --reason '${reason.trim() || '<reason>'}'` : `pacto block plan service/${target} --accept-vulnerability ${id} --until ${until || '<date>'} --reason '${reason.trim() || '<reason>'}'`);
   const ready = $derived(!!target && !!reason.trim() && (mode === 'withdraw' || !!until));
   const VERB: Record<Mode, string> = { add: 'Plan the exception', update: 'Plan the new until', withdraw: 'Plan the withdrawal' };
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' });
   const reset = () => { plan = null; refused = null; done = null; };
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; until = m === 'update' ? (it?.exception?.until ?? '') : m === 'add' ? day(14) : ''; reason = m === 'update' ? (it?.exception?.reason ?? '') : ''; reset(); }
   start('add');
   async function preview() {
     busy = true; reset();
     try { plan = await api.blockPlan($state.snapshot(change)); const r = plan.refusals?.[0]; if (r) { refused = { code: r.code, message: r.message }; plan = null; } }
-    catch (e) { refused = why(e); } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
     try { done = await api.blockPublish({ ...$state.snapshot(change), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person who owns ${target} accepts it with their own signature.` : `Published ${done.ref}.`); }
-    catch (e) { refused = why(e); plan = null; } finally { busy = false; }
+    catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
 </script>
 
