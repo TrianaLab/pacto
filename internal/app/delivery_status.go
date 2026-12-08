@@ -91,14 +91,17 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	return out, nil
 }
 
+// noApplierSources is why a reader with no ApplierSources reads no overlaps.
+const noApplierSources = "no installation registry is configured"
+
 // applierOverlaps sets each row's applier overlaps: the pairs of applier
-// sources that both claim its namespace. Sources that cannot be read leave
-// the answer partial, never free of overlaps.
+// sources that both claim its namespace. Sources that cannot be read, or a
+// reader that reads none, leave the answer partial, never free of overlaps.
 func (d *Delivery) applierOverlaps(ctx context.Context, out *delivery.ServiceStatus) {
-	if d.ApplierSources == nil {
-		return
+	all, err := []block.Source(nil), errors.New(noApplierSources)
+	if d.ApplierSources != nil {
+		all, err = d.ApplierSources(ctx)
 	}
-	all, err := d.ApplierSources(ctx)
 	if err != nil {
 		out.Unreadable = append(out.Unreadable, "the installation's data sources, so applier overlaps are unknown: "+err.Error())
 		return

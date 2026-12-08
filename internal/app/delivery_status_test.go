@@ -45,6 +45,8 @@ func statusFixture(t *testing.T, objs ...runtime.Object) (*Delivery, *dynamicfak
 	// Status describes digests at once: the fixture's registry records the
 	// hosts it was opened with, which this test never reads.
 	d.Registry = func(...string) DeliveryRegistry { return reg }
+	// An installation registry holding no data sources: no overlap, and nothing unknown.
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return nil, nil }
 	allow(c, true, nil)
 	return d, c
 }
@@ -563,5 +565,12 @@ func TestStatusNamesApplierOverlaps(t *testing.T) {
 	s, err = d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
 	if err != nil || s.Completeness != "partial" || len(s.Stages[0].ApplierOverlap) != 0 || !strings.Contains(strings.Join(s.Unreadable, ";"), "registry down") {
 		t.Fatalf("unread sources = %+v, %v", s, err)
+	}
+	// A reader with no installation registry reads no sources: unknown, never free of overlaps.
+	d.ApplierSources = nil
+	s, err = d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	want := "the installation's data sources, so applier overlaps are unknown: " + noApplierSources
+	if err != nil || s.Completeness != "partial" || len(s.Stages[0].ApplierOverlap) != 0 || !slices.Contains(s.Unreadable, want) {
+		t.Fatalf("no reader = %+v, %v", s, err)
 	}
 }
