@@ -1,1 +1,0 @@
-import{Ar as e,Dr as t,Kr as n,Or as r,dn as i,lr as a,ni as o,ri as s,zr as c}from"./index-CwfeahyG.js";var l=e(`<dfn class="term" tabindex="0"> </dfn>`);function u(e,u){s(u,!0);var d=l(),f=n(d,!0);c(()=>{a(d,`data-term`,u.k),t(f,u.text||i[u.k][0])}),r(e,d),o()}export{u as t};
