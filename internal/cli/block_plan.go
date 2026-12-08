@@ -436,7 +436,8 @@ func (a *blockArgs) facts(ctx context.Context, svc *app.Service) (block.Facts, e
 // blockCallerFor is the BlockCaller change c runs with: req with the
 // cluster client and, for a template accepted as a golden path, the
 // template read from its catalog; a golden-path start creates with the
-// keys run.Key names and the allowed lists of req.Detected, a detection
+// keys run.Key names (else req.DeliveryTrust's, the trust config the
+// surface was started with) and the allowed lists of req.Detected, a detection
 // not read whole said on warn, and the facts of the installation --detected
 // names. pacto block, pacto_block_plan and the local dashboard share it.
 func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change, run app.RunTrust, warn io.Writer) (app.BlockCaller, error) {
@@ -454,7 +455,7 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 	req.Dynamic = dyn
 	joins := producerJoins(c, dyn, req.Registry)
 	if n := c.Start.Name(); n == "golden-path" || n == "upgrade-origin" {
-		if req.Create, err = goldenPathCreate(ctx, warn, svc, run.Key, req.Detected); err != nil {
+		if req.Create, err = goldenPathCreate(ctx, warn, svc, cmp.Or(run.Key, req.DeliveryTrust), req.Detected); err != nil {
 			return app.BlockCaller{}, err
 		}
 	}

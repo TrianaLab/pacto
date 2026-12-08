@@ -251,7 +251,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", drafts), errors.Join(err, derr)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -300,14 +300,15 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
 // publish, no approve. registry is the installation's own, which a change
-// that names none plans against ("" for none).
-func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
+// that names none plans against ("" for none); trust is the trust config
+// file the server was started with (--delivery-trust).
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry, trust string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
 	var members pactomcp.ClustersProvider
 	if f != nil {
 		members = f.Opts.Clusters
 	}
-	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry, members), drafts, registry
+	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry, trust, members), drafts, registry
 	return b
 }
 
@@ -343,8 +344,10 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // its members from members, the hub's list as pacto_fleet_clusters shows it
 // to the caller (nil leaves the caller's own credential to read them): a
 // caller's token reads no join records, and the list it may see names no
-// more than that tool does.
-func remoteBlockCaller(svc *app.Service, detected, registry string, members pactomcp.ClustersProvider) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+// more than that tool does. A golden path is verified with the template
+// keys of trust, the server's own trust config ("" reads
+// $PACTO_DELIVERY_TRUST), as the refusal's next step says.
+func remoteBlockCaller(svc *app.Service, detected, registry, trust string, members pactomcp.ClustersProvider) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		if rf := remoteStart(c.Start); rf != nil {
 			return ctx, rf
@@ -355,7 +358,7 @@ func remoteBlockCaller(svc *app.Service, detected, registry string, members pact
 		if who.own != nil {
 			dyn = who.own.Dynamic
 		}
-		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, Fleet: pactomcp.ViewSnapshot(ctx)}
+		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, DeliveryTrust: trust, Fleet: pactomcp.ViewSnapshot(ctx)}
 		bc, err := blockCallerOn(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
 		bc.OpenAPI, bc.Objects, bc.Managed = nil, nil, nil
 		if members != nil && (c.Kind == block.KindProducer || c.Kind == block.KindClusterMember) {

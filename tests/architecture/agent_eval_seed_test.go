@@ -250,7 +250,12 @@ func TestAgentEvalSeedLadderSignerListed(t *testing.T) {
 // product parses it, keeps the recorder's key for delivery records and
 // names template keys over the organization's registry, and trust sets
 // dashboard.delivery.trust.configMap to it. Run 6 set none, so every
-// golden-path create over /mcp was refused BlockSignatureUnverified.
+// golden-path create over /mcp was refused BlockSignatureUnverified; the
+// re-run set it and was refused the same, because the dashboard's /mcp
+// verified golden paths with $PACTO_DELIVERY_TRUST only, never with the
+// --delivery-trust the ConfigMap is mounted at: the dashboard hands its
+// trust config to its MCP server's block planner
+// (TestDashboardMCPGoldenPathReadsDashboardTrust plans through it).
 func TestAgentEvalSeedDashboardTrust(t *testing.T) {
 	const host = "10.96.0.10:5000"
 	pub := func() string {
@@ -288,6 +293,9 @@ func TestAgentEvalSeedDashboardTrust(t *testing.T) {
 		if !got[vars["UPSTREAM_PUB"]] || !got[vars["ORG_PUB"]] {
 			t.Errorf("the template keys for %s are not the upstream publisher's and the organization's: %v", repo, got)
 		}
+	}
+	if !strings.Contains(readRepoFile(t, "internal", "cli", "dashboard_mcp.go"), `registry, v.GetString("dashboard.delivery-trust"), id.drafts)`) {
+		t.Error("the dashboard's /mcp block planner is not handed the dashboard's --delivery-trust, so its template keys verify no golden path")
 	}
 	src := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
 	for _, want := range []string{

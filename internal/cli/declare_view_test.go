@@ -82,7 +82,7 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 // TestRemoteBlockCallerReadsNoServerState: over HTTP a start that reads a
 // folder answers ExecuteNeedsStdio.
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", nil)
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
@@ -110,7 +110,7 @@ func remoteReviewedCtx(t *testing.T) (context.Context, *dynamicfake.FakeDynamicC
 // credential and delivery client, never what only this server holds (a
 // placement's target cluster, the objects Pacto manages).
 func TestRemoteBlockCallerReadsOnlyTheCallersCluster(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", nil)
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)
 	ctx, dyn, dl := remoteReviewedCtx(t)
 	placement := block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"target": map[string]any{"cluster": "prod"}}}}
 	for _, c := range []block.Change{placement, {Kind: block.KindSettings}, {Kind: block.KindEnvironmentOffering, Name: "pr-1"}, {Kind: block.KindClusterMember, Name: "m"}} {
@@ -132,7 +132,7 @@ func TestRemoteBlockCallerResolvesServerMembers(t *testing.T) {
 	// even for a token that reads no join records; other kinds never read it.
 	listed := delivery.ClusterJoinList{Clusters: []delivery.ClusterJoinState{{UID: "u1", Name: "hub", State: delivery.JoinApproved}}}
 	members := pactomcp.ClustersProvider(func(context.Context) (delivery.ClusterJoinList, error) { return listed, nil })
-	withMembers := remoteBlockCaller(app.NewService(nil, nil), "", "", members)
+	withMembers := remoteBlockCaller(app.NewService(nil, nil), "", "", "", members)
 	for kind, want := range map[block.Kind]bool{block.KindProducer: true, block.KindClusterMember: true, block.KindSource: false} {
 		got, _ := withMembers(ctx, block.Change{Kind: kind, Name: "x"}, block.Approval{})
 		bc := app.BlockCallerOf(got)
@@ -154,7 +154,7 @@ func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
 // change that names no registry plans against the dashboard's own, and one
 // that names a registry keeps it.
 func TestRemoteBlockCallerPlansAgainstTheInstallationRegistry(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", nil)
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
 	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/other": "reg.io/other"} {
 		ctx, err := plan(t.Context(), block.Change{Kind: block.KindSource, Name: "argo-prod", Registry: named}, block.Approval{})
 		expect(t, err == nil, "%q: %v", named, err)

@@ -96,7 +96,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 		Clusters: reviewedClusters(id.joins, clusterReview(id.cluster, d.dynamicFor, reviewCluster))}}}
 	// dashboard.registry was checked when the dashboard started.
 	registry, _ := dashboardRegistry(v.GetString("dashboard.registry"))
-	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), registry, id.drafts)
+	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), registry, v.GetString("dashboard.delivery-trust"), id.drafts)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.

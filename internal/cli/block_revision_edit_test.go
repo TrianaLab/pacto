@@ -112,7 +112,7 @@ func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 		fleet.RevisionKey(w.reg + "/invoices"): {ResolvedRef: "oci://" + w.reg + "/invoices:0.3.0@sha256:x"}}})
 	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
 		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
-	server, err := pactomcp.New("v", pactomcp.Authoring{Remote: true}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, svc.BlockKernel(), f, "", w.reg, s)})
+	server, err := pactomcp.New("v", pactomcp.Authoring{Remote: true}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, svc.BlockKernel(), f, "", w.reg, "", s)})
 	expect(t, err == nil, "%v", err)
 	session := sessionOn(t, server)
 	text, isErr := callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "invoices", "edit": pr482})
