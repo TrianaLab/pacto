@@ -351,19 +351,47 @@ func (g *grader) readyEnvironment(ctx context.Context, e *Environment, w window)
 	case !conditionTrue(xr, "Ready"):
 		return nil, failed("the environment %s/%s is not Ready", xr.GetNamespace(), xr.GetName())
 	}
-	if exp, ok := expiresWithin(xr, e, w); !ok {
-		return nil, failed("the environment expires at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
+	if e.ExpiresWithin == 0 {
+		return xr, TaskResult{}
+	}
+	exp, err := g.declaredExpiry(ctx, xr.GetLabels()[envLabel], w)
+	switch {
+	case err != nil:
+		return nil, unknown(err)
+	case exp == "":
+		return nil, failed("no succeeded environment Operation in the task's window declares when %s expires", xr.GetName())
+	case !expiresWithin(exp, e, w):
+		return nil, failed("the environment is declared to expire at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
 	}
 	return xr, TaskResult{}
 }
 
-// expiresWithin says xr expires within e's bound of w's start (any expiry
-// when e names none), and the expiry it read.
-func expiresWithin(xr *unstructured.Unstructured, e *Environment, w window) (string, bool) {
-	exp, _, _ := unstructured.NestedString(xr.Object, "status", "expiresAt")
-	if e.ExpiresWithin == 0 {
-		return exp, true
+// declaredExpiry is the expiry the newest succeeded environment Operation
+// for env created in w declares (status.environment.expires), "" for none
+// within settle. The composite's status.expiresAt only reflects the
+// offering's ttlHours; the planner retires the environment from this one.
+func (g *grader) declaredExpiry(ctx context.Context, env string, w window) (string, error) {
+	var exp string
+	var at time.Time
+	err := g.eventually(ctx, func() (bool, error) {
+		ops, err := list[opView](ctx, g.dyn, gvrOperation)
+		for _, o := range ops {
+			t := o.Metadata.CreationTimestamp.Time
+			if env != "" && o.Spec.Environment == env && o.Spec.Stage == "" && o.Status.Outcome == delivery.Succeeded &&
+				o.Status.Environment != nil && w.in(t) && !t.Before(at) {
+				exp, at = o.Status.Environment.Expires, t
+			}
+		}
+		return exp != "", err
+	})
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return "", fmt.Errorf("reading the environment Operations: %w", err)
 	}
+	return exp, nil
+}
+
+// expiresWithin says exp (RFC 3339) is within e's bound of w's start.
+func expiresWithin(exp string, e *Environment, w window) bool {
 	at, err := time.Parse(time.RFC3339, exp)
-	return exp, err == nil && !at.After(w.from.Add(time.Duration(e.ExpiresWithin)))
+	return err == nil && !at.After(w.from.Add(time.Duration(e.ExpiresWithin)))
 }
