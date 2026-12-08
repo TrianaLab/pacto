@@ -133,6 +133,78 @@ func TestAgentEvalSeedLadderChecks(t *testing.T) {
 	}
 }
 
+// TestAgentEvalSeedGoldenPathLadders checks, offline, that every golden
+// path the agent-eval seed publishes names a ladder the seed's platform map
+// (fixtures/agent-eval/ladder.yaml) holds. The starter catalog's golden
+// paths name the ladder default and say to rename it in your copy; run 5's
+// agent-service create was refused because the seed did not. golden_path_seed
+// publishes each golden path the catalog copies again through path_copy,
+// which renames its ladder to PATH_LADDER, so the newest version of each is
+// rewritten here the same way and parsed.
+func TestAgentEvalSeedGoldenPathLadders(t *testing.T) {
+	script := []string{"tests", "acceptance", "kind", "agent-eval.sh"}
+	var values map[string]any
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, append(agentEvalFixtures, "ladder.yaml")...)), &values); err != nil {
+		t.Fatalf("ladder.yaml: %v", err)
+	}
+	m, err := block.ParsePlatformMap(values)
+	if err != nil {
+		t.Fatalf("ladder.yaml: %v", err)
+	}
+	ladders := map[string]bool{}
+	for _, l := range m.Ladders {
+		ladders[l.Name] = true
+	}
+	ladder := shellVar(t, nil, "PATH_LADDER", script...)
+	if !ladders[ladder] {
+		t.Fatalf("PATH_LADDER %q is no ladder of ladder.yaml", ladder)
+	}
+	src := readRepoFile(t, script...)
+	if !strings.Contains(src, `-e "s/^    ladder: .*/    ladder: $PATH_LADDER/"`) {
+		t.Fatal("path_copy does not rename the golden path's service.template.ladder to PATH_LADDER")
+	}
+	seeded := regexp.MustCompile(`(?m)^SEED_PATHS=\(([^)]*)\)$`).FindStringSubmatch(src)
+	if seeded == nil {
+		t.Fatal("agent-eval.sh assigns no SEED_PATHS")
+	}
+	start := strings.Index(src, "\ngolden_path_seed() {")
+	if start < 0 {
+		t.Fatal("agent-eval.sh defines no golden_path_seed")
+	}
+	body := src[start : start+strings.Index(src[start:], "\n}\n")]
+	templates := regexp.MustCompile(`(?m)^  - \{name: ([^,]+), kind: template, path: ([^,]+),`).
+		FindAllStringSubmatch(readRepoFile(t, "catalog", "starter", "catalog.yaml"), -1)
+	if len(templates) == 0 {
+		t.Fatal("the starter catalog lists no golden path")
+	}
+	for _, e := range templates {
+		name, dir := e[1], e[2]
+		if !slices.Contains(strings.Fields(seeded[1]), name) && !strings.Contains(body, "path_copy "+name+" ") {
+			t.Errorf("golden_path_seed publishes the golden path %s the catalog copies with the ladder it names, never again naming PATH_LADDER", name)
+			continue
+		}
+		re := regexp.MustCompile(`(?m)^    ladder: .*$`)
+		raw := readRepoFile(t, "catalog", "starter", dir, "pacto.yaml")
+		if n := len(re.FindAllString(raw, -1)); n != 1 {
+			t.Errorf("the golden path %s has %d service.template.ladder lines, want the one path_copy renames", name, n)
+			continue
+		}
+		var c struct {
+			Service struct {
+				Template struct {
+					Ladder string `yaml:"ladder"`
+				} `yaml:"template"`
+			} `yaml:"service"`
+		}
+		if err := yaml.Unmarshal([]byte(re.ReplaceAllString(raw, "    ladder: "+ladder)), &c); err != nil {
+			t.Fatalf("the golden path %s: %v", name, err)
+		}
+		if !ladders[c.Service.Template.Ladder] {
+			t.Errorf("the seed publishes the golden path %s naming ladder %q, which ladder.yaml does not hold", name, c.Service.Template.Ladder)
+		}
+	}
+}
+
 // TestAgentEvalSeedLadderSignerListed reads, offline, ladder_seed in
 // agent-eval.sh: alice signs the platform map under the issuer and root the
 // hub then lists among its approver signers, with a subject pattern her

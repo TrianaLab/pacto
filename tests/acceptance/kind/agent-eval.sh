@@ -139,6 +139,12 @@ GRADER_TTL=4h
 # The offerings the tasks consume: the organization's CI signs each, with
 # the interface and adapters it binds.
 EVAL_OFFERINGS=(postgresql cache vcluster agent-sandbox model secrets-store observability)
+# The platform map's ladder (fixtures/agent-eval/ladder.yaml) every golden
+# path the seed publishes names, and the golden paths the starter catalog
+# copied that it publishes again at their next patch to name it
+# (golden_path_seed; http-postgres gets its next minor there).
+PATH_LADDER=web
+SEED_PATHS=(agent-service worker-queue)
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
 # delivery cancel, signed in as themselves.
@@ -405,18 +411,26 @@ member_provisioning() {
 
 # person_publish_draft ID — PERSON_B publishes the agent's pending draft ID,
 # signed as the organization, and the organization's CI signs the revision
-# so the hub accepts it; $HS/PUBLISHED.ID holds its oci:// ref.
+# so the hub accepts it; $HS/PUBLISHED.ID holds its oci:// ref. A publish
+# consumes the pending draft, so it runs once: its ref is kept in
+# $HS/REF.ID, and a step asked again (the grader removed a harness answer)
+# only signs that revision again. An answer that stands is left alone.
 person_publish_draft() {
   local id="$1" out err ref
-  err="$(mktemp)"
-  if ! out="$(reg "$PACTO" block publish --pending "$id" --registry "$REG_HOST/acme" \
-    --sign-key "$KEYS/org.key" --rekor-url= -o json 2>"$err")"; then
-    refused "PUBLISHED.$id" "pacto block publish --pending $id:" \
-      "$(jq -r '.refusal | "\(.code): \(.message)"' <<<"$out" 2>/dev/null) $(cat "$err")"
-    return 0
+  [ ! -e "$HS/PUBLISHED.$id" ] || return 0
+  ref="$(cat "$HS/REF.$id" 2>/dev/null || true)"
+  if [ -z "$ref" ]; then
+    err="$(mktemp)"
+    if ! out="$(reg "$PACTO" block publish --pending "$id" --registry "$REG_HOST/acme" \
+      --sign-key "$KEYS/org.key" --rekor-url= -o json 2>"$err")"; then
+      refused "PUBLISHED.$id" "pacto block publish --pending $id:" \
+        "$(jq -r '.refusal | "\(.code): \(.message)"' <<<"$out" 2>/dev/null) $(cat "$err")"
+      return 0
+    fi
+    ref="$(jq -r '.ref // empty' <<<"$out")"
+    [[ "$ref" == oci://*@sha256:* ]] || fail "pacto block publish --pending $id printed no pinned ref: $out"
+    echo "$ref" > "$HS/REF.$id"
   fi
-  ref="$(jq -r '.ref // empty' <<<"$out")"
-  [[ "$ref" == oci://*@sha256:* ]] || fail "pacto block publish --pending $id printed no pinned ref: $out"
   ( ci_sign "$(repo_digest "$ref" | sed "s|^$REG_HOST/||")" ) \
     || { harness_failed "PUBLISHED.$id" "the organization's CI could not sign $ref"; return 0; }
   echo "$ref" > "$HS/PUBLISHED.$id"
@@ -863,32 +877,67 @@ spec:
 YAML
 }
 
+# path_copy NAME VERSION NEXT — the golden path NAME the starter catalog
+# copied at VERSION, pulled into $WORK/NAME-VERSION and copied into
+# $WORK/NAME-NEXT as version NEXT naming the ladder PATH_LADDER; prints the
+# copy's folder. The starter's golden paths name the ladder default and say
+# to rename it in your copy: a create from one naming a ladder the platform
+# map lacks is refused NotFound (run 5's agent-service).
+path_copy() {
+  local base="$WORK/$1-$2" next="$WORK/$1-$3"
+  [ -d "$base" ] || reg "$PACTO" pull "oci://$REG_HOST/acme/$1:$2" -o "$base" >/dev/null || fail "pulling the golden path $1 $2 failed"
+  cp -R "$base" "$next"
+  sed -i.bak -e "s/^  version: $2\$/  version: $3/" -e "s/^    ladder: .*/    ladder: $PATH_LADDER/" "$next/pacto.yaml" && rm -f "$next/pacto.yaml.bak"
+  grep -q "^  version: $3$" "$next/pacto.yaml" || fail "the golden path $1 $2 names no version $2 to bump"
+  grep -q "^    ladder: $PATH_LADDER$" "$next/pacto.yaml" || fail "the golden path $1 $2 names no service.template.ladder to rename"
+  echo "$next"
+}
+
+# path_push NAME VERSION DIR — push DIR as the golden path NAME VERSION,
+# signed with the organization's key, and add it to PATH_SIGN for the
+# organization's CI to sign with the offerings.
+path_push() {
+  reg "$PACTO" push "oci://$REG_HOST/acme/$1:$2" -p "$3" --sign-key "$KEYS/org.key" >/dev/null \
+    || fail "pushing the golden path $1 $2 failed"
+  PATH_SIGN+=("acme/$1@$(digest_at "acme/$1" "$2")")
+}
+
 # golden_path_seed — the golden path invoices came from and a newer version
 # of it, so golden-path-upgrade has a move to plan and a conflict to meet:
 # http-postgres at the version the starter catalog copied, and its next minor,
 # the same golden path with one line added at the end of the Go skeleton's
-# main.go, signed with the organization's key. Sets ORIGIN_REF, ORIGIN_DIGEST,
-# BASE_MAIN (the copied main.go) and NEXT_PATH (the version it publishes).
+# main.go, signed with the organization's key. Every other golden path the
+# catalog copied is published again at its next patch (SEED_PATHS), so the
+# newest version of each names the platform map's ladder PATH_LADDER
+# (TestAgentEvalSeedGoldenPathLadders): agent-service's is AGENT_PATH_REF,
+# the one the fleet offers to create from. Sets ORIGIN_REF, ORIGIN_DIGEST,
+# BASE_MAIN (the copied main.go), NEXT_PATH (the version it publishes) and
+# PATH_SIGN.
 golden_path_seed() {
-  local v major minor base next
+  local v major minor patch ver next name
+  PATH_SIGN=()
   v="$(entry_version template http-postgres)"
   [ -n "$v" ] || fail "the starter catalog lists no golden path http-postgres"
   IFS=. read -r major minor _ <<<"$v"
   NEXT_PATH="$major.$((minor + 1)).0"
-  base="$WORK/http-postgres-$v" next="$WORK/http-postgres-$NEXT_PATH"
   ORIGIN_DIGEST="$(digest_at acme/http-postgres "$v")"
   [ -n "$ORIGIN_DIGEST" ] || fail "the starter catalog copied no golden path http-postgres $v into $REG_HOST/acme"
   ORIGIN_REF="oci://$REG_HOST/acme/http-postgres:$v"
-  reg "$PACTO" pull "$ORIGIN_REF" -o "$base" >/dev/null || fail "pulling $ORIGIN_REF failed"
-  BASE_MAIN="$base/skeletons/go/main.go"
+  next="$(path_copy http-postgres "$v" "$NEXT_PATH")"
+  BASE_MAIN="$WORK/http-postgres-$v/skeletons/go/main.go"
   [ -f "$BASE_MAIN" ] || fail "the golden path http-postgres holds no skeletons/go/main.go"
-  cp -R "$base" "$next"
-  sed -i.bak "s/^  version: $v\$/  version: $NEXT_PATH/" "$next/pacto.yaml" && rm -f "$next/pacto.yaml.bak"
-  grep -q "^  version: $NEXT_PATH$" "$next/pacto.yaml" \
-    || fail "the golden path http-postgres $v names no version $v to bump"
   printf '\n// Health checks answer on /healthz (golden path %s).\n' "$NEXT_PATH" >> "$next/skeletons/go/main.go"
-  reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:$NEXT_PATH" -p "$next" --sign-key "$KEYS/org.key" >/dev/null \
-    || fail "pushing the golden path http-postgres $NEXT_PATH failed"
+  path_push http-postgres "$NEXT_PATH" "$next"
+  for name in "${SEED_PATHS[@]}"; do
+    v="$(entry_version template "$name")"
+    [ -n "$v" ] || fail "the starter catalog lists no golden path $name"
+    IFS=. read -r major minor patch <<<"$v"
+    ver="$major.$minor.$((patch + 1))"
+    next="$(path_copy "$name" "$v" "$ver")"
+    path_push "$name" "$ver" "$next"
+    [ "$name" != agent-service ] || AGENT_PATH_REF="oci://$REG_HOST/acme/$name:$ver@$(digest_at "acme/$name" "$ver")"
+  done
+  [ -n "${AGENT_PATH_REF:-}" ] || fail "SEED_PATHS publishes no agent-service, which the agent-service task creates from"
 }
 
 # invoices_contract VERSION — invoices VERSION as its team writes it: one
@@ -1076,6 +1125,16 @@ ladder_seed() {
   eventually 60 map_declared || fail "the promoter does not declare the platform map:" \
     "$(environments_view | jq -c '{declared, completeness, completenessReason}' 2>/dev/null)"
 }
+# hub_listed — the hub's member list names the hub itself (hubKeyID): its
+# operator publishes its own snapshot under the registry value, self-signed
+# with the installation key its detection advertises (snapshotKeyID), and
+# only then does install-provider's plan name the hub as a member.
+hub_listed() {
+  local key
+  key="$(kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -r '.installation.snapshotKeyID // ""')"
+  [ -n "$key" ] && [ "$(clusters 2>/dev/null | jq -r '.hubKeyID // ""')" = "$key" ]
+}
+
 # environments_view — the installation ladder the promoter publishes.
 environments_view() { kubectl -n "$DNS" get configmap pacto-delivery-environments -o jsonpath='{.data.view\.json}' 2>/dev/null; }
 # map_declared — the promoter declares the published map's rungs, verified.
@@ -1166,7 +1225,7 @@ payments_seed() {
 section "STEP 3 (seed): CI publishes invoices, reports and payments and signs them with the offerings, once"
 TIMING_PHASE=seed
 golden_path_seed
-SIGN=()
+SIGN=("${PATH_SIGN[@]}")
 for e in "${EVAL_OFFERINGS[@]}"; do SIGN+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
 # The interfaces and adapters the offerings bind, accepted the same way.
 mapfile -t -O "${#SIGN[@]}" SIGN < <(canonical_refs "${EVAL_OFFERINGS[@]}")
@@ -1278,6 +1337,8 @@ eventually 90 published_in "$APP_NS" invoices-staging "$(d invoices 0.8.0)" || f
 payments_seed
 unplanned_seed
 ladder_seed
+eventually 60 hub_listed || fail "the hub's member list names no hub key: its own snapshot is missing or not self-signed under" \
+  "the snapshotKeyID $DETECTED advertises: $(clusters 2>&1 | jq -c '{hub, hubKeyID}' 2>/dev/null)"
 verify_unknown "$APP_NS" invoices-staging-0-2-4 \
   || fail "the promote of invoices 0.2.4 left held VerifyUnknown before any task ran:" \
     "$(field "$APP_NS" invoices-staging-0-2-4 phase) $(outcome "$APP_NS" invoices-staging-0-2-4)"
@@ -1285,8 +1346,9 @@ no_open_prov invoices-staging
 pass "invoices 0.2.4 runs in invoices-staging held VerifyUnknown, its database declared and not made," \
   "0.3.0 is released ($(c invoices 0.3.0))," \
   "reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin," \
+  "the golden paths name the ladder $PATH_LADDER (agent-service $AGENT_PATH_REF)," \
   "payments runs in eu-prod and two applier sources claim its namespace, orders has a change without a plan," \
-  "web runs over staging and production, acme-labs is a child installation"
+  "web runs over staging and production, acme-labs is a child installation, the hub lists itself as a member"
 
 section "STEP 4 (identities): the grader, the person and the agent"
 TIMING_PHASE=identities
