@@ -286,7 +286,7 @@ test.describe('CRUD: settings rows', () => {
     await badges(page, `service:${SVC}`);
     const p = await previews(page, `service:${SVC}`);
     await p.getByRole('button', { name: /^(Apply the change|Send for approval)$/ }).click();
-    await expect(p.getByRole('button', { name: 'Confirm and publish' }), 'publishing asks once more').toBeVisible();
+    await expect(p.getByRole('button', { name: 'Confirm and publish', exact: true }), 'publishing asks once more').toBeVisible();
     await p.getByRole('button', { name: 'Cancel' }).click();
   });
   test('[UC-REPO-BADGE] edge: changing Public badges plans the new list', async ({ page }) => {

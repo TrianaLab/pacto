@@ -28,6 +28,14 @@
   // (running:<environment> resolves only a named environment); each word once
   const runWord = (r: { environment?: string; version?: string; key: string }) => (r.environment ? `running in ${r.environment}` : r.version || r.key);
   const runWords = $derived([...new Set(running.map(runWord))]);
+  // the compare's default A: what runs, unless it is the latest (a compare of a revision with itself draws nothing), then
+  // the revision before the latest in the window, else the first version
+  const defA = $derived.by(() => {
+    if (running[0] && running[0].version !== an.latest?.version) return runWord(running[0]);
+    const vs = groups.flatMap((g) => g.steps ?? []).filter((s) => s.class !== 'held').map((s) => s.version || s.key);
+    const i = vs.indexOf(an.latest?.version ?? '');
+    return (i >= 0 && vs[i + 1]) || 'first version';
+  });
   const groups = $derived(win.groups ?? []);
   const gx = $derived(new Set((p.get('gx') || '').split(',').filter(Boolean)));
   // until the address picks groups (gx), the groups holding the page's own revision and the compared pair start open, so
@@ -87,6 +95,6 @@
 </Fig>
 {#snippet cmpAnswer()}Pick A and B with the A/B buttons, Shift+click, Shift+arrow keys or the two type-ahead fields, which also accept running in production, latest and last breaking. {#if ca}A is <b>{ca}</b>{#if cb}, B is <b>{cb}</b>{:else}; now pick B{/if}.{/if}{/snippet}
 <Fig question="Compare two revisions" answer={cmpAnswer} long>
-  <form class="hnav hcmp" data-hcmp={name} onsubmit={compare}><datalist id="vers-{name}">{#each runWords.filter((w) => w.startsWith('running in ')) as w (w)}<option value={w}></option>{/each}<option value="first version"></option><option value="latest"></option>{#if an.lastBreaking}<option value="last breaking"></option>{/if}{#each [...new Map(groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, h])).values()] as h (h.key)}<option value={h.version || h.key}>{h.class === 'held' ? 'held' : day(h.at)}</option>{/each}</datalist><label>A <input name="a" list="vers-{name}" value={ca || p.get('compare')?.split('..')[0] || (running[0] ? runWord(running[0]) : 'first version')} aria-label="Revision A: a version or running in production, latest, last breaking"></label><label>B <input name="b" list="vers-{name}" value={cb || p.get('compare')?.split('..')[1] || 'latest'} aria-label="Revision B"></label><button class="btn primary" type="submit">Compare</button>
+  <form class="hnav hcmp" data-hcmp={name} onsubmit={compare}><datalist id="vers-{name}">{#each runWords.filter((w) => w.startsWith('running in ')) as w (w)}<option value={w}></option>{/each}<option value="first version"></option><option value="latest"></option>{#if an.lastBreaking}<option value="last breaking"></option>{/if}{#each [...new Map(groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, h])).values()] as h (h.key)}<option value={h.version || h.key}>{h.class === 'held' ? 'held' : day(h.at)}</option>{/each}</datalist><label>A <input name="a" list="vers-{name}" value={ca || p.get('compare')?.split('..')[0] || defA} aria-label="Revision A: a version or running in production, latest, last breaking"></label><label>B <input name="b" list="vers-{name}" value={cb || p.get('compare')?.split('..')[1] || 'latest'} aria-label="Revision B"></label><button class="btn primary" type="submit">Compare</button>
     {#if running[0] && an.latest}<a class="chipl" href={withQ(base, { compare: `${running[0].version}..${an.latest.version}`, hw: p.get('hw') || '' })}>{running[0].environment ? `Running in ${running[0].environment}` : `Running ${running[0].version}`} vs latest</a>{/if}{#each (full.marks ?? []).filter((m) => m.class === 'held').slice(-1) as m (m.key)}{#if an.latest}<a class="chipl" href={withQ(base, { compare: `${an.latest.version}..${m.version}` })}>Latest vs held {m.version}</a>{/if}{/each}</form>
 </Fig>

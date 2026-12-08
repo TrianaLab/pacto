@@ -192,6 +192,13 @@ describe('the history section', () => {
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 
+  it('compares what runs with the latest, or the revision before the latest when the latest runs (contracts-03)', () => {
+    history.replaceState(null, '', '#/services/billing/contract');
+    const a = (h: HistoryWindow) => [...draw(HistorySection, { name: 'billing', read: { full: h, win: h, a: 0, b: 1 } }).querySelectorAll<HTMLInputElement>('input[name=a]')].at(-1)!.value;
+    expect(a(hist())).toBe('2.0.0');
+    expect(a(hist({ running: [{ key: 'r5', version: '2.0.0', environment: 'production', targets: 2, at: '2026-02-10T00:00:00Z' }] }))).toBe('running in production');
+  });
+
   it('suggests versions and signers to jump to, and ends the strip where the window ends (contracts-06, contracts-26)', () => {
     history.replaceState(null, '', '#/services/billing/contract');
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });

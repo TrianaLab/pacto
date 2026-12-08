@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors } from './lib';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors, api } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
@@ -138,7 +138,10 @@ test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
     await expect(view(page)).toContainText('How has this contract changed over time?');
-    await expect(view(page).getByRole('link', { name: 'Since my last visit', exact: true }), 'a first visit has no last visit').toHaveCount(0);
+    // the demo's reader always last looked ten days ago (boot.js), so a first visit is the history read with no last visit
+    const first = await api(page, 'GET', `/api/fleet/history?service=${SVC}`);
+    expect(first.status).toBe(200);
+    expect(first.body.anchors?.sinceVisit, 'a first visit has no last visit').toBeUndefined();
     await page.evaluate(() => localStorage.setItem('pacto.lastVisit', new Date(Date.now() - 60 * 864e5).toISOString()));
     await open(page, `#/services/${SVC}/contract`);
     const chip = view(page).getByRole('link', { name: 'Since my last visit', exact: true });
