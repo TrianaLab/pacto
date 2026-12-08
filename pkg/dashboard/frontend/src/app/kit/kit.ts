@@ -17,6 +17,16 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+// A time on the reader's clock (D6): short is "MM-DD HH:MM", long "YYYY-MM-DD HH:MM" and the zone; what is no time comes
+// back as is.
+export function stamp(iso: string | undefined, form: 'short' | 'long'): string {
+  const t = Date.parse(iso ?? '');
+  if (Number.isNaN(t)) return iso ?? '';
+  const s = localStamp(iso);
+  if (form === 'short') return s.slice(5);
+  const z = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(t).find((x) => x.type === 'timeZoneName')?.value;
+  return z ? `${s} ${z}` : s;
+}
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));

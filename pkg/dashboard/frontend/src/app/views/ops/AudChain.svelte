@@ -3,7 +3,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Term from '../../kit/Term.svelte';
   import { plural, withQ } from '../../kit/kit.ts';
-  import ChainOne from './ChainOne.svelte';
+  import ChainOne from '../../kit/ChainOne.svelte';
   import { chainObjs, type AuditEvent, type ChainObj } from './ops.ts';
   import type { Route } from '../../router.ts';
   import { AUD_KEYS } from '../../data/api/ops.ts';

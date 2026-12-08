@@ -28,7 +28,7 @@
   import OpsGroup from './OpsGroup.svelte';
   import Infra from './Infra.svelte';
   import Wins from './Wins.svelte';
-  import AudMini from './AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import SecSection from './SecSection.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
@@ -112,7 +112,7 @@
     <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{:else}<li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li>{/each}</ul>
   </Fold>
 </div>
-<AudMini aud={m.aud} ref="service/{m.name}" />
+<AuditSection {...m.aud} ref="service/{m.name}" />
 <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 <CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />

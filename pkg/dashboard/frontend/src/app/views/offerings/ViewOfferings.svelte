@@ -13,7 +13,7 @@
   import Shape from './Shape.svelte';
   import PubChip from './PubChip.svelte';
   import BuiltBy from './BuiltBy.svelte';
-  import AudSection from './AudSection.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import { fmt, plural, q, withQ, detailHref, navTo } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
@@ -118,7 +118,7 @@
   <Tv n={O.length}><Table label="Offerings" {page} rows={O} cols={[{ l: 'Offering', w: '25%', v: (o) => o.n }, { l: 'Publisher', w: '20%', v: (o) => o.pub || 'inferred' }, { l: 'Source', w: '35%', v: (o) => o.src }, { l: 'Consumers', w: '9rem', num: true, v: (o) => fmt(o.consumers) }]} /></Tv>
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
-<AudSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />
+<AuditSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />
 {#if accepting}{@const close = withQ('#/offerings', { tab: 'golden-paths', accept: '' })}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="drawer-bg" data-close={close} onclick={() => (location.hash = close)}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Accept {accepting.n} as a golden path"><header><h2>Accept {accepting.n} as a golden path</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header>

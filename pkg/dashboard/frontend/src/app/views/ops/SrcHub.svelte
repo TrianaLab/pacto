@@ -14,7 +14,7 @@
   import TouchedLens from './TouchedLens.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { memberDel } from './ops.ts';
-  import AudMini from '../entity/AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
   import { frame } from '../../data/frame.svelte.ts';
@@ -115,7 +115,7 @@
       <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{(c.environments ?? []).map((e) => e.name).join(', ') || 'none advertised'}</dd>{#if c.approver}<dt>approved by</dt><dd>{c.approver}</dd>{/if}{:else}<dt>members</dt><dd>{plural(members.length, 'cluster')}</dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
       {#if c?.state === 'pending' && CL?.canApprove}<div class="actions"><a class="btn primary" href={wq('#/sources', { approve: f.slice(3), focus: '' })}>Approve</a></div>{:else}<div class="actions"><a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{#if c}<DelMenu items={[memberDel(f.slice(3), (c.environments ?? []).map((e) => e.name ?? ''))]} />{/if}</div>{/if}
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
-      {#if clAud}<AudMini aud={clAud} ref="cluster/{f.slice(3)}" fold />{/if}
+      {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{/if}
     {:else if f === 'core'}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">Pacto <span class="more">hub {CL?.hub.name || ''}</span></h2><p class="more">pacto-evidence receives and verifies evidence and keeps nothing itself; the registry stores it as referrers.</p>
     {:else if byId[f]}{@const k = byId[f]}{@const A = srcAgg(k)}

@@ -15,7 +15,7 @@
   import type { DelItem } from '../../kit/del.ts';
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
-  import AudSection from '../ops/AudSection.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { plural, withQ, navTo } from '../../kit/kit.ts';
@@ -240,4 +240,4 @@
     {#if grants}<h4 class="h4">Open grants <span class="more">{grants.length}</span></h4><ul class="rows bg-grants">{#each grants as g (g.namespace + '/' + g.name)}<li><span class="t1">{g.asker} <span class="more">{g.role} in {g.in} for {g.minutes} min{g.reason ? ` · ${g.reason}` : ''}</span></span><span class="r">{#if g.state === 'waiting'}<Sw status="wait" word="waits for a person" /> <button type="button" class="btn sm" data-act="approve:{g.namespace}/{g.name}">Approve</button> <button type="button" class="btn sm" data-act="withdraw:{g.namespace}/{g.name}">Revoke</button>{:else}<Sw status="warn" word="active · {left(g)}" /> <span class="more">revokes itself</span>{/if}</span></li>{:else}<li class="more">None.</li>{/each}</ul>
     {:else}<h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto could not read the break-glass operations, so whether one is open is unknown.</p>{/if}<Cli s="pacto delivery inbox" mcp="pacto_delivery_inbox" /></section>
 </section>
-<AudSection page={audit} objs={['pacto-settings']} label="the installation settings" />
+<AuditSection page={audit} objs={['pacto-settings']} ref="pacto-settings" label="the installation settings" />

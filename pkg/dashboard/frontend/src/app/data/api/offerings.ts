@@ -3,7 +3,8 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
-import { AUD_CHAIN, readCost, type Cost } from './ops.ts';
+import { readCost, type Cost } from './ops.ts';
+import { readAuditAbout } from './audit.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -216,7 +217,7 @@ export function goldenOf(list: ProductEntityList): Gp[] {
 // five and draws the newest object's chain) and how many there are, or null when Pacto could not read it, so the section says the events are unknown and never "none".
 export function auditOf(objs: string[]): Promise<AuditPage | null> {
   if (!objs.length) return Promise.resolve(null);
-  return cached(`offerings:audit:${objs.join(',')}`, () => api.audit({ object: objs, limit: AUD_CHAIN }).catch(() => null));
+  return readAuditAbout(objs);
 }
 // The catalog's own history: the catalog artifact and every offering and golden path in it, by name.
 export const catalogObjects = (c: Catalog) => [...new Set(['platform-catalog', ...c.offerings.map((o) => o.n), ...c.golden.map((g) => g.n)])];

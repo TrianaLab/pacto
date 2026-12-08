@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mockup's feedList(): one paged list of changes, newest first, each linking to its entity; a change after the
   // reader's last visit carries "new". The pager is the mockup's pagedList() markup (data-pager, Previous and Next).
-  import { fmt, withQ, pathOf, localStamp } from '../../kit/kit.ts';
+  import { fmt, withQ, pathOf, stamp as kitStamp } from '../../kit/kit.ts';
   import { isNew } from '../../../lib/lastVisit.ts';
   import type { FeedRow } from '../../data/api/home.ts';
   type Props = { rows: FeedRow[]; total: number; per: number; key: string; page: number; label?: string };
@@ -10,7 +10,7 @@
   const p = $derived(Math.min(pages, Math.max(1, page || 1)));
   const sl = $derived(rows.slice((p - 1) * per, p * per));
   // the mockup's stamp: "MM-DD HH:MM" on the reader's clock, as the header's as-of reads
-  const stamp = (at: string) => localStamp(at).slice(5);
+  const stamp = (at: string) => kitStamp(at, 'short');
   const go = (i: number) => (location.hash = withQ(pathOf(), { [key]: i }));
 </script>
 

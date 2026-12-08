@@ -9,7 +9,7 @@
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
-  import AudSection from './AudSection.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref } from './ops.ts';
@@ -48,5 +48,5 @@
     {#if nsN}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}{#if (s.namespaces ?? []).length}<PagedList items={s.namespaces ?? []} key="nsp" per={30} label="namespaces">{#snippet row(n)}<li><span class="k">{n}</span><span></span><span></span><span></span></li>{/snippet}</PagedList>{/if}{#if nsN > (s.namespaces ?? []).length}<p class="more">{plural(nsN - (s.namespaces ?? []).length, 'namespace')} outside your view.</p>{/if}</Fold>{/if}
     <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? plural(lims.length, 'limitation') : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if s.status === 'available'}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
   </div>
-  <AudSection page={aud} objs={[id]} home="#/sources/{encodeURIComponent(id)}" />
+  <AuditSection page={aud} objs={[id]} ref={id} home="#/sources/{encodeURIComponent(id)}" />
 {/if}

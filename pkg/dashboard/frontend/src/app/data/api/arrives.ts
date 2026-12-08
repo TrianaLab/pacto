@@ -6,6 +6,7 @@ import { refusalOf } from '../errors.ts';
 import { sigOf } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
+import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
@@ -191,7 +192,8 @@ const REPO_Q: Record<string, string> = { contract: 'one repository per service',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
 // The kind an artifact type names, in the mockup's words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
-export function kindWord(t: string): string {
+// (the repository it belongs in: data/api/audit.ts kindWord is what an event is, in words)
+function repoKind(t: string): string {
   if (/sigstore/.test(t)) return 'signature';
   const m = t.match(/vnd\.pacto\.(?:block\.)?([a-z-]+)\.v\d/);
   const w = m ? m[1] : t;
@@ -201,7 +203,7 @@ export function reposOf(kinds: Count[]): Repo[] {
   const title = (k: string) => k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, ' ') + (k.endsWith('s') ? '' : 's');
   const by = new Map<string, Repo>();
   for (const c of kinds) {
-    const w = kindWord(c.value), ref = REFERRER_KINDS.has(w), k = ref ? 'records' : w;
+    const w = repoKind(c.value), ref = REFERRER_KINDS.has(w), k = ref ? 'records' : w;
     const r = by.get(k) ?? { k, t: ref ? 'Records and evidence' : title(w), kinds: [], count: 0, q: REPO_Q[k] ?? '' };
     r.kinds.push(c.value); r.count += c.count; by.set(k, r);
   }
@@ -232,7 +234,7 @@ export function repoPath(e: { registry: string; repository: string; object?: str
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
   if (paths.length <= 1) return paths[0] ?? 'unknown';
   const x = e[0];
-  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${kindWord(x.kind) === 'contract' ? 'service' : 'name'}>` : `${plural(paths.length, 'repository', 'repositories')}`;
+  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${repoKind(x.kind) === 'contract' ? 'service' : 'name'}>` : `${plural(paths.length, 'repository', 'repositories')}`;
 }
 export const readFound = (): Promise<Found> => cached('arr:found', async () => {
   const [o, p] = await Promise.all([soft(api.fleetOverview()), soft(api.fleetProviders())]);
@@ -545,7 +547,7 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
 // The installation as the host reads it (capabilities), and the Audit log about the settings declaration: the
 // Settings page reads its values from the first; a read that fails leaves every value unknown.
 export const readInstallation = (): Promise<Installation | null> => soft(cached('arr:install', () => api.capabilities().then((c) => c.installation ?? null)));
-export const readSettingsAudit = () => soft(cached('arr:set-aud', () => api.audit({ object: ['pacto-settings'], limit: 6 })));
+export const readSettingsAudit = () => readAuditAbout(['pacto-settings']);
 // The settings kind (511-S9): its input schema, the newest signed declarations (newest first), whether this caller
 // may plan and publish settings here, and the agent access documents (null when they could not be read). Not cached: a publish shows the next version on the next read.
 export async function readSettingsDecl(): Promise<SetDecl> {

@@ -371,7 +371,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
-    expect(text('#audm-h')).toBe('Audit log 132 events about eu-prod, newest 2');
+    expect(text('.aud-mini h2')).toBe('Audit log 132 events about eu-prod, newest 2');
     expect(document.body.textContent).not.toContain(UID);
     // the newest object's chain under its rows: each block opens its record; a referrer whose subject the filters hide is a ghost
     expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service@1.2.0');

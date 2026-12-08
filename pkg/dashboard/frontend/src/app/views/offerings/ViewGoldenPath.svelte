@@ -9,7 +9,7 @@
   import Crumb from '../../kit/Crumb.svelte';
   import Waffle from '../../kit/Waffle.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import AudSection from './AudSection.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
@@ -53,7 +53,7 @@
   <div class="ph"><h1>{name}</h1><span class="asof">inferred from {inf.pub}</span><span class="ph-actions">{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>Accept as golden path</a>{/if}</span></div>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
-  <AudSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
+  <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
 {:else if !gp || !t}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
   <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
@@ -67,6 +67,6 @@
   </Fig>
   {#if cmd}<section class="card gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/if}
   <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={+(q().get('wpage') ?? '') || 1} />{:else}<p class="more">No service was created from it yet that you can see.</p>{/if}</Fold></div>
-  <AudSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
+  <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

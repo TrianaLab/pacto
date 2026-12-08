@@ -17,7 +17,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
-  import AudMini from '../entity/AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
   import type { Aud } from '../../data/api/entity.ts';
@@ -112,7 +112,7 @@
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {ageWords(G0.age)}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Severity threshold and scan freshness</a></p></section>{/if}
-  {#if aud}<AudMini {aud} ref="vulnerability/{id}" />{/if}
+  {#if aud}<AuditSection {...aud} ref="vulnerability/{id}" />{/if}
   <Tv n={plural(L.length + cons.length, 'row')}><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => it.status === 'unknown' ? `Unknown (${reasonWords(it.reason)})` : it.status === 'notAffected' ? 'not affected (VEX)' : it.status }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: it.status === 'notAffected' }))} label="Affected revisions" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={cons} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} />{#if (adv.total ?? 0) > L.length}<p class="more">{plural(adv.total - L.length, 'more revision')} past this page: <span class="mono">{cmd}</span> lists them all.</p>{/if}</Tv>
   <Cli s={cmd} mcp="pacto_fleet_affected" />
   {#if f === 'pkg'}<Drawer title={pkg} closeHref={vHref()} foot={closeFoot}><dl class="kvg"><dt>advisory</dt><dd>{id} · <Sw status={TONE[sev] ?? 'unknown'} word={sev} /></dd>{#if purl}<dt>package</dt><dd><Copyable full={purl} /></dd>{/if}{#if fix}<dt>fixed in</dt><dd>{fix}</dd>{/if}<dt>matched</dt><dd>{line}</dd></dl></Drawer>

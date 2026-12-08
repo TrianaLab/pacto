@@ -11,7 +11,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { removal } from '../../kit/del.ts';
-  import AudMini from '../entity/AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import Term from '../../kit/Term.svelte';
   import Sw from '../../kit/Sw.svelte';
   import { G } from '../../kit/kit.ts';
@@ -200,4 +200,4 @@
 {/if}
 <h3 class="h4">Pacto's own access</h3><p class="more">Pacto may create only the <Term k="claim" text="claims" /> of accepted offerings{used.length ? ` (${used.join(', ')})` : ''}: a ClusterRole limited to those kinds; Crossplane's <Term k="provider" text="providers" /> create the cloud resources with their own identity.</p>
 <dl class="kv prod-inst-id"><dt>installer</dt><dd><span class="mono">pacto-producer-installer</span>: a separate role a person grants; it applies the producers a person published</dd><dt>agents</dt><dd>an agent prepares the install; a person who holds the role confirms it</dd></dl>
-{#if aud}<AudMini {aud} ref="source/crossplane" fold />{/if}
+{#if aud}<AuditSection {...aud} ref="source/crossplane" fold />{/if}

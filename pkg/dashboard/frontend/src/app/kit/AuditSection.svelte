@@ -1,0 +1,41 @@
+<script lang="ts">
+  // The mockup's audSection() (frontend-01): a page's compact Audit log section about its objects only, the newest five
+  // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load) and its newest object's chain. The
+  // server answers within the viewer's view, so what a role may not read is a hidden count; a registry that did not
+  // answer makes the answer partial, and an answer Pacto could not read says unknown, never none.
+  // ref: what the section is about as the CLI names it (pacto fleet audit --object <ref>); it also names the heading, so
+  // two sections on one page keep their own. env: one environment (Delivery). match: a digest or name@version.
+  // home: where every event's object lives when the page knows it. fold: in a zoom card the section folds, so the card
+  // keeps its size until the reader opens it. page undefined: still reading. read: a zoom card's section, which reads its
+  // own (a live refresh keeps the answer on screen until the new one lands; another object or environment starts empty).
+  import Cli from './Cli.svelte';
+  import Fold from './Fold.svelte';
+  import AudRow from './AudRow.svelte';
+  import ChainOne from './ChainOne.svelte';
+  import { plural, withQ } from './kit.ts';
+  import { chainObjs, readAuditAbout, type AuditPage } from '../data/api/audit.ts';
+  import { latest } from './resource.svelte.ts';
+  let { page: given, objs, ref, label = objs[0] ?? ref, env = '', match = '', home = '', fold = false, read = false }: { page?: AuditPage | null; objs: string[]; ref: string; label?: string; env?: string; match?: string; home?: string; fold?: boolean; read?: boolean } = $props();
+  const own = latest(() => (read ? readAuditAbout(objs, { env, match }) : null), () => `${objs.join(',')}\n${env}\n${match}`);
+  const page = $derived(read ? own.value : given);
+  const vis = $derived(page?.events ?? []);
+  const n = $derived(page?.total ?? vis.length);
+  const L = $derived(vis.slice(0, 5));
+  const down = $derived((page?.registries ?? []).filter((r) => r.state === 'unknown').map((r) => r.registry));
+  const sub = $derived(n ? `${plural(n, 'event')} about ${label}${L.length && n > L.length ? `, newest ${L.length}` : ''}` : `about ${label}`);
+  const cmd = $derived(`pacto fleet audit --object ${ref}`);
+  const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
+  const href = $derived(withQ('#/audit', { obj: objs.join(','), q: match, env }));
+</script>
+
+{#snippet body()}
+  {#if page === undefined}<p class="more">Reading the Audit log…</p>
+  {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
+  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini {home} />{/each}</ul>{@const c = chainObjs(page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne mini filtered o={c} max={3} window={!!page.next} /></div>{/if}
+  {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
+  {#if page?.hidden}<p class="more aud-hid">{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
+  {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
+  <p class="more"><a {href}>Open in Audit log</a></p><Cli s={cmd} mcp={`pacto_fleet_audit {object: "${ref}"${env ? `, env: "${env}"` : ''}}`} />
+{/snippet}
+{#if fold}<section class="aud-mini aud-fold" aria-label="Audit log" data-aud-ref={ref} data-aud-cmd={cmd}><Fold title="Audit log" summary={sub}>{@render body()}</Fold></section>
+{:else}<section class="sec aud-mini" aria-labelledby={hid} data-aud-ref={ref} data-aud-cmd={cmd}><h2 class="h4" id={hid}>Audit log <span class="more">{sub}</span></h2>{@render body()}</section>{/if}

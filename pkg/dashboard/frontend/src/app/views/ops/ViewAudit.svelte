@@ -10,7 +10,7 @@
   import Cli from '../../kit/Cli.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import AudRow from './AudRow.svelte';
+  import AudRow from '../../kit/AudRow.svelte';
   import AudStrip from './AudStrip.svelte';
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';

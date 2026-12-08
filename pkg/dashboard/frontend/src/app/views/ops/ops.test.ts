@@ -192,7 +192,7 @@ describe('Source page', async () => {
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
     expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
     // an unreadable Audit log is unknown, never "no event"
-    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about mesh-a');
+    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
   });
   it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {

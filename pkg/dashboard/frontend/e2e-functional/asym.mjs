@@ -32,7 +32,7 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
   // whose counts and versions fold them into <data rows>
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
   // an entity page's Audit log draws the Chain only when the newest object about it was published or imported (the
-  // mockup's audSection rule, the build's AudMini): the demo's newest object about a service is its publish, the mockup's
+  // mockup's audSection rule, the build's AuditSection): the demo's newest object about a service is its publish, the mockup's
   // fleet's is not, so its blocks are the fleet's data where the mockup's route draws no Chain at all (D-103)
   // ponytail: presence-only, the Chain's own controls are compared on the routes whose mockup draws one (cluster, source)
   // The Audit log's own Chain view (audit*) is no entity page, and a ghost (a referrer whose subject the read lacks) is

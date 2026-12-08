@@ -13,7 +13,7 @@
   import Fold from '../../kit/Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
-  import AudMini from './AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import Wins from './Wins.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
@@ -80,4 +80,4 @@
   <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} held"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href="#/delivery/stages" title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery/stages">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
 </div>
 <Tv n={m.services.length}><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
-<AudMini aud={m.aud} ref="team/{m.name}" />
+<AuditSection {...m.aud} ref="team/{m.name}" />

@@ -393,7 +393,7 @@ describe('the catalog pages', () => {
 
   it('says the catalog\'s Audit log is unknown when Pacto could not read it', () => {
     show('#/offerings', { catalog: cat, audit: null });
-    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about the catalog');
+    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about the catalog');
     expect(document.querySelector('.aud-mini p')?.textContent).toContain('unknown');
     unmount(app!); app = undefined;
     show('#/golden-paths/http-service/create', { gp });

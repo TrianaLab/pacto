@@ -12,13 +12,14 @@
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
   import Drawer from '../entity/Drawer.svelte';
+  import { kindWord } from '../../data/api/audit.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import ImportCatalog from './ImportCatalog.svelte';
   import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { repoPath, kindWord, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
+  import { repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
   let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [] }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
   // the mockup's delItems for build/registry: remove each catalog a block was imported from; the kernel answers what

@@ -1,5 +1,4 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
-import { sigOf } from '../../kit/vocab.ts';
 import type { components } from '../../../lib/generated/schema';
 import { withQ } from '../../kit/kit.ts';
 import { removal, type DelItem } from '../../kit/del.ts';
@@ -29,34 +28,15 @@ export function ago(iso?: string, now = Date.now()): string {
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 
 // ── Audit log ──
-type Ev = import('../../data/api/ops.ts').AuditEvent;
-// What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
-const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
-export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
+type Ev = import('../../data/api/audit.ts').AuditEvent;
+export { kindWord, actWord, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
+import { actWord } from '../../data/api/audit.ts';
 // The mockup's AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
-// The action ids the registry index writes for vulnerability evidence, in the mockup's words; any other action reads as written.
-const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX recorded' };
-export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'held'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export const AUD_SIGS: [string, string][] = [['verified', 'verified'], ['unsigned', 'unsigned'], ['invalid', 'invalid'], ['untrusted', 'signer not trusted'], ['dangling', 'dangling (subject missing)'], ['unknown', 'unknown (registry unreachable)']];
-export const audWhen = (t: string) => t.slice(0, 16).replace('T', ' ');
 export const audIso = (d: Date) => d.toISOString().slice(0, 16);
-export const actorShort = (a?: string) => (a || 'unknown').replace(/ on behalf of .*/, '');
-export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
-// Where an event's object lives on the dashboard: a contract's page, an offering, else the service it is about.
-export function audObjHref(e: Ev): string {
-  const o = encodeURIComponent(e.object || '');
-  if (!e.object) return '#/audit';
-  if (/vnd\.pacto\.bundle/.test(e.kind)) return `#/services/${o}/contract`;
-  if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
-  if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
-  // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
-  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
-  if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
-  return `#/services/${o}`;
-}
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
 // golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the
@@ -72,25 +52,6 @@ export function audRetireOf(e: Ev): [label: string, href: string] | null {
 }
 export const audSupersededBy = (e: Ev, wide: Ev[]): Ev | undefined => (!e.subject ? undefined
   : wide.filter((x) => x.subject === e.subject && x.kind === e.kind && x.digest !== e.digest && x.time > e.time).sort((a, b) => a.time.localeCompare(b.time))[0]);
-// The mockup's chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
-// its referrers, newest object first. The Audit log's Chain view draws them all; an entity's Audit log draws the first.
-export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: Ev[]; refs: Ev[]; last: string };
-export function chainObjs(events: Ev[]): ChainObj[] {
-  const by = new Map<string, ChainObj>();
-  for (const e of [...events].sort((a, b) => a.time.localeCompare(b.time))) {
-    const k = `${e.registry}/${e.repository}|${e.object || ''}`;
-    const o = by.get(k) ?? by.set(k, { k, name: e.object || e.repository, reg: `${e.registry}/${e.repository}`, kind: '', subj: [], refs: [], last: '' }).get(k)!;
-    (e.subject ? o.refs : o.subj).push(e);
-    if (!e.subject && !o.kind) o.kind = kindWord(e.kind);
-    o.last = e.time;
-  }
-  return [...by.values()].sort((a, b) => b.last.localeCompare(a.last));
-}
-// The status word of an event's signature, as the mockup's audSig().
-export function audSigOf(e: Ev): [tone: string, word: string] {
-  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
-  return sigOf(e);
-}
 // The export's file name from the filters, as the mockup's audFile().
 export function audFile(p: URLSearchParams, ext: string, now = new Date()): string {
   const slug = (x: string) => x.toLowerCase().replace(/^agent:/, 'agent-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);

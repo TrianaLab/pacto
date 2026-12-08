@@ -456,9 +456,6 @@ export const lastModel = () => last;
 let caller: DeliveryCaller | null = null;
 export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (caller = c), () => (caller = null));
 const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
-// The Audit log section of a Delivery view: the newest events about one object; null when the log cannot be read.
-// object '' reads every event about env (an environment's own Audit log); both set read the object's events about env (a Stage)
-export const readAudit = (object: string, env = '') => cached(`dlv:aud:${object}:${env}`, () => api.audit({ ...(object ? { object: [object] } : {}), ...(env ? { environment: [env] } : {}), limit: 5 })).catch(() => null);
 export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).

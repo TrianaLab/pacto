@@ -12,7 +12,7 @@
   import AsOf from './AsOf.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import SecSection from './SecSection.svelte';
-  import AudMini from './AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import { detailHref, q } from '../../kit/kit.ts';
@@ -119,6 +119,6 @@
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
-<AudMini aud={m.aud} ref="service/{m.name}" />
+<AuditSection {...m.aud} ref="service/{m.name}" />
 <Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
 <OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />

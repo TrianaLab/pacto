@@ -7,7 +7,8 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { readEnvironments, readClusters } from './fleet.ts';
-import { AUD_CHAIN, readCost, type Cost } from './ops.ts';
+import { readCost, type Cost } from './ops.ts';
+import { readAuditAbout } from './audit.ts';
 import { stageFile } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -120,7 +121,7 @@ export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, r
 export type Aud = { page: AuditPage | null; objs: string[]; label: string; match?: string };
 export async function audAbout(objs: string[], label: string, match?: string): Promise<Aud> {
   const o = [...new Set(objs)].filter(Boolean).slice(0, 50);
-  const page = await cached(`aud:${o.join(',')}:${match ?? ''}`, () => api.audit({ object: o.length ? o : [label], ...(match ? { match } : {}), limit: AUD_CHAIN })).catch(() => null);
+  const page = await readAuditAbout(o.length ? o : [label], { match });
   return { page, objs: o.length ? o : [label], label, match };
 }
 

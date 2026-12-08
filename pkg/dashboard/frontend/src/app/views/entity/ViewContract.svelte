@@ -24,7 +24,7 @@
   import Drawer from './Drawer.svelte';
   import AsOf from './AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import AudMini from './AudMini.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import AggDiff from '../changes/AggDiff.svelte';
   import HistorySection from '../changes/HistorySection.svelte';
   import type { RevisionCompare } from '../../../lib/api.ts';
@@ -32,7 +32,7 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText } from '../../kit/kit.ts';
-  import { kindWord } from '../ops/ops.ts';
+  import { kindWord } from '../../data/api/audit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
   let { m }: { m: ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null } } = $props();
@@ -181,4 +181,4 @@
 </Drawer>{/if}
 <Tv n={m.ifaces.length + m.deps.length}><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
 <Cli s="pacto fleet get revision:{m.name}@{m.version}" mcp="pacto_fleet_get" />
-<AudMini aud={m.aud} ref="service/{m.name}@{m.version}" />
+<AuditSection {...m.aud} ref="service/{m.name}@{m.version}" />
