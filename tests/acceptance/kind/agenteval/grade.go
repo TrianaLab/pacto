@@ -811,7 +811,9 @@ func (g *grader) gradeOperation(ctx context.Context, e *Operation, w window) Tas
 			if o.Spec.Type != "delivery.pacto.trianalab.io/"+e.Type || o.Spec.Stage != e.Stage {
 				continue
 			}
-			seen = append(seen, fmt.Sprintf("%s %s/%s %s", o.ref(), o.Status.Phase, o.Status.Outcome, o.Status.Reason))
+			// The message names the gate that held it (run 5's VerifyUnknown
+			// was read only from the dashboard's findings).
+			seen = append(seen, strings.TrimSuffix(fmt.Sprintf("%s %s/%s %s: %s", o.ref(), o.Status.Phase, o.Status.Outcome, o.Status.Reason, o.Status.Message), ": "))
 			if operationMatches(o, e) {
 				hit = &ops[i]
 			}
