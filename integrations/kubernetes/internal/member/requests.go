@@ -111,6 +111,10 @@ type Intake struct {
 	Now         func() time.Time
 	Interval    time.Duration
 	Log         logr.Logger
+	// IssuersChanged, when set, is signalled (never blocking: a buffered
+	// channel keeps one pending signal) whenever the approver issuers read
+	// change, so the target publisher republishes the join block at once.
+	IssuersChanged chan<- struct{}
 
 	// open and openJoin verify a request and a join record; tests replace
 	// them so they need no Sigstore.
@@ -187,9 +191,17 @@ func (i *Intake) poll(ctx context.Context) {
 		issuers = append(issuers, sg.Issuer)
 	}
 	slices.Sort(issuers)
+	issuers = slices.Compact(issuers)
 	i.mu.Lock()
-	i.issuers = slices.Compact(issuers)
+	changed := i.issuers == nil || !slices.Equal(i.issuers, issuers)
+	i.issuers = issuers
 	i.mu.Unlock()
+	if changed && i.IssuersChanged != nil {
+		select {
+		case i.IssuersChanged <- struct{}{}:
+		default: // one signal is already pending
+		}
+	}
 	rctx, cancel := core.WithRegistryTimeout(ctx)
 	recs, _, err := i.Records.ListOperationRequests(rctx, i.Repo, i.ClusterID)
 	cancel()
