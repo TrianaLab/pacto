@@ -166,7 +166,7 @@ const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k,
 export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|targets|repositories)\/[^/]+$/;
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 4.2;
-  const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge'] }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
+  const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
   const L = (sp.left || []).filter((n) => !n.more).slice(0, 7), R = (sp.right || []).filter((n) => !n.more).slice(0, 7); const rows = Math.max(L.length, R.length, 1);
   const cy = PAD + ((rows - 1) * SP) / 2; const xL = 0, xC = (L.length ? 2 * PAD + GAP : 0), xR = xC + 2 * PAD + GAP;
   const c = add(sp.center, xC + PAD, cy, { sel: true, kind: centerKind || kindOf(sp.center) });

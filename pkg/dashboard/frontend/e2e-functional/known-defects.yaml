@@ -53,6 +53,11 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^delivery extra button:Gate into <env>: waves > button:(Edit gate|Remove gate)$' }
+  # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
+  # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
+  # (gaps.spec.ts UC-EXPLAIN-CAUSE)
+  - { spec: UC-EXPLAIN-CAUSE, asserts: 'isoReveal', match: '^(cluster|domain|external|golden-path|offering|offering-accept|person|source|vulnerability|target|repository) extra button:<problem marks>$' }
+  - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
   # an entity's Audit log section draws its newest object's chain: a referrer whose subject the section's filter leaves out
   # hangs off a ghost that says so (platform.spec.ts UC-AUDIT)
   - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^domain extra button:subject hidden by the filters$' }

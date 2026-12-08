@@ -186,12 +186,35 @@ const MARKS: [string, string, string][] = [
   ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
+// On an isometric page the model's state badge is its problem mark (the 2D body it replaces stays hidden); a model whose
+// label the label pass hid shows its badge with the label, on hover or focus, as the 3D copy draws it
+const isoReveal = async (page: Page, m: Locator) => {
+  const model = view(page).locator('.iso-n:has(.bdg.pmark)').first();
+  if (!(await m.isVisible()) && await model.count()) await model.hover();
+};
 test.describe('UC-EXPLAIN-CAUSE', () => {
+  test('[UC-EXPLAIN-CAUSE] edge: on a phone an isometric model shows its problem mark once zoomed in and focused, and it explains its cause', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '#/domains/payments');
+    // a phone draws the scene far out, marks and labels hidden (the copy's semantic zoom): zoom in until they show
+    const svg = view(page).locator('svg.iso-svg').first();
+    for (let i = 0; i < 6 && /lod-far/.test((await svg.getAttribute('class')) ?? ''); i++) await view(page).getByRole('button', { name: 'Zoom in' }).first().click();
+    await expect(svg).not.toHaveClass(/lod-far/);
+    const model = view(page).locator('.iso-n:has(.bdg.pmark)').first();
+    // a keyboard reaches the model (no hover on a phone): focus it, then step out and back so it is keyboard focus
+    await model.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    const m = model.locator('.bdg.pmark');
+    await expect(m, 'the model shows its explain-cause mark').toBeVisible({ timeout: 3000 });
+    await expect(m).toHaveAttribute('aria-label', /explain cause$/);
+    await m.click();
+    await expect(page.locator('.drill'), 'the mark opens the drill of its cause').toBeVisible({ timeout: 5000 });
+  });
   for (const [id, r, hash] of MARKS) {
     test(`[UC-EXPLAIN-CAUSE] happy: a problem mark on ${r} explains its cause`, async ({ page }) => {
       await open(page, hash);
       const check = async () => {
         const m = view(page).locator('[role=button][aria-label*="explain cause"], button[aria-label*="explain cause"], button:has-text("explain cause")').filter({ visible: true }).first();
+        await isoReveal(page, m);
         await expect(m, `${r} draws an explain-cause mark`).toBeVisible({ timeout: 3000 });
         const h = await page.evaluate(() => location.hash);
         await m.click();

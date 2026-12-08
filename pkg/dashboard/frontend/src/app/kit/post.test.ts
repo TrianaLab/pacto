@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions, installPost } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -52,6 +52,16 @@ describe('problem marks', () => {
     expect([m.getAttribute('role'), m.getAttribute('tabindex'), m.getAttribute('aria-label'), m.hasAttribute('aria-hidden')]).toEqual(['button', '0', '✕ runtime: 2 fail: explain cause', false]);
     expect($('a .g').classList.contains('pmark-in')).toBe(true);
     expect($('[data-ent] .g').getAttribute('aria-label')).toBe('▲ b: explain cause');
+  });
+  it('makes the badge of an isometric model a mark for the entity the model draws', () => {
+    document.body.innerHTML = '<svg><g class="iso-n s-breaking" id="g"><use href="#iso-m-service" /><g class="bdg"><circle r="6.5" /><text y="3.2">✕</text></g></g><g class="iso-n s-unknown" id="h"><g class="bdg"><text>?</text></g></g></svg>';
+    isoEnts.set($('#g'), { ent: 'svc:payments' }); isoEnts.set($('#h'), { ent: 'team:pay' });
+    markProblems();
+    const b = $('#g .bdg');
+    expect([b.getAttribute('role'), b.getAttribute('aria-label'), problemFor(b as HTMLElement)]).toEqual(['button', '✕ payments: explain cause', 'checks:payments']);
+    expect($('#h .bdg').hasAttribute('role')).toBe(false); // a model whose entity has no cause to open stays a plain badge
+    isoEnts.set($('#h'), { ent: 'team:pay', pk: 'held:pay' }); markProblems();
+    expect(problemFor($('#h .bdg') as HTMLElement)).toBe('held:pay'); // a model's own problem key, as a 2D node's mark has
   });
   it('opens its drill on click or Enter, on top of the link it sits in, and leaves a mark with no cause alone', async () => {
     history.replaceState(null, '', '#/services/a/contract');

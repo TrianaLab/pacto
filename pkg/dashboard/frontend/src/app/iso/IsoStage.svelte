@@ -5,6 +5,7 @@
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, defs, M, EDGE_CLS, EDGE_COL, ST_WORD, U, type Scene, type INode, type Shape, type St } from './geo.ts';
   import { navTo } from '../kit/kit.ts';
+  import { isoEnts } from '../kit/post.ts';
   type Props = {
     build: () => Scene; label: string; cls?: string;
     // Home's Details: the crumb back to the map, the level buttons and what leaving does
@@ -93,7 +94,8 @@
     on(host, 'click', act);
     on(host, 'keydown', (e: KeyboardEvent) => {
       const t = e.target as Element;
-      if ((e.key === 'Enter' || e.key === ' ') && t.closest('.iso-n, .iso-p[data-drill], [data-href]')) { e.preventDefault(); act(e); return; }
+      // a model's badge is a problem mark: the page's mark handler opens its cause
+      if ((e.key === 'Enter' || e.key === ' ') && !t.closest('.pmark') && t.closest('.iso-n, .iso-p[data-drill], [data-href]')) { e.preventDefault(); act(e); return; }
       if (e.key === 'Escape' && leg) { e.stopPropagation(); closeLeg(); return; }
       if (e.key === 'Escape' && onUp && !t.closest('input')) { e.stopPropagation(); onUp(); return; }
       if (t.closest('input, .iso-leg')) return;
@@ -104,6 +106,9 @@
     on(window, 'resize', apply);
     return () => ac.abort();
   });
+  // the entity a model draws and its problem's drill, for its badge's mark (kit/post.ts markProblems); no attribute, so the
+  // markup stays the copy's
+  const ent = (el: Element, n: INode) => { if (n.ent || n.pk) isoEnts.set(el, { ent: n.ent ?? '', pk: n.pk }); };
   const isHot = (ids: string) => hot != null && ids.split(' ').includes(String(hot));
   const TIPST: Record<St, string> = { ok: 'ok', attention: 'warn', unknown: 'neutral', breaking: 'err' };
 </script>
@@ -123,7 +128,7 @@
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}{#if e.lb}<g class="lb" class:hide={e.lb.hide}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g>{/if}</g>{/each}
       {#each L.nodes as o (o.i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class={o.cls} data-i={o.i} tabindex={o.aria ? 0 : undefined} role={o.aria ? 'link' : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.kl}<text class="k" x="8" y="27">{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+        <g class={o.cls} use:ent={o.n} data-i={o.i} tabindex={o.aria ? 0 : undefined} role={o.aria ? 'link' : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.kl}<text class="k" x="8" y="27">{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
       {/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>

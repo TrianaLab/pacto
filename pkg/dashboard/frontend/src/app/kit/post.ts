@@ -116,24 +116,33 @@ export function enhanceDatalists(root: ParentNode = document) {
 const SCROLLERS = '.tabs, #ctx, .tw, .lad.wide';
 export function markScrollers() { for (const el of document.querySelectorAll(SCROLLERS)) { const more = el.scrollWidth > el.clientWidth + 1; el.classList.toggle('fade-end', more && el.scrollLeft + el.clientWidth < el.scrollWidth - 2); el.classList.toggle('fade-start', more && el.scrollLeft > 2); } }
 
+// The entity each isometric model draws (IsoStage registers it without an attribute, so the scene's markup stays the 3D
+// mockup copy's): its state badge is the model's problem mark, as a glyph on a [data-ent] row is in 2D.
+export const isoEnts = new WeakMap<Element, { ent: string; pk?: string }>();
+const isoOf = (el: Element) => { const g = el.closest('.iso-n'); return g ? isoEnts.get(g) ?? { ent: '' } : null; };
+const isoEnt = (el: Element) => isoOf(el)?.ent ?? null;
+
 // Every problem mark is a way in: focusable, labelled, opens the drill for its context.
 export function markProblems(root: ParentNode = document) {
-  for (const el of root.querySelectorAll<HTMLElement>('[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown')) {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
-    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]')) continue;
+    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]') && !isoProblem(el)) continue;
     // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control. A mark that is its own
     // button (a drill's finding, which zooms to its cause) opens something.
     if (!problemFor(el) && !el.hasAttribute('data-zoom')) { if (el.classList.contains('pmark')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
     el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
-    const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || '').split(':').slice(1).join(':');
+    const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || isoEnt(el) || '').split(':').slice(1).join(':');
     el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
   }
 }
 // Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
 // page's selection). Unanswered, it opens none.
 export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
+// a model's drill: its problem key, else the data layer's answer for the entity it draws
+const isoProblem = (el: Element) => { const o = isoOf(el); return o ? o.pk || (o.ent ? problems.of(o.ent) : null) : null; };
 export function problemFor(el: HTMLElement) {
   if (el.dataset.drill) return el.dataset.drill;
+  const iso = isoOf(el); if (iso) return isoProblem(el); // a model's badge opens its own problem's cause, never the page's
   // a figure's glyph sits beside the node it marks (the mockup's focus draws it after the node's link): that node is its host
   const host = el.closest<HTMLElement>('[data-ent]') ?? (el.classList.contains('fn-g') ? (el.previousElementSibling as HTMLElement | null)?.closest<HTMLElement>('[data-ent]') : null); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';
   return ek ? problems.of(ek) : null;
