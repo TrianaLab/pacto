@@ -136,6 +136,8 @@ function probeOf(): typeof probe {
   return (probe = t);
 }
 const tw = (s: string, k: Probe) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+// a link to the page it is on does nothing: it is no hit target
+const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt0 = (n: number) => n.toLocaleString('en-US');
 
@@ -167,14 +169,15 @@ export function scene(sc: Scene): Layout {
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
     const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; for (let n = full.length - 2; !nm && want && n >= 6; n -= 3) nm = nameAt(p, cut(full, n));
-    const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${p.href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
-    return { cls, href: p.href || undefined, drill: p.drill, aria: p.href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
+    const href = away(p.href);
+    const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
+    return { cls, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
   });
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
   const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;
     for (let u = 0.5; !best && u <= p.w - 0.3; u += 0.3) for (const v of [0.4, p.d / 2, p.d - 0.4]) { const [sx, sy] = P(p.x + u, p.y + v, z); const q = rectQ(sx - 8, sy - 34, w, h); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } }
     if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); best = [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
-    return { cls: `pl iso-flag ${f.cls || ''}`, href: f.href, aria: f.href ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
+    const fh = away(f.href); return { cls: `pl iso-flag ${f.cls || ''}`, href: fh, aria: fh ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
   // 3. plates float above their model, worst state and selection first; a plate that would touch waits for hover
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
@@ -195,7 +198,7 @@ export function scene(sc: Scene): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false ? null : `${M[n.kind][1]} ${n.name}, ${ST_WORD[n.state]}`, sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || !away(n.href) ? null : `${M[n.kind][1]} ${n.name}, ${ST_WORD[n.state]}`, sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
