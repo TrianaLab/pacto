@@ -273,7 +273,7 @@ const showcaseConfigurations = `configurations:
       app.database.credentials: vault://secret/acme/payments-reconciler/database
       app.queue.enabled: true
   - name: platform
-    ref: oci://ghcr.io/trianalab/pacto/platform-app-config:1.0.2
+    ref: oci://ghcr.io/trianalab/pacto/platform-app-config:1.0.1
     required: false
 `
 
