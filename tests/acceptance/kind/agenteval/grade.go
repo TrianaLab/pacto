@@ -517,7 +517,7 @@ func (g *grader) gradePublished(ctx context.Context, e Expect, run TaskRun, w wi
 	if !e.Publish {
 		return g.gradeExpect(ctx, e, run, w, "")
 	}
-	ref, r := g.publishDraft(ctx, e.service(), w)
+	ref, r := g.publishDraft(ctx, run.ID, e.service(), w)
 	if ref == "" {
 		return r
 	}

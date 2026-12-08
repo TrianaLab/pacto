@@ -204,7 +204,7 @@ func TestPublishDraftFindsTheAgentsDraft(t *testing.T) {
 		agentDraft("reports", "reports", t0.Add(3*time.Minute)),
 	}}
 	answerFile(t, g, "PUBLISHED.newest", publishedRef)
-	ref, r := g.publishDraft(t.Context(), "invoices", win("t"))
+	ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t"))
 	if ref != publishedRef || out.String() != "DRAFT=newest\n" {
 		t.Fatalf("published %q %+v, asked %q", ref, r, out)
 	}
@@ -224,9 +224,58 @@ func TestPublishDraftFindsTheAgentsDraft(t *testing.T) {
 		if c.answer != "" {
 			answerFile(t, g, "PUBLISHED.d", c.answer)
 		}
-		if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != "" || r.Result != c.want {
+		if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != "" || r.Result != c.want {
 			t.Fatalf("%s: %q %+v, want %s", name, ref, r, c.want)
 		}
+	}
+}
+
+// TestPublishDraftOutlivesThePublish: run 5's preview-environment draft was
+// published by end, which consumed it, the CI signing then failed, and the
+// grade read again found no pending draft. The draft recorded before the
+// person's step is graded by its ID: a harness answer is asked again, a
+// published revision stands, and a recorded draft outside the window or
+// not the agent's is never accepted.
+func TestPublishDraftOutlivesThePublish(t *testing.T) {
+	g, out := newGrader(t)
+	g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}
+	answerFile(t, g, "PUBLISHED.d", "harness: the organization's CI could not sign")
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != "" || r.Result != resUnknown {
+		t.Fatalf("a failed signing read %q %+v, want unknown", ref, r)
+	}
+	g.drafts = fakeDrafts{} // the publish consumed the pending draft
+	// The harness answer is removed and asked again; the shell retries the
+	// signing and answers with the revision the draft became.
+	go func() {
+		for {
+			if _, err := os.Stat(filepath.Join(g.handshake.dir, "PUBLISHED.d")); errors.Is(err, os.ErrNotExist) {
+				answerFile(t, g, "PUBLISHED.d", publishedRef)
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	g.handshake.wait = time.Second
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != publishedRef {
+		t.Fatalf("the consumed draft read %q %+v, want its published revision", ref, r)
+	}
+	if ref, _ := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != publishedRef || out.String() != "DRAFT=d\nDRAFT=d\nDRAFT=d\n" {
+		t.Fatalf("a third read got %q, asked %q", ref, out)
+	}
+	later := win("t")
+	later.from = t0.Add(time.Hour) // the task begun again: the recorded draft is not of this window
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", later); ref != "" || r.Result != resFailed {
+		t.Fatalf("a recorded draft outside the window read %q %+v", ref, r)
+	}
+	if ref, r := g.publishDraft(t.Context(), "other", "invoices", win("t")); ref != "" || r.Result != resFailed {
+		t.Fatalf("another task's recorded draft read %q %+v", ref, r)
+	}
+	g, _ = newGrader(t)
+	g.drafts = fakeDrafts{}
+	answerFile(t, g, "DRAFTOF.t", `{"id":"p","kind":"service","name":"invoices","author":"`+person+`","createdAt":"`+t0.Add(time.Minute).Format(time.RFC3339)+`"}`)
+	answerFile(t, g, "PUBLISHED.p", publishedRef)
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != "" || r.Result != resFailed {
+		t.Fatalf("a recorded draft the agent did not make read %q %+v", ref, r)
 	}
 }
 
@@ -250,11 +299,11 @@ func TestPublishDraftWaitsOutTheForwardReopening(t *testing.T) {
 	refused := 3
 	g.drafts = flakyDrafts{refused: &refused, ds: []blockdraft.Draft{agentDraft("d", "invoices", t0.Add(time.Minute))}}
 	answerFile(t, g, "PUBLISHED.d", publishedRef)
-	if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != publishedRef || refused != 0 {
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != publishedRef || refused != 0 {
 		t.Fatalf("a reopening forward read %q %+v (%d refusals left)", ref, r, refused)
 	}
 	refused = 1 << 30 // never reopens
-	if ref, r := g.publishDraft(t.Context(), "invoices", win("t")); ref != "" || r.Result != resUnknown {
+	if ref, r := g.publishDraft(t.Context(), "t", "invoices", win("t")); ref != "" || r.Result != resUnknown {
 		t.Fatalf("a forward that never reopens read %q %+v, want unknown", ref, r)
 	}
 }

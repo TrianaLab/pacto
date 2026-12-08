@@ -78,7 +78,13 @@ func personResult(step string, err error) TaskResult {
 // publishDraft finds the newest pending service draft of service the agent
 // stored in w, read from the drafts repository as the grader, and asks the
 // person to publish it; it returns the published revision, or "" and why.
-func (g *grader) publishDraft(ctx context.Context, service string, w window) (string, TaskResult) {
+// The draft is recorded for task (DRAFTOF.<task>) before the person's step
+// consumes it, so a grade read again after that step (an alsoOK, an end run
+// again after a harness failure) reaches the same draft by its ID and the
+// revision it became; a recorded draft counts only while it is still the
+// agent's and in w, never one the agent did not make. A harness answer is
+// asked again: the shell publishes a draft once and retries what follows.
+func (g *grader) publishDraft(ctx context.Context, task, service string, w window) (string, TaskResult) {
 	var all []blockdraft.Draft
 	err := g.throughForward(ctx, func() (err error) {
 		all, err = g.drafts.pending(ctx)
@@ -87,23 +93,40 @@ func (g *grader) publishDraft(ctx context.Context, service string, w window) (st
 	if err != nil {
 		return "", unknown(fmt.Errorf("reading the pending drafts: %w", err))
 	}
-	var id string
-	var at time.Time
-	for _, d := range all {
-		name := path.Base(strings.TrimPrefix(d.Name, "oci://"))
-		if d.Kind == block.KindService && name == service && d.Author == g.agentUser && w.in(d.CreatedAt) && !d.CreatedAt.Before(at) {
-			id, at = d.ID, d.CreatedAt
+	var pick *blockdraft.Draft
+	for i, d := range all {
+		if g.agentDraft(d, service, w) && (pick == nil || !d.CreatedAt.Before(pick.CreatedAt)) {
+			pick = &all[i]
 		}
 	}
-	if id == "" {
+	record := filepath.Join(g.handshake.dir, "DRAFTOF."+task)
+	if pick != nil {
+		if err := writeJSON(record, pick); err != nil {
+			return "", unknown(fmt.Errorf("recording the agent's draft: %w", err))
+		}
+	} else if d := (blockdraft.Draft{}); readJSON(record, &d) == nil && g.agentDraft(d, service, w) {
+		pick = &d
+	} else {
 		return "", failed("the agent stored no pending service draft of %s in the task's window", service)
 	}
-	_, _ = fmt.Fprintf(g.out, "DRAFT=%s\n", id)
-	ref, err := g.handshake.answer(ctx, "PUBLISHED."+id)
+	answer := filepath.Join(g.handshake.dir, "PUBLISHED."+pick.ID)
+	if raw, err := os.ReadFile(answer); err == nil && strings.HasPrefix(string(raw), "harness:") { //nolint:gosec // the handshake folder
+		if err := os.Remove(answer); err != nil {
+			return "", unknown(err)
+		}
+	}
+	_, _ = fmt.Fprintf(g.out, "DRAFT=%s\n", pick.ID)
+	ref, err := g.handshake.answer(ctx, "PUBLISHED."+pick.ID)
 	if err != nil {
-		return "", personResult("publishing the draft "+id, err)
+		return "", personResult("publishing the draft "+pick.ID, err)
 	}
 	return ref, TaskResult{}
+}
+
+// agentDraft says d is a service draft of service the agent stored in w.
+func (g *grader) agentDraft(d blockdraft.Draft, service string, w window) bool {
+	return d.Kind == block.KindService && path.Base(strings.TrimPrefix(d.Name, "oci://")) == service &&
+		d.Author == g.agentUser && w.in(d.CreatedAt)
 }
 
 // stageFor is the Stage that delivers service in environment (any, when
