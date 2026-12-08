@@ -227,7 +227,7 @@ jobs:
     class: data-bound
     checks: 'Data sources and clusters: one Connect pattern; Add a cluster both ways with the join lifecycle'
     routes: [sources]
-    realjob: 'the Connect checks the values and stops at publishing (511-S9); Add a cluster reads the hub and its join requests'
+    realjob: 'the Connect checks the values against the allowed hosts and publishes the signed source declaration by its digest; Add a cluster reads the hub and its join requests'
   - job: pe-test
     file: pe-test.mjs
     class: mock-only
@@ -330,6 +330,7 @@ jobs:
     class: data-bound
     checks: 'producers and cloud identity on Data sources, Crossplane; the offering page line; canonical codes'
     routes: [offerings, sources]
+    realjob: 'producers read from /api/block/* with version, digest, signer, users and health per cluster; Install a producer refuses an unpinned package and an untrusted publisher at its field; the generated policy, the static-credential warning, Check the identity, Pacto''s own access, BlockInUse on delete and the offering page''s who-creates-what line'
   - job: dialog-keys
     file: dialog-keys.mjs
     class: generic

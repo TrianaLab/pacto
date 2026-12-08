@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoInstall is what installing the demo producer at i takes, read through
@@ -83,5 +84,32 @@ func TestDemoProducersPerEnvironment(t *testing.T) {
 	}
 	if p, _ := reg.Previous(context.Background(), ps[0].Ref); p.Repo != "" {
 		t.Errorf("previous = %+v", p)
+	}
+}
+
+// The tab plans a producer the way an installation does before it reads
+// the package: pinned by digest, from a trusted publisher.
+func TestDemoProducerPlannerRefusesUnpinnedAndUntrusted(t *testing.T) {
+	pin := "@sha256:" + strings.Repeat("a", 64)
+	for _, c := range []struct {
+		pkg  string
+		want refusal.Code
+	}{
+		{"", refusal.ParameterRequired},
+		{"xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0", refusal.ParameterOutOfRange},
+		{"xpkg.example.io/stranger/provider-x:v1" + pin, refusal.BlockPublisherNotTrusted},
+		{"xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0" + pin, ""},
+	} {
+		p, err := demoProducerPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindProducer, Name: "x", Edit: &block.Edit{Values: map[string]any{"package": c.pkg}}})
+		if err != nil {
+			t.Fatalf("%q: %v", c.pkg, err)
+		}
+		got := refusal.Code("")
+		if len(p.Refusals) > 0 {
+			got = p.Refusals[0].Code
+		}
+		if got != c.want || p.IntentDigest == "" {
+			t.Errorf("%q: refused %q, want %q (intent %q)", c.pkg, got, c.want, p.IntentDigest)
+		}
 	}
 }

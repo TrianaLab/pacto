@@ -1,4 +1,6 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs';
+await realGate('prod-test');
 // Producers and cloud identity on Data sources › Crossplane; the offering page line; codes from the canonical list.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
