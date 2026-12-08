@@ -363,10 +363,32 @@ test.describe('UC-BUILD-WRITE', () => {
     ['an offering', async (page, plans) => { await open(page, '#/build/new?goal=offer&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
     ['a golden path', async (page, plans) => { await open(page, '#/build/new?goal=golden-path&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
     ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await planned(page, plans, /^Publish perf-e2e$/); }],
-    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="impact"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
+    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="progressive"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
     ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
     ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the ladders$/); }],
   ];
+  // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
+  test('[UC-BUILD-WRITE] happy: publishing an environment through its block flow makes the page read again', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __refresh: number; __reads: number }; w.__refresh = 0; w.__reads = 0;
+      addEventListener('pacto:refresh', () => { w.__refresh++; });
+      // the demo serves the API inside the tab: count the reads its engine serves after the refresh
+      let real: ((...a: unknown[]) => unknown) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (w.__refresh && m === 'GET' && /^\/api\//.test(p)) w.__reads++; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+    });
+    let refreshed = false, netReads = 0;
+    page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
+    await open(page, '#/build/new?goal=environment&step=1');
+    await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
+    await cont(page, 3);
+    const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
+    await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
+    refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
+    await pub.click();
+    await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
+    await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
+  });
   for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
       // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
