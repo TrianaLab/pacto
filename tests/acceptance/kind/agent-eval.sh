@@ -1508,7 +1508,7 @@ dashboard_log_follower
 golden_path_check() {
   local args out id
   args="$(jq -nc --arg p "$AGENT_PATH_REF" \
-    '{kind: "golden-path", name: "triage-agent", language: "go", start: {golden_path: $p}, variables: {requestsPerMinute: 120}}')"
+    '{kind: "golden-path", name: "triage-agent", owner: "team-a", language: "go", start: {golden_path: $p}, variables: {requestsPerMinute: 120}}')"
   out="$(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_block_plan "$args")"
   jq -e '.intentDigest' <<<"$out" >/dev/null 2>&1 \
     || fail "the agent-service golden path does not plan over /mcp with the eval seed ($args): $(head -c 4000 <<<"$out")"

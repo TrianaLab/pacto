@@ -255,7 +255,9 @@ func checkCreateInputs(name string, c CreateFrom) error {
 	case !contract.ValidServiceName(name):
 		return refusal.New(refusal.FieldNotAcceptable, "name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name))
 	case c.Owner == "":
-		return refusal.New(refusal.OwnerRequired, "owner", "a created service names its owner team")
+		return refusal.New(refusal.OwnerRequired, "owner", "a created service names its owner team: set owner to the team that owns it; pacto_delivery_caller lists the teams you act for").
+			WithMCP(`pacto_delivery_caller {}, then pacto_block_plan {"kind":"golden-path","owner":"<team>"}`).
+			WithCLI("pacto block plan golden-path --owner <team>")
 	}
 	if !pinnedPath(c.Path) {
 		return refusal.New(refusal.GoldenPathNotDeclared, "path", "a service is created only from a declared golden path, pinned by digest")

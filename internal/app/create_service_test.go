@@ -229,8 +229,12 @@ func TestCreateRefusesUnpinnedOrInvalid(t *testing.T) {
 	} {
 		req := e.createReq(t)
 		edit(&req)
-		if p, de := e.planRefused(t, req); de.Code != want || p.IntentDigest != "" {
+		p, de := e.planRefused(t, req)
+		if de.Code != want || p.IntentDigest != "" {
 			t.Errorf("%s: %+v", want, de)
+		}
+		if want == refusal.OwnerRequired && (!strings.Contains(de.Message, "pacto_delivery_caller") || !strings.Contains(de.MCP, `"owner"`)) {
+			t.Errorf("OwnerRequired does not say which field to set or where the caller's teams are: %+v", de)
 		}
 	}
 	// A path some signature check refuses creates nothing.
