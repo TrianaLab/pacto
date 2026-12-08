@@ -4,7 +4,7 @@
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
 import { pack, ladderStack, kindOfOffering, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
-import { detailHref, withQ, complianceTone } from '../kit/kit.ts';
+import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel } from '../data/api/entity.ts';
 import type { Gate } from '../data/api/delivery.ts';
@@ -113,7 +113,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       ladder: { kind: 'ladder', name: dl.lad?.name || 'no ladder read', state: dl.lad ? 'ok' : 'unknown', sub: 'the ladder this service follows', href: dl.lad ? withQ('#/build', { focus: 'ladder:' + dl.lad.id }) : null, act: 'Select to open this ladder', kl: 'ladder' } });
   }
   const more = consAll.length - cons.length;
-  return { nodes, plats, edges, label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`, note: `${nodes.length} models on ${plats.length} platforms${more > 0 ? `; ${more} more callers in the table view` : ''}. Drag to pan, scroll or + and − to zoom.` };
+  return { nodes, plats, edges, label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`, note: `${plural(nodes.length, 'model')} on ${plural(plats.length, 'platform')}${more > 0 ? `; ${plural(more, 'more caller', 'more callers')} in the table view` : ''}. Drag to pan, scroll or + and − to zoom.` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every

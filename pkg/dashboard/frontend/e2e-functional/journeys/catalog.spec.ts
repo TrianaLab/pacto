@@ -27,6 +27,12 @@ test.describe('UC-INTERFACES', () => {
     await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('planned it with no refusal');
     await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
   });
+  test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
+    await open(page, '#/services/postgresql/changes');
+    const port = view(page).locator('#chg-port');
+    await expect(port.locator(':scope > summary'), 'the changes page folds the portability of a rebind').toContainText('Portability');
+    await expect(port.locator(':scope > summary')).toContainText(/\d+ rebinds? · \d+ consumer lines?/);
+  });
   test('[UC-INTERFACES] edge: an unknown interface is said so; an adapter opens by its adapter key; a filter nothing matches offers to clear it', async ({ page }) => {
     await unknownEntity(page, '#/interfaces/no-such-interface-e2e');
     await open(page, '#/adapters/cloudnativepg');

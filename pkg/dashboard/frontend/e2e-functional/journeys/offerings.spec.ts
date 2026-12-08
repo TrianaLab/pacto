@@ -19,6 +19,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     {
       const v = view(page).locator('fieldset.ci-envv :is(input, select)').first();
       await expect(v, 'an offering parameter is editable').toBeEnabled({ timeout: 3000 });
+      await expect(view(page), 'the values are checked against the offering schema').toContainText("checks each value against the offering's schema");
     }
     {
       await svc.fill('payments-service'); await svc.press('Enter');

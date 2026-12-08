@@ -439,8 +439,10 @@ test.describe('UC-DECLARE', () => {
   });
   test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-    const labels = await view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
-    expect(labels.some((l) => /dependencies\./.test(l))).toBe(true);
+    const read = () => view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
+    // the drawing lands once the proposal is read
+    await expect.poll(async () => (await read()).some((l) => /dependencies\./.test(l)), { message: 'the proposal drawing names its dependencies' }).toBe(true);
+    const labels = await read();
     expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]);
   });
 });

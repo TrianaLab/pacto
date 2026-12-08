@@ -13,6 +13,12 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # a declared service draws its neighbourhood in isometric; the mockup's second service is one it draws flat, so its Fit
+  # (a no-op on a scene already fitted, as the copy's on the first service page) has no baseline (entity.spec.ts UC-SERVICE)
+  - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2@1440 button:Fit$', got: 'nothing happened' }
+  # an agent access row with more than one identity folds its revokes into the row's menu; on a desktop the open menu floats
+  # outside the view the crawler reads (crud.spec.ts UC-AGENT opens it and revokes one identity)
+  - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass)@1440 button:More actions$', got: 'nothing happened' }
   # the crawler opens every overflow menu before it clicks (unfold); on a desktop an open menu floats on its own layer outside
   # the view, so pressing its button closes it with no change the crawler reads. The mockup draws no menu on an interface or
   # adapter page to record the same way; crud.spec.ts CRUD: interfaces and adapters opens it and picks its items
@@ -56,7 +62,7 @@ asymmetry:
   # waves gate where the mockup's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
   - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
-  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^delivery extra button:Gate into <env>: waves > button:(Edit gate|Remove gate)$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
   # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)
@@ -71,9 +77,19 @@ asymmetry:
   # the List fold's table numbers its pages only past 50 services: the mockup's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^home(-[a-z]+)? missing button:<data rows>$' }
+  # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the mockup's second service is drawn flat
+  - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
+  # an agent access row with more than one identity revokes each one from the row's menu; the mockup's rows hold one
+  # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
+  - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }
+  # the demo's postgresql offering declares a class enum the mockup's does not, and the form words the check with the
+  # schema term (offerings.spec.ts UC-OFFER-REQUEST)
+  - { spec: UC-OFFER-REQUEST, asserts: 'checked against the offering schema', match: '^offering-create extra (select:class \*|button:schema)$' }
+  # an offering's changes page folds what moves with a rebind (catalog.spec.ts UC-INTERFACES)
+  - { spec: UC-INTERFACES, asserts: 'folds the portability of a rebind', match: '^service-changes extra button:Portability.*$' }
   # an entity's Audit log section draws its newest object's chain: a referrer whose subject the section's filter leaves out
   # hangs off a ghost that says so (platform.spec.ts UC-AUDIT)
-  - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^domain extra button:subject hidden by the filters$' }
+  - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^(domain|owner) extra button:subject hidden by the filters$' }
   # the catalog row's CRUD cell: Import a catalog plans its document (crud.spec.ts CRUD: catalogs)
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
@@ -91,7 +107,7 @@ asymmetry:
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
   # the real chart's keys the mockup's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
   # Secret and trusted-root names typed as text) and the settings declarations' chain blocks; UC-SETTINGS asserts them
-  - { spec: UC-SETTINGS, asserts: 'Every chart value', match: '^(settings|x-settings-breakglass) extra (button:(\*@settings-#published · .*|AdvancedReplicas, leader election and metrics · |Every chart valuethe rest of \* · # settin|SecurityWhat admission refuses and where the vul)|link:The gates on the Build map|select:(\*|Argo CD|Cloud inventory|Flux)|text:(\*|\*#key|\*#secretName|\*\.\*|Agent groups|Backstage token|Public badges|Trusted root|delivery\.\*\.retireAfter|fullnameOverride|insecureRegistries|nameOverride|platform\.\*\.[A-Za-z]+|registryPullSecret))$' }
+  - { spec: UC-SETTINGS, asserts: 'Every chart value', match: '^(settings|x-settings-breakglass) extra (button:(\*@settings-#published · .*|AdvancedReplicas, leader election and metrics · |Every chart valuethe rest of \* · # settin|SecurityWhat admission refuses and where the vul)|link:The gates on the Build map|select:(\*|Argo CD|Cloud inventory|Flux|installationKeyAlgorithm)|text:(\*|\*#key|\*#secretName|\*\.\*|Agent groups|Backstage token|Public badges|Trusted root|delivery\.\*\.retireAfter|fullnameOverride|insecureRegistries|nameOverride|platform\.\*\.[A-Za-z]+|registryPullSecret))$' }
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
 console:
 lint:

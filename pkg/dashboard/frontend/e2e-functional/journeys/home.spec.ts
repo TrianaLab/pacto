@@ -27,7 +27,12 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     const op = btn(page, 'Only problems');
     await expect(op).toBeVisible();
-    const before = await view(page).innerText(); await op.click(); await expect.poll(() => view(page).innerText()).not.toBe(before);
+    // the map is drawn on a canvas: Only problems is pressed, rides in the address and redraws the map
+    const map = () => view(page).locator('canvas').first().evaluate((c: HTMLCanvasElement) => c.toDataURL());
+    const before = await map(); await op.click();
+    await expect(op).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/[?&]only=1/);
+    await expect.poll(map, { message: 'the map redraws with only the problems' }).not.toBe(before);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
   // the mockup's meHi: Home opens on the queue's most important item, the map flown to its service at the Names level and

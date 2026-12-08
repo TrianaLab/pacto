@@ -227,8 +227,12 @@ async function offerTo(page: Page, step: number, owner?: string) {
   await view(page).getByText('s3-bucket', { exact: true }).first().click();
   for (let s = 2; s <= step; s++) {
     if (s === 4 && owner !== undefined) { await view(page).getByLabel(/^Owner/).fill(owner); await page.keyboard.press('Escape'); }
-    await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(new RegExp(`step=${s}`));
+    // a step holds its Continue while what it checks is still being read (its fields read invalid until then): press again
+    // once the read lands, as a person would
+    await expect(async () => {
+      if (!new RegExp(`step=${s}`).test(page.url())) await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(new RegExp(`step=${s}`), { timeout: 1500 });
+    }).toPass({ timeout: 20_000 });
   }
 }
 test.describe('UC-BUILD-WRITE', () => {

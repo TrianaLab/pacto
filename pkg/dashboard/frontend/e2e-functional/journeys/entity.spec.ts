@@ -107,6 +107,19 @@ test.describe('UC-ASK-OWNER', () => {
 });
 
 test.describe('UC-SERVICE', () => {
+  test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Models list', async ({ page }) => {
+    await open(page, '#/services/orders-service');
+    const st = view(page).locator('.iso-stage').first();
+    await expect(st, 'the neighbourhood stands in isometric').toBeVisible();
+    const svg = st.locator('svg.iso-svg .vp');
+    const t0 = await svg.getAttribute('transform');
+    await st.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the scene' }).not.toBe(t0);
+    await st.getByRole('button', { name: 'Fit' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole scene back' }).toBe(t0);
+    await st.getByRole('button', { name: 'Models' }).click();
+    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+  });
   test('[UC-SERVICE] happy: a service shows its claims, what is around it, its audit log and cost', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
     await expect(title(page)).toContainText(SVC);

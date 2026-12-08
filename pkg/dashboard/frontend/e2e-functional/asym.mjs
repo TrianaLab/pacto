@@ -73,7 +73,7 @@ const counts = (k) => k.replace(/^button:Audit log(# events? )?about /, 'button:
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
 // a gate marker on the map names its ladder, the gates on its step and what they would hold. Each folds into one class
 // per route, compared by presence like <data rows>.
-const GATE_RULE = /^(Contracts entering the |No breaking change for |# approvals? from |A person approves|A signed verdict from |Only [A-Z][a-z]{2}|Not on |Waves of |What runs matches the contract|No confirmed |Readiness # or more|Judged over |The Stage's own verify)/;
+const GATE_RULE = /^(Moves in # waves of |At least # of the error budget remains|Contracts entering the |No breaking change for |# approvals? from |A person approves|A signed verdict from |Only [A-Z][a-z]{2}|Not on |Waves of |What runs matches the contract|No confirmed |Readiness # or more|Judged over |The Stage's own verify)/;
 const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives.ts'), 'utf8').match(/export const STARTER_SRC[^}]+\}/)[0].matchAll(/: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48)).filter((v) => /[A-Za-z]{3}/.test(v));
 // the starter catalog's offerings by name (an environment's Add… lists those it does not offer yet: the fleet's data)
 const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
@@ -107,6 +107,9 @@ const fold = (key0) => {
   // fleet's offerings, one class with the dialog it opens
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
+  // a block's published version row names its version (the mockup's numbers, the demo's check-N), its date, signer and
+  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them)
+  if (k === 'button' && !key.includes(' > ') && /^\*@(?!settings-)[a-z-]*#published · /.test(l)) return 'button:<published versions>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   // a chip linking an offering by its catalog name is a row of the fleet's offerings
   if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
