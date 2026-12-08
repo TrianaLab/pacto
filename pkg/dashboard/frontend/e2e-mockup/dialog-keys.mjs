@@ -30,11 +30,13 @@ for (const [r, name, js] of OVERLAYS) { if (!(await load(r))) continue; if (!FRA
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); const c1 = await cur();
   if (c1.open) bad.push(`${r} [${name}]: Escape does not close it`); else if (c1.body) bad.push(`${r} [${name}]: focus falls to <body> after Escape (hand it back to the trigger)`);
   if (perr.size) { bad.push(`${r} [${name}]: pageerror ${[...perr].join(' | ')}`); perr.clear(); } }
+// the real build zooms an audit event by its digest: the first event's Referrers link names it
+if (ENV.REAL && ZOOMS.includes('#/audit?focus=ev:e3') && (await load('#/audit'))) { const h = await p.getAttribute('#app .aud-z', 'href').catch(() => null); if (h) ZOOMS[ZOOMS.indexOf('#/audit?focus=ev:e3')] = h; }
 for (const r of ZOOMS) { if (!(await load(r))) continue; if (await pending()) { pend++; continue; } n++;
   const res = await p.evaluate(() => !!document.querySelector('.mt-wrap.zoomed'));
   if (!res) { bad.push(`${r}: route no longer opens a zoomed map (update ZOOMS)`); continue; }
   // focus inside the zoomed map, waiting out a late re-render (the zoom can redraw after the page settles)
-  let inside = false; for (let k = 0; k < 6 && !inside; k++) { inside = await p.evaluate(() => { const z = document.querySelector('.mt-wrap.zoomed'); const f = z?.querySelector('button, [href], [tabindex]:not([tabindex="-1"])'); f?.focus(); return !!z && z.contains(document.activeElement); }); if (!inside) await p.waitForTimeout(300); else { await p.waitForTimeout(200); inside = await p.evaluate(() => !!document.querySelector('.mt-wrap.zoomed')?.contains(document.activeElement)); } }
+  let inside = false; for (let k = 0; k < 6 && !inside; k++) { inside = await p.evaluate(() => { const z = document.querySelector('.mt-wrap.zoomed'); const f = [...(z?.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])') ?? [])].find((x) => x.checkVisibility({ visibilityProperty: true })); f?.focus(); return !!z && z.contains(document.activeElement); }); if (!inside) await p.waitForTimeout(300); else { await p.waitForTimeout(200); inside = await p.evaluate(() => !!document.querySelector('.mt-wrap.zoomed')?.contains(document.activeElement)); } }
   if (!inside) { bad.push(`${r}: could not put focus inside the zoomed map`); continue; }
   let left = false; const ks = new Set(); for (let i = 0; i < 80 && !left; i++) { await p.keyboard.press('Tab'); const s = await p.evaluate(() => { const a = document.activeElement; if (a && !a.__k) a.__k = Math.random(); return [!a.closest('.mt-wrap.zoomed'), a.__k]; }); left = s[0]; ks.add(s[1]); }
   if (!left) bad.push(`${r}: keyboard trap in the zoomed map (80 Tabs never leave it, ${ks.size} distinct stops)`);

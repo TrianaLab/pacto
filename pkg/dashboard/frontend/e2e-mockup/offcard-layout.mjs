@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // offcard-layout: on Offerings (390, 1024, 1440), every offering card keeps its text inside the card. A parameter name
-// stays on one line and ends in an ellipsis with the whole name in its tooltip, the declared chip and the source line
+// wraps only at its dots, a segment too long for the column ends in an ellipsis, the whole name in its tooltip, the declared chip and the source line
 // end inside the card, and a card that counts services that use it draws their squares. Preview 2026-12-01: names
 // wrapped mid-word ("backups.rete ntionDays"), the publisher chip was clipped and the cards drew no squares.
 const { memServe } = await import('./serve-mem.mjs');
@@ -13,8 +13,9 @@ for (const w of W) { const c = await b.newContext({ viewport: { width: w, height
   await ENV.loaded(p).catch(() => {}); await p.waitForSelector('.offcards .dcard', { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(800);
   const r = await p.evaluate(() => { const bad = []; const cards = [...document.querySelectorAll('.offcards .dcard')];
     for (const card of cards) { const cr = card.getBoundingClientRect(); const n = card.querySelector('h3 a')?.textContent.trim() || '?';
-      for (const k of card.querySelectorAll('.tn .tk')) { const rg = document.createRange(); rg.selectNodeContents(k);
-        if (new Set([...rg.getClientRects()].map((x) => Math.round(x.top))).size > 1) bad.push(`${n}: parameter ${k.textContent} wraps`);
+      for (const k of card.querySelectorAll('.tn .tk')) {
+        // a dotted name may wrap at its dots (catalog-08); a segment between them never breaks mid-word
+        for (const t of k.childNodes) { if (t.nodeType !== 3 || !t.textContent.replace(/^\./, '')) continue; const sr = document.createRange(); sr.selectNodeContents(t); if (new Set([...sr.getClientRects()].map((x) => Math.round(x.top))).size > 1) bad.push(`${n}: parameter ${k.textContent} wraps mid-word`); }
         if (k.scrollWidth > k.clientWidth + 1 && getComputedStyle(k).textOverflow !== 'ellipsis') bad.push(`${n}: parameter ${k.textContent} is clipped with no ellipsis`);
         if (!k.title.includes(k.textContent)) bad.push(`${n}: parameter ${k.textContent} has no tooltip`); }
       for (const t of card.querySelectorAll('p .tag, p .more')) { const tr = t.getBoundingClientRect();

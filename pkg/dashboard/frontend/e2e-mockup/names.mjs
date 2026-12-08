@@ -30,6 +30,7 @@ export const N = {
   // offerings and golden paths: the mockup's inferred kafka-topic is the demo's inferred s3-bucket (the offering waiting for
   // review); its declared starter offerings bucket and queue and its second card set are the demo's other declared ones
   'postgresql': 'postgresql',
+  'dns-record': 'shared-config', // the mockup's offering no service requests (deletable): the demo's shared-config
   'kafka-topic': 's3-bucket',
   'bucket': 'objectstore',
   'queue': 'redis',

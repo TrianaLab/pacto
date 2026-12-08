@@ -7,7 +7,7 @@ const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0';
 const C = [ // route, label, control, URL must match, URL must keep, prep (open fold), fold that must stay open
   ['#/?only=1', 'Overview Group by Team', '#seg-group [data-v="team"]', /group=team/, /only=1/, null, null],
-  ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /show=expected/, /group=team/, null, null],
+  ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /(show|layer)=expected/, /group=team/, null, null],
   ['#/?group=cluster&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=cluster/, null, null],
   ['#/?group=team&only=1&scope=fleet', 'Overview Group by Environment', '#seg-group [data-v="env"]', /group=env/, /only=1/, null, null],
   ['#/?group=team&fold=repos&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, '#ov-repos'],

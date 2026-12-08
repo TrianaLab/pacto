@@ -25,7 +25,7 @@ const ax = await new AxeBuilder({ page: p }).include('#side').analyze(); ok(!ax.
 const acc = await p.$$eval('.side a[data-route]', (as) => as.map((a) => [a.querySelector('.nl')?.textContent.trim() || '', a.dataset.tip || '']));
 ok(acc.length === navAll.length && acc.every(([n, t]) => n && n === t) && acc.slice(0, 5).map((x) => x[0]).join(',') === 'Home,Build,Offerings,Delivery,Metrics' && acc[navTop.length][0] === 'Data sources' && acc[acc.length - 1][0] === 'Settings', `icon-only links keep their accessible names (${acc.map((x) => x[0]).join(',')})`);
 await p.hover('.side a[data-route="delivery"]'); await p.waitForTimeout(150); const tip = await p.$eval('.side a[data-route="delivery"]', (a) => getComputedStyle(a, '::after').content); ok(/Delivery/.test(tip), `tooltip on hover shows the label (${tip})`);
-ok(await p.isVisible('.side a[data-route="delivery"] .count'), 'the decisions count stays as a badge on the icon');
+ok(await p.waitForSelector('.side a[data-route="delivery"] .count', { state: 'visible', timeout: 15000 }).then(() => true, () => false), 'the decisions count stays as a badge on the icon'); // the real build reads the inbox after it boots
 await p.reload(); await p.waitForTimeout(700); ok(await p.evaluate(() => document.body.classList.contains('nav-c')), 'collapsed state remembered across reloads');
 await p.locator('#main').click({ position: { x: 5, y: 5 } }).catch(() => {}); await p.keyboard.press('['); await p.waitForTimeout(200); ok(!(await p.evaluate(() => document.body.classList.contains('nav-c'))), '"[" expands it again');
 await p.keyboard.press('?'); await p.waitForTimeout(200); ok(/Collapse or expand the sidebar/.test(await p.textContent('#dlg-root')), 'the keys dialog lists "["'); await p.keyboard.press('Escape');
