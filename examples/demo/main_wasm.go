@@ -116,7 +116,8 @@ func main() {
 		panic(err)
 	}
 	// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
-	d.orgDelivery(time.Now()).live(9*time.Second, refresh)
+	// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
+	d.orgDelivery(time.Now()).live(9*time.Second, func() { dispatch("pacto:moved") })
 	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
 	d.useOrg(js.Global().Get("__pactoOrg").String())
 	d.useScale(scale)
@@ -265,14 +266,14 @@ func dispatch(event string) {
 	}
 }
 
-// live runs tick every period, calling refresh after each so the views read again.
+// live runs tick every period, calling moved after each so the views that draw the moves read again.
 // Only the browser demo ticks, so it lives here, beside its one caller.
-func (w *orgWorld) live(period time.Duration, refresh func()) {
+func (w *orgWorld) live(period time.Duration, moved func()) {
 	time.AfterFunc(period, func() {
 		guarded("the organization's promoter", func() {
 			w.tick(time.Now())
-			refresh()
+			moved()
 		})()
-		w.live(period, refresh)
+		w.live(period, moved)
 	})
 }

@@ -10,7 +10,7 @@ vi.mock('../../lib/api.ts', () => ({
   },
 }));
 
-const { liveTick, setPaused, forceTick, poll, stopLive } = await import('./live.svelte.ts');
+const { liveTick, setPaused, forceTick, poll, stopLive, drawsMoves } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
 const { frame, loadInbox } = await import('./frame.svelte.ts');
@@ -139,5 +139,12 @@ describe('the frame version', () => {
     frame.caps = { delivery: true } as never;
     await loadInbox();
     expect(frame.inbox).toBe(3);
+  });
+});
+
+describe('drawsMoves', () => {
+  it('lands a move nobody asked for on Delivery and Home only', () => {
+    expect(['#/delivery', '#/delivery/stages', '', '#/', '#/?lens=security'].every(drawsMoves)).toBe(true);
+    expect(['#/build', '#/services/payments', '#/metrics'].some(drawsMoves)).toBe(false);
   });
 });
