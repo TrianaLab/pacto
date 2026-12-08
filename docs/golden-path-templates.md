@@ -66,8 +66,11 @@ path follow. The platform map stores the assignment as an origin rule, so a
 created service's contract never names its ladder. Every environment of the
 ladder must offer each offering the path bundles: a create from the path is
 refused with `OfferingNotAccepted` at `environments.<env>` for an environment
-that does not. While no platform map is read, the plan notes
-`AVAILABILITY_UNCHECKED`, which is unknown, never a pass.
+that does not, and with `NotFound` at `service.template.ladder`, naming the
+map's ladders, when the map holds no ladder of that name: a person adds the
+ladder to the map, or publishes the path naming one of its ladders. While no
+platform map is read, the plan notes `AVAILABILITY_UNCHECKED`, which is
+unknown, never a pass.
 
 ## Retire and delete
 
