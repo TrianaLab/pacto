@@ -732,6 +732,10 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 	return p.d.Provisioned(ctx)
 }
 
+// AdapterSilence keeps fleet.DefaultAdapterSilence: pacto delivery exposes
+// no freshness knob either.
+func (planSources) AdapterSilence() time.Duration { return 0 }
+
 // CheckOfferings makes d's provision plans check each offering's signature
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter

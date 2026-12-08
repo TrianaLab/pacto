@@ -140,10 +140,13 @@ hours by default, every report it signed reads `Unknown`, stale, with the reason
 about an earlier revision that would otherwise cover an
 [unchanged request](#unchanged-requests). A required configuration then reads
 `EVIDENCE_INSUFFICIENT` in the Kubernetes integration's `contractStatus`, and
-the operational graph raises `PROVISIONING_STALE` for it. The Kubernetes
-integration and the CLI use the default. A program that builds the operational
-graph sets the bound with `BuildOptions.AdapterSilence` or
-`ConfigurationsRead.AdapterSilence`.
+the operational graph raises `PROVISIONING_STALE` for it.
+
+To set a longer or shorter bound, use the `controller.adapterSilence` chart
+value, which sets `--adapter-silence` on the operator and the promoter, or the
+`--adapter-silence` flag of every command that takes `--freshness`, such as
+`pacto fleet`, `pacto impact` and `pacto mcp`. A program sets `BuildOptions.AdapterSilence` or
+`ConfigurationsRead.AdapterSilence`. The bound must be positive.
 
 Every adapter must follow this rule:
 

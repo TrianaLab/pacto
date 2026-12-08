@@ -694,6 +694,26 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 // the first-party adapter reports each unchanged resource again in.
 const DefaultAdapterSilence = 3 * time.Hour
 
+// AdapterSilenceFlag is the adapter silence as a command-line value: a Go
+// duration that must be positive. It serves the flag and pflag packages.
+type AdapterSilenceFlag time.Duration
+
+func (d *AdapterSilenceFlag) String() string { return time.Duration(*d).String() }
+func (d *AdapterSilenceFlag) Type() string   { return "duration" }
+
+// Set parses s, refusing a duration that is not positive.
+func (d *AdapterSilenceFlag) Set(s string) error {
+	v, err := time.ParseDuration(s)
+	if err != nil {
+		return err
+	}
+	if v <= 0 {
+		return fmt.Errorf("the adapter silence must be positive, such as %s, not %s", DefaultAdapterSilence, s)
+	}
+	*d = AdapterSilenceFlag(v)
+	return nil
+}
+
 // adapterOf names the adapter that signed r: its signing key, else (a server
 // that names none) its source and producer. "" for an unsigned report: a file
 // has no adapter to keep alive, and its Ready is never positive anyway.

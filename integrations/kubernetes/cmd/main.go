@@ -169,6 +169,7 @@ type options struct {
 	enableKernelEvidence              bool
 	kernelEvidenceNamespace           string
 	kernelEvidenceStaleness           time.Duration
+	adapterSilence                    fleet.AdapterSilenceFlag
 	egressGatewayLogs                 string
 	callerIgnoreNamespaces            []string
 	terraformStates                   []string
@@ -447,6 +448,11 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"Set it to grant per-key allowlists such as ResourceProvisioned. Empty trusts every *.pub key in the Secret.")
 	bindResourceFlags(fs, &o.evidenceResources, "evidence", "Evidence Server")
 	fs.BoolVar(&o.showVersion, "version", false, "Print version information and exit.")
+	o.adapterSilence = fleet.AdapterSilenceFlag(fleet.DefaultAdapterSilence)
+	fs.Var(&o.adapterSilence, "adapter-silence",
+		"How long a provisioning adapter may go without any report before every report it signed reads Unknown, "+
+			"as a positive `duration`. Readers take a running adapter for stopped after this; the first-party "+
+			"adapter reports each unchanged resource again every hour.")
 	fs.DurationVar(&o.stabilizationWindow, "stabilization-window", 2*time.Minute,
 		"The stabilization window duration for compliance assertions before they trigger a false condition. "+
 			"Assertions must remain unsatisfied for this entire window before being considered a failure.")
@@ -796,6 +802,7 @@ func main() {
 		KernelEvidence:                    o.enableKernelEvidence,
 		KernelEvidenceNamespace:           o.kernelEvidenceNamespace,
 		KernelEvidenceStaleness:           o.kernelEvidenceStaleness,
+		AdapterSilence:                    time.Duration(o.adapterSilence),
 		CallerIgnoreNamespaces:            o.callerIgnoreNamespaces,
 		Scoped:                            len(o.namespaces) > 0,
 		ServiceEntries:                    servesServiceEntries(mgr),

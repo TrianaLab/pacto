@@ -100,3 +100,23 @@ func TestCarryNeverOutlivesItsAdapter(t *testing.T) {
 		t.Errorf("a stopped adapter's carry: %+v", got)
 	}
 }
+
+// The adapter silence flag takes a positive Go duration and refuses any
+// other with why.
+func TestAdapterSilenceFlag(t *testing.T) {
+	d := AdapterSilenceFlag(DefaultAdapterSilence)
+	if d.String() != "3h0m0s" || d.Type() != "duration" {
+		t.Fatalf("default %s of type %s", d.String(), d.Type())
+	}
+	if err := d.Set("90m"); err != nil || time.Duration(d) != 90*time.Minute {
+		t.Fatalf("90m: %v, %s", err, d.String())
+	}
+	for _, bad := range []string{"0s", "-1h", "soon"} {
+		if err := d.Set(bad); err == nil || time.Duration(d) != 90*time.Minute {
+			t.Errorf("%s: accepted, %s", bad, d.String())
+		}
+	}
+	if err := d.Set("0"); err == nil || !strings.Contains(err.Error(), "must be positive") {
+		t.Errorf("0: %v", err)
+	}
+}

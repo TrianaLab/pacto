@@ -668,3 +668,12 @@ tests:
             resources: [helmreleases]
             verbs: [get, list, watch, patch]
         documentIndex: 1
+
+  - it: passes the adapter silence to the promoter's provision plans when set
+    template: templates/delivery/deployment.yaml
+    set:
+      controller.adapterSilence: 90m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --adapter-silence=90m

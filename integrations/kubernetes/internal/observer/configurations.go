@@ -86,7 +86,7 @@ func observeProvisioned(ctx context.Context, input CollectInput, names []string,
 	raws, why := input.Provisioned(ctx)
 	read := fleet.ConfigurationsRead{Ref: input.ContractRef, Digest: input.BundleDigest,
 		Environment: input.Environment, Namespace: input.Namespace, Bundle: &contract.Bundle{Contract: input.Contract, FS: input.BundleFS},
-		Names: names, Raws: raws, Now: now}
+		Names: names, Raws: raws, Now: now, AdapterSilence: input.AdapterSilence}
 	if input.EarlierRevision != nil && input.PublishedContract != nil {
 		// The provision plan compares the published requests: spec.overrides never reach a provision.
 		read.Bundle.Contract = input.PublishedContract

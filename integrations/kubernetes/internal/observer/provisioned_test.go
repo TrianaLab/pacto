@@ -382,3 +382,23 @@ func TestProvisionedCarryReadsThePublishedRequest(t *testing.T) {
 		})
 	}
 }
+
+// A signed Ready report stands only while its adapter still reports: once the adapter has said nothing for
+// longer than --adapter-silence, contractStatus reads Unknown with when it last reported, never Compliant
+// from evidence nobody renews. A longer configured silence keeps the same report Compliant.
+func TestProvisionedStoppedAdapterReadsUnknown(t *testing.T) {
+	at := provNow.Add(-4 * time.Hour)
+	stopped := []fleet.RawProvisioning{routeReport(func(r *fleet.RawProvisioning) { r.ObservedAt, r.AcceptedAt = at, &at })}
+	status, msg := operatorStatus(t, provInput(stopped, ""))
+	if status != "Unknown" || !strings.Contains(msg, "the provisioning adapter has not reported since "+at.Format(time.RFC3339)) {
+		t.Fatalf("stopped adapter: status %s, finding %q", status, msg)
+	}
+	in := provInput(stopped, "")
+	in.AdapterSilence = 5 * time.Hour
+	if status, msg := operatorStatus(t, in); status != "Compliant" {
+		t.Fatalf("a 5h silence: status %s, finding %q", status, msg)
+	}
+	if status, _ := operatorStatus(t, provInput([]fleet.RawProvisioning{routeReport()}, "")); status != "Compliant" {
+		t.Fatalf("a live adapter: status %s", status)
+	}
+}

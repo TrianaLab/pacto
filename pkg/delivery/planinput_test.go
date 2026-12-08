@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
@@ -44,6 +45,7 @@ type fakeSources struct {
 	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
+	adapterSilence time.Duration
 	// lastProvisioned and lastErr are what LastProvisioned answers; read
 	// lists every reference Contract was asked.
 	lastProvisioned string
@@ -93,6 +95,8 @@ func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []str
 }
 
 func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
+
+func (f *fakeSources) AdapterSilence() time.Duration { return f.adapterSilence }
 
 func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {
 	return f.provisioned, f.provisionedWhy
@@ -222,6 +226,28 @@ func TestAssemblePlanInputProvisionReadsBothSides(t *testing.T) {
 	src.pactos, src.pactosErr = nil, errors.New("forbidden")
 	if in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false); !strings.Contains(in.RunningWhy, "could not be listed: forbidden") {
 		t.Errorf("unlisted: got %q", in.RunningWhy)
+	}
+}
+
+// TestAssemblePlanInputProvisionTakesTheAdapterSilence: a provision plan's
+// snapshot holds adapters to the silence its sources configure, the default
+// when they configure none.
+func TestAssemblePlanInputProvisionTakesTheAdapterSilence(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}, lastProvisioned: from.ContractRef}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef}}
+	rep := &fleet.ProvisioningRecord{Verified: true, ProducerKeyID: "k", ObservedAt: now.Add(-4 * time.Hour)}
+	for _, tc := range []struct {
+		silence time.Duration
+		silent  bool
+	}{{0, true}, {5 * time.Hour, false}} {
+		src.adapterSilence = tc.silence
+		in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+		if err != nil || in.Snapshot == nil || in.Snapshot.AdapterSilent(rep) != tc.silent {
+			t.Errorf("silence %s: a report 4h old silent=%v, want %v (%v)", tc.silence, in.Snapshot != nil && in.Snapshot.AdapterSilent(rep), tc.silent, err)
+		}
 	}
 }
 

@@ -127,6 +127,9 @@ type CollectInput struct {
 	// KernelEvidenceStaleness bounds how old a node's heartbeat may be; zero means three times the
 	// node object's publish interval.
 	KernelEvidenceStaleness time.Duration
+	// AdapterSilence is how long a provisioning adapter may go without any report before its reports read
+	// Unknown (fleet.ConfigurationsRead.AdapterSilence); zero keeps fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// CallerWindow is how far back a call to the target's Service counts when listing its callers, at least
 	// the dependency observation window: the time between two reconciles, so a caller that called between
 	// them is not missed.

@@ -58,6 +58,10 @@ type PlanSources interface {
 	// and why they are not all read ("" when they are): with no report
 	// source Pacto cannot tell who else uses a resource.
 	Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// AdapterSilence is how long an adapter may go without any report before
+	// its reports read Unknown (fleet.BuildOptions.AdapterSilence); zero
+	// keeps fleet.DefaultAdapterSilence.
+	AdapterSilence() time.Duration
 	// Members are the hub's members a promote in environment reads beyond
 	// the hub's own Pactos, known the environments the hub's Stages declare
 	// (KnownEnvironments); Members{} with none.
@@ -270,7 +274,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 		sides = nil // a sandbox's revision is no service's
 	}
 	var err error
-	in.Snapshot, err = Snapshot(ctx, pactos, listErr, sides, now, Members{},
+	in.Snapshot, err = snapshot(ctx, pactos, listErr, sides, fleet.BuildOptions{Now: func() time.Time { return now }, AdapterSilence: src.AdapterSilence()}, Members{},
 		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
 	return in, err
 }

@@ -90,6 +90,10 @@ type PactoReconciler struct {
 	KernelEvidence          bool
 	KernelEvidenceNamespace string
 	KernelEvidenceStaleness time.Duration
+	// AdapterSilence is how long a provisioning adapter may go without any
+	// report before its reports read Unknown; zero keeps
+	// fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// CallerIgnoreNamespaces are extra namespaces whose host-network pods leave caller coverage complete.
 	CallerIgnoreNamespaces []string
 	// Scoped is true when the operator watches a namespace list. It picks the grant hint of a
@@ -560,6 +564,7 @@ func (r *PactoReconciler) buildCollectInput(pacto *pactov1.Pacto, ec *effectiveC
 		KernelEvidence:                    r.KernelEvidence,
 		KernelEvidenceNamespace:           r.KernelEvidenceNamespace,
 		KernelEvidenceStaleness:           r.KernelEvidenceStaleness,
+		AdapterSilence:                    r.AdapterSilence,
 		CallerWindow:                      r.requeueInterval(pacto),
 		CallerIgnoreNamespaces:            r.CallerIgnoreNamespaces,
 		Scoped:                            r.Scoped,
