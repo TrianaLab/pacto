@@ -233,6 +233,16 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 	}
 }
 
+// TestCheckDocumentNamesAListItemsBound: a list item outside its schema
+// is refused with the item's own bound, so the caller learns what the list
+// takes, never only "a value the schema allows".
+func TestCheckDocumentNamesAListItemsBound(t *testing.T) {
+	got := CheckDocument(t.Context(), agentAccessDocument, map[string]any{"identities": []any{"x"}, "namespaces": []any{"payments"}, "tools": []any{"read"}})
+	if len(got) != 1 || got[0].Path != "values.tools.0" || !strings.Contains(got[0].Message, "matching ^pacto_[a-z0-9_]+$") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // TestGetReadsAKindDocumentWithNoRegistry: a reference that is only a kind
 // with a closed document is that document, x-pacto-tier kept in its input
 // schema and its fields explained; a pinned reference still needs the

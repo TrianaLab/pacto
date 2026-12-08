@@ -193,3 +193,23 @@ func TestNodeAtAndTierAtShareTheWalk(t *testing.T) {
 		t.Fatal("NodeAt of a non-map")
 	}
 }
+
+// TestNodeAtFollowsListItems: a list index reads the list's items, a
+// property named like an index wins, and a non-index never reads items.
+func TestNodeAtFollowsListItems(t *testing.T) {
+	doc := map[string]any{"properties": map[string]any{
+		"tools": map[string]any{"type": "array", "items": map[string]any{"pattern": "^pacto_"}},
+		"byKey": map[string]any{"properties": map[string]any{"0": map[string]any{"type": "integer"}}, "items": map[string]any{"type": "string"}},
+	}}
+	if got := NodeAt(doc, []string{"tools", "3"}); got["pattern"] != "^pacto_" {
+		t.Errorf("tools.3 = %v", got)
+	}
+	if got := NodeAt(doc, []string{"byKey", "0"}); got["type"] != "integer" {
+		t.Errorf("byKey.0 = %v", got)
+	}
+	for _, path := range [][]string{{"tools", "x"}, {"tools", "-1"}, {"gone", "0"}} {
+		if got := NodeAt(doc, path); got != nil {
+			t.Errorf("NodeAt(%v) = %v", path, got)
+		}
+	}
+}
