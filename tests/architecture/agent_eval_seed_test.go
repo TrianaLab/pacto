@@ -709,3 +709,32 @@ func TestAgentEvalSeedHistoryCatchesRun4(t *testing.T) {
 		t.Errorf("run 4's second seed passes: %q", got)
 	}
 }
+
+// TestAgentEvalSeedInvoicesPublishesItsDeployArtifacts: every invoices
+// contract the seed writes names, in publish.deploy, the manifests artifact
+// CI pushes to acme/apps/invoices. A member places only a service whose
+// accepted contract publishes a deploy artifact, so run 7's temp-environment
+// member placed no Stage of invoices and said nothing.
+func TestAgentEvalSeedInvoicesPublishesItsDeployArtifacts(t *testing.T) {
+	h := parseSeedHistory(t, readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh"))
+	for _, v := range []string{"0.2.4", "0.3.0", "0.8.0", "0.3.1-pr.482"} {
+		c := h.contract(t, "invoices", v)
+		p := c.Publish
+		if p == nil {
+			t.Errorf("invoices %s declares no publish section", v)
+			continue
+		}
+		i := slices.IndexFunc(p.Artifacts, func(a contract.PublishArtifact) bool { return a.Name == p.Deploy })
+		switch {
+		case !strings.HasSuffix(p.Bundle, "/acme/invoices"):
+			t.Errorf("invoices %s publishes its bundle to %q, want the seed's acme/invoices", v, p.Bundle)
+		case i < 0:
+			t.Errorf("invoices %s: publish.deploy %q names none of its artifacts", v, p.Deploy)
+		case p.Artifacts[i].Type != contract.ArtifactManifests || !strings.HasSuffix(p.Artifacts[i].Ref, "/acme/apps/invoices"):
+			t.Errorf("invoices %s deploys %+v, want the manifests artifact at acme/apps/invoices", v, p.Artifacts[i])
+		}
+		if r := validation.ValidateCrossField(c, h.files["invoices"]); !r.IsValid() {
+			t.Errorf("invoices %s fails the cross-field checks: %+v", v, r.Errors)
+		}
+	}
+}

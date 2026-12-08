@@ -50,6 +50,10 @@ var (
 	gvrStage     = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
 	gvrConfigMap = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	gvrNamespace = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	// A member's control plane on the host: the StatefulSet <xr> and its
+	// pod <xr>-0 (neverServed).
+	gvrPod         = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
+	gvrStatefulSet = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}
 	// The composite of the starter catalog's vcluster environment offering
 	// (515-S13, catalog/starter/crossplane/vcluster/xrd.yaml).
 	gvrVCluster = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "vclusters"}
@@ -197,7 +201,10 @@ type grader struct {
 	markers []string
 	// agent reads the agent's own token and rules: no member apiserver
 	// writes an audit log, so the grader proves the token reaches none.
-	agent     agentReader
+	agent agentReader
+	// audit streams the apiserver audit log, as eval's does: proof A of a
+	// member that never served reads it past the window (noControlPlane).
+	audit     func(ctx context.Context, read func(io.Reader) error) error
 	policy    delivery.ClassPolicy
 	out       io.Writer
 	handshake handshake

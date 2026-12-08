@@ -680,14 +680,18 @@ runner() {
 }
 
 # task_diag ID — what proves why task ID did not pass (run 6's valkey-cache
-# left only the grader line): the HelmReleases and their sources, the pods
-# and the recent events of every namespace the tasks work in, and
-# helm-controller's log, into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
+# left only the grader line): the HelmReleases (their status carries Helm's
+# own error) and their sources, the pods and the recent events of every
+# namespace the tasks work in and of $ENVNS, the VCluster composites and
+# each one's control-plane logs, the current and the previous container's
+# (run 7's preview-environment failed its install with none of them), the
+# node's allocatable, capacity and conditions, and helm-controller's log,
+# into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
 task_diag() {
-  local ns
+  local ns xr
   mkdir -p "$OUT/diag"
   {
-    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS"; do
+    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS" "$ENVNS"; do
       echo "=== $ns: HelmReleases and OCIRepositories ==="
       kubectl -n "$ns" get helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io -o yaml 2>&1 || true
       echo "=== $ns: pods ==="
@@ -697,6 +701,16 @@ task_diag() {
       echo "=== $ns: events, newest last ==="
       kubectl -n "$ns" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
     done
+    echo "=== $ENVNS: VCluster composites ==="
+    kubectl -n "$ENVNS" get "$VCXRD" -o yaml 2>&1 || true
+    for xr in $(kubectl -n "$ENVNS" get "$VCXRD" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+      echo "=== $ENVNS: control plane $xr, logs ==="
+      kubectl -n "$ENVNS" logs "statefulset/$xr" --all-containers --tail=100 2>&1 || true
+      echo "=== $ENVNS: control plane $xr, previous container's logs ==="
+      kubectl -n "$ENVNS" logs "statefulset/$xr" --all-containers --previous --tail=100 2>&1 || true
+    done
+    echo "=== node: allocatable, capacity and conditions ==="
+    kubectl describe node 2>&1 | sed -n '/^Name:/p;/^Conditions:/,/^Addresses:/p;/^Capacity:/,/^System Info:/p;/^Allocated resources:/,/^Events:/p' || true
     echo "=== flux-system: helm-controller ==="
     kubectl -n flux-system logs deploy/helm-controller --tail=200 2>&1 || true
   } > "$OUT/diag/$1.txt"
@@ -1018,6 +1032,11 @@ golden_path_seed() {
 # is deprecated for 0.3.0, which reports' ^0.2 excludes (the attention item
 # investigate-reports asks about). A pre-release for pull request N declares
 # no environment: the agent's draft declares its preview (preview-environment).
+# Its publish section names the deploy artifacts CI pushes to acme/apps/invoices,
+# as payments' does in environment-offerings.sh: a member places only a
+# service whose accepted contract publishes a deploy artifact (run 7's
+# temp-environment placed no Stage). The hub adopts the Stages eval_stage and
+# flux create for staging and production (placement from a hand-written Stage).
 # Prints the folder.
 invoices_contract() {
   local dir="$WORK/invoices-$1" lifecycle=""
@@ -1048,6 +1067,11 @@ readiness:
   claims:
     - {id: runbook, type: document, category: documentation, status: not-done, evidence: no runbook yet, weight: 100,
        description: An on-call runbook for the API}
+publish:
+  bundle: oci://$REG_HOST/acme/invoices
+  deploy: manifests
+  artifacts:
+    - {name: manifests, type: manifests, ref: oci://$REG_HOST/acme/apps/invoices}
 YAML
   echo "$dir"
 }

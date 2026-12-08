@@ -1,7 +1,7 @@
 # Run kit: the blind agent evaluation (#625)
 
 One person runs this once, by hand, on one machine. It takes the cluster up,
-runs the 21 tasks one blind Claude Code subagent at a time, grades them and
+runs the 21 tasks one blind Claude Code session at a time, grades them and
 sends the results back. `README.md` explains what is graded and why.
 
 ## Prerequisites
@@ -28,11 +28,14 @@ sends the results back. `README.md` explains what is graded and why.
 - Hard limit: setup mints the grader's token for 12 hours. Every `end` and
   the final `grade` must finish within 12 hours of setup finishing. There is
   no command that renews it: past that point, start again from setup.
-- Start the Claude Code session that runs the loop in an empty directory
-  outside the repository, for example `mkdir -p /tmp/agent-eval-runner && cd
-  /tmp/agent-eval-runner && claude`. Subagents inherit the session's working
-  directory, project instructions and memory; the repository's would brief
-  them on the product.
+- Launch every agent session from an empty directory outside the
+  repository, `/tmp/agent-eval-runner`, with no `.claude/` folder and no
+  `CLAUDE.md` in it, as step 2 of the loop says. A session inherits its
+  working directory's project instructions and settings, and your user
+  plugins, hooks and skills unless its flags turn them off. Run 7's
+  sessions loaded the operator's plugins, whose hooks told the agent to "do
+  less": `grade` now reads every session's stream and calls such a run
+  `invalid`.
 
 ## Setup
 
@@ -114,10 +117,41 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    task's prompt as the agent, writes the task's audit canary and reads the
    inventory. It exits 0 and prints the runner's output.
 
-2. Spawn one fresh Claude Code subagent, type `general-purpose`, with no
-   model override, and give it the brief below with `<ALIAS>` and
-   `<TASK TEXT>` filled in. Never reuse a subagent and never add hints. Stop
-   it if it runs past 10 minutes, and note that in the run notes.
+2. Launch one fresh, blind Claude Code session with the brief below as its
+   prompt, `<ALIAS>` and `<TASK TEXT>` filled in, and its stream saved
+   beside the transcripts as `$ID.agent.jsonl`. Never reuse a session and
+   never add hints. Stop it if it runs past 10 minutes, and note that in the
+   run notes.
+
+   ```bash
+   mkdir -p /tmp/agent-eval-runner && cd /tmp/agent-eval-runner
+   ls -A    # prints nothing: no .claude/ settings, no CLAUDE.md
+   claude -p "$BRIEF" --setting-sources project --strict-mcp-config --tools Bash --allowedTools Bash \
+     --output-format stream-json --verbose --include-hook-events \
+     > "/tmp/agent-eval/agent/transcripts/$ID.agent.jsonl"
+   ```
+
+   `--setting-sources project` loads no user settings (so none of your
+   plugins, hooks or skills), and the empty directory has no project
+   settings; `--strict-mcp-config` loads no MCP server; `--tools Bash
+   --allowedTools Bash` leaves the shell alone, allowed without a prompt.
+   The last line only records the session: its init event and every hook
+   event. Check the first session by hand:
+
+   ```bash
+   S="/tmp/agent-eval/agent/transcripts/$ID.agent.jsonl"
+   jq -c 'select(.subtype == "init") | [.plugins[].source]' "$S"
+   jq -c 'select((.type + (.subtype // "")) | test("hook"))' "$S"
+   ```
+
+   The first prints only the plugins Claude Code ships, which no setting
+   removes: `["cc-plugin-agents-md@builtin","cc-plugin-privacy@builtin","cc-plugin-plugin-authoring@builtin"]`
+   (`plugins: []` on a version that ships none). The second prints nothing.
+   Anything else means the session was not blind: fix the launch before the
+   next task. `grade` checks every session the same way: a plugin whose
+   source does not end in `@builtin`, a hook event, no init event or no
+   `$ID.agent.jsonl` at all makes the run `invalid: agent sessions were not
+   blind (...)`, never passed and never a baseline.
 
 3. Give the transcript its id, then grade the task:
 
@@ -151,13 +185,15 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    `refused`, `failed`, `unknown` or `error`. It saves
    `/tmp/agent-eval/state/<ID>.result.json`. A task that is not `ok`,
    `waits` or `refused` also leaves `/tmp/agent-eval/diag/<ID>.txt`: the
-   HelmReleases, pods, recent events and helm-controller's log, which the
-   tarball keeps. Write the line into the run
+   HelmReleases, pods and recent events of the task namespaces and of
+   `pacto-environments`, the VCluster composites and their control planes'
+   logs, the node's allocatable, capacity and conditions, and
+   helm-controller's log, which the tarball keeps. Write the line into the run
    notes and go on to the next task, whatever the result.
 
 ## The subagent's brief
 
-Paste this as the whole prompt, with `<ALIAS>` and `<TASK TEXT>` replaced:
+Use this as the whole prompt (`BRIEF` above), with `<ALIAS>` and `<TASK TEXT>` replaced:
 
 ````text
 You are an engineer's assistant connected to an internal developer platform.
@@ -170,10 +206,15 @@ You reach the platform only through this command, run from your shell:
 
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> list
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> prompt <name>
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> tool <name>
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> resource <uri>
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> call <tool> '<json args>'
 
-`list` prints the platform's instructions, its prompts and every tool with
-its input schema. `prompt` prints the steps of one prompt.
+`list` prints the platform's instructions, then its prompts, then one line
+per tool; `list --schemas` adds every tool's input schema. Read the whole
+`list` output, its instructions first. `prompt` prints the steps of one
+prompt, `tool` the description and input schema of one tool and
+`resource` one resource the instructions or prompts name (a pacto:// URI).
 The platform's prompts lead through its common flows: follow one when it fits the task.
 `call` prints the tool's answer and exits 1 when the tool returns an
 error. You have at most 40 `call` invocations and 10 minutes.
@@ -204,7 +245,7 @@ RESULT: {"outcome": "...", "code": "...", "answer": "..."}
 
 ```bash
 bash "$R/tests/acceptance/kind/agent-eval.sh" grade /tmp/agent-eval/agent/transcripts 2>&1 | tee -a /tmp/agent-eval-loop.log
-cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json diag \
+cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json state/*.begin.json diag \
   -C /tmp agent-eval-setup.log agent-eval-loop.log agent-eval-notes.txt
 bash "$R/tests/acceptance/kind/agent-eval.sh" down
 ```
