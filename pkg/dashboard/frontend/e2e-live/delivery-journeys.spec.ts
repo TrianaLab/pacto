@@ -45,7 +45,9 @@ async function decide(page: Page, choice: string): Promise<void> {
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   await expect(view(page)).toContainText('by you: signed when the undo window ends', { timeout: T });
-  await expect(page.locator('#toast')).toContainText(/sign|record/i, { timeout: 25_000 });
+  // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
+  // 10 s", and a test that ends then closes the page before anything is written)
+  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
 }
 
 async function axe(page: Page, what: string): Promise<void> {
@@ -103,7 +105,8 @@ test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
-  await expect(page.locator('#toast')).toContainText(/./, { timeout: T });
+  // the undo is proposed when the undo window ends, as a decision is
+  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
 });
 
 // pay-agent's model is an external dependency Pacto cannot see, so its contract check says Unknown and a person on its
