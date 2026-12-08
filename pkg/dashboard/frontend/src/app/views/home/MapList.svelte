@@ -9,7 +9,7 @@
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import type { HomeExtra } from '../../data/api/home.ts';
-  import PagedList from '../entity/PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   let { map, group, clusters, hash = '' }: { map: FleetMapAnswer; group: string; clusters: HomeExtra['clusters']; hash?: string } = $props();
   // teams: eight a page on ?olp=, the most errors first (the mockup's pagedList over groupRows('team'), the entity pages' PagedList)
   const T = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel) : []);

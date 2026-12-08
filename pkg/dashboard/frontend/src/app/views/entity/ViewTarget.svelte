@@ -8,8 +8,8 @@
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
-  import PagedList from './PagedList.svelte';
-  import Copyable from './Copyable.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import AsOf from './AsOf.svelte';
   import { plural, detailHref, q, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';

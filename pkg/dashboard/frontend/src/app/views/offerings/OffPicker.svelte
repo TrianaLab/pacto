@@ -4,7 +4,7 @@
   // consume, declared ones they may not and inferred ones that wait for review.
   // A catalog of more declared offerings than one page holds states its total and pages (?pk=); search narrows the page.
   import { plural, fmt } from '../../kit/kit.ts';
-  import Pager from '../delivery/Pager.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import { LIMIT, type Off } from '../../data/api/offerings.ts';
   let { offerings, svc, total = 0, page = 1 }: { offerings: Off[]; svc: string; total?: number; page?: number } = $props();
   const paged = $derived(total > LIMIT);

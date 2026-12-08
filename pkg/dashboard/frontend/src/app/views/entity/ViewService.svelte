@@ -18,9 +18,9 @@
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
-  import PagedList from './PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import Ring from './Ring.svelte';
-  import Copyable from './Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';

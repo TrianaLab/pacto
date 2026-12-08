@@ -3,7 +3,7 @@
   // environment; the table is the searchable alternative.
   import DlvHead from './DlvHead.svelte';
   import DlvEntry from './DlvEntry.svelte';
-  import Pager from './Pager.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';

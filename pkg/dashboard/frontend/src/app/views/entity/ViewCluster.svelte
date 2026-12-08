@@ -8,7 +8,7 @@
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import AudMini from './AudMini.svelte';
-  import Copyable from './Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { plural, fmt, asOfText } from '../../kit/kit.ts';

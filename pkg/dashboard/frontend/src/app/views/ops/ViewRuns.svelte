@@ -6,9 +6,9 @@
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
-  import PagedList from './PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from './Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import { plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import { RUN_PER } from '../../data/api/ops.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';

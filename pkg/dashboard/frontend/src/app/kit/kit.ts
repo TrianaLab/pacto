@@ -17,6 +17,8 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+// money is an amount in its currency code, cents only under 10 (the reader's locale)
+export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 export const short = (s: string, n = 12) => (s.length > n + 7 ? s.slice(0, 7 + n) + '…' : s);
 
@@ -46,6 +48,10 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
+// pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
+// reads the nearest page there is, never NaN
+export const clampPage = (v: number, pages: number) => Math.min(Math.max(1, pages), Math.max(1, Math.floor(v) || 1));
+export const pageParam = (key: string, pages = Infinity) => clampPage(+(q().get(key) ?? ''), pages);
 export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if (!s || s === '#' || /^#?\/?(undefined|null)$/.test(s)) return false; location.hash = s; return true; };
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).

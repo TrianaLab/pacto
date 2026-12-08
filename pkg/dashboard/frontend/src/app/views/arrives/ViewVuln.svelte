@@ -14,7 +14,7 @@
   import Cli from '../../kit/Cli.svelte';
   import Drawer from '../entity/Drawer.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from '../entity/Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
   import AudMini from '../entity/AudMini.svelte';

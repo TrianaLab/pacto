@@ -18,7 +18,7 @@
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import Pager from './Pager.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import DlvAudit from './DlvAudit.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog, copyText } from '../../ui.svelte.ts';

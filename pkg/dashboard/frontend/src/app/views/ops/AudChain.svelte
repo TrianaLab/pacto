@@ -1,6 +1,6 @@
 <script lang="ts">
   // The mockup's audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
-  import PagedList from './PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import Term from '../../kit/Term.svelte';
   import { plural, withQ } from '../../kit/kit.ts';
   import ChainOne from './ChainOne.svelte';

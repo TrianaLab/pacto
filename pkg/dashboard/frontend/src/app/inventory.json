@@ -3489,7 +3489,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/Copyable.svelte",
+  "target": "src/app/kit/Copyable.svelte",
   "seed": false,
   "uses": 53,
   "status": "ported"
@@ -3513,7 +3513,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/PagedList.svelte",
+  "target": "src/app/kit/PagedList.svelte",
   "seed": false,
   "uses": 25,
   "status": "ported"

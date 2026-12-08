@@ -42,8 +42,9 @@ describe('mockup inventory', () => {
     const kit = readdirSync(join(ROOT, 'src/app/kit')).filter((f) => f.endsWith('.svelte')).map((f) => `src/app/kit/${f}`);
     // GlossTip is the glossary's page-level tooltip, which the mockup builds once at boot instead of in a function;
     // ActionConfirm is the confirm dialog the mockup builds inline in its data-act click handler; SchemaForm is the parameter
-    // form the mockup's viewCreateInfra builds inline (its ci-envv fieldset), drawn from an input_schema
-    const INLINE = ['/GlossTip.svelte', '/ActionConfirm.svelte', '/SchemaForm.svelte'];
+    // form the mockup's viewCreateInfra builds inline (its ci-envv fieldset), drawn from an input_schema; Pager is the pager
+    // markup pagedList and the History pager each write inline
+    const INLINE = ['/GlossTip.svelte', '/ActionConfirm.svelte', '/SchemaForm.svelte', '/Pager.svelte'];
     expect(kit.filter((f) => !targets.has(f) && !INLINE.some((x) => f.endsWith(x)))).toEqual([]);
   });
 

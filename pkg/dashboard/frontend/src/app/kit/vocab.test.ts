@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SIG, sigOf } from './vocab.ts';
-import { complianceTone, complianceWord, swTone } from './kit.ts';
+import { complianceTone, complianceWord, swTone, money } from './kit.ts';
 
 describe('compliance vocabulary', () => {
   it.each([
@@ -25,4 +25,12 @@ describe('signature vocabulary (D5)', () => {
 
 describe('sw tones', () => {
   it.each([['verified', 'ok'], ['pass', 'ok'], ['expired', 'warn'], ['fail', 'err'], ['unsigned', 'unknown'], ['reference', 'unknown'], ['x', 'unknown']])('%s is %s', (s, t) => expect(swTone(s)).toBe(t));
+});
+
+describe('money', () => {
+  it('names the currency and keeps cents only under 10', () => {
+    expect(money(1234, 'EUR')).toMatch(/EUR/);
+    expect(money(1234, 'EUR')).not.toMatch(/[.,]\d\d\b(?!\d)/);
+    expect(money(4.5, 'USD')).toMatch(/4[.,]50/);
+  });
 });

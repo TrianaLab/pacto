@@ -20,7 +20,7 @@
   import { toast } from '../../ui.svelte.ts';
   import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import Pager from '../delivery/Pager.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
   import ImportCanonical from './ImportCanonical.svelte';

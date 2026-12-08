@@ -1,7 +1,6 @@
 <script lang="ts">
-  // The mockup's copyable(): a value in mono with its full text in the title and a copy button. ponytail: a private copy
-  // for the ops area while the entity worktree ports its own; M12's dead-code sweep keeps one.
-  import { copyText } from '../../ui.svelte.ts';
+  // The mockup's copyable(): a value in mono with its full text in the title and a copy button.
+  import { copyText } from '../ui.svelte.ts';
   let { full, shown }: { full: string; shown?: string } = $props();
   const copy = (e: Event) => { e.preventDefault(); void copyText(full, 'Copied ' + (full.length > 60 ? full.slice(0, 57) + '…' : full)); };
 </script>

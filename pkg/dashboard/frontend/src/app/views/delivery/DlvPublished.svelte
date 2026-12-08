@@ -2,7 +2,7 @@
   // The mockup's dlvPublished(): every published version, who signed it and where it runs, and the publishes and
   // promotes Pacto refused.
   import DlvHead from './DlvHead.svelte';
-  import Pager from './Pager.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Tv from '../../kit/Tv.svelte';

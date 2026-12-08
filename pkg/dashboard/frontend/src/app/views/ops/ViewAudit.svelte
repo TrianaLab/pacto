@@ -8,7 +8,7 @@
   import LbxChips from '../../kit/LbxChips.svelte';
   import Term from '../../kit/Term.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import PagedList from './PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import AudRow from './AudRow.svelte';
   import AudStrip from './AudStrip.svelte';

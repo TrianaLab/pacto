@@ -8,7 +8,7 @@
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from './Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import TouchedLens from './TouchedLens.svelte';

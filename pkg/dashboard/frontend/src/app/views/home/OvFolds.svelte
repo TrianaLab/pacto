@@ -13,7 +13,7 @@
   import Pv from '../../kit/Pv.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import Filt from '../entity/Filt.svelte';
-  import PagedList from '../entity/PagedList.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import { callerWord, planWord } from '../../data/api/arrives.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';

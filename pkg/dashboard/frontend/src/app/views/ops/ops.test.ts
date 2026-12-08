@@ -234,7 +234,7 @@ describe('ops paged list', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   it('follows the address: after Next, Previous is enabled and the range moves (a stale page kept page 1 buttons)', async () => {
-    const { default: PagedList } = await import('./PagedList.svelte');
+    const { default: PagedList } = await import('../../kit/PagedList.svelte');
     const { createRawSnippet } = await import('svelte');
     const { nav } = await import('../../ui.svelte.ts');
     location.hash = '#/audit'; nav.hash = location.hash;

@@ -23,7 +23,7 @@
   import DelActions, { type DelItem } from './DelActions.svelte';
   import ContractEdit from './ContractEdit.svelte';
   import Impl from './Impl.svelte';
-  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money } from '../../kit/kit.ts';
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
@@ -42,7 +42,6 @@
   // the offering's 30-day cost in each currency an OpenCost source reports for it (none: every figure Unknown)
   const costAm = $derived((page?.cost?.items ?? []).find((r) => !r.unknown && o && (r.key === o.key || r.key.replace(/^offering:/, '').split('/').pop() === o.n))?.amounts ?? []);
   const costSrc = (cur: string) => (page?.cost?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
-  const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   const prov = $derived(d?.providers.items?.[0]);
   const engine = $derived((page?.engines ?? []).find((e) => /crossplane/i.test(e.name)));
   // the reference a person copies: the declared offering's published one, or the record an inferred one was read from

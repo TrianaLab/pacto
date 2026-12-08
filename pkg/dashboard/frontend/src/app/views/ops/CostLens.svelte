@@ -6,7 +6,7 @@
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { costSpec, promptOf } from '../../kit/prompts.ts';
-  import { plural, withQ, pathOf, asOfText } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, asOfText, money } from '../../kit/kit.ts';
   import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
   import { scope, showTeams } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
@@ -14,7 +14,6 @@
   let { cost, route }: { cost: Cost | null; route: Route } = $props();
   const own = $derived((void route, showTeams()));
   const by = $derived(costBy(route.query.get('by'), scope.teams.length)[0]);
-  const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   const read = $derived((cost?.sources ?? []).filter((s) => s.status === 'available' || s.asOf));
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');

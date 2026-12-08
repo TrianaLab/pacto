@@ -7,8 +7,8 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from './Copyable.svelte';
-  import PagedList from './PagedList.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import AudSection from './AudSection.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';

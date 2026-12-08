@@ -13,7 +13,7 @@
   import { scanAge } from '../../data/api/vulns.ts';
   import { localStamp, withQ } from '../../kit/kit.ts';
   import Focus, { type FocusSpec } from '../../kit/Focus.svelte';
-  import Copyable from './Copyable.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
   import type { Prov, Security } from '../../data/api/entity.ts';
   let { name, sbom, sec = null, inferred = false }: { name: string; sbom: Prov['sbom']; sec?: Security | null; inferred?: boolean } = $props();
   const SEV = ['critical', 'high', 'medium', 'low', 'unknown'] as const;

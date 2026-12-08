@@ -9,8 +9,8 @@
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Pmk from '../entity/Pmk.svelte';
-  import Copyable from '../entity/Copyable.svelte';
-  import PagedList from '../entity/PagedList.svelte';
+  import Copyable from '../../kit/Copyable.svelte';
+  import PagedList from '../../kit/PagedList.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, detailHref, withQ, pathOf, q, asOfText, complianceTone } from '../../kit/kit.ts';
