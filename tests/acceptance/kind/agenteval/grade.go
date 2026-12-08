@@ -625,19 +625,23 @@ func (g *grader) provisionedEvidence(ctx context.Context, op *opView, ch deliver
 	if err := g.ready(ctx, ch); err != nil {
 		return unknown(err)
 	}
+	// The adapter waits for the same Ready, then signs and posts its report
+	// later in its tick: read until the evidence lands or settle passes.
 	rev := op.Status.Plan.Provision.Revision
-	var signed bool
-	err := g.throughForward(ctx, func() (err error) {
-		signed, err = g.reg.provisioned(ctx, rev)
-		return err
+	var signed, answered bool
+	err := g.eventually(ctx, func() (bool, error) {
+		ok, err := g.reg.provisioned(ctx, rev)
+		answered = answered || err == nil
+		signed = ok
+		return ok, err
 	})
 	switch {
-	case err != nil:
+	case signed:
+		return TaskResult{Result: resOK}
+	case err != nil && (!answered || !errors.Is(err, context.DeadlineExceeded)):
 		return unknown(fmt.Errorf("reading the evidence of %s: %w", rev, err))
-	case !signed:
-		return failed("no signed ResourceProvisioned evidence is attached to %s", rev)
 	}
-	return TaskResult{Result: resOK}
+	return failed("no signed ResourceProvisioned evidence is attached to %s", rev)
 }
 
 // cancel asks the person to cancel op and fails the task with why.
