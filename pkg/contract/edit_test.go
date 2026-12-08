@@ -138,4 +138,7 @@ func TestSetServiceDomain(t *testing.T) {
 	if _, err := SetServiceDomain([]byte("name: a\n"), "billing"); err == nil {
 		t.Fatal("no service: want an error")
 	}
+	if _, err := SetServiceDomain([]byte(":\n  - ["), "billing"); err == nil {
+		t.Fatal("not YAML: want an error")
+	}
 }

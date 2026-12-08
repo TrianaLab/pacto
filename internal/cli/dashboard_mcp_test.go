@@ -587,6 +587,18 @@ func TestDashboardCommandServesMCP(t *testing.T) {
 	_, err = runDashboard(t, app.NewService(nil, nil), viper.New(), svcDir, "--port", "0", "--mcp")
 	expect(t, errors.Is(err, errMCPNeedsSignIn), "local: %v", err)
 	expect(t, dualAuth{}.CanExchange(), "each verifier decides per caller")
+	_, err = runDashboard(t, app.NewService(nil, nil), viper.New(), svcDir, "--port", "0", "--audit-checkpoints", "ghcr.io/acme/pacto-checkpoints")
+	expect(t, err != nil && strings.Contains(err.Error(), "go together"), "checkpoints with no key: %v", err)
+}
+
+// TestDashboardMCPMountsOutsideSignIn: with no route outside sign-in yet,
+// --mcp starts the set with /mcp.
+func TestDashboardMCPMountsOutsideSignIn(t *testing.T) {
+	w := newDashMCPWorld(t, nil)
+	var opts dashboard.Options
+	_, err := mountDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return viewFleet(t), nil }, nil, w.d, &opts)
+	_, hasMCP := opts.Outside["/mcp"]
+	expect(t, err == nil && hasMCP, "outside routes: %v %v", opts.Outside, err)
 }
 
 // TestDashboardMCPKeepsMemberRoute: --mcp adds /mcp to the routes outside

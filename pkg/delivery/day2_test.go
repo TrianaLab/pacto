@@ -180,3 +180,19 @@ func TestRotateSecretFollowsTheClaimsProducer(t *testing.T) {
 		}
 	}
 }
+
+// TestRotationOf names one key, every key of a claim or every secret.
+func TestRotationOf(t *testing.T) {
+	for _, c := range []struct {
+		p    Params
+		want string
+	}{
+		{Params{Key: "password", Claim: "db"}, "password of db"},
+		{Params{Claim: "db"}, "every key of db"},
+		{Params{}, "every secrets-store secret of pay"},
+	} {
+		if got := RotationOf(c.p, "pay"); got != c.want {
+			t.Errorf("RotationOf(%+v) = %q, want %q", c.p, got, c.want)
+		}
+	}
+}

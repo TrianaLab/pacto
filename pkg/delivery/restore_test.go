@@ -145,6 +145,21 @@ func TestRestoreNamesNoConfiguration(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.RestoreNotAllowed) {
 		t.Fatalf("no backup kept: restore = %+v", v)
 	}
+	// two configurations keep a backup: the person names one
+	in = restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	cache := offeringRef(c3, pgRestoreSchema, true)
+	cache.Name = "cache"
+	in.To = consumer(c2, "", offeringRef(c3, pgRestoreSchema, true), cache)
+	in.Running, in.Spec.Params.To, in.Spec.Params.Restore.Configuration = in.To.ContractRef, in.To.ContractRef, ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.ParameterRequired) {
+		t.Fatalf("several kept: restore = %+v", v)
+	}
+	// a To Pacto cannot read cannot say which configuration keeps one
+	in = restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.To, in.Spec.Params.Restore.Configuration = Revision{ContractRef: in.To.ContractRef, Err: "registry down"}, ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Unknown {
+		t.Fatalf("unread: restore = %+v", v)
+	}
 }
 
 // TestRestoreChangeUnknownOrRefused: a running revision Pacto cannot tell
