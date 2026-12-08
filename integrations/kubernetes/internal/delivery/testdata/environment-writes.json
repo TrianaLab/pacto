@@ -1332,6 +1332,10 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestUndeployableDeclaredEnvironmentSaysWhy": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
   "TestUnplacedManagedStageShowsUnknown": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",

@@ -543,9 +543,10 @@ func (r *EnvironmentReconciler) readIndex(ctx context.Context, repo string) ([]o
 }
 
 // placeService is the rows of the service e names: one waiting row when no
-// version of its bundle repository has an accepted publisher verdict, none
-// when its accepted contract deploys nothing, else one per environment it
-// should run in that this cluster hosts.
+// version of its bundle repository has an accepted publisher verdict, an
+// unplaced row per environment this cluster hosts that its accepted
+// contract declares while it deploys nothing (none when it declares none),
+// else one per environment it should run in that this cluster hosts.
 func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementState, e orgindex.Entry) []delivery.PlacementRow {
 	domain, name := fleet.ParseServiceKey(fleet.ServiceKey(e.Service))
 	svc := delivery.ServiceRef{Domain: domain, Name: name}
@@ -579,7 +580,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	rec, _ := contract.ReadInferredRecord(b.FS)
 	artifact, ok := deployArtifact(c, rec)
 	if !ok {
-		return nil // Pacto delivers only what publishes a deploy artifact
+		return st.undeployable(svc, c) // Pacto delivers only what publishes a deploy artifact
 	}
 	in := r.placementInput(st, svc, c, bundleRepo, rec, v)
 	deploy := deployInput(c.Service.Name, artifact, v.Identity)
@@ -604,6 +605,22 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	rows := make([]delivery.PlacementRow, 0, len(envs))
 	for _, e := range envs {
 		rows = append(rows, *e.row)
+	}
+	return rows
+}
+
+// undeployable is an unplaced row for each environment this cluster hosts
+// that c, the accepted contract of svc, declares while it publishes no
+// deploy artifact: nothing is placed, and the row says why. A contract that
+// declares no environment, such as a catalog block, gets none.
+func (st *placementState) undeployable(svc delivery.ServiceRef, c *contract.Contract) []delivery.PlacementRow {
+	var rows []delivery.PlacementRow
+	for _, env := range c.Environments {
+		if st.hosts(env.Name) {
+			rows = append(rows, delivery.PlacementRow{Service: svc.Name, Domain: svc.Domain, Environment: env.Name, Source: delivery.DesiredFromContract,
+				Reason: "not placed: the accepted contract " + c.Service.Version + " declares " + env.Name +
+					" but publishes no deploy artifact (publish.deploy), so there is nothing to place"})
+		}
 	}
 	return rows
 }
