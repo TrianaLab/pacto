@@ -374,6 +374,14 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 	}
 }
 
+// TestCallFailedReadsAKnownCodePrefix: a failure worded "Code: why" with a
+// code of the catalog is that refusal, not CallFailed.
+func TestCallFailedReadsAKnownCodePrefix(t *testing.T) {
+	if r := failed("pacto_fleet_get", "PlanStale: the plan moved"); r.Code != refusal.PlanStale || r.Message != "the plan moved" {
+		t.Fatalf("%+v", r)
+	}
+}
+
 // TestCallFailedOnWriteToolNamesReadBack: a write tool that failed midway
 // names the call to read back with; every tool that changes something has
 // one.

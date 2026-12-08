@@ -199,3 +199,11 @@ func TestSourcePerson(t *testing.T) {
 		t.Fatal("the source planner decides")
 	}
 }
+
+// TestHostRefusalExported: the exported check refuses a host the
+// installation does not allow, as CheckSource does.
+func TestHostRefusalExported(t *testing.T) {
+	if r := HostRefusal(src("x", `{"type":"backstage","url":"https://evil.example"}`), Facts{}); r == nil || r.Code != refusal.HostNotAllowed {
+		t.Fatalf("%+v", r)
+	}
+}
