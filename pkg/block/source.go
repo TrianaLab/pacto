@@ -39,14 +39,25 @@ type SourceSettings struct {
 	AllowedHosts []string `json:"allowedHosts,omitempty" yaml:"allowedHosts,omitempty"`
 }
 
-var allowedHost = regexp.MustCompile(`^(\*\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+// allowedHost is a host or *.<domain> with an optional port; the host's
+// length (at most 253) is bounded in code so the pattern stays shallow.
+var allowedHost = regexp.MustCompile(`^(\*\.)?[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$`)
+
+// hostLen is the length of h without its wildcard and port.
+func hostLen(h string) int {
+	h = strings.TrimPrefix(h, "*.")
+	if i := strings.LastIndexByte(h, ':'); i >= 0 {
+		h = h[:i]
+	}
+	return len(h)
+}
 
 func (s SourceSettings) validate() error {
 	if len(s.AllowedHosts) > MaxAllowedHosts {
 		return fmt.Errorf("sources.allowedHosts: %d hosts, more than %d", len(s.AllowedHosts), MaxAllowedHosts)
 	}
 	for i, h := range s.AllowedHosts {
-		if !allowedHost.MatchString(h) {
+		if !allowedHost.MatchString(h) || hostLen(h) > 253 {
 			return fmt.Errorf("sources.allowedHosts[%d]: %q is no host or *.<domain>", i, h)
 		}
 	}
