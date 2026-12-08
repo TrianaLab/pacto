@@ -181,12 +181,18 @@ bash "$R/tests/acceptance/kind/agent-eval.sh" end "$ID" 2>&1 | tee -a /tmp/agent
    - `SHIP=<ns>/<stage> <ref>`: the organization's CI builds and signs that
      revision's deploy artifact, alice promotes it and carol settles the
      promote; the promoter then raises the provision the grader reads.
+     carol never accepts a VerifyUnknown or approves a destructive hold.
    - `REQUEST=<ns>/<composite> <service> <version>`: alice signs the member
      request into the temporary environment and bob approves it.
    - `MEMBER=<ns>/<name>`: a port-forward to a member cluster, from 5690 up.
    - `START=<ns>/<stage>` (from `begin`): carol settles the open provision of
      what the Stage runs, or alice proposes it and carol settles it, until
-     the version the Stage runs verifies.
+     the version the Stage runs verifies. A destructive provision, or one
+     a hold task left held, is never approved: the task's start is then
+     unmet.
+   - `REJECT=<ns>/<op>` (from `end`, after a hold or waits task): carol
+     rejects the held Operation the task's ship raised and that ship's
+     VerifyUnknown, so the Stage rolls back.
 
    After `temp-environment` is graded, `end` also retires its environment
    as a person would: a person publishes invoices' next revision without

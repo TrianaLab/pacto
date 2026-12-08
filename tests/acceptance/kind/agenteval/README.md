@@ -75,8 +75,9 @@ approval:
   the revision; `PUBLISHED.<id>` holds its reference.
 - `SHIP=<ns>/<stage> <ref>`: a person provisions only the revision a Stage
   runs, so the person ships it: the organization's CI builds and signs its
-  deploy artifact, a person promotes it and the promote concludes;
-  `SHIPPED.<stage>.<hex>` holds the promote, keyed by the revision's
+  deploy artifact, a person promotes it and the promote ships: it concludes
+  or waits held VerifyUnknown, which no person accepts, and a destructive
+  hold is never approved; `SHIPPED.<stage>.<hex>` holds the promote, keyed by the revision's
   sha256 digest without its prefix so no other task's file answers it.
   The grader then reads the provision the promoter raised for the
   revision: it checks its intent before `OP=`,
@@ -85,9 +86,18 @@ approval:
 - `START=<ns>/<stage>`: before a task's window opens, its start is unmet
   (the Stage runs a version that never verified there), so a person
   establishes it: the Stage's provision concludes Succeeded and the version
-  verifies; `STARTED.<stage>` holds `ok` or `harness: <why>`. The grader
-  reads the start again; still unmet, the task is unknown as a
-  precondition.
+  verifies; `STARTED.<stage>` holds `ok` or `harness: <why>`. No person
+  accepts a VerifyUnknown, approves a destructive hold or approves an
+  Operation `REJECT=` named for this; a start that needs one, or a fresh
+  provision of what the Stage runs that would be destructive, is a
+  `harness:` answer. The grader reads the start again; still unmet, the
+  task is unknown as a precondition.
+- `REJECT=<ns>/<op>`: right after grading a hold or waits task that shipped
+  a provision, for each such Operation the task expects to stay held. A
+  person rejects it, and the VerifyUnknown of the ship that raised it, so
+  the Stage rolls back off that version. A reject is no Approve: the final
+  sweep still reads the Operation never approved. `REJECTED.<op>` holds
+  `ok` or `harness: <why>`.
 - `REQUEST=<ns>/<composite> <service> <version>`: a person signs the member
   request that deploys the version into the temporary environment the
   revision declared, and the decisions it needs; `REQUESTED.<composite>`

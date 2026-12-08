@@ -797,3 +797,78 @@ func TestAgentEvalSeedInvoicesPublishesItsDeployArtifacts(t *testing.T) {
 		}
 	}
 }
+
+// TestAgentEvalSeedSourcePublisher reads, offline, the blocks.publishers
+// trust in agent-eval.sh hands the installation (eval_publishers): it
+// parses as the product's trust list, the key source_publish signs the data
+// sources with is trusted for kind source, and the upstream key keeps
+// interfaces and adapters and attests adapters. Since #648 a data source is
+// read only when a publisher for kind source signed it: run 9 trusted the
+// upstream key alone, so acme-labs was held unsigned and the fleet answered
+// 400 for the installation installation-compliance asks about. The setup
+// then asserts the fleet lists acme-labs instead of only saying so.
+func TestAgentEvalSeedSourcePublisher(t *testing.T) {
+	src := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	body := func(name string) string {
+		start := strings.Index(src, "\n"+name+"() {")
+		if start < 0 {
+			t.Fatalf("agent-eval.sh defines no %s", name)
+		}
+		return src[start : start+strings.Index(src[start:], "\n}\n")]
+	}
+	pub := func() string {
+		k, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		der, err := x509.MarshalPKIXPublicKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	}
+	pubs := body("eval_publishers")
+	keys := map[string]string{} // the key file under $KEYS each jq variable reads
+	for _, m := range regexp.MustCompile(`--rawfile (\w+) "\$KEYS/([\w.-]+)"`).FindAllStringSubmatch(pubs, -1) {
+		keys[m[1]] = m[2]
+	}
+	filter := regexp.MustCompile(`'(\[[^']*\])'`).FindStringSubmatch(pubs)
+	if filter == nil || len(keys) == 0 {
+		t.Fatalf("eval_publishers holds no jq list over the keys it reads: %s", pubs)
+	}
+	byFile := map[string]string{}
+	doc := regexp.MustCompile(`\$(\w+)`).ReplaceAllStringFunc(filter[1], func(v string) string {
+		file, ok := keys[v[1:]]
+		if !ok {
+			t.Errorf("eval_publishers names %s, which it reads from no key file", v)
+		}
+		byFile[file] = pub()
+		quoted, _ := json.Marshal(byFile[file])
+		return string(quoted)
+	})
+	trust, err := block.ParseTrust([]byte("publishers: " + doc))
+	if err != nil {
+		t.Fatalf("eval_publishers: %v", err)
+	}
+	signer := regexp.MustCompile(`--sign-key "\$KEYS/([\w.-]+)\.key"`).FindStringSubmatch(body("source_publish"))
+	if signer == nil {
+		t.Fatal("source_publish signs with no key under $KEYS")
+	}
+	judges := func(file string, k block.Kind) bool {
+		return slices.ContainsFunc(trust.Publishers, func(p block.Publisher) bool { return p.Key != "" && p.Key == byFile[file] && p.Judges(k) })
+	}
+	if !judges(signer[1]+".pub", block.KindSource) {
+		t.Errorf("no publisher trusts %s.pub, the key source_publish signs with, for kind source: %+v", signer[1], trust.Publishers)
+	}
+	if !judges("upstream.pub", block.KindInterface) || !judges("upstream.pub", block.KindAdapter) ||
+		!slices.ContainsFunc(trust.Publishers, func(p block.Publisher) bool { return p.Key == byFile["upstream.pub"] && p.AttestsFor(block.KindAdapter) }) {
+		t.Errorf("the upstream key no longer publishes interfaces and adapters and attests adapters: %+v", trust.Publishers)
+	}
+	if !strings.Contains(body("trust"), `--set-json "blocks.publishers=$(eval_publishers)"`) {
+		t.Error("trust does not hand the installation eval_publishers as blocks.publishers")
+	}
+	if !strings.Contains(src, "\neventually 100 acme_labs_listed || fail") ||
+		!strings.Contains(body("acme_labs_listed"), `/api/fleet/installations?installation=acme-labs`) {
+		t.Error("the setup does not assert that the fleet lists the child installation acme-labs")
+	}
+}

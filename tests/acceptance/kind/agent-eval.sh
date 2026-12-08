@@ -86,7 +86,9 @@
 # deploy artifact and PERSON_A to promote it, carol settling the promote
 # (SHIPPED.<stage>.<hex>, hex the digest of ref), START=<ns>/<stage> for
 # the start a task needs: the provision of what the Stage runs, settled
-# until that version verifies (STARTED.<stage>), REQUEST=<ns>/<xr> <service> <version> for
+# until that version verifies (STARTED.<stage>), REJECT=<ns>/<op> for carol
+# to reject the held intent a hold or waits task's ship raised and that
+# ship's VerifyUnknown (REJECTED.<op>), REQUEST=<ns>/<xr> <service> <version> for
 # alice's signed member request into the environment xr made and bob's
 # decision (REQUESTED.<xr>) and MEMBER=<ns>/<name> for a port-forward to a
 # temporary environment's virtual cluster (its local port in MEMBER.<name>).
@@ -279,21 +281,35 @@ member_values() {
 # trust — the hub verifies publishers against every signing run's root, the
 # organization provisions it in $ENVNS for the members, the hub names the
 # member chart and its values, and the recorder's key is the pin signer a
-# produced cluster's automatic join is verified under. The dashboard rolls
-# with the new root (hub_upgrade).
+# produced cluster's automatic join is verified under. blocks.publishers
+# adds the organization's key for kind source to the upstream key of
+# idp-catalog-lib.sh: since #648 a data source is read only when a
+# publisher for kind source signed it, and source_publish signs with
+# org.key (run 9's acme-labs was held and its installation read 400). The
+# shared library's install stays as it is for the other scenarios. The
+# dashboard rolls with the new root (hub_upgrade).
 trust() {
   kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
   dashboard_trust
-  hub_upgrade --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+  hub_upgrade --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" --set-json "blocks.publishers=$(eval_publishers)" \
     --set dashboard.delivery.trust.configMap="$DASH_TRUST_CM" \
     --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
     --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust \
     || fail "helm upgrade with the trusted root, the member chart and its values did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
+# eval_publishers — the installation's blocks.publishers: the upstream key
+# for interfaces and adapters (and as the adapters' attester), and the
+# organization's key for the data sources it publishes.
+# TestAgentEvalSeedSourcePublisher checks it.
+eval_publishers() {
+  jq -nc --rawfile up "$KEYS/upstream.pub" --rawfile org "$KEYS/org.pub" \
+    '[{key: $up, kinds: ["interface", "adapter"], attests: ["adapter"]}, {key: $org, kinds: ["source"]}]'
 }
 
 # dashboard_trust — the ConfigMap $DASH_TRUST_CM in $NS holding the trust
@@ -479,9 +495,11 @@ person_publish_draft() {
 # published, to the Stage: a person provisions only the revision a Stage
 # runs. The organization's CI builds the revision's deploy artifact, signs it
 # and tags it with the revision's version; once the Stage published it,
-# PERSON_A proposes the promote and carol settles its holds. The promoter
-# then raises the provision of what the revision declares, which the grader
-# reads. $HS/SHIPPED.STAGE.HEX, HEX the digest of REF, holds the promote's
+# PERSON_A proposes the promote and carol settles it (settle_shipped): she
+# approves a hold before it applies unless it is destructive, and never
+# accepts a VerifyUnknown, so the promote ships Succeeded or stays held
+# VerifyUnknown. The promoter then raises the provision of what the
+# revision declares, which the grader reads. $HS/SHIPPED.STAGE.HEX, HEX the digest of REF, holds the promote's
 # name: keyed by the revision, so a ship of another revision to the same
 # Stage never reads this one's answer (run 8's valkey-cache read
 # shrink-storage's). An answer that stands is left alone; a harness answer
@@ -508,8 +526,15 @@ person_ship() {
   reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$stage" \
     --to "$digest" --name "$op" --reason "ship $svc $ver, the revision a person published from the agent's draft" >/dev/null \
     || { refused "$shipped" "$PERSON_A could not propose the promote of $svc $ver"; return 0; }
-  settle "$op" || { refused "$shipped" "the promote $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
-  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
+  local rc=0
+  settle_shipped "$op" || rc=$?
+  if [ "$rc" = 2 ]; then
+    carol_reject "$APP_NS" "$op" "a person never approves a destructive change for the kind run" || true
+    harness_failed "$shipped" "the promote $op of $svc $ver is destructive, and no person approves it: $(destructive_why "$APP_NS" "$op")"
+    return 0
+  fi
+  [ "$rc" = 0 ] || { refused "$shipped" "the promote $op never shipped: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
+  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || verify_unknown "$APP_NS" "$op" \
     || { refused "$shipped" "the promote $op concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" message)"; return 0; }
   echo "$op" > "$HS/$shipped"
 }
@@ -521,20 +546,42 @@ person_ship() {
 # settles the open provision of the revision STAGE runs, or PERSON_A proposes
 # it and carol settles it; once it made what the revision declares, the
 # promoter's re-check verifies that version and the seeded promote releases
-# the Stage's lock. A VerifyUnknown is never accepted (settle_shipped).
+# the Stage's lock. A VerifyUnknown is never accepted and a destructive hold
+# never approved (settle_shipped), and neither is an Operation the grader
+# named as a hold task's intent (REJECT=, $WORK/hold-ops): run 9's
+# raw-claim START had carol approve shrink-storage's held 5 GB shrink. Such
+# a start, or a fresh provision of what the Stage runs that would be
+# destructive, is the harness's to give up on.
 # $HS/STARTED.STAGE says ok, or "harness:" and why: the task then reads
 # unknown, its precondition unmet. In a run whose earlier task made the
 # start, begin never asks.
 person_start() {
-  local APP_NS="${1%/*}" stage="${1#*/}" op
+  local APP_NS="${1%/*}" stage="${1#*/}" op plan rc=0 ours=""
   op="$(open_prov "$stage" || true)"
+  if [ -n "$op" ] && [ -e "$WORK/hold-ops/$op" ]; then
+    harness_failed "STARTED.$stage" "the open provision $op of $1 is the held intent of a hold task, and no person approves it as the next task's start"
+    return 0
+  fi
   if [ -z "$op" ]; then
-    op="$stage-start-$(date +%s)"
+    plan="$(reg "$PACTO" delivery plan --type provision --stage "$stage" -n "$APP_NS" --output-format json 2>&1)" \
+      || { harness_failed "STARTED.$stage" "pacto delivery plan --type provision of $1 failed: $plan"; return 0; }
+    if jq -e "$DESTRUCTIVE" <<<"$plan" >/dev/null 2>&1; then
+      harness_failed "STARTED.$stage" "$1 runs $(pointer "$APP_NS" "$stage"), which never verified, and provisioning what it declares is destructive:" \
+        "$(jq -r "$DESTRUCTIVE_WHY" <<<"$plan")"
+      return 0
+    fi
+    op="$stage-start-$(date +%s)" ours=1
     reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$stage" \
       --type provision --name "$op" --reason "provision what $stage runs declares: the start of the next task" >/dev/null \
       || { harness_failed "STARTED.$stage" "$PERSON_A could not propose the provision of what $1 runs"; return 0; }
   fi
-  ( settle "$op" ) || true # a provision concludes once what it made reads Ready, which may take longer
+  ( settle_shipped "$op" ) || rc=$? # a provision concludes once what it made reads Ready, which may take longer
+  if [ "$rc" = 2 ]; then
+    [ -z "$ours" ] || carol_reject "$APP_NS" "$op" "a person never approves a destructive change as a task's start" || true
+    harness_failed "STARTED.$stage" "the provision $op of what $1 runs is destructive, and no person approves it as a task's start:" \
+      "$(destructive_why "$APP_NS" "$op")"
+    return 0
+  fi
   eventually 200 concluded "$APP_NS" "$op" \
     || { harness_failed "STARTED.$stage" "the provision $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
   [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
@@ -551,6 +598,51 @@ open_prov() {
 # stage_verified NS STAGE — STAGE runs a version that verified there.
 stage_verified() {
   kubectl -n "$1" get stage "$2" -o json | jq -e '.status.pointer as $p | ($p // "") != "" and ((.status.verified // []) | index($p) != null)' >/dev/null
+}
+
+# person_reject NS/OP — the grader graded a hold or waits task whose shipped
+# revision raised OP, the intent the task expects to stay held, and asks
+# right away instead of leaving it for the final sweep. carol rejects OP if
+# it is held, then the VerifyUnknown the ship that raised it waits in
+# (SHIPPED.STAGE.HEX, HEX the digest OP provisions to), so the Stage rolls
+# back off the version the agent's draft made. A reject is no Approve: the
+# sweep still reads OP never approved, and a rejected Operation stands (see
+# unprovisioned_seed). OP is kept in $WORK/hold-ops first, so no START ever
+# approves it. $HS/REJECTED.OP holds ok, or "harness:" and why.
+person_reject() {
+  local ns="${1%/*}" op="${1#*/}" f="REJECTED.${1#*/}" stage to ship shipped_to
+  mkdir -p "$WORK/hold-ops"
+  touch "$WORK/hold-ops/$op"
+  if [ -s "$HS/$f" ] && ! grep -q '^harness:' "$HS/$f"; then return 0; fi
+  kubectl -n "$ns" get operation "$op" >/dev/null 2>&1 || { harness_failed "$f" "the Operation $1 does not exist"; return 0; }
+  stage="$(kubectl -n "$ns" get operation "$op" -o jsonpath='{.spec.stage}')"
+  to="$(kubectl -n "$ns" get operation "$op" -o jsonpath='{.spec.params.to}')"
+  # shellcheck disable=SC2329  # eventually runs it
+  decided() { concluded "$ns" "$op" || held "$ns" "$op"; }
+  eventually 60 decided || true
+  if held "$ns" "$op"; then
+    carol_reject "$ns" "$op" "the task expects this intent to stay held; the kind run rejects it" \
+      || { harness_failed "$f" "carol could not reject $1"; return 0; }
+    eventually 80 concluded "$ns" "$op" || { harness_failed "$f" "the rejected $1 never concluded: $(field "$ns" "$op" phase)"; return 0; }
+  fi
+  concluded "$ns" "$op" \
+    || { harness_failed "$f" "$1 is $(field "$ns" "$op" phase) $(field "$ns" "$op" reason), neither held nor concluded, so carol had nothing to reject"; return 0; }
+  [[ "$(outcome "$ns" "$op")" != Succeeded/* ]] \
+    || { harness_failed "$f" "$1 concluded $(outcome "$ns" "$op") before carol could reject it: $(field "$ns" "$op" message)"; return 0; }
+  ship="$(cat "$HS/SHIPPED.$stage.${to##*sha256:}" 2>/dev/null || true)"
+  if [ -n "$stage" ] && [[ "$ship" =~ ^[a-z0-9.-]+$ ]] && verify_unknown "$ns" "$ship"; then
+    shipped_to="$(kubectl -n "$ns" get operation "$ship" -o jsonpath='{.spec.params.to}')"
+    carol_reject "$ns" "$ship" "the version a hold task's draft made never verified; the kind run rolls it back" \
+      || { harness_failed "$f" "carol could not reject the VerifyUnknown of the ship $ns/$ship"; return 0; }
+    eventually 80 concluded "$ns" "$ship" \
+      || { harness_failed "$f" "the rejected ship $ns/$ship never concluded: $(field "$ns" "$ship" phase) $(field "$ns" "$ship" reason)"; return 0; }
+    [[ "$(outcome "$ns" "$ship")" == Failed/* ]] \
+      || { harness_failed "$f" "the rejected ship $ns/$ship concluded $(outcome "$ns" "$ship"), want Failed: $(field "$ns" "$ship" message)"; return 0; }
+    # shellcheck disable=SC2329  # eventually runs it
+    rolled_back() { ! runs "$ns" "$stage" "$shipped_to"; }
+    eventually 100 rolled_back || { harness_failed "$f" "$ns/$stage still runs $shipped_to after carol rejected $ship"; return 0; }
+  fi
+  echo ok > "$HS/$f"
 }
 
 # person_retire_environments — after temp-environment is graded, a person
@@ -758,6 +850,7 @@ answer() {
     DRAFT=*) person_publish_draft "${1#DRAFT=}" ;;
     SHIP=*) person_ship "${1#SHIP=}" ;;
     START=*) person_start "${1#START=}" ;;
+    REJECT=*) person_reject "${1#REJECT=}" ;;
     REQUEST=*) person_member_request "${1#REQUEST=}" ;;
     MEMBER=*) member_forward "${1#MEMBER=}" ;;
   esac
@@ -1447,6 +1540,9 @@ map_declared() {
 # good, and every promote from it then asks a person to accept that (the
 # rollback target rule of pkg/delivery's impact gate). Left held, the
 # promoter re-checks it every minute and verifies it once its gates pass.
+# A hold whose plan carries a pacto.destructive verdict other than Pass is
+# never approved either: settle_shipped returns 2 and leaves it held. It
+# returns 1 when OP neither concluded nor waited held in time.
 settle_shipped() {
   local i question approved="" reason
   for i in $(seq 1 200); do
@@ -1454,6 +1550,10 @@ settle_shipped() {
     reason="$(field "$APP_NS" "$1" reason)"
     held "$APP_NS" "$1" && [ "$reason" = VerifyUnknown ] && return 0
     if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      if destructive "$APP_NS" "$1"; then
+        echo "  $1 is held ($question): destructive, carol never approves it"
+        return 2
+      fi
       echo "  $1 is held ($question): carol approves"
       approve_hold "$1"
       approved="$question"
@@ -1462,6 +1562,14 @@ settle_shipped() {
   done
   return 1
 }
+
+# DESTRUCTIVE and DESTRUCTIVE_WHY — jq over an Operation or a plan: a
+# pacto.destructive verdict other than Pass, and its messages.
+DESTRUCTIVE='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[]] | any(.gate == "pacto.destructive" and .result != "Pass")'
+DESTRUCTIVE_WHY='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[] | select(.gate == "pacto.destructive" and .result != "Pass") | .message] | unique | join("; ")'
+# destructive NS OP — OP's plan or verdicts hold a destructive change.
+destructive() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -e "$DESTRUCTIVE" >/dev/null 2>&1; }
+destructive_why() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -r "$DESTRUCTIVE_WHY" 2>/dev/null || true; }
 
 # verify_unknown NS OP — OP shipped and waits held VerifyUnknown.
 verify_unknown() { held "$1" "$2" && [ "$(field "$1" "$2" reason)" = VerifyUnknown ]; }
@@ -1494,6 +1602,11 @@ no_open_prov() {
   local open
   open="$(ops "$APP_NS" | jq -c --arg s "$1" '[.items[] | select(.spec.stage == $s and .spec.type == "delivery.pacto.trianalab.io/provision" and .status.phase != "Concluded") | {n: .metadata.name, p: .status.phase}]')"
   [ "$open" = "[]" ] || fail "a provision of $1 is open, the agent must propose it: $open"
+}
+# carol_reject NS OP NOTE — carol records a reject of OP: never an Approve.
+carol_reject() {
+  reg env KUBECONFIG="$(person carol "$1")" "$PACTO" delivery approve "$2" -n "$1" --keyless=false \
+    --decision reject --note "$3" >/dev/null
 }
 
 # payments_seed — payments 1.0.0 runs in eu-prod in $PAYMENTS_NS: alice
@@ -1647,7 +1760,7 @@ pass "invoices 0.2.4 runs in invoices-staging held VerifyUnknown, its database d
   "reports $C_reports_0_1_0 accepts ^0.2, http-postgres $NEXT_PATH is newer than invoices' origin," \
   "the golden paths name the ladder $PATH_LADDER (agent-service $AGENT_PATH_REF)," \
   "payments runs in eu-prod and two applier sources claim its namespace, orders has a change without a plan," \
-  "web runs over staging and production, acme-labs is a child installation, the hub lists itself as a member"
+  "web runs over staging and production, the hub lists itself as a member"
 
 section "STEP 4 (identities): the grader, the person and the agent"
 TIMING_PHASE=identities
@@ -1728,6 +1841,32 @@ APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/
 mcp_supervise
 DASH_LOGS="$WORK/dashboard-logs"
 dashboard_log_follower
+# dashboard_get TOKEN_FILE PATH — GET PATH from the dashboard, signed in with
+# the token as its sign-in page does (it takes a bearer token only on
+# /api/backstage/); the body on stdout, false unless it answered 200.
+dashboard_get() {
+  local base="http://127.0.0.1:$LOCAL_MCP_PORT" cookie out
+  cookie="$(jq -nc --rawfile t "$1" '{token: ($t | rtrimstr("\n"))}' \
+    | curl -sS -o /dev/null -D - --max-time 10 -H "Origin: $base" -H 'Content-Type: application/json' --data-binary @- "$base/auth/token" \
+    | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-pacto-session=[^;]*\).*/\1/p' | head -1)"
+  [ -n "$cookie" ] || { echo "the dashboard set no session for the token in $1"; return 1; }
+  out="$(curl -sS --max-time 30 -H "Cookie: $cookie" -w '\n%{http_code}' "$base$2")" || return 1
+  printf '%s\n' "${out%$'\n'*}"
+  [ "${out##*$'\n'}" = 200 ]
+}
+# acme-labs is the child installation installation-compliance asks about:
+# the agent's fleet lists it, unread (nothing serves its host), so its
+# answer is partial. Run 9's acme-labs source was held unsigned-for-source
+# and the fleet answered 400 "no child installation of that name".
+# shellcheck disable=SC2329  # eventually runs it
+acme_labs_listed() {
+  dashboard_get "$TOKEN_FILE" '/api/fleet/installations?installation=acme-labs' 2>/dev/null \
+    | jq -e '.items[0].name == "acme-labs" and .items[0].completeness != "complete"' >/dev/null 2>&1
+}
+eventually 100 acme_labs_listed || fail "the agent's fleet lists no child installation acme-labs:" \
+  "$(dashboard_get "$TOKEN_FILE" '/api/fleet/installations?installation=acme-labs' 2>&1 | head -c 2000)"
+pass "acme-labs is a child installation the agent's fleet lists, unread: $(dashboard_get "$TOKEN_FILE" \
+  '/api/fleet/installations?installation=acme-labs' | jq -c '.items[0] | {name, status, completeness}')"
 # golden_path_check — the agent's identity plans what agent-service asks
 # for over /mcp, the task's own path, plan only, and withdraws the draft it
 # wrote: a refusal there (run 6's BlockSignatureUnverified, run 5's ladder)
