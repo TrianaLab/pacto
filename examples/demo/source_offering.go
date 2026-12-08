@@ -313,7 +313,7 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return refuse(refusal.OfferingSourceInvalid, "the demo plans only an offering Pacto found running: pick one under Found in your clusters")
+		return refuse(refusal.OfferingSourceInvalid, noInferredStart(c))
 	case !ok:
 		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
@@ -348,6 +348,19 @@ func inferredStart(c block.Change) string {
 		return c.Start.Inferred.String()
 	}
 	return ""
+}
+
+// noInferredStart is why the tab plans no offering from c's start, in words
+// about the start the reader picked: the tab reads no running release's
+// values and copies no starter catalog, so a live host plans those.
+func noInferredStart(c block.Change) string {
+	switch {
+	case c.Start != nil && c.Start.Wrap != nil:
+		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap:<file> there"
+	case c.Start != nil && c.Start.Catalog != nil:
+		return "the tab copies no starter catalog into a registry, so it plans a starter on a live host only: pacto block plan offering/" + c.Name + " --start catalog:<ref> there"
+	}
+	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published

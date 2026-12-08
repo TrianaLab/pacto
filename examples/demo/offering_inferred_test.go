@@ -250,3 +250,19 @@ func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoOfferingPlanNamesItsStart: a running release or a starter the
+// create flow picked is refused in words about that start, never with the
+// inferred offering's "pick one under Found in your clusters" the reader just
+// did (wizard-walk).
+func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
+	for st, want := range map[*block.Start]string{
+		{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}: "wrapping postgres-legacy",
+		{Catalog: &block.Ref{}}: "copies no starter catalog",
+	} {
+		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid || !strings.Contains(r.Message, want) || !strings.Contains(r.Message, "on a live host") {
+			t.Errorf("start %+v: err = %v", st, err)
+		}
+	}
+}
