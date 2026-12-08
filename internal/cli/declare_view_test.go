@@ -79,11 +79,8 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 	expect(t, !lists(nil, "stripe") && !lists(empty, "stripe"), "a view lists no external system it does not hold")
 }
 
-// TestRemoteBlockCallerReadsNoServerState: over HTTP every kind plans, a
-// start that reads a folder answers ExecuteNeedsStdio, and the planners read
-// the cluster only through the caller's own credential and delivery client,
-// never what only this server holds (a placement's target cluster, the
-// objects Pacto manages).
+// TestRemoteBlockCallerReadsNoServerState: over HTTP a start that reads a
+// folder answers ExecuteNeedsStdio.
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", nil)
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
@@ -98,10 +95,23 @@ func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 		r, ok := refusal.As(err)
 		expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start", "%s: %v", st.Name(), err)
 	}
+}
 
+// remoteReviewedCtx is a context whose reviewed caller holds its own
+// delivery client and a delivery client with a policy namespace, both on dyn.
+func remoteReviewedCtx(t *testing.T) (context.Context, *dynamicfake.FakeDynamicClient, *app.Delivery) {
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	own, dl := &app.Delivery{Dynamic: dyn}, &app.Delivery{Dynamic: dyn, PolicyNamespace: "hub"}
-	ctx := context.WithValue(t.Context(), reviewedKey{}, reviewed{own: own, delivery: dl})
+	return context.WithValue(t.Context(), reviewedKey{}, reviewed{own: own, delivery: dl}), dyn, dl
+}
+
+// TestRemoteBlockCallerReadsOnlyTheCallersCluster: over HTTP every kind
+// plans, and the planners read the cluster only through the caller's own
+// credential and delivery client, never what only this server holds (a
+// placement's target cluster, the objects Pacto manages).
+func TestRemoteBlockCallerReadsOnlyTheCallersCluster(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", nil)
+	ctx, dyn, dl := remoteReviewedCtx(t)
 	placement := block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"target": map[string]any{"cluster": "prod"}}}}
 	for _, c := range []block.Change{placement, {Kind: block.KindSettings}, {Kind: block.KindEnvironmentOffering, Name: "pr-1"}, {Kind: block.KindClusterMember, Name: "m"}} {
 		got, err := plan(ctx, c, block.Approval{})
@@ -111,7 +121,12 @@ func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 	}
 	got, err := plan(t.Context(), block.Change{Kind: block.KindService, Name: "payments", Start: &block.Start{Scratch: &block.Scratch{}}}, block.Approval{})
 	expect(t, err == nil && app.BlockCallerOf(got).Declare.Dynamic == nil, "a token that reads the fleet only reads no cluster: %v", err)
+}
 
+// TestRemoteBlockCallerResolvesServerMembers: a producer or member change
+// resolves its members from the server's member list.
+func TestRemoteBlockCallerResolvesServerMembers(t *testing.T) {
+	ctx, _, _ := remoteReviewedCtx(t)
 	// With the server's member list, a producer or member change resolves
 	// its members from it, as pacto_fleet_clusters shows them to the caller,
 	// even for a token that reads no join records; other kinds never read it.

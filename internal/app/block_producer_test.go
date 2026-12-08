@@ -239,9 +239,17 @@ func TestProducerMembers(t *testing.T) {
 	if w := memberWords(m[:2]); w != "hub (hub-uid, this hub), eu-prod (u1)" {
 		t.Fatal(w)
 	}
+}
+
+func TestProducerMembersFromServerList(t *testing.T) {
+	s := NewService(nil, nil)
+	list := delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete,
+		Clusters: append(joined(), delivery.ClusterJoinState{UID: "u4", State: delivery.JoinPending})}
+	list.Hub, list.HubKeyID = delivery.ClusterRef{UID: "hub-uid", Name: "hub"}, "hubkey"
+	m, _ := approvedMembers(list)
 	// A server's member list, as the caller may see it, replaces the
 	// caller's own join options; one that fails reads none.
-	ctx = WithBlockCaller(t.Context(), BlockCaller{Joins: &JoinOptions{}, Members: func(context.Context) (delivery.ClusterJoinList, error) { return list, nil }})
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Joins: &JoinOptions{}, Members: func(context.Context) (delivery.ClusterJoinList, error) { return list, nil }})
 	if got, read := s.producerMembers(ctx); len(got) != 4 || !read {
 		t.Fatal(got, read)
 	}
