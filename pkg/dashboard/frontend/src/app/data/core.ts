@@ -1,5 +1,7 @@
 // The port's data layer (#600, phase M3): every answer comes from the generated SDK (lib/api.ts) and is cached per fleet
 // snapshot. When the poll sees a new snapshot the cache empties and the page re-reads; nothing is seeded or invented.
+import { api } from '../../lib/api.ts';
+
 // ponytail: one Map for the whole app, no eviction; it empties on every snapshot change, which bounds it to one snapshot.
 const cache = new Map<string, Promise<unknown>>();
 let snapshot = '';
@@ -13,6 +15,18 @@ export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
     p.catch(() => cache.get(key) === p && cache.delete(key));
   }
   return p;
+}
+
+// soft reads a failed answer as null (unknown). It wraps a cached read from outside, so a failure is asked again on the
+// next call and never remembered as unknown.
+export const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+// ask is a cached SDK call keyed by its operation and arguments: every page asking the same question shares one fetch per
+// snapshot. It rejects when the call fails; a caller that reads a failure as unknown wraps it in soft.
+type Api = typeof api;
+type Op = { [K in keyof Api]: Api[K] extends (...a: never[]) => Promise<unknown> ? K : never }[keyof Api];
+export function ask<K extends Op>(op: K, ...args: Parameters<Api[K]>): ReturnType<Api[K]> {
+  return cached(`ask:${op}:${JSON.stringify(args)}`, () => (api[op] as (...a: unknown[]) => Promise<unknown>)(...args)) as ReturnType<Api[K]>;
 }
 
 // setSnapshot records the poll's snapshot id; a different one empties the cache and returns true.

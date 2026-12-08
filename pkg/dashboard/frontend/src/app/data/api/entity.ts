@@ -6,6 +6,7 @@
 // Mockup addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { readEnvironments, readClusters } from './fleet.ts';
 import { AUD_CHAIN, readCost, type Cost } from './ops.ts';
 import { stageFile } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets } from '../../../lib/api.ts';
@@ -358,7 +359,7 @@ export async function loadService(name: string) {
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
   // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
-  const [t0, dlv, runs, budgets] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), recentRuns(name),
+  const [t0, dlv, runs, budgets] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
     cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null)]);
   // what the service cost over 30 days, read for its owner's services (a failed read is unknown, never zero)
   const owner = d.service.ownership?.owner;
@@ -381,7 +382,7 @@ export async function serviceCode(name: string, key: string): Promise<CodeSpec |
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
   const cmd = `pacto fleet get service:${name}`;
   const cur = d.service.currentRevision?.key;
-  const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
+  const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), readEnvironments({ service: name }).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
   const deployments = d.service.deployments?.items ?? [];
   const id = rev && isRevisionDetail(rev) ? (rev.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
   return withDrift(withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
@@ -545,7 +546,7 @@ export async function loadContract(name: string, version?: string) {
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   // the mockup's Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
-  const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), readEnvironments({ service: name }).catch(() => null)]);
   const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
@@ -637,7 +638,7 @@ export async function loadOwner(name: string) {
   if (!d || !isOwnerDetail(d)) return { name, candidates: [] };
   const team = await cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null);
   const names = (d.owner.services?.items ?? []).map(refName);
-  const [problems, aud, ev, dlv, rp] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label), audAbout(names, d.entity.label), feedAbout(names), cached('dlv:env:', () => api.deliveryEnvironments()).catch(() => null),
+  const [problems, aud, ev, dlv, rp] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label), audAbout(names, d.entity.label), feedAbout(names), readEnvironments().catch(() => null),
     cached(`repos:${r.key}`, () => api.fleetEntities({ kinds: ['repository'], ownerKey: r.key, limit: 30 })).catch(() => null)]);
   const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
   const N = new Set(names), seen = new Set<string>();
@@ -646,7 +647,7 @@ export async function loadOwner(name: string) {
   // a held promote's placement: the clusters its service's environment is placed on, read for that service
   const held = (team?.pending ?? []).filter((x) => /\/promote$/.test(x.type)).flatMap((x) => { const e = (dlv?.environments ?? []).find((y) => y.namespace === x.namespace && y.stage === x.stage); return e ? [e] : []; });
   const placement = Object.fromEntries((await Promise.all(held.map(async (e) => {
-    const sd = await cached(`dlv:env:${e.service}`, () => api.deliveryEnvironments({ service: e.service })).catch(() => null);
+    const sd = await readEnvironments({ service: e.service }).catch(() => null);
     const m = (sd?.members ?? []).find((x) => x.service?.name === e.service && x.environment === e.environment);
     return [`${e.namespace}/${e.stage}`, (m?.placement?.clusters ?? []).map((c) => c.name || c.uid)] as [string, string[]];
   }))).filter(([, c]) => c.length));
@@ -717,7 +718,7 @@ export type ClusterModel = { kind: 'cluster'; name: string; state: string; statu
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
   join?: { uid: string; keyID: string; repo: string } };
 export async function loadCluster(name: string) {
-  const joins = await cached('clusters', () => api.fleetClusters()).catch(() => null);
+  const joins = await readClusters().catch(() => null);
   name ||= joins?.hub?.name ?? ''; // no name: the hub
   const hub = joins?.hub?.name === name || joins?.hub?.uid === name;
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);

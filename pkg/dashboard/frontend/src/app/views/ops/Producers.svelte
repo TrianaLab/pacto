@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, the mockup's producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
   // detail=install: whether the member holds it, the cloud identity it runs under and the policy generated from the
@@ -14,7 +15,7 @@
   import { G } from '../../kit/kit.ts';
   import { openDialog, toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { forget, cached } from '../../data/core.ts';
+  import { forget } from '../../data/core.ts';
   import { audAbout, type Aud } from '../../data/api/entity.ts';
   import { api, ApiError, type BlockList, type BlockPlan } from '../../../lib/api.ts';
   import type { components } from '../../../lib/generated/schema.ts';
@@ -37,7 +38,7 @@
       for (const b of p.blocks ?? []) api.blockGet({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
-    cached('clusters', () => api.fleetClusters()).then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
+    readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
   });
   const shortDig = (ref: string) => { const d = ref.split('@')[1] ?? ''; return d ? `${d.slice(0, 19)}…` : ''; };
   const missing = (d: Detail | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);

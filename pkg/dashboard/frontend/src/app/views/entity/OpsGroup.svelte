@@ -29,6 +29,7 @@
 </script>
 
 <script lang="ts">
+  import { readEnvironments } from '../../data/api/fleet.ts';
   // The mockup's opsGroup and opDialog: the governed day-2 operations of a service in one environment, with the mockup's
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
@@ -114,7 +115,7 @@
 
   // the service's Stage in this environment, from the delivery read; none means the dashboard cannot plan here
   async function findStage() {
-    const e = await cached(`dlv:env:${svc}`, () => api.deliveryEnvironments({ service: svc })).catch(() => null);
+    const e = await readEnvironments({ service: svc }).catch(() => null);
     const mine = (e?.environments ?? []).filter((x) => x.service === svc);
     tiers = e?.environmentTiers ?? {};
     // env itself, else the one Stage it has, else (asked for production) its Stage in the prod tier; several left to choose from

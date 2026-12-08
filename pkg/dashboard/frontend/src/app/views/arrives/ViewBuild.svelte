@@ -20,7 +20,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp, ladRule } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readClusters, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, refusalOf, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readClusterNames, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -227,7 +227,7 @@
   // placement through the kernel (pacto block plan placement/<env>-<cluster>) and publishes it, a person signing where
   // the kind needs one; Remove plans its delete through the shared dialog
   let clusters = $state<string[] | null>(null);
-  $effect(() => { if (F?.env && clusters === null) void readClusters().then((c) => (clusters = c)); });
+  $effect(() => { if (F?.env && clusters === null) void readClusterNames().then((c) => (clusters = c)); });
   let plcIn = $state('');
   let plcMsg = $state('');
   const plcName = (env: string, c: string) => slugName(`${env}-${c.split('/')[0]}`);

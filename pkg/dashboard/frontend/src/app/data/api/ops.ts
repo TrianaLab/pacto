@@ -2,6 +2,7 @@
 // over get-audit (with verify-audit-event and export-audit), Data sources over get-sources, fleet-status,
 // fleet-providers and get-fleet-clusters, and Add a cluster over get-fleet-clusters-install. Each read is cached per
 // fleet snapshot; a figure the host does not answer stays null and the page says it is unknown, never 0.
+import { readClusters } from './fleet.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -106,7 +107,7 @@ export type ClusterList = S['Delivery.ClusterJoinList'];
 // the Data sources page alone.
 export const readSources = () =>
   cached('sources', async () => {
-    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), cached('clusters', () => api.fleetClusters()), api.capabilities()]);
+    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), readClusters(), api.capabilities()]);
     return { providers, sources: sources.sources ?? [], clusters, caps };
   });
 // Every revision's evidence state (scanned or why unknown), the overview's tally; null when Pacto could not read it.

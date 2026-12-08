@@ -3,7 +3,7 @@
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
 import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
-import { readTeams } from '../../data/api/home.ts';
+import { readTeams } from '../../data/api/fleet.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';

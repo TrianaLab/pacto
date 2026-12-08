@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { levelOf } from './frame.svelte.ts';
-import { ownsToday } from './api/home.ts';
+import { ownsToday } from './api/fleet.ts';
 
 const caps = (value?: string[]) => ({ installation: { profile: { value } } }) as never;
 

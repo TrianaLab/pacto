@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { cached, setSnapshot, resetCore } from './core.ts';
+import { cached, setSnapshot, resetCore, ask, soft } from './core.ts';
+import { readTeams } from './api/fleet.ts';
+import { api } from '../../lib/api.ts';
 
 describe('the snapshot-keyed cache', () => {
   beforeEach(resetCore);
@@ -28,5 +30,42 @@ describe('the snapshot-keyed cache', () => {
     const ask = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(2);
     await expect(cached('k', ask)).rejects.toThrow('down');
     await expect(cached('k', ask)).resolves.toBe(2);
+  });
+});
+
+describe('ask and soft (frontend-11)', () => {
+  beforeEach(() => { resetCore(); vi.restoreAllMocks(); });
+
+  it('fetches identical requests once per snapshot, whatever page asks', async () => {
+    const f = vi.spyOn(api, 'fleetClusters').mockResolvedValue({ clusters: [] } as never);
+    setSnapshot('s1');
+    await Promise.all([ask('fleetClusters'), ask('fleetClusters')]);
+    await ask('fleetClusters');
+    expect(f).toHaveBeenCalledTimes(1);
+    setSnapshot('s2');
+    await ask('fleetClusters');
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('keys by the arguments', async () => {
+    const f = vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({} as never);
+    await ask('deliveryEnvironments', { service: 'a' });
+    await ask('deliveryEnvironments', { service: 'b' });
+    await ask('deliveryEnvironments', { service: 'a' });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed read reads null and is asked again on the next call, never remembered as unknown', async () => {
+    const f = vi.spyOn(api, 'fleetClusters').mockRejectedValueOnce(new Error('down')).mockResolvedValue({ clusters: [] } as never);
+    expect(await soft(ask('fleetClusters'))).toBeNull();
+    expect(await soft(ask('fleetClusters'))).toEqual({ clusters: [] });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('readTeams is null when the owners cannot be read, then retries', async () => {
+    const f = vi.spyOn(api, 'fleetEntities').mockRejectedValueOnce(new Error('down')).mockResolvedValue({ entities: [{ key: 'team:a', kind: 'owner', label: 'a', services: 1 }] } as never);
+    expect(await readTeams()).toBeNull();
+    expect(await readTeams()).toEqual(['a']);
+    expect(f).toHaveBeenCalledTimes(2);
   });
 });

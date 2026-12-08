@@ -4,7 +4,8 @@
 // an Unknown row, never safe, and a read that fails leaves the page unknown.
 import { api } from '../../../lib/api.ts';
 import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../../lib/api.ts';
-import { cached } from '../core.ts';
+import { cached, soft } from '../core.ts';
+import { readEnvironments } from './fleet.ts';
 import { plural } from '../../kit/kit.ts';
 
 // A scan age as a gate or the installation names it (a Go duration such as 168h or 72h30m), read in hours: 168 hours.
@@ -29,14 +30,13 @@ export type { AffectedItem };
 export type VGate = { into: string; min: string; age: string; rule: string };
 export type Verdict = { v: 'pass' | 'blocked' | 'unknown'; code: string; why: string };
 
-const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 // Every revision that carries the advisory (affected, under investigation or cleared by VEX), then the first 50 Unknown
 // ones: a fleet with no SBOMs answers hundreds of Unknown rows, which must never push a carrier off the page. The table
 // says how many Unknown revisions the read did not list.
-export const readAffected = (id: string): Promise<ProductAffected | null> => cached(`vuln:${id}`, () => soft(Promise.all([
+export const readAffected = (id: string): Promise<ProductAffected | null> => soft(cached(`vuln:${id}`, () => Promise.all([
   api.fleetAffected(id, 500, ['affected', 'underInvestigation', 'notAffected']), api.fleetAffected(id, 50, ['unknown']),
 ]).then(([a, u]) => ({ ...a, items: [...(a.items ?? []), ...(u.items ?? [])], total: a.total + u.total }))));
-export const readVGates = (): Promise<VGate[] | null> => cached('vuln:gates', () => soft(api.deliveryEnvironments({}).then(vGatesOf)));
+export const readVGates = (): Promise<VGate[] | null> => soft(readEnvironments({}).then(vGatesOf));
 
 // vGatesOf: each ladder step whose Stages declare gates.vulnerabilities, once per environment, from the rule the server
 // writes ("No open vulnerability at or above <min> in a signed scan no older than <age>").

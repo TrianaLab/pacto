@@ -5,7 +5,8 @@ import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
-import { cached } from '../core.ts';
+import { cached, soft } from '../core.ts';
+import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
@@ -98,7 +99,6 @@ async function readBlocks(): Promise<HomeExtra['blocks']> {
   return B;
 }
 
-const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
 // the action a person takes, so the button reads the mockup's per-type verb: a promote asks to confirm its placement.
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
@@ -117,8 +117,6 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
 
 // the teams the Showing filter offers: the label of every owner that answers for a service today, once (two owners can
 // share a label). An owner only an older revision names (team/payments and payments-team before payments) owns nothing to show (metrics-17).
-export const ownsToday = (o: { services?: number }) => (o.services ?? 0) > 0;
-export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter(ownsToday).map((o) => o.label).filter(Boolean))];
 export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
@@ -134,7 +132,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     full ? Promise.resolve(null) : soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
-    soft(cached('clusters', () => api.fleetClusters())),
+    soft(readClusters()),
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
@@ -149,7 +147,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
-    teams: owners,
+    teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
     blocks,
@@ -283,7 +281,7 @@ export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
 // the drill's fleet level is the domains as discs (the mockup's fleetLevel) and Show impact names the service's Stages
 // (its impactLevel): the domain map and the delivery environments, each read once per snapshot
 export const drillDomains = () => cached('drill:dom', () => api.fleetMap({ groupBy: 'domain' }));
-export const drillStages = (svc: string) => cached(`dlv:env:${svc}`, () => api.deliveryEnvironments({ service: svc }));
+export const drillStages = (svc: string) => readEnvironments({ service: svc });
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index (the mockup's paletteIndex over the server's entity search) ──

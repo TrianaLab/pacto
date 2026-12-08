@@ -3,7 +3,7 @@
   // addresses open the map. The page's data loads before it renders.
   import { readModel, readHistory, readPublished, readRefusals, historyOf, readDecision, withDecided, shipped } from '../../data/api/delivery.ts';
   import { ladderCode, passedOn } from './delivery.ts';
-  import { readTeams } from '../../data/api/home.ts';
+  import { readTeams } from '../../data/api/fleet.ts';
   import type { Route } from '../../router.ts';
 
   export async function load(r: Route): Promise<Record<string, unknown>> {

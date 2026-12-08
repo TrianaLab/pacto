@@ -20,7 +20,7 @@
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusters, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, refusalOf, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -97,7 +97,7 @@
   // Runs on: the joined clusters and their labels, and the placement each environment's selector writes per matching cluster
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
-  readClusters().then((c) => (clusters = c ?? []));
+  readClusterNames().then((c) => (clusters = c ?? []));
   readClusterLabels().then((l) => (labels = l));
   const runsOn = (sel: string) => selMatch(sel, clusters, labels);
   // the environment offering each environment runs on (#600 M13c2), from its published placement; null: unknown, not none
