@@ -603,11 +603,12 @@ case_installer_namespace_writers() {
   # account or mints its token here.
   out="$(kubectl -n "$ns" create serviceaccount vc-sec-mallory --as "$mallory" 2>&1)" && fail "a person created a vc-* ServiceAccount: $out"
   refused "$out" InstallerAccountRefused || fail "the vc-* ServiceAccount was refused for another reason: $out"
-  kubectl -n "$ns" create serviceaccount vc-sec-release >/dev/null 2>&1 || true
+  kubectl -n "$ns" create serviceaccount vc-sec-release --as "$core" >/dev/null || fail "Crossplane core could not create a vc-* ServiceAccount"
   out="$(kubectl -n "$ns" create token vc-sec-release --as "$mallory" 2>&1)" && fail "a person minted a token for a vc-* ServiceAccount"
   refused "$out" InstallerAccountRefused || fail "the vc-* token was refused for another reason: $out"
   kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
   kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null
+  kubectl -n "$ns" delete serviceaccount vc-sec-release --as "$core" >/dev/null
   kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
   kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
   ok installer_namespace_writers InstallerAccountRefused
