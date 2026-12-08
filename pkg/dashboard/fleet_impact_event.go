@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -113,7 +114,7 @@ func (s *Server) regressionEvidence(ctx context.Context, service fleet.ServiceKe
 	if s.opts.Delivery == nil {
 		return &impact.Regression{Unavailable: "this host has no cluster to read delivery from"}
 	}
-	if !strings.HasPrefix(digest, "sha256:") {
+	if !pdigest.Valid(digest) { // a whole sha256 digest names one artifact (D3)
 		return &impact.Regression{Unavailable: "name the artifact digest (sha256:...) to read delivery evidence: a version does not identify one artifact"}
 	}
 	api, err := s.deliveryFor(ctx)

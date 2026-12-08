@@ -151,3 +151,13 @@ describe('the kit renders the mockup builders, character for character', () => {
     });
   }
 });
+
+describe('short (D4, pkg/digest.Short)', async () => {
+  const { short } = await import('./kit.ts');
+  it('cuts a digest to its algorithm and 12 hex characters, and leaves anything else', () => {
+    expect(short('sha256:0123456789abcdef0123')).toBe('sha256:0123456789ab…');
+    expect(short('sha512:0123456789abcdef')).toBe('sha512:0123456789ab…');
+    expect(short('sha256:0123456789ab')).toBe('sha256:0123456789ab');
+    expect(short('not-a-digest-at-all-long-text')).toBe('not-a-digest-at-all-long-text');
+  });
+});

@@ -30,7 +30,9 @@ export function stamp(iso: string | undefined, form: 'short' | 'long'): string {
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
-export const short = (s: string, n = 12) => (s.length > n + 7 ? s.slice(0, 7 + n) + '…' : s);
+// short is a digest cut to its algorithm and first 12 hex characters with an ellipsis, as pkg/digest.Short cuts it (D4);
+// a digest already that short, or text with no algorithm, stays as it is.
+export const short = (s: string) => { const i = s.indexOf(':'); return i > 0 && s.length - i - 1 > 12 ? s.slice(0, i + 13) + '…' : s; };
 
 export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
 // The mockup sets reference to "Not judged" once statusOf lands; the list state of a service reads that way everywhere.
