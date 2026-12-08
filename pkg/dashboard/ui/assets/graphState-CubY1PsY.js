@@ -1,1 +1,0 @@
-var e=[40,100,200];e[e.length-1];function t(e){switch(e){case`matched`:return`Matched`;case`expected-not-observed`:return`Expected, not observed`;case`observed-not-expected`:return`Observed, not expected`;case`insufficient`:return`Insufficient evidence`;case`inferred`:return`Inferred from configuration`;default:return e||`Unknown`}}export{t};
