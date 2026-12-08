@@ -232,6 +232,14 @@ spec:
               releaseName: {{ $name }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: {{ $name }}-vcluster}
+              # A cold image pull can outlast Helm's default wait, so each attempt
+              # gets 10m and a failed install or upgrade retries instead of
+              # leaving the release Failed for good.
+              timeout: 10m
+              install:
+                remediation: {retries: 5}
+              upgrade:
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 rbac:
                   clusterRole: {enabled: false}
@@ -339,6 +347,8 @@ spec:
               storageNamespace: pacto-operator-system
               interval: 10m
               chartRef: {kind: OCIRepository, name: {{ $name }}-member}
+              # Room for a cold pull of the operator's images.
+              timeout: 10m
               # The member's API server can drop requests while its control
               # plane settles; a failed install or upgrade retries instead of
               # stalling until the release's values change.
@@ -348,7 +358,7 @@ spec:
                 remediation: {retries: 5}
               upgrade:
                 crds: CreateReplace
-                remediation: {retries: 5}
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---

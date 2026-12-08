@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
@@ -378,3 +379,50 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 // composedKind is the kind of a document a Composition's inline template
 // composes, at the template's own indentation.
 var composedKind = regexp.MustCompile(`(?m)^            kind:\s*(\S+)\s*$`)
+
+var (
+	releaseName    = regexp.MustCompile(`(?m)^              name: (.+)$`)
+	releaseTimeout = regexp.MustCompile(`(?m)^              timeout:[ \t]*(\S+)[ \t]*$`)
+	// releaseRemediation is the remediation of a HelmRelease's install or
+	// upgrade block: the block key at the spec's indentation, then its
+	// deeper lines up to remediation.
+	releaseRemediation = regexp.MustCompile(`(?m)^              (install|upgrade):\n(?:                .*\n)*?                remediation: \{retries: (\d+)`)
+)
+
+// TestComposedHelmReleasesRecover: every HelmRelease a starter Composition
+// composes retries a failed install and upgrade and gives each attempt room
+// for a cold image pull. Flux's default is no retry, so one timeout leaves
+// the release Failed for good and the composite never turns Ready.
+func TestComposedHelmReleasesRecover(t *testing.T) {
+	releases := 0
+	for _, f := range compositionFiles(t) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range strings.Split(string(b), "\n            ---\n") {
+			if kind := composedKind.FindStringSubmatch(d); kind == nil || kind[1] != "HelmRelease" {
+				continue
+			}
+			releases++
+			name := releaseName.FindStringSubmatch(d)[1]
+			if m := releaseTimeout.FindStringSubmatch(d); m == nil {
+				t.Errorf("%s %s: no timeout", f, name)
+			} else if dur, err := time.ParseDuration(m[1]); err != nil || dur < 10*time.Minute {
+				t.Errorf("%s %s: timeout %s is under 10m (%v)", f, name, m[1], err)
+			}
+			retries := map[string]string{}
+			for _, m := range releaseRemediation.FindAllStringSubmatch(d, -1) {
+				retries[m[1]] = m[2]
+			}
+			for _, block := range []string{"install", "upgrade"} {
+				if n, err := strconv.Atoi(retries[block]); err != nil || n <= 0 {
+					t.Errorf("%s %s: %s.remediation.retries is %q, want > 0", f, name, block, retries[block])
+				}
+			}
+		}
+	}
+	if releases == 0 {
+		t.Fatal("no starter Composition composes a HelmRelease")
+	}
+}

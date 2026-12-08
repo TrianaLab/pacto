@@ -78,7 +78,7 @@ func registerBlockDrafts(server *mcpsdk.Server, b *BlockMode) {
 		Name:        "pacto_block_withdraw",
 		Annotations: writes(false, false, true),
 		Description: "Withdraw a pending draft you wrote with pacto_block_plan, so no person publishes it. Only its author withdraws a draft " +
-			"here; a person withdraws any draft with pacto block drafts --withdraw.",
+			"here; a person withdraws any draft with pacto block drafts --withdraw. To change it instead, plan again as fix_problem leads.",
 		InputSchema: inputSchema(map[string]property{
 			"id": {Type: "string", Description: "The draft's id, as pacto_block_plan or pacto_block_drafts answered it"},
 		}, []string{"id"}),

@@ -348,7 +348,7 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *de
 		Description: "Propose an operation on a Stage (a member request is refused with MemberRequestNeedsPerson and the command a person runs). Pass the intent_digest from your plan with the same to, reason and on_behalf_of: " +
 			"the digest binds them and the Stage's state, so if one differs or anything moved since, it fails with PlanStale, " +
 			"says which parameter differs when it can tell, and returns the fresh plan instead of proposing something you did " +
-			"not review. Pass correlation_id to tie it to an incident; it does not change the intent digest." + provisionNote + noApprove,
+			"not review. Follow the pacto_promote prompt." + provisionNote + noApprove,
 		InputSchema: requestSchema("intent_digest", "name"),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
 		req, err := a.request()
@@ -386,7 +386,8 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *de
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_cancel",
 		Annotations: writes(false, false, true),
-		Description: "Cancel an operation that has not moved the pointer yet. Once it has, cancel is refused: propose a rollback." + noApprove,
+		Description: "Cancel an operation that has not moved the pointer yet. Once it has, cancel is refused: propose a rollback. " +
+			"See the pacto_investigate prompt." + noApprove,
 		InputSchema: nameSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a nameArgs) (*mcpsdk.CallToolResult, any, error) {
 		err := api.Cancel(ctx, a.Namespace, a.Name)
