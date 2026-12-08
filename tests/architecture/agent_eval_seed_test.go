@@ -5,9 +5,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io/fs"
 	"os"
@@ -237,6 +241,62 @@ func TestAgentEvalSeedLadderSignerListed(t *testing.T) {
 	email := shellVar(t, nil, "PERSON_A", "tests", "acceptance", "kind", "agent-lib.sh") + "@acme.test"
 	if !regexp.MustCompile(`^(?:` + strings.ReplaceAll(m[1], `\\`, `\`) + `)$`).MatchString(email) {
 		t.Errorf("the map signer's subjects %q do not match %s", m[1], email)
+	}
+}
+
+// TestAgentEvalSeedDashboardTrust reads, offline, the trust config the
+// agent-eval install hands the dashboard (fixtures/agent-eval/
+// dashboard-trust.json, rendered by dashboard_trust): it parses as the
+// product parses it, keeps the recorder's key for delivery records and
+// names template keys over the organization's registry, and trust sets
+// dashboard.delivery.trust.configMap to it. Run 6 set none, so every
+// golden-path create over /mcp was refused BlockSignatureUnverified.
+func TestAgentEvalSeedDashboardTrust(t *testing.T) {
+	const host = "10.96.0.10:5000"
+	pub := func() string {
+		k, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		der, err := x509.MarshalPKIXPublicKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	}
+	vars := map[string]string{"REG_HOST": host, "RECORDER_PUB": pub(), "UPSTREAM_PUB": pub(), "ORG_PUB": pub()}
+	raw := os.Expand(readRepoFile(t, append(agentEvalFixtures, "dashboard-trust.json")...), func(v string) string {
+		val, ok := vars[v]
+		if !ok {
+			t.Errorf("dashboard-trust.json names ${%s}, which dashboard_trust in agent-eval.sh does not pass", v)
+		}
+		quoted, _ := json.Marshal(val)
+		return string(quoted[1 : len(quoted)-1])
+	})
+	trust, err := delivery.ParseTrust([]byte(raw))
+	if err != nil {
+		t.Fatalf("dashboard-trust.json: %v", err)
+	}
+	if !slices.ContainsFunc(trust.Keys, func(k delivery.TrustedKey) bool { return k.Role == "" && k.PublicKey == vars["RECORDER_PUB"] }) {
+		t.Error("the dashboard's trust config drops the recorder's key, which History verifies delivery records with")
+	}
+	for _, repo := range []string{host + "/acme/agent-service", host + "/acme/worker-queue"} {
+		got := map[string]bool{}
+		for _, k := range trust.TemplateKeys(repo) {
+			got[k.PublicKey] = true
+		}
+		if !got[vars["UPSTREAM_PUB"]] || !got[vars["ORG_PUB"]] {
+			t.Errorf("the template keys for %s are not the upstream publisher's and the organization's: %v", repo, got)
+		}
+	}
+	src := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	for _, want := range []string{
+		`--set dashboard.delivery.trust.configMap="$DASH_TRUST_CM"`, `--from-file=trust.yaml="$WORK/dashboard-trust.yaml"`,
+		`fixtures/agent-eval/dashboard-trust.json`, "\ngolden_path_check\n",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("agent-eval.sh does not hold %q", want)
+		}
 	}
 }
 

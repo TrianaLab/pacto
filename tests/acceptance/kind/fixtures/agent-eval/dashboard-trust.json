@@ -1,0 +1,7 @@
+{
+  "keys": [
+    {"name": "recorder", "publicKey": "${RECORDER_PUB}"},
+    {"name": "starter-catalog", "role": "template", "streams": ["${REG_HOST}/acme/*"], "publicKey": "${UPSTREAM_PUB}"},
+    {"name": "acme-paths", "role": "template", "streams": ["${REG_HOST}/acme/*"], "publicKey": "${ORG_PUB}"}
+  ]
+}

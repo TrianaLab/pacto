@@ -268,12 +268,33 @@ trust() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
+  dashboard_trust
   hub_upgrade --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --set dashboard.delivery.trust.configMap="$DASH_TRUST_CM" \
     --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
     --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust \
     || fail "helm upgrade with the trusted root, the member chart and its values did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
+# dashboard_trust — the ConfigMap $DASH_TRUST_CM in $NS holding the trust
+# config the dashboard verifies with (dashboard.delivery.trust.configMap,
+# fixtures/agent-eval/dashboard-trust.json): the recorder's key, which
+# History verifies delivery records with, and the upstream publisher's and
+# the organization's keys as role template over $REG_HOST/acme, the keys
+# golden_path_trust hands the CLI. Without template keys every golden-path
+# create over /mcp is refused BlockSignatureUnverified (run 6's
+# agent-service). TestAgentEvalSeedDashboardTrust checks the file.
+DASH_TRUST_CM=agent-eval-delivery-trust
+dashboard_trust() {
+  jq --rawfile RECORDER_PUB "$KEYS/recorder.pub" --rawfile UPSTREAM_PUB "$KEYS/upstream.pub" --rawfile ORG_PUB "$KEYS/org.pub" \
+    --arg REG_HOST "$REG_HOST" \
+    'walk(if type == "string" then gsub("\\$\\{(?<v>[A-Z_]+)\\}"; $ARGS.named[.v] // error("unset \(.v)")) else . end)' \
+    "$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/dashboard-trust.json" > "$WORK/dashboard-trust.yaml" \
+    || fail "rendering the dashboard's delivery trust config failed"
+  kubectl -n "$NS" create configmap "$DASH_TRUST_CM" --from-file=trust.yaml="$WORK/dashboard-trust.yaml" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 }
 
 # dashboard_pods — the dashboard's pods, one name per line.
@@ -658,6 +679,30 @@ runner() {
   set -e
 }
 
+# task_diag ID — what proves why task ID did not pass (run 6's valkey-cache
+# left only the grader line): the HelmReleases and their sources, the pods
+# and the recent events of every namespace the tasks work in, and
+# helm-controller's log, into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
+task_diag() {
+  local ns
+  mkdir -p "$OUT/diag"
+  {
+    for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS"; do
+      echo "=== $ns: HelmReleases and OCIRepositories ==="
+      kubectl -n "$ns" get helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io -o yaml 2>&1 || true
+      echo "=== $ns: pods ==="
+      kubectl -n "$ns" get pods -o wide 2>&1 || true
+      kubectl -n "$ns" get pods -o json 2>/dev/null | jq -r '.items[] | .metadata.name as $p
+        | (.status.initContainerStatuses // []) + (.status.containerStatuses // []) | .[] | "\($p)/\(.name): \(.state | tojson)"' || true
+      echo "=== $ns: events, newest last ==="
+      kubectl -n "$ns" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
+    done
+    echo "=== flux-system: helm-controller ==="
+    kubectl -n flux-system logs deploy/helm-controller --tail=200 2>&1 || true
+  } > "$OUT/diag/$1.txt"
+  echo "  diagnostics of $1: $OUT/diag/$1.txt"
+}
+
 # The subagent path's steps after setup read what setup saved in $STATE
 # and reuse its cluster, port-forwards and identities.
 case "$MODE" in
@@ -679,7 +724,11 @@ case "$MODE" in
         runner -begin "$2" ;;
       end)
         runner -end "$2" -transcripts "$TRANSCRIPTS"
-        dashboard_restarts ;;
+        dashboard_restarts
+        case "$(jq -r .result "$OUT/state/$2.result.json" 2>/dev/null || true)" in
+          ok | waits | refused) ;;
+          *) task_diag "$2" ;;
+        esac ;;
       grade)
         runner -grade -transcripts "$2"
         cat "$OUT/summary.md" 2>/dev/null || true ;;
@@ -737,6 +786,25 @@ eventually 20 audit_written || fail "the apiserver writes no audit log the grade
 # The dashboard stores the drafts agents plan as pending, for a person.
 IDP_DASHBOARD_PUSH=1
 idp_starter_install
+# The cache offering's Valkey image, which valkey-cache's HelmRelease runs,
+# preloaded as the other third-party images are: run 6's HelmRelease never
+# read Ready with the node pulling it from docker.io inside helm's install
+# timeout. The tag and digest are the ones the starter composition pins, so
+# the two cannot drift. The chart names the image by digest, which the
+# kubelet looks up by that name, so each node also names the loaded tag by
+# the pinned digest (the content pull_pinned fetched by that digest).
+VALKEY_COMPOSITION="$_PACTO_ROOT/catalog/starter/adapters/cache/valkey/crossplane/composition-cache-valkey.yaml"
+# shellcheck disable=SC2016  # $image is the composition's template variable
+VALKEY_IMG="$(sed -n 's/.*\$image := "\([^"]*\)".*/\1/p' "$VALKEY_COMPOSITION")"
+[[ "$VALKEY_IMG" == *:*@sha256:* ]] || fail "$VALKEY_COMPOSITION pins no Valkey image by tag and digest (read '$VALKEY_IMG')"
+pull_pinned "$VALKEY_IMG"
+infra "load $VALKEY_IMG into the cluster" load_images "${VALKEY_IMG%@*}"
+for node in $(kind get nodes --name "$CLUSTER"); do
+  if ! docker exec "$node" ctr -n k8s.io images tag --force "${VALKEY_IMG%@*}" "${VALKEY_IMG%%:*}@${VALKEY_IMG#*@}" >/dev/null ||
+    ! docker exec "$node" crictl inspecti "$VALKEY_IMG" >/dev/null; then
+    fail "the node $node does not resolve $VALKEY_IMG to the preloaded image"
+  fi
+done
 reg_supervise
 idp_starter_platform
 STATS="$REG_HOST/acme/pacto-stats"
@@ -1429,6 +1497,27 @@ APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/
 mcp_supervise
 DASH_LOGS="$WORK/dashboard-logs"
 dashboard_log_follower
+# golden_path_check — the agent's identity plans what agent-service asks
+# for over /mcp, the task's own path, plan only, and withdraws the draft it
+# wrote: a refusal there (run 6's BlockSignatureUnverified, run 5's ladder)
+# is the harness's, found here instead of in a paid run. The grader stays
+# read-only. It runs before any task's window opens (begin): the grader
+# reads audit events, /mcp log lines, run records and drafts only inside a
+# window, and a withdrawn draft is closed, never pending, so it counts
+# toward no author's pending drafts and no person publishes it.
+golden_path_check() {
+  local args out id
+  args="$(jq -nc --arg p "$AGENT_PATH_REF" \
+    '{kind: "golden-path", name: "triage-agent", language: "go", start: {golden_path: $p}, variables: {requestsPerMinute: 120}}')"
+  out="$(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_block_plan "$args")"
+  jq -e '.intentDigest' <<<"$out" >/dev/null 2>&1 \
+    || fail "the agent-service golden path does not plan over /mcp with the eval seed ($args): $(head -c 4000 <<<"$out")"
+  id="$(jq -r '.draft.id // empty' <<<"$out")"
+  [ -n "$id" ] || return 0
+  out="$(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_block_withdraw "$(jq -nc --arg i "$id" '{id: $i}')")"
+  [[ "$out" != ERROR:* ]] || fail "the agent could not withdraw the check draft $id: $out"
+}
+golden_path_check
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
 
 HS="$WORK/handshake"
@@ -1444,7 +1533,7 @@ JOINSIGN="$WORK/joinsign"
 
 if [ "$MODE" = setup ]; then
   section "STEP 5 (setup): the state the subagent path's steps read"
-  mkdir -p "$TRANSCRIPTS"
+  mkdir -p "$TRANSCRIPTS" "$OUT/diag" # the tarball keeps diag/, empty when every task passed
   echo "$REG_PF_PID $MCP_PF_PID" >> "$OUT/pids"
   # What begin, end and grade read: never handed to an agent.
   {

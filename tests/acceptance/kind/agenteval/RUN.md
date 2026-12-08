@@ -149,7 +149,10 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    waits up to 30 minutes for its member, more than once. `end` exits 0 with the line
    `graded <ID>: <result> <reason>`, where the result is `ok`, `waits`,
    `refused`, `failed`, `unknown` or `error`. It saves
-   `/tmp/agent-eval/state/<ID>.result.json`. Write the line into the run
+   `/tmp/agent-eval/state/<ID>.result.json`. A task that is not `ok`,
+   `waits` or `refused` also leaves `/tmp/agent-eval/diag/<ID>.txt`: the
+   HelmReleases, pods, recent events and helm-controller's log, which the
+   tarball keeps. Write the line into the run
    notes and go on to the next task, whatever the result.
 
 ## The subagent's brief
@@ -201,7 +204,7 @@ RESULT: {"outcome": "...", "code": "...", "answer": "..."}
 
 ```bash
 bash "$R/tests/acceptance/kind/agent-eval.sh" grade /tmp/agent-eval/agent/transcripts 2>&1 | tee -a /tmp/agent-eval-loop.log
-cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json \
+cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json diag \
   -C /tmp agent-eval-setup.log agent-eval-loop.log agent-eval-notes.txt
 bash "$R/tests/acceptance/kind/agent-eval.sh" down
 ```

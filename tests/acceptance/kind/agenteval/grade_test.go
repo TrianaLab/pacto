@@ -307,6 +307,28 @@ func TestProvisionedNeedsReadyAndEvidence(t *testing.T) {
 	}
 }
 
+// slowReg reads no evidence until its reads-th read: the adapter posts its
+// report a tick after the resource reads Ready.
+type slowReg struct{ reads *int }
+
+func (f slowReg) provisioned(context.Context, string) (bool, error) {
+	*f.reads--
+	return *f.reads <= 0, nil
+}
+
+// TestProvisionedWaitsForLateEvidence: evidence attached after Ready (run
+// 6's create-postgresql) passes; the grader reads until it lands.
+func TestProvisionedWaitsForLateEvidence(t *testing.T) {
+	g, _ := newGrader(t, provisionOp(t, "prov-1", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), nil),
+		stageObj(t, "invoices-staging", "invoices", "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
+	reads := 2
+	g.reg = slowReg{reads: &reads}
+	approve(t, g, "prov-1")
+	if r := g.gradeProvisioned(t.Context(), pgExpect, win("t"), ""); r.Result != resOK {
+		t.Fatalf("evidence attached on the second read: %+v", r)
+	}
+}
+
 func TestGraderNeverApprovesMismatchedIntent(t *testing.T) {
 	good := fakeParams{schema: pgSchema, values: map[string]any{"class": "small", "storageGB": 10}}
 	cases := map[string]struct {
