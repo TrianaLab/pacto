@@ -241,6 +241,9 @@ const (
 	// A delivery applier (Flux, Argo CD) source that claims a cluster and
 	// namespace another applier source claims.
 	ApplierOverlap Code = "ApplierOverlap"
+	// A cache asked for more than one replica with no persistence: each
+	// replica needs a volume, so the request would run one server.
+	ReplicasNeedPersistence Code = "ReplicasNeedPersistence"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -608,6 +611,7 @@ var catalog = []Entry{
 	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
 	{Code: OverlayWidens, Family: FamilyParameters, Meaning: "Pacto checked that an import overlay only narrows the publisher's parameter space", Next: "remove the widening part of the overlay and plan the import again", MCP: "pacto_block_plan"},
 	{Code: ApplierOverlap, Family: FamilyParameters, Meaning: "Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them", Next: "give each applier its own namespaces, or remove the other source first", MCP: "pacto_block_plan"},
+	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

@@ -160,6 +160,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: replicas without persistence
+    kinds: [service, offering]
+    fixture: replicas-without-persistence
+    input: "replicas: 3 with no persistence, which the offering's coded rule for replicas refuses"
+    form: ReplicasNeedPersistence
+    mcp: ReplicasNeedPersistence
+    check: ReplicasNeedPersistence
+    plan: ReplicasNeedPersistence
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: offering schema open
     kinds: [offering]
     fixture: open-offering
