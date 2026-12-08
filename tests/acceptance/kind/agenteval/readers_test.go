@@ -141,7 +141,12 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			  {"id": "source:flux-web", "name": "flux"},
 			  {"id": "k8s:hub", "name": "kubernetes", "limitations": [{"code": "RBAC_DENIED", "message": "payments"}]}]}`))
 		case "/api/fleet/clusters":
-			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
+			_, _ = w.Write([]byte(`{"clusters": [
+			  {"uid": "u1", "name": "pr-482", "nameSource": "approval", "state": "approved",
+			   "provision": {"environment": "pr-482", "offering": "oci://10.96.0.1:5000/acme/vcluster:2.0.0@sha256:a1", "operation": "invoices/op-1"}},
+			  {"uid": "u2", "name": "qa", "state": "pending", "provision": {"environment": "qa", "operation": "invoices/op-2"}},
+			  {"uid": "u3", "name": "invoices-pr-9-env-1", "state": "approved"},
+			  {"uid": "u4", "name": "pr-7", "state": "approved", "provision": {"environment": "pr-7", "operation": "invoices/op-4"}}]}`))
 		case "/api/fleet/installations":
 			switch r.URL.Query().Get("installation") {
 			case "broken":
@@ -217,14 +222,24 @@ func TestDashboardReaderReadsFactsAsTheAgent(t *testing.T) {
 	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
 		t.Fatalf("attention facts %+v %v", f, err)
 	}
-	if st, err := d.environment(t.Context(), "invoices-pr-482"); err != nil || !st.Member {
-		t.Fatalf("an approved member read %+v %v", st, err)
-	}
-	if st, err := d.environment(t.Context(), "other"); err != nil || st.Member {
-		t.Fatalf("a pending cluster read %+v %v", st, err)
+	for name, c := range map[string]struct {
+		m    memberRef
+		want bool
+	}{
+		"uid, environment and offering":     {memberRef{"u1", "pr-482", "vcluster"}, true},
+		"no offering on the record":         {memberRef{"u4", "pr-7", "vcluster"}, true},
+		"another offering":                  {memberRef{"u1", "pr-482", "cache"}, false},
+		"another environment":               {memberRef{"u1", "pr-9", "vcluster"}, false},
+		"another uid":                       {memberRef{"u9", "pr-482", "vcluster"}, false},
+		"pending":                           {memberRef{"u2", "qa", "vcluster"}, false},
+		"approved but produced by no offer": {memberRef{"u3", "pr-9", "vcluster"}, false},
+	} {
+		if st, err := d.environment(t.Context(), c.m); err != nil || st.Member != c.want {
+			t.Fatalf("%s: read %+v %v, want member %v", name, st, err, c.want)
+		}
 	}
 	d.token = "agent-token"
-	if _, err := d.environment(t.Context(), "invoices-pr-482"); err == nil {
+	if _, err := d.environment(t.Context(), memberRef{"u1", "pr-482", "vcluster"}); err == nil {
 		t.Fatal("a clusters read with another token passed")
 	}
 	d.viewer = func() (string, error) { return "grader-token", nil }

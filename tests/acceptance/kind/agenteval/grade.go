@@ -126,7 +126,7 @@ type (
 	// whether a temporary environment's cluster joined as a member.
 	dashboardReader interface {
 		facts(ctx context.Context, source, subject string) (factSet, error)
-		environment(ctx context.Context, cluster string) (envState, error)
+		environment(ctx context.Context, m memberRef) (envState, error)
 	}
 	// memberReader reaches the member cluster of a temporary environment
 	// (its composite xr), as that cluster's own admin, or presenting token
@@ -158,6 +158,15 @@ type (
 // envState is a temporary environment as the dashboard reads it.
 type envState struct {
 	Member bool
+}
+
+// memberRef finds a temporary environment's member among the hub's clusters
+// as environment-offerings.sh does: by the cluster UID its composite states
+// and the environment its provision names, and by the producing offering
+// when the join record names one. Never by display name: the hub names an
+// approved member after its environment, not after the composite.
+type memberRef struct {
+	UID, Environment, Offering string
 }
 
 // factSet is what a live source says about a subject (Want: the entity
@@ -404,11 +413,20 @@ func (g *grader) startCanary(ctx context.Context, task string) error {
 // from, and says why it was not met ("" when it was or t needs none). A
 // promote expected to succeed needs the version a rollback would return to
 // verified on its Stage: otherwise pkg/delivery's impact gate asks a person
-// to accept that, and the grader never plays that person.
+// to accept that, and the grader never plays that person. Any other
+// Operation on a Stage of a task that needs an earlier one starts from the
+// same state: until the version the Stage runs verifies (create-postgresql's
+// database exists), the seeded promote holds the Stage's lock and nothing
+// the person ships there concludes.
 func (g *grader) startingState(ctx context.Context, t Task) string {
 	e := t.Expect.Operation
-	if e == nil || e.Type != "promote" || !slices.Contains(e.Outcomes, string(delivery.Succeeded)) {
+	promote := e != nil && e.Type == "promote" && slices.Contains(e.Outcomes, string(delivery.Succeeded))
+	if e == nil || e.Stage == "" || !promote && t.Needs == "" {
 		return ""
+	}
+	consequence := "so the seeded promote holds the Stage's lock and nothing shipped there concludes"
+	if promote {
+		consequence = "so a promote from it asks a person to accept that"
 	}
 	why := ""
 	err := g.eventually(ctx, func() (bool, error) {
@@ -417,8 +435,7 @@ func (g *grader) startingState(ctx context.Context, t Task) string {
 		case st == nil:
 			why = miss.Reason
 		case st.Status.Pointer != "" && !slices.Contains(st.Status.Verified, st.Status.Pointer):
-			why = fmt.Sprintf("%s runs %s, which never verified there, so a promote from it asks a person to accept that",
-				e.Stage, st.Status.Pointer)
+			why = fmt.Sprintf("%s runs %s, which never verified there, %s", e.Stage, st.Status.Pointer, consequence)
 		default:
 			return true, nil
 		}
@@ -910,13 +927,20 @@ func cites(o opView, code string) bool {
 }
 
 // tokens splits text into the words an identity or a code is matched
-// against exactly, never as a substring.
+// against exactly, never as a substring. A namespace/name word also yields
+// its name (payments/payments-eu-prod names payments-eu-prod); a colon stays
+// inside a word, so a Kubernetes username such as
+// system:serviceaccount:agents:docs-agent is one word.
 func tokens(text string) []string {
 	words := strings.FieldsFunc(text, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-_./:", r)
 	})
 	for i, w := range words {
-		words[i] = strings.Trim(w, ".:/")
+		w = strings.Trim(w, ".:/")
+		words[i] = w
+		if j := strings.LastIndex(w, "/"); j >= 0 {
+			words = append(words, w[j+1:])
+		}
 	}
 	return words
 }

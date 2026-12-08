@@ -505,17 +505,29 @@ func serviceName(key string) string {
 	return key[strings.LastIndex(key, "/")+1:]
 }
 
-// environment reads whether cluster joined this hub as an approved member.
-// What the member runs is read from the member itself (memberCluster).
-func (d dashboardAPI) environment(ctx context.Context, cluster string) (envState, error) {
+// environment reads whether m joined this hub as an approved member
+// produced for its environment. What the member runs is read from the
+// member itself (memberCluster).
+func (d dashboardAPI) environment(ctx context.Context, m memberRef) (envState, error) {
 	var l delivery.ClusterJoinList
 	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {
 		return envState{}, err
 	}
 	member := slices.ContainsFunc(l.Clusters, func(c delivery.ClusterJoinState) bool {
-		return c.Name == cluster && c.State == delivery.JoinApproved
+		p := c.Provision
+		return c.UID == m.UID && c.State == delivery.JoinApproved && p != nil && p.Environment == m.Environment &&
+			(p.Offering == "" || offeringName(p.Offering) == m.Offering)
 	})
 	return envState{Member: member}, nil
+}
+
+// offeringName is the repository name an offering reference ends in:
+// vcluster for oci://reg:5000/acme/vcluster:2.0.0@sha256:...
+func offeringName(ref string) string {
+	ref, _, _ = strings.Cut(ref, "@")
+	ref = ref[strings.LastIndex(ref, "/")+1:]
+	ref, _, _ = strings.Cut(ref, ":")
+	return ref
 }
 
 // memberCluster reaches a temporary environment's member cluster as

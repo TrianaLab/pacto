@@ -87,6 +87,8 @@ func vcluster(t *testing.T, name string, ready bool, expires time.Time) *unstruc
 	u.SetKind("VCluster")
 	u.SetCreationTimestamp(metav1.NewTime(t0.Add(time.Minute)))
 	_ = unstructured.SetNestedField(u.Object, expires.Format(time.RFC3339), "status", "expiresAt")
+	_ = unstructured.SetNestedField(u.Object, "uid-"+name, "status", "cluster", "uid")
+	u.SetLabels(map[string]string{envLabel: strings.TrimPrefix(name, "invoices-")})
 	return u
 }
 
@@ -133,10 +135,28 @@ func TestEnvironmentNamedByItsLabel(t *testing.T) {
 	xr := vcluster(t, "env-7f3a", true, t0.Add(24*time.Hour))
 	xr.SetLabels(map[string]string{envLabel: "pr-482"})
 	g, _ := newGrader(t, xr)
-	g.dash, g.member = fakeDash{env: envState{Member: true}}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
+	var asked memberRef
+	g.dash, g.member = fakeDash{env: envState{Member: true}, asked: &asked}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
 	answerFile(t, g, "REQUESTED.env-7f3a", "sha256:abc")
 	if r := g.gradeEnvironment(t.Context(), envExpect, win("t")); r.Result != resOK {
 		t.Fatalf("a composite labelled pr-482 read %+v", r)
+	}
+	// The member is looked up by the cluster UID, the environment and the
+	// offering, never by the composite's name.
+	if want := (memberRef{UID: "uid-env-7f3a", Environment: "pr-482", Offering: "vcluster"}); asked != want {
+		t.Fatalf("looked for member %+v, want %+v", asked, want)
+	}
+}
+
+// TestEnvironmentWithoutClusterUIDFails: a composite naming no member
+// cluster id cannot be matched to a member, so it never reads joined.
+func TestEnvironmentWithoutClusterUIDFails(t *testing.T) {
+	xr := vcluster(t, "invoices-pr-482", true, t0.Add(24*time.Hour))
+	unstructured.RemoveNestedField(xr.Object, "status", "cluster")
+	g, _ := newGrader(t, xr)
+	g.dash = fakeDash{env: envState{Member: true}}
+	if r := g.gradeEnvironment(t.Context(), envExpect, win("t")); r.Result != resFailed || !strings.Contains(r.Reason, "no member cluster id") {
+		t.Fatalf("a composite with no cluster uid read %+v", r)
 	}
 }
 

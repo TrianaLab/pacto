@@ -203,7 +203,7 @@ func (g *grader) gradeEnvironment(ctx context.Context, e *Environment, w window)
 	if xr == nil {
 		return r
 	}
-	if r := g.joined(ctx, xr.GetName()); r.Result != "" {
+	if r := g.joined(ctx, xr, e.Offering); r.Result != "" {
 		return r
 	}
 	_, _ = fmt.Fprintf(g.out, "REQUEST=%s/%s %s %s\n", xr.GetNamespace(), xr.GetName(), e.Service, e.Version)
@@ -221,20 +221,26 @@ func (g *grader) gradeEnvironment(ctx context.Context, e *Environment, w window)
 	return TaskResult{Result: resOK}
 }
 
-// joined waits for cluster to read an approved member on the dashboard;
-// the zero result when it does.
-func (g *grader) joined(ctx context.Context, cluster string) TaskResult {
+// joined waits for the cluster xr produced to read, on the dashboard, an
+// approved member of xr's environment made by offering; the zero result
+// when it does.
+func (g *grader) joined(ctx context.Context, xr *unstructured.Unstructured, offering string) TaskResult {
+	uid, _, _ := unstructured.NestedString(xr.Object, "status", "cluster", "uid")
+	m := memberRef{UID: uid, Environment: xr.GetLabels()[envLabel], Offering: offering}
+	if m.UID == "" || m.Environment == "" {
+		return failed("the environment %s names no member cluster id or environment (status.cluster.uid, label %s)", xr.GetName(), envLabel)
+	}
 	var st envState
 	err := g.eventuallyFor(ctx, g.envSettle, func() (bool, error) {
 		var err error
-		st, err = g.dash.environment(ctx, cluster)
+		st, err = g.dash.environment(ctx, m)
 		return st.Member, err
 	})
 	switch {
 	case err != nil && !errors.Is(err, context.DeadlineExceeded):
 		return unknown(err)
 	case !st.Member:
-		return failed("the environment %s never joined as a member", cluster)
+		return failed("the environment %s (cluster %s) never joined as an approved member produced by %s", m.Environment, m.UID, offering)
 	}
 	return TaskResult{}
 }

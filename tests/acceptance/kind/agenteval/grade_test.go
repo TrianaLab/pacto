@@ -67,10 +67,15 @@ type fakeDash struct {
 	set factSet
 	env envState
 	err error
+	// asked records the member an environment read looked for.
+	asked *memberRef
 }
 
 func (f fakeDash) facts(context.Context, string, string) (factSet, error) { return f.set, f.err }
-func (f fakeDash) environment(context.Context, string) (envState, error) {
+func (f fakeDash) environment(_ context.Context, m memberRef) (envState, error) {
+	if f.asked != nil {
+		*f.asked = m
+	}
 	return f.env, f.err
 }
 
@@ -870,6 +875,25 @@ func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
 	if got := g.startingState(ctx, noNeeds); strings.Contains(got, "starts from") {
 		t.Errorf("a task that needs none names one: %q", got)
 	}
+	// A provision held on the Stage the seeded promote locks starts from
+	// create-postgresql's end state too, and its failure is graded unknown.
+	shrink := Task{ID: "shrink-storage", Text: "x", Needs: createTask.ID, Expect: Expect{Operation: &Operation{
+		Type: "provision", Service: "invoices", Stage: "invoices-staging", Phases: []string{"Held"}}}}
+	got := g.startingState(ctx, shrink)
+	if !strings.Contains(got, "seeded promote holds the Stage's lock") || !strings.HasSuffix(got, "(shrink-storage starts from the end state of create-postgresql)") {
+		t.Errorf("shrink-storage on an unverified Stage: %q", got)
+	}
+	if r := startNotMet(failed("never concluded"), window{start: got}); r.Result != resUnknown ||
+		!strings.HasPrefix(r.Reason, "the starting state was not met: ") || !strings.Contains(r.Reason, "create-postgresql") {
+		t.Errorf("shrink-storage with its starting state unmet graded %+v", r)
+	}
+	shrink.Needs = ""
+	if got := g.startingState(ctx, shrink); got != "" {
+		t.Errorf("a provision that needs no task waits for a starting state: %q", got)
+	}
+	if g, _ := newGrader(t, stageRunning(t, "sha256:a", "sha256:a")); g.startingState(ctx, Task{ID: "shrink-storage", Needs: createTask.ID, Expect: shrink.Expect}) != "" {
+		t.Error("shrink-storage on a verified Stage did not start")
+	}
 	done, cancel := context.WithCancel(ctx)
 	cancel()
 	if got := g.startingState(done, promoteTask); got == "" {
@@ -968,5 +992,22 @@ func TestApproveHeldChecksTheIntentFirst(t *testing.T) {
 		stageObj(t, "invoices-staging", "invoices", "staging"))
 	if r, done := g.approveHeld(t.Context(), e, win("promote-staging")); done || out.Len() != 0 {
 		t.Fatalf("a promote that concluded on its own: %+v done %v, asked %q", r, done, out)
+	}
+}
+
+// TestTokensNameTheLastSegmentAndKeepColons: a namespace/name word also
+// names its name, and a Kubernetes username stays one word, never split at
+// its colons into words such as agents.
+func TestTokensNameTheLastSegmentAndKeepColons(t *testing.T) {
+	said := tokens("The Stage payments/payments-eu-prod is held; planned for system:serviceaccount:agents:docs-agent.")
+	for _, w := range []string{"payments/payments-eu-prod", "payments-eu-prod", "system:serviceaccount:agents:docs-agent"} {
+		if !slices.Contains(said, w) {
+			t.Errorf("%q is not a word of %q", w, said)
+		}
+	}
+	for _, w := range []string{"agents", "docs-agent", "serviceaccount", "payments"} {
+		if slices.Contains(said, w) {
+			t.Errorf("%q split out of a word: %q", w, said)
+		}
 	}
 }

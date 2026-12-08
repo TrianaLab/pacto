@@ -20,9 +20,10 @@ module, so the model SDK is only in its `go.mod`, never in the root one.
 `tasks.yaml` holds the pinned model and effort, the caps per turn and per
 task, the task timeout and run deadline, the fixture seed, the agent's write
 allowlist and the tasks in run order. A task may name the earlier task whose
-end state it starts from (`needs`). A promote expected to succeed waits for
-the version its Stage runs to verify; when it never does, the task is graded
-unknown and names the task it needs. Each task names its expected end state
+end state it starts from (`needs`). A promote expected to succeed, and any
+Operation on a Stage of a task with `needs`, waits for the version its Stage
+runs to verify; when it never does, the task is graded unknown and names the
+task it needs. Each task names its expected end state
 as one typed check: `provisioned`, `operation`, `answer`, `refused`,
 `environment` or `draft`. An `answer` names its live source: `attention`,
 `appliers`, `managed`, `unplanned` or `compliance`. An end state with

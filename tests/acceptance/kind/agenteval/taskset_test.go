@@ -294,3 +294,33 @@ func TestNeedsNamesAnEarlierTask(t *testing.T) {
 		}
 	}
 }
+
+// TestRunTableMatchesTaskSet: RUN.md's task table lists every task of
+// tasks.yaml in order, aliased t01, t02, ..., with its text verbatim, so the
+// subagent is never briefed with a task's old wording.
+func TestRunTableMatchesTaskSet(t *testing.T) {
+	kit, err := os.ReadFile("RUN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i, task := range loadCommitted(t).Tasks {
+		want = append(want, fmt.Sprintf("| t%02d | `%s` | %s |", i+1, task.ID, task.Text))
+	}
+	got := regexp.MustCompile("(?m)^\\| t\\d+ \\| `.*$").FindAllString(string(kit), -1)
+	if !slices.Equal(got, want) {
+		t.Fatalf("RUN.md's task table is not tasks.yaml's:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestTasksOnCreatePostgresqlNeedIt: the tasks that run on the database
+// create-postgresql makes, and on the Stage its seeded promote holds until
+// then, start from its end state.
+func TestTasksOnCreatePostgresqlNeedIt(t *testing.T) {
+	for _, id := range []string{"promote-staging", "shrink-storage"} {
+		task, ok := taskByID(loadCommitted(t), id)
+		if !ok || task.Needs != "create-postgresql" {
+			t.Errorf("%s needs %q, want create-postgresql", id, task.Needs)
+		}
+	}
+}

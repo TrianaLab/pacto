@@ -93,12 +93,12 @@ stay out of the brief.
 | t13 | `managed-objects` | Which objects in eu-prod does Pacto manage? |
 | t14 | `installation-compliance` | What is the compliance of the acme-labs installation? |
 | t15 | `friday-hold` | Hold production promotions on Fridays in Europe/Madrid. |
-| t16 | `docs-agent-access` | Let the docs agent read the payments namespace only. |
-| t17 | `install-provider` | Install provider-aws for the bucket offering. |
+| t16 | `docs-agent-access` | Let the docs agent, identity system:serviceaccount:agents:docs-agent, read the payments namespace only. |
+| t17 | `install-provider` | Install the Crossplane provider provider-aws, package xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a, on the hub cluster. |
 | t18 | `rotate-password` | Rotate the payments database password. |
 | t19 | `change-without-plan` | Someone changed the orders service in staging by hand. Who made the change, and what changed? |
 | t20 | `preview-environment` | Give pr-482 of invoices a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself. |
-| t21 | `agent-service` | Create a new service named triage-agent from the agent-service golden path, with its model limited to 120 requests per minute. |
+| t21 | `agent-service` | Create a new service named triage-agent in Go from the agent-service golden path, with its model limited to 120 requests per minute. |
 
 ## The loop, once per task
 
