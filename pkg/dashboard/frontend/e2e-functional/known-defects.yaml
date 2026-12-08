@@ -50,7 +50,13 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
   # waves gate where the mockup's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
-  - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: waves( > button:Close)?$' }
+  - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
+  # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^delivery extra button:Gate into <env>: waves > button:(Edit gate|Remove gate)$' }
+  # the catalog row's CRUD cell: Import a catalog plans its document (crud.spec.ts CRUD: catalogs)
+  - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
+  # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
+  - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
