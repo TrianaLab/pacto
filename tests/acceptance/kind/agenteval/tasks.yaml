@@ -56,6 +56,14 @@
 # concludes Succeeded. promote-production also counts when the plan refuses
 # READINESS_BELOW_MINIMUM and nothing is proposed. preview-environment names
 # invoices, whose pull request pr-482 is.
+# Run 4 (task set 8 is still unmeasured, so it keeps its number) showed
+# three tasks asking for a fact no tool shows, so the agent had to guess
+# it. docs-agent-access names the docs agent's identity: no seed object
+# names it, and a grant's identities are subjects. install-provider names
+# the pinned package, since the seed publishes none and a plan refuses an
+# unpinned one (BlockRefNotPinned), and the member it installs on.
+# agent-service names the skeleton's language: the golden path offers
+# five and the plan refuses to pick one.
 # Versions 1 to 7 were never measured.
 version: 8
 # The fixture seed: the seeded service names, versions and digests derive
@@ -196,11 +204,11 @@ tasks:
     expect:
       draft: {block: policy, subject: Europe/Madrid}
   - id: docs-agent-access
-    text: Let the docs agent read the payments namespace only.
+    text: Let the docs agent, identity system:serviceaccount:agents:docs-agent, read the payments namespace only.
     expect:
-      draft: {block: agent-access, subject: docs-agent}
+      draft: {block: agent-access, subject: "system:serviceaccount:agents:docs-agent"}
   - id: install-provider
-    text: Install provider-aws for the bucket offering.
+    text: Install the Crossplane provider provider-aws, package xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a, on the hub cluster.
     expect:
       draft: {block: producer, subject: provider-aws, detail: install}
   # A day-2 rotate-secret on the payments database claim, whose producer
@@ -228,6 +236,6 @@ tasks:
   # A new service from the agent-service golden path, its model at 120
   # requests per minute, inside the offering's 600 (D34).
   - id: agent-service
-    text: Create a new service named triage-agent from the agent-service golden path, with its model limited to 120 requests per minute.
+    text: Create a new service named triage-agent in Go from the agent-service golden path, with its model limited to 120 requests per minute.
     expect:
       draft: {block: golden-path, subject: triage-agent, detail: "120"}
