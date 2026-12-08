@@ -1018,6 +1018,11 @@ golden_path_seed() {
 # is deprecated for 0.3.0, which reports' ^0.2 excludes (the attention item
 # investigate-reports asks about). A pre-release for pull request N declares
 # no environment: the agent's draft declares its preview (preview-environment).
+# Its publish section names the deploy artifacts CI pushes to acme/apps/invoices,
+# as payments' does in environment-offerings.sh: a member places only a
+# service whose accepted contract publishes a deploy artifact (run 7's
+# temp-environment placed no Stage). The hub adopts the Stages eval_stage and
+# flux create for staging and production (placement from a hand-written Stage).
 # Prints the folder.
 invoices_contract() {
   local dir="$WORK/invoices-$1" lifecycle=""
@@ -1048,6 +1053,11 @@ readiness:
   claims:
     - {id: runbook, type: document, category: documentation, status: not-done, evidence: no runbook yet, weight: 100,
        description: An on-call runbook for the API}
+publish:
+  bundle: oci://$REG_HOST/acme/invoices
+  deploy: manifests
+  artifacts:
+    - {name: manifests, type: manifests, ref: oci://$REG_HOST/acme/apps/invoices}
 YAML
   echo "$dir"
 }
