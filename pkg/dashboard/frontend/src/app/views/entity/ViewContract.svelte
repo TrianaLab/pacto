@@ -21,9 +21,8 @@
   import Ring from './Ring.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
-  import CodeBtn from '../../kit/CodeBtn.svelte';
   import Drawer from '../../kit/Drawer.svelte';
-  import AsOf from '../../kit/AsOf.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import AggDiff from '../changes/AggDiff.svelte';
@@ -89,7 +88,12 @@
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
-<div class="ph"><h1>{m.name} <span class="ver2">{m.version}</span></h1>{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>held, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span><span class="asof"><AsOf asOf={m.meta.asOf} /></span><a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a><span class="ph-actions">{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>
+  {#snippet heading()}{' '}<span class="ver2">{m.version}</span>{/snippet}
+  {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>held, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
+  {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
+  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<DelMenu items={dels} />{/snippet}
+</PageHeader>
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.prov.sig?.signer}<span class="more">signed by</span><Copyable full={m.prov.sig.signer} shown={m.prov.sig.signer.length > 48 ? m.prov.sig.signer.slice(0, 46) + '…' : m.prov.sig.signer} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}

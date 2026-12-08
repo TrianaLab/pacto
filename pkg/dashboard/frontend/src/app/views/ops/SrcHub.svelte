@@ -6,6 +6,7 @@
   // Approve signs the join approval as you (POST fleet-cluster-approve), under the key you checked; a host that signs
   // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import Drawer from '../../kit/Drawer.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from '../../kit/Sw.svelte';
@@ -19,7 +20,7 @@
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
   import { frame } from '../../data/frame.svelte.ts';
-  import { withQ, detailHref, plural, asOfText, fmt } from '../../kit/kit.ts';
+  import { withQ, detailHref, plural, fmt } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { approveCommand } from '../../../lib/clusters.ts';
   import { forget } from '../../data/core.ts';
@@ -132,8 +133,8 @@
 {/snippet}
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
-<!-- the page header as PageHeader draws it, with the mockup's second action group: What Pacto found at install sits on its own line -->
-<div class="ph"><h1>Data sources</h1><span class="n">{conn} of {plural(K.length, 'kind')} connected{#if frame.sources}{' · '}{frame.sources.current} of {frame.sources.total} sources current{/if}</span><span class="asof">{#if asOfText(src.providers.meta.asOf)}{' '}<span class="asoflbl">as of <span class="asof-t">{asOfText(src.providers.meta.asOf)}</span></span>{/if}</span><span class="ph-actions">{@render actions()}</span><span class="ph-actions"><a class="btn" href="#/welcome">What Pacto found at install</a></span></div><p class="purpose">Where this knowledge comes from.</p>
+<!-- the mockup's second action group: What Pacto found at install sits on its own line -->
+<PageHeader title="Data sources" n="{conn} of {plural(K.length, 'kind')} connected{frame.sources ? ` · ${frame.sources.current} of ${frame.sources.total} sources current` : ''}" asOf={src.providers.meta.asOf} {actions} purpose="Where this knowledge comes from.">{#snippet actions2()}<a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}</PageHeader>
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
 <!-- one suggestion, as the mockup draws it: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}

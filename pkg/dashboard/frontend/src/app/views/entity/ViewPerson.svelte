@@ -5,8 +5,7 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Avatar from './Avatar.svelte';
-  import CodeBtn from '../../kit/CodeBtn.svelte';
-  import AsOf from '../../kit/AsOf.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import { plural, detailHref, asOfText } from '../../kit/kit.ts';
   import type { PersonModel } from '../../data/api/entity.ts';
   let { m }: { m: PersonModel } = $props();
@@ -26,6 +25,6 @@
 </script>
 
 <Crumb parts={[[m.id]]} />
-<div class="ph"><Avatar id={m.id} big /><h1>{m.id}</h1><span class="asof">{ident}<AsOf asOf={m.ans.meta?.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<PageHeader title={m.id} asOf={m.ans.meta?.asOf} code={m.code}>{#snippet lead()}<Avatar id={m.id} big />{/snippet}{#snippet sub()}{ident}{/snippet}</PageHeader>
 <Fig question="Which teams does {m.id} belong to, and what did they decide lately?" answer="{plural(teams.length, 'team')}; roles come from the owner policy, the IdP group mapping and the contracts that name them."><Focus {spec} /></Fig>
 {#if acts.length}<div class="cards">{#each acts as a, i (i)}<div class="dcard"><h3>{a.subject || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p></div>{/each}</div>{/if}

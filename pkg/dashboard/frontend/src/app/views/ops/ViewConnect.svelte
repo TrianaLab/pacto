@@ -10,7 +10,7 @@
   import Cli from '../../kit/Cli.svelte';
   import Term from '../../kit/Term.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import CodeBtn from '../../kit/CodeBtn.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode } from './ops.ts';
@@ -89,7 +89,7 @@
 
 {#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<a class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} onclick={(e) => bad && e.preventDefault()} aria-disabled={bad ? 'true' : undefined} aria-describedby={bad ? 'nav-why' : undefined}>{lbl}</a>{/if}<AgentPrompt {spec} /><p class="nav-why" id="nav-why" role="status" hidden={!bad}>{bad ? `Fix this before you continue: ${bad.code}` : ''}</p></div>{/snippet}
 
-<Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><div class="ph"><h1 tabindex="-1">{p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`}</h1>{#if code}<span class="ph-actions"><CodeBtn {code} /></span>{/if}</div><p class="purpose">Pacto reads it, never writes to it; the connection is a signed declaration.</p>
+<Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a></li>{/each}</ol>
 {#if done && k}
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{p.get('draft') ? 'Saved as a draft' : 'Published'} as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>

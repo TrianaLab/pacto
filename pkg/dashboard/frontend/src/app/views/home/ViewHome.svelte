@@ -1,5 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
+  import PageHeader from '../../PageHeader.svelte';
   // The mockup's Home and full-screen map (#v-overview .page: header, answer, headline tiles, map controls, summary, the
   // fleet map and its legend), markup character for character apart from Svelte syntax. The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
@@ -26,7 +27,7 @@
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { problemsOf, itemPk, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
-  import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
+  import { fmt, plural, withQ } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { live } from '../../../lib/live.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -120,11 +121,10 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) gapsOn = false; }} />
 
 <div class="page">
-  <div class="ph">
-    <h1 id="title">{fs ? 'Fleet map' : 'Home'}</h1>
-    <span class="asof">{#if live.asOf || map.meta?.asOf}as of <span class="asof-t">{asOfText(map.meta?.asOf || live.asOf)}</span>{/if}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}</span>
-    <span class="ph-actions"><a class="btn" href="#/changes">Check a change</a></span>
-  </div>
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
+    {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
+    {#snippet actions()}<a class="btn" href="#/changes">Check a change</a>{/snippet}
+  </PageHeader>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />
   <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
