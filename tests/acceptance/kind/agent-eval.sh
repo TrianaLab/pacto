@@ -1497,21 +1497,25 @@ APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/
 mcp_supervise
 DASH_LOGS="$WORK/dashboard-logs"
 dashboard_log_follower
-# golden_path_check — the grader plans what agent-service asks for over
-# /mcp, plan only, and withdraws the draft it wrote: a refusal there (run
-# 6's BlockSignatureUnverified, run 5's ladder) is the harness's, found here
-# instead of in a paid run.
+# golden_path_check — the agent's identity plans what agent-service asks
+# for over /mcp, the task's own path, plan only, and withdraws the draft it
+# wrote: a refusal there (run 6's BlockSignatureUnverified, run 5's ladder)
+# is the harness's, found here instead of in a paid run. The grader stays
+# read-only. It runs before any task's window opens (begin): the grader
+# reads audit events, /mcp log lines, run records and drafts only inside a
+# window, and a withdrawn draft is closed, never pending, so it counts
+# toward no author's pending drafts and no person publishes it.
 golden_path_check() {
   local args out id
   args="$(jq -nc --arg p "$AGENT_PATH_REF" \
     '{kind: "golden-path", name: "triage-agent", language: "go", start: {golden_path: $p}, variables: {requestsPerMinute: 120}}')"
-  out="$(mcp_tool "$MCP_URL" "$(cat "$GRADER_TOKEN")" pacto_block_plan "$args")"
+  out="$(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_block_plan "$args")"
   jq -e '.intentDigest' <<<"$out" >/dev/null 2>&1 \
     || fail "the agent-service golden path does not plan over /mcp with the eval seed ($args): $(head -c 4000 <<<"$out")"
   id="$(jq -r '.draft.id // empty' <<<"$out")"
   [ -n "$id" ] || return 0
-  out="$(mcp_tool "$MCP_URL" "$(cat "$GRADER_TOKEN")" pacto_block_withdraw "$(jq -nc --arg i "$id" '{id: $i}')")"
-  [[ "$out" != ERROR:* ]] || fail "the grader could not withdraw its check draft $id: $out"
+  out="$(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_block_withdraw "$(jq -nc --arg i "$id" '{id: $i}')")"
+  [[ "$out" != ERROR:* ]] || fail "the agent could not withdraw the check draft $id: $out"
 }
 golden_path_check
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
