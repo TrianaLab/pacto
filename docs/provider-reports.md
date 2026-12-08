@@ -67,6 +67,25 @@ lists it under `provisioning` on the targets endpoint, never as a target. The
 the offering's uses. A v2 target-state file carries the same reports unsigned,
 for tests and demos.
 
+### Unchanged requests
+
+A new revision that asks for the same resources as the one before raises no
+provision, so no adapter reports about it. A report about an earlier revision
+covers a configuration of the current revision only when all of these hold:
+
+- it is signed, fresh and `Observed` `Ready`;
+- the resource its `externalRef` names (`<Kind> <namespace>/<name>`) is in the
+  namespace the current revision runs in, in that environment;
+- both revisions ask the same of the configuration in that environment: the
+  same `ref`, pinned by digest and naming no interface, and the same values,
+  with the environment's values file applied.
+
+The operational graph then reads the report's phase and names the earlier
+revision in `revision`. The Kubernetes integration's `contractStatus` and the
+promoter's verify gate apply the same rule. If any condition fails, the use
+stays `Unknown` with the reason `last report is for <earlier>; <current> has
+no report yet`, and a required configuration reads `EVIDENCE_INSUFFICIENT`.
+
 ## Usage reports
 
 A provider adapter reports how much of a resource a consumer uses, and what it

@@ -220,7 +220,8 @@ reason and the phase the newest report gave in `reportedPhase`, when:
   `--freshness` is 0;
 - the report's outcome is not `Observed`;
 - the newest report is about another revision of the consumer, so a provider
-  switch never inherits the old provider's `Ready`;
+  switch never inherits the old provider's `Ready`, unless the current
+  revision [asks for the same resource](provider-reports.md#unchanged-requests);
 - two current reports, fresh and about the current consumer revision, from
   different producers or sources disagree, which also raises a
   `PROVISIONING_CONFLICT` limitation and lists their phases in `conflict`.
