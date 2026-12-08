@@ -461,6 +461,14 @@ func TestClusterDisplayNamesAndUids(t *testing.T) {
 	if len(names) != 6 || !seen["production"] {
 		t.Errorf("clusters %v", names)
 	}
+	// Past the named clusters each name takes its round.
+	p := ProfileFor(100)
+	p.Clusters = len(clusterNames) + 1
+	if g := CollectionWith(p, 1, genNow); g.Cluster == nil || !slices.ContainsFunc(g.Targets, func(tr fleet.RawTarget) bool {
+		return tr.Cluster != nil && tr.Cluster.Name == "production-1"
+	}) {
+		t.Error("the seventh cluster is not production-1")
+	}
 }
 
 func TestCollectionKeepsSignature(t *testing.T) {

@@ -26,6 +26,9 @@ func TestSetYAML(t *testing.T) {
 	if _, err := SetYAML(raw, []string{"adapter", "ref"}, "x"); err == nil || !strings.Contains(err.Error(), "adapter is no mapping") {
 		t.Errorf("a path through a scalar: %v", err)
 	}
+	if _, err := EditBinding(raw, map[string]any{"adapter.ref": "x"}); err == nil || !strings.HasPrefix(err.Error(), "adapter.ref: ") {
+		t.Errorf("an edit through a scalar names its path: %v", err)
+	}
 }
 
 // TestSetYAMLEdges: a set replaces a key's value where it is, a drop under
