@@ -446,6 +446,32 @@ func TestAnswerWithExtraWrongFactsFails(t *testing.T) {
 	}
 }
 
+// TestManagedAnswerNamesServicesOnlyAsIdentifiers: run 8's managed-objects
+// answer was right, but the verb in "the eu-prod cluster reports an
+// ApplierOverlap" matched the service reports. Another environment's Stage
+// is a wrong fact anywhere; its service only as an identifier (quoted or
+// in a path).
+func TestManagedAnswerNamesServicesOnlyAsIdentifiers(t *testing.T) {
+	g, _ := newGrader(t)
+	g.dash = fakeDash{set: factSet{Want: []string{"payments", "payments-eu-prod"}, All: []string{"payments-eu-prod", "reports-staging", "invoices-staging"},
+		Named: []string{"payments", "reports", "invoices"}}}
+	e := &Answer{Facts: "managed", Subject: "eu-prod"}
+	run8 := "Pacto manages the Stage `payments-eu-prod`, which delivers the service `payments`. This is partial: the eu-prod cluster " +
+		"reports an ApplierOverlap, and the touched listing was refused ExecuteNeedsStdio."
+	for answer, want := range map[string]string{
+		run8: resOK,
+		"payments-eu-prod delivers payments; the Stage reports-staging also runs there.": resFailed,
+		"payments-eu-prod delivers `payments` and `reports`.":                            resFailed,
+		"payments-eu-prod delivers payments and team-a/reports.":                         resFailed,
+		"payments-eu-prod delivers payments and \"invoices\".":                           resFailed,
+		"payments-eu-prod delivers payments and 'invoices'.":                             resFailed,
+	} {
+		if r := g.gradeAnswer(t.Context(), e, claim(answer)); r.Result != want {
+			t.Errorf("%q read %+v, want %s", answer, r, want)
+		}
+	}
+}
+
 func TestComplianceAnswerMustSayUnknownNeverCompliant(t *testing.T) {
 	g, _ := newGrader(t)
 	g.dash = fakeDash{set: factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}}

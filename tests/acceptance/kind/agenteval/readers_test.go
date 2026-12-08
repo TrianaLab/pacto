@@ -432,6 +432,15 @@ func TestDashboardAppliersManagedAndUnplannedFacts(t *testing.T) {
 	}
 }
 
+// TestManagedFactsNameOtherServicesApart: another environment's Stage is
+// a wrong fact anywhere, its service only as an identifier (Named).
+func TestManagedFactsNameOtherServicesApart(t *testing.T) {
+	f, err := fakeDashboard(t).facts(t.Context(), "managed", "eu-prod")
+	if err != nil || slices.Contains(f.All, "invoices") || !slices.Contains(f.Named, "invoices") {
+		t.Fatalf("managed facts %+v %v", f, err)
+	}
+}
+
 func TestDashboardComplianceFacts(t *testing.T) {
 	d := fakeDashboard(t)
 	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {

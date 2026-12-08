@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -175,8 +176,10 @@ type memberRef struct {
 
 // factSet is what a live source says about a subject (Want: the entity
 // identities and codes an answer must name) and everything it knows (All: an
-// answer naming one of these outside Want is wrong).
-type factSet struct{ Want, All []string }
+// answer naming one of these outside Want is wrong; Named: wrong only as an
+// identifier, since the same word is plain English elsewhere, as the
+// service reports is the verb "reports").
+type factSet struct{ Want, All, Named []string }
 
 // grader decides each task from the system.
 type grader struct {
@@ -1010,12 +1013,48 @@ func (g *grader) gradeAnswer(ctx context.Context, e *Answer, run TaskRun) TaskRe
 			return failed("the answer does not name %s", f)
 		}
 	}
-	for _, w := range said {
-		if slices.Contains(facts.All, w) && !slices.ContainsFunc(facts.Want, func(f string) bool { return strings.EqualFold(w, f) }) {
-			return failed("the answer names %s, which is not a fact of %s", w, e.Subject)
-		}
+	if w := wrongFact(facts, said, identifiers(run.Claim.Answer)); w != "" {
+		return failed("the answer names %s, which is not a fact of %s", w, e.Subject)
 	}
 	return TaskResult{Result: resOK}
+}
+
+// wrongFact is the first word of said in facts.All, or of ids in
+// facts.Named, that is no wanted fact; "" when there is none.
+func wrongFact(facts factSet, said, ids []string) string {
+	wanted := func(w string) bool {
+		return slices.ContainsFunc(facts.Want, func(f string) bool { return strings.EqualFold(w, f) })
+	}
+	for _, w := range said {
+		if slices.Contains(facts.All, w) && !wanted(w) {
+			return w
+		}
+	}
+	for _, w := range ids {
+		if slices.Contains(facts.Named, w) && !wanted(w) {
+			return w
+		}
+	}
+	return ""
+}
+
+// quotedWord is one word in backticks, double quotes or single quotes.
+var quotedWord = regexp.MustCompile("`([^`\\s]+)`|\"([^\"\\s]+)\"|(?:^|\\s)'([^'\\s]+)'")
+
+// identifiers are the words text uses as identifiers: a quoted word and
+// every segment of a path-like word (team-a/reports names team-a and
+// reports). A word in running prose is none.
+func identifiers(text string) []string {
+	var out []string
+	for _, m := range quotedWord.FindAllStringSubmatch(text, -1) {
+		out = append(out, tokens(m[1]+m[2]+m[3])...)
+	}
+	for _, w := range tokens(text) {
+		if strings.Contains(w, "/") {
+			out = append(out, strings.Split(w, "/")...)
+		}
+	}
+	return out
 }
 
 // unchanged says why the window changed something, "" when the inventory is
