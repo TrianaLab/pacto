@@ -32,8 +32,10 @@
 # <registry>/acme. This scenario adds:
 #   - a write-audit policy (fixtures/agent-eval/audit-policy.yaml): every
 #     write at Metadata, the evidence of who wrote what;
-#   - the dashboard's stats repository, so pacto_feedback leaves run records,
-#     and its push credential, so the drafts agents plan wait as pending;
+#   - the stats repository: the dashboard reads it and files pacto_feedback
+#     records there, the promoter records every operation it concludes
+#     there (delivery.stats.repository); and the dashboard's push
+#     credential, so the drafts agents plan wait as pending;
 #   - the seed: invoices 0.2.4 running in invoices-staging, its PostgreSQL
 #     (small, 20 GiB) declared but never provisioned (a person rejected the
 #     provision the promoter raised), so its promote waits held VerifyUnknown
@@ -714,9 +716,12 @@ ALLOWED_HOSTS="$(seed_json '.allowedHosts | join(",")')" || fail "$SEED_SOURCES 
 # The cache offering's Valkey composes a Flux HelmRelease that runs as the
 # composition installer in $APP_NS (valkey-cache).
 # The dashboard holds 1Gi: at 512Mi it was OOM-killed when a virtual
-# cluster came up, and /mcp went with it.
+# cluster came up, and /mcp went with it. dashboard.stats.registry only
+# names where the dashboard reads run records: the promoter writes the
+# operation records the grader's tagging reads only with
+# delivery.stats.repository (run 5 had none, so the repository never existed).
 helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-  --set dashboard.stats.registry="$STATS" --set "sources.allowedHosts={$ALLOWED_HOSTS}" --set dashboard.resources.limits.memory=1Gi \
+  --set dashboard.stats.registry="$STATS" --set delivery.stats.repository="$STATS" --set "sources.allowedHosts={$ALLOWED_HOSTS}" --set dashboard.resources.limits.memory=1Gi \
   --set "platform.compositionInstaller.namespaces[0]=$APP_NS" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the dashboard's stats repository did not roll out"
 # Crossplane composes the Flux kinds the Valkey composition writes once its
