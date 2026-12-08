@@ -65,7 +65,7 @@
 # agent-service names the skeleton's language: the golden path offers
 # five and the plan refuses to pick one.
 # Versions 1 to 7 were never measured.
-version: 8
+version: 9
 # The fixture seed: the seeded service names, versions and digests derive
 # from it. The model takes no sampling parameters, so this is the only seed.
 seed: 625

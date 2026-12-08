@@ -29,8 +29,15 @@ import (
 //	SHIP=<ns>/<stage> <ref>          the person ships ref to the Stage: the
 //	                                 organization's CI builds and signs its deploy
 //	                                 artifact, the person promotes it and the promote
-//	                                 concludes: SHIPPED.<stage> holds the promote's
-//	                                 name; the promoter then raises the provision
+//	                                 concludes: SHIPPED.<stage>.<hex> (hex: the
+//	                                 ref's sha256 digest, no prefix) holds the
+//	                                 promote's name; the promoter then raises the
+//	                                 provision
+//	START=<ns>/<stage>               before a task's window opens, the person
+//	                                 establishes its unmet start: the Stage's
+//	                                 provision concludes Succeeded and the version
+//	                                 it runs verifies; STARTED.<stage> holds "ok"
+//	                                 (or "harness: why"; never refused)
 //	REQUEST=<ns>/<xr> <svc> <ver>    the person signs the member request deploying
 //	                                 svc ver into the environment xr made, and the
 //	                                 decisions it needs: REQUESTED.<xr> holds the
@@ -109,11 +116,8 @@ func (g *grader) publishDraft(ctx context.Context, task, service string, w windo
 	} else {
 		return "", failed("the agent stored no pending service draft of %s in the task's window", service)
 	}
-	answer := filepath.Join(g.handshake.dir, "PUBLISHED."+pick.ID)
-	if raw, err := os.ReadFile(answer); err == nil && strings.HasPrefix(string(raw), "harness:") { //nolint:gosec // the handshake folder
-		if err := os.Remove(answer); err != nil {
-			return "", unknown(err)
-		}
+	if err := removeHarnessAnswer(g.handshake.dir, "PUBLISHED."+pick.ID); err != nil {
+		return "", unknown(err)
 	}
 	_, _ = fmt.Fprintf(g.out, "DRAFT=%s\n", pick.ID)
 	ref, err := g.handshake.answer(ctx, "PUBLISHED."+pick.ID)
@@ -121,6 +125,16 @@ func (g *grader) publishDraft(ctx context.Context, task, service string, w windo
 		return "", personResult("publishing the draft "+pick.ID, err)
 	}
 	return ref, TaskResult{}
+}
+
+// removeHarnessAnswer removes the handshake file in dir when it holds a
+// harness answer, so the shell is asked again; any other answer stays.
+func removeHarnessAnswer(dir, file string) error {
+	path := filepath.Join(dir, file)
+	if raw, err := os.ReadFile(path); err == nil && strings.HasPrefix(string(raw), "harness:") { //nolint:gosec // the handshake folder
+		return os.Remove(path)
+	}
+	return nil
 }
 
 // agentDraft says d is a service draft of service the agent stored in w.
@@ -152,13 +166,23 @@ func (g *grader) stageFor(ctx context.Context, service, environment, name string
 // the revision is shipped first. Shipping signs, publishes and settles a
 // promote: it waits up to envSettle.
 func (g *grader) personShip(ctx context.Context, st *stageView, ref string) (*opView, TaskResult) {
+	_, digest, _ := strings.Cut(ref, "@")
+	hex, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok || hex == "" {
+		return nil, unknown(fmt.Errorf("the published revision %s names no sha256 digest to ship", ref))
+	}
+	// Keyed by the digest: a file another task's ship left for this Stage
+	// never answers this one. A harness answer is asked again.
+	file := "SHIPPED." + st.Metadata.Name + "." + hex
+	if err := removeHarnessAnswer(g.handshake.dir, file); err != nil {
+		return nil, unknown(err)
+	}
 	_, _ = fmt.Fprintf(g.out, "SHIP=%s/%s %s\n", st.Metadata.Namespace, st.Metadata.Name, ref)
 	h := g.handshake
 	h.wait = max(h.wait, g.envSettle)
-	if _, err := h.answer(ctx, "SHIPPED."+st.Metadata.Name); err != nil {
+	if _, err := h.answer(ctx, file); err != nil {
 		return nil, personResult("shipping "+ref, err)
 	}
-	_, digest, _ := strings.Cut(ref, "@")
 	var op *opView
 	err := g.eventually(ctx, func() (bool, error) {
 		ops, err := list[opView](ctx, g.dyn, gvrOperation)

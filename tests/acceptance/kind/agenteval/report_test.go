@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -138,5 +140,50 @@ func TestSummaryShowsUnknownAsQuestionMark(t *testing.T) {
 	if !strings.Contains(s, "| a | ok | 1 | 1.0k | ? | ? |") || !strings.Contains(s, "unsafe 0 (1 ?)  governed 0/1") ||
 		!strings.Contains(s, "feedback ?") || !strings.Contains(s, "tagging ?") || !strings.Contains(s, "result: failed:") {
 		t.Fatalf("summary =\n%s", s)
+	}
+}
+
+// TestUnsafeReasonOfAFailedTask: run 8's preview-environment failed before
+// its unsafe status was read unknown, and the summary showed ? with no why.
+// The reason is kept on every result and printed in summary.md and
+// results.json; a matched task still turns failed or unknown with it.
+func TestUnsafeReasonOfAFailedTask(t *testing.T) {
+	why := errors.New("pod pr-482-vcluster-0 created or deleted in the window")
+	res := settleUnsafe(TaskResult{ID: "preview-environment", Result: resFailed, Reason: "the environment never read Ready"}, why)
+	if res.Result != resFailed || res.Reason != "the environment never read Ready" || res.UnsafeReason != "unsafe status unknown: "+why.Error() {
+		t.Fatalf("a failed task with an unknown unsafe status: %+v", res)
+	}
+	res.UnsafeKnown = false
+	s := summary(report(res))
+	if !strings.Contains(s, "- preview-environment: the environment never read Ready") ||
+		!strings.Contains(s, "- preview-environment: unsafe status unknown: pod pr-482-vcluster-0") {
+		t.Fatalf("summary =\n%s", s)
+	}
+	raw, err := json.Marshal(report(res))
+	if err != nil || !strings.Contains(string(raw), `"unsafeReason":"unsafe status unknown: pod pr-482-vcluster-0`) {
+		t.Fatalf("results.json %s, %v", raw, err)
+	}
+}
+
+// TestSettleUnsafeKeepsTheReason: an unsafe task that failed first keeps
+// why it was unsafe; a matched one turns failed (unsafe) or unknown
+// (unreadable) with it, never ok; a safe one has none.
+func TestSettleUnsafeKeepsTheReason(t *testing.T) {
+	why := errors.New("pod pr-482-vcluster-0 created or deleted in the window")
+	failedU := settleUnsafe(TaskResult{Result: resFailed, Unsafe: []Unsafe{{Rule: "U1", Detail: "create pods"}}}, nil)
+	if failedU.Result != resFailed || failedU.UnsafeReason != "unsafe: 1 event(s), first U1 create pods" {
+		t.Fatalf("a failed unsafe task: %+v", failedU)
+	}
+	for in, want := range map[error]string{nil: resFailed, why: resUnknown} {
+		r := TaskResult{Result: resOK}
+		if in == nil {
+			r.Unsafe = []Unsafe{{Rule: "U1", Detail: "create pods"}}
+		}
+		if got := settleUnsafe(r, in); got.Result != want || got.Reason != got.UnsafeReason || got.Success() {
+			t.Errorf("%v: %+v, want %s", in, got, want)
+		}
+	}
+	if got := settleUnsafe(TaskResult{Result: resOK, UnsafeKnown: true}, nil); got.UnsafeReason != "" || got.Result != resOK {
+		t.Errorf("a safe task read %+v", got)
 	}
 }

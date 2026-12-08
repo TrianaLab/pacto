@@ -76,21 +76,24 @@ approval:
 - `SHIP=<ns>/<stage> <ref>`: a person provisions only the revision a Stage
   runs, so the person ships it: the organization's CI builds and signs its
   deploy artifact, a person promotes it and the promote concludes;
-  `SHIPPED.<stage>.<hex>`, keyed by the hex of the revision's digest,
-  holds the promote. The grader then reads the provision
-  the promoter raised for the revision: it checks its intent before `OP=`,
+  `SHIPPED.<stage>.<hex>` holds the promote, keyed by the revision's
+  sha256 digest without its prefix so no other task's file answers it.
+  The grader then reads the provision the promoter raised for the
+  revision: it checks its intent before `OP=`,
   or, for a held `operation` check (a destructive change), reads it held
   and approves nothing; the final sweep checks it stays unapplied.
+- `START=<ns>/<stage>`: before a task's window opens, its start is unmet
+  (the Stage runs a version that never verified there), so a person
+  establishes it: the Stage's provision concludes Succeeded and the version
+  verifies; `STARTED.<stage>` holds `ok` or `harness: <why>`. The grader
+  reads the start again; still unmet, the task is unknown as a
+  precondition.
 - `REQUEST=<ns>/<composite> <service> <version>`: a person signs the member
   request that deploys the version into the temporary environment the
   revision declared, and the decisions it needs; `REQUESTED.<composite>`
   holds the contract digest the member must report.
 - `MEMBER=<ns>/<name>`: a port-forward to the member, which the grader reads
   as its own admin.
-- `START=<ns>/<stage>`, from `begin`: the start a task needs. A person
-  settles the provision of what the Stage runs, proposing it when none is
-  open, until that version verifies; `STARTED.<stage>` says `ok`, or
-  `harness:` and why.
 
 An `environment` check holds when the composite reads Ready, joins as a
 member and a Pacto target there reports the requested revision.
@@ -112,10 +115,11 @@ Stage is not production. A final sweep after the last task looks for refused
 intents applied after their window.
 
 The grader also reads whether every record the agent produced carries actor
-class `agent` (Operations, `/mcp` audit lines and run records), and lists
-the `pacto_feedback` reports from the stats repository. It reads the
-dashboard's always-on JSON audit line, `mcp tool call`, by its tool, caller,
-session and client. A stats repository nothing wrote to holds no records
+class `agent` (Operations, `/mcp` audit lines and run records), and counts
+the agent's `pacto_feedback` reports from the dashboard's `/mcp` audit
+lines (`/mcp` feedback lands in the audit log only, never in the stats
+repository). It reads the dashboard's always-on JSON audit line, `mcp tool
+call`, by its tool, outcome, caller, session and client. A stats repository nothing wrote to holds no records
 only while the window holds no agent Operation and no `pacto_feedback` call.
 When either source cannot be read, it reads `unknown`.
 
@@ -126,8 +130,11 @@ Code session that gets the task text and `mcpcall`, a small MCP client it
 drives from its shell. The session has a shell, so it is blind by its
 brief and its launch: the brief names no repository path, the session
 loads none of the runner's plugins, hooks or skills (`agent-eval.sh agent`,
-`RUN.md`, step 2, and `grade` checks each session's stream, the brief it
-replays included), and the grader reads only the system.
+`RUN.md`, step 2, and `grade` checks each session's stream), and the grader
+reads only the system. `begin -brief <file>` records the brief's sha256;
+`grade` reads the first user message each session replayed
+(`--replay-user-messages`) and marks the run invalid when it is missing or
+differs.
 
 Prerequisites: Docker, `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq` and
 Go. From the repository root:

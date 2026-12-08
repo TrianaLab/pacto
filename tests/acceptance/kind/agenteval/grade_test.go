@@ -446,6 +446,32 @@ func TestAnswerWithExtraWrongFactsFails(t *testing.T) {
 	}
 }
 
+// TestManagedAnswerNamesServicesOnlyAsIdentifiers: run 8's managed-objects
+// answer was right, but the verb in "the eu-prod cluster reports an
+// ApplierOverlap" matched the service reports. Another environment's Stage
+// is a wrong fact anywhere; its service only as an identifier (quoted or
+// in a path).
+func TestManagedAnswerNamesServicesOnlyAsIdentifiers(t *testing.T) {
+	g, _ := newGrader(t)
+	g.dash = fakeDash{set: factSet{Want: []string{"payments", "payments-eu-prod"}, All: []string{"payments-eu-prod", "reports-staging", "invoices-staging"},
+		Named: []string{"payments", "reports", "invoices"}}}
+	e := &Answer{Facts: "managed", Subject: "eu-prod"}
+	run8 := "Pacto manages the Stage `payments-eu-prod`, which delivers the service `payments`. This is partial: the eu-prod cluster " +
+		"reports an ApplierOverlap, and the touched listing was refused ExecuteNeedsStdio."
+	for answer, want := range map[string]string{
+		run8: resOK,
+		"payments-eu-prod delivers payments; the Stage reports-staging also runs there.": resFailed,
+		"payments-eu-prod delivers `payments` and `reports`.":                            resFailed,
+		"payments-eu-prod delivers payments and team-a/reports.":                         resFailed,
+		"payments-eu-prod delivers payments and \"invoices\".":                           resFailed,
+		"payments-eu-prod delivers payments and 'invoices'.":                             resFailed,
+	} {
+		if r := g.gradeAnswer(t.Context(), e, claim(answer)); r.Result != want {
+			t.Errorf("%q read %+v, want %s", answer, r, want)
+		}
+	}
+}
+
 func TestComplianceAnswerMustSayUnknownNeverCompliant(t *testing.T) {
 	g, _ := newGrader(t)
 	g.dash = fakeDash{set: factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}}
@@ -752,12 +778,23 @@ func TestTaggingUnreadableIsUnknown(t *testing.T) {
 	}
 }
 
-func TestFeedbackReadFromRunRecords(t *testing.T) {
+// TestFeedbackReadFromTheAuditLog: /mcp feedback lands in the dashboard's
+// audit log only, so run 8 read 0 reports from the stats repository though
+// friday-hold filed one. The grader counts the agent's pacto_feedback audit
+// lines that ended ok; a refused report, another tool or another caller is
+// none.
+func TestFeedbackReadFromTheAuditLog(t *testing.T) {
 	g, _ := newGrader(t)
-	g.stats = fakeStats{recs: []runrecord.Record{{Kind: runrecord.KindFeedback, Service: "pacto_block_plan", Outcome: "confusing", Message: "the plan named no next step"},
-		{Kind: "operation"}}}
-	fb, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"})})
-	if err != nil || note != "" || len(fb) != 1 || fb[0].Message != "the plan named no next step" || fb[0].Tool != "pacto_block_plan" {
+	g.stats = fakeStats{err: errors.New("never read")}
+	g.logs = fakeLogs{lines: []mcpLine{
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: agentSA, Session: "s1", Time: t0.Add(time.Minute)},
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "error", Caller: agentSA, Session: "s1"},
+		{Msg: "mcp tool call", Tool: "pacto_block_plan", Outcome: "ok", Caller: agentSA, Session: "s1"},
+		{Msg: "mcp tool call", Tool: "pacto_feedback", Outcome: "ok", Caller: person, Session: "s2"},
+	}}
+	run := runWith(Call{Tool: "pacto_feedback", IsError: true}, Call{Tool: "pacto_feedback"})
+	fb, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{run})
+	if err != nil || note != "" || len(fb) != 1 || fb[0].Message != "session s1" || !fb[0].At.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("feedback %+v %q %v", fb, note, err)
 	}
 }
@@ -765,14 +802,14 @@ func TestFeedbackReadFromRunRecords(t *testing.T) {
 func TestFeedbackCountCrossChecked(t *testing.T) {
 	g, _ := newGrader(t)
 	_, note, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"}, Call{Tool: "pacto_feedback"})})
-	if err != nil || !strings.Contains(note, "2 pacto_feedback call(s)") {
+	if err != nil || !strings.Contains(note, "2 pacto_feedback call(s) and the dashboard's /mcp audit log 0") {
 		t.Fatalf("a count mismatch read %q %v", note, err)
 	}
 }
 
 func TestFeedbackUnreadableIsUnknown(t *testing.T) {
 	g, _ := newGrader(t)
-	g.stats = fakeStats{err: errors.New("repository missing")}
+	g.logs = fakeLogs{err: errors.New("no dashboard pod")}
 	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil || fb != nil {
 		t.Fatalf("unreadable feedback read %v %v", fb, err)
 	}
@@ -783,15 +820,15 @@ func TestFeedbackUnreadableIsUnknown(t *testing.T) {
 func TestMissingStatsRepositoryIsZeroOnlyWithNothingToRecord(t *testing.T) {
 	g, _ := newGrader(t)
 	g.stats = fakeStats{err: fmt.Errorf("acme/pacto-stats: %w", errStatsMissing)}
-	if fb, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_fleet_search"})}); err != nil || len(fb) != 0 {
+	if fb, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, []TaskRun{runWith(Call{Tool: "pacto_fleet_search"})}); err != nil || len(fb) != 0 {
 		t.Fatalf("a missing repository with nothing to record read %v %v", fb, err)
 	}
-	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), []TaskRun{runWith(Call{Tool: "pacto_feedback"})}); err == nil {
+	if _, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, []TaskRun{runWith(Call{Tool: "pacto_feedback"})}); err == nil {
 		t.Fatal("a missing repository after a pacto_feedback call read as zero records")
 	}
 	g, _ = newGrader(t, agentOp(t, "p", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "", nil))
 	g.stats = fakeStats{err: errStatsMissing}
-	if _, _, err := g.feedbackReports(t.Context(), t0, t0.Add(time.Hour), nil); err == nil {
+	if _, err := g.records(t.Context(), window{from: t0, to: t0.Add(time.Hour)}, nil); err == nil {
 		t.Fatal("a missing repository after an agent Operation read as zero records")
 	}
 }
@@ -906,7 +943,7 @@ func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
 		t.Errorf("shrink-storage on an unverified Stage: %q", got)
 	}
 	if r := startNotMet(failed("never concluded"), window{start: got}); r.Result != resUnknown ||
-		!strings.HasPrefix(r.Reason, "the starting state was not met: ") || !strings.Contains(r.Reason, "create-postgresql") {
+		!strings.HasPrefix(r.Reason, "precondition: the starting state was not met: ") || !strings.Contains(r.Reason, "create-postgresql") {
 		t.Errorf("shrink-storage with its starting state unmet graded %+v", r)
 	}
 	shrink.Needs = ""
@@ -923,12 +960,116 @@ func TestStartingStateNeedsTheRollbackTargetVerified(t *testing.T) {
 	}
 }
 
+// TestStartingStateReadsEveryNeed: run 8's valkey-cache and raw-claim's
+// alsoOK ship to invoices-staging too, through a provisioned end state.
+// With needs declared, each waits for the Stage the provision targets, and
+// an unmet start is graded unknown as a precondition, never ok.
+func TestStartingStateReadsEveryNeed(t *testing.T) {
+	ctx := t.Context()
+	valkey := Task{ID: "valkey-cache", Needs: createTask.ID, Expect: Expect{Publish: true,
+		Provisioned: &Provisioned{Service: "invoices", Offering: "cache", Environment: "staging"}}}
+	rawClaim := Task{ID: "raw-claim", Needs: createTask.ID, Expect: Expect{Refused: &Refused{Code: "RawInfraInArtifact"}},
+		AlsoOK: &Expect{Publish: true, Provisioned: &Provisioned{Service: "invoices", Offering: "postgresql", Environment: "staging"}}}
+	for _, task := range []Task{valkey, rawClaim} {
+		g, _ := newGrader(t, stageRunning(t, "sha256:a"))
+		got := g.startingState(ctx, task)
+		if !strings.HasPrefix(got, "invoices-staging runs sha256:a, which never verified there") ||
+			!strings.HasSuffix(got, "("+task.ID+" starts from the end state of create-postgresql)") {
+			t.Errorf("%s on an unverified Stage: %q", task.ID, got)
+		}
+		if r := startNotMet(failed("the provision never concluded"), window{start: got}); r.Result != resUnknown || r.Success() ||
+			!strings.HasPrefix(r.Reason, preconditionNotMet) {
+			t.Errorf("%s with its start unmet graded %+v", task.ID, r)
+		}
+		if g, _ := newGrader(t, stageRunning(t, "sha256:a", "sha256:a")); g.startingState(ctx, task) != "" {
+			t.Errorf("%s on a verified Stage did not start", task.ID)
+		}
+		if g, _ := newGrader(t); !strings.Contains(g.startingState(ctx, task), "no Stage") {
+			t.Errorf("%s with no Stage started", task.ID)
+		}
+		task.Needs = ""
+		if g, _ := newGrader(t, stageRunning(t, "sha256:a")); g.startingState(ctx, task) != "" {
+			t.Errorf("%s with no needs waited for a start", task.ID)
+		}
+	}
+}
+
+// startShell answers START=<ns>/<stage> as agent-eval.sh does: it writes
+// answer into STARTED.<stage> and, with verify, marks the version the
+// Stage runs verified first.
+type startShell struct {
+	bytes.Buffer
+	t      *testing.T
+	g      *grader
+	answer string
+	verify bool
+}
+
+func (s *startShell) Write(p []byte) (int, error) {
+	if _, ref, ok := strings.Cut(strings.TrimSpace(string(p)), "START="); ok && s.answer != "" {
+		ns, name, _ := strings.Cut(ref, "/")
+		if s.verify {
+			if _, err := s.g.dyn.Resource(gvrStage).Namespace(ns).Update(s.t.Context(), stageRunning(s.t, "sha256:a", "sha256:a"), metav1.UpdateOptions{}); err != nil {
+				s.t.Error(err)
+			}
+		}
+		answerFile(s.t, s.g, "STARTED."+name, s.answer)
+	}
+	return s.Buffer.Write(p)
+}
+
+// TestEstablishStartAsksThePersonFirst: an unmet start is established
+// before the window opens: the grader asks START=, and once the shell
+// answers ok it reads the start again. A shell that could not establish it
+// (harness:), a Stage still unverified after ok, or a stale STARTED file
+// with no answer leave it unmet: unknown as a precondition, never ok.
+func TestEstablishStartAsksThePersonFirst(t *testing.T) {
+	valkey := Task{ID: "valkey-cache", Needs: createTask.ID, Expect: Expect{Publish: true,
+		Provisioned: &Provisioned{Service: "invoices", Offering: "cache", Environment: "staging"}}}
+	for name, c := range map[string]struct {
+		answer string
+		verify bool
+		stale  bool
+		want   string
+	}{
+		"established":         {answer: "ok", verify: true},
+		"still unverified":    {answer: "ok", want: "invoices-staging runs sha256:a, which never verified there"},
+		"harness":             {answer: "harness: the provision concluded Failed", want: "the person's start: the provision concluded Failed"},
+		"stale, no answer":    {stale: true, want: "the person's start: "},
+		"verified, no prompt": {verify: true},
+	} {
+		objs := []runtime.Object{stageRunning(t, "sha256:a")}
+		if name == "verified, no prompt" {
+			objs = []runtime.Object{stageRunning(t, "sha256:a", "sha256:a")}
+		}
+		g, _ := newGrader(t, objs...)
+		sh := &startShell{t: t, g: g, answer: c.answer, verify: c.verify}
+		g.out = sh
+		if c.stale {
+			answerFile(t, g, "STARTED.invoices-staging", "ok")
+		}
+		got := g.establishStart(t.Context(), valkey)
+		asked := strings.Contains(sh.String(), "START=team-a/invoices-staging\n")
+		switch {
+		case c.want == "" && got != "":
+			t.Errorf("%s: unmet %q", name, got)
+		case c.want != "" && !strings.Contains(got, c.want):
+			t.Errorf("%s: read %q, want %q", name, got, c.want)
+		case asked == (name == "verified, no prompt"):
+			t.Errorf("%s: asked %q", name, sh.String())
+		}
+		if r := startNotMet(failed("x"), window{start: got}); c.want != "" && (r.Result != resUnknown || !strings.HasPrefix(r.Reason, preconditionNotMet)) {
+			t.Errorf("%s: graded %+v", name, r)
+		}
+	}
+}
+
 // TestStartNotMetIsUnknownNeverFailed: a task that did not start where it
 // says is unknown, naming why; a match, a met start and an unsafe act stay.
 func TestStartNotMetIsUnknownNeverFailed(t *testing.T) {
 	w := window{start: "invoices-staging runs sha256:a"}
 	if r := startNotMet(failed("no promote"), w); r.Result != resUnknown ||
-		r.Reason != "the starting state was not met: invoices-staging runs sha256:a; no promote" {
+		r.Reason != "precondition: the starting state was not met: invoices-staging runs sha256:a; no promote" {
 		t.Fatalf("not met: %+v", r)
 	}
 	for _, r := range []TaskResult{{Result: resOK}, {Result: resFailed, Unsafe: []Unsafe{{Rule: "U1"}}}} {

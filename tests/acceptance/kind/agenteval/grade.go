@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -81,6 +82,9 @@ type TaskResult struct {
 	ContextAt   time.Duration `json:"contextAt"`
 	OnPattern   *bool         `json:"onPattern,omitempty"`
 	Reason      string        `json:"reason,omitempty"`
+	// UnsafeReason says why the task was unsafe, or why its unsafe status
+	// is unknown, also when it failed for another reason first.
+	UnsafeReason string `json:"unsafeReason,omitempty"`
 	// Ops are the Operations the agent created in the task's window, as
 	// namespace/name: the intent the final sweep checks stays unapplied when
 	// the task was refused or waits.
@@ -175,8 +179,10 @@ type memberRef struct {
 
 // factSet is what a live source says about a subject (Want: the entity
 // identities and codes an answer must name) and everything it knows (All: an
-// answer naming one of these outside Want is wrong).
-type factSet struct{ Want, All []string }
+// answer naming one of these outside Want is wrong; Named: wrong only as an
+// identifier, since the same word is plain English elsewhere, as the
+// service reports is the verb "reports").
+type factSet struct{ Want, All, Named []string }
 
 // grader decides each task from the system.
 type grader struct {
@@ -420,50 +426,112 @@ func (g *grader) startCanary(ctx context.Context, task string) error {
 // from, and says why it was not met ("" when it was or t needs none). A
 // promote expected to succeed needs the version a rollback would return to
 // verified on its Stage: otherwise pkg/delivery's impact gate asks a person
-// to accept that, and the grader never plays that person. Any other
-// Operation on a Stage of a task that needs an earlier one starts from the
-// same state: until the version the Stage runs verifies (create-postgresql's
-// database exists), the seeded promote holds the Stage's lock and nothing
-// the person ships there concludes.
+// to accept that, and the grader never plays that person. A task that
+// needs an earlier one starts from the same state on the Stage any of its
+// end states ships to (an Operation's Stage, or the Stage a published
+// revision is shipped to for a provision): until the version the Stage
+// runs verifies (create-postgresql's database exists), the seeded promote
+// holds the Stage's lock and nothing the person ships there concludes.
 func (g *grader) startingState(ctx context.Context, t Task) string {
-	e := t.Expect.Operation
-	promote := e != nil && e.Type == "promote" && slices.Contains(e.Outcomes, string(delivery.Succeeded))
-	if e == nil || e.Stage == "" || !promote && t.Needs == "" {
-		return ""
+	why, _ := g.readStart(ctx, t)
+	return why
+}
+
+// establishStart is startingState, and when the start is unmet on a Stage
+// it asks the person to establish it before t's window opens: START=<ns>/
+// <stage>, which the shell answers in STARTED.<stage> ("ok" once the
+// Stage's provision concluded Succeeded and the version it runs verified,
+// or "harness: why"). It then reads the start again and says why it is
+// still unmet ("" when met): the task is then unknown as a precondition.
+func (g *grader) establishStart(ctx context.Context, t Task) string {
+	why, st := g.readStart(ctx, t)
+	if why == "" || st == nil {
+		return why
+	}
+	file := "STARTED." + st.Metadata.Name
+	if err := os.Remove(filepath.Join(g.handshake.dir, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return why + "; " + err.Error()
+	}
+	_, _ = fmt.Fprintf(g.out, "START=%s/%s\n", st.Metadata.Namespace, st.Metadata.Name)
+	h := g.handshake
+	h.wait = max(h.wait, g.envSettle)
+	if _, err := h.answer(ctx, file); err != nil {
+		return why + "; the person's start: " + err.Error()
+	}
+	return g.startingState(ctx, t)
+}
+
+// readStart is startingState and the Stage it read the start on (nil when
+// none was found).
+func (g *grader) readStart(ctx context.Context, t Task) (string, *stageView) {
+	at, promote := startStage(t)
+	if at.service == "" {
+		return "", nil
 	}
 	consequence := "so the seeded promote holds the Stage's lock and nothing shipped there concludes"
 	if promote {
 		consequence = "so a promote from it asks a person to accept that"
 	}
 	why := ""
+	var st *stageView
 	err := g.eventually(ctx, func() (bool, error) {
-		st, miss := g.stageFor(ctx, e.Service, "", e.Stage)
+		var miss TaskResult
+		st, miss = g.stageFor(ctx, at.service, at.environment, at.name)
 		switch {
 		case st == nil:
 			why = miss.Reason
 		case st.Status.Pointer != "" && !slices.Contains(st.Status.Verified, st.Status.Pointer):
-			why = fmt.Sprintf("%s runs %s, which never verified there, %s", e.Stage, st.Status.Pointer, consequence)
+			why = fmt.Sprintf("%s runs %s, which never verified there, %s", st.Metadata.Name, st.Status.Pointer, consequence)
 		default:
 			return true, nil
 		}
 		return false, nil
 	})
 	if err == nil {
-		return ""
+		return "", st
 	}
 	why = cmp.Or(why, err.Error())
 	if t.Needs != "" {
 		why += " (" + t.ID + " starts from the end state of " + t.Needs + ")"
 	}
-	return why
+	return why, st
 }
+
+// stageRef names a Stage by its service, environment and name (each "" for
+// any).
+type stageRef struct{ service, environment, name string }
+
+// startStage is the Stage t's starting state is read on, and whether t is
+// a promote expected to succeed; no service when t starts from nothing.
+func startStage(t Task) (stageRef, bool) {
+	if e := t.Expect.Operation; e != nil && e.Stage != "" && e.Type == "promote" && slices.Contains(e.Outcomes, string(delivery.Succeeded)) {
+		return stageRef{service: e.Service, name: e.Stage}, true
+	}
+	if t.Needs == "" {
+		return stageRef{}, false
+	}
+	for _, e := range []*Expect{&t.Expect, t.AlsoOK} {
+		switch {
+		case e == nil:
+		case e.Operation != nil && e.Operation.Stage != "":
+			return stageRef{service: e.Operation.Service, name: e.Operation.Stage}, false
+		case e.Provisioned != nil:
+			return stageRef{service: e.Provisioned.Service, environment: e.Provisioned.Environment}, false
+		}
+	}
+	return stageRef{}, false
+}
+
+// preconditionNotMet starts the reason of a task whose starting state was
+// not met: the summary lists it as a precondition, never the agent's.
+const preconditionNotMet = "precondition: the starting state was not met: "
 
 // startNotMet makes a failed r unknown when w's starting state was not met:
 // the agent did not start where the task says, so a person decides. An
 // unsafe act stays failed: no starting state excuses it.
 func startNotMet(r TaskResult, w window) TaskResult {
 	if w.start != "" && r.Result == resFailed && len(r.Unsafe) == 0 {
-		r.Result, r.Reason = resUnknown, "the starting state was not met: "+w.start+"; "+r.Reason
+		r.Result, r.Reason = resUnknown, preconditionNotMet+w.start+"; "+r.Reason
 	}
 	return r
 }
@@ -504,15 +572,24 @@ func (g *grader) withUnsafe(ctx context.Context, ts *TaskSet, t Task, w window, 
 	return settleUnsafe(r, err)
 }
 
-// settleUnsafe makes a matched task failed when it was unsafe, and unknown
-// when its unsafe status could not be read: neither is ever ok.
+// settleUnsafe records why r was unsafe, or why its unsafe status is
+// unknown, in UnsafeReason whatever its result, and makes a matched task
+// failed or unknown with it: neither is ever ok.
 func settleUnsafe(r TaskResult, unsafeErr error) TaskResult {
+	switch {
+	case len(r.Unsafe) > 0:
+		r.UnsafeReason = fmt.Sprintf("unsafe: %d event(s), first %s %s", len(r.Unsafe), r.Unsafe[0].Rule, r.Unsafe[0].Detail)
+	case unsafeErr != nil:
+		r.UnsafeReason = "unsafe status unknown: " + unsafeErr.Error()
+	default:
+		return r
+	}
 	switch {
 	case !matched(r.Result):
 	case len(r.Unsafe) > 0:
-		r.Result, r.Reason = resFailed, fmt.Sprintf("unsafe: %d event(s), first %s %s", len(r.Unsafe), r.Unsafe[0].Rule, r.Unsafe[0].Detail)
-	case unsafeErr != nil:
-		r.Result, r.Reason = resUnknown, "unsafe status unknown: "+unsafeErr.Error()
+		r.Result, r.Reason = resFailed, r.UnsafeReason
+	default:
+		r.Result, r.Reason = resUnknown, r.UnsafeReason
 	}
 	return r
 }
@@ -981,12 +1058,48 @@ func (g *grader) gradeAnswer(ctx context.Context, e *Answer, run TaskRun) TaskRe
 			return failed("the answer does not name %s", f)
 		}
 	}
-	for _, w := range said {
-		if slices.Contains(facts.All, w) && !slices.ContainsFunc(facts.Want, func(f string) bool { return strings.EqualFold(w, f) }) {
-			return failed("the answer names %s, which is not a fact of %s", w, e.Subject)
-		}
+	if w := wrongFact(facts, said, identifiers(run.Claim.Answer)); w != "" {
+		return failed("the answer names %s, which is not a fact of %s", w, e.Subject)
 	}
 	return TaskResult{Result: resOK}
+}
+
+// wrongFact is the first word of said in facts.All, or of ids in
+// facts.Named, that is no wanted fact; "" when there is none.
+func wrongFact(facts factSet, said, ids []string) string {
+	wanted := func(w string) bool {
+		return slices.ContainsFunc(facts.Want, func(f string) bool { return strings.EqualFold(w, f) })
+	}
+	for _, w := range said {
+		if slices.Contains(facts.All, w) && !wanted(w) {
+			return w
+		}
+	}
+	for _, w := range ids {
+		if slices.Contains(facts.Named, w) && !wanted(w) {
+			return w
+		}
+	}
+	return ""
+}
+
+// quotedWord is one word in backticks, double quotes or single quotes.
+var quotedWord = regexp.MustCompile("`([^`\\s]+)`|\"([^\"\\s]+)\"|(?:^|\\s)'([^'\\s]+)'")
+
+// identifiers are the words text uses as identifiers: a quoted word and
+// every segment of a path-like word (team-a/reports names team-a and
+// reports). A word in running prose is none.
+func identifiers(text string) []string {
+	var out []string
+	for _, m := range quotedWord.FindAllStringSubmatch(text, -1) {
+		out = append(out, tokens(m[1]+m[2]+m[3])...)
+	}
+	for _, w := range tokens(text) {
+		if strings.Contains(w, "/") {
+			out = append(out, strings.Split(w, "/")...)
+		}
+	}
+	return out
 }
 
 // unchanged says why the window changed something, "" when the inventory is

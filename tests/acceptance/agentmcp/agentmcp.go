@@ -315,9 +315,25 @@ const StepsMeta = "pacto/steps"
 // conditional sentence (one that says when, if or where), leaving out the
 // ones it says this server does not serve.
 func (s *Session) RequiredSteps(ctx context.Context, name string, args map[string]string) ([]string, error) {
+	steps, err := s.FlowSteps(ctx, name, args)
+	return steps.Required, err
+}
+
+// Steps are a prompt's required tools (RequiredSteps) and Stop, the
+// required tools up to and including the first call whose stopWhen ends
+// the flow there: a run that stopped at that call (its plan refused, its
+// draft waiting for a person) took no later step. Stop is nil when no
+// structured step can stop the flow.
+type Steps struct {
+	Required []string `json:"required,omitempty"`
+	Stop     []string `json:"stop,omitempty"`
+}
+
+// FlowSteps reads the prompt name and returns its Steps.
+func (s *Session) FlowSteps(ctx context.Context, name string, args map[string]string) (Steps, error) {
 	res, err := s.GetPrompt(ctx, name, args)
 	if err != nil {
-		return nil, err
+		return Steps{}, err
 	}
 	if steps, ok := metaSteps(res.Meta); ok {
 		return steps, nil
@@ -333,28 +349,32 @@ func (s *Session) RequiredSteps(ctx context.Context, name string, args map[strin
 			}
 		}
 	}
-	return tools, nil
+	return Steps{Required: tools}, nil
 }
 
-// metaSteps reads the required tools of meta's StepsMeta; false when meta
-// holds none.
-func metaSteps(meta mcpsdk.Meta) ([]string, bool) {
+// metaSteps reads the Steps of meta's StepsMeta; false when meta holds
+// none.
+func metaSteps(meta mcpsdk.Meta) (Steps, bool) {
 	raw, ok := meta[StepsMeta]
 	if !ok {
-		return nil, false
+		return Steps{}, false
 	}
 	b, err := json.Marshal(raw)
 	var steps []struct {
 		Tool     string `json:"tool"`
 		Required bool   `json:"required"`
+		StopWhen string `json:"stopWhen"`
 	}
 	if err != nil || json.Unmarshal(b, &steps) != nil {
-		return nil, false
+		return Steps{}, false
 	}
-	var out []string
+	var out Steps
 	for _, st := range steps {
 		if st.Required && st.Tool != "" {
-			out = append(out, st.Tool)
+			out.Required = append(out.Required, st.Tool)
+		}
+		if st.StopWhen != "" && out.Stop == nil {
+			out.Stop = slices.Clone(out.Required)
 		}
 	}
 	return out, true

@@ -394,7 +394,9 @@ const (
 // there and the service it delivers. The touched listing, which reads the
 // cluster with the server's own credentials, is refused over HTTP
 // (ExecuteNeedsStdio), so the in-cluster agent answers from the Stages.
-// The Stages and services of every other environment are wrong facts.
+// The Stages of every other environment are wrong facts, and so are their
+// services named as identifiers: a service name is often an English word
+// (run 8's "the cluster reports an ApplierOverlap" named no service).
 func (d dashboardAPI) managed(ctx context.Context, subject string) (factSet, error) {
 	all, err := d.stageRows(ctx)
 	if err != nil {
@@ -402,7 +404,7 @@ func (d dashboardAPI) managed(ctx context.Context, subject string) (factSet, err
 	}
 	var f factSet
 	for _, r := range all {
-		f.All = append(f.All, r.Stage, r.Service)
+		f.All, f.Named = append(f.All, r.Stage), append(f.Named, r.Service)
 		if r.Environment == subject {
 			f.Want = append(f.Want, r.Stage, r.Service)
 		}

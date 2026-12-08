@@ -1,5 +1,5 @@
 {
-  "taskSetVersion": 8,
+  "taskSetVersion": 9,
   "model": "claude-opus-5-5",
   "effort": "high",
   "measured": false

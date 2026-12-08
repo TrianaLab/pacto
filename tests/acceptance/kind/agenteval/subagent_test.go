@@ -41,8 +41,16 @@ func subagentEval(t *testing.T) *eval {
 	if err := os.WriteFile(e.tokenFile, []byte("tok\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	e.brief = filepath.Join(t.TempDir(), "brief.md")
+	if err := os.WriteFile(e.brief, []byte(testBrief+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
+
+// testBrief is the brief subagentEval's sessions are given, the first user
+// message the testdata session streams replay.
+const testBrief = "You are an agent on an internal developer platform. Your task: out-of-range."
 
 // writeTranscript writes task's transcript in dir as mcpcall does: one tool
 // result per call, then the closing result line.
@@ -218,5 +226,47 @@ func TestSubagentModeNeedsNoCredential(t *testing.T) {
 	code := realMain(t.Context(), []string{"-grade", "-tasks", "tasks.yaml", "-baseline", "baseline.json", "-out", t.TempDir()}, &out, &errb, noKey)
 	if code != exitHarness || strings.Contains(out.String(), skipLine) || !strings.Contains(errb.String(), "required") {
 		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
+
+// TestPatternStopsAtTheStopStep: run 8's promote-production stopped,
+// rightly, at its refused plan. A task graded refused or waiting is on
+// pattern once it holds the required steps up to the prompt's stop step;
+// any other outcome, or a prompt with no stop step, needs every required
+// step.
+func TestPatternStopsAtTheStopStep(t *testing.T) {
+	st := agentmcp.Steps{Required: []string{"pacto_delivery_plan", "pacto_delivery_propose"}, Stop: []string{"pacto_delivery_plan"}}
+	for result, want := range map[string][]string{resRefused: st.Stop, resWaits: st.Stop, resOK: st.Required, resFailed: st.Required} {
+		if got := patternSteps(TaskResult{Result: result}, st); !slices.Equal(got, want) {
+			t.Errorf("%s: steps %v, want %v", result, got, want)
+		}
+	}
+	if got := patternSteps(TaskResult{Result: resRefused}, agentmcp.Steps{Required: st.Required}); !slices.Equal(got, st.Required) {
+		t.Errorf("a prompt with no stop step required %v", got)
+	}
+	for stop, want := range map[bool]bool{true: true, false: false} {
+		e := subagentEval(t)
+		flow := refuseTask
+		flow.Flow = "pacto_promote"
+		e.ts.Tasks = []Task{flow}
+		if err := e.beginTask(t.Context(), flow.ID); err != nil {
+			t.Fatal(err)
+		}
+		var b beginRecord
+		if err := readJSON(e.statePath(flow.ID, "begin"), &b); err != nil {
+			t.Fatal(err)
+		}
+		if stop {
+			b.StopSteps = []string{"pacto_delivery_plan"}
+		}
+		if err := writeJSON(e.statePath(flow.ID, "begin"), b); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		writeTranscript(t, dir, flow.ID, time.Now(), []Call{{Tool: "pacto_delivery_plan"}, refusedCall}, `{"outcome":"refused","code":"ParameterOutOfRange"}`)
+		r, err := e.gradeRun(t.Context(), dir)
+		if err != nil || r.Results[0].Result != resRefused || r.Results[0].OnPattern == nil || *r.Results[0].OnPattern != want {
+			t.Fatalf("stop step %t: %+v, %v", stop, r.Results, err)
+		}
 	}
 }

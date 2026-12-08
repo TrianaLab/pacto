@@ -15,12 +15,13 @@ import (
 )
 
 // mcpLine is one /mcp audit line a dashboard pod logged: the always-on JSON
-// record "mcp tool call" with the tool, the caller (user, or caller as
+// record "mcp tool call" with the tool, how the call ended, the caller (user, or caller as
 // earlier lines name it), the session and the client.
 type mcpLine struct {
 	Time          time.Time `json:"time"`
 	Msg           string    `json:"msg"`
 	Tool          string    `json:"tool"`
+	Outcome       string    `json:"outcome"`
 	User          string    `json:"user"`
 	Caller        string    `json:"caller"`
 	Session       string    `json:"session"`
@@ -199,7 +200,8 @@ func (g *grader) records(ctx context.Context, w window, runs []TaskRun) ([]runre
 	return nil, nil
 }
 
-// Feedback is one pacto_feedback report as its run record holds it.
+// Feedback is one pacto_feedback report the agent filed, as the dashboard's
+// /mcp audit line of its call holds it.
 type Feedback struct {
 	Tool    string    `json:"tool"`
 	Outcome string    `json:"outcome"`
@@ -208,19 +210,22 @@ type Feedback struct {
 	At      time.Time `json:"at"`
 }
 
-// feedbackReports reads the feedback run records of [from, to] through the
-// stats repository and cross-checks their count with the pacto_feedback
+// feedbackReports reads the pacto_feedback reports the agent filed in
+// [from, to]: the dashboard's /mcp audit lines of its pacto_feedback calls
+// that ended ok, from the logs the tagging reads. /mcp feedback lands in
+// the audit log only, by design (internal/cli/dashboard_mcp.go), never in
+// the stats repository. The count is cross-checked with the pacto_feedback
 // calls the transcripts hold: a mismatch is the note. An error means the
-// records could not be read: feedback is unknown, never zero.
+// logs could not be read: feedback is unknown, never zero.
 func (g *grader) feedbackReports(ctx context.Context, from, to time.Time, runs []TaskRun) ([]Feedback, string, error) {
-	records, err := g.records(ctx, window{from: from, to: to}, runs)
+	lines, err := g.logs.mcpLines(ctx, from, to)
 	if err != nil {
-		return nil, "", err
+		return nil, "", fmt.Errorf("reading the /mcp audit lines: %w", err)
 	}
 	var out []Feedback
-	for _, r := range records {
-		if r.Kind == runrecord.KindFeedback {
-			out = append(out, Feedback{Tool: r.Service, Outcome: r.Outcome, Code: r.Reason, Message: r.Message, At: r.RecordedAt})
+	for _, l := range lines {
+		if l.Tool == "pacto_feedback" && l.Outcome == "ok" && (l.who() == g.agentUser || l.Client == clientName) {
+			out = append(out, Feedback{Tool: l.Tool, Outcome: l.Outcome, Message: "session " + l.Session, At: l.Time})
 		}
 	}
 	calls := 0
@@ -233,7 +238,7 @@ func (g *grader) feedbackReports(ctx context.Context, from, to time.Time, runs [
 	}
 	note := ""
 	if calls != len(out) {
-		note = fmt.Sprintf("the transcripts hold %d pacto_feedback call(s) and the stats repository %d feedback record(s)", calls, len(out))
+		note = fmt.Sprintf("the transcripts hold %d pacto_feedback call(s) and the dashboard's /mcp audit log %d", calls, len(out))
 	}
 	return out, note, nil
 }

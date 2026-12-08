@@ -149,7 +149,8 @@ func newFixture(t *testing.T) *fixture {
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{StepsMeta: []map[string]any{
 			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false, "when": "the plan refuses"},
-			{"tool": "pacto_delivery_operation_plan", "required": true}}},
+			{"tool": "pacto_delivery_operation_plan", "required": true, "stopWhen": "the plan is refused"},
+			{"tool": "pacto_delivery_operation_propose", "required": true}}},
 			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_candidates."}}}}, nil
 	})
 	s.AddResource(&mcpsdk.Resource{URI: changesURI, Name: "delivery changes"}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
@@ -356,8 +357,25 @@ func TestRequiredStepsReadsStructuredSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan"}; !slices.Equal(got, want) {
+	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan", "pacto_delivery_operation_propose"}; !slices.Equal(got, want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+// TestFlowStepsStopAtTheStopStep: Stop holds the required steps up to and
+// including the first call whose stopWhen ends the flow; a prompt with no
+// such call has none.
+func TestFlowStepsStopAtTheStopStep(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.FlowSteps(t.Context(), "pacto_promote", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan"}; !slices.Equal(got.Stop, want) || len(got.Required) != 3 {
+		t.Fatalf("got %+v, want stop %v", got, want)
+	}
+	if got, err := s.FlowSteps(t.Context(), "pacto_investigate", nil); err != nil || got.Stop != nil {
+		t.Fatalf("a prompt with no stop step read %+v, %v", got, err)
 	}
 }
 
