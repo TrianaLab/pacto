@@ -10,9 +10,11 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -83,7 +85,7 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 // never what only this server holds (a placement's target cluster, the
 // objects Pacto manages).
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", nil)
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
@@ -109,6 +111,18 @@ func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 	}
 	got, err := plan(t.Context(), block.Change{Kind: block.KindService, Name: "payments", Start: &block.Start{Scratch: &block.Scratch{}}}, block.Approval{})
 	expect(t, err == nil && app.BlockCallerOf(got).Declare.Dynamic == nil, "a token that reads the fleet only reads no cluster: %v", err)
+
+	// With the server's member list, a producer or member change resolves
+	// its members from it, as pacto_fleet_clusters shows them to the caller,
+	// even for a token that reads no join records; other kinds never read it.
+	listed := delivery.ClusterJoinList{Clusters: []delivery.ClusterJoinState{{UID: "u1", Name: "hub", State: delivery.JoinApproved}}}
+	members := pactomcp.ClustersProvider(func(context.Context) (delivery.ClusterJoinList, error) { return listed, nil })
+	withMembers := remoteBlockCaller(app.NewService(nil, nil), "", "", members)
+	for kind, want := range map[block.Kind]bool{block.KindProducer: true, block.KindClusterMember: true, block.KindSource: false} {
+		got, _ := withMembers(ctx, block.Change{Kind: kind, Name: "x"}, block.Approval{})
+		bc := app.BlockCallerOf(got)
+		expect(t, (bc.Members != nil) == want && (!want || bc.Joins == nil), "%s: members %v joins %v", kind, bc.Members != nil, bc.Joins)
+	}
 }
 
 // TestMCPAuthoringReadsTheExternalCatalog: over stdio --external-catalog is
@@ -125,7 +139,7 @@ func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
 // change that names no registry plans against the dashboard's own, and one
 // that names a registry keeps it.
 func TestRemoteBlockCallerPlansAgainstTheInstallationRegistry(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", nil)
 	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/other": "reg.io/other"} {
 		ctx, err := plan(t.Context(), block.Change{Kind: block.KindSource, Name: "argo-prod", Registry: named}, block.Approval{})
 		expect(t, err == nil, "%q: %v", named, err)

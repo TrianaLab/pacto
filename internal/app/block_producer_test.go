@@ -102,7 +102,11 @@ func TestProducerPlanResolvesMemberIdentity(t *testing.T) {
 		r, _ := refusal.As(err)
 		return r != nil && r.Code == code && r.Path == path
 	}
-	if _, err = k.PlanChange(t.Context(), installAws(awsPackage, "us-prod")); !codeAt(err, refusal.NotAMember, "spec.install[0].member") {
+	// A member the hub does not hold names the ones it does, and the tool
+	// that lists them.
+	_, err = k.PlanChange(t.Context(), installAws(awsPackage, "us-prod"))
+	if r, _ := refusal.As(err); !codeAt(err, refusal.NotAMember, "spec.install[0].member") || !strings.Contains(r.Message, "eu-prod (u1), eu-dev (u2), edge (u3)") ||
+		r.MCP != memberListMCP || r.CLI != memberListCLI {
 		t.Fatal(err)
 	}
 	spoofed := installAws(awsPackage)
@@ -111,7 +115,8 @@ func TestProducerPlanResolvesMemberIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	unread := producerKernel(producerReg{}, nil, false)
-	if _, err = unread.PlanChange(t.Context(), installAws(awsPackage, "eu-dev")); !codeAt(err, refusal.NoMembers, "spec.install[0].member") {
+	_, err = unread.PlanChange(t.Context(), installAws(awsPackage, "eu-dev"))
+	if r, _ := refusal.As(err); !codeAt(err, refusal.NoMembers, "spec.install[0].member") || !strings.Contains(r.Message, "the approved members read: none") || r.MCP != memberListMCP {
 		t.Fatal(err)
 	}
 }
@@ -183,7 +188,8 @@ func TestProducerPlanRefusals(t *testing.T) {
 		"unknown field": {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Edit: &block.Edit{Values: map[string]any{"credentials": "x"}}},
 		"a start":       {Kind: block.KindProducer, Name: "provider-aws", Registry: "reg.io/acme", Start: &block.Start{Import: &block.Ref{Repo: "x"}}},
 	} {
-		if _, err := k.PlanChange(t.Context(), c); !isCodeErr(err, refusal.ArgumentInvalid) {
+		_, err := k.PlanChange(t.Context(), c)
+		if r, _ := refusal.As(err); !isCodeErr(err, refusal.ArgumentInvalid) || name != "a start" && !strings.Contains(r.Message, "install [{member, identity}]") {
 			t.Fatal(name, err)
 		}
 	}
@@ -230,6 +236,19 @@ func TestProducerMembers(t *testing.T) {
 	}
 	list.Hub, list.HubKeyID = delivery.ClusterRef{UID: "hub-uid", Name: "hub"}, "hubkey"
 	m, _ := approvedMembers(list)
+	if w := memberWords(m[:2]); w != "hub (hub-uid, this hub), eu-prod (u1)" {
+		t.Fatal(w)
+	}
+	// A server's member list, as the caller may see it, replaces the
+	// caller's own join options; one that fails reads none.
+	ctx = WithBlockCaller(t.Context(), BlockCaller{Joins: &JoinOptions{}, Members: func(context.Context) (delivery.ClusterJoinList, error) { return list, nil }})
+	if got, read := s.producerMembers(ctx); len(got) != 4 || !read {
+		t.Fatal(got, read)
+	}
+	ctx = WithBlockCaller(t.Context(), BlockCaller{Members: func(context.Context) (delivery.ClusterJoinList, error) { return list, errors.New("down") }})
+	if got, read := s.producerMembers(ctx); got != nil || read {
+		t.Fatal(got, read)
+	}
 	d := producer.Doc{Spec: producer.Spec{Install: []producer.Install{{Member: "hub-uid"}}}}
 	if len(m) != 4 || resolveInstall(&d, m, true) != nil || d.Spec.Install[0].Identity != "hubkey" || !producerNeedsPerson(d.Spec.Install, m) {
 		t.Fatal(m, d)

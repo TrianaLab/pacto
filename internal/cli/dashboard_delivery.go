@@ -63,6 +63,10 @@ type dashboardIdentity struct {
 	// planMembers are the hub's approved members a promote's plan reads
 	// (Service.PlanMembers); nil reads none.
 	planMembers func(context.Context, string, map[string]bool) delivery.Members
+	// joins lists the hub's members with the dashboard's own credentials,
+	// which /mcp's pacto_fleet_clusters and a producer plan read as each
+	// caller may see them; nil reads none.
+	joins func(context.Context) delivery.ClusterJoinList
 	// planPeers are the Stages the hub's members record, which a promote's
 	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
 	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)

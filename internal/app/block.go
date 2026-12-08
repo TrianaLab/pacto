@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -182,6 +183,10 @@ type BlockCaller struct {
 	// Joins, when set, is how the hub's members are read, which a producer
 	// change resolves its install members against; nil reads none.
 	Joins *JoinOptions
+	// Members, when set, lists the hub's members as the caller may see
+	// them, read with the server's own credentials (an HTTP caller's token
+	// reads no join records); it replaces Joins.
+	Members func(context.Context) (delivery.ClusterJoinList, error)
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
 	// EditContract edits the bundle of a published service revision with

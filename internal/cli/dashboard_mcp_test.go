@@ -35,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
@@ -662,4 +663,22 @@ func TestDashboardMCPAuditLineAtDefaultLevel(t *testing.T) {
 	expect(t, line["tool"] == "pacto_fleet_get" && line["caller"] == viewerSA && line["client"] == "eval" && hasSession &&
 		line["outcome"] == "error" && line["code"] != nil, "audit line at the default level: %v\n%q\n%s", line, stderr.String(), rec.Body)
 	expect(t, stdout.Len() == 0, "the logger wrote to stdout: %q", stdout.String())
+}
+
+// TestDashboardMCPListsTheHubMembers: with the hub's member list, /mcp
+// serves pacto_fleet_clusters as the hub's review lets each caller see it
+// (a producer plan names one of its members to install on); without it no
+// tool.
+func TestDashboardMCPListsTheHubMembers(t *testing.T) {
+	_, h := newDashMCP(t)
+	expect(t, !slices.Contains(remoteToolNames(t, h, "agent"), "pacto_fleet_clusters"), "no member list, no tool")
+	w := newDashMCPWorld(t, nil)
+	w.id.joins = func(context.Context) delivery.ClusterJoinList {
+		return delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{
+			{UID: "u1", Name: "eu-prod", State: delivery.JoinApproved}, {UID: "u2", Name: "edge", State: delivery.JoinPending}}}
+	}
+	h = w.mcp(t)
+	expect(t, slices.Contains(remoteToolNames(t, h, "agent"), "pacto_fleet_clusters"), "the agent lists the members")
+	text, isErr := remoteCall(t, h, "agent", "pacto_fleet_clusters", "{}")
+	expect(t, !isErr && strings.Contains(text, `"name":"eu-prod"`), "the members: %s", text)
 }

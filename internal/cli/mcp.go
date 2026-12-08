@@ -303,7 +303,11 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // that names none plans against ("" for none).
 func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry), drafts, registry
+	var members pactomcp.ClustersProvider
+	if f != nil {
+		members = f.Opts.Clusters
+	}
+	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry, members), drafts, registry
 	return b
 }
 
@@ -335,8 +339,12 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // Pacto manages) stays unread. A change that names no registry plans
 // against registry, the installation's own: an agent on the dashboard's
 // /mcp knows no registry host, and the platform map, gates and sources it
-// plans against live there.
-func remoteBlockCaller(svc *app.Service, detected, registry string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+// plans against live there. A producer or cluster-member change resolves
+// its members from members, the hub's list as pacto_fleet_clusters shows it
+// to the caller (nil leaves the caller's own credential to read them): a
+// caller's token reads no join records, and the list it may see names no
+// more than that tool does.
+func remoteBlockCaller(svc *app.Service, detected, registry string, members pactomcp.ClustersProvider) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		if rf := remoteStart(c.Start); rf != nil {
 			return ctx, rf
@@ -350,6 +358,9 @@ func remoteBlockCaller(svc *app.Service, detected, registry string) func(ctx con
 		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, Fleet: pactomcp.ViewSnapshot(ctx)}
 		bc, err := blockCallerOn(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
 		bc.OpenAPI, bc.Objects, bc.Managed = nil, nil, nil
+		if members != nil && (c.Kind == block.KindProducer || c.Kind == block.KindClusterMember) {
+			bc.Joins, bc.Members = nil, members
+		}
 		if who.delivery != nil && (c.Kind == block.KindEnvironmentOffering || c.Kind == block.KindAdoption) {
 			bc.Delivery = who.delivery
 		}

@@ -99,7 +99,16 @@ func mcpClusters(svc *app.Service, d deps, joins *app.JoinOptions, restricted bo
 		}
 	}
 	cluster, _ := d.clusterConfig()
-	review := clusterReview(cluster, d.dynamicFor, reviewCluster)
+	return reviewedClusters(list, clusterReview(cluster, d.dynamicFor, reviewCluster))
+}
+
+// reviewedClusters is list as each signed-in caller sees it, review saying
+// whether they may approve clusterjoins: the dashboard's /mcp and an HTTP
+// pacto mcp with --auth-issuer. nil without a list.
+func reviewedClusters(list func(context.Context) delivery.ClusterJoinList, review authn.Review) pactomcp.ClustersProvider {
+	if list == nil {
+		return nil
+	}
 	return func(ctx context.Context) (delivery.ClusterJoinList, error) {
 		l := list(ctx)
 		p, ok := personFrom(ctx)
