@@ -124,7 +124,9 @@ drives from its shell. The session has a shell, so it is blind by its
 brief and its launch: the brief names no repository path, the session
 loads none of the runner's plugins, hooks or skills (`RUN.md`, step 2, and
 `grade` checks each session's stream), and the grader reads only the
-system.
+system. `begin -brief <file>` records the brief's sha256; `grade` reads
+the first user message each session replayed (`--replay-user-messages`)
+and marks the run invalid when it is missing or differs.
 
 Prerequisites: Docker, `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq` and
 Go. From the repository root:

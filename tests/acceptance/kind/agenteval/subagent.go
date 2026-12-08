@@ -40,6 +40,10 @@ type beginRecord struct {
 	// StopSteps are Steps up to the prompt's stop step (agentmcp.Steps).
 	StopSteps []string `json:"stopSteps,omitempty"`
 	Start     string   `json:"start,omitempty"`
+	// BriefSHA256 is the sha256 of the brief the task's session is given
+	// (-brief, surrounding whitespace trimmed); grade compares it with the
+	// first user message the session replayed.
+	BriefSHA256 string `json:"briefSha256"`
 	// RunnerDir is the session directory begin verified empty.
 	RunnerDir   string `json:"runnerDir"`
 	RunnerEmpty bool   `json:"runnerEmpty"`
@@ -138,6 +142,10 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if !ok {
 		return fmt.Errorf("no task %s in the task set", id)
 	}
+	brief, err := e.briefSum()
+	if err != nil {
+		return err
+	}
 	if err := emptyDir(e.runnerDir); err != nil {
 		return err
 	}
@@ -149,11 +157,25 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	b := beginRecord{At: w.from, Before: w.before, Steps: steps.Required, StopSteps: steps.Stop, Start: w.start, RunnerDir: e.runnerDir, RunnerEmpty: true}
+	b := beginRecord{At: w.from, Before: w.before, Steps: steps.Required, StopSteps: steps.Stop, Start: w.start, BriefSHA256: brief, RunnerDir: e.runnerDir, RunnerEmpty: true}
 	if w.invErr != nil {
 		b.InvErr = w.invErr.Error()
 	}
 	return writeJSON(e.statePath(id, "begin"), b)
+}
+
+// briefSum is the sha256 of the brief file e.brief: begin refuses without
+// one, since grade could not tell the session got the brief and nothing
+// more (run 8's launcher appended every task's id and text to it).
+func (e *eval) briefSum() (string, error) {
+	if e.brief == "" {
+		return "", errors.New("no -brief: begin records the sha256 of the brief the agent session is given")
+	}
+	raw, err := os.ReadFile(e.brief)
+	if err != nil {
+		return "", fmt.Errorf("reading the brief: %w", err)
+	}
+	return textSum(string(raw)), nil
 }
 
 // emptyDir fails unless dir exists and is empty: a session started there
@@ -243,7 +265,8 @@ func readRun(dir string, t Task, ts *TaskSet, start time.Time) (TaskRun, error) 
 // gradeRun reports the subagent path's run from the transcripts in dir and
 // the results -end saved. A task -end never graded is graded now; one with
 // neither a begin record nor a transcript did not run. A run whose agent
-// sessions dir does not show blind (blindness) is invalid.
+// sessions dir does not show blind (blindness), or given another brief than
+// begin recorded (briefIntegrity), is invalid.
 func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	r := Report{TaskSetVersion: e.ts.Version, Model: subagentModel, Effort: "-", Started: time.Now()}
 	if err := e.checkWrites(ctx); err != nil {
@@ -279,7 +302,14 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	r.Compare = r.Compare.invalidate(invalid)
+	differs, err := e.briefIntegrity(dir, ranIDs)
+	if err != nil {
+		return r, err
+	}
+	if invalid != "" && differs != "" {
+		invalid += "; "
+	}
+	r.Compare = r.Compare.invalidate(invalid + differs)
 	return r, nil
 }
 

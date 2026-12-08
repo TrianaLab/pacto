@@ -41,8 +41,16 @@ func subagentEval(t *testing.T) *eval {
 	if err := os.WriteFile(e.tokenFile, []byte("tok\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	e.brief = filepath.Join(t.TempDir(), "brief.md")
+	if err := os.WriteFile(e.brief, []byte(testBrief+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
+
+// testBrief is the brief subagentEval's sessions are given, the first user
+// message the testdata session streams replay.
+const testBrief = "You are an agent on an internal developer platform. Your task: out-of-range."
 
 // writeTranscript writes task's transcript in dir as mcpcall does: one tool
 // result per call, then the closing result line.

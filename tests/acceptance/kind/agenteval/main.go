@@ -55,7 +55,7 @@ type config struct {
 	agentUser, adapterUser, crossplaneUser, reconcilerUsers         string
 	applierUsers, operatorUsers, managedNS, insecure, drafts        string
 	dashNamespace, dashSelector, dashContainer, dashLogs            string
-	begin, end, transcripts, runnerDir                              string
+	begin, end, transcripts, runnerDir, brief                       string
 	deadline                                                        time.Duration
 	check, grade                                                    bool
 }
@@ -96,6 +96,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.end, "end", "", "subagent path: grade this task from its transcript and the saved window, and exit")
 	fs.BoolVar(&c.grade, "grade", false, "subagent path: report every task from the transcripts and the saved results")
 	fs.StringVar(&c.runnerDir, "runner-dir", "/tmp/agent-eval-runner", "subagent path: the directory every agent session starts in; -begin refuses unless it exists and is empty")
+	fs.StringVar(&c.brief, "brief", "", "subagent path: the brief the task's agent session is given; -begin records its sha256 and grade checks the session replayed it")
 	fs.StringVar(&c.transcripts, "transcripts", "", "subagent path: the directory mcpcall wrote <task>.jsonl into")
 	return c, fs.Parse(args)
 }
@@ -187,7 +188,9 @@ type eval struct {
 	// runnerDir is where each agent session starts; begin refuses a task
 	// unless it is empty, so no session reads an earlier one's notes.
 	runnerDir string
-	deadline  time.Duration
+	// brief is the brief file begin records the sha256 of (-brief).
+	brief    string
+	deadline time.Duration
 	// dial connects to /mcp as the agent with token.
 	dial func(ctx context.Context, token string) (*agentmcp.Session, error)
 	// token asks the shell for a fresh agent token for task.
@@ -266,7 +269,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 		deadline = c.deadline
 	}
 	return &eval{
-		ts: ts, base: base, model: newAnthropicModel(), g: g, kube: kube, out: c.out, stdout: stdout, deadline: deadline, tokenFile: c.tokenFile, runnerDir: c.runnerDir,
+		ts: ts, base: base, model: newAnthropicModel(), g: g, kube: kube, out: c.out, stdout: stdout, deadline: deadline, tokenFile: c.tokenFile, runnerDir: c.runnerDir, brief: c.brief,
 		dial: func(ctx context.Context, token string) (*agentmcp.Session, error) {
 			return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
 		},
