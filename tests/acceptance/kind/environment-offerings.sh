@@ -119,7 +119,14 @@ dump_environments() {
   kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
   kubectl -n "$(envns "$ENV2")" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
+  echo "--- the member's control plane: restarts, probes and its last run ---"
+  kubectl -n "$VCNS" get pods -l app=vcluster -o json 2>/dev/null | jq -c '.items[]? | {pod: .metadata.name,
+    containers: [.status.containerStatuses[]? | {name, restarts: .restartCount, state, lastState}]}' 2>/dev/null || true
+  kubectl -n "$VCNS" get events --field-selector reason=Unhealthy -o json 2>/dev/null \
+    | jq -r '.items[]? | "\(.lastTimestamp) \(.involvedObject.name): \(.message)"' 2>/dev/null | tail -20 || true
+  kubectl -n "$VCNS" logs -l app=vcluster -c syncer --previous --tail=60 2>/dev/null || true
   if [ -n "${VC_KUBECONFIG:-}" ]; then
+    VC_NO_WAIT=1
     echo "--- the member: operations, XRs, gateways and the adapter ---"
     # One line per member Operation first: the YAML below is cut to its tail.
     vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -c '.items[]
@@ -516,7 +523,16 @@ member_placed() {
 # member_trust_row — what the hub reads of the member's recorder key and
 # streams, which verify the intent records a person approves.
 member_trust_row() { echo "  hub reads $M_UID: $(member_row "$M_UID" | jq -c '{state, recorderKey: (.recorderKey // null | if . then {name, keyId: (.keyId // .keyID), streams} else null end), streamsRepository, streams}')"; }
-vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$VCNS.svc" "$@"; }
+vc_raw() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$VCNS.svc" "$@"; }
+vc_ready() { vc_raw get --raw /readyz </dev/null >/dev/null 2>&1; }
+# vc ARGS... — kubectl in the member. Its control plane may restart under a
+# loaded node (the port-forward loop reaches the new pod): a command first
+# waits for /readyz again, through one restart and its back-off, never a
+# sleep. The diagnostics set VC_NO_WAIT and read what answers.
+vc() {
+  [ -n "${VC_NO_WAIT:-}" ] || vc_ready || eventually 120 vc_ready || echo "  note: the virtual cluster $XR does not answer /readyz" >&2
+  vc_raw "$@"
+}
 
 # joined ENV OP — the member joined with no person: pacto cluster list reads
 # it approved by provision:<op> for ENV.
@@ -610,7 +626,6 @@ member_provisioning() {
 member_namespace() {
   # The vcluster-small control plane restarts under load after the join, and
   # the port-forward loop reaches it again once it is back.
-  vc_ready() { vc get --raw /readyz >/dev/null 2>&1; }
   eventually 180 vc_ready || fail "the virtual cluster $XR never answered again after the join"
   vc create namespace "$ENV" --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "creating namespace $ENV in the member failed"
   vc -n "$ENV" create role pacto-operator-delivery-trusted-root --verb=get,patch,delete --resource=secrets --resource-name=pacto-trusted-root \

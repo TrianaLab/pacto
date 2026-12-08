@@ -261,8 +261,17 @@ spec:
                       registry: ""
                       repository: {{ $syncerRepo }}
                       tag: {{ trimPrefix (printf "%s:" $syncerRepo) $syncer | quote }}
+                    # A control plane on a loaded node answers slowly before it
+                    # stops answering: the probes wait 10s per check and restart it
+                    # only after 3 minutes without an answer (the chart's default
+                    # restarts it after 2 minutes of 3s timeouts).
+                    probes:
+                      livenessProbe: {initialDelaySeconds: 60, periodSeconds: 10, timeoutSeconds: 10, failureThreshold: 18}
+                      readinessProbe: {periodSeconds: 5, timeoutSeconds: 10, failureThreshold: 30}
+                      startupProbe: {periodSeconds: 10, timeoutSeconds: 10, failureThreshold: 180}
+                    # The requests keep its share of a busy node's CPU and memory.
                     resources:
-                      requests: {cpu: 500m, memory: 1Gi}
+                      requests: {cpu: "1", memory: 2Gi}
                       limits: {cpu: "2", memory: 4Gi}
                     persistence:
                       volumeClaim: {size: 20Gi, retentionPolicy: Retain}
