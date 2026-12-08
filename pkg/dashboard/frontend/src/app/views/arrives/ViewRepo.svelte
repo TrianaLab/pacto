@@ -43,7 +43,7 @@
 
 {#if !repo || !r || !f}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
-  <div class="empty"><b>No repository {path}</b>Pacto has seen no contract published from it.</div>
+  <div class="ph"><h1>Repository not found</h1></div><div class="empty"><b>No repository {path}</b>Pacto has seen no contract published from it.</div>
 {:else}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
   <div class="ph"><h1>{name}</h1>{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}<span class="asof"><Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} /><AsOf asOf={repo.meta?.asOf} /></span><span class="ph-actions"><AgentPrompt spec={ap} /></span></div>

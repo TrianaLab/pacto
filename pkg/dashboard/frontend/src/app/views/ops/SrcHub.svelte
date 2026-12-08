@@ -88,10 +88,13 @@
       svg.replaceChildren(...[...m.querySelectorAll('.sg')].map((g) => { const b = g.getBoundingClientRect(); const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); l.setAttribute('x1', String(cx)); l.setAttribute('y1', String(cy)); l.setAttribute('x2', String(b.left + b.width / 2 - R.left)); l.setAttribute('y2', String(b.top + b.height / 2 - R.top)); return l; }));
     }
   }
+  let focused = '';
   $effect(() => {
     void K; void f;
     requestAnimationFrame(lines);
-    if (f) requestAnimationFrame(() => document.querySelector<HTMLElement>('#app #mtc-h')?.focus({ preventScroll: true }));
+    // the card's heading takes focus when the card opens or changes, never on a live tick that only brings new data
+    if (f && f !== focused) requestAnimationFrame(() => document.querySelector<HTMLElement>('#app #mtc-h')?.focus({ preventScroll: true }));
+    focused = f;
     // the mockup's Z_RO: the card and the nodes settle after fonts and data, so what the card covers is measured again
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => lines());

@@ -31,7 +31,7 @@
   const again = $derived(D?.svc && D.op ? (DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] ?? '') && `#/services/${encodeURIComponent(D.svc)}?op=${DAY2.find((o) => o[3] === D.op!.spec.type)![0]}` : '');
 </script>
 
-{#if !D}<div class="empty"><b>No decision {id}</b><a href="#/delivery">Back to Delivery</a></div>{:else}
+{#if !D}<div class="ph"><h1>Decision not found</h1></div><div class="empty"><b>No decision {id}</b><a href="#/delivery">Back to Delivery</a></div>{:else}
 <Crumb parts={[['Delivery', '#/delivery'], ['Needs you', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code}>{#snippet actions()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} onclick={() => openDialog({ kind: 'custom', label: `Withdraw request ${D.name}`, body: withdrawDlg })}>Withdraw request</button>{/if}{/snippet}</PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
