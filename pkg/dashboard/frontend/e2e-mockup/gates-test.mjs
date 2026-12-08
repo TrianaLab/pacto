@@ -13,13 +13,15 @@ const CASES = [['policy', { pbundle: 'oci://ghcr.io/acme/policies/pci:1.4.0@sha2
   ['progressive', { progWaves: '10,50,100' }, { progWaves: '50,10' }, 'ParameterOutOfRange', /Waves of 10,50,100%/], ['external', { extProv: 'security-scan' }, { extProv: 'stranger' }, 'BlockPublisherNotTrusted', /signed by sigstore:security@acme\.io/]];
 await go('#/');
 // On the real build the gates come from the delivery read (P37d): every marker on the Delivery map is one closed gate type,
-// one per type per step, each exactly the read's. The Build halves (gate blocks, drop, reuse, BlockInUse) arrive with the
-// building-block API and the verdict referrers with the Audit log port.
+// one per type per step, each exactly the read's. The Build halves run on the building-block API (510-S10): a rule's
+// values judged at the create flow's step 2, the Build palette and a drop onto a line, one gate block on two ladders,
+// delete refused with BlockInUse, and the gate zoom's Audit log section (the promoter evaluates a gate at each
+// transition, so the product has no Run again: the verdicts are the events about the gate).
 if (ENV.REAL) {
   await go("#/delivery");
   const G = await p.evaluate(() => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(l.gates)) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
     const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
-  const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln'];
+  const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln', 'waves', 'budget']; // waves and the error budget hold (M15a)
   ok(G.model && G.drawn.length > 0, `the Delivery map draws the read's gates (${G.drawn.length} markers)`);
   ok(G.drawn.every(([, t]) => CLOSED.includes(t)), `every gate is one closed type (${[...new Set(G.drawn.map((x) => x[1]))].join(', ')})`);
   // each ladder draws its own gates on a step (#600 M13b1): one per type per ladder per step, so a marker, a step chip's ladder row or a station holds each type once
@@ -28,8 +30,36 @@ if (ENV.REAL) {
   ok(Object.entries(steps).every(([k, ts]) => ts.every((t) => (G.read[k] || []).includes(t))), 'each gate on a step is one the read serves for it');
   await p.evaluate(() => { if (![...document.querySelectorAll('#lm-host [data-gate]')].some((e) => e.checkVisibility())) document.querySelector('#lm-host .mt-mk:not([hidden]) details')?.setAttribute('open', ''); }); // every gate folded: open one chip
   await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /Here now/.test(dg), 'a gate opens its rule, where it is set and what waits at it now'); // the mockup's gate panel: Set in, Here now await p.keyboard.press('Escape');
-  for (const w of ['every gate kind is a block with a closed schema (create flow step 2, valid and invalid values)', 'the Build palette, a drop onto a segment and one block on two ladders', 'delete refused with BlockInUse naming the places']) ENV.arrives('Build, with the building-block API (510-S10)', w);
-  ENV.arrives('Audit log, with the Metrics and sources port (M9)', 'gate verdicts as referrers in the Audit log, Run again');
+  await p.keyboard.press('Escape');
+  // a rule's values at the create flow's step 2: an invalid one is refused at the rule with its code and the way on blocked
+  await go('#/build/new?goal=gate&step=2'); await p.click('[data-cfaddrule="progressive"]'); const wv = p.locator('.cf-rule input[aria-label="Waves in percent"]');
+  await wv.fill('50,10'); await p.waitForTimeout(300);
+  ok(/rising percentages/.test(await p.locator('#cf-e-r0').innerText().catch(() => '')) && /ParameterRequired/.test(await p.locator('#cf-e-r0').innerText().catch(() => '')), 'an invalid rule value is refused at the rule with its code');
+  { const h0 = await p.evaluate(() => location.hash); await p.click('[data-cfnext]').catch(() => {}); await p.waitForTimeout(400); ok(/step=2/.test(await p.evaluate(() => location.hash)) || (await p.evaluate(() => location.hash)) === h0, 'moving on is blocked while a rule is refused'); }
+  await go('#/build/new?goal=gate&step=2'); if (!(await wv.count())) await p.click('[data-cfaddrule="progressive"]'); await wv.fill('10,50,100'); await p.waitForTimeout(300);
+  { const rt = await p.locator('.cf-rules').innerText(); ok(!(await p.locator('.cf-rule .cf-err:visible').count()) && /Waves of 10, 50, 100\b/.test(rt), `a valid rule value is accepted and said in words (${rt.replace(/\s+/g, " ").slice(-160)})`); }
+  // the Build palette offers every gate type the map reads; a drop onto a line puts the gate on the way into that environment
+  await p.evaluate(() => localStorage.clear()); await go('#/build');
+  const tiles = await p.locator('[data-gtile]').evaluateAll((e) => e.map((x) => x.dataset.gtile));
+  ok(tiles.length >= 7 && tiles.every((t) => CLOSED.includes(t)), `the palette offers every gate block the map reads (${tiles.join(', ')})`);
+  const drop = await p.evaluate(() => { const d = [...document.querySelectorAll('[data-gdrop]')].map((x) => x.dataset.gdrop); return d.at(-1) || ''; });
+  const [lad, seg] = drop.split('|'); const to = seg.split('>')[1];
+  await go(`#/build?focus=env:${to}/gate:${lad}:${seg}`); const onIt = (await p.locator('.mt-cgates li a').allInnerTexts()).map((x) => x.replace('◆', '').trim());
+  const t0 = tiles.find((t) => !onIt.includes(t)) || ''; await go('#/build');
+  await p.evaluate(([t, d]) => { const src = document.querySelector(`[data-gtile="${t}"]`), dst = document.querySelector(`[data-gdrop="${d}"]`); const dt = new DataTransfer(); src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }, [t0, drop]);
+  await p.waitForTimeout(700);
+  ok(decodeURIComponent(await p.evaluate(() => location.hash)).includes(`gate:${lad}:${seg}`) && new RegExp(`Gates on the way into ${to}[\\s\\S]*◆ ${t0}\\b`).test(await p.locator('.mt-card').innerText().catch(() => '')), `dropping ${t0} on ${seg} puts it on the way into ${to} in that ladder`);
+  // one gate block on two ladders: its zoom lists every place it guards
+  await go('#/build?focus=gb:check'); const used = await p.locator('.mt-card .rows li a.t1').allInnerTexts(); const lads = new Set(used.map((u) => u.replace(/.* in ladder /, '')));
+  ok(lads.size >= 2, `one gate block sits on several ladders, and its zoom lists them (${used.length} places, ${lads.size} ladders)`);
+  // delete refused with BlockInUse naming the place
+  await p.click('.mt-card .actions button:has-text("Delete")'); await p.locator('#dlg-root .callout').first().waitFor({ timeout: 15000 }).catch(() => {});
+  { const c = await p.locator('#dlg-root .callout').first().innerText().catch(() => ''); ok(/BlockInUse/.test(c) && /in use by ladders\./.test(c) && !(await p.locator('#dlg-root [data-act^="del:"]').count()), `deleting a gate in use is refused with BlockInUse naming the place, and offers no delete (${c.slice(0, 90)})`); }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  // the gate's verdicts: the zoom's Audit log section, the events about the gate and the way to the Audit log
+  await p.click('.mt-card .aud-fold summary'); await p.waitForTimeout(1500);
+  { const a = await p.locator('.mt-card .aud-fold').innerText(); ok(/event|No event about check/.test(a) && (await p.locator('.mt-card .aud-fold a[href^="#/audit"]').count()) === 1 && /pacto fleet audit --object/.test(a), `the gate zoom lists the events about the gate with the Audit log and its command (${a.replace(/\s+/g, ' ').slice(0, 80)})`); }
+  { const ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the gate zoom ${ax.violations.map((v) => v.id).join(',') || 0}`); }
   ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
   console.log(out.join('\n')); const nf = out.filter((x) => x.startsWith('FAIL')).length; console.log(nf ? `GATES FAILS ${nf}` : 'gates: ALL PASS'); await b.close(); process.exit(nf ? 1 : 0);
 }

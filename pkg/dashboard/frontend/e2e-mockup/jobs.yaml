@@ -300,12 +300,7 @@ jobs:
     checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
     routes: [audit, build]
     globals: [gatesAt, mGet]
-    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per ladder on a step, each one the read serves for its step, and a gate opens its rule'
-    arrives:
-      - owner: 'Build, with the building-block API (510-S10)'
-        checks: 'gate blocks with a closed schema in the create flow; the Build palette, drop and reuse; BlockInUse on delete'
-      - owner: 'Audit log, with the Metrics and sources port (M9)'
-        checks: 'gate verdicts as referrers in the Audit log, Run again'
+    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per ladder on a step, each one the read serves for its step, and a gate opens its rule; on the building-block API (510-S10) a rule''s value is refused at the create flow''s step 2 with its code and the way on blocked, the Build palette offers every gate type and a drop onto a line puts it on that step, one gate block lists its places on several ladders, delete is refused with BlockInUse, and the gate zoom''s Audit log section lists the events about it (the promoter evaluates a gate at each transition: the product has no Run again)'
   - job: gate-on-line
     file: gate-on-line.mjs
     class: data-bound
