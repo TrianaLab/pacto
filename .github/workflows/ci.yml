@@ -603,13 +603,14 @@ jobs:
           path: |
             pkg/dashboard/frontend/e2e-functional/.out
             pkg/dashboard/frontend/test-results
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
           if-no-files-found: ignore
           retention-days: 7
 
   # The approved mockup's detector suite (#600, pkg/dashboard/frontend/e2e-mockup) against the built WASM demo: parity
   # with the approved mockup on every parity route, the domain model, the vqa matrix (FAST tier: 390 and 1440; the full
-  # widths and the collapsed-sidebar pass run in layout-full.yml), axe, the taint and CSP jobs. Its jobs split over two
-  # shards (JOB_SHARD in e2e-mockup/run.sh). The `required` aggregate needs it.
+  # widths and the collapsed-sidebar pass run in layout-full.yml), axe, the taint and CSP jobs. Its jobs split over four
+  # shards (JOB_SHARD in e2e-mockup/run.sh): two ran past 65 minutes on a loaded runner. The `required` aggregate needs it.
   dashboard-mockup:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
@@ -618,7 +619,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -635,7 +636,7 @@ jobs:
         timeout-minutes: 65
         env:
           FAST: '1'
-        run: make test-browser-mockup PW_SHARD=${{ matrix.shard }}/2
+        run: make test-browser-mockup PW_SHARD=${{ matrix.shard }}/4
       - name: Upload the suite's findings
         if: failure()
         timeout-minutes: 5
@@ -643,6 +644,7 @@ jobs:
         with:
           name: dashboard-mockup-${{ matrix.shard }}
           path: pkg/dashboard/frontend/e2e-mockup/.out
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
           if-no-files-found: ignore
           retention-days: 7
 
