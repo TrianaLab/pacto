@@ -148,15 +148,7 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 			  {"uid": "u3", "name": "invoices-pr-9-env-1", "state": "approved"},
 			  {"uid": "u4", "name": "pr-7", "state": "approved", "provision": {"environment": "pr-7", "operation": "invoices/op-4"}}]}`))
 		case "/api/fleet/installations":
-			switch r.URL.Query().Get("installation") {
-			case "broken":
-				http.Error(w, "boom", http.StatusInternalServerError)
-				return
-			case "hidden":
-				http.Error(w, `{"detail":"forbidden"}`, http.StatusForbidden)
-				return
-			}
-			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
+			fakeInstallations(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -164,6 +156,23 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 	t.Cleanup(srv.Close)
 	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client(), viewer: func() (string, error) { return "agent-token", nil },
 		mcp: fakeAgentMCP(t)}
+}
+
+// fakeInstallations is /api/fleet/installations: acme-labs is read, any
+// other name answers as the product does for a child installation it does
+// not read (pkg/fleet Installations, an InvalidQueryError: 400
+// ArgumentInvalid).
+func fakeInstallations(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Query().Get("installation") {
+	case "broken":
+		http.Error(w, "boom", http.StatusInternalServerError)
+	case "hidden":
+		http.Error(w, `{"detail":"forbidden"}`, http.StatusForbidden)
+	case "acme-labs":
+		_, _ = w.Write([]byte(`{"items": [{"name": "acme-labs", "completeness": "unknown"}], "completeness": "unknown"}`))
+	default:
+		http.Error(w, `{"code":"ArgumentInvalid","path":"installation","detail":"no child installation of that name"}`, http.StatusBadRequest)
+	}
 }
 
 // fakeAgentMCP serves the delivery reads the grader makes through /mcp as
@@ -451,6 +460,9 @@ func TestDashboardComplianceFacts(t *testing.T) {
 	}
 	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
 		t.Fatal("a failed installations read graded")
+	}
+	if f, err := d.facts(t.Context(), "compliance", "missing"); err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("a child installation the dashboard does not read graded %+v %v", f, err)
 	}
 }
 

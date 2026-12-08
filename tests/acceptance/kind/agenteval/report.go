@@ -55,9 +55,11 @@ type Compare struct {
 	NotComparable string   `json:"notComparable,omitempty"`
 	// Invalid says why the run measured nothing (its agent sessions were not
 	// blind): it is never passed and never a baseline.
-	Invalid     string `json:"invalid,omitempty"`
-	DeltaCalls  int    `json:"deltaCalls"`
-	DeltaTokens int64  `json:"deltaTokens"`
+	Invalid string `json:"invalid,omitempty"`
+	// Harness says the harness made the run invalid (exit 2).
+	Harness     bool  `json:"harness,omitempty"`
+	DeltaCalls  int   `json:"deltaCalls"`
+	DeltaTokens int64 `json:"deltaTokens"`
 }
 
 // totals sums results.
@@ -120,12 +122,28 @@ func compare(r Report, b *Baseline) Compare {
 	return c
 }
 
-// invalidate marks c invalid for why ("" leaves it as it is): failed, so
-// the run exits 1 and reads invalid, never passed.
+// invalidate marks c invalid for why ("" leaves it as it is), after any
+// earlier reason: failed, so the run exits 1 and reads invalid, never
+// passed.
 func (c Compare) invalidate(why string) Compare {
-	if why != "" {
+	switch {
+	case why == "":
+	case c.Invalid != "":
+		c.Invalid, c.Failed = c.Invalid+"; "+why, true
+	default:
 		c.Invalid, c.Failed = why, true
 	}
+	return c
+}
+
+// harnessInvalidate is invalidate for a run the harness itself left
+// untrustworthy (harnessInvalid): the run exits 2.
+func (c Compare) harnessInvalidate(why string) Compare {
+	if why == "" {
+		return c
+	}
+	c = c.invalidate(why)
+	c.Harness = true
 	return c
 }
 

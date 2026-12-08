@@ -181,6 +181,8 @@ bash "$R/tests/acceptance/kind/agent-eval.sh" end "$ID" 2>&1 | tee -a /tmp/agent
    - `SHIP=<ns>/<stage> <ref>`: the organization's CI builds and signs that
      revision's deploy artifact, alice promotes it and carol settles the
      promote; the promoter then raises the provision the grader reads.
+   - `REJECT=<ns>/<name>`: carol rejects a held provision the person shipped,
+     and any VerifyUnknown hold of its ship.
    - `REQUEST=<ns>/<composite> <service> <version>`: alice signs the member
      request into the temporary environment and bob approves it.
    - `MEMBER=<ns>/<name>`: a port-forward to a member cluster, from 5690 up.

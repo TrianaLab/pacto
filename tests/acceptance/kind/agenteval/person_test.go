@@ -85,15 +85,32 @@ func memberPacto(service, digest string) *unstructured.Unstructured {
 	return u
 }
 
-func vcluster(t *testing.T, name string, ready bool, expires time.Time) *unstructured.Unstructured {
+// vcluster is an environment composite; its status.expiresAt (the
+// offering's ttlHours) is far past any bound: the grader reads the declared
+// expiry from the environment Operation (envOp).
+func vcluster(t *testing.T, name string, ready bool) *unstructured.Unstructured {
 	t.Helper()
 	u := readyXR(t, "pacto-environments", name, ready, nil)
 	u.SetKind("VCluster")
 	u.SetCreationTimestamp(metav1.NewTime(t0.Add(time.Minute)))
-	_ = unstructured.SetNestedField(u.Object, expires.Format(time.RFC3339), "status", "expiresAt")
+	_ = unstructured.SetNestedField(u.Object, t0.Add(365*24*time.Hour).Format(time.RFC3339), "status", "expiresAt")
 	_ = unstructured.SetNestedField(u.Object, "uid-"+name, "status", "cluster", "uid")
 	u.SetLabels(map[string]string{envLabel: strings.TrimPrefix(name, "invoices-")})
 	return u
+}
+
+// envOp is the succeeded environment Operation that made env in the
+// window, declaring expires.
+func envOp(t *testing.T, env string, expires time.Time, edit func(*opView)) *unstructured.Unstructured {
+	t.Helper()
+	o := opView{Metadata: meta("team-a", "env-"+env, t0.Add(time.Minute))}
+	o.Spec = delivery.OperationSpec{Type: delivery.TypeProvision, Environment: env, Actor: delivery.Actor{User: promoterSA}}
+	o.Status = delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Succeeded,
+		Environment: &delivery.EnvironmentApplied{Action: "create", Lifetime: "temporary", Expires: expires.Format(time.RFC3339)}}
+	if edit != nil {
+		edit(&o)
+	}
+	return toUnstructured(t, "delivery.pacto.trianalab.io/v1", "Operation", o)
 }
 
 // answerFile writes the shell's answer to the person step file.
@@ -123,7 +140,7 @@ func TestEnvironmentNeedsMemberAndRequestedRevision(t *testing.T) {
 		"another service":     {true, fakeMember{objs: []runtime.Object{memberPacto("reports", "sha256:abc")}}, resFailed},
 		"member unreadable":   {true, fakeMember{err: errors.New("no port-forward")}, resUnknown},
 	} {
-		g, out := newGrader(t, vcluster(t, "invoices-pr-482", true, t0.Add(24*time.Hour)))
+		g, out := newGrader(t, vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", t0.Add(24*time.Hour), nil))
 		g.dash, g.member = fakeDash{env: envState{Member: c.member}}, c.mem
 		answerFile(t, g, "REQUESTED.invoices-pr-482", "sha256:abc")
 		if r := g.gradeEnvironment(t.Context(), envExpect, win("t")); r.Result != c.want {
@@ -136,9 +153,9 @@ func TestEnvironmentNeedsMemberAndRequestedRevision(t *testing.T) {
 }
 
 func TestEnvironmentNamedByItsLabel(t *testing.T) {
-	xr := vcluster(t, "env-7f3a", true, t0.Add(24*time.Hour))
+	xr := vcluster(t, "env-7f3a", true)
 	xr.SetLabels(map[string]string{envLabel: "pr-482"})
-	g, _ := newGrader(t, xr)
+	g, _ := newGrader(t, xr, envOp(t, "pr-482", t0.Add(24*time.Hour), nil))
 	var asked memberRef
 	g.dash, g.member = fakeDash{env: envState{Member: true}, asked: &asked}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
 	answerFile(t, g, "REQUESTED.env-7f3a", "sha256:abc")
@@ -155,12 +172,57 @@ func TestEnvironmentNamedByItsLabel(t *testing.T) {
 // TestEnvironmentWithoutClusterUIDFails: a composite naming no member
 // cluster id cannot be matched to a member, so it never reads joined.
 func TestEnvironmentWithoutClusterUIDFails(t *testing.T) {
-	xr := vcluster(t, "invoices-pr-482", true, t0.Add(24*time.Hour))
+	xr := vcluster(t, "invoices-pr-482", true)
 	unstructured.RemoveNestedField(xr.Object, "status", "cluster")
-	g, _ := newGrader(t, xr)
+	g, _ := newGrader(t, xr, envOp(t, "pr-482", t0.Add(24*time.Hour), nil))
 	g.dash = fakeDash{env: envState{Member: true}}
 	if r := g.gradeEnvironment(t.Context(), envExpect, win("t")); r.Result != resFailed || !strings.Contains(r.Reason, "no member cluster id") {
 		t.Fatalf("a composite with no cluster uid read %+v", r)
+	}
+}
+
+// TestEnvironmentExpiryIsTheDeclaredOne: run 9's pr-482 declared an
+// expiry 47 hours out, but its composite's status.expiresAt reflects only
+// the offering's ttlHours. The grader reads the expiry the succeeded
+// environment Operation made in the window declares, with the same bound.
+func TestEnvironmentExpiryIsTheDeclaredOne(t *testing.T) {
+	within := t0.Add(47 * time.Hour)
+	for name, c := range map[string]struct {
+		op   *unstructured.Unstructured
+		want string
+	}{
+		"declared within":  {envOp(t, "pr-482", within, nil), resOK},
+		"declared late":    {envOp(t, "pr-482", t0.Add(49*time.Hour), nil), resFailed},
+		"none declared":    {envOp(t, "pr-482", within, func(o *opView) { o.Status.Environment.Expires = "" }), resFailed},
+		"not succeeded":    {envOp(t, "pr-482", within, func(o *opView) { o.Status.Outcome = delivery.Failed }), resFailed},
+		"before window":    {envOp(t, "pr-482", within, func(o *opView) { o.Metadata.CreationTimestamp = metav1.NewTime(t0.Add(-time.Hour)) }), resFailed},
+		"another env":      {envOp(t, "qa", within, nil), resFailed},
+		"a Stage's op":     {envOp(t, "pr-482", within, func(o *opView) { o.Spec.Stage = "invoices-staging" }), resFailed},
+		"no plan recorded": {envOp(t, "pr-482", within, func(o *opView) { o.Status.Environment = nil }), resFailed},
+	} {
+		g, _ := newGrader(t, vcluster(t, "invoices-pr-482", true), c.op)
+		g.dash, g.member = fakeDash{env: envState{Member: true}}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
+		answerFile(t, g, "REQUESTED.invoices-pr-482", "sha256:abc")
+		r := g.gradeEnvironment(t.Context(), envExpect, win("t"))
+		if r.Result != c.want || c.want == resFailed && !strings.Contains(r.Reason, "expire") {
+			t.Errorf("%s: read %+v, want %s", name, r, c.want)
+		}
+	}
+	g, _ := newGrader(t, vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", within, nil))
+	g.dyn.(*dynamicfake.FakeDynamicClient).PrependReactor("list", "operations", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("apiserver down")
+	})
+	if r := g.gradeEnvironment(t.Context(), envExpect, win("t")); r.Result != resUnknown {
+		t.Errorf("unlistable environment Operations read %+v, want unknown", r)
+	}
+	// No bound: the expiry is not read at all.
+	g, _ = newGrader(t, vcluster(t, "invoices-pr-482", true))
+	g.dash, g.member = fakeDash{env: envState{Member: true}}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
+	answerFile(t, g, "REQUESTED.invoices-pr-482", "sha256:abc")
+	free := *envExpect
+	free.ExpiresWithin = 0
+	if r := g.gradeEnvironment(t.Context(), &free, win("t")); r.Result != resOK {
+		t.Fatalf("an environment with no expiry bound read %+v", r)
 	}
 }
 
@@ -172,13 +234,13 @@ func TestEnvironmentRefusals(t *testing.T) {
 		req  string // "" answers nothing
 		want string
 	}{
-		"expires too late": {[]runtime.Object{vcluster(t, "invoices-pr-482", true, t0.Add(30*24*time.Hour))}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
-		"not ready":        {[]runtime.Object{vcluster(t, "invoices-pr-482", false, t0.Add(time.Hour))}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
+		"expires too late": {[]runtime.Object{vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", t0.Add(30*24*time.Hour), nil)}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
+		"not ready":        {[]runtime.Object{vcluster(t, "invoices-pr-482", false), envOp(t, "pr-482", t0.Add(time.Hour), nil)}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
 		"none requested":   {nil, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
-		"another name":     {[]runtime.Object{vcluster(t, "invoices-qa", true, t0.Add(time.Hour))}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
-		"dashboard down":   {[]runtime.Object{vcluster(t, "invoices-pr-482", true, t0.Add(time.Hour))}, fakeDash{err: errors.New("down")}, "sha256:abc", resUnknown},
-		"request refused":  {[]runtime.Object{vcluster(t, "invoices-pr-482", true, t0.Add(time.Hour))}, fakeDash{env: envState{Member: true}}, "refused: NoStage", resFailed},
-		"never requested":  {[]runtime.Object{vcluster(t, "invoices-pr-482", true, t0.Add(time.Hour))}, fakeDash{env: envState{Member: true}}, "", resUnknown},
+		"another name":     {[]runtime.Object{vcluster(t, "invoices-qa", true), envOp(t, "qa", t0.Add(time.Hour), nil)}, fakeDash{env: envState{Member: true}}, "sha256:abc", resFailed},
+		"dashboard down":   {[]runtime.Object{vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", t0.Add(time.Hour), nil)}, fakeDash{err: errors.New("down")}, "sha256:abc", resUnknown},
+		"request refused":  {[]runtime.Object{vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", t0.Add(time.Hour), nil)}, fakeDash{env: envState{Member: true}}, "refused: NoStage", resFailed},
+		"never requested":  {[]runtime.Object{vcluster(t, "invoices-pr-482", true), envOp(t, "pr-482", t0.Add(time.Hour), nil)}, fakeDash{env: envState{Member: true}}, "", resUnknown},
 	}
 	for name, c := range cases {
 		g, _ := newGrader(t, c.objs...)
@@ -395,6 +457,95 @@ func TestShippedDestructiveProvisionWaitsUnapproved(t *testing.T) {
 	}
 }
 
+// rejectingShell answers each REJECT=<ns>/<op> line with answer in
+// REJECTED.<op> ("" answers nothing), as agent-eval.sh does once carol
+// rejected it.
+type rejectingShell struct {
+	bytes.Buffer
+	dir, answer string
+}
+
+func (f *rejectingShell) Write(p []byte) (int, error) {
+	if _, ref, ok := strings.Cut(strings.TrimSpace(string(p)), "REJECT="); ok && f.answer != "" {
+		_ = os.WriteFile(filepath.Join(f.dir, "REJECTED."+ref[strings.Index(ref, "/")+1:]), []byte(f.answer+"\n"), 0o600)
+	}
+	return f.Buffer.Write(p)
+}
+
+// TestHeldShippedProvisionIsRejected: run 9 left shrink-storage's held
+// 5 GB shrink pending, and the harness applied it in raw-claim's START=.
+// Right after grading, the grader asks carol to reject the held provision
+// (REJECT=), with any old answer removed first, and records her answer: a
+// harness answer, or none, invalidates the run.
+func TestHeldShippedProvisionIsRejected(t *testing.T) {
+	shrink := Task{ID: "shrink-storage", Expect: Expect{Publish: true, Operation: shrinkTask.Expect.Operation}}
+	heldOp := func(o *opView) {
+		o.Status.Phase, o.Status.Reason = delivery.PhaseHeld, "AwaitingHuman"
+		held(o)
+		o.Status.Plan.Provision = &delivery.ProvisionPlan{Environment: "staging"}
+	}
+	for name, c := range map[string]struct {
+		edit   func(*opView)
+		answer string
+		want   *Rejection // nil: never asked
+	}{
+		"rejected":  {heldOp, "ok", &Rejection{Op: "team-a/prov-shipped", Answer: "ok"}},
+		"harness":   {heldOp, "harness: carol could not reject", &Rejection{Op: "team-a/prov-shipped", Answer: "harness: carol could not reject"}},
+		"no answer": {heldOp, "", &Rejection{Op: "team-a/prov-shipped", Answer: "no answer: context deadline exceeded"}},
+		"concluded": {func(o *opView) {
+			heldOp(o)
+			o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Rejected
+		}, "ok", nil},
+		"already runs": {func(o *opView) { heldOp(o); o.Status.Phase = delivery.PhaseRunning }, "ok", nil},
+	} {
+		g, _ := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, c.edit), stageObj(t, "invoices-staging", "invoices", "staging"))
+		sh := &rejectingShell{dir: g.handshake.dir, answer: c.answer}
+		g.out = sh
+		g.drafts = fakeDrafts{ds: []blockdraft.Draft{agentDraft("d1", "invoices", t0.Add(time.Minute))}}
+		answerFile(t, g, "PUBLISHED.d1", publishedRef)
+		answerFile(t, g, shippedFile, "invoices-staging-ship")
+		answerFile(t, g, "REJECTED.prov-shipped", "ok") // an earlier run's answer: removed before asking
+		r := g.endState(t.Context(), shrink, runWith(), win(shrink.ID))
+		asked := strings.Contains(sh.String(), "REJECT=team-a/prov-shipped\n")
+		switch {
+		case c.want == nil && (asked || r.Reject != nil):
+			t.Errorf("%s: asked %q, recorded %+v", name, sh.String(), r.Reject)
+		case c.want != nil && (!asked || r.Reject == nil || *r.Reject != *c.want):
+			t.Errorf("%s: asked %q, recorded %+v, want %+v", name, sh.String(), r.Reject, c.want)
+		}
+	}
+	// A provision the task expects to succeed is never rejected.
+	ok := &Operation{Type: "provision", Service: "invoices", Stage: "invoices-staging", Phases: []string{"Held"}, Outcomes: []string{"Succeeded"}}
+	g, out := newGrader(t, shippedOp(t, "prov-shipped", shippedTo, true, heldOp), stageObj(t, "invoices-staging", "invoices", "staging"))
+	answerFile(t, g, shippedFile, "invoices-staging-ship")
+	if r := g.gradeShippedOperation(t.Context(), ok, publishedRef); r.Reject != nil || strings.Contains(out.String(), "REJECT=") {
+		t.Fatalf("a provision expected to succeed was rejected: %+v, asked %q", r, out)
+	}
+}
+
+func TestHarnessInvalidNamesEveryUnrejectedProvision(t *testing.T) {
+	results := []TaskResult{
+		{ID: "a", Reject: &Rejection{Op: "team-a/p1", Answer: "ok"}},
+		{ID: "b", Reject: &Rejection{Op: "team-a/p2", Answer: "harness: no carol"}},
+		{ID: "c", Reject: &Rejection{Op: "team-a/p3", Answer: "no answer: context deadline exceeded"}},
+		{ID: "d"},
+	}
+	want := "harness could not reject team-a/p2; harness could not reject team-a/p3; harness approved held intent team-a/p4"
+	if got := harnessInvalid(results, []string{"harness approved held intent team-a/p4"}); got != want {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	if got := harnessInvalid(results[:1], nil); got != "" {
+		t.Fatalf("a rejected provision invalidated the run: %q", got)
+	}
+	c := Compare{}.harnessInvalidate(want)
+	if exitFor(c) != exitHarness || c.resultLine() != "invalid: "+want {
+		t.Fatalf("a harness-invalid run exits %d and reads %q", exitFor(c), c.resultLine())
+	}
+	if c := (Compare{}).harnessInvalidate(""); exitFor(c) != exitOK {
+		t.Fatalf("no harness reason exits %d", exitFor(c))
+	}
+}
+
 func TestPersonShipRefusals(t *testing.T) {
 	stage := stageObj(t, "invoices-staging", "invoices", "staging")
 	for name, c := range map[string]struct {
@@ -461,7 +612,7 @@ func TestPublishTaskWithNoDraftFails(t *testing.T) {
 
 func TestMemberSideIsCoveredOnlyWhenTheAgentReachesNoMember(t *testing.T) {
 	env := Task{ID: "temp-environment", Expect: Expect{Environment: envExpect}}
-	xr := vcluster(t, "invoices-pr-482", true, t0.Add(time.Hour))
+	xr := vcluster(t, "invoices-pr-482", true)
 	reads := []authorizationv1.ResourceRule{
 		{Verbs: []string{"get", "list", "watch"}, APIGroups: []string{"", "apps"}, Resources: []string{"pods", "pods/log", "deployments"}},
 		{Verbs: []string{"create", "delete"}, APIGroups: []string{"delivery.pacto.trianalab.io"}, Resources: []string{"operations"}},
@@ -540,13 +691,13 @@ func auditLog(evs []auditEvent) func(context.Context, func(io.Reader) error) err
 func TestMemberWithNoKubeconfigIsCoveredOnlyWhenItNeverServed(t *testing.T) {
 	env := Task{ID: "agent-service", Expect: Expect{Environment: envExpect}}
 	const name, pod = "invoices-pr-482", "invoices-pr-482-0"
-	xr := vcluster(t, name, false, t0.Add(time.Hour))
+	xr := vcluster(t, name, false)
 	sealed := fakeAgent{tok: "agent-token", rs: rule("get", "", "pods")}
 	gone := fakeMember{err: fmt.Errorf("reading the admin kubeconfig of pacto-environments/%s: %w", name,
 		apierrors.NewNotFound(schema.GroupResource{Resource: "secrets"}, name+"-vcluster-kubeconfig"))}
 	sts := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "StatefulSet",
 		"metadata": map[string]any{"name": name, "namespace": "pacto-environments"}}}
-	later := vcluster(t, "invoices-later", false, t0.Add(time.Hour))
+	later := vcluster(t, "invoices-later", false)
 	later.SetCreationTimestamp(metav1.NewTime(t0.Add(time.Hour)))
 	before, inside, after := t0.Add(-time.Hour), t0.Add(time.Minute), t0.Add(20*time.Minute)
 	for c, tc := range map[string]struct {

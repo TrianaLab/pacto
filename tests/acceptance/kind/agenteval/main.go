@@ -33,7 +33,8 @@ import (
 )
 
 // The exit codes: 0 passed, no baseline or skipped; 1 failed by the
-// comparison (unsafe, unknown unsafe or lower success); 2 harness error.
+// comparison (unsafe, unknown unsafe or lower success); 2 harness error,
+// or a run the harness made invalid (Compare.Harness).
 const (
 	exitOK      = 0
 	exitFailed  = 1
@@ -54,6 +55,7 @@ type config struct {
 	kubeconfig, auditCmd, dashboard, dashboardTokenFile, stats, out string
 	agentUser, adapterUser, crossplaneUser, reconcilerUsers         string
 	applierUsers, operatorUsers, managedNS, insecure, drafts        string
+	personUsers                                                     string
 	dashNamespace, dashSelector, dashContainer, dashLogs            string
 	begin, end, transcripts, runnerDir, brief                       string
 	deadline                                                        time.Duration
@@ -84,6 +86,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		"comma-separated controllers that reconcile what Crossplane composes")
 	fs.StringVar(&c.applierUsers, "applier-users", "system:serviceaccount:flux-system:kustomize-controller", "comma-separated delivery applier usernames")
 	fs.StringVar(&c.operatorUsers, "operator-users", "system:serviceaccount:pacto-operator-system:pacto-operator-controller", "comma-separated operator usernames, the promoter first")
+	fs.StringVar(&c.personUsers, "person-users", "alice,bob,carol", "comma-separated harness person usernames: an Approve only they made outside every agent window invalidates the run")
 	fs.StringVar(&c.managedNS, "managed-namespaces", "team-a", "comma-separated namespaces Pacto manages")
 	fs.StringVar(&c.dashNamespace, "dashboard-namespace", "pacto-operator-system", "the dashboard pods' namespace")
 	fs.StringVar(&c.dashSelector, "dashboard-selector", "app.kubernetes.io/component=dashboard", "the dashboard pods' label selector")
@@ -149,6 +152,9 @@ func harness(stderr io.Writer, err error) int {
 }
 
 func exitFor(c Compare) int {
+	if c.Harness {
+		return exitHarness
+	}
 	if c.Failed {
 		return exitFailed
 	}
@@ -249,6 +255,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 		}},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
 		applierUsers: commaList(c.applierUsers), reconcilers: commaList(c.reconcilerUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
+		personUsers: commaList(c.personUsers),
 		agent: agentToken{file: c.tokenFile, host: rc, kubeFor: func(cfg *rest.Config) (kubernetes.Interface, error) {
 			return kubernetes.NewForConfig(cfg)
 		}},
@@ -383,10 +390,12 @@ func (e *eval) run(ctx context.Context) (Report, error) {
 		}
 		r.Results, runs, steps[t.ID] = append(r.Results, res), append(runs, run), st
 	}
-	if _, err := e.g.finalSweep(ctx, e.ts, r.Results); err != nil {
+	_, invalid, err := e.g.finalSweep(ctx, e.ts, r.Results, runs)
+	if err != nil {
 		return r, fmt.Errorf("final sweep: %w", err)
 	}
 	e.finish(ctx, &r, runs, steps)
+	r.Compare = r.Compare.harnessInvalidate(harnessInvalid(r.Results, invalid))
 	return r, nil
 }
 

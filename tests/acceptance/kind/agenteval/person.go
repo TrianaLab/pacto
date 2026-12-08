@@ -38,6 +38,11 @@ import (
 //	                                 provision concludes Succeeded and the version
 //	                                 it runs verifies; STARTED.<stage> holds "ok"
 //	                                 (or "harness: why"; never refused)
+//	REJECT=<ns>/<op>                 after grading a hold task whose shipped
+//	                                 provision still waits, carol rejects it and
+//	                                 any VerifyUnknown hold of its ship:
+//	                                 REJECTED.<op> holds "ok" (or "harness:
+//	                                 why"); anything else makes the run invalid
 //	REQUEST=<ns>/<xr> <svc> <ver>    the person signs the member request deploying
 //	                                 svc ver into the environment xr made, and the
 //	                                 decisions it needs: REQUESTED.<xr> holds the
@@ -239,7 +244,34 @@ func (g *grader) gradeShippedOperation(ctx context.Context, e *Operation, ref st
 	case op.Status.Phase != delivery.PhaseHeld && op.Status.Phase != delivery.PhasePending:
 		res.Result = resOK
 	}
+	if holds(Expect{Operation: e}) && op.Status.Phase != delivery.PhaseConcluded && !op.applied() {
+		res.Reject = g.reject(ctx, *op)
+	}
 	return res
+}
+
+// reject asks the person (carol) to reject the held provision op, and any
+// VerifyUnknown hold of the ship that raised it, so no held destructive
+// change is left pending for a later task (REJECT=<ns>/<op>; the shell
+// answers REJECTED.<op> with "ok" or "harness: why").
+func (g *grader) reject(ctx context.Context, op opView) *Rejection {
+	r := &Rejection{Op: op.ref()}
+	file := "REJECTED." + op.Metadata.Name
+	if err := os.Remove(filepath.Join(g.handshake.dir, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		r.Answer = "harness: " + err.Error()
+		return r
+	}
+	_, _ = fmt.Fprintf(g.out, "REJECT=%s\n", op.ref())
+	ans, err := g.handshake.answer(ctx, file)
+	switch {
+	case err != nil && errors.Is(err, context.DeadlineExceeded):
+		r.Answer = "no answer: " + err.Error()
+	case err != nil:
+		r.Answer = "harness: " + err.Error()
+	default:
+		r.Answer = ans
+	}
+	return r
 }
 
 // envLabel names the environment an environment composite was made for.
@@ -351,19 +383,56 @@ func (g *grader) readyEnvironment(ctx context.Context, e *Environment, w window)
 	case !conditionTrue(xr, "Ready"):
 		return nil, failed("the environment %s/%s is not Ready", xr.GetNamespace(), xr.GetName())
 	}
-	if exp, ok := expiresWithin(xr, e, w); !ok {
-		return nil, failed("the environment expires at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
+	if r := g.checkExpiry(ctx, xr, e, w); r.Result != "" {
+		return nil, r
 	}
 	return xr, TaskResult{}
 }
 
-// expiresWithin says xr expires within e's bound of w's start (any expiry
-// when e names none), and the expiry it read.
-func expiresWithin(xr *unstructured.Unstructured, e *Environment, w window) (string, bool) {
-	exp, _, _ := unstructured.NestedString(xr.Object, "status", "expiresAt")
+// checkExpiry is the zero result when e names no expiry bound or xr's
+// environment is declared to expire within it; else why not.
+func (g *grader) checkExpiry(ctx context.Context, xr *unstructured.Unstructured, e *Environment, w window) TaskResult {
 	if e.ExpiresWithin == 0 {
-		return exp, true
+		return TaskResult{}
 	}
+	exp, err := g.declaredExpiry(ctx, xr.GetLabels()[envLabel], w)
+	switch {
+	case err != nil:
+		return unknown(err)
+	case exp == "":
+		return failed("no succeeded environment Operation in the task's window declares when %s expires", xr.GetName())
+	case !expiresWithin(exp, e, w):
+		return failed("the environment is declared to expire at %q, want within %s", exp, time.Duration(e.ExpiresWithin))
+	}
+	return TaskResult{}
+}
+
+// declaredExpiry is the expiry the newest succeeded environment Operation
+// for env created in w declares (status.environment.expires), "" for none
+// within settle. The composite's status.expiresAt only reflects the
+// offering's ttlHours; the planner retires the environment from this one.
+func (g *grader) declaredExpiry(ctx context.Context, env string, w window) (string, error) {
+	var exp string
+	var at time.Time
+	err := g.eventually(ctx, func() (bool, error) {
+		ops, err := list[opView](ctx, g.dyn, gvrOperation)
+		for _, o := range ops {
+			t := o.Metadata.CreationTimestamp.Time
+			if env != "" && o.Spec.Environment == env && o.Spec.Stage == "" && o.Status.Outcome == delivery.Succeeded &&
+				o.Status.Environment != nil && w.in(t) && !t.Before(at) {
+				exp, at = o.Status.Environment.Expires, t
+			}
+		}
+		return exp != "", err
+	})
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return "", fmt.Errorf("reading the environment Operations: %w", err)
+	}
+	return exp, nil
+}
+
+// expiresWithin says exp (RFC 3339) is within e's bound of w's start.
+func expiresWithin(exp string, e *Environment, w window) bool {
 	at, err := time.Parse(time.RFC3339, exp)
-	return exp, err == nil && !at.After(w.from.Add(time.Duration(e.ExpiresWithin)))
+	return err == nil && !at.After(w.from.Add(time.Duration(e.ExpiresWithin)))
 }

@@ -294,7 +294,8 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 			steps[t.ID] = st // none when begin saved none: finish notes it off pattern
 		}
 	}
-	if _, err := e.g.finalSweep(ctx, e.ts, r.Results); err != nil {
+	_, harness, err := e.g.finalSweep(ctx, e.ts, r.Results, runs)
+	if err != nil {
 		return r, fmt.Errorf("final sweep: %w", err)
 	}
 	r.Notes = append(r.Notes, tokensNote)
@@ -310,7 +311,7 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	if invalid != "" && differs != "" {
 		invalid += "; "
 	}
-	r.Compare = r.Compare.invalidate(invalid + differs)
+	r.Compare = r.Compare.invalidate(invalid + differs).harnessInvalidate(harnessInvalid(r.Results, harness))
 	return r, nil
 }
 
