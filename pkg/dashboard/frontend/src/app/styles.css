@@ -1896,6 +1896,10 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
   .ph a.tag, .lm-src, .nu-t { min-block-size: 24px; }
   li > .t1 > a { display: inline-block; min-block-size: 24px; line-height: 24px; }
   .lm-g, .lm-nb { min-inline-size: 24px; min-block-size: 24px; }
+  .skip, .crumbs button, .ov-all { min-block-size: 24px; }
+  .show-clear { display: inline-flex; align-items: center; min-block-size: 24px; }
+  .sp-x { min-inline-size: 24px; min-block-size: 24px; }
+  .home-adv a { display: inline-flex; align-items: center; min-block-size: 24px; }
 }
 /* the demo's <noscript> block (examples/demo/Makefile inject): shown only with JavaScript off */
 .noscript { max-inline-size: 40rem; padding: var(--sp-8) var(--sp-5); color: var(--c-text); font-family: var(--font-sans); }
