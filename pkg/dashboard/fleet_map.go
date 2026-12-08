@@ -17,17 +17,17 @@ func (s *Server) registerMapOperations(api huma.API) {
 		OperationID: "fleet-map", Method: http.MethodGet, Path: "/api/fleet/map",
 		Summary: "Fleet map", Tags: []string{"Fleet"},
 		Description: "The whole fleet as groups laid out once, by business domain, owner team, environment or cluster, with the ribbons between groups, each group's declared and observed match, contract completeness and attention, and the fleet's match and completeness. Environments follow the Stages the caller may read, else their names, and the answer says so.",
-	}, s.fleetMap)
+	}, fleetGet(s, s.fleetMap))
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-map-nodes", Method: http.MethodGet, Path: "/api/fleet/map/nodes",
 		Summary: "Fleet map group nodes", Tags: []string{"Fleet"},
 		Description: "One page of one map group's nodes, with coordinates relative to the group's centre, and the edges between them and the nodes of earlier pages. With an environment outside the environment grouping, each node says whether it runs there and with which version; no node moves.",
-	}, s.fleetMapNodes)
+	}, fleetGet(s, s.fleetMapNodes))
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-map-focus", Method: http.MethodGet, Path: "/api/fleet/map/focus",
 		Summary: "Fleet map focus", Tags: []string{"Fleet"},
 		Description: "One service's callers and callees in columns, one or two hops out, worst first, at most 9 a column, with each edge's interface, range, running version, provenance, evidence and problem.",
-	}, s.fleetMapFocus)
+	}, fleetGet(s, s.fleetMapFocus))
 }
 
 type fleetMapInput struct {
@@ -36,13 +36,7 @@ type fleetMapInput struct {
 	Teams   string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 }
 
-type fleetMapOutput struct{ Body *fleet.FleetMap }
-
-func (s *Server) fleetMap(ctx context.Context, in *fleetMapInput) (*fleetMapOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetMap(ctx context.Context, q *fleet.Query, in *fleetMapInput) (*fleet.FleetMap, error) {
 	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
 	if err != nil {
 		return nil, err
@@ -56,7 +50,7 @@ func (s *Server) fleetMap(ctx context.Context, in *fleetMapInput) (*fleetMapOutp
 		return nil, productQueryError(err)
 	}
 	scoped(&m.Meta, vs, lim)
-	return &fleetMapOutput{Body: m}, nil
+	return m, nil
 }
 
 // environmentRank ranks the environments by the promotion order of the
@@ -80,13 +74,7 @@ type fleetMapNodesInput struct {
 	Teams       string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 }
 
-type fleetMapNodesOutput struct{ Body *fleet.MapNodes }
-
-func (s *Server) fleetMapNodes(ctx context.Context, in *fleetMapNodesInput) (*fleetMapNodesOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetMapNodes(ctx context.Context, q *fleet.Query, in *fleetMapNodesInput) (*fleet.MapNodes, error) {
 	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
 	if err != nil {
 		return nil, err
@@ -96,7 +84,7 @@ func (s *Server) fleetMapNodes(ctx context.Context, in *fleetMapNodesInput) (*fl
 		return nil, productQueryError(err)
 	}
 	scoped(&res.Meta, vs, lim)
-	return &fleetMapNodesOutput{Body: res}, nil
+	return res, nil
 }
 
 type fleetMapFocusInput struct {
@@ -104,16 +92,10 @@ type fleetMapFocusInput struct {
 	Hops    int    `query:"hops" minimum:"0" maximum:"2" doc:"Hops out on each side (0 = 1, at most 2)"`
 }
 
-type fleetMapFocusOutput struct{ Body *ProductMapFocus }
-
-func (s *Server) fleetMapFocus(ctx context.Context, in *fleetMapFocusInput) (*fleetMapFocusOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetMapFocus(_ context.Context, q *fleet.Query, in *fleetMapFocusInput) (*ProductMapFocus, error) {
 	res, err := q.MapFocus(fleet.MapFocusQuery{Service: in.Service, Hops: in.Hops})
 	if err != nil {
 		return nil, productQueryError(err)
 	}
-	return &fleetMapFocusOutput{Body: productview.ToMapFocus(res)}, nil
+	return productview.ToMapFocus(res), nil
 }

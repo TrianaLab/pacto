@@ -288,11 +288,6 @@ type DeclareAcceptAnswer struct {
 	Plan      *DeclareAnswer  `json:"plan,omitempty" doc:"The fresh plan of a PlanStale refusal"`
 }
 
-type declarePlanInput struct{ Body DeclareInput }
-type declarePlanOutput struct{ Body DeclareAnswer }
-type declareAcceptInput struct{ Body DeclareAcceptInput }
-type declareAcceptOutput struct{ Body DeclareAcceptAnswer }
-
 // registerDeclareOperations registers the plan route with a declarer, and
 // the accept route only when it can also write.
 func (s *Server) registerDeclareOperations(api huma.API) {
@@ -300,49 +295,27 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 	if d == nil {
 		return
 	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-declare",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/declare",
-		Summary:     "Plan declaring an inferred service",
-		Description: "Plans what pacto block publish would publish for an inferred service, read with the person's own cluster " +
-			"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
-			"the person can sign here. It writes nothing. Signed-in and local viewers only.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *declarePlanInput) (*declarePlanOutput, error) {
-		w, err := s.declareWorkload(ctx, in.Body.ServiceKey)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := d.Plan(requestFrom(ctx), w, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &declarePlanOutput{Body: *ans}, nil
-	})
-	if !d.CanWrite() {
-		return
-	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-declare-accept",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/declare/accept",
-		Summary:     "Sign a declaration or save it as a draft",
-		Description: "Carries out a declaration plan the person reviewed, by its intent digest: publishes the declared version " +
-			"signed by the person's fresh login, saves a draft-<n> a person accepts later, or accepts a draft. It needs update " +
-			"on the workload and writes only into the service's bundle repository.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *declareAcceptInput) (*declareAcceptOutput, error) {
-		w, err := s.declareWorkload(ctx, in.Body.ServiceKey)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := d.Accept(requestFrom(ctx), w, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &declareAcceptOutput{Body: *ans}, nil
-	})
+	registerPlanAccept(api, s.declareWorkload,
+		huma.Operation{
+			OperationID: "fleet-declare",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/declare",
+			Summary:     "Plan declaring an inferred service",
+			Description: "Plans what pacto block publish would publish for an inferred service, read with the person's own cluster " +
+				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
+				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
+			Tags: []string{"Fleet"},
+		}, func(in *DeclareInput) string { return in.ServiceKey }, d.Plan,
+		d.CanWrite(), huma.Operation{
+			OperationID: "fleet-declare-accept",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/declare/accept",
+			Summary:     "Sign a declaration or save it as a draft",
+			Description: "Carries out a declaration plan the person reviewed, by its intent digest: publishes the declared version " +
+				"signed by the person's fresh login, saves a draft-<n> a person accepts later, or accepts a draft. It needs update " +
+				"on the workload and writes only into the service's bundle repository.",
+			Tags: []string{"Fleet"},
+		}, func(in *DeclareAcceptInput) string { return in.ServiceKey }, d.Accept)
 }
 
 // declares reports whether the caller can be identified for a declaration:

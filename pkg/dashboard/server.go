@@ -546,6 +546,57 @@ func (s *Server) fleetQuery(ctx context.Context) (*fleet.Query, error) {
 	return q, err
 }
 
+// bodyOf is a huma input or output whose body is T: a fleet read's answer, a
+// plan's request and answer (the OpenAPI schema is T's; the wrapper has no
+// name there).
+type bodyOf[T any] struct{ Body T }
+
+// fleetGet is the handler of a read of the viewer's fleet query: it opens the
+// query (a failure is the 503 every fleet endpoint answers with), then
+// answers what read returns from it.
+func fleetGet[I, T any](s *Server, read func(context.Context, *fleet.Query, *I) (T, error)) func(context.Context, *I) (*bodyOf[T], error) {
+	return func(ctx context.Context, in *I) (*bodyOf[T], error) {
+		q, err := s.fleetQuery(ctx)
+		if err != nil {
+			return nil, err
+		}
+		b, err := read(ctx, q, in)
+		if err != nil {
+			return nil, err
+		}
+		return &bodyOf[T]{Body: b}, nil
+	}
+}
+
+// registerPlanAccept registers a writer's plan route and, when it can write,
+// its accept route (the declarer's, the service creator's). Each first finds
+// the target its body names (target checks the caller's identity and answers
+// a hidden target as a missing one), then plans or carries out the reviewed
+// plan as the request's caller.
+func registerPlanAccept[T, PI, PA, AI, AA any](api huma.API, target func(context.Context, string) (T, error),
+	planOp huma.Operation, planKey func(*PI) string, plan func(*http.Request, T, PI) (*PA, error),
+	canWrite bool, acceptOp huma.Operation, acceptKey func(*AI) string, accept func(*http.Request, T, AI) (*AA, error)) {
+	huma.Register(api, planOp, writeStep(target, planKey, plan))
+	if canWrite {
+		huma.Register(api, acceptOp, writeStep(target, acceptKey, accept))
+	}
+}
+
+// writeStep is one route of registerPlanAccept: the target, then the step.
+func writeStep[T, I, A any](target func(context.Context, string) (T, error), key func(*I) string, step func(*http.Request, T, I) (*A, error)) func(context.Context, *bodyOf[I]) (*bodyOf[A], error) {
+	return func(ctx context.Context, in *bodyOf[I]) (*bodyOf[A], error) {
+		t, err := target(ctx, key(&in.Body))
+		if err != nil {
+			return nil, err
+		}
+		ans, err := step(requestFrom(ctx), t, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return &bodyOf[A]{Body: *ans}, nil
+	}
+}
+
 // fleetQueries are the published snapshot and the viewer's view of it.
 func (s *Server) fleetQueries(ctx context.Context) (full, viewer *fleet.Query, err error) {
 	full, err = s.opts.Fleet(ctx)

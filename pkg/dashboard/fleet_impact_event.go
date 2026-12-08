@@ -20,7 +20,7 @@ import (
 // unavailable or is removed, or b.ExternalKey changes or becomes unavailable,
 // over the viewer's snapshot. A service, an offering or an external system
 // the viewer may not see answers exactly as one that does not exist.
-func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactRequest) (*fleetImpactPostOutput, error) {
+func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactRequest) (*ProductImpact, error) {
 	if err := eventRequestErr(b); err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactR
 		reg = s.regressionEvidence(ctx, key, ev.Revision)
 	}
 	res := impact.Analyze(ctx, nil, nil, nil, nil, snap, impact.Options{Event: &ev, IncludeObserved: b.IncludeObserved, Regression: reg})
-	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, key, nil, nil, res, b.Limit, b.Offset, b.Outcome))}, nil
+	return toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, key, nil, nil, res, b.Limit, b.Offset, b.Outcome)), nil
 }
 
 // eventRequestErr refuses an event request that does not name exactly one

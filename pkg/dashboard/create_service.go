@@ -177,11 +177,6 @@ type CreateServiceAcceptAnswer struct {
 	Plan          *CreateServiceAnswer   `json:"plan,omitempty" doc:"The fresh plan of a PlanStale refusal"`
 }
 
-type createServicePlanInput struct{ Body CreateServiceInput }
-type createServicePlanOutput struct{ Body CreateServiceAnswer }
-type createServiceAcceptInput struct{ Body CreateServiceAcceptInput }
-type createServiceAcceptOutput struct{ Body CreateServiceAcceptAnswer }
-
 // registerCreateServiceOperations registers the plan route with a creator,
 // and the accept route only when it can also write. GET of the plan path
 // stays the fleet search.
@@ -190,49 +185,27 @@ func (s *Server) registerCreateServiceOperations(api huma.API) {
 	if c == nil {
 		return
 	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-create-service",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/services",
-		Summary:     "Plan creating a service from a golden path",
-		Description: "Plans the first version of a service created from a declared golden path in your view: pacto.yaml at 0.1.0, " +
-			"the offering values checked against each offering's closed schema, the repository, the revision and who signs. " +
-			"It writes nothing. It needs create services.pacto.trianalab.io in the namespace, named by the service.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *createServicePlanInput) (*createServicePlanOutput, error) {
-		p, err := s.creatablePath(ctx, in.Body.Path)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := c.Plan(requestFrom(ctx), p, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &createServicePlanOutput{Body: *ans}, nil
-	})
-	if !c.CanWrite() {
-		return
-	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-create-service-accept",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/services/accept",
-		Summary:     "Sign a created service or save it as a draft",
-		Description: "Carries out a create plan the person reviewed, by its intent digest: publishes 0.1.0 signed by the person's " +
-			"fresh login and writes its organization index entry, saves a draft-<n> a person signs later, or accepts a draft. " +
-			"Pacto holds no Git token: the answer hands over the files and the commands.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *createServiceAcceptInput) (*createServiceAcceptOutput, error) {
-		p, err := s.creatablePath(ctx, in.Body.Path)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := c.Accept(requestFrom(ctx), p, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &createServiceAcceptOutput{Body: *ans}, nil
-	})
+	registerPlanAccept(api, s.creatablePath,
+		huma.Operation{
+			OperationID: "fleet-create-service",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/services",
+			Summary:     "Plan creating a service from a golden path",
+			Description: "Plans the first version of a service created from a declared golden path in your view: pacto.yaml at 0.1.0, " +
+				"the offering values checked against each offering's closed schema, the repository, the revision and who signs. " +
+				"It writes nothing. It needs create services.pacto.trianalab.io in the namespace, named by the service.",
+			Tags: []string{"Fleet"},
+		}, func(in *CreateServiceInput) string { return in.Path }, c.Plan,
+		c.CanWrite(), huma.Operation{
+			OperationID: "fleet-create-service-accept",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/services/accept",
+			Summary:     "Sign a created service or save it as a draft",
+			Description: "Carries out a create plan the person reviewed, by its intent digest: publishes 0.1.0 signed by the person's " +
+				"fresh login and writes its organization index entry, saves a draft-<n> a person signs later, or accepts a draft. " +
+				"Pacto holds no Git token: the answer hands over the files and the commands.",
+			Tags: []string{"Fleet"},
+		}, func(in *CreateServiceAcceptInput) string { return in.Path }, c.Accept)
 }
 
 // creatablePath is the declared golden path key names in the viewer's

@@ -33,31 +33,31 @@ func (s *Server) registerProductOperations(api huma.API) {
 		OperationID: "fleet-overview", Method: http.MethodGet, Path: "/api/fleet/overview",
 		Summary: "Operational overview", Tags: []string{"Fleet"},
 		Description: "A product-oriented summary: target compliance, operational health (available, unavailable = failing, unknown, notObserved = no health capability declared, degraded), the knowledge gaps the contracts leave, ownership (consistent, conflicting, unowned, unknown), evaluation coverage, what needs attention, incomplete sources, recent evidence and suggested entry points, each with a canonical href.",
-	}, s.fleetOverview)
+	}, fleetGet(s, s.fleetOverview))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-entities", Method: http.MethodGet, Path: "/api/fleet/entities",
 		Summary: "Search entities", Tags: []string{"Fleet"},
 		Description: "Searches services, revisions, targets, owners, sources, business domains and platform offerings, returning stable navigable references. Powers global search, graph focus and entity pickers.",
-	}, s.fleetEntities)
+	}, fleetGet(s, s.fleetEntities))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-versions", Method: http.MethodGet, Path: "/api/fleet/versions",
 		Summary: "Offering provider versions", Tags: []string{"Fleet"},
 		Description: "Lists the versions of every provider of a platform offering, or of one provider, newest first, with each version's lifecycle and, when a range is given, whether it satisfies the range and the latest compatible version. The list comes from the contract revisions the fleet holds; the registry may publish others.",
-	}, s.fleetVersions)
+	}, fleetGet(s, s.fleetVersions))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-entity-detail", Method: http.MethodGet, Path: "/api/fleet/entities/{kind}",
 		Summary: "Entity detail", Tags: []string{"Fleet"},
 		Description: "Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering, external or environment), keyed by the query-param key so a key containing a slash is transported safely.",
-	}, s.fleetEntityDetail)
+	}, fleetGet(s, s.fleetEntityDetail))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-neighborhood", Method: http.MethodGet, Path: "/api/fleet/neighborhood",
 		Summary: "Bounded neighborhood", Tags: []string{"Fleet"},
 		Description: "Returns the focus entity's bounded local neighborhood across the expected, observed and differences knowledge views, with graph-ready nodes and edges.",
-	}, s.fleetNeighborhood)
+	}, fleetGet(s, s.fleetNeighborhood))
 	s.registerRelatedOperation(api)
 	s.registerAffectedOperation(api)
 	s.registerMapOperations(api)
@@ -66,33 +66,27 @@ func (s *Server) registerProductOperations(api huma.API) {
 		OperationID: "fleet-attention", Method: http.MethodGet, Path: "/api/fleet/attention",
 		Summary: "Attention list", Tags: []string{"Fleet"},
 		Description: "Returns navigable, offset-paged attention items across every category; each links to the exact affected entity and recommends a next step.",
-	}, s.fleetAttention)
+	}, fleetGet(s, s.fleetAttention))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-revision-document", Method: http.MethodGet, Path: "/api/fleet/revisions/document",
 		Summary: "Read a revision document", Tags: []string{"Fleet"},
 		Description: "Reads ONE in-bundle document body belonging to exactly the given canonical revision. The path must be one the revision already published in its docs list, or pacto.yaml for the contract document itself, which is what prevents traversal and cross-revision reads; the body is size-bounded and an oversized or unreadable document is an explicit error rather than empty content.",
-	}, s.fleetRevisionDocument)
+	}, fleetGet(s, s.fleetRevisionDocument))
 
 	if s.opts.Impact != nil {
 		huma.Register(api, huma.Operation{
 			OperationID: "fleet-impact-post", Method: http.MethodPost, Path: "/api/fleet/impact",
 			Summary: "Analyze impact by canonical identity", Tags: []string{"Fleet"},
 			Description: "Analyzes a change between two contract revisions identified by canonical revision keys. It rejects a stale snapshot id AND any revision whose exact snapshot content is not retrievable (a mutable tag or a local path), so a success always analyzed the exact content the snapshot represents. With event set it instead answers what happens if serviceKey becomes unavailable, is removed or regressed, or offeringKey, every provider of a platform offering, becomes unavailable or is removed, over the same snapshot; a regressed artifact digest cites what delivery recorded, read with the caller's own identity.",
-		}, s.fleetImpactPost)
+		}, fleetGet(s, s.fleetImpactPost))
 	}
 }
 
-type fleetOverviewOutput struct{ Body *ProductOverview }
-
-func (s *Server) fleetOverview(ctx context.Context, _ *struct{}) (*fleetOverviewOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetOverview(_ context.Context, q *fleet.Query, _ *struct{}) (*ProductOverview, error) {
 	ov := q.Overview()
 	fleet.KeepServedTools(ov.Attention.Items, fleet.NoTools) // the dashboard serves no MCP tool
-	return &fleetOverviewOutput{Body: productview.ToOverview(ov)}, nil
+	return productview.ToOverview(ov), nil
 }
 
 type fleetEntitiesInput struct {
@@ -142,8 +136,6 @@ type fleetEntitiesInput struct {
 	Offset          int      `query:"offset" minimum:"0"`
 }
 
-type fleetEntitiesOutput struct{ Body *ProductEntityList }
-
 // kinds are the entity kinds in asks for: the ones it names, else the one
 // kind its filters apply to, else none (every kind).
 func (in *fleetEntitiesInput) kinds() []string {
@@ -176,11 +168,7 @@ func (in *fleetEntitiesInput) serviceOnly() bool {
 	return in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked
 }
 
-func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fleetEntitiesOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEntitiesInput) (*ProductEntityList, error) {
 	kinds := in.kinds()
 	aud, vs, lim, err := s.scopeOf(ctx, q, in.ViewScope, in.Teams)
 	if err != nil {
@@ -213,7 +201,7 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		return nil, productQueryError(err)
 	}
 	scoped(&res.Meta, vs, lim)
-	return &fleetEntitiesOutput{Body: productview.ToEntityList(res)}, nil
+	return productview.ToEntityList(res), nil
 }
 
 type fleetVersionsInput struct {
@@ -222,13 +210,7 @@ type fleetVersionsInput struct {
 	Range    string `query:"range" doc:"Semver range such as ^16.0.0; each version reports whether it satisfies it"`
 }
 
-type fleetVersionsOutput struct{ Body *ProductOfferingVersions }
-
-func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fleetVersionsOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetVersions(_ context.Context, q *fleet.Query, in *fleetVersionsInput) (*ProductOfferingVersions, error) {
 	res, err := q.OfferingVersions(in.Offering, in.Provider, in.Range)
 	var bad *fleet.InvalidQueryError
 	if errors.As(err, &bad) {
@@ -237,7 +219,7 @@ func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fl
 	if err != nil {
 		return nil, productQueryError(err)
 	}
-	return &fleetVersionsOutput{Body: productview.ToOfferingVersions(res)}, nil
+	return productview.ToOfferingVersions(res), nil
 }
 
 type fleetEntityDetailInput struct {
@@ -247,14 +229,9 @@ type fleetEntityDetailInput struct {
 	Reached bool `query:"reached" doc:"For a service: also read, as you, when each change reached a Stage, from delivery history (changes.times says how)"`
 }
 
-type fleetEntityDetailOutput struct{ Body *ProductEntityDetail }
-
-func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInput) (*fleetEntityDetailOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetEntityDetail(ctx context.Context, q *fleet.Query, in *fleetEntityDetailInput) (*ProductEntityDetail, error) {
 	if fleet.EntityKind(in.Kind) == fleet.KindRepository {
+		var err error
 		if q, err = s.withRuns(ctx, q); err != nil {
 			return nil, err
 		}
@@ -275,7 +252,7 @@ func (s *Server) fleetEntityDetail(ctx context.Context, in *fleetEntityDetailInp
 	if out.Repository != nil {
 		out.Repository.Badges = s.badgeServices(q, res.Repository.Services)
 	}
-	return &fleetEntityDetailOutput{Body: out}, nil
+	return out, nil
 }
 
 type fleetRevisionDocumentInput struct {
@@ -283,18 +260,12 @@ type fleetRevisionDocumentInput struct {
 	Path string `query:"path" required:"true" doc:"In-bundle document path, exactly as published in the revision's docs list"`
 }
 
-type fleetRevisionDocumentOutput struct{ Body *ProductRevisionDocument }
-
-func (s *Server) fleetRevisionDocument(ctx context.Context, in *fleetRevisionDocumentInput) (*fleetRevisionDocumentOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetRevisionDocument(_ context.Context, q *fleet.Query, in *fleetRevisionDocumentInput) (*ProductRevisionDocument, error) {
 	res, err := q.RevisionDocument(in.Key, in.Path)
 	if err != nil {
 		return nil, productQueryError(err)
 	}
-	return &fleetRevisionDocumentOutput{Body: productview.ToRevisionDocument(res)}, nil
+	return productview.ToRevisionDocument(res), nil
 }
 
 type fleetNeighborhoodInput struct {
@@ -308,13 +279,7 @@ type fleetNeighborhoodInput struct {
 	MaxEdges    int    `query:"maxEdges" minimum:"0" doc:"Max edges (negatives rejected; excessive values capped)"`
 }
 
-type fleetNeighborhoodOutput struct{ Body *ProductNeighborhood }
-
-func (s *Server) fleetNeighborhood(ctx context.Context, in *fleetNeighborhoodInput) (*fleetNeighborhoodOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetNeighborhood(_ context.Context, q *fleet.Query, in *fleetNeighborhoodInput) (*ProductNeighborhood, error) {
 	res, err := q.Neighborhood(fleet.NeighborhoodQuery{
 		Kind: fleet.EntityKind(in.Kind), Key: in.Key, Perspective: fleet.Perspective(in.Perspective),
 		Direction: fleet.Direction(in.Direction),
@@ -323,7 +288,7 @@ func (s *Server) fleetNeighborhood(ctx context.Context, in *fleetNeighborhoodInp
 	if err != nil {
 		return nil, productQueryError(err)
 	}
-	return &fleetNeighborhoodOutput{Body: productview.ToNeighborhood(res)}, nil
+	return productview.ToNeighborhood(res), nil
 }
 
 type fleetAttentionInput struct {
@@ -344,13 +309,7 @@ type fleetAttentionInput struct {
 	Offset         int    `query:"offset" minimum:"0" doc:"Page offset (negatives rejected)"`
 }
 
-type fleetAttentionOutput struct{ Body *ProductAttentionList }
-
-func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*fleetAttentionOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetAttention(ctx context.Context, q *fleet.Query, in *fleetAttentionInput) (*ProductAttentionList, error) {
 	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
 	if err != nil {
 		return nil, err
@@ -366,7 +325,7 @@ func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*
 	}
 	fleet.KeepServedTools(res.Items, fleet.NoTools) // the dashboard serves no MCP tool
 	scoped(&res.Meta, vs, lim)
-	return &fleetAttentionOutput{Body: productview.ToAttentionList(res)}, nil
+	return productview.ToAttentionList(res), nil
 }
 
 // ProductImpactConsumer is a navigable affected consumer with a bounded path.
@@ -469,13 +428,7 @@ type fleetImpactPostInput struct {
 	Body impactRequest
 }
 
-type fleetImpactPostOutput struct{ Body *ProductImpact }
-
-func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) (*fleetImpactPostOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetImpactPostInput) (*ProductImpact, error) {
 	// Read only, as in fleetImpactEvent: Snapshot() would clone the whole
 	// fleet per request (1.6 s at 3000 services in the demo's wasm engine).
 	snap := q.SnapshotForSerialization()
@@ -520,7 +473,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if res.SnapshotID != snap.SnapshotID {
 		return nil, huma.Error409Conflict("snapshot changed during analysis; refetch and retry")
 	}
-	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))}, nil
+	return toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome)), nil
 }
 
 // productQueryError maps a product-query error to HTTP: absent → 404, a document
