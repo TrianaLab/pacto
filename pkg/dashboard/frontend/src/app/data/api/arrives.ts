@@ -282,7 +282,7 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule> } | null;
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string> } | null;
 export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env, null, hub);
   const gates = new Map<string, MapGate>();
@@ -295,9 +295,23 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable
 }
 const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters())))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => cached('clusters', () => api.fleetClusters()))), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
 // or a label), by ladder name; undefined when none was read
+// The ladder a new service follows, in words, from the published platform map's assignments: the default ladder and how
+// many rules assign a team, a domain or a label another one; null when no map was read (unknown, never a guess)
+export function followsWords(m: PlatformMap): string | null {
+  if (!m?.rules) return null;
+  const rs = Object.entries(m.rules); const def = rs.find(([, r]) => r.k === 'default')?.[0]; const other = rs.length - (def ? 1 : 0);
+  const rest = other ? `, unless ${other === 1 ? 'a rule' : `one of ${plural(other, 'rule')}`} on the platform map assigns its team, domain or label another` : '';
+  return def ? `A new service follows ladder ${def}${rest}.` : `The platform map assigns no default ladder: a new service follows the ladder ${plural(other, 'rule')} assign${other === 1 ? 's' : ''} its team, domain or label, and none otherwise.`;
+}
+// The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
+// block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
+const DRAWN_AS: Record<string, string> = { progressive: 'waves', vulnerability: 'vuln', approval: 'person' };
+export function gateBlocksOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string> {
+  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
+}
 export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
   const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
   if (!Array.isArray(as)) return undefined;
@@ -324,7 +338,8 @@ export function runsOf(env: { environments?: { environment: string; pointer?: st
 }
 export const readRuns = (): Promise<Runs> => cached('arr:runs', () => soft(readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
-export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(cached('clusters', () => api.fleetClusters()).then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
+// the joined members a placement may name: the hub and every member a person approved, never a join request still pending
+export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(cached('clusters', () => api.fleetClusters()).then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x) : null))));
 // Each environment's environment offering, by environment: the target.offering of every published placement (pacto block
 // list --kind placement); null when Pacto could not read the placements, so an offering is unknown, never none
 export const readEnvOfferings = (): Promise<Record<string, string> | null> => cached('arr:envoff', () => soft(api.blockList({ kind: 'placement' }).then((l) => {

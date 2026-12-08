@@ -1,6 +1,7 @@
 // The catalog area's chunk (#600, phase M7): its page and the read that fills it before it renders.
 import type { Route } from '../../router.ts';
 import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
+import { readMap } from '../../data/api/arrives.ts';
 import { filteredOfferings, auditOf, catalogWithFacts, pickPage, withEntries, catalogObjects, goldenPath, goldenPathPage, offering, offeringPage } from '../../data/api/offerings.ts';
 
 export { default } from './Area.svelte';
@@ -8,7 +9,7 @@ export { default } from './Area.svelte';
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [seg0, n = '', sub = ''] = r.seg;
   if (seg0 === 'interfaces' || seg0 === 'adapters') return { canon: await readCanonical(seg0 === 'interfaces' ? 'interface' : 'adapter', n) };
-  if (seg0 === 'golden-paths') return { gp: await (sub === 'create' ? goldenPath(n) : goldenPathPage(n)) };
+  if (seg0 === 'golden-paths') { const [gp, map] = await Promise.all([sub === 'create' ? goldenPath(n) : goldenPathPage(n), readMap()]); return { gp, map }; }
   // past one page of declared offerings the Offerings tab pages them by the server's offsets (?pk=), as the picker does
   if (!n) {
     const pk = +(r.query.get('pk') ?? '') || 1;

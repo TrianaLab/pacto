@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -423,7 +423,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(p.teams).toEqual(['payments']);
     resetCore(); // a cluster joined: a new snapshot, so one shared clusters read answers again
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
-    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [{ name: 'eu-prod', uid: 'e' }], ...meta });
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [{ name: 'eu-prod', uid: 'e', state: 'approved' }, { name: 'ap-dev', uid: 'p', state: 'pending' }], ...meta });
     const g = await load(at('#/build/new?goal=gate&step=1'));
     expect(g.clusters).toEqual(['hub', 'eu-prod']);
     expect((g.map as NonNullable<PlatformMap>).ladders.map((l) => l.name)).toEqual(['web']);
@@ -446,7 +446,14 @@ describe('the arrives-with routes (M10)', () => {
     expect((document.body.querySelector('[data-cff="seg"]') as HTMLInputElement).checked).toBe(true);
     unmount(one);
     document.body.innerHTML = '';
-    const two = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=2'), map, clusters: ['hub'] } });
+    // one gate per type on each step: the step already has an approval gate, so approvals are disabled and say why
+    const h = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=2'), map, clusters: ['hub'] } }); flushSync();
+    const btn = document.body.querySelector('[data-cfaddrule="approval"]') as HTMLButtonElement;
+    expect(btn.disabled).toBe(true); expect(btn.title).toMatch(/GateAlreadyOnStep$/);
+    unmount(h); document.body.innerHTML = '';
+    // on a step with no gate yet, approvals are a rule to add
+    const bare = { ...map, ladders: map.ladders.map((l) => ({ ...l, gates: {} })) };
+    const two = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=2'), map: bare, clusters: ['hub'] } });
     flushSync();
     (document.body.querySelector('[data-cfaddrule="approval"]') as HTMLButtonElement).click();
     flushSync();
@@ -774,3 +781,15 @@ describe('the arrives-with routes (M10)', () => {
     unmount(plan);
   });
 });
+
+describe('platform map words (#600 M15c)', () => {
+  it('a step that names a published gate block opens the gate type the Stages draw it as', () => {
+    expect(gateBlocksOf([{ name: 'rollout', values: { type: 'progressive' } }, { name: 'sec', values: { type: 'vulnerability' } }, { name: 'x' }])).toEqual({ rollout: 'waves', sec: 'vuln' });
+  });
+  it('names the default ladder a new service follows and the rules that assign another, unknown without a map', () => {
+    const m = { rungs: [], ladders: [], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as PlatformMap;
+    expect(followsWords(m)).toBe('A new service follows ladder test-prod, unless a rule on the platform map assigns its team, domain or label another.');
+    expect(followsWords(null)).toBeNull();
+  });
+});
+

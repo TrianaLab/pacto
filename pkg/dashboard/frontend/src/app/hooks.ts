@@ -7,6 +7,7 @@ import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
 import { titleTruncated, markScrollers } from './kit/post.ts';
 import { lastModel } from './data/api/delivery.ts';
+import { readMap } from './data/api/arrives.ts';
 
 // What an area registers for the suite (the fleet map's bench); __mock reads it, so window stays written only here.
 export const areaHooks: { bench?: (frames?: number) => unknown } = {};
@@ -35,6 +36,8 @@ export function installHooks() {
     markScrollers: () => markScrollers(),
     // Delivery's model as the map last drew it, in the mockup's shape: orgLadder() the environments and ladders, lmModel() with the changes
     orgLadder: () => { const m = lastModel(); return m && { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }; },
+    // the platform map Your platform and the create flow read (environments, ladders and their gates, availability)
+    platformMap: () => readMap(),
     lmModel: () => { const m = lastModel(); return m && { M: m, L: { kind: m.flat ? 'flat' : 'ladder', rungs: m.rungs, ladders: m.ladders, temp: m.temp }, flat: m.flat, envs: m.rungs, toks: m.toks }; },
   });
 }

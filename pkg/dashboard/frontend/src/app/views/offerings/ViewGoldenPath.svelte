@@ -19,8 +19,11 @@
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { sigOf, toneOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
+  import { followsWords, type PlatformMap } from '../../data/api/arrives.ts';
 
-  let { gp: page, name }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string } = $props();
+  let { gp: page, name, map = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap } = $props();
+  // the ladder a service created from it follows: the platform map's assignment, never a copy in the template
+  const follows = $derived(followsWords(map));
   const gp = $derived(page && 'd' in page ? page : null);
   // an inferred golden path is its catalog card: where it was found, Open in its portal and Accept (catalog-19)
   const inf = $derived(page && 'inferred' in page ? page.inferred : null);
@@ -61,7 +64,7 @@
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
   </Fig>
-  {#if cmd}<section class="card gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/if}
+  {#if cmd}<section class="card gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/if}
   <div class="folds"><details class="fold"><summary><b>Every service it created</b><span class="more">{plural(nKids, 'service')}, one square each</span></summary><div class="fold-b">{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: toneOf(v.status), items: 1 }))} page={+(q().get('wpage') ?? '') || 1} />{:else}<p class="more">No service was created from it yet that you can see.</p>{/if}</div></details></div>
   <AudSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
