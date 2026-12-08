@@ -1140,8 +1140,9 @@ legend:not(.visually-hidden) + * { clear: both; }
 .pe-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; padding: 0; } .pe-chips:empty { display: none; }
 .pe-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-surface-raised); font-size: var(--text-sm); color: var(--c-text); }
 .pe-chip { max-inline-size: 100%; } .pe-chip > span { min-width: 0; overflow-wrap: anywhere; }
-.pe-chip button { flex: none; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border: 0; border-radius: var(--radius-round); background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-base); }
-.pe-chip button:hover, .pe-chip button:focus-visible { background: var(--c-surface-hover); color: var(--c-err); }
+.pe-chip button:not(.btn) { flex: none; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border: 0; border-radius: var(--radius-round); background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-base); }
+.pe-chip button:not(.btn):hover, .pe-chip button:not(.btn):focus-visible { background: var(--c-surface-hover); color: var(--c-err); }
+.pe-chip > .btn { flex: none; white-space: nowrap; }
 .pe-add { display: flex; gap: 6px; align-items: center; } .pe-add input { flex: 1 1 auto; min-width: 0; }
 .pe-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; color: var(--c-text-2); } .pe-rl { display: inline-flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--c-text-2); } .pe-step { margin-top: 6px; } .pe-step > summary { cursor: pointer; font-size: var(--text-sm); min-block-size: 28px; display: flex; align-items: center; } .pe-range input { inline-size: 10ch; } .pe-range .dd { min-inline-size: 18ch; }
 .pe-lock { display: block; padding: 6px 0 0; font-weight: var(--weight-semibold); color: var(--c-text); } .pe-lock .more { display: block; font-weight: var(--weight-regular); }
