@@ -657,7 +657,7 @@ checkout_version() {
   find "$dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
   cp -R "$STORY/contracts/$svc/$v/." "$dir/"
   cp "$KEYS/cosign.key" "$dir/cosign.key"
-  perl -pi -e "s#registry\\.example/story#${REG_HOST}/story#g" "$dir/pacto.yaml"
+  perl -pi -e "s#registry\\.pacto\\.demo/story#${REG_HOST}/story#g" "$dir/pacto.yaml"
   # The interface payments (http) or pay-agent (tools) declares is served by
   # its Service's port 8080:
   # Kubernetes knowledge that lives on the Pacto resource, not the contract.
@@ -890,7 +890,7 @@ story_pactify() {
   beat pactify
   local dir="$WORK/fraud"
   rm -rf "$dir"; cp -R "$STORY/plain/fraud" "$dir"
-  perl -pi -e "s#registry\\.example/story#${REG_HOST}/story#g" "$dir/k8s/deployment.yaml"
+  perl -pi -e "s#registry\\.pacto\\.demo/story#${REG_HOST}/story#g" "$dir/k8s/deployment.yaml"
   # The demo's registry speaks plain HTTP: an init flag that names it in a next
   # step. pacto init writes no publish section, so pacto publish derives one.
   echo "  \$ pacto init --delivery --owner risk --insecure-registry"
