@@ -196,7 +196,8 @@ func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	// The installer writes what its charts install, Helm's release storage
 	// among it. The vcluster writer is checked by name only: any vc-*
 	// account of the namespace but vc-workload-* writes a Secret or
-	// ConfigMap under any name, never a composed one; the policy does not
+	// ConfigMap under any name, never a composed one but its own host copy
+	// (TestCompositionInstallerVclusterHostCopy); the policy does not
 	// tie the account to a release the installer installed.
 	allowed(t, sa(installer).Create(ctx, secretIn(envNS, "sh.helm.release.v1."+uniq("env")+".v1")))
 	// An object another writer created is never adopted, by Crossplane core
@@ -222,6 +223,38 @@ func TestCompositionInstallerNamespaceWriters(t *testing.T) {
 	// Outside Pacto's namespaces the policy checks nothing.
 	allowed(t, alice.Create(ctx, secretIn("team-break", uniq("free"))))
 	allowed(t, alice.Create(ctx, composedSource("team-break", uniq("src"))))
+}
+
+// TestCompositionInstallerVclusterHostCopy (sec-c p12 fixL): vcluster syncs
+// the member's recorder key and Evidence Server trust in from the copies the
+// composition composes, and back out as host copies of the virtual Secrets
+// a member pod mounts, labels included, so the host copy reads composed.
+// The vcluster account writes such a copy when it carries that account's own
+// release as vcluster.loft.sh/managed-by, on the new object and the old one;
+// nobody else, Crossplane core included, updates a copy, so a vcluster
+// account never writes a composed object a composition then adopts.
+func TestCompositionInstallerVclusterHostCopy(t *testing.T) {
+	ctx := context.Background()
+	release := uniq("env")
+	vc := as("system:serviceaccount:" + envNS + ":vc-" + release)
+	hostCopy := func(managedBy string) *corev1.Secret {
+		s := secretIn(envNS, uniq("pacto-recorder-key-x-pacto-delivery-x"))
+		s.Labels = map[string]string{"crossplane.io/composite": release, "vcluster.loft.sh/managed-by": managedBy}
+		return s
+	}
+
+	own := hostCopy(release)
+	allowed(t, vc.Create(ctx, own))
+	own.Data["key.pem"] = []byte("rotated")
+	allowed(t, vc.Update(ctx, own))
+	installerRefused(t, as(core, xpGroup).Update(ctx, own.DeepCopy()))
+	allowed(t, vc.Delete(ctx, own))
+
+	installerRefused(t, vc.Create(ctx, hostCopy("another-release")))
+	unmarked := hostCopy(release)
+	delete(unmarked.Labels, "vcluster.loft.sh/managed-by")
+	installerRefused(t, vc.Create(ctx, unmarked))
+	installerRefused(t, as("system:serviceaccount:"+envNS+":vc-workload-x").Create(ctx, hostCopy("workload-x")))
 }
 
 // TestCompositionInstallerBreakGlassWrites (sec-c p12 fixL): the

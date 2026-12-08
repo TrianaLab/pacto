@@ -144,10 +144,18 @@ tests:
         documentIndex: 2
       - matchRegex:
           path: spec.variables[2].expression
-          pattern: "!variables.composed && .*':vc-'\\) &&\\s+!request.userInfo.username.startsWith\\('system:serviceaccount:' \\+ request.namespace \\+ ':vc-workload-'\\)$"
+          pattern: "^\\(request.operation == 'DELETE' \\|\\| .*':vc-' \\+ object.metadata.labels\\['vcluster.loft.sh/managed-by'\\]\\)\\) &&\\s+\\(oldObject == null \\|\\| .*':vc-' \\+ oldObject.metadata.labels\\['vcluster.loft.sh/managed-by'\\]\\)\\)$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: ".*':vc-'\\) &&\\s+!request.userInfo.username.startsWith\\('system:serviceaccount:' \\+ request.namespace \\+ ':vc-workload-'\\) &&\\s+\\(!variables.composed \\|\\| variables.hostCopy\\)$"
+        documentIndex: 2
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "oldObject.metadata.labels.* == '' \\|\\|\\s+!\\(has\\(oldObject.metadata.labels\\) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels\\) \\|\\|\\s+variables.hostCopy \\|\\| variables.breakGlass$"
         documentIndex: 2
       - equal:
-          path: spec.variables[3].expression
+          path: spec.variables[4].expression
           value: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
         documentIndex: 2
       - equal:
@@ -177,11 +185,11 @@ tests:
       delivery.identities.breakGlassGroups: [pacto:break-glass, acme:oncall]
     asserts:
       - equal:
-          path: spec.variables[4].name
+          path: spec.variables[5].name
           value: breakGlass
         documentIndex: 2
       - equal:
-          path: spec.variables[4].expression
+          path: spec.variables[5].expression
           value: "request.userInfo.groups.exists(g, g in ['pacto:break-glass', 'acme:oncall'])"
         documentIndex: 2
       - equal:
@@ -194,7 +202,7 @@ tests:
       delivery.identities.breakGlassGroups: []
     asserts:
       - equal:
-          path: spec.variables[4].expression
+          path: spec.variables[5].expression
           value: "request.userInfo.groups.exists(g, g in [])"
         documentIndex: 2
   - it: in a listed namespace a release that runs as the installer reads no values from a Secret or ConfigMap people write

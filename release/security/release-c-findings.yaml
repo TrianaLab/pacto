@@ -3423,3 +3423,22 @@
   # words; the server's message, which names the identity it judged, is the
   # cause, and the refusal still wraps the API error so the dashboard
   # answers 403.
+- id: SEC-C-275
+  source: p12-independent
+  severity: medium
+  actor: n/a
+  scenario: 'The one writer rule (SEC-C-264) let a vc-* account write only Secrets and ConfigMaps no object marks composed, but vcluster syncs the member''s recorder key and Evidence Server trust in from the copies the composition composes (fixF) and, once a member pod mounts them, back out as host copies that keep their labels, crossplane.io/composite included -> in pacto-env-<environment> admission refused the host copies, the member''s recorder and Evidence Server never started and a produced member never provisioned (found by PR #648 CI, kind environment-offerings-lifecycle).'
+  owner: 515-S13
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml]
+  status: fixed
+  fix: "#648"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestCompositionInstallerVclusterHostCopy
+    - "chart:tests/idp_composition_installer_admission_test.yaml#in an environment's namespace only Crossplane core, Pacto, the installer, its vcluster and the root CA publisher write Flux objects, ConfigMaps and Secrets"
+  mutation: 'Before the fix TestCompositionInstallerVclusterHostCopy was red (vc-<release> creating a composed Secret labelled vcluster.loft.sh/managed-by <release> refused with InstallerAccountRefused, the denial the CI vcluster syncer log shows). Replacing "variables.hostCopy || variables.breakGlass" in the new validation with true turned it red (Crossplane core updated the vcluster host copy). Restored green.'
+  # The vcluster account writes a composed object only when it, and the old
+  # object, carry that account's own release as vcluster.loft.sh/managed-by
+  # (its host copy of a virtual object); nobody else, Crossplane core
+  # included, updates such a copy, so no composition adopts an object a
+  # vcluster account wrote. A composed object without the label stays
+  # refused to it, as before.

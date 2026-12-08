@@ -27,7 +27,13 @@ a race with it. The vcluster writer is what the CEL checks, by name only:
 any ServiceAccount of the same namespace whose name starts with vc- (the
 vcluster chart names its account vc-<release>), except vc-workload-*, may
 write a Secret or ConfigMap that neither the new nor the old object marks
-composed (crossplane.io/composite), whatever the object is named. The policy
+composed (crossplane.io/composite), whatever the object is named. vcluster
+syncs a Secret the composition composes into the member (fromHost) and,
+once a member pod mounts it, back out as a host copy that keeps its labels,
+composed included: the vcluster account writes a composed object only when
+it, and the old object, carry that account's own release as
+vcluster.loft.sh/managed-by, and nobody else, Crossplane core included,
+updates such a copy, so a composition never adopts one. The policy
 reads no other object, so it does not check that a release the installer
 installed created that account: who may create a vc-* ServiceAccount, or a
 token for one, in pacto-env-<environment> is up to RBAC there. The root CA publisher writes kube-root-ca.crt. The namespace
@@ -65,6 +71,7 @@ served would deny every write it matches.
 {{- $quoted := list }}
 {{- range $namespaces }}{{ $quoted = append $quoted (printf "'%s'" .) }}{{ end }}
 {{- $composed := "(has(%[1]s.metadata.labels) && 'crossplane.io/composite' in %[1]s.metadata.labels ? %[1]s.metadata.labels['crossplane.io/composite'] : '')" }}
+{{- $vcCopy := "(has(%[1]s.metadata.labels) && 'vcluster.loft.sh/managed-by' in %[1]s.metadata.labels && request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':vc-' + %[1]s.metadata.labels['vcluster.loft.sh/managed-by'])" }}
 {{- $reapers := "['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector', 'system:kube-controller-manager']" }}
 {{- $keeps := printf "request.operation == 'UPDATE' &&\n        %s == %s &&\n        (has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []) == (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : []) &&\n        (has(object.spec) ? object.spec : {}) == (has(oldObject.spec) ? oldObject.spec : {}) &&\n        (has(object.data) ? object.data : {}) == (has(oldObject.data) ? oldObject.data : {}) &&\n        (has(object.binaryData) ? object.binaryData : {}) == (has(oldObject.binaryData) ? oldObject.binaryData : {})" (printf $composed "object") (printf $composed "oldObject") }}
 {{- $sa := printf "(has(%%[1]s.serviceAccountName) && %%[1]s.serviceAccountName == '%s' || has(%%[1]s.serviceAccount) && %%[1]s.serviceAccount == '%s')" $installer $installer }}
@@ -179,11 +186,16 @@ spec:
         request.userInfo.username in [{{ join ", " $allowed }}] ||
         request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':{{ $installer }}' ||
         request.operation == 'DELETE' && request.userInfo.username in {{ $reapers }}
+    - name: hostCopy
+      expression: >-
+        (request.operation == 'DELETE' || {{ printf $vcCopy "object" }}) &&
+        (oldObject == null || {{ printf $vcCopy "oldObject" }})
     - name: vcluster
       expression: >-
-        request.namespace.startsWith('pacto-env-') && request.resource.resource in ['configmaps', 'secrets'] && !variables.composed &&
+        request.namespace.startsWith('pacto-env-') && request.resource.resource in ['configmaps', 'secrets'] &&
         request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-') &&
-        !request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-workload-')
+        !request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-workload-') &&
+        (!variables.composed || variables.hostCopy)
     - name: rootCA
       expression: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
     - name: breakGlass
@@ -208,6 +220,12 @@ spec:
     - expression: {{ printf "request.operation != 'UPDATE' || %s != '' || %s == ''" (printf $composed "oldObject") (printf $composed "object") | quote }}
       reason: Forbidden
       messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' was created by another writer, so it never becomes one a release that runs as the composition installer installs from; remove it and the composition creates its own" | printf "'%s'" | quote }}
+    - expression: >-
+        request.operation != 'UPDATE' || {{ printf $composed "oldObject" }} == '' ||
+        !(has(oldObject.metadata.labels) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels) ||
+        variables.hostCopy || variables.breakGlass
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' is a vcluster host copy of a Secret or ConfigMap in the member, which only that vcluster writes" | printf "'%s'" | quote }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
