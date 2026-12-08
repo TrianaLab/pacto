@@ -1,6 +1,7 @@
 // The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages. load() reads what the
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
+import { pageParam } from '../../kit/kit.ts';
 import type { Route } from '../../router.ts';
 import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric } from '../../data/api/ops.ts';
 import { readAuditAbout } from '../../data/api/audit.ts';
@@ -25,7 +26,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const wk = p.get('week');
     const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
     if (!statsOn()) return { runs: null, metric, weekLabel: '' };
-    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: +(p.get('rrp') || 1) || 1, service: p.get('svc') || undefined }), week != null ? readStats(window) : null]);
+    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined }), week != null ? readStats(window) : null]);
     return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
   }
   if (seg0 === 'metrics') {
@@ -44,7 +45,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const query = auditQuery(p);
     const chain = p.get('view') === 'chain';
     const focus = (p.get('focus') || '').replace(/^ev:/, '');
-    const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : +(p.get('ap') || 1) || 1), chain || focus ? readAuditWide(query) : null]);
+    const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null]);
     // a zoomed event outside the filtered view is looked up by its digest
     const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
     return { page, wide, ev };

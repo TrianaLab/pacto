@@ -1,6 +1,7 @@
 // The changes area (#600, phase M6): #/changes (Check a change), #/services/<name>/changes and #/externals/<name>/changes.
 // load reads everything the page shows before it renders; the page itself only draws.
 import type { Route } from '../../router.ts';
+import { pageParam } from '../../kit/kit.ts';
 import { api } from '../../../lib/api.ts';
 import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
@@ -18,7 +19,7 @@ async function refOf(key: string): Promise<string> {
 }
 
 export async function load(r: Route): Promise<Record<string, unknown>> {
-  const page = Math.max(1, +(r.query.get('page') || 1));
+  const page = pageParam('page', Infinity, r.query);
   const offset = (page - 1) * PAGE;
   if (r.seg[0] === 'changes') {
     // the mockup's old ?svc= and ?external= links land on the service's or the external system's Changes

@@ -9,7 +9,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import { plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, pageParam } from '../../kit/kit.ts';
   import { RUN_PER } from '../../data/api/ops.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
@@ -31,7 +31,7 @@
   // the filter the page shows: the verdict or metric the address names; a bare page lists every change and has no chip
   const filt = $derived(p.get('verdict') || p.get('metric') ? metric : '');
   const total = $derived(runs?.total ?? 0);
-  const page = $derived(+(p.get('rrp') || 1) || 1);
+  const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => verdict(r) || 'Unknown' }, { l: 'Outcome', w: '15%', v: (r) => r.outcome || 'Unknown' }, { l: 'When', w: '20%', v: (r) => r.recordedAt.slice(0, 16).replace('T', ' ') }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>

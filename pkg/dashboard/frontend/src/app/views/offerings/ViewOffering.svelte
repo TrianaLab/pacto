@@ -24,7 +24,7 @@
   import { offeringDelItems } from '../../kit/del.ts';
   import ContractEdit from './ContractEdit.svelte';
   import Impl from './Impl.svelte';
-  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { openDialog, toast, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
@@ -56,7 +56,7 @@
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     : `${plural(d.consumers.total, 'service')} ${d.consumers.total === 1 ? 'requests' : 'request'} it${d.hiddenConsumers ? ` and ${plural(d.hiddenConsumers, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
   const del = $derived(o ? offeringDelItems(o.n, o.v, cs.map((c) => c.consumer.label)) : []);
-  const pageN = $derived(+(route.query.get('page') ?? '') || 1);
+  const pageN = $derived(pageParam('page', Infinity, route.query));
 
   // Accept an inferred offering as a declared one: the server plans the record (fleet-declare), then publishes it signed
   // by the person's fresh login, or saves it as a draft a person signs later where the host has no signing login.

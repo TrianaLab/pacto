@@ -61,7 +61,8 @@ export const withQ = (base: string, params: Record<string, string | number | nul
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN
 export const clampPage = (v: number, pages: number) => Math.min(Math.max(1, pages), Math.max(1, Math.floor(v) || 1));
-export const pageParam = (key: string, pages = Infinity) => clampPage(+(q().get(key) ?? ''), pages);
+// (from: the query a route or a load reads, the address by default)
+export const pageParam = (key: string, pages = Infinity, from: URLSearchParams = q()) => clampPage(+(from.get(key) ?? ''), pages);
 export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if (!s || s === '#' || /^#?\/?(undefined|null)$/.test(s)) return false; location.hash = s; return true; };
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).

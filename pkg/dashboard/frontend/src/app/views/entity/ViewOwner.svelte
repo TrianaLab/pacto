@@ -2,6 +2,7 @@
   // The mockup's viewOwner: the team itself beside who relies on it, what needs attention, then every service it owns as
   // cards, grouped and searchable, with the folds and the table view.
   import Crumb from '../../kit/Crumb.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import ProbRows from '../../kit/ProbRows.svelte';
@@ -16,7 +17,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Wins from './Wins.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
+  import { plural, detailHref, q, withQ, pathOf, STL, ORDER, pageParam } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
   import { decisionAction } from '../../data/api/home.ts';
@@ -25,7 +26,7 @@
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
   const per = 24;
-  const page = $derived(+(p.get('wpage') || 1)), pages = $derived(Math.max(1, Math.ceil(list.length / per)));
+  const pages = $derived(Math.max(1, Math.ceil(list.length / per))), page = $derived(pageParam('wpage', pages, p));
   const groups = $derived.by(() => {
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
     const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'No domain declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
@@ -71,7 +72,7 @@
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Needs someone'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>
   {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
-  {#if pages > 1}<div class="pager" data-key="wpage"><span>{(page - 1) * per + 1}–{Math.min(list.length, page * per)} of {list.length}</span><span class="sp"><button type="button" data-page={page - 1} disabled={page === 1} aria-label="Previous page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page - 1 }))}>‹</button><span>{page} of {pages}</span><button type="button" data-page={page + 1} disabled={page === pages} aria-label="Next page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page + 1 }))}>›</button></span></div>{/if}
+  <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <div class="folds">
   <Fold title="Attention" summary="{plural(att.length, 'item')}, worst first" open><ul class="rows">{#each att as it, i (i)}<li data-ent="svc:{it.v.name}"><span class="g g-{it.sev === 'err' ? 'err' : it.sev === 'warn' ? 'warn' : 'unknown'}" data-drill={it.pk}>{it.sev === 'err' ? '✕' : it.sev === 'warn' ? '▲' : '?'}</span><a class="t1" href={detailHref('svc', it.v.name)}>{it.v.name}</a><span class="s">{it.text}</span></li>{:else}<li class="more">Nothing this team owns needs attention.</li>{/each}</ul></Fold>

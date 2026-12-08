@@ -17,7 +17,7 @@
   import Sw from '../../kit/Sw.svelte';
   import { callerWord, planWord } from '../../data/api/arrives.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
-  import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, pathOf, detailHref, pageParam } from '../../kit/kit.ts';
   import { SCOPE, scopeLabel } from '../../kit/scope.ts';
   import { problemsOf, teamRows, listPage, reposOf, type ReposAnswer, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
@@ -64,7 +64,7 @@
   let listErr = $state(false);
   $effect(() => {
     if (!listOpen) return;
-    const t = qt, pg = +(p.get('page') ?? '') || 1, ln = p.get('lens') ?? '';
+    const t = qt, pg = pageParam('page', Infinity, p), ln = p.get('lens') ?? '';
     let gone = false;
     listPage(t, pg, ln).then((r) => { if (!gone) { list = r; listErr = false; } }, () => { if (!gone) listErr = true; });
     return () => { gone = true; };
@@ -108,7 +108,7 @@
     { l: 'Dependencies', w: '9rem', num: true, v: (r) => fmt(r.n) },
     { l: 'With problems', w: '9rem', num: true, v: (r) => fmt(r.bad) },
   ];
-  const tpage = $derived(+(p.get('tpage') ?? '') || 1);
+  const tpage = $derived(pageParam('tpage', Infinity, p));
 </script>
 
 {#snippet svcCell(v: ListRow)}<a href={v.href || detailHref('svc', v.name)}><bdi>{v.name}</bdi></a>{#if v.inferred}<Pv kind="inferred" tip="Inferred: no contract declares it" />{/if}{/snippet}
@@ -126,7 +126,7 @@
   <Fold id="ov-ext" open={extOpen} title="External systems">{#snippet summary()}{#if externals}{plural(externals.total, 'outside system')} and who owns them{:else}unknown{/if}{/snippet}<Fig question="Which outside systems do the services depend on, and who owns them?" answer={externals ? `${fmt(externals.total)} external systems; disc size is the number of consumers. ${fmt(unclaimed)} of these have no owner.` : 'Pacto could not read the external systems, so they are unknown.'} long>{#if ext.length}<div class="constel"><section class="cgrp"><div class="cdots">{#each ext as e (e.key)}<a class="cdot{e.unclaimed ? ' unc' : ''}" data-ent="ext:{e.label}" href={e.href} style="--s:{Math.round(56 + (e.consumers / maxC) * 48)}px" title="{e.label}: {plural(e.consumers, 'consumer')}, {e.unclaimed ? 'unclaimed' : `owned by ${e.owner}`}"><span class="disc"><span>{fmt(e.consumers)}</span></span><span class="cn"><bdi>{e.label}</bdi></span>{#if e.unclaimed}<span class="cu">Unclaimed</span>{/if}</a>{/each}</div></section></div>{#if externals && externals.total > ext.length}<p class="more">{fmt(externals.total - ext.length)} more, with fewer consumers.</p>{/if}<Tv n={plural(ext.length, 'row')}><Table cols={extCols} rows={ext} label="External systems" /></Tv>{:else if externals}<p class="calm">No service depends on an outside system Pacto knows.</p>{/if}</Fig><Cli s="pacto fleet search --kind external" mcp="pacto_fleet_search" /></Fold>
   <details class="fold" id="ov-list" use:opens={listOpen} ontoggle={(e) => (toggled = e.currentTarget.open)}><summary><span class="tv-ic" aria-hidden="true">⌕</span><b>List</b><span class="more">fine search over {plural(map.totals?.services ?? 0, 'service')}</span></summary><div class="fold-b">
     <div class="filters"><label class="grow">Search services, teams and domains<input type="search" data-f="q" value={qt} placeholder="Service, team or domain" onchange={(e) => go({ q: e.currentTarget.value, page: '' })} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go({ q: e.currentTarget.value, page: '' }); } }}></label></div>
-    {#if listErr}<p class="empty">Pacto could not read the services, so the list is unknown.</p>{:else if list}<Table cols={svcCols} rows={list.rows} total={list.total} page={+(p.get('page') ?? '') || 1} label="Services" />{/if}
+    {#if listErr}<p class="empty">Pacto could not read the services, so the list is unknown.</p>{:else if list}<Table cols={svcCols} rows={list.rows} total={list.total} page={pageParam('page', Infinity, p)} label="Services" />{/if}
     <h3 class="h4">{group === 'team' ? 'Teams' : group === 'cluster' ? 'Clusters' : 'Links between domains'}</h3>{#if group === 'team'}<Table cols={teamCols} rows={teams} page={tpage} label="Teams" pageKey="tpage" />{:else if group === 'cluster'}<Table cols={clCols} rows={cls} label="Clusters" />{:else}<Table cols={lkCols} rows={links} page={tpage} label="Domain links" pageKey="tpage" />{/if}</div></details>
   <Cli s="pacto fleet search --group-by {group === 'env' ? 'environment' : group}{qt ? ' ' + qt : ''}" mcp="pacto_fleet_search" />
 </div>

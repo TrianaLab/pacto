@@ -14,7 +14,7 @@
   import PubChip from './PubChip.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { fmt, plural, q, withQ, detailHref, navTo } from '../../kit/kit.ts';
+  import { fmt, plural, q, withQ, detailHref, navTo, pageParam } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import { whyText } from '../../data/errors.ts';
@@ -47,9 +47,9 @@
   // the interface categories and families the filters offer, and the ones the address picks
   const { cats, fams } = $derived(facetsOf(catalog.ifaces ?? null));
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
-  const page = $derived(+(q().get('page') ?? '') || 1);
+  const page = $derived(pageParam('page'));
   // the server's page of declared offerings this tab shows (?pk=), when the catalog declares more than one page holds
-  const pk = $derived(+(route.query.get('pk') ?? '') || 1);
+  const pk = $derived(pageParam('pk', Infinity, route.query));
   // a catalog template Pacto may accept, for a person who may accept it: the drawer plans the declaration (fleet-declare,
   // serviceKey template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
   const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: g.key }) : '');

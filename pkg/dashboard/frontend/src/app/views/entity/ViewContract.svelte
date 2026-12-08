@@ -5,6 +5,7 @@
   // read and opens the compare; the full history strip arrives with the change history. The Audit log about the
   // revision closes the page.
   import Crumb from '../../kit/Crumb.svelte';
+  import Pager from '../../kit/Pager.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
@@ -31,7 +32,7 @@
   import type { HistoryRead } from '../../data/api/changes.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
-  import { plural, fmt, detailHref, q, withQ, pathOf, asOfText } from '../../kit/kit.ts';
+  import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam } from '../../kit/kit.ts';
   import { kindWord } from '../../data/api/audit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
@@ -74,7 +75,7 @@
   const keysF = $derived(m.props.filter((k) => (!cfq || k.key.toLowerCase().includes(cfq)) && (!cff || (cff === 'required' ? k.required : cff === 'secret' ? !!k.secretRef : true))));
   const envf = $derived(p.get('envf') || '');
   const envsF = $derived(m.envs.filter((e) => !envf || (envf === 'expired' ? e.expired : e.lifetime === envf)));
-  const mk = $derived(Math.max(1, +(p.get('mkp') || 1))), me = $derived(Math.max(1, +(p.get('mep') || 1)));
+  const mk = $derived(pageParam('mkp', Infinity, p)), me = $derived(pageParam('mep', Infinity, p));
   const keys20 = $derived(m.keys.slice((mk - 1) * 20, mk * 20)), env10 = $derived(m.envs.slice((me - 1) * 10, me * 10));
   const P = $derived(m.prov);
   const lic8 = $derived(P.sbom?.licenses.slice(0, 8) ?? []), licMax = $derived(Math.max(1, ...lic8.map((l) => l.n)));
@@ -82,7 +83,7 @@
   const fpv = $derived(p.get('fpv') || '');
   const srcFile = $derived(m.code.files.find((f) => f.kind === 'contract'));
   const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
-  const slp = $derived(Math.max(1, +(p.get('slp') || 1))), SL = 120;
+  const slp = $derived(pageParam('slp', Infinity, p)), SL = 120;
   // the delete menu belongs to the service's current contract; an earlier revision is history
   const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => ({ offering: d.offering!, dep: d.name }))) : []);
 </script>
@@ -92,7 +93,7 @@
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.prov.sig?.signer}<span class="more">signed by</span><Copyable full={m.prov.sig.signer} shown={m.prov.sig.signer.length > 48 ? m.prov.sig.signer.slice(0, 46) + '…' : m.prov.sig.signer} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
-{#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={+(p.get('page') || 1)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
+{#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
   {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
@@ -171,7 +172,7 @@
     {#if m.limitations.length}<ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{/each}</ul>{#if m.limitationsTotal > m.limitations.length}<p class="more">{m.limitationsTotal - m.limitations.length} more limitations are not in this answer.</p>{/if}{:else}<p class="more">Pacto reports no limitation for this revision.</p>{/if}
   </Fold>
   <Fold id="c-src" title="Source" summary="{srcFile?.name ?? 'pacto.yaml'} · {plural(lines.length, 'line')}" open={anyQ('slp')}>
-    <pre class="code srcv">{#each lines.slice((slp - 1) * SL, slp * SL) as l, i (i)}{#if i}{'\n'}{/if}<span class="ln">{(slp - 1) * SL + i + 1}</span>{l}{/each}</pre>{#if lines.length > SL}<div class="pager" data-key="slp"><span>lines {(slp - 1) * SL + 1}–{Math.min(lines.length, slp * SL)} of {lines.length}</span><span class="sp"><button type="button" data-page={slp - 1} disabled={slp === 1} aria-label="Previous lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp - 1 }))}>‹</button><button type="button" data-page={slp + 1} disabled={slp * SL >= lines.length} aria-label="Next lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp + 1 }))}>›</button></span></div>{/if}<p class="more">The {srcFile?.name ?? 'pacto.yaml'} of this revision, read from the bundle ({plural(lines.length, 'line')}).</p>
+    <pre class="code srcv">{#each lines.slice((slp - 1) * SL, slp * SL) as l, i (i)}{#if i}{'\n'}{/if}<span class="ln">{(slp - 1) * SL + i + 1}</span>{l}{/each}</pre><Pager k="slp" n={lines.length} per={SL} p={slp} label="lines" /><p class="more">The {srcFile?.name ?? 'pacto.yaml'} of this revision, read from the bundle ({plural(lines.length, 'line')}).</p>
   </Fold>
 </div>
 {#if dsel}{@const c = dsel.claim}<Drawer title="Dependency {dsel.name}" closeHref={dclose}>{#snippet foot()}<a class="btn" href={dclose}>Close</a>{/snippet}
@@ -179,6 +180,6 @@
   <h3 class="h4">Behavioural requirements against the provider's guarantees</h3>{#if c?.requires?.length}<ul class="rows">{#each c.requires as rq, i (i)}{#each Object.entries(rq).filter(([k]) => k !== 'interface') as [k, v] (k)}{@const miss = (c.unmet ?? []).find((u) => u.interface === rq.interface && u.guarantee === k)}<li><span class="t1">{rq.interface} · {k}</span><span class="r"><Sw status={miss ? 'err' : c.guaranteeStatus === 'unknown' ? 'unknown' : 'ok'} word={miss ? `requires ${v}, provider guarantees ${miss.offered || 'nothing'}` : `requires ${v}`} /></span></li>{/each}{/each}</ul>{:else}<p class="more">This dependency declares no requirements.</p>{/if}
   {#if !dsel.unresolved}<p><a class="btn" href={detailHref(dsel.ext ? 'ext' : 'svc', dsel.name)}>Open {dsel.name}</a></p>{/if}
 </Drawer>{/if}
-<Tv n={m.ifaces.length + m.deps.length}><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
+<Tv n={m.ifaces.length + m.deps.length}><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={pageParam('page', Infinity, p)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
 <Cli s="pacto fleet get revision:{m.name}@{m.version}" mcp="pacto_fleet_get" />
 <AuditSection {...m.aud} ref="service/{m.name}@{m.version}" />

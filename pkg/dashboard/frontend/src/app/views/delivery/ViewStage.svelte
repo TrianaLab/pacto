@@ -22,7 +22,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog, copyText } from '../../ui.svelte.ts';
-  import { G, plural, detailHref } from '../../kit/kit.ts';
+  import { G, plural, detailHref, pageParam } from '../../kit/kit.ts';
   import { levelWords } from '../../data/api/delivery.ts';
   import type { StageM, Promo } from '../../data/api/delivery.ts';
   let { S, route }: { S: StageM; route: Route } = $props();
@@ -31,7 +31,7 @@
     left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
     right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
   const per = 20;
-  const pg = $derived(Math.min(Math.max(1, Math.ceil(S.hist.length / per)), Math.max(1, +(route.query.get('shp') || 1))));
+  const pg = $derived(pageParam('shp', Math.ceil(S.hist.length / per), route.query));
   const SW: Record<string, string> = { verified: 'ok', refused: 'err', 'rolled back': 'warn', unverified: 'warn', 'in progress': 'unknown' };
   const notOk = $derived(S.hist.filter((h) => h.outcome === 'refused' || h.outcome === 'rolled back').length);
 </script>
