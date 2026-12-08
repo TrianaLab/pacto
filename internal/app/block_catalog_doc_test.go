@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -40,11 +41,39 @@ func TestCatalogDocumentPlan(t *testing.T) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
+	if _, err := plan("starter", map[string]any{"name": "starter", "ref": "GHCR.io/acme/catalog", "identity": row.Identity, "issuer": row.Issuer}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Errorf("a ref no trust list can hold: %v", err)
+	}
+	assertCatalogPublish(t, catalogDocPlanner{documentPlanner{block.KindCatalog}, e.svc}, ctx, p)
 	if _, err := plan("starter", map[string]any{"name": "starter"}); err == nil {
 		t.Error("a catalog with no ref is refused")
 	}
 	// what was imported from it cannot be read here, so removing it is refused: unknown is never unused
 	if _, err := k.PlanChange(ctx, block.Change{Kind: block.KindCatalog, Name: "starter", Action: block.ActionDelete}); codeOf(err) != refusal.CatalogInUse {
 		t.Fatalf("delete: %v", err)
+	}
+}
+
+// assertCatalogPublish: a removal plans the empty declaration; a plan that
+// moved since is PlanStale; a catalog with no registry to publish under
+// says so, its values or its removal.
+func assertCatalogPublish(t *testing.T, p catalogDocPlanner, ctx context.Context, planned block.Plan) {
+	t.Helper()
+	del := block.Change{Kind: block.KindCatalog, Name: "starter", Action: block.ActionDelete}
+	removal, err := p.Plan(ctx, del)
+	if err != nil || len(removal.Declarations) != 0 {
+		t.Fatalf("removal: %+v %v", removal, err)
+	}
+	removal.Change = del // as the kernel records the change it planned
+	if _, err := p.Publish(ctx, removal, block.Approval{}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a removal with no registry: %v", err)
+	}
+	if _, err := p.Publish(ctx, planned, block.Approval{}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a catalog with no registry: %v", err)
+	}
+	stale := planned
+	stale.IntentDigest = "sha256:moved"
+	if _, err := p.Publish(ctx, stale, block.Approval{}); codeOf(err) != refusal.PlanStale {
+		t.Fatalf("a plan that moved: %v", err)
 	}
 }

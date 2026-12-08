@@ -168,3 +168,38 @@ func TestAgentAccessRevokePerName(t *testing.T) {
 		t.Fatalf("revoke the whole grant: %s %v", p.Declarations, err)
 	}
 }
+
+// TestAgentAccessRevokeEdges: revoking the grant's last identity revokes
+// the grant; a grant that cannot be read leaves what revoking leaves
+// unknown, whether the plan or the publish reads it.
+func TestAgentAccessRevokeEdges(t *testing.T) {
+	e := newSettingsEnv(t)
+	if _, _, err := e.publishGrant(t, e.person, block.Approval{}, grant([]any{"pacto_fleet_get"}, []any{"payments"}, nil)); err != nil {
+		t.Fatal(err)
+	}
+	p := agentAccessPlanner{documentPlanner{block.KindAgentAccess}, e.svc}
+	if left, err := p.revoked(t.Context(), block.Change{Name: "agent@acme", Registry: e.registry}); left != nil || err != nil {
+		t.Fatalf("the last identity: %v %v", left, err)
+	}
+	k, ctx := e.svc.BlockKernel(), WithBlockCaller(t.Context(), e.person)
+	del := block.Change{Kind: block.KindAgentAccess, Name: "payments", Registry: e.registry, Action: block.ActionDelete}
+	calls := 0
+	e.svc.sys.refusalRepo = func(path string) (*remote.Repository, error) { calls++; return anonRepo(path) }
+	plan, err := k.PlanChange(ctx, del)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads, n := calls, 0
+	e.svc.sys.refusalRepo = func(path string) (*remote.Repository, error) {
+		if n++; n > reads {
+			return nil, errors.New("no credentials")
+		}
+		return anonRepo(path)
+	}
+	if _, err := k.Publish(ctx, plan, block.Approval{}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("publish over an unreadable grant: %v", err)
+	}
+	if _, err := p.revoked(t.Context(), block.Change{Name: "payments", Registry: e.registry}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("plan over an unreadable grant: %v", err)
+	}
+}

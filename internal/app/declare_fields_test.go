@@ -105,3 +105,42 @@ func TestCatalogProposals(t *testing.T) {
 		t.Fatalf("%v %+v", err, got)
 	}
 }
+
+// TestProposedOwnerEdges: accepting service.owner from a folder, or with
+// nothing proposing one, is refused (the folder's refusal before any other
+// read); a catalog may propose a DRI; with nothing proposed or accepted the
+// planned owner stays.
+func TestProposedOwnerEdges(t *testing.T) {
+	folder := &contract.Contract{}
+	pl := &declarePlanner{req: DeclareRequest{Service: "invoices", Dir: "svc", Accept: []string{fieldOwner}}, folder: folder, rec: &contract.InferredRecord{}}
+	if _, err := pl.owner(t.Context()); codeOf(err) != refusal.RangeNotProposed {
+		t.Fatalf("a folder: %v", err)
+	}
+	pl.rec.Inputs.Cluster = &contract.InferredClusterInput{}
+	if _, _, err := pl.proposedOwner(false); codeOf(err) != refusal.RangeNotProposed {
+		t.Fatalf("nothing proposed: %v", err)
+	}
+	pl.req.Accept = nil
+	if o, src, err := pl.proposedOwner(false); err != nil || !o.IsEmpty() || src != "" {
+		t.Fatalf("nothing accepted: %+v %q %v", o, src, err)
+	}
+	pl.req.Proposed = []ProposedField{{Field: fieldOwner, Value: "dri:ana@acme.com", Source: "backstage"}}
+	if o, src, err := pl.proposedOwner(false); err != nil || o.DRI != "ana@acme.com" || src != "backstage" {
+		t.Fatalf("a DRI: %+v %q %v", o, src, err)
+	}
+	if got := setOwner([]byte("not: [yaml"), contract.Owner{Team: "x"}); string(got) != "not: [yaml" {
+		t.Fatalf("an unparsable contract keeps its bytes: %s", got)
+	}
+}
+
+// TestCatalogProposalsRefusals: a catalog URL that is no URL, and a catalog
+// that does not answer, are refused rather than proposing nothing.
+func TestCatalogProposalsRefusals(t *testing.T) {
+	t.Parallel()
+	if _, err := (&Service{}).CatalogProposals(t.Context(), "::not a url", "", "invoices"); codeOf(err) != refusal.TemplateCatalogUnset {
+		t.Fatalf("no URL: %v", err)
+	}
+	if _, err := (&Service{}).CatalogProposals(t.Context(), backstageStub(t, 500, "{}"), "", "invoices"); codeOf(err) != refusal.TemplateCatalogUnavailable {
+		t.Fatalf("down: %v", err)
+	}
+}

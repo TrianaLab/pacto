@@ -44,10 +44,7 @@ func (p catalogDocPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 		out.Refusals = append(out.Refusals, *refusal.New(refusal.ArgumentInvalid, "name", "the catalog is named "+cat.Name+" in its document and "+c.Name+" in the change: name it once"))
 	default:
 		if _, err := (blockCatalogs{p.s}).Entries(ctx, cat); err != nil {
-			r, ok := refusal.As(err)
-			if !ok {
-				r = refusal.New(refusal.RegistryUnreadable, "ref", err.Error())
-			}
+			r, _ := refusal.As(err) // Entries refuses every failure it returns
 			out.Refusals = append(out.Refusals, *r)
 		}
 	}
