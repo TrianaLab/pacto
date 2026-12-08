@@ -45,8 +45,8 @@ type originUpgrade struct {
 // names when to names none): the path's change between the revision
 // service.origin records and to, three-way merged over the service's files
 // and contract, with service.origin moved to to. Nothing is written. A
-// revision whose signature no template key verified is held for a person,
-// as a create from it is.
+// revision whose signature no template key verified is refused
+// BlockSignatureUnverified, as a create from it is.
 func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to block.Ref, trust *delivery.TrustConfig) (*originUpgrade, error) {
 	abs, err := s.env().absPath(cmp.Or(dir, "."))
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 		return nil, err
 	}
 	if theirs.Signature.Status != fleet.StepStatusDone {
-		return nil, refusal.New(refusal.BlockSignatureUnverified, to.String(), fmt.Sprintf(heldPathText, to.String(), theirs.Signature.Detail)+"; "+whoSigns)
+		return nil, refusal.New(refusal.BlockSignatureUnverified, to.String(), fmt.Sprintf(heldPathText, to.String(), theirs.Signature.Detail)+"; "+whoSigns).WithCLI(templateKeyNext)
 	}
 	u := &originUpgrade{dir: abs, service: c.Service.Name, to: theirs.Ref}
 	var trees [2]map[string][]byte // the base's files, then theirs

@@ -1296,9 +1296,9 @@ func (e *createEnv) signPath(t *testing.T) *delivery.TrustConfig {
 }
 
 // heldGoldenPathPlan plans, through the kernel, invoices from e's golden
-// path with trust, and asserts the plan is held for a person: it needs
-// BlockSignatureUnverified, says who signs, has no intent digest and its
-// publish writes nothing.
+// path with trust, and asserts the plan is refused: it needs
+// BlockSignatureUnverified, says where a person registers the key, has no
+// intent digest and its publish writes nothing.
 func heldGoldenPathPlan(t *testing.T, e *createEnv, trust *delivery.TrustConfig) {
 	t.Helper()
 	base := claimBase(e.declareEnv)
@@ -1309,6 +1309,12 @@ func heldGoldenPathPlan(t *testing.T, e *createEnv, trust *delivery.TrustConfig)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) ||
 		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns) || err.Error() != p.Refusals[0].Error() {
 		t.Fatalf("%+v %v", p, err)
+	}
+	// Nothing is stored, so nothing claims to be held; the next step names
+	// the trust config a person registers the key in.
+	if r := p.Refusals[0]; strings.Contains(r.Message, "held") || !strings.Contains(r.Message, "nothing was planned or stored") ||
+		!strings.Contains(r.CLI, "dashboard.delivery.trust.configMap") || !strings.Contains(r.CLI, "role: template") {
+		t.Fatalf("%+v", r)
 	}
 	p.IntentDigest = "sha256:forged"
 	p.Refusals = nil
