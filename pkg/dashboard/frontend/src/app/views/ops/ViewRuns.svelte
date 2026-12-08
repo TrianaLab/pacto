@@ -2,6 +2,7 @@
   // The mockup's viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
   // and filters (a verdict, a bucket of the window); ?run= opens one record in the drawer.
   import PageHeader from '../../PageHeader.svelte';
+  import Drawer from '../../kit/Drawer.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -47,6 +48,6 @@
   </Fig>
   <Tv n={plural(total, 'row')}><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}
-    <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Run record {runName(one)}"><header><h2 title={one.id}>{runName(one)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}>{rev(one)}</a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl></div><footer><a class="btn" href={close}>Close</a></footer></div>
+    <Drawer title={runName(one)} closeHref={close} hint={one.id}><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}>{rev(one)}</a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl>{#snippet foot()}<a class="btn" href={close}>Close</a>{/snippet}</Drawer>
   {/if}
 {/if}

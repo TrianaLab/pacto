@@ -2164,7 +2164,7 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/Drawer.svelte",
+  "target": "src/app/kit/Drawer.svelte",
   "seed": false,
   "uses": 19,
   "status": "ported"

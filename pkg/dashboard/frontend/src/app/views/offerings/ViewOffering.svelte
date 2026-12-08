@@ -1,5 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
+  import Drawer from '../../kit/Drawer.svelte';
   // The mockup's viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
@@ -116,10 +117,8 @@
   <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {#if accept}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="drawer-bg" data-close={withQ(pathOf(), { accept: '' })} onclick={() => (location.hash = withQ(pathOf(), { accept: '' }))}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Accept {name}"><header><h2>Accept {name}</h2><a class="icon-btn" href={withQ(pathOf(), { accept: '' })} aria-label="Close">✕</a></header>
-      <div class="body">{#if inferred}<p class="lede">Accepting turns the inferred offering into a declared one: one signed record, published to the registry.</p><div class="form"><label class="fld"><span>Version</span><input bind:value={version} autocomplete="off" spellcheck="false"></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label></div>
+    <Drawer title="Accept {name}" closeHref={withQ(pathOf(), { accept: '' })}>{#if inferred}<p class="lede">Accepting turns the inferred offering into a declared one: one signed record, published to the registry.</p><div class="form"><label class="fld"><span>Version</span><input bind:value={version} autocomplete="off" spellcheck="false"></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label></div>
         {#if error}<p class="callout warn" role="alert">{error}</p>{/if}{#if refusal}<p class="callout warn" role="alert"><b class="mono">{refusal.code}</b> {refusal.message ?? ''}</p>{/if}{#if done}<p class="callout ok" role="status">{done.draft ? `Saved as ${done.tag}: a person signs the draft before it publishes` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}`}.</p>{/if}
-        {:else}<p class="lede">{name} is already declared: there is nothing to accept.</p>{/if}</div>
-      <footer><div class="actions">{#if inferred}<button class="btn primary" type="button" disabled={busy || !!done} onclick={acceptSign}>Accept and sign</button>{/if}<a class="btn" href={withQ(pathOf(), { accept: '' })}>Cancel</a></div></footer></div>
+        {:else}<p class="lede">{name} is already declared: there is nothing to accept.</p>{/if}{#snippet foot()}<div class="actions">{#if inferred}<button class="btn primary" type="button" disabled={busy || !!done} onclick={acceptSign}>Accept and sign</button>{/if}<a class="btn" href={withQ(pathOf(), { accept: '' })}>Cancel</a></div>{/snippet}</Drawer>
   {/if}
 {/if}

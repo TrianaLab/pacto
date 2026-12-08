@@ -12,7 +12,7 @@
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import Drawer from '../entity/Drawer.svelte';
+  import Drawer from '../../kit/Drawer.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';

@@ -11,7 +11,7 @@
   import Station from '../../kit/Station.svelte';
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
-  import Drawer from '../entity/Drawer.svelte';
+  import Drawer from '../../kit/Drawer.svelte';
   import { kindWord } from '../../data/api/audit.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';

@@ -22,7 +22,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import CodeBtn from './CodeBtn.svelte';
-  import Drawer from './Drawer.svelte';
+  import Drawer from '../../kit/Drawer.svelte';
   import AsOf from './AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
