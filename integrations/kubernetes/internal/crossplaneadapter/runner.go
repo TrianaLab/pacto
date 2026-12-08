@@ -321,7 +321,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	}
 	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
-		return outcome{why: err.Error()}, nil
+		return r.unresolved(ctx, c, err), nil
 	}
 	ri := r.Dynamic.Resource(gvr).Namespace(c.Namespace)
 	existing, err := ri.Get(ctx, c.Name, metav1.GetOptions{})
@@ -336,6 +336,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		return r.delete(ctx, ri, existing, p, c, ref)
 	}
 	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+}
+
+// unresolved is the refusal of a change whose kind the adapter cannot find
+// (err), about the revision the object at its name served when the adapter
+// last reported on it when the intent names none: a delete of an
+// environment nothing declares any more carries no consumer revision, and
+// its refusal is still signed, never only logged.
+func (r *Runner) unresolved(ctx context.Context, c delivery.ProvisionIntentChange, err error) outcome {
+	o := outcome{why: "the kind to " + c.Action + " cannot be found: " + err.Error()}
+	if r.loadSeen(ctx) {
+		o.revision = r.seen[c.Namespace+"/"+c.Name].Revision
+	}
+	return o
 }
 
 // apply writes the object c asks for unless the intent already applied it,
@@ -819,6 +832,9 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 	}
 	p.Revision = cmp.Or(o.revision, p.Revision)
 	switch {
+	case p.Revision == "" && o.why != "":
+		log.Error(nil, "change not applied and no report signed: no consumer revision to report about", "why", o.why)
+		return
 	case p.Revision == "":
 		log.Info("no consumer revision to report about")
 		return

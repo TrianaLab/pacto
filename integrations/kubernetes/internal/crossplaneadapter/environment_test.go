@@ -9,6 +9,7 @@ package crossplaneadapter
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -154,5 +155,39 @@ func TestObserveAppliedReportsProducedCluster(t *testing.T) {
 	e.tick()
 	if n := len(e.reports()); n != 4 {
 		t.Fatalf("an unchanged composite was reported again: %d reports", n)
+	}
+}
+
+// TestRunnerReportsDeleteWithNoKind: a delete the adapter was handed but
+// cannot find the kind of (it names no offering) is refused with a signed
+// report, never only logged. The intent names no consumer revision, so
+// the report is about the revision the object served when the adapter last
+// reported on it; the object stays and the log names why. With no such
+// object the refusal is logged as an error, never as information.
+func TestRunnerReportsDeleteWithNoKind(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	before := len(e.reports())
+	del := intent(2, delivery.ProvisionDelete, nil)
+	del.Changes[0].Offering, del.Revision = "", ""
+	del.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{del.Changes[0].ProvisionChange})
+	e.push(e.key, del)
+	e.tick()
+	r := e.reports()
+	if len(r) != before+1 || r[before].Outcome != evidence.Insufficient {
+		t.Fatalf("the refused delete was not reported: %d reports after %d", len(r), before)
+	}
+	if e.object() == nil || !e.logged("the kind to delete cannot be found") {
+		t.Fatalf("object %v logs %v", e.object(), e.logs)
+	}
+	e.runner.seen = map[string]seenObject{}
+	p := intent(3, delivery.ProvisionDelete, nil)
+	p.Revision = ""
+	e.runner.report(p, p.Changes[0], outcome{why: "the kind to delete cannot be found"})
+	if !slices.ContainsFunc(e.logs, func(l string) bool {
+		return strings.Contains(l, "no report signed") && strings.Contains(l, `"error"=`)
+	}) {
+		t.Fatalf("an unsigned refusal was not logged as an error: %v", e.logs)
 	}
 }
