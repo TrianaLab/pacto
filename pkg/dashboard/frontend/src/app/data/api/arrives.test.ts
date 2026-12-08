@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { ladderChange, load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -51,6 +51,14 @@ describe('the arrives-with routes (M10)', () => {
     expect((p.cat as { offerings: { n: string }[] }).offerings.map((o) => o.n)).toContain('postgres');
     expect(mapDoc(m)).toEqual({ environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'prod'], gates: { 'dev>prod': ['approval'] } }] });
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
+  });
+
+  it('plans an edited Code view as the YAML it shows, and refuses a line it cannot read at that line', async () => {
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
+    const m = (await load(at('#/build'))).map as NonNullable<PlatformMap>; const d = edFrom(m);
+    expect(ladderChange(m, d, mapYaml(m, d).replace('- prod\n', '- staging\n'))).toEqual({ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'staging'], gates: { 'dev>prod': ['approval'] } }] } });
+    expect(ladderChange(m, d, mapYaml(m, d) + 'oops\n')).toMatchObject({ code: 'ArgumentInvalid', message: expect.stringMatching(/line \d+: expected key: value, read oops/) });
   });
 
   it('splits the offerings repository into each declared offering\'s own', async () => {

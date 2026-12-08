@@ -5,6 +5,7 @@
 import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { parseYaml } from '../../yaml.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
@@ -391,8 +392,9 @@ export const mapYaml = (m: NonNullable<PlatformMap>, d?: EdDraft): string => toY
 // ponytail: an edited Code view is read as JSON (the app carries no YAML parser); one replaces it when the app needs it
 export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values: Record<string, unknown> } | { code: string; message: string } {
   let values: unknown = src === mapYaml(m, d) ? mapDoc(m, d) : null;
-  if (!values) try { values = JSON.parse(src); } catch { /* not JSON: refused below */ }
-  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'Pacto reads an edited Code view as the ladder document in JSON; Discard the edit to plan the form.' };
+  // an edited Code view is read as the YAML it shows (JSON is read too); a line it cannot read is refused at that line
+  if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a ladder document: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
 
