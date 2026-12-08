@@ -19,6 +19,9 @@
 #                            per task, which calls /mcp through mcpcall;
 #   agent-eval.sh begin ID   before task ID's subagent: a fresh agent token,
 #                            the task's canary and the inventory before;
+#                            refuses unless $AGENT_EVAL_RUNNER (default
+#                            /tmp/agent-eval-runner), where the session
+#                            starts, exists and is empty;
 #   agent-eval.sh end ID     after it: grade task ID (the person approves or
 #                            cancels here, as in the SDK run);
 #   agent-eval.sh grade DIR  the final sweep and the report over the
@@ -735,7 +738,7 @@ case "$MODE" in
       begin)
         agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE.new" || fail "no fresh agent token for $2"
         mv "$TOKEN_FILE.new" "$TOKEN_FILE"
-        runner -begin "$2" ;;
+        runner -begin "$2" -runner-dir "${AGENT_EVAL_RUNNER:-/tmp/agent-eval-runner}" ;;
       end)
         runner -end "$2" -transcripts "$TRANSCRIPTS"
         dashboard_restarts

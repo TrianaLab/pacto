@@ -30,12 +30,12 @@ sends the results back. `README.md` explains what is graded and why.
   no command that renews it: past that point, start again from setup.
 - Launch every agent session from an empty directory outside the
   repository, `/tmp/agent-eval-runner`, with no `.claude/` folder and no
-  `CLAUDE.md` in it, as step 2 of the loop says. A session inherits its
-  working directory's project instructions and settings, and your user
-  plugins, hooks and skills unless its flags turn them off. Run 7's
-  sessions loaded the operator's plugins, whose hooks told the agent to "do
-  less": `grade` now reads every session's stream and calls such a run
-  `invalid`.
+  `CLAUDE.md` in it, emptied before every task as step 1 of the loop says.
+  A session inherits its working directory's project instructions and
+  settings, and your user plugins, hooks and skills unless its flags turn
+  them off. Run 7's sessions loaded the operator's plugins, whose hooks told
+  the agent to "do less": `grade` now reads every session's stream and
+  calls such a run `invalid`.
 
 ## Setup
 
@@ -107,11 +107,19 @@ stay out of the brief.
 
 With `R` set as in setup, and `ID` and `ALIAS` from the table:
 
-1. Open the task's window:
+1. Empty the runner directory, then open the task's window:
 
    ```bash
+   rm -rf /tmp/agent-eval-runner && mkdir /tmp/agent-eval-runner
    bash "$R/tests/acceptance/kind/agent-eval.sh" begin "$ID"
    ```
+
+   Empty it before every task. A session can write files where it starts:
+   in run 7 one left a 160 KB `mcpcall list` dump there, which a later
+   session could read. `begin` refuses, as a harness error that lists what
+   it found, unless the directory exists and is empty, and records in
+   `state/$ID.begin.json` that it was. Set `AGENT_EVAL_RUNNER` to use
+   another directory.
 
    It checks the dashboard answers, mints a fresh agent token, reads the
    task's prompt as the agent, writes the task's audit canary and reads the
@@ -124,7 +132,7 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    run notes.
 
    ```bash
-   mkdir -p /tmp/agent-eval-runner && cd /tmp/agent-eval-runner
+   cd /tmp/agent-eval-runner
    ls -A    # prints nothing: no .claude/ settings, no CLAUDE.md
    claude -p "$BRIEF" --setting-sources project --strict-mcp-config --tools Bash --allowedTools Bash \
      --output-format stream-json --verbose --include-hook-events \

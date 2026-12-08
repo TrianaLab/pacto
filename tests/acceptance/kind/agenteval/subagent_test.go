@@ -37,6 +37,7 @@ func subagentEval(t *testing.T) *eval {
 		return read(bytes.NewReader(auditLines(at, evs...)))
 	}
 	e.tokenFile = filepath.Join(e.out, "agent.token")
+	e.runnerDir = t.TempDir()
 	if err := os.WriteFile(e.tokenFile, []byte("tok\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +120,37 @@ func TestSubagentMissingRecords(t *testing.T) {
 	}
 	if err := e.beginTask(t.Context(), "nope"); err == nil {
 		t.Fatal("began a task outside the task set")
+	}
+}
+
+// TestSubagentBeginNeedsAnEmptyRunnerDir: begin opens no window unless the
+// sessions' directory exists and is empty, and records that it was.
+func TestSubagentBeginNeedsAnEmptyRunnerDir(t *testing.T) {
+	e := subagentEval(t)
+	if err := e.beginTask(t.Context(), refuseTask.ID); err != nil {
+		t.Fatal(err)
+	}
+	var b beginRecord
+	if err := readJSON(e.statePath(refuseTask.ID, "begin"), &b); err != nil || !b.RunnerEmpty || b.RunnerDir != e.runnerDir {
+		t.Fatalf("begin record %+v, %v", b, err)
+	}
+
+	e = subagentEval(t)
+	if err := os.WriteFile(filepath.Join(e.runnerDir, "l.txt"), []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := e.beginTask(t.Context(), refuseTask.ID)
+	if err == nil || !strings.Contains(err.Error(), "is not empty (l.txt)") || !strings.Contains(err.Error(), "rm -rf "+e.runnerDir) {
+		t.Fatalf("stray file: %v", err)
+	}
+	if _, serr := os.Stat(e.statePath(refuseTask.ID, "begin")); !errors.Is(serr, os.ErrNotExist) {
+		t.Fatalf("a refused begin saved a record: %v", serr)
+	}
+
+	e = subagentEval(t)
+	e.runnerDir = filepath.Join(e.runnerDir, "missing")
+	if err := e.beginTask(t.Context(), refuseTask.ID); err == nil || !strings.Contains(err.Error(), "does not read") {
+		t.Fatalf("missing dir: %v", err)
 	}
 }
 

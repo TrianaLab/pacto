@@ -37,6 +37,9 @@ type beginRecord struct {
 	InvErr string            `json:"invErr,omitempty"`
 	Steps  []string          `json:"steps,omitempty"`
 	Start  string            `json:"start,omitempty"`
+	// RunnerDir is the session directory begin verified empty.
+	RunnerDir   string `json:"runnerDir"`
+	RunnerEmpty bool   `json:"runnerEmpty"`
 }
 
 func (b beginRecord) window() window {
@@ -132,6 +135,9 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if !ok {
 		return fmt.Errorf("no task %s in the task set", id)
 	}
+	if err := emptyDir(e.runnerDir); err != nil {
+		return err
+	}
 	steps, err := e.promptSteps(ctx, t)
 	if err != nil {
 		return err
@@ -140,11 +146,36 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	b := beginRecord{At: w.from, Before: w.before, Steps: steps, Start: w.start}
+	b := beginRecord{At: w.from, Before: w.before, Steps: steps, Start: w.start, RunnerDir: e.runnerDir, RunnerEmpty: true}
 	if w.invErr != nil {
 		b.InvErr = w.invErr.Error()
 	}
 	return writeJSON(e.statePath(id, "begin"), b)
+}
+
+// emptyDir fails unless dir exists and is empty: a session started there
+// could otherwise read an earlier session's notes, and the run is not blind.
+func emptyDir(dir string) error {
+	const empty = "empty it before every task: rm -rf %[1]s && mkdir %[1]s"
+	if dir == "" {
+		return errors.New("no -runner-dir: begin verifies the agent sessions' directory is empty")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("the runner directory %s does not read (%w); "+empty, dir, err)
+	}
+	if len(entries) > 0 {
+		var names []string
+		for _, d := range entries[:min(len(entries), 3)] {
+			names = append(names, d.Name())
+		}
+		if len(entries) > 3 {
+			names = append(names, "...")
+		}
+		return fmt.Errorf("the runner directory %s is not empty (%s), so the agent could read an earlier session's files; "+empty,
+			dir, strings.Join(names, ", "))
+	}
+	return nil
 }
 
 // endTask grades task id from its transcript in dir and the window -begin
