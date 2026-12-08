@@ -722,3 +722,16 @@ func TestOpenAPIBlockPlanRefusal(t *testing.T) {
 		}
 	}
 }
+
+// TestReadSetupNamesProvidersFirst: asked for no provider the detail names
+// the providers alone; a provider the index lists whose steps cannot be
+// read is the kernel's refusal.
+func TestReadSetupNamesProvidersFirst(t *testing.T) {
+	var out BlockDetail
+	if err := readSetup(block.Block{}, []string{"aws"}, "", &out); err != nil || len(out.Setup) != 1 || out.Steps != "" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := readSetup(block.Block{Name: "pg"}, []string{"aws"}, "aws", &out); err == nil || !strings.Contains(err.Error(), "ships no setup steps for aws") {
+		t.Fatal(err)
+	}
+}

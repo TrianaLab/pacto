@@ -266,13 +266,15 @@ func TestEnvironmentsServeTemporary(t *testing.T) {
 // board and the ladders; a read for one service keeps them on the board.
 func TestEnvironmentsFoldPactoItselfApart(t *testing.T) {
 	f := ladderCluster()
-	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{Level: delivery.LevelAutonomous}))
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{Level: delivery.LevelAutonomous}),
+		stage("pacto-system", "pacto-dashboard", "pacto-dashboard", delivery.StageStatus{}))
 	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
 	base := startDeliveryWith(t, f, Options{Auth: auth, SelfNamespace: "pacto-system"}, true, nil)
 	_, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
 	p, _ := body["pacto"].(map[string]any)
 	rows, _ := p["stages"].([]any)
-	expect(t, p["namespace"] == "pacto-system" && len(rows) == 1 && rows[0].(map[string]any)["service"] == "pacto-operator", "pacto: %v", body["pacto"])
+	expect(t, p["namespace"] == "pacto-system" && len(rows) == 2 && rows[0].(map[string]any)["service"] == "pacto-dashboard" &&
+		rows[1].(map[string]any)["service"] == "pacto-operator", "pacto, by service: %v", body["pacto"])
 	for _, r := range body["environments"].([]any) {
 		expect(t, r.(map[string]any)["namespace"] != "pacto-system", "board keeps a Pacto Stage: %v", r)
 	}

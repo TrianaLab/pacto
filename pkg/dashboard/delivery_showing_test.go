@@ -70,8 +70,23 @@ func TestDeliveryShowing(t *testing.T) {
 	lims, _ := me["limitations"].([]any)
 	expect(t, me["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
 
-	code, _ := call(t, http.MethodGet, base+"/api/delivery/inbox?scope=teams&teams=nope", nil)
-	expect(t, code == http.StatusBadRequest, "a malformed owner key: %d", code)
+}
+
+// TestDeliveryShowingRefusalsAndNoSnapshot: every Now read refuses a
+// malformed owner key, and with no fleet snapshot, whose each service is
+// cannot be told, so the answer covers every Stage and says why.
+func TestDeliveryShowingRefusalsAndNoSnapshot(t *testing.T) {
+	f := sampleCluster("acme:team-checkout", "acme:team-ledger")
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth}, true, nil)
+	for _, read := range []string{"inbox", "inflight", "environments", "autonomy", "published", "history"} {
+		code, _ := call(t, http.MethodGet, base+"/api/delivery/"+read+"?scope=teams&teams=nope", nil)
+		expect(t, code == http.StatusBadRequest, "%s: a malformed owner key: %d", read, code)
+	}
+	none := startDeliveryWith(t, f, Options{Auth: auth}, true, nil)
+	_, all := call(t, http.MethodGet, none+"/api/delivery/inflight?scope=teams&teams=team:team-ledger", nil)
+	lims, _ := all["limitations"].([]any)
+	expect(t, all["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "no snapshot: %v", all)
 }
 
 // TestPactoSelfHub: the Pacto itself fold names this cluster when a member
