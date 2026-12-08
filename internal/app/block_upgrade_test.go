@@ -189,6 +189,13 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 			t.Errorf("%s: %v", why, err)
 		}
 	}
+}
+
+// TestUpgradeTargetRefusals: a target with no version, an unreadable
+// registry or no bundle store is refused, and the golden-path planner
+// answers an upgrade it cannot plan with why.
+func TestUpgradeTargetRefusals(t *testing.T) {
+	f := newUpgradeFixture(t)
 	empty := &Service{BundleStore: &mockBundleStore{ListTagsFn: func(context.Context, string) ([]string, error) { return []string{"latest"}, nil }}}
 	if _, err := empty.upgradeTarget(t.Context(), "r/x", block.Ref{}); err == nil || !strings.Contains(err.Error(), "no version") {
 		t.Errorf("no version: %v", err)
