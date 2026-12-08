@@ -164,7 +164,7 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 	// form in order hears about the URL before the fields under it
 	out = schemaRefusals(schema, s.Doc)
 	invalid := out != nil
-	if r := hostRefusal(s, f); r != nil && (!invalid || hostOf(s) != "") {
+	if r := hostRefusal(s, f, invalid); r != nil {
 		out = append([]refusal.Refusal{*r}, out...)
 	}
 	if invalid {
@@ -224,15 +224,17 @@ func scope(a, b Source) string {
 }
 
 // hostRefusal refuses a source URL whose host sources.allowedHosts does
-// not list, or any URL when the settings were not read.
-func hostRefusal(s Source, f Facts) *refusal.Refusal {
+// not list, or any URL when the settings were not read. A URL that does
+// not parse, or names no host in a document the schema refuses, is the
+// schema's to refuse.
+func hostRefusal(s Source, f Facts, invalid bool) *refusal.Refusal {
 	raw := s.str("url")
 	if raw == "" {
 		return nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil {
-		return nil // the schema refuses its format
+	if err != nil || invalid && u.Host == "" {
+		return nil
 	}
 	switch {
 	case !f.Read || f.Trust == nil:
@@ -241,15 +243,6 @@ func hostRefusal(s Source, f Facts) *refusal.Refusal {
 		return refusal.New(refusal.HostNotAllowed, "values.url", u.Host+" is not in sources.allowedHosts: use an allowed host, or ask a person to add it to the installation's settings")
 	}
 	return nil
-}
-
-// hostOf is the host of the source URL; empty when it names none.
-func hostOf(s Source) string {
-	u, err := url.Parse(s.str("url"))
-	if err != nil {
-		return ""
-	}
-	return u.Host
 }
 
 // schemaRefusals are the document's schema failures, one ArgumentInvalid

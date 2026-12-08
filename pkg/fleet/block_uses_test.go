@@ -137,7 +137,9 @@ func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
 // imported from it that something uses; an unused or unrelated block is not.
 func TestBlockUsesReadsImportedCatalogs(t *testing.T) {
 	snap := usesSnap()
-	imported := func(catalog string) *BundleProvenance { return &BundleProvenance{Import: &BlockImport{Catalog: catalog}} }
+	imported := func(catalog string) *BundleProvenance {
+		return &BundleProvenance{Import: &BlockImport{Catalog: catalog}}
+	}
 	pay, pay2, orders := NewServiceKeyDomain("reg.io/acme", "pay"), NewServiceKey("pay2"), NewServiceKey("orders")
 	c := &contract.Contract{}
 	snap.Revisions = map[RevisionKey]*ContractRevision{

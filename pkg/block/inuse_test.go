@@ -368,3 +368,22 @@ func TestRetireReadInPartListsWhatItSees(t *testing.T) {
 		t.Fatalf("%v %+v", err, p.Impact)
 	}
 }
+
+// TestUnplannedRemovalStillReadsUses: a removal no planner plans is still
+// refused while anything uses the block, with the uses as the impact (a
+// catalog's blocks named as coming from it); a grant is never in use, so
+// its removal, like any other unplanned change, answers that no planner
+// plans it.
+func TestUnplannedRemovalStillReadsUses(t *testing.T) {
+	k := NewKernel(Options{Uses: (&usesPort{uses: []Use{{Service: "pg"}}}).read})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindCatalog, Name: "starter", Registry: "reg.io/acme", Action: ActionDelete})
+	if codeOf(err) != refusal.CatalogInUse || !strings.Contains(err.Error(), "pg come from reg.io/acme/starter and are in use") ||
+		len(p.Impact) != 1 || p.Impact[0].Why != "comes from reg.io/acme/starter" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	for _, c := range []Change{{Kind: KindAgentAccess, Name: "bot", Action: ActionDelete}, {Kind: KindCatalog, Name: "starter"}} {
+		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "no planner is registered") {
+			t.Errorf("%s %s: %v", c.Kind, c.Action, err)
+		}
+	}
+}

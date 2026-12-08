@@ -96,3 +96,28 @@ func TestLifecycleDraftOwnerRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestLifecycleDraftReplacesAndDrops: a set replaces what the contract
+// declares where it is, a lifecycle left with no field goes, and a
+// contract with no version Pacto can raise is ArgumentInvalid.
+func TestLifecycleDraftReplacesAndDrops(t *testing.T) {
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	live := strings.Replace(lifecycleContract, "  version: 1.4.2 # current\n",
+		"  version: 1.4.2 # current\n  summary: Pay\n  owner:\n    contacts:\n      - {type: chat, value: old}\n  lifecycle:\n    deprecated: \"2026-01-01\"\n    sunset: \"2027-01-01\"\n", 1)
+	p, err := LifecycleDraft([]byte(live), Change{Name: "pay", Action: ActionRetire,
+		Edit: &Edit{Set: map[string]any{"service.summary": nil, "service.owner.contacts": []any{map[string]any{"type": "chat", "value": "new"}}}}}, day)
+	got := string(p.Declarations)
+	if err != nil || strings.Contains(got, "summary") || strings.Contains(got, "old") || !strings.Contains(got, "value: new") ||
+		!strings.Contains(got, `deprecated: "2026-01-01"`) || !strings.Contains(got, `sunset: "2026-12-05"`) {
+		t.Fatalf("replace:\n%s %v", got, err)
+	}
+	p, err = LifecycleDraft([]byte(live), Change{Name: "pay", Edit: &Edit{Set: map[string]any{"service.lifecycle.deprecated": nil, "service.lifecycle.sunset": nil}}}, day)
+	if got := string(p.Declarations); err != nil || strings.Contains(got, "lifecycle") {
+		t.Fatalf("an empty lifecycle goes:\n%s %v", got, err)
+	}
+	for _, raw := range []string{"- a list", "pactoVersion: \"2.2\"\n", "service:\n  version: one\n", ":"} {
+		if _, err := LifecycleDraft([]byte(raw), Change{Name: "pay", Action: ActionRetire}, day); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%q: want ArgumentInvalid, got %v", raw, err)
+		}
+	}
+}
