@@ -318,3 +318,52 @@ func TestRevisionEditFolder(t *testing.T) {
 		t.Fatal("an edit ran with no folder of its own")
 	}
 }
+
+// previewEditor is a contract editor that adds environment pr-482,
+// temporary and with no offering, to the revision it edits.
+func previewEditor(_ context.Context, dir string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+	p := filepath.Join(dir, DefaultContractPath)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	env := "environments:\n  - {name: pr-482, lifetime: temporary, expires: \"2099-01-01T00:00:00Z\"}\n"
+	return "previewed", os.WriteFile(p, append(raw, env...), 0o600)
+}
+
+// TestRevisionEditUnplacedTemporaryEnvironmentNoted: a temporary
+// environment the edit adds with no offering, which no rung of the platform
+// map places, is planned with a NoStage note naming the environment
+// offerings in the caller's view, never refused and never silent; a rung
+// of that name places it, so no note.
+func TestRevisionEditUnplacedTemporaryEnvironmentNoted(t *testing.T) {
+	e := newRevisionEnv(t)
+	vcluster := &contract.Contract{Service: contract.Service{Name: "vcluster", Version: "2.0.0", Offering: "vcluster"},
+		Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: "pacto.trianalab.io/cluster"}}}
+	e.snap.Revisions = map[fleet.RevisionKey]*fleet.ContractRevision{"v": {Key: "v", Service: "vcluster", Contract: vcluster},
+		"p": {Key: "p", Service: "postgresql", Contract: &contract.Contract{Service: contract.Service{Name: "postgresql", Offering: "postgresql"}}}}
+	plan := func(m *block.PlatformMap) block.Plan {
+		t.Helper()
+		p, err := servicePlanner{e.svc}.Plan(e.ctx(t, func(c *BlockCaller) { c.EditContract, c.Map = previewEditor, m }), summarize("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan(nil)
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.NoStage || p.Notes[0].Path != "environments.pr-482.offering" ||
+		!strings.Contains(p.Notes[0].Message, "nothing will run it yet") || !strings.Contains(p.Notes[0].Message, "fleet: vcluster;") ||
+		!strings.Contains(p.Notes[0].Next, "add_environments[].offering") || len(p.NeedsPerson) != 0 || p.IntentDigest == "" {
+		t.Fatalf("%+v %+v", p.Notes, p.NeedsPerson)
+	}
+	if p := plan(&block.PlatformMap{Environments: []block.MapEnvironment{{Name: "pr-482"}}}); len(p.Notes) != 0 {
+		t.Fatalf("a rung places it: %+v", p.Notes)
+	}
+	// A platform map that cannot be read leaves the rung unknown: noted.
+	d := revisionDraft{from: &contract.Bundle{Contract: &contract.Contract{}}, to: &contract.Bundle{Contract: &contract.Contract{
+		Environments: []contract.Environment{{Name: "pr-1", Lifetime: contract.EnvironmentTemporary}}}}}
+	if n := e.svc.unplacedNotes(t.Context(), "reg.io/a@b", d); len(n) != 1 || !strings.Contains(n[0].Message, "is unknown") ||
+		!strings.Contains(n[0].Message, "fleet: none") {
+		t.Fatalf("unread map: %+v", n)
+	}
+}

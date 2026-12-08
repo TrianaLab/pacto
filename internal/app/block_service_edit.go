@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -61,6 +62,7 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	if len(notes) > 0 {
 		person = []refusal.Code{refusal.DestructiveNeedsPerson}
 	}
+	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
 }
@@ -93,6 +95,61 @@ func (s *Service) destructiveNotes(ctx context.Context, d revisionDraft) []block
 		}
 	}
 	return notes
+}
+
+// unplacedNotes say of each temporary environment d adds with no offering
+// and no rung of the platform map under registry (the caller's, else the
+// one published there) that nothing will run it yet, so deploying it is
+// refused NoStage. A note, never a refusal: a later placement may place it.
+// Each names the environment offerings in the caller's view of the fleet.
+func (s *Service) unplacedNotes(ctx context.Context, registry string, d revisionDraft) []block.Note {
+	declared := map[string]bool{}
+	for _, e := range d.from.Contract.Environments {
+		declared[e.Name] = true
+	}
+	var added []string
+	for _, e := range d.to.Contract.Environments {
+		if e.Lifetime == contract.EnvironmentTemporary && e.Offering == nil && !declared[e.Name] {
+			added = append(added, e.Name)
+		}
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	bc := BlockCallerOf(ctx)
+	m, why := bc.Map, "no rung of the platform map places it"
+	if m == nil {
+		var err error
+		if m, _, err = s.InstalledMap(ctx, registry); err != nil {
+			why = "whether a rung of the platform map places it is unknown (" + err.Error() + ")"
+		}
+	}
+	var notes []block.Note
+	for _, name := range added {
+		if m != nil && slices.ContainsFunc(m.Environments, func(e block.MapEnvironment) bool { return e.Name == name }) {
+			continue
+		}
+		notes = append(notes, block.Note{Code: refusal.NoStage, Path: "environments." + name + ".offering",
+			Message: "environment " + name + " is temporary and names no offering, and " + why + ", so nothing will run it yet: " +
+				"deploying it is refused NoStage. Environment offerings " + envOfferingsOf(bc.Declare.Fleet) +
+				"; a block list of kind environment-offering lists them with their refs",
+			Next: "name one in add_environments[].offering, or have a person add " + name + " to the platform map, then plan again"})
+	}
+	return notes
+}
+
+// envOfferingsOf names the offerings of snap whose revisions produce a
+// cluster (envoffering.Produces).
+func envOfferingsOf(snap *fleet.FleetSnapshot) string {
+	names := map[string]bool{}
+	if snap != nil {
+		for _, r := range snap.Revisions {
+			if envoffering.Produces(r.Contract) {
+				names[r.Service] = true
+			}
+		}
+	}
+	return "in your view of the fleet: " + cmp.Or(strings.Join(slices.Sorted(maps.Keys(names)), ", "), "none")
 }
 
 // provisionRevision is b, a revision of repo, as a provision plan reads it:
