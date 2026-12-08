@@ -94,6 +94,14 @@ spec:
               releaseName: {{ $name }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: {{ $name }}-valkey}
+              # A cold image pull can outlast Helm's default wait, so each attempt
+              # gets 10m and a failed install or upgrade retries instead of
+              # leaving the release Failed for good.
+              timeout: 10m
+              install:
+                remediation: {retries: 5}
+              upgrade:
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 fullnameOverride: {{ $name }}
                 image:
