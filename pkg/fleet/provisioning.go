@@ -25,11 +25,13 @@ const (
 // consumer's configuration or dependency entry when the use has more than one,
 // each with its own status. Phase is the effective phase: Unknown when no
 // provider reported, when the newest report is older than the provisioning
-// window (Stale), when its outcome is not Observed, when it is about a consumer
-// revision other than the current one (unless the current revision asks for
-// exactly what that one did, see [Query.carries]; Revision then names the
-// revision the report is about), or when current reporters (fresh and about
-// the current revision) disagree (Conflict lists their phases).
+// window or its adapter has not reported for longer than the adapter silence
+// (Stale, see [FleetSnapshot.AdapterSilent]), when its outcome is not
+// Observed, when it is about a consumer revision other than the current one
+// (unless the current revision asks for exactly what that one did, see
+// [Query.carries]; Revision then names the revision the report is about), or
+// when current reporters (fresh and about the current revision) disagree
+// (Conflict lists their phases).
 // ReportedPhase keeps what the newest report said. Reason says why the phase
 // is Unknown, else carries the provider's own words from the report that
 // speaks for the use. Verified is true only for reports accepted through
@@ -109,6 +111,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			ConnectionSecret: raw.ConnectionSecret,
 			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason, Cluster: copyCluster(raw.Cluster),
 		})
+		snap.sawAdapter(&snap.Provisioning[len(snap.Provisioning)-1])
 	}
 	if invalid == 0 {
 		return nil
@@ -686,6 +689,56 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 	return snap.GeneratedAt.Sub(t) > cmp.Or(snap.provisioningWindow, RecentEvidenceWindow)
 }
 
+// DefaultAdapterSilence is how long a provisioning adapter may go without
+// any report before every report it made reads Unknown: three times the hour
+// the first-party adapter reports each unchanged resource again in.
+const DefaultAdapterSilence = 3 * time.Hour
+
+// adapterOf names the adapter that signed r: its signing key, else (a server
+// that names none) its source and producer. "" for an unsigned report: a file
+// has no adapter to keep alive, and its Ready is never positive anyway.
+func adapterOf(r *ProvisioningRecord) string {
+	switch {
+	case !r.Verified:
+		return ""
+	case r.ProducerKeyID != "":
+		return "key\x00" + r.ProducerKeyID
+	}
+	return "producer\x00" + r.origin()
+}
+
+// sawAdapter records r as a report of the adapter that signed it.
+func (snap *FleetSnapshot) sawAdapter(r *ProvisioningRecord) {
+	k := adapterOf(r)
+	if k == "" {
+		return
+	}
+	if snap.adapterSeen == nil {
+		snap.adapterSeen = map[string]time.Time{}
+	}
+	if snap.adapterSeen[k].Before(r.ObservedAt) {
+		snap.adapterSeen[k] = r.ObservedAt
+	}
+}
+
+// adapterLastReport is when the adapter that signed r last reported: its newest
+// report about any use, r included. A liveness signal that needs no write of
+// its own: a running adapter reports each resource again on its cadence.
+func (snap *FleetSnapshot) adapterLastReport(r *ProvisioningRecord) time.Time {
+	if seen := snap.adapterSeen[adapterOf(r)]; seen.After(r.ObservedAt) {
+		return seen
+	}
+	return r.ObservedAt
+}
+
+// AdapterSilent reports whether the adapter that signed r has not reported
+// for longer than the snapshot's adapter silence (DefaultAdapterSilence when
+// unset): it stopped, so nothing renews r and r reads Unknown. An unsigned
+// report is never silent: only the freshness window ages it.
+func (snap *FleetSnapshot) AdapterSilent(r *ProvisioningRecord) bool {
+	return r.Verified && snap.GeneratedAt.Sub(snap.adapterLastReport(r)) > cmp.Or(snap.adapterSilence, DefaultAdapterSilence)
+}
+
 // provisioningStatus is one slot's status from its reports: the newest report
 // per (source, producer), then the Unknown rules of ProvisioningStatus. Only
 // current reports (fresh, about the current consumer revision or about an
@@ -728,6 +781,8 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		st.Reason = "the provider reported " + strings.ToLower(newest.Outcome)
 	case q.staleReport(newest):
 		st.Stale, st.Reason = true, "the last report is older than the provisioning window"
+	case q.snap.AdapterSilent(newest):
+		st.Stale, st.Reason = true, "the provisioning adapter has not reported since "+q.snap.adapterLastReport(newest).UTC().Format(time.RFC3339)
 	case current != nil && rev.Key != current.Key && !carried[newest]:
 		st.Reason = fmt.Sprintf("last report is for %s; %s has no report yet", cmp.Or(rev.Version, rev.Digest), cmp.Or(current.Version, current.Digest))
 	default:
@@ -741,13 +796,14 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 }
 
 // currentReports is the reports of latest, the newest of recs per reporter,
-// that may speak for current in env: fresh, and about current or carried
+// that may speak for current in env: fresh, from an adapter still reporting,
+// and about current or carried
 // from an earlier revision ([Query.carriedReports]).
 func (q *Query) currentReports(env string, recs, latest []*ProvisioningRecord, revs map[string]*ContractRevision,
 	current *ContractRevision) (out []*ProvisioningRecord, carried map[*ProvisioningRecord]bool) {
 	carried = q.carriedReports(env, recs, latest, revs, current)
 	out = slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
-		return q.staleReport(r) || current != nil && revs[r.Digest].Key != current.Key && !carried[r]
+		return q.staleReport(r) || q.snap.AdapterSilent(r) || current != nil && revs[r.Digest].Key != current.Key && !carried[r]
 	})
 	return out, carried
 }

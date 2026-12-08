@@ -19,6 +19,8 @@ import (
 // request is unchanged ([Query.carries]); nil reads none. Providers is the
 // contract each configuration ref resolved to, keyed by the ref: a ref
 // whose provider is unknown or an interface is never carried.
+// AdapterSilence is [BuildOptions.AdapterSilence]: every report of an
+// adapter with none newer reads Unknown (DefaultAdapterSilence when zero).
 type ConfigurationsRead struct {
 	Ref, Digest, Environment, Namespace string
 	Bundle                              *contract.Bundle
@@ -27,6 +29,7 @@ type ConfigurationsRead struct {
 	Earlier                             func(digest string) *contract.Bundle
 	Providers                           map[string]*contract.Contract
 	Now                                 time.Time
+	AdapterSilence                      time.Duration
 }
 
 // MaxEarlierRevisions is how many earlier revisions, newest report first,
@@ -44,7 +47,8 @@ const MaxEarlierRevisions = 3
 //
 // The observation is the ResourceProvisioned the report that speaks for the
 // use in env carries, Observed with its phase and reason; when none speaks
-// (none reported, stale, another revision's, disagreeing) it is Insufficient
+// (none reported, stale, from an adapter that stopped reporting, another
+// revision's, disagreeing) it is Insufficient
 // with the fleet's reason as its detail. [validation.Evaluate] judges it.
 func ConfigurationsProvisioned(in ConfigurationsRead) []evidence.Observation {
 	c, domain := in.Bundle.Contract, contract.OCIDomain(in.Ref)
@@ -52,7 +56,7 @@ func ConfigurationsProvisioned(in ConfigurationsRead) []evidence.Observation {
 	rev := &ContractRevision{Key: NewRevisionKey(sk, in.Digest), Service: c.Service.Name, Domain: domain, ServiceKey: sk,
 		Version: c.Service.Version, ResolvedRef: in.Ref, Digest: in.Digest, Contract: c, bundle: in.Bundle}
 	tk := NewTargetKey(in.Namespace, "", c.Service.Name)
-	snap := &FleetSnapshot{GeneratedAt: in.Now, Revisions: map[RevisionKey]*ContractRevision{rev.Key: rev},
+	snap := &FleetSnapshot{GeneratedAt: in.Now, adapterSilence: in.AdapterSilence, Revisions: map[RevisionKey]*ContractRevision{rev.Key: rev},
 		Services: map[ServiceKey]*ServiceRecord{sk: {Key: sk, Targets: []TargetKey{tk}}},
 		Targets: map[TargetKey]*TargetRecord{tk: {Key: tk, Scope: in.Namespace, ServiceKey: sk, Environment: in.Environment,
 			ContractRevision: rev.Key, RevisionMatch: revisionMatchExact}}}

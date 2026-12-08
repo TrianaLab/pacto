@@ -50,6 +50,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -1333,6 +1334,15 @@ func TestRunnerWritesEveryChangeBeforeWaiting(t *testing.T) {
 	r := e.reports()
 	if len(r) != 2 || provisioned(t, r[0]).Phase != evidence.PhaseReady || provisioned(t, r[1]).Phase != evidence.PhaseReady {
 		t.Fatalf("reports %+v", r)
+	}
+}
+
+// The adapter reports every unchanged object again well within the silence
+// after which a reader takes it for stopped: a missed round or two never
+// turns its reports Unknown.
+func TestReportCadenceStaysWithinTheAdapterSilence(t *testing.T) {
+	if 3*wrapReportEvery > fleet.DefaultAdapterSilence {
+		t.Fatalf("reports again every %s, but readers call an adapter stopped after %s", wrapReportEvery, fleet.DefaultAdapterSilence)
 	}
 }
 

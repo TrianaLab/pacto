@@ -277,6 +277,12 @@ func TestProvisionImpactNoCoverageIsUnknown(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Pass {
 		t.Fatalf("own report: got %+v", v)
 	}
+	silent := reportOf("invoices", "team-billing/invoices-database-staging")
+	silent.ObservedAt = now.Add(-4 * time.Hour)
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{silent}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "no current report shows this resource") {
+		t.Fatalf("a report its adapter stopped renewing: got %+v", v)
+	}
 	stale := reportOf("invoices", "team-billing/invoices-database-staging")
 	stale.Verified = false
 	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{stale}

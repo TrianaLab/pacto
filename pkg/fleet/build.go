@@ -55,6 +55,10 @@ type BuildOptions struct {
 	// FreshnessWindow marks a target's evidence stale when it is older than this.
 	// Zero disables target-evidence staleness classification.
 	FreshnessWindow time.Duration
+	// AdapterSilence is how long a provisioning adapter may go without any
+	// report before every report it made reads Unknown. Zero uses
+	// DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// DisallowPartial forces fail-closed behavior: a single source failure is
 	// fatal. The zero value fails open with explicit limitations rather than
 	// losing every other source's records.
@@ -116,6 +120,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 		inferredReverse:       map[ServiceKey][]ServiceKey{},
 		inferredForward:       map[ServiceKey][]ServiceKey{},
 		provisioningWindow:    opts.FreshnessWindow,
+		adapterSilence:        opts.AdapterSilence,
 		Clusters:              clusters.records,
 		clusterKeyed:          clusters.multi,
 		declarationSigners:    opts.DeclarationSigners,

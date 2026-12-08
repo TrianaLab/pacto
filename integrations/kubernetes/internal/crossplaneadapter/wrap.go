@@ -54,8 +54,9 @@ const (
 // runs before the report says ready-to-manage.
 const wrapMatches = 3
 
-// wrapReportEvery is how often an unchanged wrap state is reported again,
-// so its report never goes stale.
+// wrapReportEvery is how often an unchanged wrap state, or an unchanged
+// applied object, is reported again, so its report never goes stale and the
+// adapter never reads as stopped (fleet.DefaultAdapterSilence).
 const wrapReportEvery = time.Hour
 
 // compositionResourceName is the annotation Crossplane sets on a composed
