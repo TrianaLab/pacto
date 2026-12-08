@@ -151,7 +151,7 @@ window.__vqa = function () {
     const bt = parseFloat(st.borderTopWidth), bb = parseFloat(st.borderBottomWidth), bl = parseFloat(st.borderLeftWidth), br = parseFloat(st.borderRightWidth);
     const clip = /hidden|clip|auto|scroll/.test(st.overflowX + st.overflowY);
     // a) nothing inside sits outside the border box or on a border line
-    for (const a of atoms) { if (!card.contains(a.el) || a.el === card || a.svg) continue; const r = a.r;
+    for (const a of atoms) { if (!card.contains(a.el) || a.el === card || a.svg) continue; { const ov = a.el.closest('[role=menu], .lbx-pop, .ovm-l, .dd-lb, [role=tooltip]'); if (ov && ov !== card && card.contains(ov) && /absolute|fixed/.test(cs(ov).position)) continue; } /* a popover the card holds floats above it */ const r = a.r;
       if (!clip && (r.top < cr.top - 0.5 || r.left < cr.left - 1 || r.right > cr.right + 1 || r.bottom > cr.bottom + 1)) { if (!/absolute|fixed/.test(cs(a.el).position) || a.ctl) add('outside-card', a.el, `sticks out of ${desc(card)} by ${Math.round(Math.max(cr.top - r.top, cr.left - r.left, r.right - cr.right, r.bottom - cr.bottom))}px`); }
       else if (!a.ctl && !/auto|scroll/.test(st.overflowX + st.overflowY) && ((r.top < cr.top + bt && r.bottom > cr.top) || (r.bottom > cr.bottom - bb && r.top < cr.bottom) || (r.left < cr.left + bl && r.right > cr.left) || (r.right > cr.right - br && r.left < cr.right))) add('on-border', a.el, `text touches the border of ${desc(card)}`);
     }
@@ -342,5 +342,5 @@ window.__actions = function (scope = [document.body]) { const out = []; const IG
     label = label.replace(/\s+/g, ' ').trim(); if (!label) continue;
     const data = [...el.attributes].filter((a) => a.name.startsWith('data-') && !IGN.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
     const href = el.getAttribute('href'); const target = el.classList.contains('apb') ? '' : [href && href !== '#' ? 'href=' + href : '', data].filter(Boolean).join(' ');
-    out.push({ el, label, target, key: el.classList.contains('apb') ? 'agent-prompt' : el.matches('[data-code], .code-btn') ? 'code' : target, list: !!el.closest('li, tr, .cf-card, .card li') || [...el.parentElement.children].filter((x) => x.tagName === el.tagName && x.className === el.className).length >= 3 }); /* an item of a repeated list (chips, rows) */ }
+    out.push({ el, label, target, key: el.classList.contains('apb') ? 'agent-prompt' : el.matches('[data-code], .code-btn') ? 'code' : target, list: !!el.closest('li, tr, dd, .cf-card, .card li') || [...el.parentElement.children].filter((x) => x.tagName === el.tagName && x.className === el.className).length >= 3 }); /* an item of a repeated list (chips, rows) */ }
   return out; };
