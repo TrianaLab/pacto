@@ -41,6 +41,9 @@ async function worker(list) { const ctx = await b.newContext({ viewport: { width
       if (!o.inView) bad.push(`${tag}: opened ${o.name} off-screen: its heading ${o.heading} is at top ${o.top}..${o.bottom}px, the viewport shows ${o.tb}..${o.vh}px (scrollY now ${o.y})`);
       if (!o.focusIn) bad.push(`${tag}: opened ${o.name} without moving focus into it`);
       if (pick.explicit && /mt-card/.test(o.name) && !o.focusOnHeading) bad.push(`${tag}: the zoom card opened but focus is not on its heading #mtc-h`);
+      // a link to another page that opens its zoom there (an Audit log row's version) is a navigation: its card must open on
+      // screen with focus, and the way back is the browser's, so nothing on the page it left has to come back
+      if (hash1.split('?')[0] !== pick.hash.split('?')[0]) continue;
       // close: Escape, else its Back/close control, else history back
       await p.keyboard.press('Escape'); await p.waitForTimeout(400);
       let still = await p.evaluate(() => { const x = window.__opened(); return !!x; });

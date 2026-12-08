@@ -29,7 +29,10 @@ const mark = (m) => (ENV.REAL && m ? m.split(' ').map((t) => t.replace(/^([\w.@/
 // yesterday's month (UTC, as History groups days), a trailing … matches a prefix, optional: true may be absent and a landmark without aboveFold sits wherever the data puts it.
 const MON = (d) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
 const fill = (k) => k.replace('{mon}', MON(new Date())).replace('{ymon}', MON(new Date(Date.now() - 864e5)));
-const same = (key, want) => (want.endsWith('…') ? key.startsWith(want.slice(0, -1)) : key === want);
+// a landmark reads as the page's headings are read (probe's norm): a word holding a digit (a count, s3-bucket, a CVE id) is
+// dropped on both sides, so a demo name with a digit compares as the heading does
+const nw = (w) => (w.startsWith('h2:') ? 'h2:' + w.slice(3).split(' ').filter((t) => t && !/\d/.test(t)).join(' ') : w);
+const same = (key, want) => { const w = nw(want); return w.endsWith('…') ? key.startsWith(w.slice(0, -1)) : key === w; };
 const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
@@ -69,7 +72,7 @@ for (const r0 of map.routes) {
   const LM = (ENV.REAL && r.dashboardLandmarks ? r.dashboardLandmarks.map((l) => ({ ...l, mock: fill(l.mock) })) : r.landmarks.map((l) => ({ ...l, mock: mark(l.mock) })));
   const present = LM.filter((l) => !l.optional || keys.some((k) => same(k, l.mock)));
   const inOrder = keys.length === present.length && keys.every((k, i) => same(k, present[i].mock));
-  ok(inOrder, `${r.id}: headings in order are exactly the landmarks${inOrder ? '' : ` (mockup: ${keys.join(' | ')})`}`);
+  ok(inOrder, `${r.id}: headings in order are exactly the landmarks${inOrder ? '' : ` (page: ${keys.join(' | ')}; map: ${present.map((l) => l.mock).join(' | ')})`}`);
   const at = (id) => { const l = LM.find((x) => x.id === id); return l && s.hs.find((h) => same(h.key, l.mock)); };
   for (const l of present) {
     const hits = s.hs.filter((h) => same(h.key, l.mock));

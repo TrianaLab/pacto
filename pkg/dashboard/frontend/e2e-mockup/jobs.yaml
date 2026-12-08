@@ -317,6 +317,7 @@ jobs:
     routes: [audit, build, delivery, golden-paths, services, settings]
     globals: [STARTER_SCHEMA, modelCheck, setImpact]
     real: 'impact read from pacto_impact / the impact API through the page'
+    realjob: 'the day-2 Operations group of a service a Stage delivers, in the mockup''s order; Scale''s revert, policy, Stage and CLI with no kubectl, its required replica count and reason, and the signed operation it lands on the Stage; the Delivery zoom''s group; Settings'' write scale and Scope and the sidebar level'
   - job: schema-test
     file: schema-test.mjs
     class: data-bound

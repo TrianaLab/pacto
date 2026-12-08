@@ -447,7 +447,7 @@ routes:
       - id: around-every-version
         mock: h2:What is around payments-reconciler, and does every version fit?
       - id: audit-log
-        mock: h2:Audit log events about payments-reconciler
+        mock: h2:Audit log events about payments-reconciler, newest
       - id: cost
         mock: 'h2:Cost last days · from OpenCost · as of {mon}'
     actions:
@@ -576,7 +576,7 @@ routes:
         mock: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log about payments-reconciler
+        mock: 'h2:Audit log …'
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -626,7 +626,7 @@ routes:
         mock: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log about payments-reconciler
+        mock: 'h2:Audit log …'
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -693,7 +693,7 @@ routes:
         mock: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log about payments-reconciler
+        mock: 'h2:Audit log …'
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -719,6 +719,9 @@ routes:
         aboveFold: true
     actions:
       - Copy billing
+    # the mockup's team-billing is the demo's owner team platform
+    dashboardActions:
+      - Copy platform
   - id: external
     mock: '#/externals/stripe'
     dashboard: '#/externals/stripe'
@@ -733,6 +736,14 @@ routes:
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
+    # the demo names the external system by its display name
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: depends-pacto-see
+        mock: h2:Who depends on Stripe, and how does Pacto see it?
+        aboveFold: true
   - id: external-changes
     mock: '#/externals/stripe/changes'
     dashboard: '#/externals/stripe/changes'
@@ -757,10 +768,21 @@ routes:
       - id: publish-whom
         mock: h2:What does analytics-batch publish, and for whom?
         aboveFold: true
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: publish-whom
+        mock: h2:What does orders-service publish, and for whom?
+        aboveFold: true
     actions:
       - 'Agent prompt: …'
       - Previous page
       - Next page
+      - Turn badges off
+    # the demo's orders-service repository publishes one service, so its list needs no pages
+    dashboardActions:
+      - 'Agent prompt: …'
       - Turn badges off
   - id: owner
     mock: '#/owners/payments-edge'
@@ -858,6 +880,16 @@ routes:
         aboveFold: true
     actions:
       - '{ } Code'
+    # the demo's eu-prod lists more of what Pacto sees, so its Audit log sits where that list ends
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: pacto-see
+        mock: h2:What does Pacto see in eu-prod?
+        aboveFold: true
+      - id: audit-log
+        mock: 'h2:Audit log events about eu-prod, newest'
   - id: domain
     mock: '#/domains/shipping'
     dashboard: '#/domains/payments'
@@ -1517,13 +1549,17 @@ routes:
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
-    # the demo's Stage, and its Audit log counts the events the demo stored about it
+    # the demo's Stage, and its Audit log counts the events the demo stored about it; Autonomy is the working mockup's
+    # stageAutonomy section (M13c), above what flows in
     dashboardLandmarks:
       - id: title
         mock: h1
         aboveFold: true
+      - id: autonomy
+        mock: h2:Autonomy how far each Stage goes with no person
+        aboveFold: true
       - id: flows-into-production
-        mock: h2:What flows into prod-us, and where does it go?
+        mock: h2:What flows into prod, and where does it go?
         aboveFold: true
       - id: audit-log
         mock: 'h2:Audit log …'
@@ -1612,6 +1648,14 @@ routes:
       - What Pacto found at install
       - Connect it
       - hubcontrol plane
+    # the demo's hub is its cluster production
+    dashboardActions:
+      - 'Agent prompt: …'
+      - Connect a data source
+      - Add a cluster
+      - What Pacto found at install
+      - Connect it
+      - productioncontrol plane
   - id: sources-connect
     mock: '#/sources?connect=1'
     dashboard: '#/sources?connect=1'
@@ -1657,6 +1701,14 @@ routes:
       - What Pacto found at install
       - Connect it
       - hubcontrol plane
+    # the demo's hub is its cluster production
+    dashboardActions:
+      - 'Agent prompt: …'
+      - Connect a data source
+      - Add a cluster
+      - What Pacto found at install
+      - Connect it
+      - productioncontrol plane
   - id: source
     mock: '#/sources/k8s-production'
     # the demo's cluster-wide Pacto reader reads every namespace and publishes no source declaration; the mesh source
@@ -1692,7 +1744,7 @@ routes:
         mock: h2:Pacto dashboard
         aboveFold: true
       - id: installation-helm-release
-        mock: h2:Installation Helm release pacto · revision
+        mock: h2:Installation Helm release pacto · revision…
         aboveFold: false
       - id: agents-agent-access
         mock: h2:Agents agent access, one document per set of agent identities
@@ -1707,6 +1759,18 @@ routes:
       - Form
       - Adopt live
       - Add to oidc issuers
+      - Add to default approvers
+      - Download the chart
+      - Revoke Authoring scope
+      - + New agent access
+    # the chart's settings schema holds one OIDC issuer URL (dashboard.auth.oidc.issuerURL), a text field, where the mockup
+    # draws a list of issuers
+    dashboardActions:
+      - 'Agent prompt: …'
+      - Reset overrides to default
+      - '{ } Code'
+      - Form
+      - Adopt live
       - Add to default approvers
       - Download the chart
       - Revoke Authoring scope
@@ -1749,6 +1813,17 @@ routes:
       - id: chain
         mock: h2:chain
         aboveFold: false
+    # the demo's approved events hang off several chains
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: when-things-happen
+        mock: h2:When did things happen, and what kind?
+        aboveFold: true
+      - id: chain
+        mock: h2:chain…
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Save this view
@@ -1787,6 +1862,23 @@ routes:
       - id: audit-log
         mock: h2:Audit log events about
         aboveFold: false
+    # the demo's CVE: its affected revisions are a section of their own (the mockup draws them when it has any) and its
+    # gate is the demo policy on the way into prod
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: affect-where-run
+        mock: h2:Who does affect, where does it run, and who depends on it?
+        aboveFold: true
+      - id: affected-revisions
+        mock: h2:Affected revisions…
+      - id: what-to-do
+        mock: h2:What to do
+      - id: at-gate-into
+        mock: h2:At the gate into prod critical or above, scans no older than hours
+      - id: audit-log
+        mock: h2:Audit log events about…
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
