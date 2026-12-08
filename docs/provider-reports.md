@@ -101,6 +101,31 @@ request the resource served, which replaces that revision's last `Ready`
 report. The first-party adapter reads that revision from the resource's
 `pacto.trianalab.io/revision` annotation.
 
+### Resources deleted outside Pacto
+
+A `Ready` report stands until a newer report replaces it or the provisioning
+window of 24 hours passes. So when someone deletes a resource outside Pacto,
+for example with `kubectl delete`, its adapter must report it. Every adapter
+must follow this rule:
+
+- when a resource it reported on no longer exists, report `Deleting` about the
+  revision whose request the resource served, with a `reason`;
+- report it only after it reads the resource as not found. A resource it
+  cannot read keeps its last report: the adapter cannot observe it, which
+  contradicts nothing;
+- remember the resources it reports on across restarts, so it also reports a
+  resource deleted while it was down.
+
+The `Deleting` report makes a configuration about the current revision
+NonCompliant with the reason. It leaves a configuration whose earlier
+revision's report carried it `Unknown`. While an adapter is down, nothing
+replaces its last report, and the report goes stale after the provisioning
+window.
+
+The first-party adapter checks on every tick and reports `Deleting` with the
+reason `the resource no longer exists on the cluster`. It keeps the resources
+it reports on in its state ConfigMap.
+
 ## Usage reports
 
 A provider adapter reports how much of a resource a consumer uses, and what it
