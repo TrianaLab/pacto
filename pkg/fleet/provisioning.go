@@ -26,8 +26,10 @@ const (
 // each with its own status. Phase is the effective phase: Unknown when no
 // provider reported, when the newest report is older than the provisioning
 // window (Stale), when its outcome is not Observed, when it is about a consumer
-// revision other than the current one, or when current reporters (fresh and
-// about the current revision) disagree (Conflict lists their phases).
+// revision other than the current one (unless the current revision asks for
+// exactly what that one did, see [Query.carries]; Revision then names the
+// revision the report is about), or when current reporters (fresh and about
+// the current revision) disagree (Conflict lists their phases).
 // ReportedPhase keeps what the newest report said. Reason says why the phase
 // is Unknown, else carries the provider's own words from the report that
 // speaks for the use. Verified is true only for reports accepted through
@@ -686,15 +688,14 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 
 // provisioningStatus is one slot's status from its reports: the newest report
 // per (source, producer), then the Unknown rules of ProvisioningStatus. Only
-// current reports (fresh, about the current consumer revision) can disagree or
+// current reports (fresh, about the current consumer revision or about an
+// earlier one whose request it carries, see [Query.carries]) can disagree or
 // speak for the slot; with none, the newest report explains the Unknown.
 func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs map[string]*ContractRevision, current *ContractRevision) ProvisioningStatus {
 	current = q.slotRevision(env, recs, current)
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
-	currentReports := slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
-		return q.staleReport(r) || (current != nil && revs[r.Digest].Key != current.Key)
-	})
+	currentReports, carried := q.currentReports(env, latest, revs, current)
 	st.reporters = reportersOf(latest, false)
 	if len(currentReports) > 0 {
 		st.reporters = reportersOf(currentReports, true)
@@ -727,7 +728,7 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		st.Reason = "the provider reported " + strings.ToLower(newest.Outcome)
 	case q.staleReport(newest):
 		st.Stale, st.Reason = true, "the last report is older than the provisioning window"
-	case current != nil && rev.Key != current.Key:
+	case current != nil && rev.Key != current.Key && !carried[newest]:
 		st.Reason = fmt.Sprintf("last report is for %s; %s has no report yet", cmp.Or(rev.Version, rev.Digest), cmp.Or(current.Version, current.Digest))
 	default:
 		st.Phase, st.ExpiresAt, st.Reason = newest.Phase, copyTime(newest.ExpiresAt), newest.Reason
@@ -737,6 +738,21 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		}
 	}
 	return st
+}
+
+// currentReports is the reports of latest that may speak for current in env:
+// fresh, and about current or carried from an earlier revision (carried).
+func (q *Query) currentReports(env string, latest []*ProvisioningRecord, revs map[string]*ContractRevision,
+	current *ContractRevision) (out []*ProvisioningRecord, carried map[*ProvisioningRecord]bool) {
+	carried = map[*ProvisioningRecord]bool{}
+	out = slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
+		if q.staleReport(r) || current == nil || revs[r.Digest].Key == current.Key {
+			return q.staleReport(r)
+		}
+		carried[r] = q.carries(r, revs[r.Digest], current, env)
+		return !carried[r]
+	})
+	return out, carried
 }
 
 // slotRevision is the consumer revision the slot env of recs speaks for:

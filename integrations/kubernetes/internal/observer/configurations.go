@@ -73,7 +73,8 @@ func (o *Observer) observeConfigurationsDim(ctx context.Context, input CollectIn
 // observeProvisioned observes the required configurations names, which no binding gives the workload (an
 // offering that gives it no keys, such as a route or a certificate), through the signed provisioning reports
 // the Evidence Server serves, read and matched to this revision, configuration and environment as every
-// fleet client reads them (fleet.ConfigurationsProvisioned). Reports read in part leave a configuration none
+// fleet client reads them (fleet.ConfigurationsProvisioned): a report about an earlier revision, read
+// through EarlierRevision, covers this one only when it asked for exactly the same resource. Reports read in part leave a configuration none
 // speaks for Failed (Unknown), with why.
 func observeProvisioned(ctx context.Context, input CollectInput, names []string, prov evidence.Provenance,
 	now time.Time) []evidence.Observation {
@@ -81,8 +82,13 @@ func observeProvisioned(ctx context.Context, input CollectInput, names []string,
 		return nil
 	}
 	raws, why := input.Provisioned(ctx)
-	out := fleet.ConfigurationsProvisioned(contract.OCIDomain(input.ContractRef), input.Contract, input.BundleDigest,
-		input.Environment, names, raws, now)
+	read := fleet.ConfigurationsRead{Domain: contract.OCIDomain(input.ContractRef), Digest: input.BundleDigest,
+		Environment: input.Environment, Namespace: input.Namespace, Bundle: &contract.Bundle{Contract: input.Contract, FS: input.BundleFS},
+		Names: names, Raws: raws, Now: now}
+	if input.EarlierRevision != nil {
+		read.Earlier = func(digest string) *contract.Bundle { return input.EarlierRevision(ctx, digest) }
+	}
+	out := fleet.ConfigurationsProvisioned(read)
 	if why == "" {
 		return out
 	}

@@ -21,6 +21,8 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -103,5 +105,35 @@ func TestProvisionedSourceUnknownEnvironment(t *testing.T) {
 	raws, why := read(context.Background())
 	if env != "" || raws != nil || !strings.Contains(why, "Stages a (pr-482), b (qa)") {
 		t.Fatalf("environment %q, reports %v, why %q", env, raws, why)
+	}
+}
+
+// An earlier revision is read from the contract's own repository at the report's digest; an inline
+// contract has none, and one the loader cannot read is nil, so its report covers nothing.
+func TestEarlierRevisionReadsTheRepositoryAtTheDigest(t *testing.T) {
+	c := &contract.Contract{Service: contract.Service{Name: "payments", Version: "0.8.0"}}
+	var asked []string
+	r := &PactoReconciler{Loader: &mockLoader{loadFn: func(_ context.Context, ref, _ string) (*loader.LoadResult, error) {
+		asked = append(asked, ref)
+		switch {
+		case strings.HasSuffix(ref, "@sha256:aa"):
+			return &loader.LoadResult{Contract: c}, nil
+		case strings.HasSuffix(ref, "@sha256:bb"):
+			return &loader.LoadResult{}, nil
+		}
+		return nil, errors.New("not found")
+	}}}
+	if r.earlierRevision(&effectiveContract{loaded: &loader.LoadResult{}}) != nil {
+		t.Fatal("an inline contract reads earlier revisions")
+	}
+	read := r.earlierRevision(&effectiveContract{loaded: &loader.LoadResult{ResolvedRef: "reg.test/acme/payments:0.9.0"}})
+	if b := read(context.Background(), "sha256:aa"); b == nil || b.Contract != c {
+		t.Errorf("read %+v", b)
+	}
+	if read(context.Background(), "sha256:bb") != nil || read(context.Background(), "sha256:cc") != nil {
+		t.Error("a bundle with no contract, or one not read, is a revision")
+	}
+	if asked[0] != "oci://reg.test/acme/payments@sha256:aa" {
+		t.Errorf("asked %v", asked)
 	}
 }

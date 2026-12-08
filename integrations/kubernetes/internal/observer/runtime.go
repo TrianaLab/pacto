@@ -96,6 +96,10 @@ type CollectInput struct {
 	// Provisioned reads the provisioning reports of the Evidence Server (evidenceingest.ProvisionedReader);
 	// nil reads none, so a required configuration no binding gives the workload stays Unsupported.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// EarlierRevision reads an earlier revision of the contract by digest (nil when it cannot), so a
+	// report about it can cover this revision's unchanged request (fleet.ConfigurationsProvisioned); nil
+	// reads none, so such a report reads as the earlier revision's.
+	EarlierRevision func(ctx context.Context, digest string) *contract.Bundle
 
 	InterfaceBindings   []InterfaceBinding
 	ConfigBindings      []unversioned.ConfigBinding
