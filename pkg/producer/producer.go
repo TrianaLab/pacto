@@ -110,7 +110,7 @@ type Package struct {
 
 // Install is one member the producer installs on.
 type Install struct {
-	Member   string `json:"member" doc:"A member from inventory.members"`
+	Member   string `json:"member" doc:"A member cluster's name or UID, as pacto cluster list or a fleet answer's meta.clusters names it"`
 	Identity string `json:"identity,omitempty" doc:"The member's installation key name, resolved at plan time so a renamed or spoofed member never matches"`
 }
 
@@ -205,7 +205,7 @@ func Check(d Doc) []refusal.Refusal {
 		out = append(out, pin("spec.dependencies["+strconv.Itoa(i)+"].package", p.Package)...)
 	}
 	if len(d.Spec.Install) == 0 {
-		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "producer "+d.Name+" names no member to install on: add one from inventory.members"))
+		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "producer "+d.Name+" names no member to install on: add spec.install with a member cluster's name or UID, as pacto cluster list or a fleet answer's meta.clusters names it"))
 	}
 	for i, id := range d.Spec.Identity {
 		if id.Source == SourceSecret && id.SecretRef == "" {
