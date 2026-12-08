@@ -8,7 +8,8 @@
   import { svcLink } from '../../kit/selection.ts';
   import { drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages, type DrillFinding } from '../../data/api/home.ts';
   import { nav, ui } from '../../ui.svelte.ts';
-  import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
+  import { latest } from '../../kit/resource.svelte.ts';
+  import type { ProductAttentionList } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings
   let { items: fleet }: { items?: Item[] } = $props();
@@ -16,36 +17,27 @@
   const p = $derived((nav.hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const key = $derived(p.get('drill') || '');
   // the service's own findings once read; until then (or if the read fails) the page's
-  let own = $state<{ svc: string; items: Item[] } | null>(null);
-  let finds = $state<DrillFinding[]>([]);
   const svc0 = $derived(key.split(':')[1] || '');
-  $effect(() => {
-    const s = svc0;
-    own = null; finds = [];
-    if (s) drillAttention(s).then(async (r) => { if (svc0 !== s) return; own = { svc: s, items: r.items ?? [] }; const f = await drillFindings(own.items); if (svc0 === s) finds = f; }).catch(() => {});
-  });
-  const items = $derived(own?.svc === svc0 ? own.items : (fleet ?? []));
+  const own = latest(() => (svc0 ? drillAttention(svc0).then((r) => r.items ?? []) : null), () => svc0);
+  const findsR = latest(() => (own.value ? drillFindings(own.value) : null), () => own.value);
+  const finds = $derived(findsR.value ?? []);
+  const items = $derived(own.value ?? fleet ?? []);
   const M = $derived(key ? drillItems(key, items) : null);
   const FT: Record<string, string> = { error: 'err', warning: 'warn' };
-  let nb = $state<ProductNeighborhood | null>(null);
-  let nbErr = $state(false);
-  $effect(() => {
-    const s = M?.svc;
-    nb = null; nbErr = false;
-    if (s) drillNeighborhood(s).then((r) => { if (M?.svc === s) nb = r; }).catch(() => (nbErr = true));
-  });
+  const nbR = latest(() => (M?.svc ? drillNeighborhood(M.svc) : null), () => M?.svc);
+  const nb = $derived(nbR.value ?? null);
+  const nbErr = $derived(nbR.error !== undefined);
 
   // the fleet level's domains and Show impact's Stages; a read that fails says unknown, never none
   type Dom = { key: string; name: string; n: number; err: number };
-  let doms = $state<Dom[] | null>(null);
-  let stages = $state<{ label: string; sub: string; href: string }[] | null>(null);
-  let stErr = $state(false);
-  $effect(() => { if (key) drillDomains().then((a) => (doms = (a.groups ?? []).filter((g) => g.kind !== 'external' && g.services > 0).map((g) => ({ key: g.key, name: g.label || g.key, n: g.services, err: g.attention.errors })))).catch(() => (doms = [])); });
-  $effect(() => {
+  const domsR = latest(() => (key ? drillDomains().then((a) => (a.groups ?? []).filter((g) => g.kind !== 'external' && g.services > 0).map((g): Dom => ({ key: g.key, name: g.label || g.key, n: g.services, err: g.attention.errors }))) : null), () => !!key);
+  const doms = $derived(domsR.error !== undefined ? [] : (domsR.value ?? null));
+  const stR = latest(() => {
     const s = M?.svc;
-    stages = null; stErr = false;
-    if (s) drillStages(s).then((r) => { if (M?.svc === s) stages = (r.environments ?? []).filter((e) => e.service === s).map((e) => ({ label: `Stage ${e.namespace}/${e.stage}`, sub: [e.environment, e.version].filter(Boolean).join(' · '), href: `#/stages/${encodeURIComponent(s)}/${encodeURIComponent(e.environment)}` })); }).catch(() => (stErr = true));
-  });
+    return s ? drillStages(s).then((r) => (r.environments ?? []).filter((e) => e.service === s).map((e) => ({ label: `Stage ${e.namespace}/${e.stage}`, sub: [e.environment, e.version].filter(Boolean).join(' · '), href: `#/stages/${encodeURIComponent(s)}/${encodeURIComponent(e.environment)}` }))) : null;
+  }, () => M?.svc);
+  const stages = $derived(stR.value ?? null);
+  const stErr = $derived(stR.error !== undefined);
   const domHi = $derived(nb?.focusService ? (nb.focusService.businessDomain || (nb.focusService.businessDomainUnknown ? '(unknown)' : '(none)')) : '');
   const bubMax = $derived(Math.max(1, ...(doms ?? []).map((d) => d.n)));
   const TONE: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };

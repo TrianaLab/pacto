@@ -100,20 +100,20 @@
   const plan = $derived(off ? planPreview(off, vals, picked.map((e) => ({ name: e.name, file: e.file, added: e.added, values: Object.fromEntries(cfgs.filter((c) => c.name).map((c) => [c.name, envValues(c, e.name)]).filter(([, v]) => Object.keys(v).length)) }))) : '');
   // Review the change asks the check once for the values the address holds: refused counts what it answered, null when no
   // check ran (the values are then not checked, never fine)
-  let refused = $state<number | null | undefined>(undefined);
-  let rseq = 0;
-  $effect(() => {
-    if (s !== 2 && s !== 3) return;
-    const held = untrack(() => vals), at = picked, my = ++rseq;
+  // (every re-check starts unknown, so the key is new on each run)
+  const refusedR = latest(() => {
+    if (s !== 2 && s !== 3) return null;
+    const held = untrack(() => vals), at = picked;
     const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, onceOf(c, held), at.length ? untrack(() => Object.fromEntries(at.map((e) => [e.name, envValues(c, e.name)]))) : undefined) : Promise.reject(new Error('no pinned reference'))));
-    refused = undefined;
-    Promise.all(runs).then((r) => { if (my === rseq) refused = r.flat().length; }, () => { if (my === rseq) refused = null; });
-  });
-  // Applied and Evidence: the offering's users read again from the fleet, the service among them in its state
-  let users = $state<{ n: string; st: string }[] | null | undefined>(undefined);
-  let useq = 0;
-  async function readUsers() { const my = ++useq; users = undefined; const u = await usersOf(off?.key ?? ''); if (my === useq) users = u ?? null; }
-  $effect(() => { if ((s === 5 || s === 6) && off) untrack(() => readUsers()); });
+    return Promise.all(runs).then((r) => r.flat().length);
+  }, () => [s, picked, cfgs]);
+  const refused = $derived<number | null | undefined>(refusedR.error !== undefined ? null : refusedR.value);
+  // Applied and Evidence: the offering's users read again from the fleet, the service among them in its state; Check
+  // again reads once more
+  let again = $state(0);
+  const usersR = latest(() => ((s === 5 || s === 6) && off ? usersOf(off.key).then((u) => u ?? null) : null), () => `${off?.key ?? ''}#${again}`);
+  const users = $derived(usersR.value);
+  const readUsers = () => again++;
   const mine = $derived(users?.find((u) => u.n === svc));
   const already = $derived(!!off?.cs?.some((u) => u.n === svc));
   const team = $derived(svcs.find((c) => c.n === svc)?.team || '');

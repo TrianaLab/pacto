@@ -8,23 +8,18 @@
   import { withQ, plural } from '../../kit/kit.ts';
   import { suggest, suggestNow, remember, type Suggestion, type Svc } from '../../data/api/changes.ts';
   import { chgHref } from './changes.ts';
+  import { latest } from '../../kit/resource.svelte.ts';
 
   let { miss = '', several = false, list = [], pool = [] }: { miss?: string; several?: boolean; list?: Suggestion[]; pool?: Svc[] & { total?: number } } = $props();
-  // svelte-ignore state_referenced_locally
-  let L = $state(list);
   let sel = $state(0);
   let input: HTMLInputElement;
-  let seq = 0;
-
-  async function onInput() {
-    const my = ++seq;
-    const now = suggestNow(pool, input.value);
-    if (now) { L = now; sel = 0; }
-    const next = await suggest(input.value).catch(() => now ?? []);
-    if (my !== seq) return;
-    L = next;
-    sel = 0;
-  }
+  // what is typed (null before the first key): the pool answers at once, the server's answer replaces it when it lands
+  // and an answer to older text is dropped
+  let q = $state<string | null>(null);
+  const sug = latest(() => (q === null ? null : suggest(q).catch(() => suggestNow(pool, q ?? '') ?? [])));
+  const L = $derived(q === null ? list : (sug.loading && suggestNow(pool, q)) || sug.value || list);
+  $effect(() => { void L; sel = 0; });
+  const onInput = () => { q = input.value; };
   function go(x: Suggestion | undefined) {
     if (!x) return;
     remember(x);
