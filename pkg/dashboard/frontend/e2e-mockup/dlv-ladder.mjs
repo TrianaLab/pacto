@@ -7,12 +7,12 @@ const { chromium } = await import(NM + 'playwright/index.mjs');
 const b = await chromium.launch(); const fails = []; const ok = (c, w) => { console.log((c ? 'ok   ' : 'FAIL ') + w); if (!c) fails.push(w); };
 const noX = (p) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && ![...document.querySelectorAll('*')].some((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && el.checkVisibility()));
 const CASES = ENV.REAL // the demo's ladders, as the delivery read names them (examples/demo/source_delivery_org.go)
-  ? { '': { lad: 'test>prod-us', path: ['test', 'prod-us'] }, large: { lad: 'build>integration>batch-soak>prod', path: ['build', 'integration', 'batch-soak', 'prod'] } }
+  ? { '': { lad: 'test>prod-us', path: ['test', 'prod-us'] }, large: { lad: 'build>integration>pre-prod>prod-canary>prod', path: ['build', 'integration', 'pre-prod', 'prod-canary', 'prod'] } }
   : { '': { lad: 'regulated', path: ['dev', 'staging', 'audit', 'production'] }, large: { lad: 'batch', path: ['build', 'integration', 'batch-soak', 'prod'] } };
-const TOK = ENV.REAL ? 'checkout@1.9.0' : 'payments@3.4.1'; // the change waiting at a gate
-const SVC = ENV.REAL ? 'checkout' : 'invoices';
+const TOK = ENV.REAL ? 'payments-worker@1.3.0' : 'payments@3.4.1'; // the change waiting at a gate
+const SVC = ENV.REAL ? 'payments-worker' : 'invoices';
 // a ladder's name: one word on the approved HTML, the stations it joins on the real read
-const FOLLOWS = ENV.REAL ? /Follows the .+? ladder \(rule: / : /Follows the \S+ ladder \(rule: /;
+const FOLLOWS = ENV.REAL ? /Follows the .+? ladder \((rule: |declared |the upstream links)/ : /Follows the \S+ ladder \(rule: /;
 const rx = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]]) {
   const BASE = `${ENV.PAGE}?live=0${org ? '&org=' + org : ''}`; const C = CASES[org];
@@ -35,8 +35,7 @@ for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]])
   await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); if (w < 700) { const env = await p.evaluate((tok) => document.querySelector(`#lm-host [data-tok="${tok}"]`).closest('[data-env]').dataset.env, TOK); await p.goto(BASE + '#/delivery?focus=env:' + env); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); }
   await p.click(w < 700 ? `#lm-host .mt-card [data-tok="${TOK}"]` : `#lm-host [data-tok="${TOK}"]`); await p.waitForTimeout(300); const d = await p.textContent('#dlg-root');
   ok(FOLLOWS.test(d), `${tag} chip panel: ${d.match(/Follows the .+? ladder \([^)]*\)/)?.[0]}`); await p.keyboard.press('Escape');
-  // REAL=1: the service page arrives with the entity pages port (M5), which draws Delivery's LadLine there (jobs.yaml arrives)
-  if (ENV.REAL) ENV.arrives('Service pages, with the entity pages port (M5)', `${tag} service page says which ladder it follows`); else { await p.goto(BASE + '#/services/' + SVC); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); ok(FOLLOWS.test((await p.locator('.lad-line').first().textContent({ timeout: 8000 }).catch(() => '')) || ''), `${tag} service page says which ladder it follows`); }
+  { await p.goto(BASE + '#/services/' + SVC); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); ok(FOLLOWS.test((await p.locator('.lad-line').first().textContent({ timeout: 8000 }).catch(() => '')) || ''), `${tag} service page says which ladder it follows`); }
   // the live demo change follows its ladder's path, one step at a time
   await p.goto(BASE.replace('live=0', 'live=1') + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // the real build: each live tick lands a new snapshot (__liveTick) and the changes are where the read puts them; the demo's
