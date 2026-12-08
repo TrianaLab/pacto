@@ -599,7 +599,13 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 	includeK8s, _ := cmd.Flags().GetBool("k8s")
 	detected, _ := cmd.Flags().GetString("detected")
 	joins := fleetJoins(cmd, d, includeK8s, detected)
-	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins), svc.PlanPeerStages(joins), provisionedReader(cmd), nil, d), nil
+	clients := deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins),
+		svc.PlanPeerStages(joins), provisionedReader(cmd), nil, d)
+	return func(dyn dynamic.Interface) *app.Delivery {
+		c := clients(dyn)
+		c.ApplierSources = installationSources(cmd, dyn)
+		return c
+	}, nil
 }
 
 // deliveryClientsFor builds each caller's delivery client over their own

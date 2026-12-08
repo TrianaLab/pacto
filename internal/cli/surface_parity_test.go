@@ -320,6 +320,9 @@ func deliveryRows() []surfaceRow {
 			{"delivery --trusted-root", "", "", whyAtServerStart},
 			{"delivery --detected", "", "", whyAtServerStart + "; plans read the hub's approved members from the detection the server reads"},
 			{"delivery --evidence-url", "", "", whyAtServerStart + "; plans read the provisioning reports of the Evidence Server the server reads"},
+			{"delivery status --registry", "", "", whyAtServerStart + "; the server reads the applier overlaps " +
+				"from the data sources of the registry it starts with: pacto mcp --discover or --detected, " +
+				"the dashboard's --registry"},
 			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's progress page plans the candidates of one Stage"},
 			{"", "", "GET /api/delivery/progress?stage", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
 			{"", "", "GET /api/delivery/progress?namespace", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},

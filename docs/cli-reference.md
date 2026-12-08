@@ -1779,6 +1779,7 @@ pacto delivery status [flags]
 ```
       --domain string       the service's registry domain; with none, its Stages in every domain match
   -h, --help[=true|false]   help for status
+      --registry string     the installation registry (<host>/<path>) whose data sources are read for the applier overlaps each Stage row names (also PACTO_DELIVERY_REGISTRY or delivery.registry; default: the one --detected advertises)
       --service string      the service whose Stages to show (required)
       --why[=true|false]    also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back
 ```
