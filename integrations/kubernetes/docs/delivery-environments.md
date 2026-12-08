@@ -114,6 +114,10 @@ A workload Helm, a platform or another tool manages
 reads unknown: Pacto never adds a second applier. An unplaced environment says
 why.
 
+A hosted environment the contract declares while it publishes no deploy
+artifact (`publish.deploy`) is unplaced with that reason, which a member's
+`NoStage` refusal repeats.
+
 ## The Stages Pacto creates
 
 A placed environment gets the Stage `<service>-<environment>` in its
