@@ -24,11 +24,13 @@ import (
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 )
 
 // canaryPlanner plans a service with no files: the canary enters through
@@ -175,15 +177,16 @@ func TestNoSurfaceLeaksTheCanary(t *testing.T) {
 			}
 			return mustJSON(t, v)
 		}},
+		{"Audit log page, NDJSON and CSV export", func(t *testing.T) []byte { return auditSweep(t, cred) }},
 		{"OpenAPI document", func(t *testing.T) []byte {
 			doc, err := os.ReadFile("../../pkg/dashboard/frontend/src/lib/generated/openapi.json")
 			if err != nil {
 				t.Fatal(err)
 			}
-			// No Audit log export is served yet (SEC-C-070): the route that
-			// adds one adds its NDJSON and CSV rows to this sweep.
-			if bytes.Contains(doc, []byte(`"/api/audit`)) {
-				t.Error("an Audit log route is served: add its export rows to TestNoSurfaceLeaksTheCanary")
+			// The Audit log routes are served: their page, NDJSON and CSV
+			// rows are the next surface of this sweep (SEC-C-070).
+			if !bytes.Contains(doc, []byte(`"/api/audit/export"`)) {
+				t.Error("the Audit log export is no longer served: drop its row from TestNoSurfaceLeaksTheCanary")
 			}
 			for _, bad := range []string{"Bearer ", "://bot:", "token="} {
 				if bytes.Contains(doc, []byte(bad)) {
@@ -204,6 +207,55 @@ func TestNoSurfaceLeaksTheCanary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// canaryRegistry is a registry with one published event in good/x and a
+// repository bad/x whose read fails with an error that names the credential
+// URL it dialled, as a transport error does.
+type canaryRegistry struct{ cred string }
+
+func (r canaryRegistry) Tags(_ context.Context, path string, fn func([]string) error) error {
+	if path == "bad.example/x" {
+		return errors.New("Get " + r.cred + ": dial tcp: connection refused")
+	}
+	return fn([]string{"v1"})
+}
+
+func (r canaryRegistry) Manifest(context.Context, string, string) (ociindex.Descriptor, error) {
+	return ociindex.Descriptor{Digest: "sha256:" + strings.Repeat("a", 64), ArtifactType: "application/vnd.pacto.bundle.v1",
+		Annotations: map[string]string{ociindex.AnnAction: "published", ociindex.AnnObject: "postgres-pacto", ociindex.AnnCreated: time.Now().UTC().Format(time.RFC3339)}}, nil
+}
+
+func (canaryRegistry) Referrers(context.Context, string, string, func([]ociindex.Descriptor) error) error {
+	return ociindex.ErrReferrersUnsupported
+}
+
+// auditSweep reads the Audit log over canaryRegistry as GET /api/audit and
+// GET /api/audit/export serve it: the page with the unreadable repository's
+// reason, and every event as NDJSON and CSV.
+func auditSweep(t *testing.T, cred string) []byte {
+	t.Helper()
+	paths := []string{"good.example/x", "bad.example/x"}
+	ix := ociindex.New(canaryRegistry{cred}, ociindex.Options{})
+	_ = ix.SyncAll(t.Context(), paths) // bad.example/x fails: its part of the log is unknown
+	rd := &auditlog.Reader{Index: ix, Paths: paths}
+	p, err := rd.Read(auditlog.Filter{Limit: 50}, nil)
+	if err != nil || len(p.Events) != 1 || p.Completeness != auditlog.Partial {
+		t.Fatalf("page = %+v, err = %v: the fixture is not read", p, err)
+	}
+	out := mustJSON(t, p)
+	events, _, err := rd.Collect(auditlog.Filter{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{auditlog.FormatNDJSON, auditlog.FormatCSV} {
+		var b bytes.Buffer
+		if err := auditlog.Write(&b, f, events); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, b.Bytes()...)
+	}
+	return out
 }
 
 // mcpSweep serves Pacto's MCP over snap and kernel, then reads every
