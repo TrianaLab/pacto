@@ -9,7 +9,6 @@
  * so the complete ones are dimmed.
  */
 import { countOf, formatCount } from '../format';
-import type { FleetMapAnswer } from '../api';
 import type { MapEdge, MapGroup, MapNode, MapRibbon } from './lens';
 
 export type GapKind = 'expected-only' | 'observed-only' | 'insufficient';
@@ -26,33 +25,10 @@ export type Mode =
   | { kind: 'security' }
   | null;
 
-/** The contract sections a service can leave out, in the checklist's order, as a reader names them. */
-export const MISSING_SECTIONS: Record<string, string> = {
-  interfaces: 'interface documents', configuration: 'configuration schema', dependencies: 'dependency ranges',
-  owner: 'owner', summary: 'summary', domain: 'domain', runtime: 'health and runtime', readiness: 'readiness',
-};
-
 /** An edge's difference as the gap kind it is. */
 const EDGE_GAP: Record<string, GapKind> = { 'expected-not-observed': 'expected-only', 'observed-not-expected': 'observed-only', insufficient: 'insufficient' };
 /** A gap kind as its ribbon and tally field. */
 const FIELD: Record<GapKind, 'expectedOnly' | 'observedOnly' | 'insufficient'> = { 'expected-only': 'expectedOnly', 'observed-only': 'observedOnly', insufficient: 'insufficient' };
-
-/** modeFrom reads the mode from the map's hash query (gaps, only, missing). */
-export function modeFrom(p: Record<string, string | undefined>): Mode {
-  if (p.gaps) {
-    const gaps = new Set(p.gaps === 'all' ? GAP_KINDS : GAP_KINDS.filter((k) => p.gaps!.split(',').includes(k)));
-    if (gaps.size) return { kind: 'gaps', gaps };
-  }
-  if (p.only === 'problems') return { kind: 'problems' };
-  if (p.missing) return { kind: 'missing', section: p.missing };
-  return null;
-}
-
-/** modeParams writes a mode back as hash query keys; the others are cleared. */
-export function modeParams(m: Mode): { only: string | null; gaps: string | null; missing: string | null } {
-  const gaps = m?.kind === 'gaps' ? (m.gaps.size === GAP_KINDS.length ? 'all' : GAP_KINDS.filter((k) => m.gaps.has(k)).join(',')) : null;
-  return { only: m?.kind === 'problems' ? 'problems' : null, gaps, missing: m?.kind === 'missing' ? m.section : null };
-}
 
 /** toggleGap switches one gap kind; the last one stays, so the mode always shows something. */
 export function toggleGap(gaps: ReadonlySet<GapKind>, k: GapKind): Set<GapKind> {
@@ -117,20 +93,3 @@ export function ribbonEmphasis(r: MapRibbon, m: Mode): number {
   return 0;
 }
 
-export interface EnvironmentChoice { value: string; label: string; preview?: boolean }
-
-/**
- * environmentChoices lists the environments of an environment-grouped answer
- * for the picker: in the answer's column order (from the Stages the reader may
- * read, or by name when it says so), then each preview.
- */
-export function environmentChoices(a: FleetMapAnswer | null): EnvironmentChoice[] {
-  const gs = a?.groups ?? [];
-  const main = gs.filter((g) => g.kind === 'environment')
-    .map((g, i) => ({ g, i }))
-    .sort((x, y) => (x.g.depth ?? Infinity) - (y.g.depth ?? Infinity) || x.i - y.i)
-    .map(({ g }) => ({ value: g.key, label: g.label }));
-  const previews = gs.filter((g) => g.kind === 'previews').flatMap((g) => g.subs ?? [])
-    .map((s) => ({ value: s.key, label: s.label ?? s.key, preview: true }));
-  return [...main, ...previews];
-}

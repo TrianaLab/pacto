@@ -79,7 +79,6 @@ export type HistoryWindow = JSON200<'fleet-history'>;
 export type RevisionCompare = JSON200<'fleet-compare'>;
 /** A team composed from contracts, the owner policy and signed records (#600 P8, P23). */
 export type TeamAnswer = JSON200<'fleet-team'>;
-export type TeamMember = NonNullable<TeamAnswer['members']>[number];
 /** A person's teams and a page of their recent decisions. */
 export type PersonAnswer = JSON200<'fleet-person'>;
 /** What accepting every proposed range of a service would sign, and the command that signs it. */
@@ -129,9 +128,6 @@ export type BlockDetail = JSON200<'block-get'>;
 export type InstallDetail = NonNullable<BlockDetail['install']>;
 /** One page of a block's field details from its kind's schema (detail schema). */
 export type SchemaFields = NonNullable<BlockDetail['schemaFields']>;
-export type ClusterJoinState = components['schemas']['Delivery.ClusterJoinState'];
-/** A cluster the hub's GitOps or cluster managers know, matched to a member only by a UID it states. */
-export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'];
 
 // JSONBody / GetResponse / PostResponse derive an operation's 200 application/json
 // body straight from the generated `paths`, keyed by the exact path a facade method
@@ -140,8 +136,6 @@ export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'
 type JSONBody<R> = R extends { content: { 'application/json': infer T } } ? T : never;
 type GetResponse<P extends keyof paths> =
   paths[P] extends { get: { responses: { 200: infer R } } } ? JSONBody<R> : never;
-type PostResponse<P extends keyof paths> =
-  paths[P] extends { post: { responses: { 200: infer R } } } ? JSONBody<R> : never;
 type CreatedResponse<P extends keyof paths> =
   paths[P] extends { post: { responses: { 201: infer R } } } ? JSONBody<R> : never;
 type DeleteResponse<P extends keyof paths> =
@@ -181,34 +175,15 @@ export type DeliveryQuery<P extends keyof paths> =
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
 export type AdoptionPage = components['schemas']['AdoptionPage'];
-/** The building-block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
-export type BlockChange = components['schemas']['BlockChangeInput'];
-export type AdoptionRow = components['schemas']['Delivery.AdoptionRow'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
-export type DeliveryVerdict = components['schemas']['Delivery.ExplainedVerdict'];
-export type DeliveryOffer = components['schemas']['Delivery.Offer'];
-export type InboxItem = components['schemas']['InboxItem'];
-export type EnvironmentRow = components['schemas']['EnvironmentRow'];
-// A service's environments (#467): the per-service list, its owners, differences and history.
-export type ProductPlacementPreview = components['schemas']['ProductPlacementPreview'];
-export type EnvironmentOwner = components['schemas']['ProductEnvironmentOwner'];
-export type EnvironmentDifference = components['schemas']['Validation.EnvironmentDifference'];
-export type ChangeHistory = components['schemas']['ProductChangeHistoryPreview'];
-export type ChangeEvent = components['schemas']['ProductChangeEvent'];
 
 // ── finite wire vocabularies (derived from generated enums, never hand-listed) ──
 /** One canonical entity reference as the backend emits it, href and all. */
 export type ProductEntityRef = NonNullable<ProductEntityList['entities']>[number];
 export type EntityKind = ProductEntityRef['kind'];
-export type SourceHealth = components['schemas']['Fleet.SourceState']['status'];
-/** One cluster's status in an answer (meta.clusters), with why a restricted view hides it. */
-export type ClusterSummary = components['schemas']['Fleet.ClusterSummary'];
-export type Direction = NonNullable<ProductNeighborhood['direction']>;
 export type KnowledgeView = NonNullable<ProductNeighborhood['views']>[number];
-/** Attention severity is the narrower domain (no "unknown"), derived from the wire. */
-export type FindingSeverity = NonNullable<ProductAttentionList['items']>[number]['severity'];
 
 // ── product request shapes (derived from the generated operations) ────────────
 // The wire query/body types come straight from the generated operations, so adding,
@@ -422,12 +397,8 @@ export const isTargetDetail = (d: ProductEntityDetail): d is TargetEntityDetail 
   d.entity?.kind === 'target';
 export const isOwnerDetail = (d: ProductEntityDetail): d is OwnerEntityDetail =>
   d.entity?.kind === 'owner';
-export const isSourceDetail = (d: ProductEntityDetail): d is SourceEntityDetail =>
-  d.entity?.kind === 'source';
 export const isDomainDetail = (d: ProductEntityDetail): d is DomainEntityDetail =>
   d.entity?.kind === 'domain';
-export const isOfferingDetail = (d: ProductEntityDetail): d is OfferingEntityDetail =>
-  d.entity?.kind === 'offering';
 
 // DETAIL_KINDS is the closed set of entity-detail payload discriminants; it doubles
 // as the payload-field names (each kind's payload lives under the same key).

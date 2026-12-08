@@ -13,7 +13,15 @@
  */
 
 import { ApiError, SchemaCompatibilityError, ApiContractError } from './api.ts';
-import type { SourceCounts } from './entityLabels.ts';
+
+/** The complete-population source tally (Fleet.SourceCounts). */
+interface SourceCounts {
+  total?: number;
+  available?: number;
+  partial?: number;
+  stale?: number;
+  unavailable?: number;
+}
 
 /**
  * CompletenessLevel is the worst knowledge level a snapshot's sources imply.

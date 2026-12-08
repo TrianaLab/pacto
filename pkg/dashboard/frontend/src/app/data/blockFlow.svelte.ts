@@ -55,4 +55,3 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     },
   };
 }
-export type BlockFlow = ReturnType<typeof createBlockFlow>;

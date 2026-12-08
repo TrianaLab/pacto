@@ -1,6 +1,5 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
 import type { components } from '../../../lib/generated/schema';
-import { withQ } from '../../kit/kit.ts';
 import { removal, type DelItem } from '../../kit/del.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 

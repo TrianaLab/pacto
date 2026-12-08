@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { ladderChange, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -444,10 +444,6 @@ describe('the arrives-with routes (M10)', () => {
 
   // build-03..06, D-43.5..7: the environment, gate and agent goals walk the mockup's four steps and plan as their own
   // block kind; the kernel's answer is shown with its code, never a success it did not give
-  it('names a data source by its kind, never by its generated id (build-32)', () => {
-    expect(srcWord('crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11')).toBe('found by crossplane');
-    expect(srcWord('dana@acme.example')).toBe('dana@acme.example');
-  });
 
   it('walks a gate to Review and publish and plans it as a policy block', async () => {
     sessionStorage.clear();

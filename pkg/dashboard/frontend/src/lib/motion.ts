@@ -25,32 +25,3 @@ export function prefersReducedMotion(): boolean {
  */
 export const MOTION = { feedback: 90, row: 160, reveal: 240 } as const;
 
-/** Every JS duration goes through here, so reduced motion is one branch, not N. */
-export function dur(ms: number): number {
-  return prefersReducedMotion() ? 0 : ms;
-}
-
-/** --stagger-step / --stagger-max, mirrored. See the RATION note in app/styles.css. */
-const STAGGER_STEP = 28;
-const STAGGER_MAX = 8;
-
-/**
- * The delay for row `i` of a rationed entrance, clamped BEFORE multiplying: row 30 waits
- * the same 224ms as row 8, so a full page costs 8 x 28ms + --dur-3 = 464ms however long
- * it is. Unclamped, 23 rows is 644ms of theatre and a flaky contrast audit.
- */
-export function stagger(i: number): number {
-  return dur(Math.min(Math.max(0, i), STAGGER_MAX) * STAGGER_STEP);
-}
-
-/**
- * Scrolls to an in-page section by id, opening any closed disclosure around it first.
- * The dashboard is hash-routed, so an in-page jump is a button that calls this, never a
- * fragment href (which would replace the route).
- */
-export function scrollToSection(id: string): void {
-  const el = document.getElementById(id);
-  if (!el) return;
-  for (let p: HTMLElement | null = el; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
-  el.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-}

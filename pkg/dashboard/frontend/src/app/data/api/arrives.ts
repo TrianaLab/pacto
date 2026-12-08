@@ -10,7 +10,7 @@ import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
-import { srcKind, plural } from '../../kit/kit.ts';
+import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
@@ -67,10 +67,6 @@ export function cfLoad(goal: string): CfDraft {
 }
 export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSON.stringify(d)); } catch { /* storage full or off: the draft lives for this page */ } };
 
-// What Pacto found to start from: inferred offerings with the source they were read from, or inferred templates a catalog
-// holds that a person may still accept.
-// a data source id names its kind and a generated uuid; the card names the kind (build-32)
-export const srcWord = (id: string) => { const k = srcKind(id); return k === id ? id : `found by ${k}`; };
 // An inferred offering's card says what it gives (its summary) and where its producer found it, the mockup's
 // "Crossplane · <cluster>"; where names the cluster each producer reads, by producer.
 export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
@@ -399,7 +395,6 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a ladder document: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
 }
-
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
 export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };

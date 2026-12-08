@@ -7,7 +7,7 @@ import { pack, ladderStack, kindOfOffering, type INode, type IPlat, type IEdge, 
 import { detailHref, withQ, complianceTone } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel } from '../data/api/entity.ts';
-import type { Gate, IsoDlv } from '../data/api/delivery.ts';
+import type { Gate } from '../data/api/delivery.ts';
 
 const enc = encodeURIComponent;
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown

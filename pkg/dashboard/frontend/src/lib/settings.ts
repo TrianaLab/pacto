@@ -109,11 +109,6 @@ export function valueOf(current: Values, f: Field): unknown {
   return v === undefined ? f.def : v;
 }
 
-/** Where a field's value comes from. */
-export function sourceOf(current: Values, f: Field): string {
-  return getPath(current, f.key) === undefined ? 'chart default' : 'declared';
-}
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The edits that change something, as [key, was, now]. */
@@ -159,8 +154,3 @@ export function parseInput(f: Field, raw: string | boolean): unknown {
   return raw;
 }
 
-/** Whether a field matches the search text. */
-export function matches(f: Field, q: string): boolean {
-  const s = q.trim().toLowerCase();
-  return !s || f.key.toLowerCase().includes(s) || f.help.toLowerCase().includes(s);
-}

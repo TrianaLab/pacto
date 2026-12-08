@@ -99,7 +99,6 @@ export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' |
 // null when this host reads no joins).
 export type Providers = S['Fleet.ProvidersResult'];
 export type SourceState = S['Fleet.SourceState'];
-export type ClusterList = S['Delivery.ClusterJoinList'];
 // The sidebar's count reads this on every poll, so it carries no evidence: the SBOMs and scans block reads readEvidence on
 // the Data sources page alone.
 export const readSources = () =>

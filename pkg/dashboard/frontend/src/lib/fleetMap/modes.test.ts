@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  GAP_KINDS, edgeEmphasis, environmentChoices, groupEmphasis, groupModeLine, modeFrom, modeParams, nodeEmphasis, ribbonEmphasis, toggleGap, type Mode,
-} from './modes';
+import { GAP_KINDS, edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, toggleGap, type Mode } from './modes';
 import { mapAnswer } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 
@@ -9,17 +7,6 @@ const node = (over: Partial<MapNode>): MapNode => ({ key: 'k', name: 'k', x: 0, 
 const edge = (over: Partial<MapEdge>): MapEdge => ({ from: 0, to: 1, ...over });
 
 describe('fleet map modes', () => {
-  it('reads and writes the mode from the hash query, one mode at a time', () => {
-    expect(modeFrom({})).toBeNull();
-    expect(modeFrom({ only: 'problems' })).toEqual({ kind: 'problems' });
-    expect(modeFrom({ gaps: 'all' })).toEqual({ kind: 'gaps', gaps: new Set(GAP_KINDS) });
-    expect(modeFrom({ gaps: 'observed-only,bogus' })).toEqual({ kind: 'gaps', gaps: new Set(['observed-only']) });
-    expect(modeFrom({ missing: 'readiness' })).toEqual({ kind: 'missing', section: 'readiness' });
-    expect(modeParams({ kind: 'gaps', gaps: new Set(['insufficient', 'expected-only']) })).toEqual({ only: null, gaps: 'expected-only,insufficient', missing: null });
-    expect(modeParams({ kind: 'gaps', gaps: new Set(GAP_KINDS) }).gaps).toBe('all');
-    expect(modeParams(null)).toEqual({ only: null, gaps: null, missing: null });
-  });
-
   it('only problems keeps healthy as grey context', () => {
     const m: Mode = { kind: 'problems' };
     expect(nodeEmphasis(node({ severity: 'error' }), m)).toBe(true);
@@ -95,24 +82,4 @@ describe('fleet map modes', () => {
     expect(edgeEmphasis({ from: 0, to: 1, difference: 'matched', match: 'matched' }, observedOnly)).toBe(false);
   });
 
-  it("environment columns in the answer's order with Previews (N)", () => {
-    const env = mapAnswer('snap-1', {
-      groupBy: 'environment',
-      groups: [
-        { key: 'prod', label: 'prod', kind: 'environment', depth: 2 },
-        { key: '(previews)', label: 'Previews (2)', kind: 'previews', preview: true, depth: -1, subs: [{ key: 'pr-1', services: 1, x: 0, y: 0, r: 5 }, { key: 'pr-2', label: 'PR 2', services: 1, x: 0, y: 0, r: 5 }] },
-        { key: 'dev', label: 'dev', kind: 'environment', depth: 0 },
-        { key: 'staging', label: 'staging', kind: 'environment', depth: 1 },
-        { key: '(external)', label: 'External systems', kind: 'external' },
-      ] as unknown as MapGroup[],
-    });
-    expect(environmentChoices(env)).toEqual([
-      { value: 'dev', label: 'dev' },
-      { value: 'staging', label: 'staging' },
-      { value: 'prod', label: 'prod' },
-      { value: 'pr-1', label: 'pr-1', preview: true },
-      { value: 'pr-2', label: 'PR 2', preview: true },
-    ]);
-    expect(environmentChoices(null)).toEqual([]);
-  });
 });

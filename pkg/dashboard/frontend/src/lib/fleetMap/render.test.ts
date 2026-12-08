@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { EDGE_DASH, LEGEND, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
+import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
@@ -284,16 +284,6 @@ describe('fleet map render', () => {
     const ctx = recordingContext();
     render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'team' }));
     expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['mobile-', 'team']));
-  });
-
-  it('TestFleetMapStatesNotColourOnly', () => {
-    // Every legend state has a shape, a glyph or a dash of its own: none differs from another by colour alone.
-    const cue = (e: (typeof LEGEND)[number]) => `${e.shape}|${e.glyph ?? ''}|${(e.dash ?? []).join(',')}`;
-    expect(new Set(LEGEND.map(cue)).size).toBe(LEGEND.length);
-    for (const e of LEGEND) expect(e.label).toMatch(/\w/);
-    for (const k of ['error', 'warning', 'expected-only', 'inferred', 'external', 'matched', 'expected-not-observed', 'observed-not-expected', 'problem', 'cross-environment']) {
-      expect(LEGEND.map((e) => e.key)).toContain(k);
-    }
   });
 
   /** The colour tokens of one theme block of the dashboard stylesheet. */

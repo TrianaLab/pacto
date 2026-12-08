@@ -1,4 +1,4 @@
-// The fleet map's data (#600, phase M4): a plain-TypeScript port of lib/fleetMap/store.svelte.ts, the runes removed so
+// The fleet map's data (#600, phase M4): a plain-TypeScript port of the former Svelte map store, the runes removed so
 // the ported canvas map reads it outside a component. The server's whole-fleet answer (groups, ribbons, tallies and the
 // layout: bounds and group positions) draws the Groups level alone; from the Services level on, the node pages of the
 // groups in view are read four groups at a time and kept in an LRU of 64 keyed by snapshot, scope, grouping,

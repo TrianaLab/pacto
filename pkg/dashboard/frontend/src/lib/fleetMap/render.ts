@@ -25,8 +25,17 @@ import { attentionCategoryLabel } from '../entityLabels';
 import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdge, type MapGroup, type MapNode, type MapRibbon, type Visibility, nodeVisibility } from './lens';
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
 import { L1, L2, L3, NODE_R, gapOf, smooth, toScreen, toWorld, type View } from './view';
-import type { GroupPage } from './store.svelte';
 import { Occupancy, type Rect } from '../collide.ts';
+
+/** Every node of one group read so far, in sunflower order, and the edges between them. */
+export interface GroupPage {
+  group: string;
+  nodes: MapNode[];
+  edges: MapEdge[];
+  total: number;
+  /** Every page of the group is in. */
+  complete: boolean;
+}
 
 export interface Palette {
   bg: string; raised: string; border: string; borderStrong: string;
@@ -110,7 +119,6 @@ export interface RenderResult { labels: DrawnLabel[]; nodes: number; ribbons: nu
 /** The smallest text the map draws, in px: above the 12.19px floor of the type ramp. */
 export const MIN_FONT = 13;
 
-
 /**
  * Line dash per match state: matched solid, expected-only dashed, observed-only
  * dotted, insufficient fine dots; a call across environments dash-dotted.
@@ -121,27 +129,6 @@ export const NODE_DASH = { inferred: [2, 2], expectedOnly: [4, 2], insufficient:
 
 /** Glyphs that carry severity beside colour. */
 export const SEVERITY_GLYPH = { error: '✕', warning: '▲', info: 'i' } as const;
-
-/** One legend entry and the cue that carries it beside colour: a shape, a glyph or a dash. */
-export interface LegendEntry { key: string; label: string; shape: 'dot' | 'ring' | 'ring2' | 'line' | 'badge'; glyph?: string; dash?: readonly number[]; tone: keyof Palette }
-
-/** The map's legend, every state it draws. No two entries differ by colour alone. */
-export const LEGEND: readonly LegendEntry[] = [
-  { key: 'ok', label: 'Nothing to do', shape: 'dot', tone: 'text3' },
-  { key: 'error', label: 'Error', shape: 'ring2', glyph: SEVERITY_GLYPH.error, tone: 'err' },
-  { key: 'warning', label: 'Warning', shape: 'ring', glyph: SEVERITY_GLYPH.warning, tone: 'warn' },
-  { key: 'expected-only', label: 'Declared, nothing running', shape: 'ring', dash: NODE_DASH.expectedOnly, tone: 'info' },
-  { key: 'inferred', label: 'Inferred (runs without a contract)', shape: 'ring', dash: NODE_DASH.inferred, tone: 'neutral' },
-  { key: 'insufficient', label: 'Insufficient evidence', shape: 'ring', dash: NODE_DASH.insufficient, tone: 'neutral' },
-  { key: 'external', label: 'External system', shape: 'ring', tone: 'text2' },
-  { key: 'outside-contract', label: 'Resources outside contract', shape: 'badge', glyph: '#', tone: 'text2' },
-  { key: 'matched', label: 'Matched', shape: 'line', dash: EDGE_DASH.matched, tone: 'text3' },
-  { key: 'expected-not-observed', label: 'Expected, not observed', shape: 'line', dash: EDGE_DASH.expectedOnly, tone: 'info' },
-  { key: 'observed-not-expected', label: 'Observed, not expected', shape: 'line', dash: EDGE_DASH.observedOnly, tone: 'warn' },
-  { key: 'insufficient-edge', label: 'No evidence either way', shape: 'line', dash: EDGE_DASH.insufficient, tone: 'neutral' },
-  { key: 'problem', label: 'Problem on the dependency', shape: 'line', glyph: '!', tone: 'err' },
-  { key: 'cross-environment', label: 'Call across environments', shape: 'line', dash: EDGE_DASH.crossEnvironment, tone: 'err' },
-];
 
 type RGB = [number, number, number];
 /** rgbOf reads a colour token: '#rgb', '#rrggbb' or 'rgb(r, g, b)'; null for any other form. */
@@ -191,8 +178,6 @@ function edgeFloor(c: string, bg: string): number {
 }
 
 const widths = new Map<string, number>();
-/** clearWidths forgets every measured width: a webfont that arrived late draws wider or narrower than its fallback. */
-export function clearWidths(): void { widths.clear(); }
 function textW(ctx: CanvasRenderingContext2D, s: string, font: string): number {
   const k = `${font}|${s}`;
   let w = widths.get(k);
