@@ -1001,6 +1001,11 @@
     "controller": {
       "additionalProperties": false,
       "properties": {
+        "adapterSilence": {
+          "description": "Empty for the default, or a positive Go duration that starts with a non-zero whole number, such as 6h or 90m.",
+          "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)?$",
+          "type": "string"
+        },
         "cloudInventory": {
           "description": "The cloud whose inventory the operator reads through its workload identity: aws, gcp, azure or \"off\" (quoted: a bare off is YAML false, which also means off).",
           "enum": [
