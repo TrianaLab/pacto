@@ -49,7 +49,7 @@ func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *de
 				err = sameSigner(c.Identity, got)
 			}
 			if err != nil {
-				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 			}
 			return nil
 		}}
@@ -128,7 +128,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 			return tag, err
 		}
 	}
-	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo+": "+err.Error())
+	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo).WithCause(err)
 }
 
 // signAcceptance signs r as the person c logged in as, checks the bundle is
@@ -146,7 +146,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written: "+err.Error())
+		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written").WithCause(err)
 	}
 	_, dgst, _ := strings.Cut(p.Subject, "@")
 	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
@@ -220,7 +220,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 		err = sameSigner(c.Identity, got)
 	}
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 	}
 	if err := reg.Tag(ctx, repo, digest, version); err != nil {
 		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)
@@ -234,10 +234,6 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 // meanwhile, is VersionConflict: the plan it diffed against moved.
 func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, st declStore, base string, d delivery.SettingsDeclaration) (string, string, error) {
 	d.Kind = st.kind
-	bundle, err := delivery.SignSettings(ctx, signer, d)
-	if err != nil {
-		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
-	}
 	r, err := s.writeRepo(BlockCallerOf(ctx).Declare.Open, st.repo)
 	var tags []string
 	if err == nil {
@@ -258,7 +254,14 @@ func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, 
 	if now != base {
 		return "", "", refusal.New(refusal.VersionConflict, st.repo, "the newest "+st.what()+" declaration in "+st.repo+" is no longer the one the plan read: plan the change again")
 	}
+	// The tag is signed with the values, so the declaration reads under no
+	// other tag (delivery.CheckDeclarationTag).
 	tag := st.prefix + strconv.Itoa(n+1)
+	d.Tag = tag
+	bundle, err := delivery.SignSettings(ctx, signer, d)
+	if err != nil {
+		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
+	}
 	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
 	err = ocireferrer.PushWriteOnce(ctx, r, art, tag)
 	if errors.Is(err, ocireferrer.ErrTagTaken) {
@@ -305,11 +308,4 @@ func documentRepo(c block.Change) string {
 		return settingsStore(c.Registry).repo
 	}
 	return ""
-}
-
-// IsDocument reports whether kind k is an installation document, which
-// only a person who may change the installation publishes from a shared
-// dashboard.
-func IsDocument(k block.Kind) bool {
-	return slices.Contains([]block.Kind{block.KindLadder, block.KindPolicy, block.KindPlacement, block.KindAgentAccess, block.KindSettings}, k)
 }

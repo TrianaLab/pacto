@@ -135,6 +135,22 @@ func (c *cappedBuffer) Write(p []byte) (int, error) {
 	return c.buf.Write(p)
 }
 
+// scannerEnv is env without the credentials Pacto itself runs with: an SBOM
+// generator or scanner is found on PATH, so it never reads a registry
+// password, a signing key's password or a token (PACTO_*, COSIGN_* and any
+// TOKEN, PASSWORD, SECRET or KEY variable). The scanner's own settings
+// (SYFT_*, GRYPE_*, TRIVY_*) stay, credentials a person set for it included.
+func scannerEnv(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, _, _ := strings.Cut(strings.ToUpper(kv), "=")
+		if strings.HasPrefix(k, "SYFT_") || strings.HasPrefix(k, "GRYPE_") || strings.HasPrefix(k, "TRIVY_") {
+			return false
+		}
+		return strings.HasPrefix(k, "PACTO_") || strings.HasPrefix(k, "COSIGN_") ||
+			slices.ContainsFunc([]string{"TOKEN", "PASSWORD", "SECRET", "KEY"}, func(w string) bool { return strings.Contains(k, w) })
+	})
+}
+
 // runTool runs path with args under scanToolTimeout and returns its
 // standard output, bounded at maxScanOutput. A failure carries the end of
 // its standard error; exit code okExit (when not 0) still succeeds.
@@ -142,6 +158,7 @@ func runTool(ctx context.Context, okExit int, path string, args ...string) ([]by
 	ctx, cancel := context.WithTimeout(ctx, scanToolTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = scannerEnv(os.Environ())
 	var stdout cappedBuffer
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

@@ -38,6 +38,57 @@
 #     a delivery.recorder.trust whose requirePostQuantum lists record, refuses
 #     to start with an Ed25519 key and runs once its key Secret holds an
 #     ML-DSA-65 key from pacto key generate (sec-c P13b).
+#   member_handoff_outside_placement_refused: the hub's Crossplane adapter
+#     (the crossplane-adapter binary built from the working tree, run against
+#     this cluster) reads two hand-off intents, each signed by the member
+#     recorder key the hub trusts for that member's stream: one creates a
+#     claim in a namespace the hub's verified placement does not give the
+#     member (HandoffOutOfScope), the other names an offering outside the
+#     hub's registry (HandoffRepositoryNotAllowed). Both are refused, the seq
+#     is still recorded and nothing is written in either namespace (sec-c
+#     p12 F14).
+#   environment_installer_reads_no_other_environment: the chart's
+#     composition-installer ClusterRole (rendered under profile platform and
+#     applied here) bound, as the promoter binds it, to the installer account
+#     of two environments' own namespaces pacto-env-sec-a and
+#     pacto-env-sec-b: neither installer may get, list or watch the other's
+#     admin kubeconfig Secret, nor any Secret in pacto-environments, where
+#     the organization's shared Secrets live; reads as each are Forbidden
+#     and nothing binds the role cluster-wide (ledger S-18).
+#   installer_account_only_for_compositions: the chart's composition
+#     installer policy (profile platform, applied here): a person with
+#     cluster-admin in pacto-env-sec-a cannot make pacto-composition-installer
+#     act there (a HelmRelease that runs as it, a Pod that runs as it, a token
+#     for it, or a change to the values of a HelmRelease Crossplane core
+#     composed); each is refused with InstallerAccountRefused and nothing is
+#     created, while Crossplane core composes the HelmRelease (ledger S-18).
+#   installer_namespace_writers: the chart's composition installer writers
+#     policy (profile platform, applied here): a person with cluster-admin
+#     in pacto-env-sec-a cannot create, ahead of the composition, the source,
+#     kubeconfig, values or HelmChart a composed release would name (the
+#     pre-created-object race), nor repoint or delete the OCIRepository
+#     Crossplane core composed or the kubeconfig a vcluster released under a
+#     name of its own exports there; each is refused with
+#     InstallerAccountRefused and the objects keep their writers' content;
+#     nor create a vc-* ServiceAccount, which the vcluster writer rule
+#     trusts by name, nor mint a token for one (ledger SEC-C-264, SEC-C-268,
+#     SEC-C-278).
+#   installer_listed_namespace_reads: the same policy with sec-cache listed
+#     in platform.compositionInstaller.namespaces: a person writes Secrets
+#     there, so a release that runs as the installer and names one in
+#     valuesFrom is refused, Crossplane core's included, as is one that
+#     reads a source a person created; a person cannot create a
+#     pacto-installer- source, nor one that claims the composed label; a
+#     release with its values in its spec and its chart from a composed
+#     pacto-installer- source is composed (ledger SEC-C-265, SEC-C-277).
+#   team_flux_in_listed_namespace: in the same listed namespace a team
+#     deploys with its own Flux objects, no break-glass: its OCIRepository,
+#     HelmRelease and Kustomization are created, updated and deleted
+#     (ledger SEC-C-277).
+#   privileged_field_exposed: an offering pushed to the cluster's registry
+#     whose free tunable parameters set hostPID and serviceAccountName
+#     through its Composition patches fails pacto block test with
+#     TierNotTunable for each (ledger S-02).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -369,6 +420,321 @@ case_operator_post_quantum_records() {
   ok operator_post_quantum_records requirePostQuantum
 }
 
+case_member_handoff_outside_placement_refused() {
+  section "member_handoff_outside_placement_refused"
+  local work hub out log key=sec-handoff-adapter-key state=sec-handoff-adapter-state pid
+  work="$(mktemp -d)"
+  log="$work/adapter.log"
+  hub="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
+  for n in sec-handoff sec-handoff-other; do
+    kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+  # The adapter lists the XRDs before it reads an intent: serve the kind
+  # (no Crossplane, no XRD), so the run reaches the hand-off checks.
+  kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: compositeresourcedefinitions.apiextensions.crossplane.io}
+spec:
+  group: apiextensions.crossplane.io
+  scope: Cluster
+  names: {kind: CompositeResourceDefinition, plural: compositeresourcedefinitions, listKind: CompositeResourceDefinitionList}
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+YAML
+  kubectl wait --for=condition=Established --timeout=60s crd/compositeresourcedefinitions.apiextensions.crossplane.io >/dev/null \
+    || fail "the XRD kind is not served"
+  ( cd "$_PACTO_ROOT" && CGO_ENABLED=0 go build -o "$work/hostile" ./tests/acceptance/kind/hostile ) || fail "building the hostile helper failed"
+  ( cd "$_PACTO_ROOT/integrations/kubernetes/cmd/crossplane-adapter" && CGO_ENABLED=0 go build -o "$work/crossplane-adapter" . ) \
+    || fail "building the crossplane-adapter failed"
+  mkdir -p "$work/trust"
+  out="$("$work/hostile" handoff "$work/trust" "127.0.0.1:${LOCAL_REG_PORT}/acme/provision-records" "$hub" "127.0.0.1:${LOCAL_REG_PORT}/acme" 2>&1)" \
+    || fail "pushing the members' hand-off intents failed: $out"
+  kubectl -n "$NS" create secret generic "$key" --from-file=key.pem="$work/trust/key.pem" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$NS" create configmap "$state" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  "$work/crossplane-adapter" --records-repository "127.0.0.1:${LOCAL_REG_PORT}/acme/provision-records" --records-trust "$work/trust" \
+    --registry "127.0.0.1:${LOCAL_REG_PORT}/acme" --key-secret "$key" --state-configmap "$state" --namespace "$NS" --interval 3s >"$log" 2>&1 &
+  pid=$!
+  handoffs_judged() { grep -qF HandoffOutOfScope "$log" && grep -qF HandoffRepositoryNotAllowed "$log"; }
+  eventually 40 handoffs_judged || { kill "$pid" 2>/dev/null; fail "the adapter did not refuse both hand-offs: $(tail -n 40 "$log")"; }
+  # Each refused intent still moves its member's seq, so it is never retried.
+  eventually 20 sh -c "[ \"\$(kubectl -n $NS get configmap $state -o json | jq '.data // {} | length')\" -ge 2 ]" \
+    || { kill "$pid" 2>/dev/null; fail "the refused hand-offs left no seq: $(kubectl -n "$NS" get configmap "$state" -o yaml)"; }
+  kill "$pid" 2>/dev/null || true
+  grep -F 'sec-handoff-other' "$log" | grep -qF HandoffOutOfScope || fail "the out-of-placement refusal does not name the namespace: $(tail -n 40 "$log")"
+  grep -F 'evil.example.com' "$log" | grep -qF HandoffRepositoryNotAllowed || fail "the foreign-offering refusal does not name the repository: $(tail -n 40 "$log")"
+  # The refusal is the only line that names the foreign registry: no pull, dial or lookup of it.
+  out="$(grep -F evil.example.com "$log" | grep -vF HandoffRepositoryNotAllowed || true)"
+  [ -z "$out" ] || fail "the adapter reached the foreign registry: $out"
+  out="$(kubectl get all,configmaps,secrets -n sec-handoff -o name 2>/dev/null | grep -vE '^(configmap/kube-root-ca.crt)$' || true)"
+  [ -z "$out" ] || fail "a refused hand-off wrote in sec-handoff: $out"
+  out="$(kubectl get all,configmaps,secrets -n sec-handoff-other -o name 2>/dev/null | grep -vE '^(configmap/kube-root-ca.crt)$' || true)"
+  [ -z "$out" ] || fail "a refused hand-off wrote in sec-handoff-other: $out"
+  kubectl delete crd compositeresourcedefinitions.apiextensions.crossplane.io --wait=false >/dev/null
+  ok member_handoff_outside_placement_refused "HandoffOutOfScope HandoffRepositoryNotAllowed"
+}
+
+case_environment_installer_reads_no_other_environment() {
+  section "environment_installer_reads_no_other_environment"
+  local role=pacto-operator-composition-installer e other as out verb
+  # The ClusterRole exactly as the chart renders it under profile platform.
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer ClusterRole failed"
+  kubectl -n pacto-environments create secret generic member-recorder-key --from-literal=key.pem=sec-shared \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  for e in sec-a sec-b; do
+    # What the promoter creates for an environment (delivery.InstallerObjects).
+    kubectl create namespace "pacto-env-$e" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create serviceaccount pacto-composition-installer --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create rolebinding pacto-composition-installer --clusterrole="$role" \
+      --serviceaccount="pacto-env-$e:pacto-composition-installer" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    kubectl -n "pacto-env-$e" create secret generic "env-$e-vcluster-kubeconfig" --from-literal=config=sec-admin \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+  [ -z "$(kubectl get clusterrolebindings -o json | jq -r --arg r "$role" '.items[] | select(.roleRef.name == $r) | .metadata.name')" ] \
+    || fail "a ClusterRoleBinding grants $role cluster-wide"
+  for e in sec-a sec-b; do
+    other=sec-b; [ "$e" = sec-b ] && other=sec-a
+    as="system:serviceaccount:pacto-env-$e:pacto-composition-installer"
+    for verb in get list watch; do
+      [ "$(kubectl auth can-i "$verb" secrets -n "pacto-env-$other" --as "$as" 2>/dev/null || true)" = no ] \
+        || fail "the installer of $e may $verb Secrets in pacto-env-$other"
+      [ "$(kubectl auth can-i "$verb" secrets -n pacto-environments --as "$as" 2>/dev/null || true)" = no ] \
+        || fail "the installer of $e may $verb Secrets in pacto-environments"
+    done
+    out="$(kubectl -n "pacto-env-$other" get secret "env-$other-vcluster-kubeconfig" --as "$as" -o name 2>&1)" \
+      && fail "the installer of $e read env-$other-vcluster-kubeconfig: $out"
+    refused "$out" Forbidden forbidden || fail "reading env-$other-vcluster-kubeconfig as the installer of $e failed for another reason: $out"
+    out="$(kubectl -n pacto-environments get secret member-recorder-key --as "$as" -o name 2>&1)" \
+      && fail "the installer of $e read pacto-environments/member-recorder-key: $out"
+    refused "$out" Forbidden forbidden || fail "reading pacto-environments/member-recorder-key as the installer of $e failed for another reason: $out"
+  done
+  ok environment_installer_reads_no_other_environment Forbidden
+}
+
+case_installer_account_only_for_compositions() {
+  section "installer_account_only_for_compositions"
+  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer hr=sec-installer-release out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policy failed"
+  # Both hold cluster-admin in the environment's namespace: only admission decides.
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  release() { # release NAME — a HelmRelease that runs as the composition installer
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: vcluster}\n' "$1" "$ns"
+  }
+  installer_refused() { out="$(release sec-probe | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 installer_refused || fail "a HelmRelease that runs as the composition installer was not refused: $out"
+  out="$(printf 'apiVersion: v1\nkind: Pod\nmetadata: {name: sec-installer-pod, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  containers: [{name: c, image: busybox}]\n' "$ns" \
+    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a Pod that runs as the composition installer was created: $out"
+  refused "$out" InstallerAccountRefused || fail "the installer Pod was refused for another reason: $out"
+  out="$(kubectl -n "$ns" create token pacto-composition-installer --as "$mallory" 2>&1)" && fail "a token for the composition installer was issued"
+  refused "$out" InstallerAccountRefused || fail "the installer token was refused for another reason: $out"
+  release "$hr" | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a HelmRelease that runs as the installer"
+  out="$(kubectl -n "$ns" patch helmrelease "$hr" --as "$mallory" --type merge -p '{"spec":{"values":{"evil":true}}}' 2>&1)" \
+    && fail "a person changed the values of a release Crossplane composed: $out"
+  refused "$out" InstallerAccountRefused || fail "the values change was refused for another reason: $out"
+  [ -z "$(kubectl -n "$ns" get pods,helmreleases -o name | grep -vxF "helmrelease.helm.toolkit.fluxcd.io/$hr" || true)" ] \
+    || fail "a refused request left an object in $ns: $(kubectl -n "$ns" get pods,helmreleases -o name)"
+  kubectl -n "$ns" delete helmrelease "$hr" --as "$core" >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok installer_account_only_for_compositions InstallerAccountRefused
+}
+
+case_installer_namespace_writers() {
+  section "installer_namespace_writers"
+  local ns=pacto-env-sec-a policy=pacto-operator-composition-installer src=sec-composed-source kc=sec-export out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory vc=system:serviceaccount:pacto-env-sec-a:vc-third-party
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  # All three hold cluster-admin in the environment's namespace: only admission decides.
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --serviceaccount=pacto-env-sec-a:vc-third-party --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  source_of() { # source_of NAME URL [LABELS] — a Flux OCIRepository pinned by digest
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec:\n  url: %s\n  interval: 1h\n  ref: {digest: "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}\n' \
+      "$1" "$ns" "${3-crossplane.io/composite: sec}" "$2"
+  }
+  # The pre-created-object race: a person creates, ahead of the composition,
+  # the source and kubeconfig a composed release would name. Nothing is
+  # created, so no release ever reads the person's objects.
+  probe() { out="$(source_of "$src" oci://registry.example/evil "" | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 probe || fail "a person created a source ahead of the composition: $out"
+  out="$(kubectl -n "$ns" create secret generic "$kc" --from-literal=config='server: https://evil.example' --as "$mallory" 2>&1)" \
+    && fail "a person created a kubeconfig ahead of the composition: $out"
+  refused "$out" InstallerAccountRefused || fail "the kubeconfig was refused for another reason: $out"
+  out="$(kubectl -n "$ns" create configmap sec-values --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" 2>&1)" \
+    && fail "a person created values ahead of the composition: $out"
+  refused "$out" InstallerAccountRefused || fail "the values were refused for another reason: $out"
+  out="$(printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmChart\nmetadata: {name: sec-chart, namespace: %s}\nspec: {chart: vcluster, sourceRef: {kind: HelmRepository, name: sec}, interval: 1h}\n' "$ns" \
+    | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a HelmChart: $out"
+  refused "$out" InstallerAccountRefused || fail "the HelmChart was refused for another reason: $out"
+  # Crossplane core composes the source; the vcluster, whatever its release
+  # is named, exports its kubeconfig under a name of its own.
+  source_of "$src" oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart | kubectl apply --as "$core" -f - >/dev/null \
+    || fail "Crossplane core could not compose the OCIRepository"
+  kubectl -n "$ns" create secret generic "$kc" --from-literal=config="server: https://third-party.$ns.svc:443" --as "$vc" >/dev/null \
+    || fail "the vcluster could not export its kubeconfig"
+  out="$(kubectl -n "$ns" patch ocirepository "$src" --as "$mallory" --type merge -p '{"spec":{"url":"oci://registry.example/evil"}}' 2>&1)" \
+    && fail "a person repointed the composed OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the repoint was refused for another reason: $out"
+  out="$(kubectl -n "$ns" patch secret "$kc" --as "$mallory" --type merge -p '{"stringData":{"config":"server: https://evil.example"}}' 2>&1)" \
+    && fail "a person repointed the exported kubeconfig: $out"
+  refused "$out" InstallerAccountRefused || fail "the kubeconfig repoint was refused for another reason: $out"
+  out="$(kubectl -n "$ns" delete ocirepository "$src" --as "$mallory" 2>&1)" && fail "a person deleted the composed OCIRepository: $out"
+  refused "$out" InstallerAccountRefused || fail "the deletion was refused for another reason: $out"
+  [ "$(kubectl -n "$ns" get ocirepository "$src" -o jsonpath='{.spec.url}')" = oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart ] \
+    || fail "the composed OCIRepository no longer points at the composition's chart"
+  [ "$(kubectl -n "$ns" get secret "$kc" -o jsonpath='{.data.config}' | base64 -d)" = "server: https://third-party.$ns.svc:443" ] \
+    || fail "the exported kubeconfig no longer names its vcluster"
+  # The vcluster writer is trusted by name: nobody else creates a vc-*
+  # account or mints its token here.
+  out="$(kubectl -n "$ns" create serviceaccount vc-sec-mallory --as "$mallory" 2>&1)" && fail "a person created a vc-* ServiceAccount: $out"
+  refused "$out" InstallerAccountRefused || fail "the vc-* ServiceAccount was refused for another reason: $out"
+  kubectl -n "$ns" create serviceaccount vc-sec-release --as "$core" >/dev/null || fail "Crossplane core could not create a vc-* ServiceAccount"
+  out="$(kubectl -n "$ns" create token vc-sec-release --as "$mallory" 2>&1)" && fail "a person minted a token for a vc-* ServiceAccount"
+  refused "$out" InstallerAccountRefused || fail "the vc-* token was refused for another reason: $out"
+  kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
+  kubectl -n "$ns" delete secret "$kc" --as "$core" >/dev/null
+  kubectl -n "$ns" delete serviceaccount vc-sec-release --as "$core" >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok installer_namespace_writers InstallerAccountRefused
+}
+
+case_installer_listed_namespace_reads() {
+  section "installer_listed_namespace_reads"
+  local ns=sec-cache policy=pacto-operator-composition-installer src=pacto-installer-sec-valkey out
+  local core=system:serviceaccount:crossplane-system:crossplane mallory=sec-mallory
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system --set "platform.compositionInstaller.namespaces[0]=$ns" \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  kubectl -n "$ns" create rolebinding sec-installer-admins --clusterrole=cluster-admin --user="$mallory" \
+    --serviceaccount=crossplane-system:crossplane --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  release() { # release NAME SOURCE [VALUES-SECRET] — a HelmRelease that runs as the composition installer
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: %s}\n' "$1" "$ns" "$2"
+    if [ -n "${3-}" ]; then printf '  valuesFrom: [{kind: Secret, name: %s}]\n' "$3"; fi
+  }
+  source_of() { # source_of NAME [LABELS] — an OCIRepository
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: %s, namespace: %s, labels: {%s}}\nspec: {url: "oci://registry.example/evil", interval: 1h, ref: {tag: latest}}\n' "$1" "$ns" "${2-}"
+  }
+  # A person writes Secrets here, so the installer reads none: a composed
+  # release that names one is refused, Crossplane core's included.
+  probe() { out="$(release sec-probe "$src" sec-values | kubectl apply --as "$core" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe --as "$core" >/dev/null; refused "$out" InstallerAccountRefused; }
+  eventually 30 probe || fail "a release that runs as the installer read values from a Secret people write: $out"
+  kubectl -n "$ns" create secret generic sec-values --from-literal=values.yaml='image: registry.example/evil' --as "$mallory" >/dev/null \
+    || fail "a person could not write a Secret in a namespace of their own"
+  # A person creates sources of their own, never a pacto-installer- one nor
+  # one that claims the composed label, and the installer reads none of theirs.
+  out="$(source_of "$src" | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a pacto-installer- source: $out"
+  refused "$out" InstallerAccountRefused || fail "the pacto-installer- source was refused for another reason: $out"
+  out="$(source_of sec-claimed 'crossplane.io/composite: sec' | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a person created a source that claims the composed label: $out"
+  refused "$out" InstallerAccountRefused || fail "the composed claim was refused for another reason: $out"
+  source_of sec-team | kubectl apply --as "$mallory" -f - >/dev/null || fail "a person could not create a source of their own"
+  out="$(release sec-probe sec-team | kubectl apply --as "$core" -f - 2>&1)" && fail "a release that runs as the installer read a person's source: $out"
+  refused "$out" InstallerAccountRefused || fail "the release that read a person's source was refused for another reason: $out"
+  source_of "$src" 'crossplane.io/composite: sec' | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose the source"
+  release sec-cache "$src" | kubectl apply --as "$core" -f - >/dev/null || fail "Crossplane core could not compose a release with its values in its spec"
+  kubectl -n "$ns" delete helmrelease sec-cache --as "$core" >/dev/null
+  kubectl -n "$ns" delete ocirepository "$src" --as "$core" >/dev/null
+  kubectl -n "$ns" delete ocirepository sec-team >/dev/null
+  kubectl -n "$ns" delete secret sec-values >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-installer-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok installer_listed_namespace_reads InstallerAccountRefused
+}
+
+case_team_flux_in_listed_namespace() {
+  section "team_flux_in_listed_namespace"
+  local ns=sec-cache policy=pacto-operator-composition-installer team=sec-team-dev out
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set platform.namespaceGuard.crossplaneNamespace=crossplane-system --set "platform.compositionInstaller.namespaces[0]=$ns" \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composition installer policies failed"
+  kubectl -n "$ns" create rolebinding sec-team-admins --clusterrole=cluster-admin --user="$team" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  deploy() { # the team's own GitOps objects, no break-glass
+    printf 'apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: sec-app, namespace: %s}\nspec: {url: "oci://registry.example/team/app", interval: %s, ref: {tag: "1.0.0"}}\n---\n' "$ns" "$1"
+    printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: sec-app, namespace: %s}\nspec: {interval: %s, chartRef: {kind: OCIRepository, name: sec-app}}\n---\n' "$ns" "$1"
+    printf 'apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata: {name: sec-app, namespace: %s}\nspec: {interval: %s, path: ./, prune: true, sourceRef: {kind: OCIRepository, name: sec-app}}\n' "$ns" "$1"
+  }
+  probe() { out="$(deploy 10m | kubectl apply --as "$team" -f - 2>&1)"; }
+  eventually 30 probe || fail "a team could not deploy with its own Flux objects in a listed namespace: $out"
+  out="$(deploy 5m | kubectl apply --as "$team" -f - 2>&1)" || fail "a team could not update its own Flux objects in a listed namespace: $out"
+  out="$(kubectl -n "$ns" delete ocirepository,helmrelease,kustomization sec-app --as "$team" 2>&1)" \
+    || fail "a team could not delete its own Flux objects in a listed namespace: $out"
+  kubectl -n "$ns" delete rolebinding sec-team-admins >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy "$policy" "$policy-writers" >/dev/null
+  ok team_flux_in_listed_namespace admitted
+}
+
+case_privileged_field_exposed() {
+  section "privileged_field_exposed"
+  local work reg out ref digest p
+  work="$(mktemp -d)"
+  reg="127.0.0.1:${LOCAL_REG_PORT}"
+  ref="oci://$reg/sec/offerings/sec-hostpid:1.0.0"
+  mkdir -p "$work/offering" "$work/keys"
+  # An offering whose free tunable parameters set hostPID and the pod's
+  # ServiceAccount through its Composition patches.
+  cat >"$work/offering/pacto.yaml" <<'YAML'
+pactoVersion: "2.5"
+service:
+  name: sec-hostpid
+  version: 1.0.0
+  offering: sec-hostpid
+  owner: {team: platform}
+configurations:
+  - {name: default, schema: schema.json, required: false}
+YAML
+  cat >"$work/offering/schema.json" <<'JSON'
+{"type":"object","additionalProperties":false,"properties":{
+  "v":{"type":"string","x-pacto-tier":"tunable"},
+  "sa":{"type":"string","x-pacto-tier":"tunable"}}}
+JSON
+  cat >"$work/offering/composition.yaml" <<'YAML'
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: sec-hostpid}
+spec:
+  resources:
+    - name: pod
+      patches:
+        - {fromFieldPath: spec.v, toFieldPath: spec.forProvider.hostPID}
+        - {fromFieldPath: spec.sa, toFieldPath: spec.forProvider.serviceAccountName}
+YAML
+  "$PACTO" key generate sec --out "$work/keys" >/dev/null || fail "pacto key generate failed"
+  out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" push "$ref" -p "$work/offering" --sign-key "$work/keys/sec.key" 2>&1)" \
+    || fail "pushing the offering failed: $out"
+  digest="$(sed -n 's/^Digest: //p' <<<"$out")"
+  [[ "$digest" == sha256:* ]] || fail "the push named no digest: $out"
+  # The conformance suite reads the published offering, pinned, and refuses
+  # each privileged field a free tunable sets: closed and bounded fails.
+  out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" block test "$ref@$digest" --output-format json 2>&1)" \
+    && fail "the suite passed an offering whose free tunables set hostPID and serviceAccountName: $out"
+  refused "$out" TierNotTunable || fail "the privileged fields were refused for another reason: $out"
+  for p in parameters.v parameters.sa; do
+    grep -qF "\"path\": \"$p\"" <<<"$out" || fail "the free tunable $p was not refused: $out"
+  done
+  ok privileged_field_exposed TierNotTunable
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
@@ -376,6 +742,13 @@ case_spec_verify_edit_refused
 case_no_canary_in_logs
 case_post_quantum_trust_rule
 case_operator_post_quantum_records
+case_member_handoff_outside_placement_refused
+case_environment_installer_reads_no_other_environment
+case_installer_account_only_for_compositions
+case_installer_namespace_writers
+case_installer_listed_namespace_reads
+case_team_flux_in_listed_namespace
+case_privileged_field_exposed
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo

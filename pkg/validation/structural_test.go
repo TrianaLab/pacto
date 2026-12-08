@@ -228,6 +228,27 @@ func TestValidateStructural_V24StillRequiresName(t *testing.T) {
 	}
 }
 
+// A 2.6 contract declares at most 32 environments, the most one accepted
+// revision provisions (sec-c p12 F13).
+func TestValidateStructural_V26EnvironmentsBounded(t *testing.T) {
+	envs := func(n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = map[string]any{"name": fmt.Sprintf("pr-%d", i)}
+		}
+		return out
+	}
+	doc := func(n int) map[string]any {
+		return map[string]any{"pactoVersion": "2.6", "service": map[string]any{"name": "svc", "version": "1.0.0"}, "environments": envs(n)}
+	}
+	if r := ValidateStructural(doc(32)); !r.IsValid() {
+		t.Fatal(r.Errors)
+	}
+	if r := ValidateStructural(doc(33)); r.IsValid() {
+		t.Fatal("33 environments validated")
+	}
+}
+
 func TestValidateStructural_NonMapData_Invalid(t *testing.T) {
 	result := ValidateStructural([]any{"not", "a", "map"})
 	if result.IsValid() {

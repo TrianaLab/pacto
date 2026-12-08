@@ -380,7 +380,7 @@ type tarFile struct {
 func readTar(layer []byte) ([]tarFile, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(layer))
 	if err != nil {
-		return nil, errors.New("the artifact layer is not a gzipped tar: " + err.Error())
+		return nil, fmt.Errorf("the artifact layer is not a gzipped tar: %w", err)
 	}
 	r := &limited{r: gz, left: MaxManifestBytes}
 	tr := tar.NewReader(r)
@@ -407,7 +407,7 @@ func readTar(layer []byte) ([]tarFile, error) {
 			if r.left < 0 {
 				return nil, fmt.Errorf("the artifact holds more than %d MiB uncompressed", MaxManifestBytes>>20)
 			}
-			return nil, errors.New("the artifact layer is not a readable tar: " + err.Error())
+			return nil, fmt.Errorf("the artifact layer is not a readable tar: %w", err)
 		}
 	}
 }
@@ -1014,7 +1014,7 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 	defer cancel()
 	mediaType, layer, err := reg.Layer(bounded, repo+"@"+digest, maxLayerBytes)
 	if err != nil {
-		why := err.Error()
+		why := refusal.Cause(ctx, err)
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			why = "the registry did not answer within " + registryTimeout.String()
 		}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/predicate"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // The signed settings declaration: the installation's whole values
@@ -42,6 +43,39 @@ type SettingsDeclaration struct {
 	// one kind refuses another's, so a signed platform map is never read as
 	// settings.
 	Kind string `json:"kind,omitempty"`
+	// Tag is the <prefix><n> tag the declaration is published under, which
+	// names the document (a gate or placement name) and its sequence: a
+	// reader refuses it under any other tag, so an older or another
+	// document's declaration re-tagged as the newest is never read
+	// (sec-c p12 F1, F5).
+	Tag string `json:"tag"`
+}
+
+// ErrDeclarationRetagged is a declaration read under a tag it was not
+// signed for.
+var ErrDeclarationRetagged = errors.New(string(refusal.DeclarationReplayed) + ": the declaration was signed for another tag")
+
+// CheckDeclarationTag refuses bundle, read under tag, unless the
+// declaration it carries was signed for tag. It does not verify the
+// signature: the reader verifies the same bytes next (OpenDeclaration).
+func CheckDeclarationTag(bundle []byte, tag string) error {
+	var st SettingsStatement
+	if _, err := openStatement(bundle, PredicateSettings, &st); err != nil {
+		return err
+	}
+	if st.Predicate.Tag != tag {
+		return fmt.Errorf("%w: %s holds the declaration signed for %q", ErrDeclarationRetagged, tag, st.Predicate.Tag)
+	}
+	return nil
+}
+
+// TagSeq is the sequence n of a <prefix><n> tag, 0 when it ends in none.
+func TagSeq(tag string) int {
+	n, err := strconv.Atoi(tag[strings.LastIndex(tag, "-")+1:])
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // SettingsStatement is a signed settings declaration; its one subject is

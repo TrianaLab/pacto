@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,8 +16,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // manifestLayer is a gzipped tar of one manifests file.
@@ -145,6 +149,20 @@ func TestPlanSourcesAgreeOnInspection(t *testing.T) {
 	stage.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: "gone"}
 	if in := (planSources{d: d}).Manifests(ctx, *stage, dlB); in.Verdict().Result != delivery.Unknown || !strings.Contains(in.Unread[0], "the applier: ") {
 		t.Fatalf("unreadable applier: %+v", in)
+	}
+	// A restricted remote caller reads an applier or Kustomization listing
+	// the cluster refused in fixed words (sec-c p12 fixI).
+	remote := refusal.Remote(ctx)
+	if in := (planSources{d: d}).Manifests(remote, *stage, dlB); in.Unread[0] != "the applier: "+refusal.CauseHidden {
+		t.Fatalf("remote unreadable applier: %+v", in)
+	}
+	stage.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments"}
+	c.PrependReactor("list", "kustomizations", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("dial tcp 10.0.0.1:6443: connect: connection refused")
+	})
+	if in := (planSources{d: d}).Manifests(remote, *stage, dlB); strings.Contains(fmt.Sprint(in), "10.0.0.1") ||
+		!strings.Contains(fmt.Sprint(in.Unread), refusal.CauseHidden) {
+		t.Fatalf("remote unread Kustomizations: %+v", in)
 	}
 	// The applier object is read by its kind.
 	for _, kind := range []string{delivery.ApplierArgoCD, delivery.ApplierHelmRelease} {

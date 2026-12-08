@@ -147,7 +147,7 @@ func (s *Service) memberPlan(ctx context.Context, req delivery.Request, opts Mem
 	}
 	policy, digest, err := opts.Delivery.placementPolicy(ctx)
 	if err != nil {
-		mp.note("the placement policy could not be verified, so no placement rule was read: "+err.Error(), true)
+		mp.note("the placement policy could not be verified, so no placement rule was read: "+refusal.Cause(ctx, err), true)
 	}
 	// The placement is known only when the members and the policy read;
 	// otherwise nothing is offered to confirm.
@@ -217,7 +217,7 @@ func (s *Service) environmentReadiness(ctx context.Context, st delivery.ClusterJ
 		b, err := s.resolveOCIBundle(ctx, contract.TrimOCIScheme(st.Provision.Offering))
 		switch {
 		case err != nil:
-			why = err.Error()
+			why = refusal.Cause(ctx, err)
 		case b.Contract == nil:
 			why = "its bundle holds no contract"
 		default:
@@ -262,7 +262,7 @@ func (mp *memberPlanning) read(ctx context.Context, placed delivery.MemberPlacem
 	}
 	policy, err := mp.opts.Delivery.classPolicy(ctx)
 	if err != nil {
-		mp.note("the hub's approver signers could not be read, so no request was read: "+err.Error(), true)
+		mp.note("the hub's approver signers could not be read, so no request was read: "+refusal.Cause(ctx, err), true)
 		return out
 	}
 	var mu sync.Mutex
@@ -291,7 +291,7 @@ func (mp *memberPlanning) readMember(ctx context.Context, repo *remote.Repositor
 		return q.Service.Name == mp.req.Service && delivery.SameEnvironment(q.Environment, mp.req.Environment) && (mp.req.To == "" || q.Digest == mp.req.To)
 	})
 	if err != nil {
-		r.unread = err.Error()
+		r.unread = refusal.Cause(ctx, err)
 		return r
 	}
 	if len(r.requests) == 0 {
@@ -299,7 +299,7 @@ func (mp *memberPlanning) readMember(ctx context.Context, repo *remote.Repositor
 	}
 	r.outcome, r.badOutcomes, r.outcomesCut, err = mp.outcomeOf(ctx, repo, uid, r.requests[len(r.requests)-1].Manifest)
 	if err != nil {
-		r.unread = err.Error()
+		r.unread = refusal.Cause(ctx, err)
 	}
 	return r
 }
@@ -605,7 +605,7 @@ func (s *Service) MemberRefusals(ctx context.Context, opts MemberPlanOptions) Me
 	}
 	policy, err := opts.Delivery.classPolicy(ctx)
 	if err != nil {
-		out.Unreadable = append(out.Unreadable, "the hub's approver signers could not be read, so no member request was read: "+err.Error())
+		out.Unreadable = append(out.Unreadable, "the hub's approver signers could not be read, so no member request was read: "+refusal.Cause(ctx, err))
 		return out
 	}
 	mp := &memberPlanning{s: s, opts: opts, list: list, trust: delivery.JoinTrust(list.Clusters)}
@@ -633,7 +633,7 @@ func (s *Service) MemberRefusals(ctx context.Context, opts MemberPlanOptions) Me
 func (mp *memberPlanning) refusalsOf(ctx context.Context, repo *remote.Repository, policy delivery.ClassPolicy, c delivery.ClusterJoinState) ([]MemberRefusal, string) {
 	reqs, unverified, cut, err := mp.verifiedRequests(ctx, repo, policy, c.UID, func(delivery.OperationRequest) bool { return true })
 	if err != nil {
-		return nil, "its request stream could not be read: " + err.Error()
+		return nil, "its request stream could not be read: " + refusal.Cause(ctx, err)
 	}
 	var rows []MemberRefusal
 	var unread []string
@@ -644,7 +644,7 @@ func (mp *memberPlanning) refusalsOf(ctx context.Context, repo *remote.Repositor
 		o, bad, ocut, err := mp.outcomeOf(ctx, repo, c.UID, r.Manifest)
 		switch {
 		case err != nil:
-			unread = append(unread, "the outcomes of a request could not be read: "+err.Error())
+			unread = append(unread, "the outcomes of a request could not be read: "+refusal.Cause(ctx, err))
 			continue
 		case bad > 0:
 			unread = append(unread, fmt.Sprintf("%s did not verify and %s not read", words.Count(bad, "outcome", "outcomes"), were(bad)))

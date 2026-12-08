@@ -284,7 +284,7 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	case errors.Is(err, errOverlayMissing):
 		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
 	case err != nil:
-		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
+		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+refusal.Cause(ctx, err))
 	}
 	out.Overlay = ov
 	verdicts, err := g.s.blockVerdicts(ctx, r, out.Kind)
@@ -433,7 +433,7 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 		}
 		b, err := g.Resolve(ctx, r)
 		if err != nil {
-			page.Partial = "reading " + r.String() + ": " + err.Error()
+			page.Partial = "reading " + r.String() + ": " + refusal.Cause(ctx, err)
 			continue
 		}
 		if listed(q, consumable, b) {

@@ -74,7 +74,7 @@ func newClusterListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comm
 			}
 			// The person's own list: every row, and approve offered; the
 			// approve command checks the right itself.
-			l := visibleJoins(svc.ClusterJoins(cmd.Context(), opts), true, nil)
+			l := visibleJoins(cmd.Context(), svc.ClusterJoins(cmd.Context(), opts), true, nil)
 			return formatResult(cmd, v.GetString(outputFormatKey), l,
 				func() error { printClusterList(cmd.OutOrStdout(), l); return nil },
 				func() error { printClusterListMarkdown(cmd.OutOrStdout(), l); return nil })

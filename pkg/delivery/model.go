@@ -900,6 +900,12 @@ type Verdict struct {
 	Citation map[string]string `json:"citation,omitempty"`
 	// +optional
 	Message string `json:"message,omitempty"`
+	// Cause is the error of the registry, network or cluster call the
+	// verdict could not complete, kept apart from Message: the person
+	// running Pacto reads it, and a remote caller of the dashboard or an
+	// HTTP MCP server reads fixed words in its place.
+	// +optional
+	Cause string `json:"cause,omitempty"`
 }
 
 // Cause is why an operation was raised. A person or an agent sets one field;

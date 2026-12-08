@@ -180,6 +180,12 @@ type Trust struct {
 	// Sources is the installation's data source settings (the chart's
 	// sources values), read with the trust list from the same file.
 	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
+	// HelmRepositories (blocks.helmRepositories) are the Helm https
+	// repositories a person lists for a producer import, each with
+	// allowPrivate to let the import dial it on a loopback, private or
+	// link-local address. Any other repository is dialed on public addresses
+	// only.
+	HelmRepositories []HelmRepository `json:"helmRepositories,omitempty" yaml:"helmRepositories,omitempty"`
 	// RequirePostQuantum (blocks.requirePostQuantum) accepts only ML-DSA
 	// signatures by a publisher or a catalog: a classical key or a keyless
 	// identity is refused with PostQuantumSignatureRequired.

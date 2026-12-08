@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -372,7 +373,17 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	if s.listenAddr != "" {
 		cfg.Servers = []*huma.Server{{URL: s.listenAddr}}
 	}
+	cfg.Transformers = append(cfg.Transformers, s.servedErrors)
 	api := humago.New(mux, cfg)
+	// Every caller but the person running a local dashboard reads a call's
+	// error in fixed words in every reason and note (refusal.Cause, sec-c p12
+	// F4): a signed-in viewer of a shared dashboard is remote too.
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		if s.remoteCaller(ctx.Context()) {
+			ctx = huma.WithContext(ctx, refusal.Remote(ctx.Context()))
+		}
+		next(ctx)
+	})
 	s.RegisterOperations(api)
 	s.RegisterRawRoutes(mux)
 }
@@ -560,7 +571,7 @@ func (s *Server) getSources(ctx context.Context, _ *struct{}) (*getSourcesOutput
 func (s *Server) refresh(ctx context.Context, _ *struct{}) (*refreshOutput, error) {
 	if s.opts.Refresh != nil {
 		if err := s.opts.Refresh(ctx); err != nil {
-			return nil, huma.Error502BadGateway(err.Error())
+			return nil, huma.Error502BadGateway(refusal.Cause(ctx, err))
 		}
 	}
 	out := &refreshOutput{}

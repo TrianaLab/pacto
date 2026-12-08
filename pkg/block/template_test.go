@@ -21,6 +21,12 @@ func TestSensitiveTemplateFile(t *testing.T) {
 		// git hooks, direnv, pre-commit, submodule URLs, package registries.
 		".devcontainer/devcontainer.json": true, ".devcontainer.json": true, ".vscode/tasks.json": true, ".husky/pre-commit": true,
 		".envrc": true, ".pre-commit-config.yaml": true, ".gitmodules": true, ".npmrc": true, ".yarnrc": true, ".yarnrc.yml": true, "docs/.envrc": true, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
+		// Gitea, Forgejo, Semaphore, AppVeyor, Cirrus and Bitrise run with
+		// repository secrets too (p12-independent F11).
+		".gitea/workflows/ci.yml": true, ".gitea/actions/a/action.yml": true, ".forgejo/workflows/release.yml": true, ".forgejo/actions/a/action.yml": true,
+		".semaphore/semaphore.yml": true, "appveyor.yml": true, ".appveyor.yml": true, ".cirrus.yml": true, "bitrise.yml": true, ".bitrise.yml": true,
+		// A skeleton's file is judged where its skeleton copies it (F10).
+		"skeletons/go/.github/workflows/pr.yml": true, "skeletons/go/.gitlab-ci.yml": true, "skeletons/go/main.go": false, "skeletons/.gitlab-ci.yml": false,
 	} {
 		if got := SensitiveTemplateFile(name, nil); got != want {
 			t.Errorf("%s: %v", name, got)

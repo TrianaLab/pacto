@@ -2,8 +2,11 @@ package refusal
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -249,5 +252,164 @@ func TestCodesOf(t *testing.T) {
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
 		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked}) {
 		t.Fatalf("info %v", got)
+	}
+}
+
+// TestServedHidesTransportErrors: a registry or cluster call's refusal is
+// served in its catalog meaning, its code, path and next steps kept; any
+// other refusal is served as it is (sec-c p12 F4).
+func TestServedHidesTransportErrors(t *testing.T) {
+	for _, c := range transportCodes {
+		r := New(c, "reg.io/acme", "dial tcp 10.0.0.1:5000: connect: connection refused")
+		got := r.Served()
+		e, _ := Lookup(c)
+		if strings.Contains(got.Message, "10.0.0.1") || !strings.HasPrefix(got.Message, e.Meaning) || got.Code != c || got.Path != r.Path || got.CLI != r.CLI || r.Message == got.Message {
+			t.Errorf("%s: %+v", c, got)
+		}
+	}
+	if r := New(NotFound, "x", "kept"); r.Served() != *r {
+		t.Error("another code changed")
+	}
+}
+
+// TestCauseHidesTheErrorFromARemoteCaller: a reason or note built from a
+// registry, network or cluster call's error reads the error for the person
+// running Pacto and fixed words for a restricted remote caller (sec-c p12
+// fixD).
+func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	if got := Cause(t.Context(), err); got != err.Error() || IsRemote(t.Context()) {
+		t.Fatalf("local: %q", got)
+	}
+	ctx := Remote(t.Context())
+	if got := Cause(ctx, err); got != CauseHidden || strings.Contains(got, "10.0.0.1") || !IsRemote(ctx) {
+		t.Fatalf("remote: %q", got)
+	}
+	// A typed refusal is the caller's to act on: its message stays, unless
+	// its code carries a transport error, which reads the catalog meaning
+	// (sec-c p12 fixE).
+	refused := fmt.Errorf("listing: %w", New(ClusterRefused, "", "namespaces is forbidden"))
+	if got := Cause(ctx, refused); got != "namespaces is forbidden" {
+		t.Fatalf("remote typed: %q", got)
+	}
+	unreachable := New(ClusterUnreachable, "", err.Error())
+	if got := Cause(ctx, unreachable); strings.Contains(got, "10.0.0.1") || got != unreachable.Served().Message {
+		t.Fatalf("remote transport: %q", got)
+	}
+}
+
+// TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto: an error a plan
+// input or a note keeps as an error reads as Cause does (sec-c p12 fixH).
+func TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	if got := CauseErr(t.Context(), err); got != err || CauseErr(Remote(t.Context()), nil) != nil {
+		t.Fatalf("local: %v", got)
+	}
+	if got := CauseErr(Remote(t.Context()), err); got.Error() != CauseHidden {
+		t.Fatalf("remote: %v", got)
+	}
+}
+
+// TestServedHidesTheCauseOfAnyCode: a refusal of any code built with the
+// error of a registry, network or cluster call (WithCause) reads that error
+// for the person running Pacto and its own words with fixed words for the
+// cause when served, so no code carries what answered at an address
+// (sec-c p12 fixF item 2).
+func TestServedHidesTheCauseOfAnyCode(t *testing.T) {
+	cause := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	r := New(ContractInvalid, "producers.yaml", "the producers file does not parse").WithCause(cause)
+	if r.Message != "the producers file does not parse: "+cause.Error() {
+		t.Fatalf("local: %q", r.Message)
+	}
+	got := r.Served()
+	if got.Message != "the producers file does not parse: "+CauseHidden || got.Code != ContractInvalid || got.Path != r.Path {
+		t.Fatalf("served: %+v", got)
+	}
+	if again := got.Served(); again.Message != got.Message {
+		t.Fatalf("served twice: %q", again.Message)
+	}
+	if c := Cause(Remote(t.Context()), r); strings.Contains(c, "10.0.0.1") {
+		t.Fatalf("remote cause: %q", c)
+	}
+	if r := New(NotFound, "x", "kept").WithCause(nil); r.Message != "kept" || r.Served() != *r {
+		t.Fatalf("nil cause: %+v", r)
+	}
+}
+
+// TestCollectCausesKeepsTheCauseApart: on a context that collects causes, a
+// failed call's text reads fixed words and the cause is kept apart, raw for
+// the person running Pacto and in fixed words for a remote caller; a typed
+// refusal keeps its own words (sec-c p12 fixI).
+func TestCollectCausesKeepsTheCauseApart(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	ctx, causes := CollectCauses(t.Context())
+	if got := Cause(ctx, err); got != CauseInVerdict {
+		t.Fatalf("text: %q", got)
+	}
+	typed := New(ContractInvalid, "x", "the answer does not parse").WithCause(err)
+	if got := Cause(ctx, typed); got != "the answer does not parse: "+CauseHidden {
+		t.Fatalf("typed: %q", got)
+	}
+	if got := CauseErr(ctx, err); got == nil || got.Error() != CauseInVerdict {
+		t.Fatalf("CauseErr: %v", got)
+	}
+	if got := causes(); got != err.Error()+"; "+typed.Error()+"; "+err.Error() {
+		t.Fatalf("causes: %q", got)
+	}
+	remote, hidden := CollectCauses(Remote(t.Context()))
+	_ = Cause(remote, err)
+	if got := hidden(); got != CauseHidden {
+		t.Fatalf("remote causes: %q", got)
+	}
+	if _, none := CollectCauses(t.Context()); none() != "" {
+		t.Fatal("no failed call keeps a cause")
+	}
+}
+
+// TestLogCausesKeepsNoCauseInTheText: state a server persists for remote
+// callers to read later carries fixed words in place of a failed call's
+// error; the server logs it (sec-c p12 fixI).
+func TestLogCausesKeepsNoCauseInTheText(t *testing.T) {
+	err := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
+	ctx := LogCauses(t.Context())
+	if got := Cause(ctx, err); got != CauseLogged {
+		t.Fatalf("text: %q", got)
+	}
+	if got := CauseErr(ctx, err); got.Error() != CauseLogged {
+		t.Fatalf("CauseErr: %v", got)
+	}
+	// A verdict's own collector inside wins: its cause is the verdict's.
+	inner, causes := CollectCauses(ctx)
+	if got := Cause(inner, err); got != CauseInVerdict || causes() != err.Error() {
+		t.Fatalf("inner: %q %q", got, causes())
+	}
+}
+
+// TestHideCausesReplacesEveryVerdictCause: a remote caller reads a
+// verdict's cause (an object with a gate, a result and a cause) in fixed
+// words, at any depth; anything else stays as it is (sec-c p12 fixI).
+func TestHideCausesReplacesEveryVerdictCause(t *testing.T) {
+	type verdict struct {
+		Gate   string `json:"gate"`
+		Result string `json:"result"`
+		Cause  string `json:"cause,omitempty"`
+	}
+	in := map[string]any{"status": map[string]any{"verdicts": []verdict{{"health", "Unknown", "dial tcp 10.0.0.1:5000"}, {"soak", "Pass", ""}}},
+		"cause": "kept", "n": 12345678901234567}
+	out, err := json.Marshal(HideCauses(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(out); strings.Contains(s, "10.0.0.1") || !strings.Contains(s, `"cause":"`+CauseHidden+`"`) ||
+		!strings.Contains(s, `"cause":"kept"`) || !strings.Contains(s, "12345678901234567") {
+		t.Fatalf("hidden: %s", s)
+	}
+	for _, plain := range []any{map[string]string{"gate": "health"}, map[string]string{"cause": "kept"}} {
+		if got := HideCauses(plain); !reflect.DeepEqual(got, plain) {
+			t.Fatalf("no verdict cause: %v", got)
+		}
+	}
+	if ch := make(chan int); HideCauses(ch) != any(ch) {
+		t.Fatal("a value JSON cannot hold is kept")
 	}
 }

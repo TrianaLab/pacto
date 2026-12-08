@@ -220,6 +220,13 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "readiness", "minScore": 80}, "", ""},
 		{map[string]any{"type": "readiness", "minScore": 80, "url": "https://x"}, refusal.ParameterNotDeclared, "values.url"},
 		{map[string]any{"type": "always", "minScore": 80}, refusal.ParameterOutOfRange, "values.type"},
+		// An unknown impact always holds: there is no allow (sec-c S-12).
+		{map[string]any{"type": "impact", "unknown": "holdAndNotify"}, "", ""},
+		{map[string]any{"type": "impact", "unknown": "allow"}, refusal.ParameterOutOfRange, "values.unknown"},
+		// A policy bundle is pinned to its digest: a tag a registry writer
+		// moves is refused (sec-c S-24).
+		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod@sha256:" + strings.Repeat("a", 64)}, "", ""},
+		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, refusal.ParameterOutOfRange, "values.bundle"},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"1", "25%"}, "wait": "30m"}, "", ""},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"0"}}, refusal.ParameterOutOfRange, "values.sizes.0"},
 	} {
@@ -296,5 +303,50 @@ func TestSettingsCredentialsAreWriteOnly(t *testing.T) {
 	}
 	if !strings.Contains(string(settingsDocument), `"writeOnly": true`) {
 		t.Fatal("the settings copy carries no writeOnly key")
+	}
+}
+
+// trustLists are the settings that widen who or what the installation
+// trusts: publishers, catalogs, hosts, trust stores, recorder keys, the
+// private and insecure allow lists. Only a person changes each one, so a
+// settings declaration an agent signs never widens trust (sec-c p12 fixD).
+var trustLists = []string{
+	"adoption.flux.allowUnverified",
+	"blocks.catalogs",
+	"blocks.helmRepositories",
+	"blocks.publishers",
+	"blocks.requirePostQuantum",
+	"crossplane.adapter.providerRepositories",
+	"dashboard.auth",
+	"dashboard.delivery.trust",
+	"dashboard.externalCatalog",
+	"declare.emailIssuers",
+	"declare.trustedRoot",
+	"delivery.gates.caBundle",
+	"delivery.gates.providers",
+	"delivery.insecureRegistries",
+	"delivery.promoter.upstreamTrust",
+	"delivery.publishers",
+	"delivery.recorder.trust",
+	"delivery.remote.allow",
+	"evidence.trust",
+	"hub.caConfigMap",
+	"hub.memberEvidenceTrustSecret",
+	"hub.memberRecorderKeySecret",
+	"hub.publicCAConfigMap",
+	"insecureRegistries",
+	"platform.allowed",
+	"platform.environments.allowStaticCredentials",
+	"producers.installer.publishers",
+	"registry",
+	"sources.allowedHosts",
+}
+
+func TestSettingsTrustListsNeedAPerson(t *testing.T) {
+	keys := SensitiveKeys(settingsDocument)
+	for _, k := range trustLists {
+		if len(Covered(keys, []string{k})) == 0 {
+			t.Errorf("%s widens trust and is not x-pacto-tier: sensitive-person", k)
+		}
 	}
 }

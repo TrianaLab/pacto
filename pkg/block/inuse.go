@@ -65,7 +65,7 @@ func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
 	if errors.As(err, &pu) && len(pu.Uses) > 0 {
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
 	}
-	return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read ("+err.Error()+"), so it is not deleted or retired")
+	return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
 }
 
 // removedRef is the block a removal names.

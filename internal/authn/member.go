@@ -257,7 +257,7 @@ func NewMemberExchange(cfg MemberExchangeConfig) MemberExchange {
 		if err != nil {
 			return "", err
 		}
-		return out, memberTokenFor(out, cfg.IssuerURL, aud, cfg.ClientID)
+		return out, memberTokenFor(out, cfg.IssuerURL, aud)
 	}
 }
 
@@ -266,10 +266,11 @@ func NewMemberExchange(cfg MemberExchangeConfig) MemberExchange {
 var errMemberTokenAudience = errors.New("the identity provider did not issue the exchanged token for the member cluster alone")
 
 // memberTokenFor refuses an exchanged token a member must not receive: one
-// another issuer made, one not for audience, or one the hub's own client
-// (the dashboard's audience) accepts too. The hub checks rather than trust
-// the identity provider to honour the audience it asked for.
-func memberTokenFor(token, issuer, audience, clientID string) error {
+// another issuer made, or one whose audience is anything but audience alone
+// (an extra audience, the hub's own client among them, lets a member replay
+// the token where that audience is accepted). The hub checks rather than
+// trust the identity provider to honour the audience it asked for.
+func memberTokenFor(token, issuer, audience string) error {
 	raw := jwtClaims(token)
 	var iss string
 	_ = json.Unmarshal(raw["iss"], &iss) // no string, no issuer
@@ -279,7 +280,7 @@ func memberTokenFor(token, issuer, audience, clientID string) error {
 		_ = json.Unmarshal(raw["aud"], &one)
 		aud = []string{one}
 	}
-	if iss != issuer || !slices.Contains(aud, audience) || (clientID != "" && slices.Contains(aud, clientID)) {
+	if iss != issuer || len(aud) != 1 || aud[0] != audience {
 		return errMemberTokenAudience
 	}
 	return nil

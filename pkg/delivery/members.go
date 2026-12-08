@@ -2,12 +2,14 @@ package delivery
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // UnreadClustersSourceID is the id of the carrier [UnreadClusters] returns.
@@ -109,7 +111,7 @@ const membersListID = "cluster-joins"
 // partial source, and pending clusters of a hub add the unread count
 // ([UnreadClusters]). Advertised environments are never read: they are
 // inferred, and inferred never clears a gate.
-func MembersOf(list ClusterJoinList, read func(uid string) (TargetSnapshot, error), environment string, known map[string]bool, now time.Time, home *fleet.Cluster) Members {
+func MembersOf(ctx context.Context, list ClusterJoinList, read func(uid string) (TargetSnapshot, error), environment string, known map[string]bool, now time.Time, home *fleet.Cluster) Members {
 	m := Members{Home: home}
 	if list.Completeness != fleet.CompletenessComplete {
 		m.Sources = append(m.Sources, fleet.NewMemorySource(membersListID, fleet.SourceKindTargetSnapshot, &fleet.Collection{
@@ -121,7 +123,7 @@ func MembersOf(list ClusterJoinList, read func(uid string) (TargetSnapshot, erro
 		}
 		cl := &fleet.Cluster{ID: st.UID, Name: st.Name, NameSource: st.NameSource}
 		snap, err := read(st.UID)
-		m.Sources = append(m.Sources, memberSource(cl, snap, err, environment, known, now))
+		m.Sources = append(m.Sources, memberSource(cl, snap, refusal.CauseErr(ctx, err), environment, known, now))
 	}
 	if u := UnreadClusters(list); u != nil {
 		m.Sources = append(m.Sources, u)

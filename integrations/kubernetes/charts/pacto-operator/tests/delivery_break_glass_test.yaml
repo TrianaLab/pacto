@@ -1,0 +1,57 @@
+# Break-glass credentials (sec-c p12 F23): the chart binds each break-glass
+# ServiceAccount standing, so its only credential is the promoter's windowed
+# token. The policy refuses every other way to one in each break-glass
+# namespace; internal/admission/offeringonly runs it on a real apiserver.
+suite: delivery break-glass credentials
+templates:
+  - templates/delivery/break-glass-admission.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+set:
+  delivery.enabled: true
+tests:
+  - it: renders nothing without break-glass namespaces
+    set:
+      delivery.breakGlass.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: refuses every break-glass credential but the promoter's token in the break-glass namespaces
+    set:
+      delivery.breakGlass.enabled: true
+      delivery.breakGlass.namespaces: [shop, web]
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
+          value: [shop, web]
+        documentIndex: 0
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].resources
+          content: serviceaccounts/token
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "kubernetes.io/service-account-token"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[4].expression
+          pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[1].messageExpression
+          pattern: "^'BreakGlassCredentialRefused: "
+        documentIndex: 0
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 1

@@ -265,22 +265,37 @@ func TestSettingsHistoryOfNothing(t *testing.T) {
 	if _, _, err := e.svc.readDeclaration(t.Context(), declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, ""); err == nil {
 		t.Fatal("a bundle that is no statement read")
 	}
+	// A declaration signed for settings-1 and re-tagged settings-4 is a
+	// replay, read neither as the newest nor by its tag (sec-c p12 F1).
+	b, err := delivery.SignSettings(t.Context(), signing.Keyed(newKeypair(t), ""), delivery.SettingsDeclaration{Values: "a: 1\n", Tag: "settings-1"})
+	if err == nil {
+		err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, b, nil, nil), "settings-4")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"", "settings-4"} {
+		if _, _, err := e.svc.readDeclaration(t.Context(), declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, ref); !errors.Is(err, delivery.ErrDeclarationRetagged) {
+			t.Fatalf("%q: %v", ref, err)
+		}
+	}
 }
 
 // TestSettingsRegistryUnreachable: a registry that cannot be opened or
 // listed refuses the plan, the history and the publish.
 func TestSettingsRegistryUnreachable(t *testing.T) {
 	e := newSettingsEnv(t)
-	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	ctx := WithBlockCaller(t.Context(), e.agent)
+	// The tag is signed with the values, so signing follows the listing.
+	if _, _, err := e.svc.writeDeclaration(ctx, nil, declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil || !strings.Contains(err.Error(), "signing") {
+		t.Fatalf("an unsignable declaration: %v", err)
+	}
+	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	if _, err := e.svc.BlockKernel().PlanChange(ctx, block.Change{Kind: block.KindSettings, Registry: e.registry, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("plan: %v", err)
 	}
 	if _, err := e.svc.settingsHistory(ctx, block.ListQuery{Kind: block.KindSettings, Registry: e.registry}); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("history: %v", err)
-	}
-	if _, _, err := e.svc.writeDeclaration(ctx, nil, declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil || !strings.Contains(err.Error(), "signing") {
-		t.Fatalf("an unsignable declaration: %v", err)
 	}
 	kp := newKeypair(t)
 	if _, _, err := e.svc.writeDeclaration(ctx, signing.Keyed(kp, ""), declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: "a: 1\n"}); err == nil || !strings.Contains(err.Error(), "listing") {

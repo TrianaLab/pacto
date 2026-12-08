@@ -157,7 +157,7 @@ func (r *OperationReconciler) approval(ctx context.Context, op *dv1.Operation, s
 		rec := delivery.ApprovalRecord{Name: a.Name, By: s.By, Decision: s.Decision, Note: s.Note, AuthTime: s.AuthTime, ClassifiedBy: c.by,
 			Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At, Record: c.record, Signer: c.signer}
 		op.Status.Approvals = append(op.Status.Approvals, rec)
-		op.Status.ApprovedTeams = delivery.AnsweredTeams(r.Policy, ownersOf(op), s.Groups, op.Status.ApprovedTeams)
+		op.Status.ApprovedTeams = delivery.AnsweredTeams(r.Policy, op.Status.Plan, s, op.Status.ApprovedTeams)
 		return &rec, ""
 	}
 	return nil, skipped

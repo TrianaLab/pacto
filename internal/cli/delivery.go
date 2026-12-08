@@ -398,13 +398,17 @@ func printCandidates(out io.Writer, c *delivery.CandidateVersions) {
 
 // printVerdict prints one verdict as a person reads it: an evidence gate's
 // Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel), and
-// the stable code a verdict cites leads its message.
+// the stable code a verdict cites leads its message. The failed call a
+// verdict keeps apart from its message follows as its cause.
 func printVerdict(w io.Writer, indent string, v delivery.Verdict) {
 	msg := v.Message
 	if code := v.Citation["code"]; code != "" {
 		msg = code + ": " + msg
 	}
 	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), msg)
+	if v.Cause != "" {
+		_, _ = fmt.Fprintf(w, "%s    cause: %s\n", indent, v.Cause)
+	}
 }
 
 func printPlan(w io.Writer, p delivery.PlanAnswer) {

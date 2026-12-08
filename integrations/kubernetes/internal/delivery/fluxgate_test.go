@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,8 +119,31 @@ func TestFluxGateLiftsOnlyItsOwnHold(t *testing.T) {
 	if s, held := readKs(t, c); s || held != "" {
 		t.Fatalf("an undeclared object keeps no hold of Pacto's: suspend %v held %q", s, held)
 	}
+	if a, ok := g.Last(paymentsKsObject); !ok || a.Step != delivery.AdoptionObserve || !strings.HasPrefix(a.GateReason, "GateRemoved:") {
+		t.Fatalf("the removal that lifted Pacto's hold is recorded (SEC-C-019): %+v", a)
+	}
+	g.Resync(context.Background())
 	if _, ok := g.Last(paymentsKsObject); ok {
-		t.Fatal("an undeclared object is not judged")
+		t.Fatal("an undeclared object with no hold is not judged")
+	}
+}
+
+// TestAnnotationsWriterNamesTheLastEditor: the gate's removal is attributed
+// to the manager whose entry last wrote metadata.annotations.
+func TestAnnotationsWriterNamesTheLastEditor(t *testing.T) {
+	at := func(m int) *metav1.Time {
+		v := metav1.NewTime(fluxGateNow.Add(time.Duration(m) * time.Minute))
+		return &v
+	}
+	anns := metav1.NewFieldsV1(`{"f:metadata":{"f:annotations":{}}}`)
+	spec := metav1.NewFieldsV1(`{"f:spec":{"f:suspend":{}}}`)
+	entries := []metav1.ManagedFieldsEntry{{Manager: "flux", Time: at(1), FieldsV1: anns}, {Manager: "kubectl-annotate", Time: at(5), FieldsV1: anns},
+		{Manager: "pacto", Time: at(9), FieldsV1: spec}, {Manager: "no-time", FieldsV1: anns}}
+	if who := AnnotationsWriter(entries); who != "kubectl-annotate" {
+		t.Fatalf("AnnotationsWriter = %q", who)
+	}
+	if r := delivery.GateRemovedReason(""); !strings.Contains(r, "an unknown manager") {
+		t.Fatalf("%s", r)
 	}
 }
 

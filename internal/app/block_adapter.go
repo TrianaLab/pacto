@@ -42,7 +42,7 @@ func (pl adapterPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 func (pl adapterPlanner) retires(ctx context.Context, repo, inferredFrom string, affected []block.Affected, gates []block.GateResult) ([]block.Affected, []block.GateResult) {
 	snap, err := pl.s.useSnapshot(ctx, repo)
 	if err != nil {
-		return affected, append(gates, block.GateResult{Gate: "impact", Verdict: "offerings it retires unread: " + err.Error()})
+		return affected, append(gates, block.GateResult{Gate: "impact", Verdict: "offerings it retires unread: " + refusal.Cause(ctx, err)})
 	}
 	for _, o := range fleet.NewQuery(snap).RetiredBy(inferredFrom) {
 		// An offering event with no traces never fails: it names no

@@ -3,10 +3,13 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // TestProviderCredentialIsABearerFromItsSecret: a provider's credential is
@@ -80,3 +83,38 @@ func TestUnsignedVerdictHoldsProduction(t *testing.T) {
 		t.Fatalf("the production flag never reaches a provider: %s", prod[0].Citation["input"])
 	}
 }
+
+// TestProviderCredentialNeverInAVerdict pins SEC-C-068: a provider that
+// echoes its bearer token in its message or citation never gets it into the
+// verdict, which lands in Stage status and signed records; a body that
+// fails to read is the provider's error, never a partial answer.
+func TestProviderCredentialNeverInAVerdict(t *testing.T) {
+	const token = "gate-canary-7c1e"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		_ = json.NewEncoder(w).Encode(map[string]any{"subject": dA, "result": "Fail", "message": "you sent " + auth, "citation": map[string]string{"auth": auth}})
+	}))
+	defer srv.Close()
+	gates, err := NewGates([]ProviderConfig{{Name: "checks", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true, Token: token}}, nil, openAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := RunChecks(t.Context(), gates, []GateCheck{{Name: "checks", Provider: "checks"}}, gateIn())
+	b, _ := json.Marshal(v)
+	if strings.Contains(string(b), token) || !strings.Contains(string(b), "[redacted]") || v[0].Result != Fail {
+		t.Fatalf("the verdict carries the provider's credential: %s", b)
+	}
+	broken := bearer{token: token, base: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(errors.New("cut")))}, nil
+	})}
+	if resp, err := broken.RoundTrip(httptest.NewRequest(http.MethodPost, "https://checks.example", nil)); err == nil || resp != nil {
+		t.Fatalf("a body that fails to read = %v, %v", resp, err)
+	}
+	if _, err := (bearer{token: token, base: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("down") })}).RoundTrip(httptest.NewRequest(http.MethodPost, "https://checks.example", nil)); err == nil {
+		t.Fatal("a transport error is the error")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

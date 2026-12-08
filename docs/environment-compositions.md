@@ -34,8 +34,12 @@ The plan is one provision Operation with the offering pinned, its values
 checked against the offering's closed parameters and the impact and
 destructive gates. A temporary, non-production environment on a target in
 `platform.environments.unattendedTargets`, or on one that needs no ProviderConfig,
-proceeds with no person; production, a rung and any other target wait for a
-person. An agent drafts the same request with `pacto_edit add_environments`
+proceeds with no person; production, a rung, any other target, a contract's
+environment that is not temporary and an owner past
+`platform.environments.maxUnattendedPerOwner` wait for a person. The cap
+counts every environment the service's accepted contract declares, under the
+service's own owner. A contract declares at most 32 environments, and Pacto
+provisions at most 32 from one accepted revision. An agent drafts the same request with `pacto_edit add_environments`
 and `pacto_block_plan`. A rung of the installation ladder comes from the chart
 value `delivery.environments.offerings` instead
 ([Delivery reference: environments](integrations/kubernetes/delivery-environments.md#rungs-built-from-offerings)).
@@ -68,8 +72,7 @@ signed delivery policy with its signers' public keys and, when the hub
 verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
 The organization provisions what the baseline names: the CA ConfigMap and the
 pull Secret in the produced cluster, and the trusted-root Secret
-`member-trusted-root` (key `trusted_root.json`) in the namespace of the
-composite. It is a Secret of its own because only the promoter or
+`member-trusted-root` (key `trusted_root.json`) in `pacto-environments`. It is a Secret of its own because only the promoter or
 break-glass writes `pacto-trusted-root` in a namespace Pacto manages. The composition
 passes the trusted root and the policy to the member chart
 (`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
@@ -85,18 +88,41 @@ A produced cluster provisions its own offerings, such as an `http-route` or a
 `hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
 both Secrets in `pacto-environments`: the recorder's Ed25519 key (key
 `key.pem`) and the trusted producer public keys (`*.pub`). The baseline names
-them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`, and the vcluster
-composition has vcluster sync both into the member by name, without reading
-them. Every produced cluster signs with that one recorder key.
+them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`. The vcluster
+composition copies both into the namespace of the composite and has vcluster
+sync the copies into the member by name. It composes nothing while either
+cannot be read (`MemberSecretsUnread`). Every produced cluster signs with that
+one recorder key.
 
 The member chart is pulled from OCI by digest only: set
 `platform.member.chartDigest` on the hub. Without it the vcluster composition
-composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
-`<environment>-kubeconfig` stay in the namespace of the composite, where
-Pacto reads no Secret; the composition composes no RBAC. Its HelmReleases run
-as `pacto-composition-installer`, which the chart renders there with its Role
-and RoleBinding (list other namespaces in
-`platform.compositionInstaller.namespaces`).
+composes nothing (`MemberChartUnpinned`).
+
+### Who writes in an environment's namespace
+
+Each environment's composite lives in a namespace of its own,
+`pacto-env-<environment>`, which the promoter creates. The admin kubeconfig
+and its copy `<environment>-kubeconfig` stay there, where Pacto reads no
+Secret; the composition composes no RBAC. Its HelmReleases run as
+`pacto-composition-installer`, which the promoter binds there to the chart's
+`<release>-composition-installer` ClusterRole by a RoleBinding. That account
+and the vcluster reach their own environment alone, never another
+environment's admin kubeconfig. An admission policy lets only Crossplane
+core and Pacto make the account act, and in the environment's namespace only
+Crossplane core, Pacto, the installer and the vcluster it installs write Flux
+sources, releases, ConfigMaps and Secrets, so nothing a release reads comes
+from anyone else (`InstallerAccountRefused`). Members of the
+`delivery.identities.breakGlassGroups` groups write there too, as an
+audited emergency path. An object another writer
+created under a name the composition uses keeps the composite unready until it is removed
+([troubleshooting](integrations/kubernetes/troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)). People and a
+PactoInstallation (`cluster.kubeconfigRef`, which Flux reads) reach the
+cluster through the copy. For the Cache and PactoInstallation
+compositions, list the namespaces their composites are written in under
+`platform.compositionInstaller.namespaces`. Teams keep their own Flux
+objects there; only those writers write an installer release, a composed
+object or a `pacto-installer-*` source, and an installer release reads its
+chart from such a source and no `valuesFrom` or `postBuild.substituteFrom`.
 
 ## The vcluster reference composition
 

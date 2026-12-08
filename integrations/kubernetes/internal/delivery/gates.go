@@ -16,6 +16,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // NewGates is every gate a Stage may name: the configured providers plus the
@@ -40,11 +41,11 @@ func NewGates(c Cluster, providers map[string]delivery.Gate) map[string]delivery
 func (c Cluster) revision(ctx context.Context, in delivery.GateInput) delivery.Revision {
 	stage := &dv1.Stage{}
 	if err := c.Client.Get(ctx, types.NamespacedName{Namespace: in.Stage.Namespace, Name: in.Stage.Name}, stage); err != nil {
-		return delivery.Revision{Err: "reading the Stage: " + err.Error()}
+		return delivery.Revision{Err: "reading the Stage: " + refusal.Cause(ctx, err)}
 	}
 	a, err := c.applier(ctx, stage.Namespace, stage.Spec.ApplyRef)
 	if err != nil {
-		return delivery.Revision{Err: "reading the applier: " + err.Error()}
+		return delivery.Revision{Err: "reading the applier: " + refusal.Cause(ctx, err)}
 	}
 	return delivery.ResolveRevision(ctx, c.registryFor(a.src()), a.src().repo, in.Subjects[0])
 }
@@ -66,7 +67,7 @@ func (g clusterGate) Check(ctx context.Context, in delivery.GateInput, params ma
 	}
 	stage := &dv1.Stage{}
 	if err := g.c.Client.Get(ctx, types.NamespacedName{Namespace: in.Stage.Namespace, Name: in.Stage.Name}, stage); err != nil {
-		unknown.Message = "reading the Stage: " + err.Error()
+		unknown.Message = "reading the Stage: " + refusal.Cause(ctx, err)
 		return unknown
 	}
 	check, msg := g.c.contractCheck(ctx, stage, in.Subjects[0])
@@ -86,19 +87,19 @@ func (g clusterGate) Check(ctx context.Context, in delivery.GateInput, params ma
 func (c Cluster) contractCheck(ctx context.Context, stage *dv1.Stage, digest string) (delivery.ContractCheck, string) {
 	a, err := c.applier(ctx, stage.Namespace, stage.Spec.ApplyRef)
 	if err != nil {
-		return delivery.ContractCheck{}, "reading the applier: " + err.Error()
+		return delivery.ContractCheck{}, "reading the applier: " + refusal.Cause(ctx, err)
 	}
 	ann, err := c.registryFor(a.src()).Annotations(ctx, a.src().repo+"@"+digest)
 	if err != nil {
-		return delivery.ContractCheck{}, "reading the artifact: " + err.Error()
+		return delivery.ContractCheck{}, "reading the artifact: " + refusal.Cause(ctx, err)
 	}
 	ok, _, why, err := c.applied(ctx, stage.Namespace, a, digest)
 	if err != nil {
-		why = "reading the Kustomizations: " + err.Error()
+		why = "reading the Kustomizations: " + refusal.Cause(ctx, err)
 	}
 	pactos, err := c.pactos(ctx)
 	if err != nil {
-		return delivery.ContractCheck{}, "listing Pactos: " + err.Error()
+		return delivery.ContractCheck{}, "listing Pactos: " + refusal.Cause(ctx, err)
 	}
 	pactos = append(pactos, c.linked(ctx, time.Now())...)
 	return delivery.ContractCheck{

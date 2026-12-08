@@ -482,7 +482,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	}
 	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
 	if err != nil {
-		return nil, impactHTTPError(err)
+		return nil, impactHTTPError(ctx, err)
 	}
 	// Snapshot parity: the analysis must have run over the SAME snapshot the handler
 	// validated. If the Manager published a new snapshot in between, the analysis id

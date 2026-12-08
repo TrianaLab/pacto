@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -452,9 +453,9 @@ func (o fileOps) raiseForEdit(ctx context.Context, validate Validator, dir strin
 	up, err := contract.Upgrade(raw, minVersion, o.editCheck(ctx, validate, dir))
 	switch {
 	case err != nil:
-		return nil, "", fmt.Errorf("this edit needs pactoVersion %q, and the contract as it is cannot be raised: %w; run pacto_check on it", minVersion, err)
+		return nil, "", refusal.New(refusal.ContractInvalid, "pactoVersion", fmt.Sprintf("this edit needs pactoVersion %q, and the contract as it is cannot be raised: %v; run pacto_check on it", minVersion, err))
 	case up.Kept != nil:
-		return nil, "", fmt.Errorf("edited contract fails validation: raising pactoVersion to %q for this edit would add %s at %s: %s", minVersion, up.Kept.Code, up.Kept.Path, up.Kept.Message)
+		return nil, "", refusal.New(refusal.ContractInvalid, up.Kept.Path, fmt.Sprintf("edited contract fails validation: raising pactoVersion to %q for this edit would add %s at %s: %s", minVersion, up.Kept.Code, up.Kept.Path, up.Kept.Message))
 	}
 	return up.Raw, up.Change(), nil
 }
@@ -496,7 +497,7 @@ func (o fileOps) validateEdited(ctx context.Context, validate Validator, dir str
 		return err
 	}
 	if !report.IsValid() {
-		return fmt.Errorf("edited contract fails validation: %s: %s", report.Errors[0].Code, report.Errors[0].Message)
+		return refusal.New(refusal.ContractInvalid, report.Errors[0].Path, fmt.Sprintf("edited contract fails validation: %s: %s", report.Errors[0].Code, report.Errors[0].Message))
 	}
 	return nil
 }
@@ -628,7 +629,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	// Validate through Parse first
 	c, err := contract.Parse(bytes.NewReader(yamlBytes))
 	if err != nil {
-		return nil, fmt.Errorf("edited contract is invalid: %w", err)
+		return nil, refusal.New(refusal.ContractInvalid, "pacto.yaml", fmt.Sprintf("edited contract is invalid: %v", err))
 	}
 
 	bundleFS := o.buildBundleFSForValidation(dir, yamlBytes, c, files)
@@ -974,7 +975,7 @@ func removeConfigurationRefs(m map[string]any, keys []string) ([]string, error) 
 			kept = append(kept, cfg)
 		}
 		if len(kept) == len(configs) {
-			return nil, fmt.Errorf("no configuration reference named or pointing at %q", key)
+			return nil, refusal.New(refusal.ArgumentInvalid, "remove_configurations", fmt.Sprintf("no configuration reference named or pointing at %q", key))
 		}
 		if len(kept) == 0 {
 			delete(m, "configurations")
@@ -1021,13 +1022,13 @@ func addEnvironments(m map[string]any, inputs []EnvironmentInput) ([]string, err
 	var changes []string
 	for _, in := range inputs {
 		if slices.ContainsFunc(declaredEnvironments(m), func(e contract.Environment) bool { return e.Name == in.Name }) {
-			return nil, fmt.Errorf("environment %q is already declared", in.Name)
+			return nil, refusal.New(refusal.ArgumentInvalid, "add_environments", fmt.Sprintf("environment %q is already declared", in.Name))
 		}
 		entry := map[string]any{"name": in.Name}
 		change := fmt.Sprintf("added environment %q (no values file)", in.Name)
 		switch {
 		case in.NoFile && in.File != "":
-			return nil, fmt.Errorf("environment %q: give file or noFile, not both", in.Name)
+			return nil, refusal.New(refusal.ArgumentInvalid, "add_environments", fmt.Sprintf("environment %q: give file or noFile, not both", in.Name))
 		case !in.NoFile:
 			entry["file"] = cmp.Or(in.File, "environments/"+in.Name+".yaml")
 			change = fmt.Sprintf("added environment %q (%s)", in.Name, entry["file"])
@@ -1067,7 +1068,7 @@ func removeEnvironments(m map[string]any, names []string) ([]string, error) {
 			for _, e := range declaredEnvironments(m) {
 				declared = append(declared, e.Name)
 			}
-			return nil, fmt.Errorf("environment %q is not declared; declared: %s", name, cmp.Or(strings.Join(declared, ", "), "none"))
+			return nil, refusal.New(refusal.ArgumentInvalid, "remove_environments", fmt.Sprintf("environment %q is not declared; declared: %s", name, cmp.Or(strings.Join(declared, ", "), "none")))
 		}
 		if list = slices.Delete(list, i, i+1); len(list) == 0 {
 			delete(m, "environments")
@@ -1090,13 +1091,13 @@ func environmentFiles(dir string, m map[string]any, input EditInput, gone []stri
 	envs := declaredEnvironments(m)
 	for _, in := range input.SetEnvironmentValues {
 		if !slices.ContainsFunc(envs, func(e contract.Environment) bool { return e.Name == in.Environment }) {
-			return nil, fmt.Errorf("environment %q is not declared; add it with add_environments", in.Environment)
+			return nil, refusal.New(refusal.ArgumentInvalid, "set_environment_values", fmt.Sprintf("environment %q is not declared; add it with add_environments", in.Environment))
 		}
 		if !slices.Contains(configNames(m), in.Configuration) {
-			return nil, fmt.Errorf("configuration %q is not declared", in.Configuration)
+			return nil, refusal.New(refusal.ArgumentInvalid, "set_environment_values", fmt.Sprintf("configuration %q is not declared", in.Configuration))
 		}
 		if slices.ContainsFunc(envs, func(e contract.Environment) bool { return e.Name == in.Environment && e.File == "" }) {
-			return nil, fmt.Errorf("environment %q declares no values file, so it takes no values; give it a file to set values", in.Environment)
+			return nil, refusal.New(refusal.ArgumentInvalid, "set_environment_values", fmt.Sprintf("environment %q declares no values file, so it takes no values; give it a file to set values", in.Environment))
 		}
 	}
 	var changes []string
@@ -1122,7 +1123,7 @@ func environmentFiles(dir string, m map[string]any, input EditInput, gone []stri
 // yet holds no values.
 func readEnvironmentValues(dir string, env contract.Environment) (map[string]any, bool, error) {
 	if !filepath.IsLocal(env.File) {
-		return nil, false, fmt.Errorf("environment %q: file %q is outside the bundle", env.Name, env.File)
+		return nil, false, refusal.New(refusal.ArgumentInvalid, "add_environments", fmt.Sprintf("environment %q: file %q is outside the bundle", env.Name, env.File))
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, env.File))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -1260,7 +1261,7 @@ func firstConfigSchema(m map[string]any) string {
 func mergeConfigSchema(dir string, m map[string]any, props []ConfigProperty) (string, []byte, error) {
 	rel := firstConfigSchema(m)
 	if rel == "" || !filepath.IsLocal(rel) {
-		return "", nil, fmt.Errorf("add_config_properties needs a configuration with a local schema file, got %q", rel)
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("add_config_properties needs a configuration with a local schema file, got %q", rel))
 	}
 	existing, err := os.ReadFile(filepath.Join(dir, rel))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -1271,7 +1272,7 @@ func mergeConfigSchema(dir string, m map[string]any, props []ConfigProperty) (st
 	}
 	var schema map[string]any
 	if err := json.Unmarshal(existing, &schema); err != nil || schema == nil {
-		return "", nil, fmt.Errorf("configuration schema %s is not a JSON object", rel)
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("configuration schema %s is not a JSON object", rel))
 	}
 	return rel, mergeSchemaProperties(schema, props), nil
 }

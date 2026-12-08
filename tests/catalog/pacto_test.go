@@ -35,7 +35,7 @@ const parentChart = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + membe
 func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 	t.Parallel()
 	r := render(t, renderCase{pkg: "pacto", composition: "pacto-installation", xr: pactoXR(", readerAuthRef: b-pull"), required: []string{parentChart}})
-	src := r.byName("OCIRepository", "team-pacto-pacto")["spec"].(map[string]any)
+	src := r.byName("OCIRepository", "pacto-installer-team-pacto-pacto")["spec"].(map[string]any)
 	if src["url"] != "oci://ghcr.io/trianalab/pacto/charts/pacto-operator" || !digestPin.MatchString(src["ref"].(map[string]any)["digest"].(string)) {
 		t.Errorf("chart source %v", src)
 	}

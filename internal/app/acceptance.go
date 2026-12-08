@@ -664,7 +664,7 @@ func draftSignature(d delivery.AcceptanceDraft, bundle []byte, trustedRoot strin
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return "", refusal.New(refusal.SignerUnverified, "--from-draft", "the draft is not signed by the asker it names: "+err.Error())
+		return "", refusal.New(refusal.SignerUnverified, "--from-draft", "the draft is not signed by the asker it names").WithCause(err)
 	}
 	return "the draft is signed by " + a.Subject + " (" + a.Issuer + ")", nil
 }

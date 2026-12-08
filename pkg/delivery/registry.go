@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -128,7 +129,7 @@ func registryErr(ctx context.Context, err error) string {
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return "the registry did not answer within " + registryTimeout.String()
 	}
-	return err.Error()
+	return refusal.Cause(ctx, err)
 }
 
 // registryResolver resolves a published contract's configuration refs from the

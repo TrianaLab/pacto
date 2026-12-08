@@ -195,6 +195,10 @@ const (
 	// ProvisionHandoffTrustFile is written by the hub's promoter, not the
 	// recorder (PublishMemberHandoff); the recorder keeps it.
 	ProvisionHandoffTrustFile = "member-handoff.yaml"
+	// ProvisionHandoffPlacementFile is the hub's verified placement policy,
+	// written by its promoter (PublishMemberPlacement): the adapter creates a
+	// member's hand-off only where it places it. The recorder keeps it.
+	ProvisionHandoffPlacementFile = "member-handoff-placement.yaml"
 )
 
 // PublishProvisionSigner writes the recorder's own public identity (own: its
@@ -223,8 +227,10 @@ func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, nam
 	case err != nil:
 		return err
 	}
-	if v, ok := cm.Data[ProvisionHandoffTrustFile]; ok {
-		data[ProvisionHandoffTrustFile] = v
+	for _, k := range []string{ProvisionHandoffTrustFile, ProvisionHandoffPlacementFile} {
+		if v, ok := cm.Data[k]; ok {
+			data[k] = v
+		}
 	}
 	if maps.Equal(cm.Data, data) {
 		return nil
@@ -242,25 +248,46 @@ func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, nam
 // An absent ConfigMap is left for the recorder to create: there is no
 // adapter to tell yet.
 func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey, rule []string) error {
+	raw := ""
+	if len(keys) > 0 {
+		b, _ := json.Marshal(delivery.TrustConfig{Keys: keys, RequirePostQuantum: rule}) // strings only; marshalling cannot fail
+		raw = string(b)
+	}
+	return publishRecorderEntry(ctx, c, namespace, name, ProvisionHandoffTrustFile, raw)
+}
+
+// PublishMemberPlacement writes pol, the hub's verified placement policy, as
+// ProvisionHandoffPlacementFile into the recorder's ConfigMap
+// namespace/name, as PublishMemberHandoff writes the keys; nil removes the
+// entry, so the adapter creates no member's hand-off (sec-c p12 F14).
+func PublishMemberPlacement(ctx context.Context, c client.Client, namespace, name string, pol *delivery.PlacementPolicy) error {
+	raw := ""
+	if pol != nil {
+		b, _ := json.Marshal(pol) // strings only; marshalling cannot fail
+		raw = string(b)
+	}
+	return publishRecorderEntry(ctx, c, namespace, name, ProvisionHandoffPlacementFile, raw)
+}
+
+// publishRecorderEntry sets key of ConfigMap namespace/name to raw, removing
+// it when raw is empty, and updates the ConfigMap only when that changes it.
+// An absent ConfigMap is left for the recorder to create.
+func publishRecorderEntry(ctx context.Context, c client.Client, namespace, name, key, raw string) error {
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cm); err != nil {
 		return client.IgnoreNotFound(err)
 	}
-	old, had := cm.Data[ProvisionHandoffTrustFile]
-	if len(keys) == 0 {
-		if !had {
-			return nil
-		}
-		delete(cm.Data, ProvisionHandoffTrustFile)
-		return c.Update(ctx, cm)
-	}
-	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys, RequirePostQuantum: rule}) // strings only; marshalling cannot fail
-	if had && old == string(raw) {
+	old, had := cm.Data[key]
+	switch {
+	case raw == "" && !had, had && old == raw:
 		return nil
+	case raw == "":
+		delete(cm.Data, key)
+	default:
+		if cm.Data == nil {
+			cm.Data = map[string]string{}
+		}
+		cm.Data[key] = raw
 	}
-	if cm.Data == nil {
-		cm.Data = map[string]string{}
-	}
-	cm.Data[ProvisionHandoffTrustFile] = string(raw)
 	return c.Update(ctx, cm)
 }

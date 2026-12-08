@@ -9,12 +9,16 @@ package delivery
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -152,6 +156,33 @@ func TestRaiseEnvironmentForContractDeclaration(t *testing.T) {
 		s.Actor.User != promoterSA || s.IntentDigest != delivery.IntentDigest(s, delivery.StageSpec{}) || s.Params.PlanDigest == "" ||
 		!strings.HasPrefix(s.Reason, "create environment pr-482") || !controllerutil.ContainsFinalizer(&o, dv1.RecordFinalizer) || o.Namespace != ns {
 		t.Fatalf("operation %+v", o)
+	}
+}
+
+// TestRevisionEnvironmentsBounded: one accepted revision raises the
+// provision operations of at most delivery.MaxRevisionEnvironments
+// environments; the pass says the rest were not read, so a contract of an
+// older version with no maxItems cannot flood the delivery namespace
+// (sec-c p12 F13).
+func TestRevisionEnvironmentsBounded(t *testing.T) {
+	envs := make([]contract.Environment, 0, delivery.MaxRevisionEnvironments+3)
+	for i := range delivery.MaxRevisionEnvironments + 3 {
+		e := pr482(envLater, 2)
+		e.Name = fmt.Sprintf("pr-%03d", i)
+		envs = append(envs, e)
+	}
+	w := newEnvWorld(t, payments090("ci@acme", delivery.ClassCI, envs...))
+	st := w.raise()
+	if n := len(w.envOps("pr-000")); n != 1 {
+		t.Fatalf("the first environment raised %d operations", n)
+	}
+	if n := len(w.envOps(fmt.Sprintf("pr-%03d", delivery.MaxRevisionEnvironments))); n != 0 {
+		t.Fatalf("an environment past the bound raised %d operations", n)
+	}
+	if !slices.ContainsFunc(st.unread, func(u string) bool {
+		return strings.Contains(u, "declares 35 environments with an offering; only the first 32 are provisioned")
+	}) {
+		t.Fatalf("unread %q", st.unread)
 	}
 }
 
@@ -339,26 +370,63 @@ func TestLastDeclaredWithNoReconciler(t *testing.T) {
 	}
 }
 
-// TestRaiseEnvironmentCreatesItsNamespace: the first environment creates
-// the namespace the adapter writes composites in, labelled as one Pacto
-// manages; a failed create is reported and the operation still raised.
+// TestRaiseEnvironmentCreatesItsNamespace: each environment gets a
+// namespace of its own the adapter writes its composite in, labelled as
+// one Pacto manages, with the composition's installer account bound to the
+// installer ClusterRole there alone; a failed create is reported and the
+// operation still raised. Nothing is created in the shared namespace the
+// organization provisions its Secrets in (S-18).
 func TestRaiseEnvironmentCreatesItsNamespace(t *testing.T) {
 	w := newEnvWorld(t, payments090("ci@acme", delivery.ClassCI, pr482(envLater, 2)))
+	w.envs.InstallerRole = "pacto-delivery-composition-installer"
+	envNS := delivery.EnvironmentNamespaceOf("pr-482")
 	w.fails["create/*v1.Namespace"] = true
-	if st := w.raise(); len(st.missed) != 1 || !strings.Contains(st.missed[0], "Namespace "+delivery.EnvironmentNamespace) || len(w.envOps("pr-482")) != 1 {
+	if st := w.raise(); len(st.missed) != 1 || !strings.Contains(st.missed[0], "Namespace "+envNS) || len(w.envOps("pr-482")) != 1 {
 		t.Fatalf("missed %v", st.missed)
 	}
 	w.fails["create/*v1.Namespace"] = false
-	if st := w.raise(); len(st.missed) != 0 || len(st.state.Objects) != 1 {
+	st := w.raise()
+	if len(st.missed) != 0 || len(st.state.Objects) != 3 {
 		t.Fatalf("missed %v, state %+v", st.missed, st.state)
 	}
 	n := &corev1.Namespace{}
-	must(t, w.c.Get(context.Background(), client.ObjectKey{Name: delivery.EnvironmentNamespace}, n))
+	must(t, w.c.Get(context.Background(), client.ObjectKey{Name: envNS}, n))
 	if n.Labels[delivery.ManagedLabel] != delivery.ManagedBy || n.Annotations[delivery.KeepAnnotation] != "true" {
 		t.Fatalf("namespace %+v", n.ObjectMeta)
 	}
-	// Once it exists the next pass leaves it.
-	if st := w.raise(); len(st.missed) != 0 || len(st.state.Objects) != 0 {
-		t.Fatalf("missed %v, state %+v", st.missed, st.state)
+	rb := &rbacv1.RoleBinding{}
+	must(t, w.c.Get(context.Background(), client.ObjectKey{Namespace: envNS, Name: delivery.InstallerAccount}, rb))
+	if rb.RoleRef.Kind != "ClusterRole" || rb.RoleRef.Name != w.envs.InstallerRole || len(rb.Subjects) != 1 ||
+		rb.Subjects[0].Namespace != envNS || rb.Subjects[0].Name != delivery.InstallerAccount {
+		t.Fatalf("binding %+v", rb)
 	}
+	if err := w.c.Get(context.Background(), client.ObjectKey{Name: delivery.EnvironmentNamespace}, &corev1.Namespace{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("the shared namespace was created: %v", err)
+	}
+	// Once they exist a pass with the same state leaves them.
+	w.envs.raiseEnvironments(context.Background(), &placementState{accepted: st.accepted, complete: true, state: st.state,
+		namespaces: map[string]bool{envNS: true}})
+	if len(st.state.Objects) != 3 {
+		t.Fatalf("state %+v", st.state)
+	}
+}
+
+// TestRaiseEnvironmentInstallerRetried: a namespace created while its
+// installer binding failed gets the binding on the next pass.
+func TestRaiseEnvironmentInstallerRetried(t *testing.T) {
+	w := newEnvWorld(t, payments090("ci@acme", delivery.ClassCI, pr482(envLater, 2)))
+	w.envs.InstallerRole = "pacto-delivery-composition-installer"
+	w.fails["create/RoleBinding"] = true
+	st := w.raise()
+	if len(st.missed) != 1 || !strings.Contains(st.missed[0], "RoleBinding") {
+		t.Fatalf("missed %v", st.missed)
+	}
+	w.fails["create/RoleBinding"] = false
+	envNS := delivery.EnvironmentNamespaceOf("pr-482")
+	next := &placementState{accepted: st.accepted, complete: true, state: st.state, namespaces: map[string]bool{envNS: true}}
+	w.envs.raiseEnvironments(context.Background(), next)
+	if len(next.missed) != 0 {
+		t.Fatalf("missed %v", next.missed)
+	}
+	must(t, w.c.Get(context.Background(), client.ObjectKey{Namespace: envNS, Name: delivery.InstallerAccount}, &rbacv1.RoleBinding{}))
 }

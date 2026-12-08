@@ -42,7 +42,7 @@ func printPlanEnvironment(w io.Writer, ep *app.EnvironmentPlan) {
 		}
 		line("declared", "by "+by+" (lifetime "+cmp.Or(o.Lifetime, "not declared")+", owner "+cmp.Or(o.Owner, "not declared")+")")
 	}
-	line("produces", "cluster "+ep.Name+"  identity: kubeconfig secret "+delivery.EnvironmentNamespace+"/"+ep.Name+"-kubeconfig + OIDC issuer")
+	line("produces", "cluster "+ep.Name+"  identity: kubeconfig secret "+delivery.EnvironmentNamespaceOf(ep.Name)+"/"+ep.Name+"-kubeconfig + OIDC issuer")
 	if ep.Target != "" {
 		line("target", ep.Target)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
@@ -156,7 +157,7 @@ func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, 
 func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, digest string) delivery.ManifestInspection {
 	a, err := p.c.applier(ctx, stage.Metadata.Namespace, stage.Spec.ApplyRef)
 	if err != nil {
-		return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace, Unread: []string{"the applier: " + err.Error()}}
+		return delivery.ManifestInspection{Namespace: stage.Metadata.Namespace, Unread: []string{"the applier: " + refusal.Cause(ctx, err)}}
 	}
 	return p.c.inspect(ctx, stage, a, digest)
 }
@@ -165,7 +166,7 @@ func (p planSources) Manifests(ctx context.Context, stage delivery.StageObject, 
 func (c Cluster) inspect(ctx context.Context, stage delivery.StageObject, a applier, digest string) delivery.ManifestInspection {
 	ks, ksErr := c.kustomizations(ctx)
 	s := a.src()
-	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, ksErr)
+	target := delivery.ManifestTargetOf(stage, a.object().Object, ks, refusal.CauseErr(ctx, ksErr))
 	target.Infra = c.Infra
 	return delivery.InspectRevision(ctx, c.registryFor(s), s.repo, digest, target, scopeFrom(c.Client.RESTMapper()))
 }
@@ -175,7 +176,7 @@ func (c Cluster) inspect(ctx context.Context, stage delivery.StageObject, a appl
 func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
 	a, err := p.c.applier(ctx, stage.Metadata.Namespace, stage.Spec.ApplyRef)
 	if err != nil {
-		return delivery.Revision{ContractRef: ref, Err: "the applier: " + err.Error()}
+		return delivery.Revision{ContractRef: ref, Err: "the applier: " + refusal.Cause(ctx, err)}
 	}
 	return delivery.ResolveContract(ctx, p.c.registryFor(a.src()), ref)
 }

@@ -35,13 +35,14 @@ const RendersKeyword = "x-pacto-renders"
 // pre-commit, submodule URLs, package registries), lower case.
 var ciFiles = []string{".gitlab-ci.yml", ".gitlab-ci.yaml", "azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml",
 	".drone.yml", ".travis.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", "buildspec.yml", "codefresh.yml",
-	".devcontainer.json", ".pre-commit-config.yaml", ".gitmodules", ".npmrc", ".yarnrc", ".yarnrc.yml"}
+	".devcontainer.json", ".pre-commit-config.yaml", ".gitmodules", ".npmrc", ".yarnrc", ".yarnrc.yml",
+	"appveyor.yml", ".appveyor.yml", ".cirrus.yml", "bitrise.yml", ".bitrise.yml"}
 
 // ciDirs are the folders whose files CI, a dev container (its commands get
 // the repository's codespace secrets), the editor or git hooks run, lower
 // case.
 var ciDirs = []string{".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".woodpecker/", ".tekton/",
-	".devcontainer/", ".vscode/", ".husky/"}
+	".devcontainer/", ".vscode/", ".husky/", ".gitea/workflows/", ".gitea/actions/", ".forgejo/workflows/", ".forgejo/actions/", ".semaphore/"}
 
 // secretReference matches a file that names a secret: a CI secret
 // expression or a Kubernetes Secret reference.
@@ -50,9 +51,15 @@ var secretReference = regexp.MustCompile(`\$\{\{\s*secrets\.|secretKeyRef|secret
 // SensitiveTemplateFile reports whether a golden path's file at name, with
 // data, is one only a person approves: a CI workflow or configuration, a
 // file a tool runs on clone, open or commit, code owners, a Dockerfile, or a
-// file that names a secret.
+// file that names a secret. A file under skeletons/<id>/ is judged at the
+// path its skeleton copies it to, as a created service gets it.
 func SensitiveTemplateFile(name string, data []byte) bool {
 	lower := strings.ToLower(path.Clean(name))
+	if rest, ok := strings.CutPrefix(lower, SkeletonsDir); ok {
+		if _, file, ok := strings.Cut(rest, "/"); ok {
+			lower = file
+		}
+	}
 	base := path.Base(lower)
 	switch {
 	case slices.ContainsFunc(ciDirs, func(d string) bool { return strings.HasPrefix(lower, d) }),

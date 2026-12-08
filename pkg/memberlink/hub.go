@@ -9,8 +9,11 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,8 +34,18 @@ var (
 	ErrReviewTimeout = errors.New("member review timed out")
 )
 
-// maxPendingHandshakes bounds the connections that have not proven a key.
+// maxPendingHandshakes bounds the connections that have not proven a key;
+// maxPendingPerSource bounds them per remote address, so one anonymous client
+// cannot hold every slot; hubHelloTimeout is how long an unproven connection
+// keeps one (sec-c p12 F16). ponytail: keyed by the TCP peer, so members
+// behind one ingress share its budget; key by a trusted forwarded address if
+// that ever matters.
 const maxPendingHandshakes = 64
+
+var (
+	maxPendingPerSource = 8
+	hubHelloTimeout     = 2 * time.Second
+)
 
 // Issuer refusal: marked after refusals for refusalPersons distinct persons
 // within refusalWindow, and kept for refusalTTL.
@@ -67,6 +80,9 @@ type Hub struct {
 	opts    HubOptions
 	pending atomic.Int32
 
+	srcMu     sync.Mutex
+	perSource map[string]int
+
 	mu     sync.Mutex
 	links  map[string]*link
 	states map[string]*LinkState
@@ -91,23 +107,73 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	return &Hub{opts: opts, links: map[string]*link{}, states: map[string]*LinkState{}, refusals: map[[2]string]*issuerRefusal{}}, nil
+	return &Hub{opts: opts, perSource: map[string]int{}, links: map[string]*link{}, states: map[string]*LinkState{}, refusals: map[[2]string]*issuerRefusal{}}, nil
 }
 
-// ServeHTTP upgrades a member's connection. Authentication is the signed
-// nonce: cookies and Origin are ignored.
+// ServeHTTP upgrades a member's connection. Authentication is the key
+// proof on the upgrade request, checked before the connection takes a
+// handshake slot, then the signed nonce: cookies and Origin are ignored.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.pending.Add(1) > maxPendingHandshakes {
-		h.pending.Add(-1)
+	if err := h.admit(r); err != nil {
+		http.Error(w, "member key proof refused: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
+	src, _, _ := net.SplitHostPort(r.RemoteAddr) // net/http always sets host:port
+	if !h.take(src) {
 		http.Error(w, "too many member handshakes", http.StatusServiceUnavailable)
 		return
 	}
-	release := sync.OnceFunc(func() { h.pending.Add(-1) })
+	release := sync.OnceFunc(func() { h.give(src) })
 	defer release()
 	websocket.Server{
 		Handshake: requireSubprotocol,
 		Handler:   func(ws *websocket.Conn) { h.serve(ws, release) },
 	}.ServeHTTP(w, r)
+}
+
+// admit checks the key proof r carries in ProofHeader: a signature by the
+// approved key of the cluster it names over the hub's host and a time
+// within proofSkew of now, so an anonymous connection never takes a
+// handshake slot (sec-c p12 F16). The nonce handshake still runs after it.
+// ponytail: a proof replays within proofSkew; only someone inside the TLS
+// session sees one, and the nonce hello still gates the link.
+func (h *Hub) admit(r *http.Request) error {
+	v := r.Header.Get(ProofHeader)
+	if len(v) > maxProofBytes {
+		return errors.New("the proof is too long")
+	}
+	f := strings.Fields(v)
+	if len(f) != 4 {
+		return errors.New("the request carries no " + ProofHeader)
+	}
+	ts, err := strconv.ParseInt(f[2], 10, 64)
+	if err != nil || time.Since(time.Unix(ts, 0)).Abs() > proofSkew {
+		return errors.New("the proof is not from the last minute")
+	}
+	pub, keyID, ok := h.opts.Approved(r.Context(), f[0])
+	return verifyHello(h.opts.Host, proofNonce(f[2]), Hello{Cluster: f[0], KeyID: f[1], Signature: f[3]}, pub, keyID, ok)
+}
+
+// take holds one handshake slot for src, within both the global and the
+// per-source bound.
+func (h *Hub) take(src string) bool {
+	h.srcMu.Lock()
+	defer h.srcMu.Unlock()
+	if h.perSource[src] >= maxPendingPerSource || h.pending.Load() >= maxPendingHandshakes {
+		return false
+	}
+	h.perSource[src]++
+	h.pending.Add(1)
+	return true
+}
+
+func (h *Hub) give(src string) {
+	h.srcMu.Lock()
+	defer h.srcMu.Unlock()
+	if h.perSource[src]--; h.perSource[src] <= 0 {
+		delete(h.perSource, src)
+	}
+	h.pending.Add(-1)
 }
 
 // requireSubprotocol accepts only the member link subprotocol, from any
@@ -141,7 +207,7 @@ func (h *Hub) serve(ws *websocket.Conn, release func()) {
 // handshake sends a nonce and verifies the member's hello; the link it
 // returns names the claimed cluster even when it fails.
 func (h *Hub) handshake(ws *websocket.Conn) (*link, error) {
-	_ = ws.SetDeadline(time.Now().Add(helloTimeout))
+	_ = ws.SetDeadline(time.Now().Add(hubHelloTimeout))
 	l := &link{w: &writer{ws: ws}, waiting: map[uint64]chan Answer{}, done: make(chan struct{})}
 	nonce := make([]byte, 32)
 	_, _ = rand.Read(nonce)

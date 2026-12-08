@@ -351,10 +351,13 @@
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long line scrolls inside the box; focus lets a keyboard reader scroll it) -->
             <pre class="cs-yaml" tabindex="0" aria-label="pacto.yaml"><code>{p.contract?.text ?? ''}</code></pre>
           </Fold>
+          {#if p.sensitive?.length}
+            <p class="cs-p" data-testid="create-sensitive-files">Sensitive files a person reviews before signing (CI, code owners, a Dockerfile or a secret reference): {#each p.sensitive as n, i (n)}{i ? ', ' : ''}<bdi>{n}</bdi>{/each}</p>
+          {/if}
           {#if p.files?.length || p.valuesFile}
             <Fold title="Files" level={4} meta={formatCount((p.filesTotal ?? p.files?.length ?? 0) + (p.valuesFile ? 1 : 0))} testid="create-files">
               {#if p.valuesFile}{@render fileText(p.valuesFile, 'Read by pacto init, beside the folder')}{/if}
-              {#each p.files ?? [] as f (f.path)}{@render fileText(f, '')}{/each}
+              {#each p.files ?? [] as f (f.path)}{@render fileText(f, p.sensitive?.includes(f.path) ? 'Sensitive: a person reviews this file' : '')}{/each}
               {#if (p.filesTotal ?? 0) > (p.files?.length ?? 0)}<p class="t-meta cs-p">{moreText(p.files?.length ?? 0, p.filesTotal, 'files')}</p>{/if}
             </Fold>
           {/if}

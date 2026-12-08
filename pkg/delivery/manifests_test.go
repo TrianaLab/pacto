@@ -391,6 +391,10 @@ func TestInspectRevision(t *testing.T) {
 	}
 	in := InspectRevision(ctx, layerRegistry{err: errors.New("down")}, "r/a", dA, ManifestTarget{Namespace: "prod", Unread: []string{"x"}}, BuiltinScope)
 	wantVerdict(t, "down", in, Unknown, "x; Pacto could not read the artifact sha256:aaaaaaaaaaaa…: down")
+	in = InspectRevision(refusal.Remote(ctx), layerRegistry{err: errors.New("dial tcp 10.0.0.1:443")}, "r/a", dA, ManifestTarget{Namespace: "prod"}, BuiltinScope)
+	if !slices.Equal(in.Unread, []string{"Pacto could not read the artifact sha256:aaaaaaaaaaaa…: " + refusal.CauseHidden}) {
+		t.Errorf("remote: %q", in.Unread)
+	}
 	old := registryTimeout
 	registryTimeout = 0
 	defer func() { registryTimeout = old }()

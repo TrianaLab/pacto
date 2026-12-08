@@ -269,7 +269,10 @@ func validateRecord(rec evidenceingest.Record, subj Subject) error {
 // ingestion, and write authorization on the contract repository is the trust
 // boundary for what the registry holds; reverifying on every read would put the
 // trust store on the read path and would retroactively invalidate every record
-// signed by a since-rotated key.
+// signed by a since-rotated key. What a record may claim is still judged on
+// read: the store keeps only the records the trust store admits now
+// (Store.WithAdmit, evidenceingest.Admitted), so a writer to one repository
+// cannot stand in for a producer scoped to another (sec-c p12 F25).
 func validateEnvelope(env evidenceenvelope.Envelope) error {
 	// The evidence set first. Once it is structurally valid every observation
 	// marshals, which is what makes the encoding below unable to fail.

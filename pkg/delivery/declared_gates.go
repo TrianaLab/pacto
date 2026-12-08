@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -48,6 +49,10 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 			v.Citation = map[string]string{}
 		}
 		v.Citation["block"], v.Citation["type"] = g.Ref, gateType(g)
+		if gateType(g) == "approval" {
+			// The approvers count whatever TeamNarrowing says (mayAnswer).
+			v.Citation["approvers"] = strings.Join(stringList(g.Values["approvers"]), "\n")
+		}
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
 		case v.Result != Unknown:
@@ -166,7 +171,7 @@ func readinessAtLeast(in PlanInput, g DeclaredGate) Verdict {
 // plain Unknown.
 func windowVerdict(values map[string]any, now time.Time) Verdict {
 	tz, _ := values["timezone"].(string)
-	loc, err := time.LoadLocation(tz)
+	loc, err := ianaZone(tz)
 	switch {
 	case now.IsZero():
 		return Verdict{Result: Unknown, Message: "Pacto has no clock to judge the change window by"}
@@ -205,6 +210,15 @@ func windowVerdict(values map[string]any, now time.Time) Verdict {
 		}
 	}
 	return Verdict{Result: Pass, Message: "inside the change window (" + tz + ")"}
+}
+
+// ianaZone is the IANA time zone tz names: "" and "Local", which
+// LoadLocation reads as UTC or the promoter's own zone, are refused.
+func ianaZone(tz string) (*time.Location, error) {
+	if tz == "" || tz == "Local" {
+		return nil, errors.New("a change window names an IANA time zone such as Europe/Madrid")
+	}
+	return time.LoadLocation(tz)
 }
 
 // stringList is v as a list of strings, nil when it is not one.

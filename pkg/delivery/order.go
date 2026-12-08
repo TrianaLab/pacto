@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -172,7 +173,14 @@ func verifiedCandidate(ctx context.Context, in PlanInput, m *MoveFirst, stage St
 		rng, ok, why, err := canMoveFirst(in, c, fleet.NewServiceKeyDomain(m.Domain, m.Service), m.Version, newVersion, running)
 		switch {
 		case err != nil:
-			unreadable = append(unreadable, short(d)+": "+err.Error())
+			// Pacto's own judgment of a contract it read, no call: the
+			// person reads it where it is, a restricted remote caller in
+			// fixed words (sec-c p12 fixI, fixK).
+			why := err.Error()
+			if refusal.IsRemote(ctx) {
+				why = refusal.Cause(ctx, err)
+			}
+			unreadable = append(unreadable, short(d)+": "+why)
 		case why != "":
 			rejected = append(rejected, why)
 		case ok:

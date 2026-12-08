@@ -197,6 +197,76 @@ func refusedWith(r *refusal.Refusal, key string, v, before any) (*mcpsdk.CallToo
 
 // hasRefusal reports whether a result's structured content carries a
 // refusal, as refusalResult builds it.
+// serveRemote serves every refusal of an HTTP server (servedRefusals).
+func serveRemote(server *mcpsdk.Server, transport string) {
+	if transport == "http" {
+		server.AddReceivingMiddleware(servedRefusals)
+	}
+}
+
+// servedRefusals answers every tool's refusal over HTTP served
+// (refusal.Refusal.Served): a registry or cluster call's failure reads in
+// fixed words, so a remote caller never learns what answered at an address
+// this server dialed with its own credentials (sec-c p12 F4). Every handler
+// runs on a remote context, so a reason or note it builds from such an
+// error reads fixed words too (refusal.Cause). Over stdio the person beside
+// the server reads the cause.
+func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(refusal.Remote(ctx), method, req)
+		out, ok := res.(*mcpsdk.CallToolResult)
+		if !ok || out == nil {
+			return res, err
+		}
+		if !hasRefusal(out) {
+			return servedCauses(out), err
+		}
+		sc := out.StructuredContent.(map[string]any)
+		if rs, ok := sc["refusals"].([]refusal.Refusal); ok {
+			served := make([]refusal.Refusal, len(rs))
+			for i, r := range rs {
+				served[i] = r.Served()
+			}
+			sc["refusals"] = served
+		}
+		r, ok := sc["refusal"].(*refusal.Refusal)
+		if !ok {
+			return res, err
+		}
+		served := r.Served()
+		was, now := r.Text(), served.Text()
+		sc["refusal"] = &served
+		for _, c := range out.Content {
+			if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {
+				t.Text = now
+			}
+		}
+		return out, err
+	}
+}
+
+// servedCauses is a JSON tool answer with every gate verdict's cause in
+// fixed words (refusal.HideCauses): the promoter persists a failed call's
+// error there, in Stage and Operation status (sec-c p12 fixI).
+func servedCauses(out *mcpsdk.CallToolResult) *mcpsdk.CallToolResult {
+	if len(out.Content) != 1 {
+		return out
+	}
+	t, ok := out.Content[0].(*mcpsdk.TextContent)
+	if !ok || !json.Valid([]byte(t.Text)) {
+		return out
+	}
+	hid := refusal.HideCauses(json.RawMessage(t.Text))
+	if _, same := hid.(json.RawMessage); same {
+		return out
+	}
+	hidden, _ := jsonResult(hid) // HideCauses decoded it from JSON
+	// A copy keeps IsError and Meta as the handler set them.
+	served := *out
+	served.Content, served.StructuredContent = hidden.Content, hidden.StructuredContent
+	return &served
+}
+
 func hasRefusal(res *mcpsdk.CallToolResult) bool {
 	m, ok := res.StructuredContent.(map[string]any)
 	_, has := m["refusal"]

@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -86,6 +87,12 @@ func TestBudgetPrometheusUnknownAnswers(t *testing.T) {
 		if b.Remaining != nil || b.Completeness != BudgetUnknown || !strings.Contains(b.Why, "prom (prometheus): ") || !strings.Contains(b.Why, tc.why) {
 			t.Errorf("%s: never a value: %+v", tc.name, b)
 		}
+	}
+	// A restricted remote caller reads the source's failure in fixed words
+	// (sec-c p12 fixH).
+	b := budgets(t, ProviderConfig{Name: "prom", Type: ProviderPrometheus, URL: "http://127.0.0.1:1", Query: "x"}).Read(refusal.Remote(t.Context()), "payments", "prod", "", now)
+	if strings.Contains(b.Why, "127.0.0.1") || !strings.Contains(b.Why, "prom (prometheus): "+refusal.CauseHidden) {
+		t.Errorf("remote: %+v", b)
 	}
 }
 
@@ -417,3 +424,36 @@ func TestBudgetSourceReadErrors(t *testing.T) {
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestPlanPreGateKeepsItsCause (sec-c p12 fixK): a pre-gate whose read
+// failed keeps the error in its own verdict's cause, apart from its message,
+// on every context: the person running Pacto and the promoter's status read
+// why, a remote caller reads fixed words, and no other verdict carries it.
+func TestPlanPreGateKeepsItsCause(t *testing.T) {
+	const raw = "dial tcp 10.9.8.7:9090: connection refused"
+	var asked []string
+	in := budgetIn(t, &ErrorBudgetGate{Min: 20}, ErrorBudget{}, &asked)
+	in.ErrorBudget = func(ctx context.Context, _ string) ErrorBudget {
+		return ErrorBudget{Completeness: BudgetUnknown, Why: "prom: " + refusal.Cause(ctx, errors.New(raw))}
+	}
+	for name, c := range map[string]struct {
+		ctx   context.Context
+		cause string
+	}{
+		"local":    {context.Background(), raw},
+		"promoter": {refusal.LogCauses(context.Background()), raw},
+		"remote":   {refusal.Remote(context.Background()), refusal.CauseHidden},
+	} {
+		p := PlanFor(c.ctx, in)
+		v := verdict(t, p, GateErrorBudget)
+		if v.Cause != c.cause || strings.Contains(v.Message, raw) || !strings.Contains(v.Message, refusal.CauseInVerdict) ||
+			strings.Contains(p.Question, raw) {
+			t.Errorf("%s: the budget verdict keeps its own cause: %+v, question %q", name, v, p.Question)
+		}
+		for _, o := range p.Verdicts {
+			if o.Gate != GateErrorBudget && o.Cause != "" {
+				t.Errorf("%s: %s carries a cause it never met: %+v", name, o.Gate, o)
+			}
+		}
+	}
+}

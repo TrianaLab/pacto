@@ -88,3 +88,30 @@ func TestNewestSettingsTag(t *testing.T) {
 		t.Fatalf("newest of none = %s %d", tag, n)
 	}
 }
+
+// TestDeclarationTagIsSigned: a declaration reads only under the tag it was
+// signed for, so an older or another document's declaration re-tagged as
+// the newest is refused before its signature is judged (sec-c p12 F1, F5).
+func TestDeclarationTagIsSigned(t *testing.T) {
+	s, _ := keyed(t)
+	b, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "a: 1\n", Kind: "policy", Tag: "prod-approval-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := delivery.CheckDeclarationTag(b, "prod-approval-2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"prod-approval-3", "staging-approval-2", ""} {
+		if err := delivery.CheckDeclarationTag(b, tag); !errors.Is(err, delivery.ErrDeclarationRetagged) {
+			t.Errorf("%q: %v", tag, err)
+		}
+	}
+	if err := delivery.CheckDeclarationTag([]byte("{"), "x-1"); err == nil {
+		t.Fatal("no bundle read")
+	}
+	for tag, n := range map[string]int{"settings-12": 12, "prod-approval-2": 2, "ladder-x": 0, "": 0, "a--1": 1, "a-": 0} {
+		if got := delivery.TagSeq(tag); got != n {
+			t.Errorf("TagSeq(%q) = %d, want %d", tag, got, n)
+		}
+	}
+}

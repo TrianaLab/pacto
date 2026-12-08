@@ -559,7 +559,7 @@ func draftsOffering(c Change) bool {
 func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
-		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
+		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, "the producers file does not parse").WithCause(err)}
 	}
 	available, unread := k.availability(ctx, p.Name)
 	if unread != nil {

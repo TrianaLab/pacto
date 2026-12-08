@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // refRoot writes a postgresql provider under root/pg whose provisioning
@@ -780,12 +782,11 @@ func TestRemoveEnvironmentKeepsSharedFile(t *testing.T) {
 func TestRemoveUndeclaredEnvironmentFails(t *testing.T) {
 	dir := refRoot(t, ordersTwoEnvs, map[string]string{"environments/prod.yaml": "{}\n", "environments/pr-1.yaml": "{}\n"})
 	_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"staging"}})
-	if err == nil || err.Error() != `environment "staging" is not declared; declared: prod, pr-1` {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != `environment "staging" is not declared; declared: prod, pr-1` {
 		t.Fatalf("err %v", err)
 	}
 	dir = refRoot(t, orders24, nil)
-	if _, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"prod"}}); err == nil ||
-		err.Error() != `environment "prod" is not declared; declared: none` {
+	if _, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"prod"}}); !strings.HasSuffix(fmt.Sprint(err), `environment "prod" is not declared; declared: none`) {
 		t.Fatalf("err %v", err)
 	}
 }

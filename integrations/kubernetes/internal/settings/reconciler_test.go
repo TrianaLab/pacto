@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -144,7 +145,7 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: n.read,
 		Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
 
-	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n"}), "sha256:a")
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n", Tag: "settings-1"}), "sha256:a")
 	if err := r.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -156,9 +157,9 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 		t.Fatalf("owner %v", cm.OwnerReferences)
 	}
 
-	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\nprofile: observe\n"}), "sha256:b")
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\nprofile: observe\n", Tag: "settings-2"}), "sha256:b")
 	_ = r.Sync(ctx)
-	if cm, rolled = settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:b" || rolled != "sha256:b" {
+	if cm, rolled = settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:b" || cm.Annotations[TagAnnotation] != "settings-2" || rolled != "sha256:b" {
 		t.Fatalf("a restart key: %v rolled %q", cm.Annotations, rolled)
 	}
 	_ = r.Sync(ctx) // the same declaration again changes nothing
@@ -170,6 +171,11 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 		{"an agent's sensitive change", "SettingNeedsPerson", s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\nprofile: govern\n", Agent: true})},
 		{"no approver", "is no approver", s.sign(t, "eve@evil.io", core.SettingsDeclaration{Values: "replicaCount: 3\n"})},
 		{"another Sigstore", "does not verify", newSigstore(t).sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 3\n"})},
+		// An older declaration a person signed reads as the newest once the
+		// newer tags are deleted; it is never applied after a newer one
+		// (sec-c p12 F1).
+		{"an older declaration", "settings-1 is not newer than the applied settings-2", s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 3\n", Tag: "settings-1"})},
+		{"another declaration under the applied number", "is not newer", s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 3\n", Tag: "settings-2"})},
 	} {
 		n.set(tc.bundle, "sha256:c")
 		keptB(t, r, c, tc.name, tc.want)
@@ -185,7 +191,7 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	if err := c.Update(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n"}), "sha256:d")
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n", Tag: "settings-3"}), "sha256:d")
 	keptB(t, r, c, "a release Argo CD applies", "SourceOwnedByParent")
 }
 
@@ -239,11 +245,11 @@ func TestSettingsReconcilerWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Policy = func(context.Context) (core.ClassPolicy, error) { return core.ClassPolicy{}, errors.New("no policy") }
-	if _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no policy") {
+	if _, _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no policy") {
 		t.Fatal(why)
 	}
 	r.Policy = nil
-	if _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no approver signer") {
+	if _, _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no approver signer") {
 		t.Fatal(why)
 	}
 	rolls := fake.NewClientBuilder().WithObjects(operator()).WithInterceptorFuncs(interceptor.Funcs{
@@ -267,17 +273,21 @@ func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
 	if b, d, err := read(t.Context()); b != nil || d != "" || err != nil {
 		t.Fatalf("an empty repository: %v %s %v", b, d, err)
 	}
-	for n, payload := range []string{"one", "two"} {
-		art := ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, []byte(payload), nil, nil)
-		if err := ocireferrer.PushWriteOnce(t.Context(), repo, art, core.SettingsTagPrefix+string(rune('1'+n))); err != nil {
+	s := newSigstore(t)
+	var two []byte
+	for _, tag := range []string{"settings-1", "settings-2"} {
+		b := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n", Tag: tag})
+		art := ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, b, nil, nil)
+		if err := ocireferrer.PushWriteOnce(t.Context(), repo, art, tag); err != nil {
 			t.Fatal(err)
 		}
+		two = b
 	}
-	if b, d, err := read(t.Context()); string(b) != "two" || !strings.HasPrefix(d, "sha256:") || err != nil {
+	if b, d, err := read(t.Context()); string(b) != string(two) || !strings.HasPrefix(d, "sha256:") || err != nil {
 		t.Fatalf("%s %s %v", b, d, err)
 	}
 	other := ocireferrer.Build("application/x-other", "application/x-other", []byte("x"), nil, nil)
-	if err := ocireferrer.PushWriteOnce(t.Context(), repo, other, core.SettingsTagPrefix+"3"); err != nil {
+	if err := ocireferrer.PushWriteOnce(t.Context(), repo, other, core.SettingsTagPrefix+"10"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := read(t.Context()); err == nil {
@@ -294,6 +304,22 @@ func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
 		if b, _, err := Newest(r)(t.Context()); b != nil || (err != nil) != want {
 			t.Fatalf("listing answered %d: %v", status, err)
 		}
+	}
+}
+
+// TestNewestRefusesARetaggedDeclaration: the declaration signed for
+// settings-1, re-tagged settings-9, is a replay, never the newest
+// (sec-c p12 F1).
+func TestNewestRefusesARetaggedDeclaration(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsRepository), ocireferrer.Options{})
+	one := newSigstore(t).sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 1\n", Tag: "settings-1"})
+	if err := ocireferrer.PushWriteOnce(t.Context(), repo, ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, one, nil, nil), "settings-9"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := Newest(repo)(t.Context()); b != nil || !errors.Is(err, core.ErrDeclarationRetagged) {
+		t.Fatalf("a re-tagged declaration: %v", err)
 	}
 }
 
@@ -374,4 +400,41 @@ func TestSettingsReconcilerReconcilesTheDeclaredLevel(t *testing.T) {
 			t.Errorf("%q at %q: %v", tc.values, tc.level, cm.Annotations)
 		}
 	}
+}
+
+// TestAgentNeverWidensTrust: a settings declaration an agent signs that
+// changes any list deciding who or what the installation trusts (block
+// publishers and catalogs, source hosts, trust stores, recorder keys, the
+// private and insecure allow lists) is refused SettingNeedsPerson; the same
+// change a person signs is applied (sec-c p12 fixD).
+func TestAgentNeverWidensTrust(t *testing.T) {
+	s := newSigstore(t)
+	r := &Reconciler{Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
+	for _, key := range []string{
+		"blocks.publishers", "blocks.catalogs", "blocks.helmRepositories", "sources.allowedHosts",
+		"producers.installer.publishers", "crossplane.adapter.providerRepositories",
+		"hub.caConfigMap", "hub.memberRecorderKeySecret", "hub.memberEvidenceTrustSecret",
+		"delivery.recorder.trust", "evidence.trust", "dashboard.delivery.trust", "delivery.promoter.upstreamTrust",
+		"delivery.gates.caBundle", "insecureRegistries", "delivery.insecureRegistries", "platform.allowed",
+	} {
+		values := "widened: true\n"
+		parts := strings.Split(key, ".")
+		for _, part := range slices.Backward(parts) {
+			values = part + ":\n" + indent(values)
+		}
+		for _, who := range []struct {
+			agent bool
+			want  string
+		}{{true, "SettingNeedsPerson: only a person changes " + key}, {false, ""}} {
+			bundle := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: values, Agent: who.agent, OnBehalfOf: "ana"})
+			got, _, _, why := r.open(t.Context(), bundle, map[string]any{})
+			if (who.want == "") != (why == "") || !strings.HasPrefix(why, who.want) || (why == "") != (got != nil) {
+				t.Errorf("%s agent=%v: why %q values %v", key, who.agent, why, got)
+			}
+		}
+	}
+}
+
+func indent(s string) string {
+	return "  " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n  ") + "\n"
 }

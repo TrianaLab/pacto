@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 var (
@@ -289,6 +291,34 @@ func TestWebhook(t *testing.T) {
 		if v := g.Check(context.Background(), gateIn(), nil); v.Result != Unknown {
 			t.Errorf("%s: %+v", name, v)
 		}
+	}
+	// A restricted remote caller reads a failed call in fixed words
+	// (sec-c p12 fixH).
+	answer, status = `{}`, 503
+	if v := g.Check(refusal.Remote(context.Background()), gateIn(), nil); v.Result != Unknown || v.Message != refusal.CauseHidden {
+		t.Errorf("remote: %+v", v)
+	}
+}
+
+// TestWebhookFailedCallThroughRunChecks: through RunChecks, as the promoter
+// persists it in Stage and Operation status, the failed call is the
+// verdict's cause and its message reads fixed words; a remote caller's cause
+// reads fixed words too (sec-c p12 fixI).
+func TestWebhookFailedCallThroughRunChecks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(503)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	g := Webhook{URL: srv.URL, Client: srv.Client()}
+	run := func(ctx context.Context) Verdict {
+		return RunChecks(ctx, map[string]Gate{"w": g}, []GateCheck{{Name: "w", Provider: "w"}}, gateIn())[0]
+	}
+	if v := run(context.Background()); v.Result != Unknown || v.Message != refusal.CauseInVerdict || !strings.Contains(v.Cause, "answered 503") {
+		t.Errorf("persisted: %+v", v)
+	}
+	if v := run(refusal.Remote(context.Background())); v.Message != refusal.CauseInVerdict || v.Cause != refusal.CauseHidden {
+		t.Errorf("remote persisted: %+v", v)
 	}
 }
 

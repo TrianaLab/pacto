@@ -410,7 +410,10 @@ path or any other kind the installation registers.
   /api/block/drafts`, publishes one of any kind with their own signature
   with `pacto block publish --pending <id>` or, on the dashboard, `POST
   /api/block/drafts/plan` then `POST /api/block/drafts/publish` (signed by
-  their fresh login on a shared dashboard), and withdraws any of them with
+  their fresh login on a shared dashboard, where a service, offering or
+  golden path draft is published from its subject with `serviceKey` and any
+  other kind only by a person who may update pactos in the installation
+  namespace), and withdraws any of them with
   `pacto block drafts --withdraw <id>` or `POST /api/block/drafts/withdraw`.
   A withdraw records the identity the apiserver or the sign-in names.
 - On an installation with a private Sigstore, start the stdio server with

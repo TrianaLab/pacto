@@ -1212,7 +1212,7 @@ func (pl *declarePlanner) version(ctx context.Context, raw []byte, rec *contract
 			return publish.ErrNoSignature
 		}})
 	if err != nil {
-		return "", refusal.New(refusal.VersionConflict, pl.repo(), err.Error())
+		return "", refusal.New(refusal.VersionConflict, pl.repo(), "the version was not published").WithCause(err)
 	}
 	if d.Unchanged {
 		pl.plan.Unchanged, pl.plan.Version = d.Version, d.Version

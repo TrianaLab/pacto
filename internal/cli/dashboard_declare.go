@@ -694,7 +694,7 @@ func (d *dashboardDeclarer) mayChangeInstallation(ctx context.Context, what, cmd
 	case errors.Is(err, authn.ErrClusterNotReviewable):
 		return dashboard.Refuse(http.StatusForbidden, refusal.ClusterNotReviewable, "Pacto cannot review you in the cluster it is installed in, so it allows no "+what+" here")
 	case err != nil:
-		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may update pactos in "+ns+" failed: "+err.Error())
+		return dashboard.Refuse(http.StatusForbidden, refusal.ReviewFailed, "asking whether you may update pactos in "+ns+" failed: "+refusal.Cause(ctx, err))
 	case !ok:
 		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, what+" needs update pactos in "+ns)
 	}
@@ -726,17 +726,17 @@ func (d *dashboardDeclarer) mayUpdate(ctx context.Context, w dashboard.DeclareWo
 		return nil
 	}
 	ok, err := d.id.viewer.MayUpdateWorkload(ctx, d.id.state(ctx).Person, w.Cluster, w.Namespace, w.Kind, w.Name)
-	return reviewRefusal(ok, err, "the cluster that runs "+w.Name, what, w.Kind+" "+w.Namespace+"/"+w.Name)
+	return reviewRefusal(ctx, ok, err, "the cluster that runs "+w.Name, what, w.Kind+" "+w.Namespace+"/"+w.Name)
 }
 
 // reviewRefusal is the refusal a review of update on object in the cluster
 // where names answers, nil when it allowed it. what names the write.
-func reviewRefusal(ok bool, err error, where, what, object string) *dashboard.DeclareRefusal {
+func reviewRefusal(ctx context.Context, ok bool, err error, where, what, object string) *dashboard.DeclareRefusal {
 	switch {
 	case errors.Is(err, authn.ErrClusterNotReviewable):
 		return refused(refusal.ClusterNotReviewable, "Pacto cannot review you in "+where+", so it writes nothing there", "")
 	case err != nil:
-		return refused(refusal.ReviewFailed, "asking whether you may update "+object+" failed: "+err.Error(), "")
+		return refused(refusal.ReviewFailed, "asking whether you may update "+object+" failed: "+refusal.Cause(ctx, err), "")
 	case !ok:
 		return refused(refusal.NotAllowed, what+" needs update on "+object, "")
 	}
@@ -773,7 +773,7 @@ func (d *dashboardDeclarer) mayAcceptOffering(ctx context.Context, w dashboard.D
 		return refused(refusal.NotAllowed, "Pacto cannot tell which resource "+src.APIVersion+" "+object+" is in "+where+", so it writes nothing there", "")
 	}
 	allowed, err := d.id.viewer.MayUpdate(ctx, d.id.state(ctx).Person, w.Cluster, ns, res)
-	return reviewRefusal(allowed, err, where, "accepting "+w.Offering, object)
+	return reviewRefusal(ctx, allowed, err, where, "accepting "+w.Offering, object)
 }
 
 // sourceResource is update on src, mapped to its resource with cfg's API

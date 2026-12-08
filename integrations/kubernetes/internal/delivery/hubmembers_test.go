@@ -392,7 +392,7 @@ func TestPromoterMembersEqualMembersOf(t *testing.T) {
 	e := parityFixture(t)
 	list, repo := e.readJoinsAsTheRootModule(t)
 	trust := delivery.JoinTrust(list.Clusters)
-	want := collect(t, delivery.MembersOf(list, func(uid string) (delivery.TargetSnapshot, error) {
+	want := collect(t, delivery.MembersOf(context.Background(), list, func(uid string) (delivery.TargetSnapshot, error) {
 		b, _, err := deliveryrecord.FetchTargetSnapshot(t.Context(), repo, delivery.TargetSnapshotTagPrefix+uid)
 		if err != nil {
 			return delivery.TargetSnapshot{}, err
@@ -452,7 +452,7 @@ func TestMemberConsumerIncompatibleAsksItsOwnersOnThePromoter(t *testing.T) {
 	view := pactoView(t, u.Object)
 	list := delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{{UID: peerUS, Name: "us-prod", State: delivery.JoinApproved}}}
 	e.op.Cluster.Members = func(_ context.Context, env string, _ map[string]bool) delivery.Members {
-		return delivery.MembersOf(list, func(string) (delivery.TargetSnapshot, error) {
+		return delivery.MembersOf(context.Background(), list, func(string) (delivery.TargetSnapshot, error) {
 			return delivery.TargetSnapshot{Cluster: peerUS, AsOf: e.now.Format(time.RFC3339), Completeness: fleet.CompletenessComplete, Pactos: []delivery.PactoView{view}}, nil
 		}, env, nil, e.now, &fleet.Cluster{ID: "cid"})
 	}
@@ -564,5 +564,41 @@ func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
 	e.publish(t, newPeer(peerEU, "vcluster"), e.now)
 	if st := state(pinSigner); st.State != delivery.JoinPending || st.ApprovedKeyID == st.KeyID {
 		t.Fatalf("counted under another key: %+v", st)
+	}
+}
+
+// TestMemberHandoffPublishesPlacement: the hub's promoter writes its
+// verified placement policy beside the members' keys, which a later publish
+// of the recorder keeps; a policy it cannot read leaves the published one,
+// and no policy removes it, so the adapter creates no hand-off (sec-c p12
+// F14).
+func TestMemberHandoffPublishesPlacement(t *testing.T) {
+	ctx := t.Context()
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: "identity"}}
+	c := fake.NewClientBuilder().WithObjects(cm).Build()
+	pol := &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "billing", Environments: []string{"*"}, Namespace: "team-billing"}},
+		At: "2026-12-07T00:00:00Z"}
+	var why string
+	read := func(context.Context) (*delivery.PlacementPolicy, string) { return pol, why }
+	m := &MemberHandoff{Client: c, Namespace: "pacto-delivery", Name: "identity", Placement: read}
+	entry := func() string {
+		t.Helper()
+		must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+		return cm.Data[ProvisionHandoffPlacementFile]
+	}
+	must(t, m.publishPlacement(ctx))
+	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", delivery.TrustedKey{Name: "recorder", PublicKey: "pem"}, ""))
+	var got delivery.PlacementPolicy
+	if err := json.Unmarshal([]byte(entry()), &got); err != nil || len(got.Rules) != 1 || got.Rules[0].Namespace != "team-billing" {
+		t.Fatalf("published %q (%v)", entry(), err)
+	}
+	pol, why = nil, "the placement policy could not be read"
+	if err := m.publishPlacement(ctx); err == nil || entry() == "" {
+		t.Fatalf("an unread policy: %v, entry %q", err, entry())
+	}
+	why = ""
+	must(t, m.publishPlacement(ctx))
+	if entry() != "" {
+		t.Fatal("no placement policy, still a placement entry")
 	}
 }

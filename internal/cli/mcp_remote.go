@@ -536,6 +536,13 @@ func fleetOnlyModes(m pactomcp.Modes, aud string) pactomcp.Modes {
 	}
 	m.DeliveryHidden = m.Delivery != nil
 	m.Delivery, m.Bundle = nil, quietBundle(m.Bundle)
+	if m.Blocks != nil {
+		// A fleet-only token (a parent's fleet-read credential among them)
+		// writes nothing here: its plans store no pending draft (S-09).
+		b := *m.Blocks
+		b.Pending = nil
+		m.Blocks = &b
+	}
 	m.FleetOnlyHint = "this token reads the fleet only; to propose changes, mint your ServiceAccount's token with " +
 		"--audience " + authn.DashboardAudience + " --audience " + aud
 	return m

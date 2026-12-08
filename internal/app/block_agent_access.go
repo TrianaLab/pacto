@@ -48,7 +48,7 @@ func (p agentAccessPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		var rerr error
 		if was, d.Base, rerr = p.s.readDeclaration(ctx, st, ""); rerr != nil {
 			was, d.Base = nil, ""
-			out.Notes = append(out.Notes, block.Note{Code: refusal.RegistryUnreadable, Path: "registry", Message: "the agent-access grant in " + st.repo + " cannot be read, so it counts as read-only: " + rerr.Error()})
+			out.Notes = append(out.Notes, block.Note{Code: refusal.RegistryUnreadable, Path: "registry", Message: "the agent-access grant in " + st.repo + " cannot be read, so it counts as read-only: " + refusal.Cause(ctx, rerr)})
 		}
 	}
 	d.Changed = block.ChangedKeys(was, next)
