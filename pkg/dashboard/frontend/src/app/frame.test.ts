@@ -89,6 +89,15 @@ describe('Frame', () => {
     expect(inert()).toBe(false);
   });
 
+  it('Escape in a drawer field closes the drawer (#600 M15c)', () => {
+    app = mount(Frame, { target: document.body, props });
+    const d = document.createElement('div'); d.className = 'drawer'; d.innerHTML = '<header><a href="#/vulnerabilities/x">Close</a></header><select><option>a</option></select>'; document.body.append(d);
+    location.hash = '#/vulnerabilities/x?do=exception';
+    d.querySelector('select')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(location.hash).toBe('#/vulnerabilities/x');
+    d.remove();
+  });
+
   it('opens the palette with Ctrl K and navigates to a result', () => {
     palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
     app = mount(Frame, { target: document.body, props });
