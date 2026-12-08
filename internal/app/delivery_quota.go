@@ -89,17 +89,19 @@ func retentionDays(p string) (int32, bool) {
 	if len(p) < 2 {
 		return 0, false
 	}
-	n, err := strconv.Atoi(p[:len(p)-1])
-	if err != nil || n <= 0 {
+	// 16 bits bound the count, so a month count in days still fits an int32.
+	n64, err := strconv.ParseInt(p[:len(p)-1], 10, 16)
+	if err != nil || n64 <= 0 {
 		return 0, false
 	}
+	n := int32(n64)
 	switch p[len(p)-1] {
 	case 'd':
-		return int32(n), true
+		return n, true
 	case 'w':
-		return int32(n * 7), true
+		return n * 7, true
 	case 'm':
-		return int32(n * 30), true
+		return n * 30, true
 	}
 	return 0, false
 }

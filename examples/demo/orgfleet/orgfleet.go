@@ -262,15 +262,15 @@ func (s Service) writeDependencies(b *strings.Builder, version string) {
 }
 
 // showcaseConfigurations are Showcase's configurations (Second's name its own
-// secret path), as the mockup's invoices: dotted keys its schema describes, a password named by its secret
-// store path, and the platform's shared configuration referenced by tag.
+// secret path), as the mockup's invoices: dotted keys its schema describes, database credentials named by
+// their secret store path, and the platform's shared configuration referenced by tag.
 const showcaseConfigurations = `configurations:
   - name: app
     schema: configuration/app.schema.json
     required: true
     values:
       app.database.url: postgresql://postgres:5432/reconciler
-      app.database.password: vault://secret/acme/payments-reconciler/password
+      app.database.credentials: vault://secret/acme/payments-reconciler/database
       app.queue.enabled: true
   - name: platform
     ref: oci://ghcr.io/trianalab/pacto/platform-app-config:1.0.2
@@ -279,10 +279,10 @@ const showcaseConfigurations = `configurations:
 
 // showcaseConfigSchema describes Showcase's app configuration.
 var showcaseConfigSchema = []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,` +
-	`"required":["app.database.url","app.database.password"],"properties":{` +
+	`"required":["app.database.url","app.database.credentials"],"properties":{` +
 	`"app.server.timeout":{"type":"string","default":"5s","description":"How long a request may take"},` +
 	`"app.database.url":{"type":"string","description":"The reconciliation database"},` +
-	`"app.database.password":{"type":"string","description":"The database password, as a secret store path"},` +
+	`"app.database.credentials":{"type":"string","description":"The database credentials, as a secret store path"},` +
 	`"app.queue.enabled":{"type":"boolean","default":true,"description":"Reconcile from the payments queue"}}}`)
 
 // writeReadiness writes s's readiness section, expiring a year after now,
