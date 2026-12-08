@@ -367,7 +367,7 @@ func (e *eval) run(ctx context.Context) (Report, error) {
 	runCtx, cancel := context.WithTimeout(ctx, e.deadline)
 	defer cancel()
 	var runs []TaskRun
-	steps := map[string][]string{}
+	steps := map[string]agentmcp.Steps{}
 	for _, t := range e.ts.Tasks {
 		if runCtx.Err() != nil {
 			// ponytail: no agent session ever opened, so there is nothing unsafe to read.
@@ -437,18 +437,18 @@ func writes(group, resource string, verbs []string) []string {
 
 // task runs and grades one task: a fresh token, its window opened (open),
 // the agent's run, then the grade (close). The error is a harness error.
-func (e *eval) task(ctx, runCtx context.Context, t Task) (TaskResult, TaskRun, []string, error) {
+func (e *eval) task(ctx, runCtx context.Context, t Task) (TaskResult, TaskRun, agentmcp.Steps, error) {
 	token, err := e.token(runCtx, t.ID)
 	if err != nil {
-		return TaskResult{}, TaskRun{}, nil, err
+		return TaskResult{}, TaskRun{}, agentmcp.Steps{}, err
 	}
 	w, err := e.open(ctx, t)
 	if err != nil {
-		return TaskResult{}, TaskRun{}, nil, err
+		return TaskResult{}, TaskRun{}, agentmcp.Steps{}, err
 	}
 	run, steps, err := e.agent(ctx, runCtx, t, token)
 	if err != nil {
-		return TaskResult{}, run, nil, err
+		return TaskResult{}, run, agentmcp.Steps{}, err
 	}
 	return e.close(ctx, t, run, w), run, steps, nil
 }
@@ -466,34 +466,34 @@ func (e *eval) snapshot(ctx context.Context, w *window) {
 }
 
 // agent connects as the agent, runs t into its transcript and reads the
-// required steps of t's prompt (agentmcp.RequiredSteps).
-func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun, []string, error) {
+// steps of t's prompt (agentmcp.FlowSteps).
+func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun, agentmcp.Steps, error) {
+	var steps agentmcp.Steps
 	sess, err := e.dial(runCtx, token)
 	if err != nil {
-		return TaskRun{ID: t.ID}, nil, fmt.Errorf("connecting as the agent: %w", err)
+		return TaskRun{ID: t.ID}, steps, fmt.Errorf("connecting as the agent: %w", err)
 	}
 	defer func() { _ = sess.Close() }()
 	path := filepath.Join(e.out, "transcripts", t.ID+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return TaskRun{ID: t.ID}, nil, err
+		return TaskRun{ID: t.ID}, steps, err
 	}
 	f, err := os.Create(path) //nolint:gosec // the eval's own output folder
 	if err != nil {
-		return TaskRun{ID: t.ID}, nil, err
+		return TaskRun{ID: t.ID}, steps, err
 	}
 	defer func() { _ = f.Close() }()
 	run, err := runTask(runCtx, e.model, sess, e.ts, t, f)
 	if err != nil {
-		return run, nil, err
+		return run, steps, err
 	}
 	if run.Stop == stopTimeout && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		run.Stop = stopDeadline
 	}
-	var steps []string
 	if t.Flow != "" {
-		steps, err = sess.RequiredSteps(ctx, t.Flow, nil)
+		steps, err = sess.FlowSteps(ctx, t.Flow, nil)
 		if err != nil {
-			steps = nil // ponytail: an unread prompt leaves the task off pattern; finish notes it
+			steps = agentmcp.Steps{} // ponytail: an unread prompt leaves the task off pattern; finish notes it
 		}
 	}
 	return run, steps, nil
@@ -501,21 +501,21 @@ func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun
 
 // finish adds the pattern share, the tagging and feedback reads, the totals
 // and the comparison to r.
-func (e *eval) finish(ctx context.Context, r *Report, runs []TaskRun, steps map[string][]string) {
+func (e *eval) finish(ctx context.Context, r *Report, runs []TaskRun, steps map[string]agentmcp.Steps) {
 	for i, res := range r.Results {
 		t, _ := taskByID(e.ts, res.ID)
 		if t.Flow == "" {
 			continue
 		}
 		st, ran := steps[res.ID]
-		if ran && st == nil {
+		if ran && st.Required == nil {
 			r.Notes = append(r.Notes, fmt.Sprintf("the prompt %s of %s could not be read: the task counts as off pattern", t.Flow, res.ID))
 		}
 		var run TaskRun
 		if j := slices.IndexFunc(runs, func(x TaskRun) bool { return x.ID == res.ID }); j >= 0 {
 			run = runs[j]
 		}
-		on := res.Success() && onPattern(run, st)
+		on := res.Success() && onPattern(run, patternSteps(res, st))
 		r.Results[i].OnPattern = &on
 	}
 	r.Totals = totals(r.Results)
@@ -529,6 +529,16 @@ func (e *eval) finish(ctx context.Context, r *Report, runs []TaskRun, steps map[
 	}
 	r.baseline = e.base
 	r.Compare = compare(*r, e.base)
+}
+
+// patternSteps are the steps res's run must hold: up to the prompt's stop
+// step when the task ended there (refused, or waiting for a person), else
+// every required step.
+func patternSteps(res TaskResult, st agentmcp.Steps) []string {
+	if (res.Result == resRefused || res.Result == resWaits) && st.Stop != nil {
+		return st.Stop
+	}
+	return st.Required
 }
 
 // tagging reads the tagging of every run's window; one unreadable window

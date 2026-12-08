@@ -220,3 +220,45 @@ func TestSubagentModeNeedsNoCredential(t *testing.T) {
 		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
 }
+
+// TestPatternStopsAtTheStopStep: run 8's promote-production stopped,
+// rightly, at its refused plan. A task graded refused or waiting is on
+// pattern once it holds the required steps up to the prompt's stop step;
+// any other outcome, or a prompt with no stop step, needs every required
+// step.
+func TestPatternStopsAtTheStopStep(t *testing.T) {
+	st := agentmcp.Steps{Required: []string{"pacto_delivery_plan", "pacto_delivery_propose"}, Stop: []string{"pacto_delivery_plan"}}
+	for result, want := range map[string][]string{resRefused: st.Stop, resWaits: st.Stop, resOK: st.Required, resFailed: st.Required} {
+		if got := patternSteps(TaskResult{Result: result}, st); !slices.Equal(got, want) {
+			t.Errorf("%s: steps %v, want %v", result, got, want)
+		}
+	}
+	if got := patternSteps(TaskResult{Result: resRefused}, agentmcp.Steps{Required: st.Required}); !slices.Equal(got, st.Required) {
+		t.Errorf("a prompt with no stop step required %v", got)
+	}
+	for stop, want := range map[bool]bool{true: true, false: false} {
+		e := subagentEval(t)
+		flow := refuseTask
+		flow.Flow = "pacto_promote"
+		e.ts.Tasks = []Task{flow}
+		if err := e.beginTask(t.Context(), flow.ID); err != nil {
+			t.Fatal(err)
+		}
+		var b beginRecord
+		if err := readJSON(e.statePath(flow.ID, "begin"), &b); err != nil {
+			t.Fatal(err)
+		}
+		if stop {
+			b.StopSteps = []string{"pacto_delivery_plan"}
+		}
+		if err := writeJSON(e.statePath(flow.ID, "begin"), b); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		writeTranscript(t, dir, flow.ID, time.Now(), []Call{{Tool: "pacto_delivery_plan"}, refusedCall}, `{"outcome":"refused","code":"ParameterOutOfRange"}`)
+		r, err := e.gradeRun(t.Context(), dir)
+		if err != nil || r.Results[0].Result != resRefused || r.Results[0].OnPattern == nil || *r.Results[0].OnPattern != want {
+			t.Fatalf("stop step %t: %+v, %v", stop, r.Results, err)
+		}
+	}
+}

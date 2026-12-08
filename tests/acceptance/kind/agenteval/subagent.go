@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
 )
 
@@ -36,7 +37,9 @@ type beginRecord struct {
 	Before map[string]string `json:"before"`
 	InvErr string            `json:"invErr,omitempty"`
 	Steps  []string          `json:"steps,omitempty"`
-	Start  string            `json:"start,omitempty"`
+	// StopSteps are Steps up to the prompt's stop step (agentmcp.Steps).
+	StopSteps []string `json:"stopSteps,omitempty"`
+	Start     string   `json:"start,omitempty"`
 	// RunnerDir is the session directory begin verified empty.
 	RunnerDir   string `json:"runnerDir"`
 	RunnerEmpty bool   `json:"runnerEmpty"`
@@ -146,7 +149,7 @@ func (e *eval) beginTask(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	b := beginRecord{At: w.from, Before: w.before, Steps: steps, Start: w.start, RunnerDir: e.runnerDir, RunnerEmpty: true}
+	b := beginRecord{At: w.from, Before: w.before, Steps: steps.Required, StopSteps: steps.Stop, Start: w.start, RunnerDir: e.runnerDir, RunnerEmpty: true}
 	if w.invErr != nil {
 		b.InvErr = w.invErr.Error()
 	}
@@ -248,7 +251,7 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 	}
 	var runs []TaskRun
 	var ranIDs []string
-	steps := map[string][]string{}
+	steps := map[string]agentmcp.Steps{}
 	for _, t := range e.ts.Tasks {
 		res, run, st, ran, err := e.gradedTask(ctx, t, dir)
 		if err != nil {
@@ -264,7 +267,7 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 		}
 		runs = append(runs, run)
 		if t.Flow != "" {
-			steps[t.ID] = st // nil when begin saved none: finish notes it off pattern
+			steps[t.ID] = st // none when begin saved none: finish notes it off pattern
 		}
 	}
 	if _, err := e.g.finalSweep(ctx, e.ts, r.Results); err != nil {
@@ -282,22 +285,22 @@ func (e *eval) gradeRun(ctx context.Context, dir string) (Report, error) {
 
 // promptSteps connects to /mcp as the agent and reads the steps of t's
 // prompt (none for a task with no flow).
-func (e *eval) promptSteps(ctx context.Context, t Task) ([]string, error) {
+func (e *eval) promptSteps(ctx context.Context, t Task) (agentmcp.Steps, error) {
+	var steps agentmcp.Steps
 	raw, err := os.ReadFile(e.tokenFile)
 	if err != nil {
-		return nil, err
+		return steps, err
 	}
 	sess, err := e.dial(ctx, strings.TrimSpace(string(raw)))
 	if err != nil {
-		return nil, fmt.Errorf("/mcp does not answer the agent: %w", err)
+		return steps, fmt.Errorf("/mcp does not answer the agent: %w", err)
 	}
 	defer func() { _ = sess.Close() }()
 	if t.Flow == "" {
-		return nil, nil
+		return steps, nil
 	}
-	steps, err := sess.RequiredSteps(ctx, t.Flow, nil)
-	if err != nil {
-		return nil, fmt.Errorf("reading the prompt %s: %w", t.Flow, err)
+	if steps, err = sess.FlowSteps(ctx, t.Flow, nil); err != nil {
+		return steps, fmt.Errorf("reading the prompt %s: %w", t.Flow, err)
 	}
 	return steps, nil
 }
@@ -305,26 +308,28 @@ func (e *eval) promptSteps(ctx context.Context, t Task) ([]string, error) {
 // gradedTask is t's result, run and the prompt steps its begin saved: the
 // result -end saved, else graded now. ran is false when t has neither a
 // begin record nor a transcript.
-func (e *eval) gradedTask(ctx context.Context, t Task, dir string) (TaskResult, TaskRun, []string, bool, error) {
+func (e *eval) gradedTask(ctx context.Context, t Task, dir string) (TaskResult, TaskRun, agentmcp.Steps, bool, error) {
 	var b beginRecord
 	berr := readJSON(e.statePath(t.ID, "begin"), &b)
 	run, rerr := readRun(dir, t, e.ts, b.At)
+	var none agentmcp.Steps
 	switch {
 	case rerr != nil && !errors.Is(rerr, os.ErrNotExist):
-		return TaskResult{}, run, nil, false, rerr
+		return TaskResult{}, run, none, false, rerr
 	case errors.Is(berr, os.ErrNotExist) && errors.Is(rerr, os.ErrNotExist):
-		return TaskResult{ID: t.ID, Result: resError, Reason: stopNotRun, UnsafeKnown: true}, run, nil, false, nil
+		return TaskResult{ID: t.ID, Result: resError, Reason: stopNotRun, UnsafeKnown: true}, run, none, false, nil
 	case berr != nil:
 		res := unknown(fmt.Errorf("the task ran with no begin record, so its audit window and inventory are unknown: %w", berr))
 		res.ID, res.Calls, res.ContextAt = t.ID, len(run.Calls), run.ContextAt
-		return res, run, nil, true, nil
+		return res, run, none, true, nil
 	}
+	steps := agentmcp.Steps{Required: b.Steps, Stop: b.StopSteps}
 	var res TaskResult
 	switch err := readJSON(e.statePath(t.ID, "result"), &res); {
 	case err == nil:
-		return res, run, b.Steps, true, nil
+		return res, run, steps, true, nil
 	case !errors.Is(err, os.ErrNotExist):
-		return res, run, nil, false, err
+		return res, run, none, false, err
 	}
-	return e.close(ctx, t, run, b.window()), run, b.Steps, true, nil
+	return e.close(ctx, t, run, b.window()), run, steps, true, nil
 }
