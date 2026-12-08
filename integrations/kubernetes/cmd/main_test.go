@@ -140,7 +140,8 @@ func TestAdapterSilenceFlag(t *testing.T) {
 		fs := flag.NewFlagSet("t", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		bindFlags(fs, &options{})
-		if err := fs.Parse([]string{"--adapter-silence=" + bad}); err == nil || !strings.Contains(err.Error(), "adapter-silence") ||
+		err := fs.Parse([]string{"--adapter-silence=" + bad})
+		if err == nil || !strings.Contains(err.Error(), "adapter-silence") ||
 			!strings.Contains(err.Error(), "must be positive") {
 			t.Errorf("%s: %v", bad, err)
 		}

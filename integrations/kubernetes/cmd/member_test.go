@@ -307,7 +307,8 @@ func TestInferredReadsDetectorInProcess(t *testing.T) {
 	t.Cleanup(func() { lastDetected = nil })
 	m := newFakeManager()
 	o := &options{registry: "registry.example/acme"}
-	if _, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil, nil); err != nil {
+	_, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(m.added, isInferred)
@@ -351,7 +352,8 @@ func TestAddIntakeRefusals(t *testing.T) {
 func TestIntakeWakesTargetPublisher(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	m := newFakeManager()
-	o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: true, deliveryPolicyConfigMap: "pacto/policy"}
+	o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: true,
+		deliveryPolicyConfigMap: "pacto/policy"}
 	if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
 		t.Fatal(err)
 	}
