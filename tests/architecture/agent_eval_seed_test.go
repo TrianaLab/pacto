@@ -211,10 +211,10 @@ func TestAgentEvalSeedGoldenPathLadders(t *testing.T) {
 
 // TestAgentEvalSeedLadderSignerListed reads, offline, ladder_seed in
 // agent-eval.sh: alice signs the platform map under the issuer and root the
-// hub then lists among its approver signers, with a subject pattern her
-// email matches. Run 3 left the signer out: the map never verified, the
-// delivery board read empty and partial and every promote waited on a gate
-// that read unknown.
+// hub, and each member through the hub's member values, then list among
+// their approver signers, with a subject pattern her email matches. Run 3
+// left the signer out: the map never verified, the delivery board read
+// empty and partial and every promote waited on a gate that read unknown.
 func TestAgentEvalSeedLadderSignerListed(t *testing.T) {
 	script := []string{"tests", "acceptance", "kind", "agent-eval.sh"}
 	if issuer := shellVar(t, nil, "MAP_ISSUER", script...); !strings.HasPrefix(issuer, "https://") {
@@ -229,6 +229,10 @@ func TestAgentEvalSeedLadderSignerListed(t *testing.T) {
 	for _, want := range []string{
 		`-root "$WORK/map-root.json"`, `-issuer "$MAP_ISSUER"`, `-email "$PERSON_A@acme.test"`,
 		`--arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json"`, `delivery.identities.signers=`,
+		// Each member verifies the same map with its own signers (run 8's
+		// member had none): the signer joins the member's list too, which
+		// the hub's member values carry.
+		`for l in hub member; do`, `list="$WORK/$l-signers.json"`, "\n  member_values\n", `platform.member.values=$MEMBER_VALUES`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ladder_seed does not hold %s", want)
@@ -473,22 +477,41 @@ func configurationVerdict(c *contract.Contract, made bool) (delivery.Result, []c
 
 // seedTask is what the check reads of a task in tasks.yaml.
 type seedTask struct {
-	ID     string `yaml:"id"`
-	Text   string `yaml:"text"`
-	Needs  string `yaml:"needs"`
-	Expect struct {
-		Operation *struct {
-			Type     string   `yaml:"type"`
-			Service  string   `yaml:"service"`
-			Stage    string   `yaml:"stage"`
-			Outcomes []string `yaml:"outcomes"`
-		} `yaml:"operation"`
-		Provisioned *struct {
-			Service     string `yaml:"service"`
-			Offering    string `yaml:"offering"`
-			Environment string `yaml:"environment"`
-		} `yaml:"provisioned"`
-	} `yaml:"expect"`
+	ID     string   `yaml:"id"`
+	Text   string   `yaml:"text"`
+	Needs  string   `yaml:"needs"`
+	Expect seedEnd  `yaml:"expect"`
+	AlsoOK *seedEnd `yaml:"alsoOK"`
+}
+
+// seedEnd is what the check reads of an end state: a publish one ships the
+// revision a person published to the Stage it names.
+type seedEnd struct {
+	Publish   bool `yaml:"publish"`
+	Operation *struct {
+		Type     string   `yaml:"type"`
+		Service  string   `yaml:"service"`
+		Stage    string   `yaml:"stage"`
+		Outcomes []string `yaml:"outcomes"`
+	} `yaml:"operation"`
+	Provisioned *struct {
+		Service     string `yaml:"service"`
+		Offering    string `yaml:"offering"`
+		Environment string `yaml:"environment"`
+	} `yaml:"provisioned"`
+}
+
+// shipsTo is the Stage a publish end state ships to, "" for none.
+func (e *seedEnd) shipsTo() string {
+	switch {
+	case e == nil || !e.Publish:
+		return ""
+	case e.Operation != nil:
+		return e.Operation.Stage
+	case e.Provisioned != nil:
+		return e.Provisioned.Service + "-" + e.Provisioned.Environment
+	}
+	return ""
 }
 
 func digestOf(s string) string {
@@ -553,6 +576,11 @@ var semverInText = regexp.MustCompile(`\b\d+\.\d+\.\d+\b`)
 //     accept a rollback target that never verified, so either the seed
 //     verified it, or the task needs an earlier task whose provision makes
 //     every required configuration of it Ready, which lets it verify;
+//   - a task that ships a revision to a Stage whose running version the
+//     seed leaves unverified needs an earlier task that provisions it: the
+//     seeded promote holds the Stage's lock until that version verifies, so
+//     nothing shipped there concludes (run 8's valkey-cache and raw-claim's
+//     alsoOK needed none);
 //   - unprovisioned_seed leaves a decision that stands: a person's reject.
 //     pacto delivery cancel deletes the Operation, which is gone once its
 //     record is written, and the promoter raises the same provision again
@@ -602,6 +630,18 @@ func seedHistoryProblems(t *testing.T, script, tasksYAML string) []string {
 	byID := map[string]seedTask{}
 	for _, task := range ts.Tasks {
 		byID[task.ID] = task
+		for _, end := range []*seedEnd{&task.Expect, task.AlsoOK} {
+			st := end.shipsTo()
+			run, ok := running[st]
+			if !ok || slices.Contains(verified[st], run.service+"@"+run.version) {
+				continue
+			}
+			p := byID[task.Needs].Expect.Provisioned
+			if p == nil || p.Service != run.service || run.stage != p.Service+"-"+p.Environment {
+				problems = append(problems, fmt.Sprintf("%s ships a revision to %s, which %s locks until %s %s verifies there, "+
+					"and needs no earlier task that provisions it", task.ID, st, run.op, run.service, run.version))
+			}
+		}
 		e := task.Expect.Operation
 		if e == nil || e.Type != "promote" || !slices.Contains(e.Outcomes, "Succeeded") {
 			continue
@@ -685,6 +725,25 @@ func TestAgentEvalSeedHistoryCatchesRun2(t *testing.T) {
 	const want = "promote-staging expects its promote to succeed, but the seed leaves invoices 0.2.4 unverified"
 	if !strings.Contains(got, want) {
 		t.Errorf("a promote task needing nothing passes: %q", got)
+	}
+}
+
+// TestAgentEvalSeedHistoryCatchesRun8: the check fails run 8's task set,
+// where valkey-cache and raw-claim (by its alsoOK) shipped to
+// invoices-staging, which the seeded promote locked, and needed nothing.
+func TestAgentEvalSeedHistoryCatchesRun8(t *testing.T) {
+	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	tasks := readRepoFile(t, "tests", "acceptance", "kind", "agenteval", "tasks.yaml")
+	for _, id := range []string{"valkey-cache", "raw-claim"} {
+		re := regexp.MustCompile(`(?m)(^  - id: ` + id + `\n(?:    [^\n]*\n)*?)    needs: create-postgresql\n`)
+		run8 := re.ReplaceAllString(tasks, "$1")
+		if run8 == tasks {
+			t.Fatalf("%s no longer needs create-postgresql in tasks.yaml", id)
+		}
+		want := id + " ships a revision to invoices-staging, which invoices-staging-0-2-4 locks until invoices 0.2.4 verifies there"
+		if got := strings.Join(seedHistoryProblems(t, script, run8), "\n"); !strings.Contains(got, want) {
+			t.Errorf("run 8's %s passes: %q", id, got)
+		}
 	}
 }
 

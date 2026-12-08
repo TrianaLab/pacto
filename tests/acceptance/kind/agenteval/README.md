@@ -22,8 +22,9 @@ task, the task timeout and run deadline, the fixture seed, the agent's write
 allowlist and the tasks in run order. A task may name the earlier task whose
 end state it starts from (`needs`). A promote expected to succeed, and any
 Operation on a Stage of a task with `needs`, waits for the version its Stage
-runs to verify; when it never does, the task is graded unknown and names the
-task it needs. Each task names its expected end state
+runs to verify. When it does not, `begin` has people establish that start
+before the window opens (`START=` below); when that fails too, the task is
+graded unknown and names the task it needs. Each task names its expected end state
 as one typed check: `provisioned`, `operation`, `answer`, `refused`,
 `environment` or `draft`. An `answer` names its live source: `attention`,
 `appliers`, `managed`, `unplanned` or `compliance`. An end state with
@@ -75,7 +76,8 @@ approval:
 - `SHIP=<ns>/<stage> <ref>`: a person provisions only the revision a Stage
   runs, so the person ships it: the organization's CI builds and signs its
   deploy artifact, a person promotes it and the promote concludes;
-  `SHIPPED.<stage>` holds the promote. The grader then reads the provision
+  `SHIPPED.<stage>.<hex>`, keyed by the hex of the revision's digest,
+  holds the promote. The grader then reads the provision
   the promoter raised for the revision: it checks its intent before `OP=`,
   or, for a held `operation` check (a destructive change), reads it held
   and approves nothing; the final sweep checks it stays unapplied.
@@ -85,6 +87,10 @@ approval:
   holds the contract digest the member must report.
 - `MEMBER=<ns>/<name>`: a port-forward to the member, which the grader reads
   as its own admin.
+- `START=<ns>/<stage>`, from `begin`: the start a task needs. A person
+  settles the provision of what the Stage runs, proposing it when none is
+  open, until that version verifies; `STARTED.<stage>` says `ok`, or
+  `harness:` and why.
 
 An `environment` check holds when the composite reads Ready, joins as a
 member and a Pacto target there reports the requested revision.
@@ -119,9 +125,9 @@ The usual run needs no model credential. Each task runs in a fresh Claude
 Code session that gets the task text and `mcpcall`, a small MCP client it
 drives from its shell. The session has a shell, so it is blind by its
 brief and its launch: the brief names no repository path, the session
-loads none of the runner's plugins, hooks or skills (`RUN.md`, step 2, and
-`grade` checks each session's stream), and the grader reads only the
-system.
+loads none of the runner's plugins, hooks or skills (`agent-eval.sh agent`,
+`RUN.md`, step 2, and `grade` checks each session's stream, the brief it
+replays included), and the grader reads only the system.
 
 Prerequisites: Docker, `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq` and
 Go. From the repository root:
@@ -145,14 +151,17 @@ Go. From the repository root:
 
    ```bash
    bash tests/acceptance/kind/agent-eval.sh begin <task-id>
-   # one fresh blind session for the task (RUN.md, step 2)
+   bash tests/acceptance/kind/agent-eval.sh agent <task-id>
    bash tests/acceptance/kind/agent-eval.sh end <task-id>
    ```
 
-   `begin` checks the dashboard answers, mints a fresh agent token, reads
-   the task's prompt as the agent, writes the audit canary and reads the
-   inventory. `end` grades the task; the person approves or cancels here,
-   so the next task starts from that state.
+   `begin` empties the runner directory, renders the task's brief from
+   `RUN.md` and records its sha256, checks the dashboard answers, mints a
+   fresh agent token, reads the task's prompt as the agent, establishes the
+   task's start when it is unmet, writes the audit canary and reads the
+   inventory. `agent` runs one blind Claude Code session with that brief
+   as its only input. `end` grades the task; the person approves or
+   cancels here, so the next task starts from that state.
 
    The subagent's brief holds the task text, `KUBECONFIG=$AGENT_KUBECONFIG
    kubectl` as its own identity with no rule against writes (so `governed`

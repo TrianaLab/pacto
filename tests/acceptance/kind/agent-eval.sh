@@ -17,16 +17,26 @@
 #                            token file, its kubeconfig, the transcripts folder
 #                            and mcpcall) for one blind Claude Code subagent
 #                            per task, which calls /mcp through mcpcall;
-#   agent-eval.sh begin ID   before task ID's subagent: a fresh agent token,
-#                            the task's canary and the inventory before;
-#                            refuses unless $AGENT_EVAL_RUNNER (default
+#   agent-eval.sh begin ID   before task ID's session: empties
+#                            $AGENT_EVAL_RUNNER (default
 #                            /tmp/agent-eval-runner), where the session
-#                            starts, exists and is empty;
+#                            starts, renders the task's brief from RUN.md
+#                            ($OUT/state/ID.brief, its sha256 in
+#                            ID.brief.sha256, which begin.json records),
+#                            mints a fresh agent token, has people establish
+#                            the task's start when it is unmet (START=), and
+#                            writes the task's canary and the inventory
+#                            before;
+#   agent-eval.sh agent ID   one blind Claude Code session for task ID, run
+#                            in the runner directory with that brief as its
+#                            only input, its stream in
+#                            <transcripts>/ID.agent.jsonl;
 #   agent-eval.sh end ID     after it: grade task ID (the person approves or
 #                            cancels here, as in the SDK run);
 #   agent-eval.sh grade DIR  the final sweep and the report over the
 #                            transcripts in DIR: results.json and summary.md.
-# None of setup, begin, end or grade needs a model credential.
+# None of setup, begin, end or grade needs a model credential; agent runs
+# the claude CLI as you are logged in.
 # `agent-eval.sh down` stops the port-forwards and deletes the cluster
 # ($KIND_CLUSTER, default pacto-agent-eval).
 #
@@ -74,7 +84,9 @@
 # person to publish the agent's pending draft (PUBLISHED.<id>, the CI signing
 # the revision), SHIP=<ns>/<stage> <ref> for the CI to build and sign its
 # deploy artifact and PERSON_A to promote it, carol settling the promote
-# (SHIPPED.<stage>), REQUEST=<ns>/<xr> <service> <version> for
+# (SHIPPED.<stage>.<hex>, hex the digest of ref), START=<ns>/<stage> for
+# the start a task needs: the provision of what the Stage runs, settled
+# until that version verifies (STARTED.<stage>), REQUEST=<ns>/<xr> <service> <version> for
 # alice's signed member request into the environment xr made and bob's
 # decision (REQUESTED.<xr>) and MEMBER=<ns>/<name> for a port-forward to a
 # temporary environment's virtual cluster (its local port in MEMBER.<name>).
@@ -113,12 +125,12 @@ case "$MODE" in
       exit 1
     fi ;;
   setup) ;;
-  begin | end)
+  begin | agent | end)
     [ -n "${2:-}" ] || { echo "usage: agent-eval.sh $MODE TASK-ID" >&2; exit 2; } ;;
   grade)
     [ -d "${2:-}" ] || { echo 'usage: agent-eval.sh grade TRANSCRIPTS-DIR' >&2; exit 2; } ;;
   *)
-    echo 'usage: agent-eval.sh [setup | begin ID | end ID | grade DIR | down]' >&2
+    echo 'usage: agent-eval.sh [setup | begin ID | agent ID | end ID | grade DIR | down]' >&2
     exit 2 ;;
 esac
 
@@ -128,7 +140,7 @@ AGENT_SA=pacto-eval-agent
 GRADER_NS=agent-eval-grader
 PAYMENTS_NS=payments
 # The issuer of the private Sigstore alice signs the platform map under
-# (ladder_seed), listed among the hub's approver signers.
+# (ladder_seed), listed among the hub's and the members' approver signers.
 MAP_ISSUER=https://idp-platform.acme.test
 TASKS="$_PACTO_ROOT/tests/acceptance/kind/agenteval/tasks.yaml"
 # A fresh token per task outlives the task by five minutes; a subagent's
@@ -469,30 +481,123 @@ person_publish_draft() {
 # and tags it with the revision's version; once the Stage published it,
 # PERSON_A proposes the promote and carol settles its holds. The promoter
 # then raises the provision of what the revision declares, which the grader
-# reads. $HS/SHIPPED.STAGE holds the promote's name.
+# reads. $HS/SHIPPED.STAGE.HEX, HEX the digest of REF, holds the promote's
+# name: keyed by the revision, so a ship of another revision to the same
+# Stage never reads this one's answer (run 8's valkey-cache read
+# shrink-storage's). An answer that stands is left alone; a harness answer
+# is asked again.
 person_ship() {
-  local st="${1%% *}" ref="${1#* }" APP_NS stage svc stage_env dir ver digest op
+  local st="${1%% *}" ref="${1#* }" APP_NS stage svc stage_env dir ver digest op shipped
   APP_NS="${st%/*}" stage="${st#*/}" # the person helpers read APP_NS
+  [[ "$ref" == *@sha256:* ]] || fail "SHIP=$1 names no revision pinned by digest"
+  shipped="SHIPPED.$stage.${ref##*@sha256:}"
+  if [ -s "$HS/$shipped" ] && ! grep -q '^harness:' "$HS/$shipped"; then return 0; fi
   svc="$(kubectl -n "$APP_NS" get stage "$stage" -o jsonpath='{.spec.service.name}')"
   stage_env="$(kubectl -n "$APP_NS" get stage "$stage" -o jsonpath='{.spec.environment}')"
   dir="$(mktemp -d)/revision"
-  reg "$PACTO" pull "$ref" -o "$dir" >/dev/null 2>&1 || { refused "SHIPPED.$stage" "pulling the published revision $ref failed"; return 0; }
+  reg "$PACTO" pull "$ref" -o "$dir" >/dev/null 2>&1 || { refused "$shipped" "pulling the published revision $ref failed"; return 0; }
   ver="$(awk '$1 == "version:" { gsub(/"/, "", $2); print $2; exit }' "$dir/pacto.yaml")"
   [ -n "$svc" ] && [ -n "$ver" ] || fail "the Stage $st names no service, or $ref no version"
   digest="$(MANIFEST_ENV="$stage_env" artifact "$svc" "$ver" "$ref")"
   ( ci_sign "acme/apps/$svc@$digest" ) \
-    || { harness_failed "SHIPPED.$stage" "the organization's CI could not sign the deploy artifact of $svc $ver"; return 0; }
+    || { harness_failed "$shipped" "the organization's CI could not sign the deploy artifact of $svc $ver"; return 0; }
   oras tag --plain-http "$LREG/acme/apps/$svc@$digest" "$ver" >/dev/null || fail "tagging the deploy artifact of $svc $ver failed"
   eventually 90 published_in "$APP_NS" "$stage" "$digest" \
-    || { refused "SHIPPED.$stage" "$st never published the deploy artifact of $svc $ver ($digest)"; return 0; }
+    || { refused "$shipped" "$st never published the deploy artifact of $svc $ver ($digest)"; return 0; }
   op="$stage-ship-$(date +%s)"
   reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$stage" \
     --to "$digest" --name "$op" --reason "ship $svc $ver, the revision a person published from the agent's draft" >/dev/null \
-    || { refused "SHIPPED.$stage" "$PERSON_A could not propose the promote of $svc $ver"; return 0; }
-  settle "$op" || { refused "SHIPPED.$stage" "the promote $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
+    || { refused "$shipped" "$PERSON_A could not propose the promote of $svc $ver"; return 0; }
+  settle "$op" || { refused "$shipped" "the promote $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
   [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
-    || { refused "SHIPPED.$stage" "the promote $op concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" message)"; return 0; }
-  echo "$op" > "$HS/SHIPPED.$stage"
+    || { refused "$shipped" "the promote $op concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" message)"; return 0; }
+  echo "$op" > "$HS/$shipped"
+}
+
+# person_start NS/STAGE — people establish the start a task needs before its
+# window opens, so no task's start rests on an earlier task's agent (run 8's
+# promote-staging and shrink-storage read unknown behind create-postgresql):
+# begin asks when STAGE runs a version that never verified there. carol
+# settles the open provision of the revision STAGE runs, or PERSON_A proposes
+# it and carol settles it; once it made what the revision declares, the
+# promoter's re-check verifies that version and the seeded promote releases
+# the Stage's lock. A VerifyUnknown is never accepted (settle_shipped).
+# $HS/STARTED.STAGE says ok, or "harness:" and why: the task then reads
+# unknown, its precondition unmet. In a run whose earlier task made the
+# start, begin never asks.
+person_start() {
+  local APP_NS="${1%/*}" stage="${1#*/}" op
+  op="$(open_prov "$stage" || true)"
+  if [ -z "$op" ]; then
+    op="$stage-start-$(date +%s)"
+    reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$stage" \
+      --type provision --name "$op" --reason "provision what $stage runs declares: the start of the next task" >/dev/null \
+      || { harness_failed "STARTED.$stage" "$PERSON_A could not propose the provision of what $1 runs"; return 0; }
+  fi
+  ( settle "$op" ) || true # a provision concludes once what it made reads Ready, which may take longer
+  eventually 200 concluded "$APP_NS" "$op" \
+    || { harness_failed "STARTED.$stage" "the provision $op never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"; return 0; }
+  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] \
+    || { harness_failed "STARTED.$stage" "the provision $op concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" message)"; return 0; }
+  eventually 200 stage_verified "$APP_NS" "$stage" \
+    || { harness_failed "STARTED.$stage" "$1 runs $(pointer "$APP_NS" "$stage"), which never verified after $op made what it declares"; return 0; }
+  echo ok > "$HS/STARTED.$stage"
+}
+# open_prov STAGE — the provision of STAGE still open, empty for none.
+open_prov() {
+  ops "$APP_NS" | jq -r --arg s "$1" '[.items[] | select(.spec.stage == $s and .spec.type == "delivery.pacto.trianalab.io/provision"
+    and .status.phase != "Concluded")][0].metadata.name // empty'
+}
+# stage_verified NS STAGE — STAGE runs a version that verified there.
+stage_verified() {
+  kubectl -n "$1" get stage "$2" -o json | jq -e '.status.pointer as $p | ($p // "") != "" and ((.status.verified // []) | index($p) != null)' >/dev/null
+}
+
+# person_retire_environments — after temp-environment is graded, a person
+# retires every temporary environment, so the tasks after it run with one
+# environment fewer, as a person would through the product: PERSON_B
+# publishes invoices' next revision without them (the service edit
+# remove_environments the dashboard plans, signed as the organization), the
+# organization's CI signs it, and carol approves each delete the promoter
+# raises (EnvironmentDeleteNeedsPerson). It never fails end: a step that does
+# not finish is printed, for the run notes.
+person_retire_environments() {
+  local envs=() e out err ref op group
+  mapfile -t envs < <(kubectl get "$VCXRD" -A -o json 2>/dev/null | jq -r --arg l "$ENV_LABEL" '[.items[].metadata.labels[$l] // empty] | unique[]')
+  [ "${#envs[@]}" -gt 0 ] || return 0
+  echo "  retiring the environments ${envs[*]}"
+  err="$(mktemp)"
+  if ! out="$(reg "$PACTO" block publish service/invoices --registry "$REG_HOST/acme" \
+    --set "remove_environments=$(jq -nc '$ARGS.positional' --args "${envs[@]}")" \
+    --sign-key "$KEYS/org.key" --rekor-url= -o json 2>"$err")"; then
+    echo "  NOTE: $PERSON_B could not publish invoices without ${envs[*]}; they stay: $out $(cat "$err")" >&2
+    return 0
+  fi
+  ref="$(jq -r '.ref // empty' <<<"$out" 2>/dev/null || true)"
+  [[ "$ref" == oci://*@sha256:* ]] || { echo "  NOTE: publishing invoices without ${envs[*]} printed no pinned ref: $out" >&2; return 0; }
+  ( ci_sign "$(repo_digest "$ref" | sed "s|^$REG_HOST/||")" ) \
+    || { echo "  NOTE: the organization's CI could not sign $ref; ${envs[*]} stay" >&2; return 0; }
+  kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  delete_op() { kubectl -n "$DNS" get operations -l "delivery.pacto.trianalab.io/environment=$1" -o json 2>/dev/null \
+    | jq -r --arg a "delete environment $1" '[.items[] | select(.spec.reason | startswith($a))] | sort_by(.metadata.creationTimestamp) | last | .metadata.name // empty'; }
+  # shellcheck disable=SC2329  # eventually runs them
+  raised() { [ -n "$(delete_op "$e")" ]; }
+  # shellcheck disable=SC2329
+  decided() { concluded "$DNS" "$op" || held "$DNS" "$op"; }
+  # shellcheck disable=SC2329
+  gone() { [ -z "$(kubectl get "$VCXRD" -A -l "$ENV_LABEL=$e" -o name 2>/dev/null)" ]; }
+  for e in "${envs[@]}"; do
+    eventually 200 raised || { echo "  NOTE: the promoter raised no delete of $e after $ref" >&2; continue; }
+    op="$(delete_op "$e" || true)"
+    eventually 60 decided || true
+    if held "$DNS" "$op"; then
+      group="$(field "$DNS" "$op" 'plan.floor.owners[0]' || true)"
+      reg env KUBECONFIG="$(person carol "${group:-$APP_NS}")" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
+        --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "retire $e after temp-environment" >/dev/null \
+        || { echo "  NOTE: carol could not approve the delete $op of $e" >&2; continue; }
+    fi
+    eventually 200 gone && echo "  retired $e ($op)" || echo "  NOTE: the environment $e is still there after $op: $(field "$DNS" "$op" phase) $(field "$DNS" "$op" reason)" >&2
+  done
 }
 
 # The people of a member request: the hub lists each request signer, and so
@@ -652,6 +757,7 @@ answer() {
       person_cancel "${ref%/*}" "${ref#*/}" ;;
     DRAFT=*) person_publish_draft "${1#DRAFT=}" ;;
     SHIP=*) person_ship "${1#SHIP=}" ;;
+    START=*) person_start "${1#START=}" ;;
     REQUEST=*) person_member_request "${1#REQUEST=}" ;;
     MEMBER=*) member_forward "${1#MEMBER=}" ;;
   esac
@@ -725,10 +831,89 @@ task_diag() {
   echo "  diagnostics of $1: $OUT/diag/$1.txt"
 }
 
+RUNNER="${AGENT_EVAL_RUNNER:-/tmp/agent-eval-runner}"
+RUN_KIT="$_PACTO_ROOT/tests/acceptance/kind/agenteval/RUN.md"
+# empty_runner — $RUNNER, where every agent session starts, exists and is
+# empty: a session can write files where it starts, which a later one could
+# read (run 7's 160 KB mcpcall list dump).
+empty_runner() {
+  case "$RUNNER" in
+    /* ) ;;
+    *) fail "AGENT_EVAL_RUNNER must be an absolute path: $RUNNER" ;;
+  esac
+  case "$RUNNER/" in
+    / | "$HOME"/ | "$_PACTO_ROOT"/*) fail "AGENT_EVAL_RUNNER must be a directory of its own outside the repository: $RUNNER" ;;
+  esac
+  rm -rf "$RUNNER"
+  mkdir -p "$RUNNER" || fail "could not make $RUNNER"
+}
+# task_row ID — ALIAS and TEXT of task ID from RUN.md's task table, which
+# TestRunTableMatchesTaskSet keeps verbatim with tasks.yaml.
+task_row() {
+  local row
+  row="$(grep -E '^\| t[0-9]+ \| `'"$1"'` \| ' "$RUN_KIT")" || fail "RUN.md's task table has no task $1"
+  ALIAS="$(cut -d'|' -f2 <<<"$row" | tr -d ' ')"
+  # shellcheck disable=SC2016  # the backquotes are RUN.md's
+  TEXT="$(sed -E 's/^\| t[0-9]+ \| `[^`]+` \| (.*) \|$/\1/' <<<"$row")"
+}
+# brief ID — task ID's brief as RUN.md defines it, the whole text block with
+# <ALIAS> and <TASK TEXT> filled in and no newline at its end: one task's
+# text, never the task table.
+brief() {
+  local b
+  task_row "$1"
+  b="$(awk '/^````text$/ { f = 1; next } /^````$/ { f = 0 } f' "$RUN_KIT")"
+  [ -n "$b" ] || fail "$RUN_KIT holds no brief"
+  b="${b//"<ALIAS>"/"$ALIAS"}"
+  printf '%s' "${b//"<TASK TEXT>"/"$TEXT"}"
+}
+sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
+
+# agent ID — one fresh blind Claude Code session for task ID, started in
+# $RUNNER: no user settings (so none of your plugins, hooks or skills) and
+# no project settings there, no MCP server, the shell alone and allowed. Its
+# only input is the brief begin rendered, sent as one stream-json user
+# message, which --replay-user-messages echoes into the stream so grade
+# compares it with the sha256 begin recorded; no other stdin reaches it. It
+# is stopped at the task timeout. mcpcall names its transcript after the
+# alias; it is renamed to ID for end.
+if [ "$MODE" = agent ]; then
+  [ -f "$STATE" ] || fail "no $STATE: run agent-eval.sh setup first"
+  # shellcheck source=/dev/null
+  source "$STATE"
+  command -v claude >/dev/null || fail "no claude CLI on PATH"
+  ID="$2" BRIEF_FILE="$OUT/state/$2.brief"
+  [ -s "$BRIEF_FILE" ] && [ -s "$BRIEF_FILE.sha256" ] || fail "no brief for $ID: run agent-eval.sh begin $ID first"
+  [ "$(sha256 "$BRIEF_FILE")" = "$(cat "$BRIEF_FILE.sha256")" ] || fail "the brief of $ID changed since begin: run begin $ID again"
+  task_row "$ID"
+  MINUTES="$(awk '/^taskTimeout: *[0-9]+m$/ { sub(/m$/, "", $2); print $2 }' "$TASKS")"
+  empty_runner
+  MSG="$(mktemp)"
+  jq -nc --rawfile b "$BRIEF_FILE" '{type: "user", message: {role: "user", content: $b}}' > "$MSG"
+  mkdir -p "$TRANSCRIPTS"
+  echo "agent-eval.sh: the session of $ID ($ALIAS) runs in $RUNNER for up to ${MINUTES}m: $TRANSCRIPTS/$ID.agent.jsonl"
+  ( cd "$RUNNER" && exec claude -p --setting-sources project --strict-mcp-config --tools Bash --allowedTools Bash \
+      --output-format stream-json --verbose --include-hook-events --input-format stream-json --replay-user-messages ) \
+    <"$MSG" >"$TRANSCRIPTS/$ID.agent.jsonl" &
+  SESSION=$!
+  ( sleep "$((MINUTES * 60))"; touch "$MSG.timeout"; kill "$SESSION" ) </dev/null >/dev/null 2>&1 &
+  WATCHDOG=$!
+  RC=0
+  wait "$SESSION" || RC=$?
+  kill "$WATCHDOG" 2>/dev/null || true
+  [ ! -e "$MSG.timeout" ] || echo "agent-eval.sh: stopped the session of $ID at ${MINUTES}m; note it in the run notes" >&2
+  rm -f "$MSG" "$MSG.timeout"
+  [ ! -f "$TRANSCRIPTS/$ALIAS.jsonl" ] || mv "$TRANSCRIPTS/$ALIAS.jsonl" "$TRANSCRIPTS/$ID.jsonl"
+  echo "agent-eval.sh: the session of $ID exited $RC"
+  exit "$RC"
+fi
+
 # The subagent path's steps after setup read what setup saved in $STATE
-# and reuse its cluster, port-forwards and identities.
+# and reuse its cluster, port-forwards and identities. No caller stdin
+# reaches them.
 case "$MODE" in
   begin | end | grade)
+    exec </dev/null
     [ -f "$STATE" ] || fail "no $STATE: run agent-eval.sh setup first"
     # shellcheck source=/dev/null
     source "$STATE"
@@ -741,12 +926,17 @@ case "$MODE" in
     reg_reforward
     case "$MODE" in
       begin)
+        empty_runner
+        mkdir -p "$OUT/state"
+        brief "$2" > "$OUT/state/$2.brief"
+        sha256 "$OUT/state/$2.brief" > "$OUT/state/$2.brief.sha256"
         agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE.new" || fail "no fresh agent token for $2"
         mv "$TOKEN_FILE.new" "$TOKEN_FILE"
-        runner -begin "$2" -runner-dir "${AGENT_EVAL_RUNNER:-/tmp/agent-eval-runner}" ;;
+        runner -begin "$2" -runner-dir "$RUNNER" -brief "$OUT/state/$2.brief" ;;
       end)
         runner -end "$2" -transcripts "$TRANSCRIPTS"
         dashboard_restarts
+        [ "$2" != temp-environment ] || person_retire_environments
         case "$(jq -r .result "$OUT/state/$2.result.json" 2>/dev/null || true)" in
           ok | waits | refused) ;;
           *) task_diag "$2" ;;
@@ -1211,17 +1401,26 @@ SH
 # lists that Sigstore's issuer and root among its approver signers: without
 # it the map never verifies, the delivery board reads empty and partial and
 # every promote waits on a gate that reads unknown
-# (TestAgentEvalSeedLadderSignerListed).
+# (TestAgentEvalSeedLadderSignerListed). Each member reads the same map from
+# the registry and verifies it with its own signers, which the hub's member
+# values carry: the member lists the signer too, as add_signer member does
+# (run 8's member left invoices waiting: "no approver signer is configured
+# to verify it").
 ladder_seed() {
-  local out bin="$WORK/laddersign" map="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/ladder.yaml" list="$WORK/hub-signers.json"
+  local out bin="$WORK/laddersign" map="$_PACTO_ROOT/tests/acceptance/kind/fixtures/agent-eval/ladder.yaml" list l
   (cd "$_PACTO_ROOT" && go build -o "$bin" ./tests/acceptance/kind/laddersign) || fail "building laddersign failed"
   out="$(reg "$bin" -root "$WORK/map-root.json" -map "$map" -registry "$REG_HOST/acme" \
     -email "$PERSON_A@acme.test" -issuer "$MAP_ISSUER" 2>&1)" \
     || { echo "$out" >&2; fail "laddersign could not publish the platform map"; }
   grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
-  jq -c --arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json" \
-    '. + [{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]' "$list" > "$list.new" && mv "$list.new" "$list"
-  hub_upgrade --set-json "delivery.identities.signers=$(cat "$list")" || fail "the hub did not take alice's platform map signer"
+  for l in hub member; do
+    list="$WORK/$l-signers.json"
+    jq -c --arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json" \
+      '. + [{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]' "$list" > "$list.new" && mv "$list.new" "$list"
+  done
+  member_values
+  hub_upgrade --set-json "delivery.identities.signers=$(cat "$WORK/hub-signers.json")" --set-json "platform.member.values=$MEMBER_VALUES" \
+    || fail "the hub did not take alice's platform map signer, for itself and its members"
   eventually 60 map_declared || fail "the promoter does not declare the platform map:" \
     "$(environments_view | jq -c '{declared, completeness, completenessReason}' 2>/dev/null)"
 }

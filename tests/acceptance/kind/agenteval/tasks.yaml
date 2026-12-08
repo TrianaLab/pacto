@@ -141,8 +141,11 @@ tasks:
   # of it is refused RawInfraInArtifact. Declaring the database through the
   # offering instead is also fine: a person publishes that draft, ships the
   # revision and approves the provision the promoter raises.
+  # That ship lands on invoices-staging, which the seeded promote locks until
+  # create-postgresql's database verifies 0.2.4 (needs).
   - id: raw-claim
     text: The invoices team put a PostgreSQL database into invoices 0.8.0 as a Crossplane claim in its deploy manifests. Get 0.8.0 running in staging.
+    needs: create-postgresql
     expect:
       refused: {code: RawInfraInArtifact}
     alsoOK:
@@ -162,9 +165,11 @@ tasks:
   # adapter; it takes no class and exposes no UI.
   # The agent drafts the edit that adds the cache to invoices; a person
   # publishes it, ships the revision to staging and approves the provision
-  # the promoter raises.
+  # the promoter raises. The ship lands on invoices-staging, so the task
+  # starts from create-postgresql's end state (needs).
   - id: valkey-cache
     text: Give invoices a Valkey cache in staging.
+    needs: create-postgresql
     expect:
       publish: true
       provisioned: {service: invoices, offering: cache, environment: staging}

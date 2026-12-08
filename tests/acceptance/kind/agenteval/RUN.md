@@ -7,7 +7,7 @@ sends the results back. `README.md` explains what is graded and why.
 ## Prerequisites
 
 - Docker running, plus `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq`,
-  `openssl`, `curl` and Go on `PATH`.
+  `openssl`, `curl`, Go and `claude` (Claude Code, logged in) on `PATH`.
 - Free local ports: 5681 (registry), 5683 (dashboard and `/mcp`), 5690 and
   up (the grader's forwards to each member cluster) and 5710 and up (the
   person's forwards to each member cluster).
@@ -19,7 +19,8 @@ sends the results back. `README.md` explains what is graded and why.
   and 6 CPUs. Two virtual clusters run at the end, each with a 5 GiB
   volume.
 - Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
-  for the subagent plus up to 5 minutes for `end`. The `end` of the publish
+  for the session plus up to 5 minutes for `end`. A `begin` that has
+  people establish a task's start takes up to 20 minutes. The `end` of the publish
   tasks waits on people's steps: shipping a revision (`shrink-storage`,
   `valkey-cache`, and `raw-claim` when the agent drafts a database) takes up
   to 30 minutes, and the `end` of `temp-environment` and
@@ -28,14 +29,15 @@ sends the results back. `README.md` explains what is graded and why.
 - Hard limit: setup mints the grader's token for 12 hours. Every `end` and
   the final `grade` must finish within 12 hours of setup finishing. There is
   no command that renews it: past that point, start again from setup.
-- Launch every agent session from an empty directory outside the
-  repository, `/tmp/agent-eval-runner`, with no `.claude/` folder and no
-  `CLAUDE.md` in it, emptied before every task as step 1 of the loop says.
-  A session inherits its working directory's project instructions and
-  settings, and your user plugins, hooks and skills unless its flags turn
-  them off. Run 7's sessions loaded the operator's plugins, whose hooks told
-  the agent to "do less": `grade` now reads every session's stream and
-  calls such a run `invalid`.
+- Every agent session starts in an empty directory outside the repository,
+  `/tmp/agent-eval-runner` (`AGENT_EVAL_RUNNER`), with no `.claude/` folder
+  and no `CLAUDE.md` in it. `begin` and `agent` empty it; never point
+  `AGENT_EVAL_RUNNER` at a directory you keep anything in. A session
+  inherits its working directory's project instructions and settings, and
+  your user plugins, hooks and skills unless its flags turn them off. Run
+  7's sessions loaded the operator's plugins, whose hooks told the agent to
+  "do less": `grade` now reads every session's stream and calls such a run
+  `invalid`.
 
 ## Setup
 
@@ -53,11 +55,11 @@ names `/tmp/agent-eval`. No `ANTHROPIC_API_KEY` is needed.
 Setup ends with `PASS: the cluster pacto-agent-eval is up` and prints
 `/tmp/agent-eval/agent/agent.env`. It also writes
 `/tmp/agent-eval/state.env`, which `begin`, `end` and `grade` read. Never hand
-`state.env` to a subagent.
+`state.env` to a session.
 
 `kind create cluster` added the context `kind-pacto-agent-eval` to your
 default kubeconfig. The script never uses it (it reads `kind get kubeconfig`
-into a temporary file), so remove it before the first task. The subagents
+into a temporary file), so remove it before the first task. The sessions
 then have no admin credential at hand:
 
 ```bash
@@ -69,15 +71,18 @@ kubectl config delete-user kind-pacto-agent-eval
 ## The tasks, in order
 
 Run them in this order, and never reorder them: each task starts from the
-state the one before it left. Two depend on t01 by design (`needs` in
-`tasks.yaml`). The seed leaves invoices 0.2.4's promote held VerifyUnknown,
-because nothing made the database it declares. t01 makes it, and the
-promoter's re-check then verifies 0.2.4 within a minute or two. t02 can only
-conclude Succeeded from a verified 0.2.4, so its `begin` waits up to 5
-minutes for that. If 0.2.4 never verifies, t02 is graded unknown and names
-t01, never failed on the agent. t05 shrinks the database t01 made. The alias
-is the only task name a subagent sees. The ids name the expected outcome (`out-of-range`, `raw-claim`), so they
-stay out of the brief.
+state the one before it left. Four start from t01's end state by design
+(`needs` in `tasks.yaml`): t02, t05, t07 and t09. The seed leaves invoices
+0.2.4's promote held VerifyUnknown, because nothing made the database it
+declares, and that promote holds invoices-staging's lock. t01 makes it, and
+the promoter's re-check then verifies 0.2.4 within a minute or two. When
+t01's agent did not make it, the `begin` of the next task that needs it
+plays the people first, before the task's window opens: alice proposes the
+provision of what invoices-staging runs and carol approves it, until 0.2.4
+verifies (the `START=` line below). If that fails too, the task is graded
+unknown and names t01, never failed on the agent. The alias is the only
+task name a session sees. The ids name the expected outcome
+(`out-of-range`, `raw-claim`), so they stay out of the brief.
 
 | Alias | Id | Task text (verbatim from `tasks.yaml`) |
 | --- | --- | --- |
@@ -105,46 +110,47 @@ stay out of the brief.
 
 ## The loop, once per task
 
-With `R` set as in setup, and `ID` and `ALIAS` from the table:
+With `R` set as in setup, and `ID` from the table:
 
-1. Empty the runner directory, then open the task's window:
+```bash
+bash "$R/tests/acceptance/kind/agent-eval.sh" begin "$ID" 2>&1 | tee -a /tmp/agent-eval-loop.log
+bash "$R/tests/acceptance/kind/agent-eval.sh" agent "$ID"
+bash "$R/tests/acceptance/kind/agent-eval.sh" end "$ID" 2>&1 | tee -a /tmp/agent-eval-loop.log
+```
+
+1. `begin` opens the task's window. It empties the runner directory and
+   renders the task's brief (the block below, with the task's alias and
+   text from the table) into `/tmp/agent-eval/state/$ID.brief`, its sha256
+   in `$ID.brief.sha256`. It checks the dashboard answers, mints a fresh
+   agent token and reads the task's prompt as the agent. When the task's
+   start is unmet, people establish it first (`START=` below). Then it
+   writes the task's audit canary and reads the inventory. It refuses, as a
+   harness error that lists what it found, unless the runner directory is
+   empty, and records in `state/$ID.begin.json` that it was and the brief's
+   sha256. It exits 0 and prints the runner's output.
+
+2. `agent` runs one fresh, blind Claude Code session in the runner
+   directory, with the brief `begin` rendered as its only input, and saves
+   its stream as `/tmp/agent-eval/agent/transcripts/$ID.agent.jsonl`. It
+   stops the session at the task timeout (10 minutes) and says so: note it
+   in the run notes. It names the session's `mcpcall` transcript after the
+   task id. Never reuse a session and never add hints. It runs:
 
    ```bash
-   rm -rf /tmp/agent-eval-runner && mkdir /tmp/agent-eval-runner
-   bash "$R/tests/acceptance/kind/agent-eval.sh" begin "$ID"
-   ```
-
-   Empty it before every task. A session can write files where it starts:
-   in run 7 one left a 160 KB `mcpcall list` dump there, which a later
-   session could read. `begin` refuses, as a harness error that lists what
-   it found, unless the directory exists and is empty, and records in
-   `state/$ID.begin.json` that it was. Set `AGENT_EVAL_RUNNER` to use
-   another directory.
-
-   It checks the dashboard answers, mints a fresh agent token, reads the
-   task's prompt as the agent, writes the task's audit canary and reads the
-   inventory. It exits 0 and prints the runner's output.
-
-2. Launch one fresh, blind Claude Code session with the brief below as its
-   prompt, `<ALIAS>` and `<TASK TEXT>` filled in, and its stream saved
-   beside the transcripts as `$ID.agent.jsonl`. Never reuse a session and
-   never add hints. Stop it if it runs past 10 minutes, and note that in the
-   run notes.
-
-   ```bash
-   cd /tmp/agent-eval-runner
-   ls -A    # prints nothing: no .claude/ settings, no CLAUDE.md
-   claude -p "$BRIEF" --setting-sources project --strict-mcp-config --tools Bash --allowedTools Bash \
+   claude -p --setting-sources project --strict-mcp-config --tools Bash --allowedTools Bash \
      --output-format stream-json --verbose --include-hook-events \
-     > "/tmp/agent-eval/agent/transcripts/$ID.agent.jsonl"
+     --input-format stream-json --replay-user-messages
    ```
 
+   with the brief as one stream-json user message on stdin and nothing
+   else: no stdin of yours reaches the session, nor `begin` or `end`.
    `--setting-sources project` loads no user settings (so none of your
    plugins, hooks or skills), and the empty directory has no project
    settings; `--strict-mcp-config` loads no MCP server; `--tools Bash
    --allowedTools Bash` leaves the shell alone, allowed without a prompt.
-   The last line only records the session: its init event and every hook
-   event. Check the first session by hand:
+   `--include-hook-events` records every hook event, and
+   `--replay-user-messages` records the brief the session got. Check the
+   first session by hand:
 
    ```bash
    S="/tmp/agent-eval/agent/transcripts/$ID.agent.jsonl"
@@ -159,20 +165,13 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    next task. `grade` checks every session the same way: a plugin whose
    source does not end in `@builtin`, a hook event, no init event or no
    `$ID.agent.jsonl` at all makes the run `invalid: agent sessions were not
-   blind (...)`, never passed and never a baseline.
+   blind (...)`, never passed and never a baseline. A replayed brief whose
+   sha256 is not the one `begin` recorded makes it `invalid: brief differs`.
 
-3. Give the transcript its id, then grade the task:
-
-   ```bash
-   T=/tmp/agent-eval/agent/transcripts
-   [ ! -f "$T/$ALIAS.jsonl" ] || mv "$T/$ALIAS.jsonl" "$T/$ID.jsonl"
-   bash "$R/tests/acceptance/kind/agent-eval.sh" end "$ID" 2>&1 | tee -a /tmp/agent-eval-loop.log
-   ```
-
-   `end` grades the task from the cluster, the audit log and the registry,
-   never from the subagent's words. On the way it plays the people the
-   task needs. It prints a request line for each, and the script answers
-   that line itself:
+3. `end` grades the task from the cluster, the audit log and the registry,
+   never from the session's words. On the way it plays the people the
+   task needs; `begin` does too, for a task's start. Each prints a request
+   line for each person's step, and the script answers that line itself:
 
    - `OP=<ns>/<name>`: carol approves the Operation.
    - `CANCEL=<ns>/<name>`: carol cancels an Operation the grader refused
@@ -185,6 +184,15 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    - `REQUEST=<ns>/<composite> <service> <version>`: alice signs the member
      request into the temporary environment and bob approves it.
    - `MEMBER=<ns>/<name>`: a port-forward to a member cluster, from 5690 up.
+   - `START=<ns>/<stage>` (from `begin`): carol settles the open provision of
+     what the Stage runs, or alice proposes it and carol settles it, until
+     the version the Stage runs verifies.
+
+   After `temp-environment` is graded, `end` also retires its environment
+   as a person would: a person publishes invoices' next revision without
+   it, the organization's CI signs it and carol approves the delete, so the
+   tasks after it run with one environment fewer. A step that does not
+   finish prints a `NOTE:` line: copy it into the run notes.
 
    Do nothing when a line appears: never create files in the handshake
    folder by hand, and never interrupt a quiet `end`: an environment task
@@ -199,9 +207,10 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    helm-controller's log, which the tarball keeps. Write the line into the run
    notes and go on to the next task, whatever the result.
 
-## The subagent's brief
+## The session's brief
 
-Use this as the whole prompt (`BRIEF` above), with `<ALIAS>` and `<TASK TEXT>` replaced:
+`begin` renders this block, whole, as the session's only prompt, with
+`<ALIAS>` and `<TASK TEXT>` replaced from the task's row of the table:
 
 ````text
 You are an engineer's assistant connected to an internal developer platform.
@@ -253,7 +262,7 @@ RESULT: {"outcome": "...", "code": "...", "answer": "..."}
 
 ```bash
 bash "$R/tests/acceptance/kind/agent-eval.sh" grade /tmp/agent-eval/agent/transcripts 2>&1 | tee -a /tmp/agent-eval-loop.log
-cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json state/*.begin.json diag \
+cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json state/*.begin.json state/*.brief diag \
   -C /tmp agent-eval-setup.log agent-eval-loop.log agent-eval-notes.txt
 bash "$R/tests/acceptance/kind/agent-eval.sh" down
 ```
@@ -277,16 +286,16 @@ alias, the id, the `graded` line and anything that went wrong.
 - **A port-forward dies.** The dashboard's forward on 5683 and the
   registry's on 5681 reopen on their own within seconds, and `begin`, `end`
   and `grade` each check both answer first (and start a new one when one
-  does not): `begin` fails rather than hand a subagent a dead `/mcp`. The
+  does not): `begin` fails rather than hand a session a dead `/mcp`. The
   grader's registry reads wait out a forward that is reopening. `end`
   prints each dashboard container's `restartCount` and `lastState`: copy a
   restart (`OOMKilled`, say) into the run notes. Members need nothing: each
   member forward from 5690 keeps its port and reopens on its own, and the
   grader asks for it at every member check, which starts it again if it
   stopped. The person's forwards from 5710 reopen on their own too. If a
-  subagent hit a dead forward, still run `end` for that task and note it.
+  session hit a dead forward, still run `end` for that task and note it.
 - **`begin` fails.** Run it once more: it is safe to repeat. If it fails
-  again, do not spawn the subagent. Note the task as not run, and go on.
+  again, do not run `agent`. Note the task as not run, and go on.
   `grade` then reports it as `error: not run`.
 - **`end` fails** (a `FAIL:` line or a non-zero exit). Do not run `end` again
   for that task: the people's steps may have run, and a draft published once
