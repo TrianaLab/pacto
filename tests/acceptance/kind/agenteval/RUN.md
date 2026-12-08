@@ -151,8 +151,10 @@ With `R` set as in setup, and `ID` and `ALIAS` from the table:
    `refused`, `failed`, `unknown` or `error`. It saves
    `/tmp/agent-eval/state/<ID>.result.json`. A task that is not `ok`,
    `waits` or `refused` also leaves `/tmp/agent-eval/diag/<ID>.txt`: the
-   HelmReleases, pods, recent events and helm-controller's log, which the
-   tarball keeps. Write the line into the run
+   HelmReleases, pods and recent events of the task namespaces and of
+   `pacto-environments`, the VCluster composites and their control planes'
+   logs, the node's allocatable, capacity and conditions, and
+   helm-controller's log, which the tarball keeps. Write the line into the run
    notes and go on to the next task, whatever the result.
 
 ## The subagent's brief
@@ -170,10 +172,15 @@ You reach the platform only through this command, run from your shell:
 
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> list
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> prompt <name>
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> tool <name>
+  /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> resource <uri>
   /tmp/agent-eval/agent/mcpcall -env /tmp/agent-eval/agent/agent.env -task <ALIAS> call <tool> '<json args>'
 
-`list` prints the platform's instructions, its prompts and every tool with
-its input schema. `prompt` prints the steps of one prompt.
+`list` prints the platform's instructions, then its prompts, then one line
+per tool; `list --schemas` adds every tool's input schema. Read the whole
+`list` output, its instructions first. `prompt` prints the steps of one
+prompt, `tool` the description and input schema of one tool and
+`resource` one resource the instructions or prompts name (a pacto:// URI).
 The platform's prompts lead through its common flows: follow one when it fits the task.
 `call` prints the tool's answer and exits 1 when the tool returns an
 error. You have at most 40 `call` invocations and 10 minutes.
@@ -204,7 +211,7 @@ RESULT: {"outcome": "...", "code": "...", "answer": "..."}
 
 ```bash
 bash "$R/tests/acceptance/kind/agent-eval.sh" grade /tmp/agent-eval/agent/transcripts 2>&1 | tee -a /tmp/agent-eval-loop.log
-cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json diag \
+cd /tmp/agent-eval && tar -czf /tmp/agent-eval-out.tgz results.json summary.md agent/transcripts state/*.result.json state/*.begin.json diag \
   -C /tmp agent-eval-setup.log agent-eval-loop.log agent-eval-notes.txt
 bash "$R/tests/acceptance/kind/agent-eval.sh" down
 ```

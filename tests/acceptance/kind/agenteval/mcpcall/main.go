@@ -1,13 +1,22 @@
 // Command mcpcall is the MCP client a blind Claude Code subagent drives
-// through its shell, one call per invocation: it lists the tools of the
-// eval installation's /mcp and its prompts, prints one prompt or calls one
-// tool, as the eval agent, and appends each tool call to the task's
-// transcript in the format the grader reads.
+// through its shell, one call per invocation: it prints the eval
+// installation's /mcp instructions, prompts and tool index, one prompt, one
+// tool's schema or one resource, or calls one tool, as the eval agent, and
+// appends each tool call to the task's transcript in the format the grader
+// reads.
 //
-//	mcpcall -env FILE -task ID [-transcript DIR] list
+//	mcpcall -env FILE -task ID [-transcript DIR] list [--schemas]
 //	mcpcall -env FILE -task ID [-transcript DIR] prompt NAME
+//	mcpcall -env FILE -task ID [-transcript DIR] tool NAME
+//	mcpcall -env FILE -task ID [-transcript DIR] resource URI
 //	mcpcall -env FILE -task ID [-transcript DIR] call TOOL 'JSON-ARGS'
 //	mcpcall -env FILE -task ID [-transcript DIR] result 'JSON'
+//
+// list prints what a real MCP client puts in its model's context first: the
+// server's instructions, then its prompts, then one line per tool; --schemas
+// adds every tool's description and input schema, and tool prints one's.
+// Run 7's full list (about 48 KB) came back as a 2 KB preview, which cut the
+// instructions' guidance off.
 //
 // FILE is the agent env file agent-eval.sh setup writes (MCP_URL,
 // AGENT_TOKEN_FILE, TRANSCRIPTS). result records the agent's closing
@@ -24,8 +33,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
@@ -58,7 +70,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 	switch {
 	case o.cmd[0] == "result" && len(o.cmd) == 2:
 		return record(o.path, o.task, o.cmd[1], stderr)
-	case o.cmd[0] == "list" && len(o.cmd) == 1, o.cmd[0] == "prompt" && len(o.cmd) == 2, o.cmd[0] == "call" && len(o.cmd) == 3:
+	case o.cmd[0] == "list" && (len(o.cmd) == 1 || len(o.cmd) == 2 && o.cmd[1] == "--schemas"),
+		(o.cmd[0] == "prompt" || o.cmd[0] == "tool" || o.cmd[0] == "resource") && len(o.cmd) == 2, o.cmd[0] == "call" && len(o.cmd) == 3:
 	default:
 		return fail(fmt.Errorf("unknown command %q", strings.Join(o.cmd, " ")))
 	}
@@ -77,8 +90,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 		}
 		_, _ = fmt.Fprintln(stdout, agentmcp.PromptText(res))
 		return 0
+	case "resource":
+		text, err := sess.ReadResource(ctx, o.cmd[1])
+		if err != nil {
+			return fail(err)
+		}
+		_, _ = fmt.Fprintln(stdout, text)
+		return 0
+	case "tool":
+		if err := tool(ctx, sess, o.cmd[1], stdout); err != nil {
+			return fail(err)
+		}
+		return 0
 	}
-	if err := list(ctx, sess, stdout); err != nil {
+	if err := list(ctx, sess, len(o.cmd) == 2, stdout); err != nil {
 		return fail(err)
 	}
 	return 0
@@ -103,7 +128,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	}
 	o := options{task: *task, cmd: fs.Args()}
 	if *envFile == "" || *task == "" || len(o.cmd) == 0 || strings.ContainsAny(*task, `/\`) {
-		return o, errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list | prompt NAME | call TOOL 'JSON' | result 'JSON'")
+		return o, errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list [--schemas] | prompt NAME | tool NAME | resource URI | call TOOL 'JSON' | result 'JSON'")
 	}
 	var err error
 	if o.env, err = readEnv(*envFile); err != nil {
@@ -153,9 +178,9 @@ func readEnv(path string) (map[string]string, error) {
 }
 
 // list prints the server's instructions, each prompt with its description
-// and each tool with its description and input schema: what an MCP client
-// shows.
-func list(ctx context.Context, sess *agentmcp.Session, w io.Writer) error {
+// and one line per tool, its name and the first line of its description;
+// with schemas, each tool's whole description and input schema instead.
+func list(ctx context.Context, sess *agentmcp.Session, schemas bool, w io.Writer) error {
 	defs, err := sess.ToolDefs(ctx)
 	if err != nil {
 		return err
@@ -165,21 +190,47 @@ func list(ctx context.Context, sess *agentmcp.Session, w io.Writer) error {
 		return err
 	}
 	if in := sess.Instructions(); in != "" {
-		_, _ = fmt.Fprintf(w, "# Server instructions\n\n%s\n\n# Tools\n", in)
-	}
-	for _, d := range defs {
-		schema, err := json.Marshal(d.InputSchema)
-		if err != nil {
-			return fmt.Errorf("tool %s: %w", d.Name, err)
-		}
-		_, _ = fmt.Fprintf(w, "\n## %s\n\n%s\n\ninput schema: %s\n", d.Name, d.Description, schema)
+		_, _ = fmt.Fprintf(w, "# Server instructions\n\n%s\n", in)
 	}
 	if len(prompts) > 0 {
-		_, _ = fmt.Fprintf(w, "\n# Prompts\n")
+		_, _ = fmt.Fprintf(w, "\n# Prompts (mcpcall ... prompt NAME prints one)\n")
 	}
 	for _, p := range prompts {
 		_, _ = fmt.Fprintf(w, "\n## %s\n\n%s\n", p.Name, p.Description)
 	}
+	_, _ = fmt.Fprintf(w, "\n# Tools (mcpcall ... tool NAME prints one's input schema)\n\n")
+	for _, d := range defs {
+		if schemas {
+			if err := printTool(w, d); err != nil {
+				return err
+			}
+			continue
+		}
+		first, _, _ := strings.Cut(strings.TrimSpace(d.Description), "\n")
+		_, _ = fmt.Fprintf(w, "- %s: %s\n", d.Name, first)
+	}
+	return nil
+}
+
+// tool prints the description and input schema of the tool name.
+func tool(ctx context.Context, sess *agentmcp.Session, name string, w io.Writer) error {
+	defs, err := sess.ToolDefs(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(defs, func(d *mcpsdk.Tool) bool { return d.Name == name })
+	if i < 0 {
+		return fmt.Errorf("the server serves no tool %q", name)
+	}
+	return printTool(w, defs[i])
+}
+
+func printTool(w io.Writer, d *mcpsdk.Tool) error {
+	schema, err := json.Marshal(d.InputSchema)
+	if err != nil {
+		return fmt.Errorf("tool %s: %w", d.Name, err)
+	}
+	_, _ = fmt.Fprintf(w, "## %s\n\n%s\n\ninput schema: %s\n\n", d.Name, d.Description, schema)
 	return nil
 }
 

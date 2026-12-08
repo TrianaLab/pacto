@@ -274,6 +274,22 @@ func (s *Session) Prompts(ctx context.Context) ([]*mcpsdk.Prompt, error) {
 	})
 }
 
+// ReadResource reads the resource uri and returns the text of its
+// contents, one per line.
+func (s *Session) ReadResource(ctx context.Context, uri string) (string, error) {
+	res, err := onSession(ctx, s, func(cs *mcpsdk.ClientSession) (*mcpsdk.ReadResourceResult, error) {
+		return cs.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: uri})
+	})
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", uri, err)
+	}
+	texts := make([]string, 0, len(res.Contents))
+	for _, c := range res.Contents {
+		texts = append(texts, c.Text)
+	}
+	return strings.Join(texts, "\n"), nil
+}
+
 // PromptText is the text of res's messages, one per line.
 func PromptText(res *mcpsdk.GetPromptResult) string {
 	var texts []string

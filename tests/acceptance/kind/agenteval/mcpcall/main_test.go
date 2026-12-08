@@ -23,7 +23,7 @@ func fakeMCP(t *testing.T) (url string, seen *[]string) {
 	var got []string
 	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, &mcpsdk.ServerOptions{Instructions: "fake instructions"})
 	obj := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"type": "string"}}}
-	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "search tool", InputSchema: obj},
+	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "search tool\nIt searches the fleet by name.", InputSchema: obj},
 		func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 			got = append(got, req.Session.InitializeParams().ClientInfo.Name+" "+string(req.Params.Arguments))
 			return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "found reports"}}}, nil
@@ -35,6 +35,10 @@ func fakeMCP(t *testing.T) (url string, seen *[]string) {
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote", Description: "promote prompt"},
 		func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 			return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "1. Plan with search."}}}}, nil
+		})
+	s.AddResource(&mcpsdk.Resource{URI: "pacto://agent-context", Name: "agent context"},
+		func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
+			return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: "pacto://agent-context", Text: "you act for alice"}}}, nil
 		})
 	h := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
 		got = append(got, r.Header.Get("Authorization"))
@@ -55,20 +59,64 @@ func envFile(t *testing.T, url string) (env, dir string) {
 	return env, filepath.Join(dir, "transcripts")
 }
 
-func TestListPrintsInstructionsToolsAndSchemas(t *testing.T) {
+// TestListPrintsInstructionsPromptsThenAToolIndex: list puts the server's
+// instructions first, the prompts next and one line per tool last, no
+// schema (run 7's 48 KB list came back as a 2 KB preview); --schemas and
+// tool print the schemas.
+func TestListPrintsInstructionsPromptsThenAToolIndex(t *testing.T) {
 	url, _ := fakeMCP(t)
 	env, dir := envFile(t, url)
 	var out, errb bytes.Buffer
 	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list"}, &out, &errb, dial); code != 0 {
 		t.Fatalf("code %d, stderr %s", code, errb.String())
 	}
-	for _, want := range []string{"fake instructions", "## refuse", "## search", "search tool", `"properties"`, "# Prompts", "## pacto_promote", "promote prompt"} {
-		if !strings.Contains(out.String(), want) {
-			t.Fatalf("list lacks %q:\n%s", want, out.String())
+	got := out.String()
+	at := func(s string) int {
+		i := strings.Index(got, s)
+		if i < 0 {
+			t.Fatalf("list lacks %q:\n%s", s, got)
 		}
+		return i
+	}
+	if !(at("fake instructions") < at("## pacto_promote") && at("## pacto_promote") < at("promote prompt") &&
+		at("promote prompt") < at("- refuse: refuse tool\n") && at("- refuse: refuse tool\n") < at("- search: search tool\n")) {
+		t.Fatalf("list is not instructions, prompts, tool index in order:\n%s", got)
+	}
+	if strings.Contains(got, `"properties"`) || strings.Contains(got, "It searches the fleet") {
+		t.Fatalf("list prints schemas or whole descriptions:\n%s", got)
+	}
+	out.Reset()
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list", "--schemas"}, &out, &errb, dial); code != 0 ||
+		!strings.Contains(out.String(), `"properties"`) || !strings.Contains(out.String(), "It searches the fleet") ||
+		!strings.Contains(out.String(), "## refuse") {
+		t.Fatalf("list --schemas: code %d, stdout %s", code, out.String())
+	}
+	out.Reset()
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "tool", "search"}, &out, &errb, dial); code != 0 ||
+		!strings.Contains(out.String(), "## search") || !strings.Contains(out.String(), `"properties"`) || strings.Contains(out.String(), "refuse") {
+		t.Fatalf("tool search: code %d, stdout %s", code, out.String())
+	}
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "tool", "missing"}, &out, &errb, dial); code != 2 {
+		t.Fatalf("an unknown tool: code %d", code)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
-		t.Fatal("list wrote a transcript")
+		t.Fatal("list or tool wrote a transcript")
+	}
+}
+
+func TestResourcePrintsItsText(t *testing.T) {
+	url, _ := fakeMCP(t)
+	env, dir := envFile(t, url)
+	var out, errb bytes.Buffer
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "resource", "pacto://agent-context"}, &out, &errb, dial); code != 0 ||
+		strings.TrimSpace(out.String()) != "you act for alice" {
+		t.Fatalf("code %d, stdout %q, stderr %s", code, out.String(), errb.String())
+	}
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "resource", "pacto://missing"}, &out, &errb, dial); code != 2 {
+		t.Fatalf("an unknown resource: code %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
+		t.Fatal("resource wrote a transcript")
 	}
 }
 
@@ -154,6 +202,9 @@ func TestUsageErrorsRecordNothing(t *testing.T) {
 		{"-env", env, "-task", "t1", "result", "[1]"},
 		{"-env", env, "-task", "t1", "frobnicate"},
 		{"-env", env, "-task", "t1", "prompt"},
+		{"-env", env, "-task", "t1", "tool"},
+		{"-env", env, "-task", "t1", "resource"},
+		{"-env", env, "-task", "t1", "list", "--verbose"},
 		{"-env", filepath.Join(dir, "missing.env"), "-task", "t1", "list"},
 	} {
 		if code := run(t.Context(), args, &out, &errb, dial); code != 2 {
