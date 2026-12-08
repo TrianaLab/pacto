@@ -125,9 +125,12 @@ spec:
                 resources:
                   requests: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
                   limits: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                # The chart refuses a size without persistence.
                 persistence:
                   enabled: {{ $spec.persistence }}
+                  {{- if $spec.persistence }}
                   size: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}
+                  {{- end }}
                 networkPolicy:
                   enabled: true
                   allowExternal: false

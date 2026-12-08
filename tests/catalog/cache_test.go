@@ -76,8 +76,9 @@ func xrdSpec(t *testing.T, path string) map[string]any {
 
 // TestCacheNeverReplicatesWithoutPersistence: the pinned valkey chart
 // (1.0.0) fails to render when replica.enabled is on and persistence is
-// off or has no size. Each starter composition, rendered with the XRD's
-// defaults and with persistence on, never composes that: a cache without
+// off or has no size, and when persistence is off and has a size. Each
+// starter composition, rendered with the XRD's defaults and with
+// persistence on, never composes either: a cache without
 // persistence runs one standalone server, a persistent one replicates
 // onto a sized volume. Both XRDs refuse more than one replica without
 // persistence.
@@ -93,6 +94,10 @@ func TestCacheNeverReplicatesWithoutPersistence(t *testing.T) {
 			persistence := values["persistence"].(map[string]any)
 			if replica["enabled"] == true && (persistence["enabled"] != true || persistence["size"] == "") {
 				t.Errorf("%s %s: replica %v with persistence %v fails the chart", c.pkg, name, replica, persistence)
+			}
+			// The chart refuses a size without persistence too.
+			if size, sized := persistence["size"]; sized != (persistence["enabled"] == true) || (sized && size == "") {
+				t.Errorf("%s %s: persistence %v: a size only with persistence on, and then always", c.pkg, name, persistence)
 			}
 			if want := name == "persistent"; replica["enabled"] != want {
 				t.Errorf("%s %s: replica.enabled %v, want %v", c.pkg, name, replica["enabled"], want)
