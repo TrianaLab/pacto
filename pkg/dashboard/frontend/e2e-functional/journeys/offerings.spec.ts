@@ -102,6 +102,15 @@ test.describe('UC-GP-ACCEPT', () => {
     await expect(ctl(page, '+ New golden path')).toBeVisible();
     await expect(ctl(page, 'Accept as golden path')).toBeVisible();
   });
+  test('[UC-GP-ACCEPT] happy: accepting from the list asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
+    await open(page, '#/offerings?tab=golden-paths');
+    await ctl(page, 'Accept as golden path').first().click();
+    const s = page.locator('#pacto-signin');
+    await expect(s, 'the person signs in again before Pacto signs as them').toBeVisible({ timeout: 5000 });
+    await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page).toHaveURL(/[?&]signed=/);
+    await expect(page.locator('#toast'), 'the acceptance is signed after the sign-in').toContainText(/is a declared golden path, signed by you/, { timeout: 8000 });
+  });
   test('[UC-GP-ACCEPT] edge: an unknown golden path gives an honest answer', async ({ page }) => {
     await unknownEntity(page, '#/golden-paths/no-such-path-e2e');
   });

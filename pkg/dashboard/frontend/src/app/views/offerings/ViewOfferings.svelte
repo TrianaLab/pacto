@@ -17,6 +17,9 @@
   import { fmt, plural, q, withQ, detailHref, navTo } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
+  import { whyText } from '../../data/errors.ts';
+  import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
+  import { untrack } from 'svelte';
   import { toast } from '../../ui.svelte.ts';
   import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -55,19 +58,29 @@
   const accepting = $derived(gp ? G.find((g) => g.key === route.query.get('accept') && g.prov === 'inferred') : undefined);
   let busy = $state(false);
   let result = $state<{ ok: boolean; text: string; code?: string } | null>(null);
-  async function acceptGp(g: Gp) {
-    busy = true; result = null;
-    try {
-      const p = await api.fleetDeclare({ serviceKey: g.key });
-      if (p.refusal || !p.plan) { result = { ok: false, code: p.refusal?.code, text: p.refusal?.message || 'Pacto has no plan to accept it' }; return; }
-      const sign = p.signing.mode === 'fresh-login';
-      if (!sign && !p.write.available) { result = { ok: false, text: p.write.reason || p.noDraft || 'This dashboard cannot write the declaration' }; return; }
-      const r = await api.fleetDeclareAccept({ serviceKey: g.key, intentDigest: p.plan.intentDigest, mode: sign ? 'sign' : 'draft' });
-      if (r.refusal) { result = { ok: false, code: r.refusal.code, text: r.refusal.message || 'Pacto refused it' }; return; }
-      forget();
-      result = { ok: true, text: r.draft ? `Saved as ${r.tag || 'a draft'}: a person signs it before ${g.n} is a golden path` : `${g.n} is a declared golden path, signed by you${r.published ? `: ${r.published}` : ''}` };
-    } catch (e) { result = { ok: false, text: (e as Error).message || 'Pacto did not answer' }; } finally { busy = false; if (result) toast(`${result.code ? result.code + ': ' : ''}${result.text}`, 6000); }
+  // the write the plan allows: signed by the person after a fresh sign-in that comes back here with ?signed=, else a draft
+  const keepGp = (intent: string) => `pacto-accept-gp:${intent}`;
+  async function accepted(g: Gp, intentDigest: string, mode: 'sign' | 'draft') {
+    const r = await api.fleetDeclareAccept({ serviceKey: g.key, intentDigest, mode });
+    if (r.refusal) { result = { ok: false, code: r.refusal.code, text: r.refusal.message || 'Pacto refused it' }; return; }
+    forget();
+    result = { ok: true, text: r.draft ? `Saved as ${r.tag || 'a draft'}: a person signs it before ${g.n} is a golden path` : `${g.n} is a declared golden path, signed by you${r.published ? `: ${r.published}` : ''}` };
   }
+  async function runAccept(f: () => Promise<string | null>) {
+    busy = true; result = null;
+    try { const stop = await f(); if (stop) result = { ok: false, text: stop }; } catch (e) { result = { ok: false, text: whyText(e) }; } finally { busy = false; if (result) toast(`${result.code ? result.code + ': ' : ''}${result.text}`, 6000); }
+  }
+  const acceptGp = (g: Gp) => runAccept(async () => {
+    const p = await api.fleetDeclare({ serviceKey: g.key });
+    if (p.refusal || !p.plan) { result = { ok: false, code: p.refusal?.code, text: p.refusal?.message || 'Pacto has no plan to accept it' }; return null; }
+    return runSignedWrite(p, { verb: 'accept', key: keepGp, keep: { key: g.key }, back: (i) => withQ('#/offerings', { tab: 'golden-paths', accept: g.key, signed: i }), draft: (i) => accepted(g, i, 'draft') });
+  });
+  // back from the signing login: planned again and signed only when the person is signed in and the plan still matches
+  $effect(() => {
+    const signed = route.query.get('signed'), g = accepting;
+    if (!signed || !g) return;
+    untrack(() => runAccept(() => resumeSignedWrite(signed, { verb: 'accept', key: keepGp, replan: () => api.fleetDeclare({ serviceKey: g.key, intentDigest: signed }), sign: () => accepted(g, signed, 'sign') })));
+  });
   const portalOf = (g: Gp) => g.pub.split(' (')[0] || 'its catalog';
 </script>
 

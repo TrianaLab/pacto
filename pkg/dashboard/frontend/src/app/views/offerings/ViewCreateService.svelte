@@ -19,7 +19,7 @@
   import { scope } from '../../kit/scope.ts';
   import { api, type CreateServiceAnswer, type CreateServiceAcceptAnswer } from '../../../lib/api.ts';
   import { createFieldError } from '../../../lib/createService.ts';
-  import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+  import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
   import { zip } from '../../../lib/zip.ts';
   import { sigOf, type GoldenPath } from '../../data/api/offerings.ts';
   import { followsWords, type PlatformMap } from '../../data/api/arrives.ts';
@@ -87,13 +87,7 @@
     done = null;
     const p = await ask();
     if (!p.plan?.intentDigest || p.refusal || p.refusals?.length) return;
-    if (!p.write.available) { error = p.write.reason || 'This dashboard cannot write the service; run the command below instead'; return; }
-    if (p.signing.mode !== 'fresh-login') return write('draft', p);
-    const back = `#/golden-paths/${encodeURIComponent(name)}/create?signed=${encodeURIComponent(p.plan.intentDigest)}`;
-    try { sessionStorage.setItem(keep(p.plan.intentDigest), JSON.stringify({ svc, owner, namespace, repository, language })); } catch { /* the person fills the form again */ }
-    if (hostSignsIn()) signIn(back, true);
-    else if (p.signTicket) location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket)}&return=${encodeURIComponent(location.pathname + back)}`);
-    else error = p.signing.reason || 'Signing needs a sign-in with the identity provider';
+    error = (await runSignedWrite(p, { verb: 'publish', key: keep, keep: { svc, owner, namespace, repository, language }, back: (i) => `#/golden-paths/${encodeURIComponent(name)}/create?signed=${encodeURIComponent(i)}`, draft: () => write('draft', p) })) ?? '';
   });
 
   // Back from the signing login: the inputs kept for that intent, planned again and signed when the plan still matches.
@@ -101,17 +95,10 @@
     const signed = route.query.get('signed');
     if (!signed || !gp) return;
     untrack(() => run(async () => {
-      let kept: { svc: string; owner: string; namespace: string; repository: string; language?: string } | null = null;
-      try { kept = JSON.parse(sessionStorage.getItem(keep(signed)) || 'null'); } catch { kept = null; }
-      if (!kept) return;
-      ({ svc, owner, repository } = kept);
-      nsKept = kept.namespace;
-      language = kept.language ?? language;
-      const p = await ask(signed);
-      if (!p.signedIn) { error = 'Your signing login expired or was used: publish and sign again'; return; }
-      if (p.plan?.intentDigest !== signed) { error = 'The plan changed while you signed in, so publish and sign again'; return; }
-      await write('sign', p);
-      try { sessionStorage.removeItem(keep(signed)); } catch { /* nothing kept */ }
+      let p: CreateServiceAnswer | null = null;
+      error = (await resumeSignedWrite<{ svc: string; owner: string; namespace: string; repository: string; language?: string }>(signed, { verb: 'publish', key: keep,
+        replan: async (kept) => { ({ svc, owner, repository } = kept); nsKept = kept.namespace; language = kept.language ?? language; return (p = await ask(signed)); },
+        sign: () => write('sign', p!) })) ?? '';
     }));
   });
 

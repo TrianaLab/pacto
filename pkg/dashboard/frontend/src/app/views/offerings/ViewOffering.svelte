@@ -27,7 +27,7 @@
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
-  import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+  import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
   import { offeringCode, type OfferingPage } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
@@ -84,29 +84,14 @@
   const acceptSign = () => run(async () => {
     const p = await api.fleetDeclare(body());
     if (p.refusal) { refusal = p.refusal; return; }
-    if (!p.plan?.intentDigest) { error = 'Pacto returned no plan to accept'; return; }
-    if (!p.write.available) { error = p.write.reason || 'This dashboard cannot write the acceptance; run the command instead'; return; }
-    if (p.signing.mode !== 'fresh-login') { if (p.noDraft) { error = p.noDraft; return; } return write('draft', p.plan.intentDigest); }
-    const back = `#/offerings/${encodeURIComponent(name)}?accept=1&signed=${encodeURIComponent(p.plan.intentDigest)}`;
-    try { sessionStorage.setItem(keep(p.plan.intentDigest), JSON.stringify({ version, owner })); } catch { /* the person fills the form again */ }
-    if (hostSignsIn()) signIn(back, true);
-    else if (p.signTicket) location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket)}&return=${encodeURIComponent(location.pathname + back)}`);
-    else error = p.signing.reason || 'Signing needs a sign-in with the identity provider';
+    error = (await runSignedWrite(p, { verb: 'accept', key: keep, keep: { version, owner }, back: (i) => `#/offerings/${encodeURIComponent(name)}?accept=1&signed=${encodeURIComponent(i)}`, draft: (i) => write('draft', i) })) ?? '';
   });
   // Back from the signing login: the inputs kept for that intent, planned again and signed when the plan still matches.
   $effect(() => {
     const signed = route.query.get('signed');
     if (!signed || !o || !inferred) return;
     untrack(() => run(async () => {
-      let kept: { version: string; owner: string } | null = null;
-      try { kept = JSON.parse(sessionStorage.getItem(keep(signed)) || 'null'); } catch { kept = null; }
-      if (!kept) return;
-      ({ version, owner } = kept);
-      const p = await api.fleetDeclare({ ...body(), intentDigest: signed });
-      if (!p.signedIn) { error = 'Your signing login expired or was used: accept and sign again'; return; }
-      if (p.plan?.intentDigest !== signed) { error = 'The plan changed while you signed in, so accept and sign again'; return; }
-      await write('sign', signed);
-      try { sessionStorage.removeItem(keep(signed)); } catch { /* nothing kept */ }
+      error = (await resumeSignedWrite<{ version: string; owner: string }>(signed, { verb: 'accept', key: keep, replan: (k) => { ({ version, owner } = k); return api.fleetDeclare({ ...body(), intentDigest: signed }); }, sign: () => write('sign', signed) })) ?? '';
     }));
   });
 </script>
