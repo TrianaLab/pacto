@@ -709,6 +709,25 @@ func TestRunnerDeletes(t *testing.T) {
 	}
 }
 
+// A delete is reported about the revision whose request the object served, the one its annotation names,
+// not the revision that dropped the configuration: the Evidence Server refuses a report about a
+// configuration a revision does not declare, so a report about the dropping revision would leave the
+// object's last Ready report standing, and a later revision asking for the same request again could read
+// it as its own. The Deleting report replaces it.
+func TestRunnerReportsADeleteAboutTheObjectsRevision(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	drop := intent(2, delivery.ProvisionDelete, nil)
+	drop.Revision = "ghcr.io/acme/invoices@sha256:8d2f000000000000000000000000000000000000000000000000000000000000"
+	e.push(e.key, drop)
+	e.tick()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.got) != 2 || e.got[1].EvidenceSet.ContractRef != "oci://"+consumerRef {
+		t.Fatalf("reports %+v", e.got)
+	}
+}
+
 func TestRunnerRefusesDeletes(t *testing.T) {
 	// A foreign object, and one whose kind cannot keep its resources.
 	foreign := render(t, change(delivery.ProvisionDelete), "staging", 1)

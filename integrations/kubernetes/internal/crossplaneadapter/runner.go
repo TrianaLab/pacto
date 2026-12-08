@@ -144,6 +144,11 @@ type outcome struct {
 	// cluster is, for an environment, the identity of the cluster it
 	// produced once Ready (nil while a status field is missing).
 	cluster *evidence.ProducedCluster
+	// revision is the consumer revision the report is about when it is not
+	// the intent's: a delete is about the revision whose request the object
+	// served, which still declares the configuration, so its Deleting report
+	// replaces that revision's last Ready one.
+	revision string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -598,7 +603,7 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
 		return outcome{}, err
 	}
-	return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
 }
 
 // appliedBy reports whether p already wrote u for c: it carries this use's
@@ -701,6 +706,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 	if o.why != "" {
 		log.Info("change not applied", "action", c.Action, "why", o.why)
 	}
+	p.Revision = cmp.Or(o.revision, p.Revision)
 	switch {
 	case p.Revision == "":
 		log.Info("no consumer revision to report about")
