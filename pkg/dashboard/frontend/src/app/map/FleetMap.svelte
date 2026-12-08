@@ -20,7 +20,7 @@
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
-  import { fmt, G, STL, complianceTone } from '../kit/kit.ts';
+  import { fmt, G, STL, complianceTone, q } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
@@ -86,6 +86,8 @@
   let etip = $state<{ l: number; t: number; e: ReturnType<typeof edgeTip> } | null>(null);
   let focusLive = $state('');
   const FL = $derived(focus.L);
+  let ctxPend = '';
+  $effect(() => { const c = q().get('ctx') ?? ''; ctxPend = c.startsWith('svc:') ? c.slice(4) : ''; if (ctxPend) request(); });
   // Details with a declared service selected (the 3D mockup copy's isoAuto): its neighbourhood fades in over the map in
   // isometric; zooming out, the crumb back to the map, another level or Escape fades back to the 2D map
   const isoKey = $derived(lv === 3 && !FL && sel && !sel.node.external && !sel.node.inferred ? nameOf(sel.node) : '');
@@ -144,7 +146,7 @@
     lv = level(gapOf(cam.view.k));
     // a highlighted service still to fly to reads the node pages even on the Groups level, to find where it is
     // ponytail: reads every group in view (the page cache bounds it); ask the server for the item's group if that grows
-    store.request(hi && hi.pan !== panned ? Math.max(lv, 1) : lv, inView.map((g) => g.key));
+    store.request((hi && hi.pan !== panned) || ctxPend ? Math.max(lv, 1) : lv, inView.map((g) => g.key));
     placed = [];
     const edges: PlacedEdge[] = [];
     for (const g of inView) {
@@ -158,6 +160,9 @@
     // the mockup's meHi: the highlighted service and its direct neighbours, flown to (kForGap(56)) once its node is drawn
     const subj = hi ? placed.find((p) => nameOf(p.node) === hi.name) : undefined;
     if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
+    // the mockup's syncMap: the context bar's service (?ctx=svc:<name>) is selected and flown to once its node is drawn
+    const cs = ctxPend ? placed.find((p) => nameOf(p.node) === ctxPend) : undefined;
+    if (cs) { ctxPend = ''; sel = cs; cam.go(viewFor(vp, cs.x, cs.y, Math.max(cam.view.k, kForGap(60)))); request(); }
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
     const t0 = performance.now();
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
