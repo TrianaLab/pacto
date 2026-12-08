@@ -298,7 +298,11 @@ Every name is `pacto_`, an area, then an optional object and verb; the
   condition or this server does not serve it, and `when` says which.
   `stopWhen` names the plan result that ends the flow at that call. A
   harness scores an agent's calls against the required ones without reading
-  the text.
+  the text, in order, with other calls allowed between them. A call one
+  agent turn may not reach is conditional: in `pacto_create_infrastructure`
+  the edit is skipped when the contract already uses the offering, and on a
+  server that stores drafts the provision waits until a person publishes the
+  draft.
 - See [Get told when something changes](mcp-agent-flows.md#get-told-when-something-changes)
   and [Follow a flow](mcp-agent-flows.md#follow-a-flow).
 

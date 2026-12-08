@@ -286,9 +286,11 @@ func PromptText(res *mcpsdk.GetPromptResult) string {
 }
 
 // StepsMeta is the _meta key of a prompt result's structured steps: a list
-// of {"tool": name, "required": bool} in order. A required step is one
-// every run of the flow calls; a conditional one (a refusal's next step, a
-// drill out only some items have) is not required.
+// of {"tool": name, "required": bool, "when": condition} in order. A
+// required step is one every run of the flow calls; a conditional one (a
+// refusal's next step, a drill out only some items have, a step after a
+// person publishes a draft) is not required and when says why. Pattern share
+// counts the required steps alone, as an ordered subsequence of the run.
 const StepsMeta = "pacto/steps"
 
 // RequiredSteps reads the prompt name and returns the tools every run of

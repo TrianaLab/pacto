@@ -37,6 +37,10 @@ type flowStep struct {
 // A tool is required when the flow always calls it; one called only on a
 // condition, or that this server does not serve, is not, and When says
 // why. A resource the step subscribes to is named apart from the tools.
+// A harness scores a run against the required tool calls alone, in order,
+// with other calls allowed between them: a call one agent turn may not reach
+// (after a person publishes a draft, or that the contract already makes
+// unnecessary) is conditional, never required.
 type stepCall struct {
 	Step     int    `json:"step"`
 	Tool     string `json:"tool,omitempty"`
@@ -206,29 +210,37 @@ func arg(args map[string]string, name string) string {
 	return cmp.Or(args[name], "<"+name+">")
 }
 
+// Conditions of pacto_create_infrastructure's steps that one agent turn may
+// not meet: the offering may already be in the contract, and on a draft
+// server the provision waits for a person to publish the draft.
+const (
+	notDeclared = "the contract does not already use the offering"
+	published   = "the revision that uses the offering is published"
+)
+
 func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	svc := arg(args, "service")
-	return append([]flowStep{
+	steps := []flowStep{
 		s.do("Find the offering: call pacto_fleet_entities with consumable true"+textFilter(args["offering"])+". "+
 			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities"),
-	}, append(addOfferingSteps(svc, s), provisionSteps(s)...)...)
-}
-
-// addOfferingSteps add the offering to svc's contract: with pacto_edit on
-// the folder beside a stdio server, else as a draft of the published
-// service a person publishes, on a server that plans service drafts.
-func addOfferingSteps(svc string, s served) []flowStep {
+	}
 	if !s("pacto_edit") && s("pacto_block_plan") {
-		return []flowStep{s.do("Add the offering to the published contract of "+svc+" as a draft: call pacto_block_plan with kind service, name "+svc+
+		steps = append(steps, s.do("Add the offering to the published contract of "+svc+" as a draft: call pacto_block_plan with kind service, name "+svc+
 			" and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet (environment values with set_environment_values). "+
 			"Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "+
-			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published.", "pacto_block_plan")}
+			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published. "+
+			"Skip this step when the contract already uses the offering.", "pacto_block_plan").onlyWhen(notDeclared))
+		for _, f := range provisionSteps(s) {
+			steps = append(steps, f.onlyWhen(published))
+		}
+		return steps
 	}
-	return []flowStep{
+	return append(append(steps,
 		s.do("Add the offering to the contract of "+svc+" with pacto_edit, from the row's snippet. Set only the parameters the offering schema marks "+
-			"x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. A person without a stdio server copies the snippet into pacto.yaml.", "pacto_edit"),
-		s.do("Check the contract with pacto_check until it reports valid.", "pacto_check"),
-	}
+			"x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. A person without a stdio server copies the snippet into pacto.yaml. "+
+			"Skip this step when the contract already uses the offering.", "pacto_edit").onlyWhen(notDeclared),
+		s.do("Check the contract with pacto_check until it reports valid.", "pacto_check")),
+		provisionSteps(s)...)
 }
 
 // planRefused is when a provision or promote plan stops the flow.

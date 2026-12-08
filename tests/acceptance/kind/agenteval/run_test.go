@@ -466,3 +466,41 @@ func TestBriefsNameThePrincipal(t *testing.T) {
 		t.Fatalf("a brief does not point at the prompts with %q (RUN.md with mcpcall prompt)", promptsBrief)
 	}
 }
+
+// TestPatternCountsUnconditionalSteps: the grader requires a prompt's
+// unconditional steps alone. A create on a draft server whose provision
+// waits for a person (required false, with when) is on pattern once the
+// agent finds the offering and stops at the draft; skipping a required step
+// is not.
+func TestPatternCountsUnconditionalSteps(t *testing.T) {
+	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, nil)
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_create_infrastructure"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		published := "the revision that uses the offering is published"
+		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{agentmcp.StepsMeta: []map[string]any{
+			{"step": 1, "tool": "pacto_fleet_entities", "required": true},
+			{"step": 2, "tool": "pacto_block_plan", "required": false, "when": "the contract does not already use the offering"},
+			{"step": 3, "tool": "pacto_delivery_operation_plan", "required": false, "when": published},
+			{"step": 4, "tool": "pacto_impact", "required": false, "when": published},
+			{"step": 6, "tool": "pacto_delivery_operation_propose", "required": false, "when": published},
+		}}, Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Create"}}}}, nil
+	})
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := s.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := agentmcp.Connect(t.Context(), ct, clientName, agentmcp.Budgets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sess.Close() })
+	steps, err := sess.RequiredSteps(t.Context(), "pacto_create_infrastructure", nil)
+	if err != nil || !slices.Equal(steps, []string{"pacto_fleet_entities"}) {
+		t.Fatalf("required steps %v, %v", steps, err)
+	}
+	if !onPattern(runWith(Call{Tool: "pacto_fleet_entities"}, Call{Tool: "pacto_block_plan"}), steps) {
+		t.Error("a create that stops at the draft is off pattern")
+	}
+	if onPattern(runWith(Call{Tool: "pacto_block_plan"}), steps) {
+		t.Error("a create that never found the offering is on pattern")
+	}
+}

@@ -148,7 +148,7 @@ func newFixture(t *testing.T) *fixture {
 	})
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{StepsMeta: []map[string]any{
-			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false},
+			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false, "when": "the plan refuses"},
 			{"tool": "pacto_delivery_operation_plan", "required": true}}},
 			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_candidates."}}}}, nil
 	})

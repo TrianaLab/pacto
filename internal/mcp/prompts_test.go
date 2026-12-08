@@ -414,3 +414,72 @@ func TestFlowPromptStepConditions(t *testing.T) {
 		t.Errorf("promote on a fleet server: %+v", calls)
 	}
 }
+
+// TestInstructionsOpenWithAgentContext: the instructions open with the
+// sentence that points at the flow prompts, pacto_impact and pacto_feedback,
+// so a client that shows only their start keeps it.
+func TestInstructionsOpenWithAgentContext(t *testing.T) {
+	for name, m := range map[string]Modes{"none": {}, "fleet only": fleetOnlyModes(t), "live delivery": liveDeliveryModes(t)} {
+		got := instructionsFor(Authoring{}, m)
+		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence(m) || !strings.Contains(first, "pacto_feedback") {
+			t.Errorf("%s: instructions open with %q", name, first)
+		}
+	}
+}
+
+// TestCreateStepsOutsideOneTurnAreConditional: on a draft server the
+// offering is added only when the contract lacks it and every provision
+// call waits for a person to publish the draft, so only finding the
+// offering is required; beside the contract files the edit is the one
+// conditional step and the provision stays required, impact before
+// propose.
+func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
+	args := map[string]string{"service": "orders"}
+	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
+	calls := flowPrompts[0].meta(args, drafts)[stepsMetaKey].([]stepCall)
+	if got := requiredCalls(calls); !slices.Equal(got, []string{"pacto_fleet_entities"}) {
+		t.Errorf("draft server requires %v", got)
+	}
+	for _, c := range calls[1:] {
+		if want := published; c.Tool == "pacto_block_plan" {
+			want = notDeclared
+			if c.When != want {
+				t.Errorf("draft server: %+v", c)
+			}
+		} else if c.When != want && c.Tool != "pacto_delivery_refusals" {
+			t.Errorf("draft server: %+v", c)
+		}
+	}
+	if !strings.Contains(strings.Join(flowPrompts[0].text(args, drafts), "\n"), "Skip this step when the contract already uses the offering") {
+		t.Error("the draft step does not say when it is skipped")
+	}
+	all := func(string) bool { return true }
+	calls = flowPrompts[0].meta(args, all)[stepsMetaKey].([]stepCall)
+	if got, want := requiredCalls(calls), []string{"pacto_fleet_entities", "pacto_check", "pacto_delivery_operation_plan", "pacto_impact",
+		"pacto_delivery_operation_propose", "pacto://changes/delivery", "pacto_fleet_entity"}; !slices.Equal(got, want) {
+		t.Errorf("stdio server requires %v, want %v", got, want)
+	}
+	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_edit" }); calls[i].Required || calls[i].When != notDeclared {
+		t.Errorf("stdio server edit: %+v", calls[i])
+	}
+}
+
+// requiredCalls is the tool or resource of each required call in calls.
+func requiredCalls(calls []stepCall) []string {
+	var out []string
+	for _, c := range calls {
+		if c.Required {
+			out = append(out, c.Tool+c.Resource)
+		}
+	}
+	return out
+}
+
+// TestPromoteRequiresImpactBeforePropose: a promote run is scored on
+// pacto_impact before the propose.
+func TestPromoteRequiresImpactBeforePropose(t *testing.T) {
+	got := requiredCalls(flowPrompts[1].meta(map[string]string{"service": "orders", "stage": "prod"}, func(string) bool { return true })[stepsMetaKey].([]stepCall))
+	if i, j := slices.Index(got, "pacto_impact"), slices.Index(got, "pacto_delivery_operation_propose"); i < 0 || j < i {
+		t.Errorf("promote requires %v", got)
+	}
+}
