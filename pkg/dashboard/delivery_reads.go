@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/sync/errgroup"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // ── reads ──────────────────────────────────────────────────────────────
@@ -1167,9 +1167,7 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 		for _, v := range byService[svc] {
 			ps.Versions = append(ps.Versions, *v)
 		}
-		slices.SortFunc(ps.Versions, func(a, b PublishedVersion) int {
-			return cmp.Or(compareVersions(b.Version, a.Version), cmp.Compare(a.Digest, b.Digest))
-		})
+		slices.SortFunc(ps.Versions, newestVersionFirst)
 		out.Body.Services = append(out.Body.Services, ps)
 	}
 	return out, nil
@@ -2036,19 +2034,16 @@ func (s *Server) named(users ...string) map[string]string {
 	return out
 }
 
-// compareVersions orders semantic versions as versions (1.10.0 after 1.9.0).
-// A version that does not parse sorts before every one that does, then by
-// text, so in a newest-first list it comes last.
-func compareVersions(a, b string) int {
-	va, ea := semver.NewVersion(a)
-	vb, eb := semver.NewVersion(b)
-	switch {
-	case ea == nil && eb == nil:
-		return va.Compare(vb)
-	case ea == nil:
+// newestVersionFirst orders a service's published versions newest first by pkg/semver, every version that does not
+// parse after the ones that do (D2: non-semver sorts after semver), then by text, then by digest.
+func newestVersionFirst(a, b PublishedVersion) int {
+	return cmp.Or(cmp.Compare(unparsed(a.Version), unparsed(b.Version)), semver.Compare(b.Version, a.Version), cmp.Compare(b.Version, a.Version), cmp.Compare(a.Digest, b.Digest))
+}
+
+// unparsed is 1 for a version pkg/semver cannot read, else 0.
+func unparsed(v string) int {
+	if _, err := semver.Parse(v, semver.Lenient); err != nil {
 		return 1
-	case eb == nil:
-		return -1
 	}
-	return cmp.Compare(a, b)
+	return 0
 }

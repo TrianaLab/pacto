@@ -1093,10 +1093,19 @@ func TestDeliveryErrorAndRequestContext(t *testing.T) {
 	}
 }
 
-func TestCompareVersions(t *testing.T) {
-	vs := []string{"", "1.9.0", "not-a-version", "1.10.0", "1.10.0-rc.1"}
-	slices.SortFunc(vs, func(a, b string) int { return compareVersions(b, a) })
-	if got := strings.Join(vs, ","); got != "1.10.0,1.10.0-rc.1,1.9.0,not-a-version," {
+// The published list orders a service's versions newest first by pkg/semver, a version that does not parse after
+// every one that does (D2).
+func TestPublishedVersionOrder(t *testing.T) {
+	var vs []PublishedVersion
+	for _, v := range []string{"", "1.9.0", "not-a-version", "1.10.0", "1.10.0-rc.1"} {
+		vs = append(vs, PublishedVersion{Version: v})
+	}
+	slices.SortFunc(vs, newestVersionFirst)
+	var names []string
+	for _, v := range vs {
+		names = append(names, v.Version)
+	}
+	if got := strings.Join(names, ","); got != "1.10.0,1.10.0-rc.1,1.9.0,not-a-version," {
 		t.Fatalf("newest first, as versions: %s", got)
 	}
 }
