@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -311,6 +312,35 @@ func TestChangeWithoutPlanSecondReportedOnce(t *testing.T) {
 	must(t, e.st.witnessWorkload(context.Background(), s))
 	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-edit" || u.Unknown != "" {
 		t.Fatalf("a hand edit a second later is a confirmed change without a plan: %+v", u)
+	}
+}
+
+// TestChangeWithoutPlanEachManagerOnce: two hand writes by different
+// managers in one second are both reported, one per resync, each with its
+// own unplanned-change operation; status.unplannedChange.reported holds
+// both, so a further resync reports neither again.
+func TestChangeWithoutPlanEachManagerOnce(t *testing.T) {
+	e := baseEnv(t, nil)
+	edited := metav1.NewTime(time.Date(2026, 10, 20, 9, 31, 0, 0, time.UTC))
+	e.managed = []metav1.ManagedFieldsEntry{
+		{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited},
+		{Manager: "kubectl-scale", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited},
+	}
+	for range 3 {
+		must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+	}
+	var managers []string
+	for _, o := range e.ops() {
+		if o.Spec.Type == delivery.TypeUnplannedChange {
+			managers = append(managers, strings.Fields(strings.TrimPrefix(o.Spec.Reason, "change without a plan: "))[0])
+		}
+	}
+	slices.Sort(managers)
+	if !slices.Equal(managers, []string{"kubectl-edit", "kubectl-scale"}) {
+		t.Fatalf("want each manager's write recorded once: %v", managers)
+	}
+	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-scale" || !slices.Equal(u.Reported, []string{"kubectl-edit", "kubectl-scale"}) {
+		t.Fatalf("finding %+v", u)
 	}
 }
 

@@ -196,28 +196,60 @@ const PlannedWindow = time.Hour
 // times are whole seconds, and no finer time of either write is readable.
 const SameSecondUnknown = "written in the second the Stage was created; whether it came before or after cannot be told"
 
-// UnplannedWrite is the newest write made by hand after created (the Stage's
-// creation) and after seen (the last one reported, zero for none), with no
-// workload operation on the Stage created up to PlannedWindow before it, or
-// ok false. By hand means a kubectl or k9s field manager: appliers (Argo CD,
-// Flux, Helm), controllers and Pacto itself write under their own names.
-// A write in created's own second cannot be ordered against the Stage's
-// creation: unless seen already covers that second it is returned with
-// possible true, for a person to decide (SameSecondUnknown), never dropped.
+// UnplannedWrite is the newest write made by hand, at or after created (the
+// Stage's creation), that prev (the last one reported, nil for none) has not
+// reported, with no workload operation on the Stage created up to
+// PlannedWindow before it, or ok false. By hand means a kubectl or k9s field
+// manager: appliers (Argo CD, Flux, Helm), controllers and Pacto itself write
+// under their own names. Times are whole seconds, so a write in prev's second
+// by a manager prev has not reported is a distinct write, reported in turn,
+// never dropped. A write in created's own second cannot be ordered against
+// the Stage's creation: it is returned with possible true, for a person to
+// decide (SameSecondUnknown).
 // ponytail: a manager-name heuristic; another interactive client (a custom
 // script's manager) passes unseen until it is named here.
-func UnplannedWrite(writes []FieldWrite, created, seen time.Time, planned []time.Time) (w FieldWrite, possible, ok bool) {
+func UnplannedWrite(writes []FieldWrite, created time.Time, prev *UnplannedChange, planned []time.Time) (w FieldWrite, possible, ok bool) {
+	at, seen := prev.Seen()
 	for _, f := range writes {
 		byHand := strings.HasPrefix(f.Manager, "kubectl") || f.Manager == "k9s"
-		same := f.Time.Equal(created) && seen.Before(created)
-		newer := f.Time.After(created) && f.Time.After(seen)
-		if !byHand || f.Subresource == "status" || !same && !newer || ok && !f.Time.After(w.Time) {
+		unseen := f.Time.After(at) || f.Time.Equal(at) && !slices.Contains(seen, f.Manager)
+		if !byHand || f.Subresource == "status" || f.Time.Before(created) || !unseen || ok && !f.Time.After(w.Time) {
 			continue
 		}
 		if slices.ContainsFunc(planned, func(p time.Time) bool { return !p.After(f.Time) && f.Time.Sub(p) <= PlannedWindow }) {
 			continue
 		}
-		w, possible, ok = f, same, true
+		w, possible, ok = f, f.Time.Equal(created), true
 	}
 	return w, possible, ok
+}
+
+// Seen is the second of the last reported change without a plan and every
+// field manager whose write in that second was reported (Reported, or
+// Manager alone for a status written before Reported), or zero for none.
+func (u *UnplannedChange) Seen() (time.Time, []string) {
+	if u == nil {
+		return time.Time{}, nil
+	}
+	at, err := time.Parse(time.RFC3339, u.At)
+	if err != nil {
+		return time.Time{}, nil
+	}
+	if len(u.Reported) == 0 {
+		return at, []string{u.Manager}
+	}
+	return at, u.Reported
+}
+
+// Next is the change without a plan that reports w after u: its Reported
+// keeps u's managers when w is in u's second, else only w's manager, so it
+// holds the newest second alone.
+func (u *UnplannedChange) Next(w FieldWrite, workload, operation, unknown string) *UnplannedChange {
+	n := &UnplannedChange{Manager: w.Manager, Workload: workload, At: w.Time.UTC().Format(time.RFC3339), Operation: operation, Unknown: unknown}
+	if at, seen := u.Seen(); w.Time.Equal(at) {
+		n.Reported = append(slices.Clone(seen), w.Manager)
+	} else {
+		n.Reported = []string{w.Manager}
+	}
+	return n
 }

@@ -4608,6 +4608,7 @@ export interface components {
             at: string;
             manager: string;
             operation: string;
+            reported?: string[] | null;
             unknown?: string;
             workload: string;
         };

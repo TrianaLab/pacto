@@ -344,13 +344,10 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 	}
 	// Whole seconds, as managedFields times are, and no finer time of
 	// either write is readable: a hand edit in the Stage's creation second is
-	// reported as possible, for a person (delivery.SameSecondUnknown).
-	var seen time.Time
-	if prev := stage.Status.UnplannedChange; prev != nil {
-		if t, err := time.Parse(time.RFC3339, prev.At); err == nil {
-			seen = t
-		}
-	}
+	// reported as possible, for a person (delivery.SameSecondUnknown), and
+	// status.unplannedChange.reported keeps every manager reported in the
+	// newest second, so a second hand write in it is reported too.
+	prev := stage.Status.UnplannedChange
 	writes := make([]delivery.FieldWrite, 0, len(u.GetManagedFields()))
 	for _, f := range u.GetManagedFields() {
 		if f.Time != nil {
@@ -358,7 +355,7 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 		}
 	}
 	created := stage.CreationTimestamp.Time
-	if _, _, ok := delivery.UnplannedWrite(writes, created, seen, nil); !ok {
+	if _, _, ok := delivery.UnplannedWrite(writes, created, prev, nil); !ok {
 		return nil
 	}
 	ops, err := stageOps(ctx, r.Client, stage.Namespace, stage.Name)
@@ -371,7 +368,7 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 			planned = append(planned, o.CreationTimestamp.Time)
 		}
 	}
-	w, possible, ok := delivery.UnplannedWrite(writes, created, seen, planned)
+	w, possible, ok := delivery.UnplannedWrite(writes, created, prev, planned)
 	if !ok {
 		return nil
 	}
@@ -391,7 +388,7 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 	}
 	event(r.Events, stage, true, "ChangeWithoutPlan", spec.Reason)
 	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
-		s.Status.UnplannedChange = &delivery.UnplannedChange{Manager: w.Manager, Workload: what, At: at, Operation: name, Unknown: unknown}
+		s.Status.UnplannedChange = prev.Next(w, what, name, unknown)
 	})
 }
 

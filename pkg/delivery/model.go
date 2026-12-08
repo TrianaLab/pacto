@@ -1432,6 +1432,11 @@ type UnplannedChange struct {
 	// when it is one.
 	// +optional
 	Unknown string `json:"unknown,omitempty"`
+	// Reported is every field manager whose write in At's second was
+	// reported, Manager among them, so each distinct hand write is reported
+	// once. Only the newest second is kept.
+	// +optional
+	Reported []string `json:"reported,omitempty"`
 }
 
 // ScaleOverride is a temporary replica count on the Stage's workload.
