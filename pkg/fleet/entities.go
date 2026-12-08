@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -1451,21 +1450,15 @@ func entityInService(r EntityRef, service string) bool {
 	}
 }
 
-// matchEntityText matches text as a case-insensitive substring over the label,
-// key, secondary context and domain.
 // matchEntityName says r is the entity name names exactly (EntityFilter.Name):
-// its key's last step is read decoded, as an address carries it.
+// its key, its label or its key's last step. A key is never escaped here; the
+// address that carried name decoded it (ADR-2: routes stay in the transport).
 func matchEntityName(r EntityRef, name string) bool {
-	if name == "" || r.Key == name || r.Label == name {
-		return true
-	}
-	k, err := url.PathUnescape(r.Key)
-	if err != nil {
-		k = r.Key
-	}
-	return k[strings.LastIndex(k, "/")+1:] == name
+	return name == "" || r.Key == name || r.Label == name || r.Key[strings.LastIndex(r.Key, "/")+1:] == name
 }
 
+// matchEntityText matches text as a case-insensitive substring over the label,
+// key, secondary context and domain.
 func matchEntityText(r EntityRef, text string) bool {
 	if text == "" {
 		return true

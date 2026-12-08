@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -136,10 +137,15 @@ func TestDeclarePlanResolvesWorkload(t *testing.T) {
 	d := &fakeDeclarer{write: true}
 	repos := []fleet.InferredRepository{{URL: "https://github.com/acme/shop", Path: "cart"}}
 	// The plan takes the repositories, and why they may be incomplete, from the viewer's view.
+	// A view never writes the shared snapshot (the server works out its content identity concurrently): it answers a copy.
 	view := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) {
-		w := q.SnapshotForSerialization().Services[fleet.ServiceKey(cartKey)].Workload
+		snap := *q.SnapshotForSerialization()
+		snap.Services = maps.Clone(snap.Services)
+		svc := *snap.Services[fleet.ServiceKey(cartKey)]
+		w := *svc.Workload
 		w.Repositories, w.RepositoryUnknown = repos, "hidden by your permissions"
-		return q, nil
+		svc.Workload, snap.Services[fleet.ServiceKey(cartKey)] = &w, &svc
+		return fleet.NewQuery(&snap), nil
 	}
 	base := declareServer(t, viewerAuth(true, AuthState{}), view, d)
 	var out DeclareAnswer
