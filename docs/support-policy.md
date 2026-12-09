@@ -10,12 +10,12 @@ vulnerability, follow
 
 | pactoVersion | Status | Read and migrated by `pacto ci` |
 |---|---|---|
-| `"2.0"` | supported, migrated in memory | core 4.x, and at least until 2027-10-28 |
-| `"2.1"` | supported, migrated in memory | core 4.x, and at least until 2027-10-29 |
-| `"2.2"` | supported, migrated in memory | core 4.x, and at least until 2027-10-30 |
-| `"2.3"` | supported, migrated in memory | core 4.x, and at least until 2027-11-16 |
-| `"2.4"` | supported, migrated in memory | core 4.x, and at least until 2027-11-21 |
-| `"2.5"` | supported, migrated in memory | core 4.x, and at least 12 months after core 4.7.0 |
+| `"2.0"` | supported, migrated in memory | core 5.x, and at least until 2027-10-28 |
+| `"2.1"` | supported, migrated in memory | core 5.x, and at least until 2027-10-29 |
+| `"2.2"` | supported, migrated in memory | core 5.x, and at least until 2027-10-30 |
+| `"2.3"` | supported, migrated in memory | core 5.x, and at least until 2027-11-16 |
+| `"2.4"` | supported, migrated in memory | core 5.x, and at least until 2027-11-21 |
+| `"2.5"` | supported, migrated in memory | core 5.x, and at least 12 months after core 5.0.0 |
 | `"2.6"` | current | current |
 | `1.x` | manual, see [Migration](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md) | not read |
 
@@ -58,7 +58,7 @@ CRDs at v1" in
 
 | Line | What it ships | Current major | Security fixes |
 |---|---|---|---|
-| Pacto core | CLI, Go library, dashboard and demo images | `v4.x` | latest release only |
+| Pacto core | CLI, Go library, dashboard and demo images | `v5.x` | latest release only |
 | Kubernetes integration | operator, chart, delivery image and Go module | `7.x` | latest release only |
 
 [Versions](installation.md#versions) names the core module path.

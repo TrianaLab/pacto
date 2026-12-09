@@ -69,7 +69,7 @@ Pacto uses three version numbers:
 | Version | What it versions | Current major |
 |---|---|---|
 | `pactoVersion` | The contract format, set in each `pacto.yaml` | `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` and `"2.6"` |
-| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v5` | 4.x |
+| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v5` | 5.x |
 | Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
 
 The version selector at the top of these docs follows Pacto core.
@@ -81,7 +81,7 @@ needs Pacto core 4.4.0 or later and operator 6.4.0 or later. A contract with
 `pactoVersion: "2.4"` needs Pacto core 4.5.0 or later and operator 6.5.0 or
 later. A contract with `pactoVersion: "2.5"` needs Pacto core 4.6.0 or later and
 operator 6.6.0 or later. A contract with `pactoVersion: "2.6"` needs Pacto core
-4.7.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
+5.0.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
 [version compatibility table](integrations/kubernetes/upgrade.md#version-compatibility)
 lists the current releases. The [support policy](support-policy.md) says how
 long each version is supported.
