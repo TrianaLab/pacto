@@ -240,9 +240,12 @@ When a temporary environment's `expires` passes, the promoter plans its
 delete and runs it with no person when every declaration that shares it is
 temporary and expired, it was created temporary and it is not production.
 Every other delete, such as a persistent environment a revision stops
-declaring, waits for a person (`EnvironmentDeleteNeedsPerson`). Stateful
-resources the composition created are orphaned (`deletionPolicy: Orphan`),
-so their data stays in the provider's account. After the composite is gone the
+declaring, waits for a person (`EnvironmentDeleteNeedsPerson`). When the
+offering declares no state, the delete removes every resource the composition
+created (`deletionPolicy: Delete`, propagation Background). When the offering
+declares `state.type: stateful`, the resources the composition created are
+orphaned (`deletionPolicy: Orphan`), so their data stays in the provider's
+account. After the composite is gone the
 produced cluster leaves the hub as a member.
 
 Every code above is in the [refusal reference](refusal-reference.md#provision).

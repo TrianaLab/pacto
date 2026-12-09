@@ -278,13 +278,18 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 }
 
 // environmentChange is the change from what exists to what is wanted, and
-// false when nothing changes.
+// false when nothing changes. Its delete removes what the environment
+// composed, unless the offering keeps state (its volumes outlive the
+// environment) or Pacto could not read the offering.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
 	if in.Offering.Contract != nil {
 		c.Offering = in.Offering.Contract.Service.Offering
 		c.Stateful = in.Offering.Contract.State != nil && in.Offering.Contract.State.Type == contract.StateStateful
+		if !c.Stateful {
+			c.DeletionPolicy = DeletionDelete
+		}
 	}
 	switch {
 	case !wanted && in.Created == nil:
