@@ -83,7 +83,8 @@
     if (t.closest('[data-mup]')) { e.preventDefault(); mZoomOut(F); return; }
     const st = t.closest<HTMLElement>('[data-mst]'); if (st && !t.closest('.mt-card')) { location.hash = mFHref('env:' + st.dataset.mst); return; }
     const hl = t.closest<HTMLElement>('.mt-lb[data-mhl]'); if (hl) { location.hash = mFHref('ladder:' + hl.dataset.mhl); return; }
-    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card')) { e.preventDefault(); mZoomOut(F); }
+    // a click on the ladder's isometric drawing (its zoom, Fit, Models or a model) acts there, never zooms out of the ladder
+    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card, .iso-stage')) { e.preventDefault(); mZoomOut(F); }
   }
   function onkeydown(e: KeyboardEvent) {
     const t = e.target as Element;
