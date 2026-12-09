@@ -199,9 +199,13 @@ func Kinds() []KindSpec {
 
 // LadderEditPaths are the paths of the platform map a ladder change sets
 // (DM-28): the offerings and upstreams of an environment, the path and the
-// gates of a named ladder, and the assignment rules.
+// gates of a named ladder, keyed by the segment <from>><to>, and the
+// assignment rules.
 var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
-	"ladders.<ladder>.gates.<segment>", "assignments"}
+	"ladders.<ladder>.gates.<from>><to>", "assignments"}
+
+// ladderGatesKey names the form of a gates key, with an example.
+const ladderGatesKey = "a gates key is the segment from one environment of the ladder's path to the next, such as ladders.web.gates.staging>production"
 
 // ServiceEditPaths are the fields of a published service revision a change
 // sets: pacto_edit's arguments, each its typed JSON value, but the folder it
