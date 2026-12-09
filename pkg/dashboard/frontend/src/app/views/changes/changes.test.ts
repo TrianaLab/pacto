@@ -63,7 +63,7 @@ describe('the sankey', () => {
 });
 
 describe('a service\'s Changes', () => {
-  const props = { svc, revs, pair: [revs[1], revs[0]], ev: false, imp: impact(), landed: [], code: null, page: 1 };
+  const props = { svc, revs, pair: [revs[1], revs[0]], mode: '' as const, imp: impact(), landed: [], code: null, page: 1 };
 
   it('lists the consumers a breaking change affects, with their confidence', () => {
     const body = draw(ViewChanges, props);
@@ -101,6 +101,42 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
     expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);
     expect(body.querySelector('.gate .more')!.textContent).toContain('Partial answer');
+  });
+
+  it('asks what a removal reaches and names what each consumer holds on the service', () => {
+    const held = consumer('gift-cards', 'unknown', 'declared', { effect: 'breaks', resources: [{ entry: 'PostgreSQLInstance prod/gift-cards-db', environment: 'production', phase: 'Ready', provenance: 'observed', verified: true }, { phase: 'Unknown', provenance: 'observed', verified: false }], resourcesTotal: 2 } as Partial<Consumer>);
+    const imp = impact({ event: { kind: 'removed', service: 'billing' }, consumers: { ...impact().consumers, items: [held], byOutcome: [{ key: 'breaks', count: 1 }] } });
+    const body = draw(ViewChanges, { ...props, pair: null, mode: 'removed', imp });
+    expect(body.querySelector('[data-tour="change-mode"]')!.getAttribute('data-mode')).toBe('removed');
+    expect(body.querySelector('.gate b')!.textContent).toContain('If billing is removed, 3 consumers lose a dependency.');
+    const row = body.querySelector('[data-tour="change-resources"] li')!;
+    expect(row.textContent).toBe('gift-cardsPostgreSQLInstance prod/gift-cards-db in production: Ready · 1 more Pacto cannot name');
+  });
+
+  it('cites what delivery recorded against a regressed digest, and says a version names no artifact', () => {
+    const lim = { total: 1, count: 1, truncated: false, items: [{ code: 'DELIVERY_EVIDENCE_UNAVAILABLE', message: 'name the artifact digest (sha256:...) to read delivery evidence: a version does not identify one artifact' }] };
+    let body = draw(ViewChanges, { ...props, pair: null, mode: 'regressed', rev: '2.0.1', imp: impact({ limitations: lim }) });
+    expect(body.querySelector('[data-tour="change-evidence"] p')!.textContent).toContain('Delivery recorded nothing Pacto can cite against 2.0.1');
+    expect(body.querySelector('[data-tour="change-limits"] .mono')!.textContent).toBe('DELIVERY_EVIDENCE_UNAVAILABLE');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    body = draw(ViewChanges, { ...props, pair: null, mode: 'regressed', rev: 'sha256:a', imp: impact({ regression: [{ kind: 'failed', namespace: 'test', stage: 'payments', message: 'listed as failed' }, { kind: 'rollback', namespace: 'test', stage: 'payments', operation: 'payments-rollback-9', record: 'sha256:1dc4b024abe2aa' }] }) });
+    expect([...body.querySelectorAll('[data-tour="change-evidence"] .t1')].map((x) => x.textContent)).toEqual(['listed as failed in test/payments', 'rolled back in test/payments']);
+    expect(body.querySelector('[data-tour="change-limits"]')).toBeNull();
+  });
+
+  it('keeps the first two limitations in view and folds the rest under More details', () => {
+    const items = ['A', 'B', 'C', 'D'].map((code) => ({ code, message: code.toLowerCase() }));
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 4, count: 4, truncated: false, items } }) });
+    const box = body.querySelector('[data-tour="change-limits"]')!;
+    expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
+    expect(box.querySelector('details summary')!.textContent).toBe('More details (2)');
+  });
+
+  it('asks an offering\'s question of every provider and offers no compare', () => {
+    const body = draw(ViewChanges, { ...props, revs: [], pair: null, mode: 'unavailable', offering: true, imp: impact({ event: { kind: 'unavailable', service: '', offering: 'postgresql' } }) });
+    expect([...body.querySelectorAll('[data-chg="event"] option')].map((o) => o.getAttribute('value'))).toEqual(['unavailable', 'removed']);
+    expect(body.querySelector('.gate .more')!.textContent).toContain('Every provider of the offering at once.');
+    expect(body.querySelector('.crumb a, nav a[href^="#/offerings/"]')).not.toBeNull();
   });
 
   it('says a service with one revision has nothing to compare', () => {

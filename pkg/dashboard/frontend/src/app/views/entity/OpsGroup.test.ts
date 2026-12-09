@@ -61,6 +61,28 @@ describe('the day-2 operations dialog', () => {
     expect(dlg.querySelector('h2')!.textContent).toBe('Restart payments in qa');
   });
 
+  it('promotes the candidate the Stage offers, naming the person an agent acts for', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod', candidate: 'sha256:c', candidateVersion: '3.0.0', offers: [{ action: 'promote', available: true, reason: '' }] } as never], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'pay-agent', class: 'agent', requireOwnerTeam: true, teamNarrowing: true } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ type: 'delivery.pacto.trianalab.io/promote', intentDigest: 'sha256:i', predicted: 'Hold' } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { status: { phase: 'Held' } } } as never);
+    frame().querySelector<HTMLButtonElement>('[data-op^="promote|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('[data-tour="promote-to"]')!.textContent).toContain('3.0.0');
+    // an agent names who asked it: with none named, nothing is planned
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan).not.toHaveBeenCalled();
+    expect(dlg.textContent).toContain('An agent names the person who asked it');
+    const who = dlg.querySelector<HTMLInputElement>('[data-opf=behalf]')!;
+    who.value = 'dana@example.com'; who.dispatchEvent(new Event('input', { bubbles: true }));
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:c', onBehalfOf: 'dana@example.com' }));
+    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ to: 'sha256:c', onBehalfOf: 'dana@example.com', intentDigest: 'sha256:i' }));
+  });
+
   it('plans and proposes on its one confirm, and rolls back the change the Stage runs through its undo', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod', offers: [{ action: 'undo', available: true, operation: 'op-7', reason: '' }] }], { prod: 'prod' });
     const undo = vi.spyOn(api, 'deliveryUndo').mockResolvedValue({ kind: 'rollback', note: '', operation: 'payments/op-7', plan: { type: 'delivery.pacto.trianalab.io/rollback', intentDigest: 'sha256:i', predicted: 'Approve' } } as never);

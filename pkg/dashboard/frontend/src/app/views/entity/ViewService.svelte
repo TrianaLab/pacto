@@ -25,6 +25,7 @@
   import Pmk from './Pmk.svelte';
   import CostSection from './CostSection.svelte';
   import OpsGroup from './OpsGroup.svelte';
+  import SvcChangeLog from './SvcChangeLog.svelte';
   import Infra from './Infra.svelte';
   import Wins from './Wins.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
@@ -96,6 +97,7 @@
   {#if m.envs}{@const E = m.envs}<Fold id="s-envs" title="Environments" summary="{m.envTotal} · {E.filter((e) => e.expired).length} expired">
     <div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}
   </Fold>{/if}
+  <SvcChangeLog svc={m} kind={p.get('chg') || ''} />
   <SecSection name={m.name} sbom={m.sbom} sec={m.security} />
   <Fold id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed}{' · '}{m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'} <Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Fold>
   <Fold id="s-comp" title="Contract completeness" summary="{declared} of {plural(m.completeness.length, 'section')} declared">

@@ -4,7 +4,6 @@ import { route, AREAS, type Route } from './router.ts';
 import { viewAt } from './testdata/pages.ts';
 import ViewHome from './views/home/ViewHome.svelte';
 import ViewFeed from './views/home/ViewFeed.svelte';
-import ViewCheckChange from './views/changes/ViewCheckChange.svelte';
 import ViewExtChanges from './views/changes/ViewExtChanges.svelte';
 import SvcChanges from './views/changes/SvcChanges.svelte';
 import ViewBuild from './views/arrives/ViewBuild.svelte';
@@ -37,7 +36,7 @@ import ViewGlossary from './views/arrives/ViewGlossary.svelte';
 // The page each address draws (frontend-12): every area's pages table, read as RenderView reads it (the first match).
 const TABLE: [hash: string, view: Component<any>][] = [
   ['#/', ViewHome], ['#/graph', ViewHome], ['#/feed?w=7d', ViewFeed],
-  ['#/changes', ViewCheckChange], ['#/services/payments/changes', SvcChanges], ['#/externals/stripe/changes', ViewExtChanges],
+  ['#/changes', SvcChanges], ['#/services/payments/changes', SvcChanges], ['#/externals/stripe/changes', ViewExtChanges],
   ['#/build', ViewBuild], ['#/build/new', CfChooser], ['#/build/new?goal=nope', CfChooser], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=gate', CfView],
   ['#/build/registry', ViewRegistry], ['#/build/environments?step=3', BuildEnvironments], ['#/welcome', ViewWelcome], ['#/settings', ViewSettings],
   ['#/vulnerabilities/CVE-1', ViewVuln], ['#/repositories/github.com/o/r', ViewRepo],

@@ -35,19 +35,27 @@ The buttons sit in the **Start here** strip at the top of the page. Once you
 press **Got it** there, they move to a **Demo** strip in the same place, which
 **Hide** removes for the rest of the tab.
 
-- **Take the guided tour** asks a dozen questions about the fleet and
-  opens the page that answers each one: what needs you, what state `payments-service` is
-  in, who a change to it would break, which workloads have no contract and
-  which clusters report here.
-- **Play the delivery story** walks the simulated delivery screens: the
-  ladders each change climbs, the decisions that wait for a person, the signed
-  record of every step and what Pacto caught.
+- **Take the guided tour** asks about thirty questions about the fleet and
+  opens the page that answers each one: what needs you, what runs and what
+  state `payments-service` is in, who a change to it would break, what happens
+  if `redis` goes down or `postgresql` is removed, why a policy answer is
+  partial, whether a release regressed, who owns a service and when its
+  changes reached a Stage, who signed an offering and whether it is
+  available, and how a workload with no contract is declared.
+- **Play the delivery story** plays the payments story in your tab, as
+  pay-agent, an AI agent that may propose changes but not decide them. You
+  read the contract `pacto init` wrote for fraud, propose the breaking
+  payments 3.0.0 from its Stage page, update a caller first, press **Switch
+  person** to decide as Carol of team orders, accept a check Pacto cannot
+  judge, roll the change back and see autonomy earned one level at a time.
+  The story starts from the world the tab loaded: if you already changed
+  something, the page reloads first.
 
-Most steps point at something to read, so you press **Continue**. One step in
-each tour asks you to act: type `payments-service` in **Check a change**, or
-open a change from **Needs you**. The tour moves on once you do, and
-**Skip step** does it for you. **Back** returns to the previous step, and
-**Escape** leaves the tour on the page you reached.
+Some steps point at something to read, so you press **Continue**. The others
+ask you to do one thing: type in a search box, pick a revision, press a button
+such as **Promote**, **Request approval** or **Confirm placement**. The tour
+moves on once you do it, and **Skip step** does it for you. **Back** returns to
+the previous step, and **Escape** leaves the tour on the page you reached.
 
 ## What to look at
 
@@ -73,9 +81,10 @@ open a change from **Needs you**. The tour moves on once you do, and
 - **Delivery, simulated**: press **Play the delivery story**. The ladders
   draw each service's environments in promotion order, **Needs you** lists the
   decisions that wait for a person and every step reads back as a signed
-  record (see below). The demo signs you in as Alice of team payments. Add
-  `?as=pay-agent` or `?as=carol` to the address to act as the AI agent or as
-  Carol of team orders, to see who may decide what.
+  record (see below). The demo signs you in as Alice of team payments.
+  **Switch person**, at the foot of the sidebar, acts as the AI agent
+  pay-agent or as Carol of team orders, to see who may decide what; `?as=`
+  in the address picks one at load.
 
 The demo includes two oddities on purpose. `platform-app-config` appears
 twice because two different services share that name, and Pacto tells services
@@ -113,7 +122,7 @@ screens show:
   Pacto moved nothing and noted it would have shipped it with nobody
   involved. That one verified version earns a proposal to move test up to
   advise: the demo sets the Stage to propose after one version, where the
-  default is 10. **Propose** opens the raise, and only a person on team risk
+  default is 10. **Raise to advise** on its Stage page opens the raise, and only a person on team risk
   may answer it. Nobody in the demo is on team risk, so it stays a proposal.
 - **A step down after a failure.** payments 2.4.0 shipped to prod with nobody
   involved and failed its health check, so Pacto rolled it back and stepped

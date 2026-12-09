@@ -424,7 +424,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
     // the mockup's opsGroup: the first changing service's Operations are requested from the card
     expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod · level govern');
-    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
   });
 
   it('shows no Operations for a quiet environment rather than borrowing a service', async () => {

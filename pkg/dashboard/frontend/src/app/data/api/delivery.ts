@@ -473,7 +473,8 @@ export const HIST_PER = 20, PUB_PER = 15;
 // env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter.
 // Both follow the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
 const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-export const readHistory = (pg = 1, env = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...sq })); };
+// corr keeps only the changes of one ticket (correlationID): an incident's promote, rollback and step down in one list
+export const readHistory = (pg = 1, env = '', corr = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${corr}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...(corr ? { correlationID: corr } : {}), ...sq })); };
 export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
@@ -589,12 +590,20 @@ export function toYaml(v: unknown, ind = ''): string {
 
 // ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
 async function inHistory(id: string): Promise<{ ns: string; name: string } | null> {
+  const seen = new Set<string>();
   for (let offset = 0, i = 0; i < 10; i++) {
     const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
     const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
     if (sh) return { ns: sh.namespace, name: id };
-    if (!h?.page?.nextOffset) return null;
+    for (const x of h?.histories ?? []) seen.add(x.namespace);
+    if (!h?.page?.nextOffset) break;
     offset = h.page.nextOffset;
+  }
+  // the unfiltered history names only each Stage's newest change: an older one (a rollback's promote, an incident's first
+  // step) is asked for by name in each namespace the history lists
+  for (const ns of seen) {
+    const A = await api.deliveryOperation(ns, id).catch(() => null);
+    if (A?.operation) return { ns, name: id };
   }
   return null;
 }

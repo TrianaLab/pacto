@@ -55,8 +55,21 @@ export function impactPair(svc: Svc, from: Rev, to: Rev, offset = 0): Promise<Pr
   return cached(`chg:imp:${from.key}..${to.key}:${offset}`, () =>
     api.fleetImpactByIdentity({ serviceKey: svc.key, fromRevisionKey: from.key, toRevisionKey: to.key, limit: IMPACT_PAGE, offset }));
 }
-export function impactUnavailable(svc: Svc, offset = 0): Promise<ProductImpact> {
-  return cached(`chg:imp:x:${svc.key}:${offset}`, () => api.fleetImpactByIdentity({ serviceKey: svc.key, event: 'unavailable', limit: IMPACT_PAGE, offset }));
+// What a Changes page asks instead of comparing two revisions: the service (or, with offering, every provider of a platform
+// offering) becomes unavailable or is removed, or one revision of it regressed (a version or an artifact digest).
+export type EventKind = 'unavailable' | 'removed' | 'regressed';
+export const EVENTS: EventKind[] = ['unavailable', 'removed', 'regressed'];
+export const eventOf = (q: URLSearchParams): EventKind | '' => (EVENTS as string[]).includes(q.get('event') ?? '') ? (q.get('event') as EventKind) : '';
+export function impactEvent(svc: Svc, event: EventKind, o: { revision?: string; offering?: boolean } = {}, offset = 0): Promise<ProductImpact> {
+  const subject = o.offering ? { offeringKey: svc.key } : { serviceKey: svc.key };
+  return cached(`chg:imp:${event}:${o.offering ? 'o' : 's'}:${svc.key}:${o.revision ?? ''}:${offset}`, () => api.fleetImpactByIdentity({ ...subject, event, ...(o.revision ? { revision: o.revision } : {}), limit: IMPACT_PAGE, offset }));
+}
+export const impactUnavailable = (svc: Svc, offset = 0) => impactEvent(svc, 'unavailable', {}, offset);
+// The platform offering an address names (#/changes?offering=<name>), as the offering list keys it; null when none does.
+export async function resolveOffering(name: string): Promise<Svc | null> {
+  const page = await cached(`chg:off:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch(() => null);
+  const e = (page?.entities ?? []).find((x) => x.label === name || x.key === name);
+  return e ? { key: e.key, name: e.label || e.key, version: e.version || '', owner: e.owner || '' } : null;
 }
 export function impactExternal(ext: Svc, offset = 0): Promise<ProductImpact> {
   return cached(`chg:imp:ext:${ext.key}:${offset}`, () => api.fleetImpactByIdentity({ externalKey: ext.key, event: 'changed', limit: IMPACT_PAGE, offset }));
