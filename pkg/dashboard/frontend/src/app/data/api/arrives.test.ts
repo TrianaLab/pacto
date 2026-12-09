@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { onSteps, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -719,6 +719,19 @@ describe('the arrives-with routes (M10)', () => {
     expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains' }))
       .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
     expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
+  });
+  it('keeps the gates of a ladder on the steps it still takes when an environment leaves its path', () => {
+    const m = mapOf({ ...ENV, ...meta } as never);
+    const end = edFrom(m); end.ladders[0].path = end.ladders[0].path.filter((x) => x !== 'prod');
+    // the step into prod is gone with prod: its gates are not written onto a step the ladder no longer takes
+    expect(edGraph(m, end).ladders[0].gates).toEqual({});
+    const mid = edFrom(m); mid.ladders[0].path = ['dev', 'staging', 'prod']; mid.envs.push({ id: 'staging', name: 'staging' });
+    const was = { ...m, ladders: m.ladders.map((l) => ({ ...l, path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': l.gates['dev>prod'] } })) };
+    // a gate guards the way into its environment: with staging gone, the step into prod is dev → prod again
+    mid.ladders[0].path = ['dev', 'prod'];
+    expect(edGraph(was, mid).ladders[0].gates['dev>prod'].map((x) => x.type)).toEqual(['approval']);
+    // an environment the create flow puts after dev takes the gates into prod onto its own step (block names, as written)
+    expect(onSteps({ 'dev>prod': ['release'] }, ['dev', 'perf', 'prod'])).toEqual({ 'perf>prod': ['release'] });
   });
   it('keeps the name of each gate block the platform map names when it plans the map again', () => {
     const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1 }] }] }], ...meta } as never);

@@ -11,7 +11,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { CF_STEPS, cfHref, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref, mapDoc, onSteps, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
   import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
@@ -114,7 +114,8 @@
     const ns = d.where === 'namespace';
     const limits = d.where === 'vcluster' ? null : { ...(ns ? { resourceQuota: { hard: { 'requests.cpu': String(d.cpu), 'requests.memory': `${d.mem}Gi`, pods: String(d.pods) } }, limitRange: [{ type: 'Container', defaultRequest: { cpu: String(d.defCpu) } }] } : {}), defaultDeny: d.deny, ingressClassName: d.ingress };
     doc.environments.push({ name: d.name, ...(limits ? { limits } : {}) });
-    for (const [lid, after] of Object.entries(d.joins)) { const l = lad(lid); if (l) l.path.splice(l.path.indexOf(envName(after)) + 1, 0, d.name); }
+    // the gates into the step after it now guard the step from the new environment (onSteps)
+    for (const [lid, after] of Object.entries(d.joins)) { const l = lad(lid); if (l) { l.path.splice(l.path.indexOf(envName(after)) + 1, 0, d.name); if (l.gates) l.gates = onSteps(l.gates, l.path); } }
     // a vcluster environment runs on an environment offering pinned by digest: its placement is the one store of that
     const target = d.where === 'vcluster' ? { offering: d.envOff.trim() } : { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) };
     return [{ kind: 'ladder', name: 'platform-map', values: doc }, { kind: 'placement', name: d.name, values: { environment: d.name, target } }];

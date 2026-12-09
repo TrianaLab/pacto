@@ -529,12 +529,24 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,
 // a step keeps the gates the read gives it.
+// A ladder's gates on the steps its path takes: a gate guards the way into its environment, so a step whose start left the
+// path moves onto the step into the same environment now, and one into an environment that left the path goes with it
+// (the platform map refuses a gate on a step the ladder does not take, LadderNotLinear)
+export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: G) => unknown = (g) => (g as { type?: unknown }).type ?? g): Record<string, G[]> {
+  const out: Record<string, G[]> = {};
+  for (const [sg, gs] of Object.entries(gates)) {
+    const i = path.indexOf(sg.split('>')[1]); if (i < 1) continue;
+    const k = `${path[i - 1]}>${path[i]}`; out[k] = [...(out[k] ?? []), ...gs.filter((g) => !out[k]?.some((x) => key(x) === key(g)))];
+  }
+  return out;
+}
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { gates[sg] = [...(gates[sg] ?? []), ...ts.filter((t) => !gates[sg]?.some((g) => g.type === t)).map((t) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0 }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
-    return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates, id: l.id, name: l.name, path: l.path.filter((x) => ok.has(x)) }; });
+    const path = l.path.filter((x) => ok.has(x));
+    return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
   const rungs = d.envs.map((e) => { const b = by.get(e.id); return { ...(b ?? { source: 'declared', prov: 'new, not published yet', envs: [] }), id: e.id, name: e.name, ladders: ladders.filter((l) => l.path.includes(e.id)).map((l) => l.id),
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
   return { ...m, rungs, ladders };
