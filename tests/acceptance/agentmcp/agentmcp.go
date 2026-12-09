@@ -309,19 +309,8 @@ func PromptText(res *mcpsdk.GetPromptResult) string {
 // counts the required steps alone, as an ordered subsequence of the run.
 const StepsMeta = "pacto/steps"
 
-// RequiredSteps reads the prompt name and returns the tools every run of
-// its flow calls, in order: the prompt's structured steps (StepsMeta) when
-// the server gives them, else the tools its text names outside a
-// conditional sentence (one that says when, if or where), leaving out the
-// ones it says this server does not serve.
-func (s *Session) RequiredSteps(ctx context.Context, name string, args map[string]string) ([]string, error) {
-	steps, err := s.FlowSteps(ctx, name, args)
-	return steps.Required, err
-}
-
-// Steps are a prompt's required tools (RequiredSteps) and Stop, the
-// required tools up to and including the first call whose stopWhen ends
-// the flow there: a run that stopped at that call (its plan refused, its
+// Steps are a prompt's required tools and Stop, the required tools up to
+// and including the first call whose stopWhen ends the flow there: a run that stopped at that call (its plan refused, its
 // draft waiting for a person) took no later step. Stop is nil when no
 // structured step can stop the flow.
 type Steps struct {
@@ -329,7 +318,11 @@ type Steps struct {
 	Stop     []string `json:"stop,omitempty"`
 }
 
-// FlowSteps reads the prompt name and returns its Steps.
+// FlowSteps reads the prompt name and returns its Steps. Required is the
+// tools every run of its flow calls, in order: the prompt's structured steps
+// (StepsMeta) when the server gives them, else the tools its text names
+// outside a conditional sentence (one that says when, if or where), leaving
+// out the ones it says this server does not serve.
 func (s *Session) FlowSteps(ctx context.Context, name string, args map[string]string) (Steps, error) {
 	res, err := s.GetPrompt(ctx, name, args)
 	if err != nil {

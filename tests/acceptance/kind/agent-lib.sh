@@ -45,19 +45,6 @@ agent_identity() {
   kubectl -n "$1" create token "$2" --audience pacto-dashboard --audience "$aud" --duration "${3:-2h}"
 }
 
-# person_accept_draft REPO VERSION — the newest draft under REPO (in the
-# organization's registry) becomes VERSION, as the person who reviewed it
-# accepts it. kind holds no interactive Sigstore login, the only signer that
-# publishes a version, so the reviewed draft is tagged and sign_as_ci signs
-# it as the organization's CI. Prints the digest.
-person_accept_draft() {
-  local draft
-  draft="$(repo_tags "$1" | jq -r '[.[] | select(startswith("draft-"))] | last // empty')"
-  [ -n "$draft" ] || fail "$1 holds no draft to accept: $(repo_tags "$1")"
-  oras tag --plain-http "$LREG/$1:$draft" "$2" >/dev/null || fail "tagging the reviewed draft $1:$draft $2 failed"
-  digest_at "$1" "$2"
-}
-
 # person_approve OP — PERSON_B, signed in now, records the Approval for the
 # decision OP's plan asks for, through delivery-lib.sh's approve. Call
 # approver "$PERSON_B" first (it runs person_init).

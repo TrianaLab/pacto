@@ -340,7 +340,8 @@ func TestPromptListsToolsInOrder(t *testing.T) {
 // are required.
 func TestRequiredStepsLeavesConditionalToolsOut(t *testing.T) {
 	s := dial(t, newFixture(t))
-	got, err := s.RequiredSteps(t.Context(), "pacto_investigate", nil)
+	steps, err := s.FlowSteps(t.Context(), "pacto_investigate", nil)
+	got := steps.Required
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +354,8 @@ func TestRequiredStepsLeavesConditionalToolsOut(t *testing.T) {
 // decide over its text.
 func TestRequiredStepsReadsStructuredSteps(t *testing.T) {
 	s := dial(t, newFixture(t))
-	got, err := s.RequiredSteps(t.Context(), "pacto_promote", nil)
+	steps, err := s.FlowSteps(t.Context(), "pacto_promote", nil)
+	got := steps.Required
 	if err != nil {
 		t.Fatal(err)
 	}

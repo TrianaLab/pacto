@@ -493,7 +493,8 @@ func TestPatternCountsUnconditionalSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sess.Close() })
-	steps, err := sess.RequiredSteps(t.Context(), "pacto_create_infrastructure", nil)
+	flow, err := sess.FlowSteps(t.Context(), "pacto_create_infrastructure", nil)
+	steps := flow.Required
 	if err != nil || !slices.Equal(steps, []string{"pacto_fleet_entities"}) {
 		t.Fatalf("required steps %v, %v", steps, err)
 	}

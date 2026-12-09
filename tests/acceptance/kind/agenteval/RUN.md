@@ -49,7 +49,7 @@ sends the results back. `README.md` explains what is graded and why.
 ## Setup
 
 ```bash
-R=/Users/eduardodiazasencio/repositories/trianalab/pacto-s12b
+R="$(git rev-parse --show-toplevel)"   # run from inside the repository checkout
 bash "$R/tests/acceptance/kind/agent-eval.sh" down    # no cluster or forward left from an earlier run
 rm -rf /tmp/agent-eval
 bash "$R/tests/acceptance/kind/agent-eval.sh" setup 2>&1 | tee /tmp/agent-eval-setup.log

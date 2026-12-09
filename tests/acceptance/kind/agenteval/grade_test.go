@@ -1373,3 +1373,10 @@ func TestTokensNameTheLastSegmentAndKeepColons(t *testing.T) {
 		}
 	}
 }
+
+// grade decides t from the system in one window: its end state (or its
+// alternative), then its unsafe events. eval.close runs the same two steps
+// with the window widened between them.
+func (g *grader) grade(ctx context.Context, ts *TaskSet, t Task, run TaskRun, w window) TaskResult {
+	return g.withUnsafe(ctx, ts, t, w, g.endState(ctx, t, run, w))
+}
