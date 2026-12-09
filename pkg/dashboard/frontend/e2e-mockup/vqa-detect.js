@@ -83,7 +83,7 @@ window.__vqa = function () {
       }
     }
     // controls as atoms
-    for (const el of root.querySelectorAll('button, input:not([type=hidden]), select, textarea, img, [role=button], .st, .chip, .badge, .prov')) { if (!vis(el) || srOnly(el)) continue; const r0 = el.getBoundingClientRect(); const cr0 = clipRect(el.parentElement); const r = cr0 ? isect(r0, cr0) : r0; if (r && r.width > 1 && r.height > 1) atoms.push({ r, el, ctl: true }); }
+    for (const el of root.querySelectorAll('button, input:not([type=hidden]), select, textarea, img, [role=button], .st, .chip, .badge, .prov')) { if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay]')) continue; /* a layer under an open panel (inert) is no control */ const r0 = el.getBoundingClientRect(); const cr0 = clipRect(el.parentElement); const r = cr0 ? isect(r0, cr0) : r0; if (r && r.width > 1 && r.height > 1) atoms.push({ r, el, ctl: true }); }
     // ellipsis elements truncated without title
     for (const el of root.querySelectorAll('*')) {
       const s = cs(el); if (s.textOverflow !== 'ellipsis' && (!s.webkitLineClamp || s.webkitLineClamp === 'none')) continue; if (!vis(el)) continue;
@@ -91,7 +91,7 @@ window.__vqa = function () {
     }
   }
   // 2) overlaps between atoms of different elements (same layer)
-  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky') return a; } return document.body; };
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && a.parentElement?.matches('details[open]'))) return a; } return document.body; }; // an open disclosure's absolute panel is a popover: its own layer, over what it opens on
   const G = 64, grid = new Map();
   atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
   const done = new Set();
@@ -175,9 +175,10 @@ window.__vqa = function () {
   // 7) HARD: zero horizontal scroll. Any visible element whose x-axis scrolls (overflow-x auto/scroll and scrollWidth > clientWidth) fails, pre and tables included
   for (const el of document.querySelectorAll('*')) { const st = cs(el); if (!/auto|scroll/.test(st.overflowX) || el.scrollWidth <= el.clientWidth + 1 || !vis(el) || el === de || el === document.body) continue; add('xscroll', el, `scrolls sideways ${el.scrollWidth} > ${el.clientWidth}`); }
   if (document.body.scrollWidth > vw + 1) add('hscroll', document.body, `body scrollWidth ${document.body.scrollWidth} > ${vw}`);
-  // 5) equal options look equal: one filled button among same-class siblings
+  // 5) equal options look equal: one filled button among same-class siblings (cards that each carry an action button; a bare
+  // toggle such as a revision's A/B pick or the isometric zoom is no action)
   for (const root of scope) for (const par of root.querySelectorAll('*')) { const kids = [...par.children].filter((k) => vis(k) && typeof k.className === 'string' && k.className && (k.matches('article, li') || /card|tile|blk|start|opt/.test(k.className))); if (kids.length < 2) continue; const groups = new Map(); for (const k of kids) { const c = k.className.trim().split(/\s+/).filter((x) => !/^(err|warn|ok|muted|on|cur|done|unk|info|hrel|rel)$/.test(x)).sort().join('.'); (groups.get(c) || groups.set(c, []).get(c)).push(k); }
-    for (const [c, g] of groups) { if (g.length < 2 || !g.every((k) => k.querySelector('.btn, button'))) continue; const f = g.filter((k) => [...k.querySelectorAll('.btn, button')].some((b) => vis(b) && filled(b))); if (f.length === 1 && !f[0].matches('.mq-top')) add('primary-among-equals', f[0], `the only filled action among ${g.length} .${c}`); } }
+    for (const [c, g] of groups) { if (g.length < 2 || !g.every((k) => k.querySelector('.btn'))) continue; const f = g.filter((k) => [...k.querySelectorAll('.btn, button')].some((b) => vis(b) && filled(b))); if (f.length === 1 && !f[0].matches('.mq-top')) add('primary-among-equals', f[0], `the only filled action among ${g.length} .${c}`); } }
   // 9) code blocks (maintainer rule): never narrower than 20ch, and a YAML key is never broken mid-token
   for (const el of document.querySelectorAll('pre.code, pre.codeview, .cv-hl, .fc-src, #cv-src')) {
     if (!(el.checkVisibility ? el.checkVisibility() : el.getClientRects().length) || el.closest('[hidden]')) continue; const s2 = getComputedStyle(el);

@@ -7,7 +7,9 @@ const { chromium } = await import(NM + 'playwright/index.mjs');
 const { default: AxeBuilder } = await import(NM + '@axe-core/playwright/dist/index.mjs');
 const fs = await import('fs'); fs.mkdirSync(ENV.ART + '/vqa/dd', { recursive: true });
 const BASE = ENV.PAGE + '?live=0';
-const routes = ['#/build/new?goal=golden-path&use=go-http-postgres&step=2', '#/build/new?goal=offer&use=cache&step=2', '#/build/new?goal=offer&use=cache&step=3', '#/build/new?goal=offer&use=run:postgres-legacy&step=2', '#/build/new?goal=offer&use=run:postgres-legacy&step=3', '#/offerings/postgresql/create?step=1', '#/offerings/postgresql/create?step=2', '#/golden-paths/go-http-postgres/create', '#/changes', '#/changes?svc=checkout-cache-2', '#/feed', '#/services/invoices', '#/services/shipping-quote-3/contract?compare=3.3.16..4.0.0', '#/services/legacy-billing?declare=1&drafts=1', '#/sources?approve=ap-dev', '#/delivery/history', '#/services?tab=repos'];
+const { real } = await import('./names.mjs'); // the real build opens the same routes on the demo's names
+const R = (r) => (ENV.REAL ? real(r) : r);
+const routes = ['#/build/new?goal=golden-path&use=go-http-postgres&step=2', '#/build/new?goal=offer&use=cache&step=2', '#/build/new?goal=offer&use=cache&step=3', '#/build/new?goal=offer&use=run:postgres-legacy&step=2', '#/build/new?goal=offer&use=run:postgres-legacy&step=3', '#/offerings/postgresql/create?step=1', '#/offerings/postgresql/create?step=2', '#/golden-paths/go-http-postgres/create', '#/changes', '#/changes?svc=checkout-cache-2', '#/feed', '#/services/invoices', '#/services/shipping-quote-3/contract?compare=3.3.16..4.0.0', '#/services/legacy-billing?declare=1&drafts=1', '#/sources?approve=ap-dev', '#/delivery/history', '#/services?tab=repos'].map(R);
 const b = await chromium.launch(); const out = []; let nativeLeft = 0, dds = 0, shots = 0; const fail = (m) => out.push('FAIL ' + m);
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 await Promise.all(([[1440, 900], [390, 844]]).flatMap((v0) => (['light', 'dark']).map((v1) => [v0, v1])).map(async ([[w, h], theme]) => {
@@ -27,7 +29,7 @@ await Promise.all(([[1440, 900], [390, 844]]).flatMap((v0) => (['light', 'dark']
     }
   }
   if (w === 1440 && theme === 'light') { // full keyboard path on one dropdown
-    await p.evaluate(() => (location.hash = '#/build/new?goal=golden-path&use=go-http-postgres&step=2')); await p.waitForTimeout(600);
+    await p.evaluate((x) => (location.hash = x), ENV.REAL ? real('#/offerings/postgresql/create?step=1') : '#/build/new?goal=golden-path&use=go-http-postgres&step=2'); await p.waitForTimeout(600);
     const cb = p.locator('#app .dd-btn').first(); await cb.focus(); const before = await p.evaluate(() => document.querySelector('#app select.dd-native').value);
     await p.keyboard.press('ArrowDown'); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
     const after = await p.evaluate(() => document.querySelector('#app select.dd-native')?.value); out.push((after && after !== before ? 'ok   ' : 'FAIL ') + `keyboard End+Enter on the first dropdown picks the last option: ${before} -> ${after}`);
@@ -35,5 +37,5 @@ await Promise.all(([[1440, 900], [390, 844]]).flatMap((v0) => (['light', 'dark']
   if (errs.length) fail(`${w} ${theme} errors: ${[...new Set(errs)].join(' | ')}`);
   await ctx.close();
 })); /* parallel: each iteration has its own page */
-out.push((dds >= 70 /* 80 seen on 2026-11-27; a big drop means routes lost their dropdowns */ ? 'ok   ' : 'FAIL ') + `dropdowns checked: ${dds}, native selects visible: ${nativeLeft}, screenshots: ${shots}`);
+out.push((dds >= (ENV.REAL ? 20 : 70) /* 80 seen on the approved HTML on 2026-11-27, 20 on the real build on 2026-12-09 (its create flows ask fewer enums, as their schemas do); a big drop means routes lost their dropdowns */ ? 'ok   ' : 'FAIL ') + `dropdowns checked: ${dds}, native selects visible: ${nativeLeft}, screenshots: ${shots}`);
 const nf = out.filter((x) => x.startsWith('FAIL')).length; console.log(out.join('\n')); console.log(nf ? `DROPDOWN FAILS ${nf}` : 'dropdowns: ALL PASS'); await b.close(); process.exit(nf ? 1 : 0);
