@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -22,9 +23,40 @@ import (
 type RenderRunner func(ctx context.Context, args ...string) ([]byte, error)
 
 // CrossplaneCLI runs the crossplane CLI found on PATH; the render runs the
-// composition functions in Docker. No CLI, or no Docker daemon to run the
-// functions in, is adapterkit.ErrRendererUnavailable.
+// composition functions in Docker, pulling their packages from a live
+// registry, so a transient network error is retried (retryTransient). No
+// CLI, or no Docker daemon to run the functions in, is
+// adapterkit.ErrRendererUnavailable.
 func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
+	return retryTransient(crossplaneOnce, []time.Duration{5 * time.Second, 15 * time.Second})(ctx, args...)
+}
+
+// transientMarkers are the network errors a registry pull fails with that
+// a later attempt can clear.
+var transientMarkers = []string{"TLS handshake timeout", "i/o timeout", "connection reset by peer", "connection refused", "Client.Timeout exceeded"}
+
+// retryTransient runs run, retrying after each of waits while it fails
+// with a transient network error; any other error answers at once.
+// ponytail: the markers match crossplane's stderr text, its only signal.
+func retryTransient(run RenderRunner, waits []time.Duration) RenderRunner {
+	return func(ctx context.Context, args ...string) ([]byte, error) {
+		for i := 0; ; i++ {
+			out, err := run(ctx, args...)
+			if err == nil || i == len(waits) || errors.Is(err, adapterkit.ErrRendererUnavailable) ||
+				!slices.ContainsFunc(transientMarkers, func(m string) bool { return strings.Contains(err.Error(), m) }) {
+				return out, err
+			}
+			select {
+			case <-ctx.Done():
+				return nil, errors.Join(err, ctx.Err())
+			case <-time.After(waits[i]):
+			}
+		}
+	}
+}
+
+// crossplaneOnce runs the crossplane CLI once.
+func crossplaneOnce(ctx context.Context, args ...string) ([]byte, error) {
 	if _, err := exec.LookPath("crossplane"); err != nil {
 		return nil, fmt.Errorf("%w: the crossplane CLI is not on PATH, so nothing was rendered", adapterkit.ErrRendererUnavailable)
 	}
