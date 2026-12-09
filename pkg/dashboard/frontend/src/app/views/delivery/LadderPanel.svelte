@@ -3,7 +3,7 @@
   // Delivery's ladder zoom all draw this panel; first only picks which part opens first. The definition is its name, its
   // steps in order with the gates on the way into each, and who follows it: each edit goes into the shared ladder draft
   // that Build's Review and publish plans and publishes (pacto block plan ladder/platform-map). The live part is the
-  // changes on each step, read from Delivery's map.
+  // changes on each step, drawn only where Delivery's map reads them.
   import GateBtn from './GateBtn.svelte';
   import TokChip from './TokChip.svelte';
   import { edgeGate, mFHref, type MapX } from './delivery.ts';
@@ -62,7 +62,7 @@
       <div class="actions ladp-acts"><button type="button" class="btn" data-ld-retire={id} onclick={() => edit((x) => edRetireLadder(x, id))}>Retire ladder</button><button type="button" class="btn" data-ld-del={id} onclick={() => edit((x) => edDeleteLadder(x, id, M?.ladders.find((y) => y.id === id)?.services ?? 0), `[data-ld-del="${id}"]`)}>Delete ladder</button>{#if pending}<a class="btn primary" href="#/build/environments?step=3" data-ld-review={id}>Review and publish <span class="more">{plural(pending, 'change')}</span></a>{/if}</div>
     {:else if !M}<p class="more">Pacto could not read the platform map: this ladder cannot be edited here now.</p>{/if}
   </details>
-  {#if X}<details class="md ladp-live" open={first === 'live'}><summary>Live state</summary><ol class="mt-steps">{#each path as sid, i (sid)}<li><span class="t1">{nm(sid)}</span><span class="lm-tks">{#each toks(i) as t (t.id)}<TokChip {t} onopen={ontok} />{:else}<span class="more">quiet</span>{/each}</span></li>{/each}</ol></details>{/if}
+  {#if X && ontok}<details class="md ladp-live" open={first === 'live'}><summary>Live state</summary><ol class="mt-steps">{#each path as sid, i (sid)}<li><span class="t1">{nm(sid)}</span><span class="lm-tks">{#each toks(i) as t (t.id)}<TokChip {t} onopen={ontok} />{:else}<span class="more">quiet</span>{/each}</span></li>{/each}</ol></details>{/if}
 {:else}{@render head(id, 'Ladder')}<p class="more">{M || X ? `Pacto reads no ladder ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}
 {#if place === 'dialog'}<div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}
 </div>

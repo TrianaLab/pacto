@@ -504,22 +504,24 @@ describe('the arrives-with routes (M10)', () => {
     unmount(four);
   });
 
-  it('takes a gate off a step from the Build map step card, as a draft the map plans without it (M13c2)', async () => {
+  it('opens the one gate panel from Build: where the gate is used, a removal for each step and its delete (#600 M15i)', async () => {
     sessionStorage.clear();
-    api.blockPlan.mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'kind: Ladder', intentDigest: 'sha256:abc', refusals: [] });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
-    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-    const frame = mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
-    const app = mount(AreaPage, { target: g, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
+    api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
     flushSync();
-    // the mockup's Remove (data-del="gateon:…") opens Remove gate from this step; confirmed, the draft drops the gate
-    document.body.querySelector<HTMLButtonElement>('[data-gdel="web|dev>prod|approval"]')!.click();
-    const ok = await vi.waitFor(() => { const b = document.body.querySelector<HTMLButtonElement>('[data-act="del:gateon:web:dev>prod:approval"]'); expect(b?.disabled).toBe(false); return b!; });
-    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder' }));
-    ok.click();
-    await vi.waitFor(() => expect(document.body.querySelector('[data-gdel="web|dev>prod|approval"]')).toBeNull());
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['approval'] });
-    unmount(app); unmount(frame); ui.dialog = null;
+    // the step card names its gates and leads to the gate panel, where it is removed
+    expect(document.body.querySelector('.mt-cgates a')?.getAttribute('href')).toContain('focus=gb%3Aapproval');
+    expect(document.body.querySelector('[data-gdel]')).toBeNull();
+    unmount(step); document.body.innerHTML = '';
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=gb:approval'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    flushSync();
+    expect(document.body.querySelector('.mt-card')?.textContent).toContain('on the way into prod in ladder web');
+    await vi.waitFor(() => expect(document.body.querySelector('.mt-card [data-del="gateblock:approval"]')).not.toBeNull());
+    expect(document.body.querySelector('.mt-card [data-del="gate:prod|approval|dev"]')?.textContent).toBe('Remove from dev → prod');
+    unmount(app);
   });
 
   it('deleting an environment names the Stages it retires and removes where it ran once the ladders publish (M13c2)', async () => {

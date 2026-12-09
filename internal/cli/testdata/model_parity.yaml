@@ -485,7 +485,7 @@ crud:
       cli: block plan --action
       # Remove gate plans the platform map without the gate on the step, then deletes the gate block no step names;
       # the Build map's step card takes it off the step in the ladder draft (data-gdel)
-      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate plans the platform map without the gate on the step and asks a second person"
 
   agent-access:
@@ -979,7 +979,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate on the waves gate plans the platform map without it and deletes the gate block"
 
   # Stages and autonomy: the promoter creates a Stage for each environment of
