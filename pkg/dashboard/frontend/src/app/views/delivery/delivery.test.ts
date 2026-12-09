@@ -1,11 +1,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
-import type { DeliveryOperation } from '../../../lib/api.ts';
+import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
@@ -591,5 +591,18 @@ describe('mFocus', () => {
   it('keeps a slash inside an environment name and splits only at the gate zoom', () => {
     expect(mFocus('env:edge-cluster/staging')).toMatchObject({ env: 'edge-cluster/staging', gate: null, b: undefined });
     expect(mFocus('env:prod/gate:main:edge-cluster/staging>prod')).toMatchObject({ env: 'prod', gate: 'main:edge-cluster/staging>prod' });
+  });
+});
+
+describe('undoWrite', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('proposes the undo the server planned: its reason, and undoes for a rollback or to for a promote back', async () => {
+    vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { spec: { stage: 'payments' } } } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
+    vi.spyOn(api, 'deliveryUndo').mockResolvedValueOnce({ kind: 'rollback', plan: { type: 'rb', intentDigest: 'sha256:a' } } as never).mockResolvedValueOnce({ kind: 'promote', plan: { type: 'pr', to: 'sha256:old', intentDigest: 'sha256:b' } } as never);
+    await undoWrite('prod', 'op-1');
+    expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'rb', undoes: 'op-1', reason: 'undo op-1', intentDigest: 'sha256:a' });
+    await undoWrite('prod', 'op-1');
+    expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'pr', to: 'sha256:old', reason: 'undo op-1', intentDigest: 'sha256:b' });
   });
 });

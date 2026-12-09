@@ -821,11 +821,14 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
 
 const WINDOW = 10000;
 type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown> };
-// the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said
-async function undoWrite(ns: string, name: string) {
+// the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said.
+// The propose asks what the server planned (UndoOf): reason "undo <name>", and a rollback bound to the change (undoes) or a
+// promote back to the version it replaced (to): the intent digest binds them, so any other value is PlanStale
+export async function undoWrite(ns: string, name: string) {
   const [u, A] = await Promise.all([api.deliveryUndo(ns, name), api.deliveryOperation(ns, name)]);
   if (!u.plan) throw new Error(u.note || 'there is nothing to undo');
-  return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, to: u.plan.to, intentDigest: u.plan.intentDigest, undoes: name } as never);
+  const how = u.kind === 'rollback' ? { undoes: name } : { to: u.plan.to };
+  return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, ...how, reason: `undo ${name}`, intentDigest: u.plan.intentDigest } as never);
 }
 const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
