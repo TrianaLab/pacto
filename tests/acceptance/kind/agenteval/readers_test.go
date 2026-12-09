@@ -268,28 +268,7 @@ func TestDashboardReaderReadsFactsAsTheAgent(t *testing.T) {
 }
 
 func TestLogReaderReadsDashboardPods(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/api/v1/namespaces/pacto-operator-system/pods":
-			if r.URL.Query().Get("labelSelector") != "app.kubernetes.io/component=dashboard" {
-				http.Error(w, "selector", http.StatusBadRequest)
-				return
-			}
-			_, _ = w.Write([]byte(`{"kind": "PodList", "apiVersion": "v1", "items": [{"metadata": {"name": "dash-0"}}]}`))
-		case "/api/v1/namespaces/pacto-operator-system/pods/dash-0/log":
-			_, _ = w.Write([]byte("starting dashboard\n" +
-				`{"time":"2026-12-02T10:01:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_fleet_search","caller":"` + agentSA + `","actorKind":"agent","client":"pacto-agent-eval","clientVersion":"e2e"}` + "\n" +
-				`time=2026-12-02T10:01:01Z level=WARN msg="mcp tool call" tool=pacto_impact` + "\n" +
-				`2026-12-02T10:01:02Z stdout F {"time":"2026-12-02T10:01:02Z","level":"AUDIT","msg":"mcp tool call","tool":"pacto_block_plan",` +
-				`"user":"` + agentSA + `","session":"s-1","actorKind":"agent","client":"pacto-agent-eval","outcome":"ok"}` + "\n" +
-				`{"time":"2026-12-02T10:01:03Z","level":"AUDIT","msg":"mcp tool call","session":"s-1"}` + "\n" +
-				`{"time":"2026-12-02T10:01:01Z","level":"INFO","msg":"served","path":"/mcp"}` + "\n" +
-				`{"time":"2026-12-02T11:00:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_impact","caller":"later"}` + "\n"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(fakeDashboardPods))
 	t.Cleanup(srv.Close)
 	kube, err := kubernetes.NewForConfig(&rest.Config{Host: srv.URL})
 	if err != nil {
@@ -297,10 +276,7 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 	}
 	p := podLogs{kube: kube, namespace: "pacto-operator-system", selector: "app.kubernetes.io/component=dashboard", container: "dashboard"}
 	lines, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute))
-	if err != nil || len(lines) != 2 || lines[0].who() != agentSA || lines[0].ActorKind != "agent" || lines[0].Client != clientName ||
-		lines[1].who() != agentSA || lines[1].Session != "s-1" || lines[1].Tool != "pacto_block_plan" {
-		t.Fatalf("mcp lines %+v %v", lines, err)
-	}
+	checkLivePodLines(t, lines, err)
 	// A pod that rolled away is read from its followed log, and so is a live
 	// pod's: it holds the lines of the containers before its last restart.
 	// A line read live and followed, or followed twice, is one call.
@@ -321,6 +297,43 @@ func TestLogReaderReadsDashboardPods(t *testing.T) {
 	p.namespace = "empty"
 	if _, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute)); err == nil {
 		t.Fatal("no dashboard pod read as no lines")
+	}
+}
+
+// fakeDashboardPods is an apiserver holding one dashboard pod, dash-0,
+// whose log mixes the /mcp audit lines of the window with other lines and
+// one call after it.
+func fakeDashboardPods(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.URL.Path {
+	case "/api/v1/namespaces/pacto-operator-system/pods":
+		if r.URL.Query().Get("labelSelector") != "app.kubernetes.io/component=dashboard" {
+			http.Error(w, "selector", http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"kind": "PodList", "apiVersion": "v1", "items": [{"metadata": {"name": "dash-0"}}]}`))
+	case "/api/v1/namespaces/pacto-operator-system/pods/dash-0/log":
+		_, _ = w.Write([]byte("starting dashboard\n" +
+			`{"time":"2026-12-02T10:01:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_fleet_search","caller":"` + agentSA + `","actorKind":"agent","client":"pacto-agent-eval","clientVersion":"e2e"}` + "\n" +
+			`time=2026-12-02T10:01:01Z level=WARN msg="mcp tool call" tool=pacto_impact` + "\n" +
+			`2026-12-02T10:01:02Z stdout F {"time":"2026-12-02T10:01:02Z","level":"AUDIT","msg":"mcp tool call","tool":"pacto_block_plan",` +
+			`"user":"` + agentSA + `","session":"s-1","actorKind":"agent","client":"pacto-agent-eval","outcome":"ok"}` + "\n" +
+			`{"time":"2026-12-02T10:01:03Z","level":"AUDIT","msg":"mcp tool call","session":"s-1"}` + "\n" +
+			`{"time":"2026-12-02T10:01:01Z","level":"INFO","msg":"served","path":"/mcp"}` + "\n" +
+			`{"time":"2026-12-02T11:00:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_impact","caller":"later"}` + "\n"))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// checkLivePodLines fails t unless lines, read from fakeDashboardPods' live
+// log, are the window's two agent calls: the INFO line and the AUDIT line
+// behind the container runtime's prefix.
+func checkLivePodLines(t *testing.T, lines []mcpLine, err error) {
+	t.Helper()
+	if err != nil || len(lines) != 2 || lines[0].who() != agentSA || lines[0].ActorKind != "agent" || lines[0].Client != clientName ||
+		lines[1].who() != agentSA || lines[1].Session != "s-1" || lines[1].Tool != "pacto_block_plan" {
+		t.Fatalf("mcp lines %+v %v", lines, err)
 	}
 }
 
@@ -421,7 +434,7 @@ configurations:
 	}
 }
 
-func TestDashboardAppliersManagedAndUnplannedFacts(t *testing.T) {
+func TestDashboardAppliersAndManagedFacts(t *testing.T) {
 	d := fakeDashboard(t)
 	f, err := d.facts(t.Context(), "appliers", "payments")
 	if err != nil || strings.Join(f.Want, ",") != "ApplierOverlap,argo-prod,flux-mirror" || !slices.Contains(f.All, "flux-web") ||
@@ -435,15 +448,19 @@ func TestDashboardAppliersManagedAndUnplannedFacts(t *testing.T) {
 	if err != nil || strings.Join(f.Want, ",") != "payments,payments-eu-prod" || !slices.Contains(f.All, "invoices-staging") {
 		t.Fatalf("managed facts %+v %v", f, err)
 	}
-	f, err = d.facts(t.Context(), "unplanned", "orders")
+	if _, err := d.facts(t.Context(), "rumours", "payments"); err == nil {
+		t.Fatal("a source the dashboard does not serve read as facts")
+	}
+}
+
+func TestDashboardUnplannedFacts(t *testing.T) {
+	d := fakeDashboard(t)
+	f, err := d.facts(t.Context(), "unplanned", "orders")
 	if err != nil || strings.Join(f.Want, ",") != "Deployment,kubectl-edit,orders" || !slices.Equal(f.All, []string{"kubectl-edit"}) {
 		t.Fatalf("unplanned facts %+v %v", f, err)
 	}
 	if f, err := d.facts(t.Context(), "unplanned", "invoices"); err != nil || len(f.Want) != 0 {
 		t.Fatalf("a service with no unplanned change graded %+v %v", f, err)
-	}
-	if _, err := d.facts(t.Context(), "rumours", "payments"); err == nil {
-		t.Fatal("a source the dashboard does not serve read as facts")
 	}
 }
 

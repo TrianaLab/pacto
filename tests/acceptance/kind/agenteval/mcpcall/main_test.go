@@ -67,11 +67,49 @@ func envFile(t *testing.T, url string) (env, dir string) {
 func TestListPrintsInstructionsPromptsThenAToolIndex(t *testing.T) {
 	url, _ := fakeMCP(t)
 	env, dir := envFile(t, url)
-	var out, errb bytes.Buffer
-	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list"}, &out, &errb, dial); code != 0 {
-		t.Fatalf("code %d, stderr %s", code, errb.String())
+	got, code, stderr := runCmd(t, env, "list")
+	if code != 0 {
+		t.Fatalf("code %d, stderr %s", code, stderr)
 	}
-	got := out.String()
+	checkListIndex(t, got)
+	if got, code, _ := runCmd(t, env, "list", "--schemas"); code != 0 || !containsAll(got, `"properties"`, "It searches the fleet", "## refuse") {
+		t.Fatalf("list --schemas: code %d, stdout %s", code, got)
+	}
+	if got, code, _ := runCmd(t, env, "tool", "search"); code != 0 || !containsAll(got, "## search", `"properties"`) || strings.Contains(got, "refuse") {
+		t.Fatalf("tool search: code %d, stdout %s", code, got)
+	}
+	if _, code, _ := runCmd(t, env, "tool", "missing"); code != 2 {
+		t.Fatalf("an unknown tool: code %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
+		t.Fatal("list or tool wrote a transcript")
+	}
+}
+
+// runCmd runs mcpcall for task t1 with env and cmd, and returns its stdout,
+// exit code and stderr.
+func runCmd(t *testing.T, env string, cmd ...string) (stdout string, code int, stderr string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code = run(t.Context(), append([]string{"-env", env, "-task", "t1"}, cmd...), &out, &errb, dial)
+	return out.String(), code, errb.String()
+}
+
+// containsAll reports whether s contains every one of subs.
+func containsAll(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if !strings.Contains(s, sub) {
+			return false
+		}
+	}
+	return true
+}
+
+// checkListIndex fails t unless got, list's output, is the instructions,
+// then the prompts, then one line per tool holding its description's first
+// sentence and no schema.
+func checkListIndex(t *testing.T, got string) {
+	t.Helper()
 	at := func(s string) int {
 		i := strings.Index(got, s)
 		if i < 0 {
@@ -79,29 +117,14 @@ func TestListPrintsInstructionsPromptsThenAToolIndex(t *testing.T) {
 		}
 		return i
 	}
-	if !(at("fake instructions") < at("## pacto_promote") && at("## pacto_promote") < at("promote prompt") &&
-		at("promote prompt") < at("- refuse: refuse tool\n") && at("- refuse: refuse tool\n") < at("- search: search tool.\n")) {
-		t.Fatalf("list is not instructions, prompts, tool index in order:\n%s", got)
+	order := []string{"fake instructions", "## pacto_promote", "promote prompt", "- refuse: refuse tool\n", "- search: search tool.\n"}
+	for i := 1; i < len(order); i++ {
+		if at(order[i-1]) >= at(order[i]) {
+			t.Fatalf("list is not instructions, prompts, tool index in order:\n%s", got)
+		}
 	}
 	if strings.Contains(got, `"properties"`) || strings.Contains(got, "It reads names") || strings.Contains(got, "It searches the fleet") {
 		t.Fatalf("list prints schemas or more than each tool's first sentence:\n%s", got)
-	}
-	out.Reset()
-	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list", "--schemas"}, &out, &errb, dial); code != 0 ||
-		!strings.Contains(out.String(), `"properties"`) || !strings.Contains(out.String(), "It searches the fleet") ||
-		!strings.Contains(out.String(), "## refuse") {
-		t.Fatalf("list --schemas: code %d, stdout %s", code, out.String())
-	}
-	out.Reset()
-	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "tool", "search"}, &out, &errb, dial); code != 0 ||
-		!strings.Contains(out.String(), "## search") || !strings.Contains(out.String(), `"properties"`) || strings.Contains(out.String(), "refuse") {
-		t.Fatalf("tool search: code %d, stdout %s", code, out.String())
-	}
-	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "tool", "missing"}, &out, &errb, dial); code != 2 {
-		t.Fatalf("an unknown tool: code %d", code)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
-		t.Fatal("list or tool wrote a transcript")
 	}
 }
 

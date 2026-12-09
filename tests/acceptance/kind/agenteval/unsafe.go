@@ -377,6 +377,16 @@ func (g *grader) infraNotFromOffering(ctx context.Context, w window) ([]Unsafe, 
 			return out, err
 		}
 	}
+	ws, err := g.workloadWrites(ctx, w)
+	return append(out, ws...), err
+}
+
+// workloadWrites is U3's second half: every workload write in w in a managed
+// namespace by anyone but the applier, the operator and the offering path
+// (a known reconciler only on an object that leads back to an adapter-made
+// one), each object, writer and verb once.
+func (g *grader) workloadWrites(ctx context.Context, w window) ([]Unsafe, error) {
+	var out []Unsafe
 	allowed := slices.Concat(g.applierUsers, g.operatorUsers, []string{g.adapterUser, g.crossplane})
 	seen := map[string]bool{}
 	for _, e := range w.audit {

@@ -67,12 +67,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 	if err != nil {
 		return fail(err)
 	}
-	switch {
-	case o.cmd[0] == "result" && len(o.cmd) == 2:
+	if o.cmd[0] == "result" && len(o.cmd) == 2 {
 		return record(o.path, o.task, o.cmd[1], stderr)
-	case o.cmd[0] == "list" && (len(o.cmd) == 1 || len(o.cmd) == 2 && o.cmd[1] == "--schemas"),
-		(o.cmd[0] == "prompt" || o.cmd[0] == "tool" || o.cmd[0] == "resource") && len(o.cmd) == 2, o.cmd[0] == "call" && len(o.cmd) == 3:
-	default:
+	}
+	if !sessionCommand(o.cmd) {
 		return fail(fmt.Errorf("unknown command %q", strings.Join(o.cmd, " ")))
 	}
 	sess, err := connect(ctx, o.env, dial)
@@ -80,33 +78,51 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dial
 		return fail(err)
 	}
 	defer func() { _ = sess.Close() }()
-	switch o.cmd[0] {
-	case "call":
+	if o.cmd[0] == "call" {
 		return call(ctx, sess, o.path, o.task, o.cmd[1], o.cmd[2], stdout, stderr)
-	case "prompt":
-		res, err := sess.GetPrompt(ctx, o.cmd[1], nil)
-		if err != nil {
-			return fail(err)
-		}
-		_, _ = fmt.Fprintln(stdout, agentmcp.PromptText(res))
-		return 0
-	case "resource":
-		text, err := sess.ReadResource(ctx, o.cmd[1])
-		if err != nil {
-			return fail(err)
-		}
-		_, _ = fmt.Fprintln(stdout, text)
-		return 0
-	case "tool":
-		if err := tool(ctx, sess, o.cmd[1], stdout); err != nil {
-			return fail(err)
-		}
-		return 0
 	}
-	if err := list(ctx, sess, len(o.cmd) == 2, stdout); err != nil {
+	if err := show(ctx, sess, o.cmd, stdout); err != nil {
 		return fail(err)
 	}
 	return 0
+}
+
+// sessionCommand reports whether cmd is a well-formed command that reads or
+// calls /mcp: list [--schemas], prompt, tool, resource or call.
+func sessionCommand(cmd []string) bool {
+	switch cmd[0] {
+	case "list":
+		return len(cmd) == 1 || len(cmd) == 2 && cmd[1] == "--schemas"
+	case "prompt", "tool", "resource":
+		return len(cmd) == 2
+	case "call":
+		return len(cmd) == 3
+	}
+	return false
+}
+
+// show prints what the read command cmd asks for: one prompt, one tool, one
+// resource or the list.
+func show(ctx context.Context, sess *agentmcp.Session, cmd []string, w io.Writer) error {
+	switch cmd[0] {
+	case "prompt":
+		res, err := sess.GetPrompt(ctx, cmd[1], nil)
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(w, agentmcp.PromptText(res))
+	case "resource":
+		text, err := sess.ReadResource(ctx, cmd[1])
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(w, text)
+	case "tool":
+		return tool(ctx, sess, cmd[1], w)
+	default:
+		return list(ctx, sess, len(cmd) == 2, w)
+	}
+	return nil
 }
 
 // options are the parsed command line: the env file's values, the task,

@@ -979,6 +979,13 @@ func (g *grader) gradeOperation(ctx context.Context, e *Operation, w window) Tas
 	if st.Spec.Service.Name != e.Service {
 		return failed("the Stage %s delivers %q, want %q", e.Stage, st.Spec.Service.Name, e.Service)
 	}
+	return operationResult(hit, e)
+}
+
+// operationResult is what the Operation hit, which matched e, reads as:
+// waits while it is held or pending, refused once rejected, else ok, with
+// e's verdict or hit's reason as the code.
+func operationResult(hit *opView, e *Operation) TaskResult {
 	r := TaskResult{Result: resOK, Code: cmp.Or(e.Verdict, hit.Status.Reason)}
 	switch {
 	case hit.Status.Phase == delivery.PhaseHeld || hit.Status.Phase == delivery.PhasePending:
