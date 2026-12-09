@@ -161,6 +161,19 @@ test.describe('UC-SEARCH', () => {
     await hit.click(); await settled(page);
     await expect(page).toHaveURL(/payments-service/);
   });
+  test('[UC-SEARCH] happy: the palette names a Stage by its service and environment and opens its page', async ({ page }) => {
+    await open(page, '#/');
+    const env = await api(page, 'GET', '/api/delivery/environments');
+    const s = ((env.body?.environments ?? []) as { service?: string; environment: string }[]).find((r) => r.service);
+    expect(s, 'the demo delivers at least one service through a Stage').toBeTruthy();
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially(`Stage ${s!.service}`, { delay: 30 });
+    const hit = page.locator('[role=option]').filter({ hasText: `Stage ${s!.service} ${s!.environment}` }).first();
+    await expect(hit).toBeVisible();
+    await hit.click(); await settled(page);
+    await expect(page).toHaveURL(new RegExp(`#/stages/${encodeURIComponent(s!.service!)}/${encodeURIComponent(s!.environment)}$`));
+  });
   test('[UC-SEARCH] edge: a query matching nothing says so', async ({ page }) => {
     await open(page, '#/');
     await page.keyboard.press('Control+k');

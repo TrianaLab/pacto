@@ -530,6 +530,52 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
   });
 });
 
+test.describe('CRUD: one panel per environment (Build, Delivery and a service)', () => {
+  // an environment the platform map and Delivery's map both name, and the service with the most Stages
+  const chosen = async (page: Page) => {
+    const env = await api(page, 'GET', '/api/delivery/environments');
+    const rows = ((env.body?.environments ?? []) as { service?: string; environment: string }[]).filter((r) => r.service);
+    const by = new Map<string, Set<string>>(); for (const r of rows) (by.get(r.service!) || by.set(r.service!, new Set()).get(r.service!))!.add(r.environment);
+    const [svc, envs] = [...by].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+    return { svc: svc!, name: [...(envs ?? [])].find((e) => !e.includes('/')) ?? '' };
+  };
+  test('[UC-ENVIRONMENTS] happy: Build and Delivery open the same environment panel and plan the same rename', async ({ page }) => {
+    await open(page, '#/');
+    const { name } = await chosen(page);
+    expect(name, 'the demo delivers a service into an environment').toBeTruthy();
+    await open(page, `#/build?focus=${encodeURIComponent('env:' + name)}`);
+    const b = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
+    await expect(b.locator('.envp-def'), 'Build opens its definition first').toHaveAttribute('open', '');
+    const f = b.locator('[data-env-name]'); await f.fill(`${name}-e2e`); await f.blur();
+    await expect(b.locator('[data-env-review]'), 'the rename is in the draft').toBeVisible();
+    await open(page, `#/delivery?focus=${encodeURIComponent('env:' + name)}`);
+    const d = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
+    await expect(d.locator('.envp-live'), 'Delivery opens its live state first').toHaveAttribute('open', '');
+    await d.locator('.envp-def > summary').click();
+    await expect(d.locator('[data-env-name]'), 'the same panel edits the same draft').toHaveValue(`${name}-e2e`);
+    await d.locator('[data-env-review]').click();
+    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
+    await expect(view(page), 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
+    await open(page, '#/');
+    const { svc } = await chosen(page);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, `#/services/${encodeURIComponent(svc)}`);
+      await view(page).locator('.svc-lad [data-rung-env]').first().click();
+      const d = dlg(page);
+      await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
+      await expect(d.locator('.envp-def [data-env-name]'), 'and the same definition fields').toBeAttached();
+      const box = await d.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
+      await closes(page);
+    }
+  });
+});
+
 test.describe('CRUD: Stages and autonomy', () => {
   test('[UC-AUTONOMY] happy: the proposed installation ladder opens its decision, which confirms it', async ({ page }) => {
     await open(page, '#/build/environments');

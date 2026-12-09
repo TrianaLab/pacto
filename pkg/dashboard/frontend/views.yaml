@@ -206,7 +206,7 @@ entries:
   - id: route.stages
     kind: route
     view: stages
-    url: '#/stages/prod/payments'
+    url: '#/stages/payments/prod'
     nav: delivery
     question: What does this Stage run, what gates it and what happened on it?
     cli: delivery status
