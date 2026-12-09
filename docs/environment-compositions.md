@@ -245,8 +245,16 @@ offering declares no state, the delete removes every resource the composition
 created (`deletionPolicy: Delete`, propagation Background). When the offering
 declares `state.type: stateful`, the resources the composition created are
 orphaned (`deletionPolicy: Orphan`), so their data stays in the provider's
-account. After the composite is gone the
-produced cluster leaves the hub as a member.
+account.
+
+A person's retire of an environment created with `lifetime: temporary` is the
+exception: the revision that stops declaring it deletes everything the
+composition created, data volumes included (`deletionPolicy: Delete`). Before
+the person approves, the plan says "retiring a temporary environment deletes
+what it composed, including its data volumes" and names the data the offering
+declares. An expiry keeps a stateful offering's data, and so does the retire
+of an environment created `persistent` or with no lifetime declared. After the
+composite is gone the produced cluster leaves the hub as a member.
 
 Every code above is in the [refusal reference](refusal-reference.md#provision).
 For the provision Operation itself, see

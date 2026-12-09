@@ -280,7 +280,10 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 // environmentChange is the change from what exists to what is wanted, and
 // false when nothing changes. Its delete removes what the environment
 // composed, unless the offering keeps state (its volumes outlive the
-// environment) or Pacto could not read the offering.
+// environment) or Pacto could not read the offering. A person's retire of
+// an environment created temporary removes it all, its data included, and
+// says so: an expiry, or a lifetime persistent or never declared, keeps the
+// data.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
@@ -299,6 +302,9 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 		c.Destructive, c.Reason = owner == nil, "no accepted revision or rung declares it"
 		if owner != nil {
 			c.Reason = "expired temporary environment"
+		} else if c.Stateful && in.Created.Lifetime == contract.EnvironmentTemporary {
+			c.DeletionPolicy = DeletionDelete
+			c.Reason += "; retiring a temporary environment deletes what it composed, including its data volumes: " + statefulParts(in, c.Namespace)
 		}
 		return c, true
 	}
@@ -314,6 +320,25 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 	}
 	c.Action = ProvisionUpdate
 	return c, len(c.Fields) > 0
+}
+
+// statefulParts names the data the offering of in declares it keeps, in
+// namespace ns.
+// ponytail: the offering's declared state; the volume claims a composition
+// writes are not read before the plan.
+func statefulParts(in EnvironmentInput, ns string) string {
+	c := in.Offering.Contract
+	var about []string
+	for _, kv := range [][2]string{{"scope", c.State.Persistence.Scope}, {"durability", c.State.Persistence.Durability}, {"data criticality", c.State.DataCriticality}} {
+		if kv[1] != "" {
+			about = append(about, kv[0]+" "+kv[1])
+		}
+	}
+	what := "the persistent data of offering " + c.Service.Offering
+	if len(about) > 0 {
+		what += " (" + strings.Join(about, ", ") + ")"
+	}
+	return what + " in namespace " + ns
 }
 
 // planEnvironmentOp plans a Stage-less provision of in.Environment: the

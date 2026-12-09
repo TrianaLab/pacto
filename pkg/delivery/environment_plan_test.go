@@ -455,6 +455,43 @@ func TestEnvironmentDeleteRemovesWhatItComposed(t *testing.T) {
 	}
 }
 
+// TestRetireTemporaryStatefulDeletesItsData: a person's retire of an
+// environment created temporary deletes what it composed even when its
+// offering keeps state, and the plan says so in words, naming the data,
+// before the person approves; one created persistent, or with no lifetime
+// declared, keeps its data; an expiry keeps it too.
+func TestRetireTemporaryStatefulDeletesItsData(t *testing.T) {
+	retire := func(lifetime string) Plan {
+		in := unattendedIn()
+		in.Environment.Created = &EnvironmentCreation{Lifetime: lifetime, Expires: later, OfferingDigest: "sha256:4b2a"}
+		in.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful,
+			Persistence: contract.Persistence{Scope: "local", Durability: "persistent"}, DataCriticality: "medium"}
+		return planOf(in)
+	}
+	p := retire(contract.EnvironmentTemporary)
+	c := envChange(t, p)
+	want := "retiring a temporary environment deletes what it composed, including its data volumes: " +
+		"the persistent data of offering environment-vcluster (scope local, durability persistent, data criticality medium) in namespace pacto-env-pr-482"
+	if c.Action != ProvisionDelete || !c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || !strings.Contains(c.Reason, want) {
+		t.Fatalf("temporary: %+v", c)
+	}
+	if v := verdictOf(t, p, GateDestructive); v.Result != Unknown || !strings.Contains(v.Message, want) || !p.Floor.Human {
+		t.Fatalf("temporary verdict %+v floor %+v", v, p.Floor)
+	}
+	for _, lifetime := range []string{contract.EnvironmentPersistent, ""} {
+		p := retire(lifetime)
+		if c := envChange(t, p); c.DeletionPolicy != DeletionOrphan || !c.Destructive || strings.Contains(c.Reason, "data volumes") {
+			t.Fatalf("lifetime %q: %+v", lifetime, c)
+		}
+	}
+	expired := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
+	expired.Environment.Created = created(earlier)
+	expired.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful}
+	if c := envChange(t, planOf(expired)); c.DeletionPolicy != DeletionOrphan || c.Destructive {
+		t.Fatalf("expiry: %+v", c)
+	}
+}
+
 // TestEnvironmentFloorIgnoresAutonomy: no level reaches the floor: a
 // Stage-less operation has no level, and a production environment waits
 // for a person whatever the Stage fields hold.
