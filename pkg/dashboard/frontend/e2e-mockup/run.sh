@@ -49,11 +49,11 @@ for k in 0 1; do J+=("vqa-full-$k|SHARD=$k/2 P=${VQA_P:-8} W=$VW OUT=\$ART/vqa-f
 [ -z "$FAST" ] && J+=("vqa-navc|NAVC=c W=1024,1280,1440 LONG=0 OUT=\$ART/vqa-navc.json t 'vqa collapsed sidebar' node vqa.mjs")
 for o in "" large flat; do J+=("dlv-axe$o|ORG=$o t 'axe org=$o' node dlv-axe.mjs"); J+=("dlv-act$o|ORG=$o t 'act org=$o' node dlv-act.mjs"); J+=("sweep-dlv$o|echo 'sweep-dlv org=$o:'; ORG=$o node sweep-dlv.mjs 60 2>&1 | grep -A3 '^clicks'"); done
 J+=("parity-mock|t parity-mock node parity-mock.mjs") # every parity-map.yaml entry describes the page (REAL=1: on its dashboard: hash)
-J+=("domain-model-test|t domain-model-test node domain-model-test.mjs")
+for k in 0 1 2 3; do J+=("domain-model-test-$k|SHARD=$k/4 t 'domain-model-test $k/4' node domain-model-test.mjs"); done # 20 minutes in one job ran past a CI shard's budget
 for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-test nav-test code-test claim-test src-test pe-test prod-vqa wizard-walk deadclick-test labels-test gpfed-test show-test r8-test audit-test gates-test gate-on-line topbar-layer-test ops-test schema-test prod-test dialog-keys create-flow-test cost-test schema-mirror audit-src-test aud-section-test; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
-J+=("no-remount-on-live-tick|t no-remount-on-live-tick node no-remount-on-live-tick.mjs") # a live tick never remounts an open zoom, panel or popover
+for k in 0 1 2 3; do J+=("no-remount-on-live-tick-$k|SHARD=$k/4 t 'no-remount-on-live-tick $k/4' node no-remount-on-live-tick.mjs"); done # a live tick never remounts an open zoom, panel or popover; the self-check runs in the first part
 J+=("dlv-gate-layout|t dlv-gate-layout node dlv-gate-layout.mjs") # nothing overlaps on the Delivery map at 1, 4 and 40 ladders, after moves, reloads and Back/Forward
 J+=("gate-dup|t gate-dup node gate-dup.mjs") # one gate type per promotion step; picker and create flow enforce it
 J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering card keeps its text inside, with ellipses and squares

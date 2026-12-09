@@ -14,6 +14,8 @@ const { memServe } = await import('./serve-mem.mjs');
 const { REAL_ROUTES } = await import('./vqa-routes.mjs');
 const MODEL = yaml.load(fs.readFileSync(new URL('./domain-model.yaml', import.meta.url), 'utf8'));
 const ONLY = process.env.DM_ONLY ? process.env.DM_ONLY.split(',') : null;
+// SHARD=k/n: every n-th check from the k-th (0-based) and every n-th route of the vocabulary crawl, so run.sh spreads them over the CI shards
+const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 
 const t0 = Date.now();
 const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(ctx);
@@ -64,7 +66,7 @@ async function codeFiles() {
 let CRAWL = null;
 async function crawl() {
   if (CRAWL) return CRAWL; CRAWL = [];
-  for (const r of REAL_ROUTES.filter((x) => !/[?&](org|load|demo)=/.test(x))) {
+  for (const r of REAL_ROUTES.filter((x) => !/[?&](org|load|demo)=/.test(x)).filter((_, i) => i % SN === SH)) { // SHARD: this part's routes
     await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${r}`, { timeout: 30000 }); await ENV.loaded(p, 15000).catch(() => {});
     const body = await text('body'); const F = await codeFiles().catch(() => null);
     CRAWL.push({ r, body, code: F ? F.map((f) => f.body).join('\n') : null });
@@ -145,7 +147,8 @@ const CHECK = {
   async cf_sizes_iff_sizing() {
     const bad = []; let n = 0;
     for (const tab of ['starter', 'found']) {
-      await p.evaluate(() => sessionStorage.clear()); await go('/build/new?goal=offer&step=1'); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
+      // go first: the first check of a part starts on a blank page, whose sessionStorage is not the app's
+      await go('/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
       const ids = await p.$$eval('[data-cfpick]', (E) => E.map((e) => e.dataset.cfpick));
       for (const id of ids.slice(0, 6)) { const r = await at('offer', 2, { pickItem: { tab, id: id.split('|')[1] } }); if (r) { bad.push(`${id}: ${r}`); continue; } n++;
         const s = await p.evaluate(() => ({ sizes: !!document.querySelector('.cf-form .cf-sizes'), choose: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()) }));
@@ -306,7 +309,9 @@ const jobs = [];
 for (const [kind, spec] of Object.entries(MODEL.kinds)) { if (ONLY && !ONLY.includes(kind)) continue; for (const c of spec.checks || []) jobs.push([kind, { ...c, ...ADAPT[`${kind} ${c.type} ${c.route}${c.selector ? ' ' + c.selector : ''}`] }]); }
 for (const c of MODEL.global_checks || []) if (!ONLY || ONLY.includes(c.type)) jobs.push(['vocabulary', c]);
 if (!jobs.length) { console.error('domain-model-test: 0 checks selected; refusing to report PASS'); process.exit(1); }
-for (const [kind, c] of jobs) {
+// the platform map is read once, first: graph() opens Build to read it, which would leave a create-flow step a check just opened
+await graph();
+for (const [kind, c] of jobs.filter(([kind], j) => kind === 'vocabulary' || j % SN === SH)) { // the vocabulary checks read this part's routes (crawl)
   const name = c.type + (c.goal ? `(${c.goal}${c.step ? ' step ' + c.step : ''}${c.relation ? ' ' + c.relation : ''})` : c.route ? `(${c.route})` : c.item ? `(${c.item})` : '');
   if (!CHECK[c.type]) { out(false, kind, name, 'no real-build implementation for this check type'); continue; }
   if (process.env.DM_TRACE) console.error(`${((Date.now() - t0) / 1000).toFixed(0)}s ${kind} ${name}`);

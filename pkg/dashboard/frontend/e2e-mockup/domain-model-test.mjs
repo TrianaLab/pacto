@@ -192,7 +192,9 @@ const jobs = [];
 for (const [kind, spec] of Object.entries(MODEL.kinds)) { if (ONLY && !ONLY.includes(kind)) continue; for (const c of spec.checks || []) jobs.push([kind, c]); }
 for (const c of MODEL.global_checks || []) if (!ONLY || ONLY.includes(c.type)) jobs.push(['vocabulary', c]); // DM_ONLY=enum-shape runs one global check
 if (!jobs.length) { console.error(`domain-model-test: 0 checks selected${ONLY ? " (ONLY=" + ONLY.join(",") + ")" : ""}; refusing to report PASS`); process.exit(1); }
-for (const [kind, c] of jobs) {
+// SHARD=k/n: every n-th check from the k-th (0-based), so run.sh spreads the checks over the CI shards
+const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
+for (const [kind, c] of jobs.filter((_, j) => j % SN === SH)) {
   const name = c.type + (c.goal ? `(${c.goal}${c.step ? ' step ' + c.step : ''}${c.relation ? ' ' + c.relation : ''})` : c.route ? `(${c.route})` : c.item ? `(${c.item})` : '');
   if (!CHECK[c.type]) { out(false, kind, name, 'no implementation for this check type'); continue; }
   try { const [ok, detail] = await CHECK[c.type](kind, c); out(ok, kind, name, detail); } catch (e) { out(false, kind, name, 'error: ' + e.message.split('\n')[0]); }

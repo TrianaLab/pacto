@@ -1,4 +1,4 @@
-# The mockup suite's jobs, one row per job run.sh runs (84): the code-btn precheck, the 80 jobs of its list, the two
+# The mockup suite's jobs, one row per job run.sh runs (91): the code-btn precheck, the jobs of its list, the two
 # real-build jobs of the data layer (taint, csp-next) and the fleet map bench (M4).
 # runall-par.sh had 81 list entries; linkcheck is dropped (see run.sh), code-btn ran before the list and is a row here.
 #   class      generic     page-agnostic detectors over the route list; pass on any build that draws the mockup's DOM
@@ -114,10 +114,34 @@ jobs:
     class: data-bound
     checks: 'parity-map.yaml: headings, order, fold, relations and actions per route; REAL=1 opens the dashboard: hash'
     routes: 'parity-map.yaml (56 routes)'
-  - job: domain-model-test
+  - job: domain-model-test-0
     file: domain-model-test.mjs
     class: mock-only
-    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source'
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source, shard 0/4'
+    routes: [build]
+    globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
+    real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+    realjob: 'each relation read from the rendered create flow, Code views and pages and from the platform map and clusters answers fetched from the page; enum-shape and vocab over every real route'
+  - job: domain-model-test-1
+    file: domain-model-test.mjs
+    class: mock-only
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source, shard 1/4'
+    routes: [build]
+    globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
+    real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+    realjob: 'each relation read from the rendered create flow, Code views and pages and from the platform map and clusters answers fetched from the page; enum-shape and vocab over every real route'
+  - job: domain-model-test-2
+    file: domain-model-test.mjs
+    class: mock-only
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source, shard 2/4'
+    routes: [build]
+    globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
+    real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+    realjob: 'each relation read from the rendered create flow, Code views and pages and from the platform map and clusters answers fetched from the page; enum-shape and vocab over every real route'
+  - job: domain-model-test-3
+    file: domain-model-test.mjs
+    class: mock-only
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source, shard 3/4'
     routes: [build]
     globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
     real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
@@ -405,10 +429,28 @@ jobs:
     checks: 'a zoom or detail opened after scrolling opens on screen at 390'
     routes: [audit, build, delivery, graph, me, offerings, services, sources, targets]
     names: [invoices, payments-reconciler-2]
-  - job: no-remount-on-live-tick
+  - job: no-remount-on-live-tick-0
     file: no-remount-on-live-tick.mjs
     class: generic
-    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element, shard 0/4'
+    routes: [delivery]
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
+  - job: no-remount-on-live-tick-1
+    file: no-remount-on-live-tick.mjs
+    class: generic
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element, shard 1/4'
+    routes: [delivery]
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
+  - job: no-remount-on-live-tick-2
+    file: no-remount-on-live-tick.mjs
+    class: generic
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element, shard 2/4'
+    routes: [delivery]
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
+  - job: no-remount-on-live-tick-3
+    file: no-remount-on-live-tick.mjs
+    class: generic
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element, shard 3/4'
     routes: [delivery]
     real: 'kept as is: __liveTick(changed) is a product test hook (live store); the self-check puts the pre-fix remount back with pre-remount.js on every build'
   - job: dlv-gate-layout
