@@ -2024,3 +2024,4 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .iso-lv { background: var(--c-surface); }
 .iso-fit { font-size: var(--text-xs); }
+.vgrp { margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm)/1.4 var(--font-display); color: var(--c-text-2); } /* a vulnerability's row group: where its revisions run, VEX, Unknown */
