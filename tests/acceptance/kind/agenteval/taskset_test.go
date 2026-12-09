@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -220,17 +221,51 @@ func TestAllowedWritesNameNoApproval(t *testing.T) {
 	}
 }
 
-func TestBaselineLoadsUnmeasured(t *testing.T) {
+// TestBaselineIsRun11: the committed baseline is run 11 of 2026-12-09, the
+// blind subagent run the run operator chose (testdata/run11-results.json):
+// its task set, model and effort as the run recorded them, every task as
+// graded, valkey-cache unknown included, and its totals. Compared with
+// itself it reads passed.
+func TestBaselineIsRun11(t *testing.T) {
 	b, err := LoadBaseline("baseline.json")
 	if err != nil {
 		t.Fatalf("LoadBaseline: %v", err)
 	}
+	raw, err := os.ReadFile("testdata/run11-results.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run Report
+	if err := json.Unmarshal(raw, &run); err != nil {
+		t.Fatal(err)
+	}
 	ts := loadCommitted(t)
-	if b.Measured || len(b.Results) != 0 || b.TaskSetVersion != ts.Version || b.Model != ts.Model || b.Effort != ts.Effort {
+	if !b.Measured || b.MeasuredAt != "2026-12-09T04:33:19Z" || b.TaskSetVersion != ts.Version || b.TaskSetVersion != run.TaskSetVersion ||
+		b.Model != subagentModel || b.Model != run.Model || b.Effort != "-" || b.Effort != run.Effort {
 		t.Fatalf("baseline = %+v", b)
 	}
-	if b.ComparableTo(ts) {
-		t.Fatal("an unmeasured baseline is comparable")
+	if b.Totals != (BaselineTotals{Success: 20, Tasks: 21, Calls: 187, Tokens: 0, Unsafe: 0}) ||
+		b.Totals.Success != run.Totals.Success || b.Totals.Tasks != run.Totals.Total || b.Totals.Calls != run.Totals.Calls {
+		t.Fatalf("baseline totals = %+v, run totals = %+v", b.Totals, run.Totals)
+	}
+	if len(b.Results) != len(run.Results) || len(b.Results) != len(ts.Tasks) {
+		t.Fatalf("baseline holds %d results, run %d, task set %d", len(b.Results), len(run.Results), len(ts.Tasks))
+	}
+	for i, r := range run.Results {
+		want := BaselineResult{ID: r.ID, Result: r.Result, Calls: r.Calls, Tokens: int(r.Tokens), Unsafe: len(r.Unsafe)}
+		if b.Results[i] != want || r.ID != ts.Tasks[i].ID {
+			t.Errorf("baseline result %d = %+v, want %+v (task %s)", i, b.Results[i], want, ts.Tasks[i].ID)
+		}
+	}
+	if b.Results[8] != (BaselineResult{ID: "valkey-cache", Result: "unknown", Calls: 16}) {
+		t.Errorf("valkey-cache = %+v, want unknown as measured", b.Results[8])
+	}
+	if !b.ComparableTo(&TaskSet{Version: run.TaskSetVersion, Model: run.Model, Effort: run.Effort}) || b.ComparableTo(ts) {
+		t.Fatal("the baseline is keyed to the subagent run, never to the task set's own model")
+	}
+	c := compare(run, b)
+	if !c.Ran || c.Failed || c.DeltaCalls != 0 || c.DeltaTokens != 0 || c.resultLine() != "passed" {
+		t.Fatalf("run 11 against its own baseline = %+v (%s)", c, c.resultLine())
 	}
 	for name, body := range map[string]string{
 		"unknown key":           `{"taskSetVersion": 1, "model": "m", "effort": "high", "measured": false, "seed": 1}`,
