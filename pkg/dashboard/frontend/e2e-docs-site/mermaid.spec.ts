@@ -26,9 +26,14 @@ const CORE = {
   ],
 };
 
+// In CORE's nav tab: with navigation.tabs the sidebar only lists the current
+// tab's pages, so a target in another tab has no visible link to click.
 const INSTANT_TARGET = {
-  path: '/impact-what-if/',
-  diagrams: [['Who owns what', 'Who calls whom', 'What if', 'Answer']],
+  path: '/why-pacto/',
+  diagrams: [
+    ['orders 2.4.0', 'Without Pacto', 'pacto validate', 'Who breaks'],
+    ['Interface tools', 'People and agents', 'OCI registry', 'Your platform'],
+  ],
 };
 
 // Owned by integrations/kubernetes/docs/installation.md and assembled into the site

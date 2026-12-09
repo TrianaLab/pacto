@@ -190,6 +190,7 @@ flowchart LR
     history --> signed("Who signed it"):::service
     history -.-> limits("Known limits"):::unknown
     runs[("Run records")]:::registry --> stats("Run totals"):::service
+    exam ~~~ limits
 ```
 
 - Each record is a signed statement in your registry, attached to the Stage it describes.
@@ -291,11 +292,11 @@ key never verifies a golden path. See [Trust](developers.md#trust).
 
 ## Known limits
 
-Someone who controls both the registry and the cluster can hide the newest
-records, so keep the newest id from each audit. With no public log, nothing
-outside a record shows when it was signed. A runner's signature names the
-runner key, never which model answered. A `mira` or `http` verdict is
-unsigned.
+- Someone who controls both the registry and the cluster can hide the newest
+  records, so keep the newest id from each audit.
+- With no public log, nothing outside a record shows when it was signed.
+- A runner's signature names the runner key, never which model answered.
+- A `mira` or `http` verdict is unsigned.
 
 </section>
 <section data-for="runs" data-kicker="Turn it on" markdown>
