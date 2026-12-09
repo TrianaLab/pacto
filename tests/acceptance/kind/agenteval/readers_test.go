@@ -93,6 +93,12 @@ func TestRegistryReaderFindsResourceProvisioned(t *testing.T) {
 	if ok, err := (ociEvidence{}).provisioned(ctx, revision("team-a/invoices", ready)); err != nil || !ok {
 		t.Fatalf("a revision with ResourceProvisioned evidence read %v %v", ok, err)
 	}
+	// The plan names the revision as Flux stamps it, repo:tag@digest; the
+	// evidence is attached to repo@digest.
+	tagged := strings.Replace(revision("team-a/tagged", ready), "@", ":0.10.0@", 1)
+	if ok, err := (ociEvidence{}).provisioned(ctx, tagged); err != nil || !ok {
+		t.Fatalf("a tagged revision with ResourceProvisioned evidence read %v %v", ok, err)
+	}
 	if ok, err := (ociEvidence{}).provisioned(ctx, revision("team-a/bare")); err != nil || ok {
 		t.Fatalf("a revision with no evidence read %v %v", ok, err)
 	}

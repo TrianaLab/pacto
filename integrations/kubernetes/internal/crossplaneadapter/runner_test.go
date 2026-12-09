@@ -1543,3 +1543,19 @@ func TestLoadHandoffPlacement(t *testing.T) {
 		t.Fatal("an unreadable placement file was no error")
 	}
 }
+
+// TestReportSignsTheDigestOfATaggedRevision: a consumer revision named
+// repo:tag@digest, as Flux stamps a published artifact's contract, is
+// reported about repo@digest, the only form the Evidence Server stores; a
+// tagged ref is refused there and the report dropped.
+func TestReportSignsTheDigestOfATaggedRevision(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	repo, digest, _ := strings.Cut(consumerRef, "@")
+	p.Revision = repo + ":0.10.0@" + digest
+	e.push(e.key, p)
+	e.tick()
+	if got := e.reports(); len(got) != 1 {
+		t.Fatalf("reports %+v", got)
+	}
+}

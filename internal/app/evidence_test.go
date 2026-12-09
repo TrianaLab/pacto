@@ -1450,6 +1450,11 @@ func TestProvisionedEvidence(t *testing.T) {
 	if dep.Subject.Name != "ghcr.io/a/orders/default/dependency/db" {
 		t.Errorf("dependency subject %q", dep.Subject.Name)
 	}
+	// A tag-plus-digest revision signs as repo@digest, the form the store accepts.
+	tagged, err := svc.ProvisionedEvidence(with(func(o *ProvisionedOptions) { o.ContractRef = "oci://ghcr.io/a/orders:1.0.0" + provisionedDigest }))
+	if err != nil || tagged.ContractRef != "oci://ghcr.io/a/orders"+provisionedDigest || tagged.Subject.Name != "ghcr.io/a/orders/default/configuration/db" {
+		t.Errorf("tagged = %+v %v", tagged, err)
+	}
 }
 
 func TestProvisionedEvidence_DependencyAndOverrides(t *testing.T) {

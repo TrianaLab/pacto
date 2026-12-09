@@ -857,7 +857,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 // envelope is the signed ResourceProvisioned report of one change, about
 // the consumer revision p renders.
 func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
-	ref := contract.TrimOCIScheme(p.Revision)
+	ref := contract.TrimOCIScheme(evidenceingest.CanonicalContractRef(contract.OCIScheme + contract.TrimOCIScheme(p.Revision)))
 	repo := contract.OCIRepository(ref)
 	now := r.now().UTC()
 	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}

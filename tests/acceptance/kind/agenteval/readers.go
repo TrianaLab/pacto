@@ -38,6 +38,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
@@ -51,9 +52,11 @@ import (
 type ociEvidence struct{ insecure []string }
 
 // provisioned says an accepted (signed at ingestion) evidence record
-// attached to revision holds an observed ResourceProvisioned observation.
+// attached to revision holds an observed ResourceProvisioned observation. A
+// plan names the revision as Flux stamps it, repo:tag@digest; the evidence is
+// about repo@digest, as the adapter signs it.
 func (r ociEvidence) provisioned(ctx context.Context, revision string) (bool, error) {
-	subj, err := evidenceoci.ParseSubject(revision)
+	subj, err := evidenceoci.ParseSubject(evidenceingest.CanonicalContractRef(revision))
 	if err != nil {
 		return false, err
 	}
