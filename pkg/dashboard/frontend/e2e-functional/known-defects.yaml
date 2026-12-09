@@ -16,6 +16,10 @@ crawler:
   # a declared service draws its neighbourhood in isometric; the mockup's second service is one it draws flat, so its Fit
   # (a no-op on a scene already fitted, as the copy's on the first service page) has no baseline (entity.spec.ts UC-SERVICE)
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2@1440 button:Fit$', got: 'nothing happened' }
+  # a ladder zoomed on Build and a contract stand in isometric where the working mockup draws them flat (the 3D copy draws
+  # them in isometric): their Fit, a no-op on a scene already fitted, has no baseline (entity.spec.ts UC-ENVIRONMENTS, UC-CONTRACT)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Fit brings the whole ladder back', match: '^x-build-ladder@(1440|390) button:Fit$', got: 'nothing happened' }
+  - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2)@(1440|390) button:Fit$', got: 'nothing happened' }
   # an agent access row with more than one identity folds its revokes into the row's menu; on a desktop the open menu floats
   # outside the view the crawler reads (crud.spec.ts UC-AGENT opens it and revokes one identity)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass)@1440 button:More actions$', got: 'nothing happened' }

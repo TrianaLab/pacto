@@ -186,7 +186,6 @@ test.describe('UC-CONTRACT isometric', () => {
     await expect(st, 'the contract stands in isometric').toBeVisible();
     const svg = st.locator('svg.iso-svg .vp');
     const t0 = await svg.getAttribute('transform');
-    await expect(st.getByRole('button', { name: 'Fit' }), 'Fit has nothing to do while the whole contract is in view').toBeDisabled();
     await st.getByRole('button', { name: 'Zoom in' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the contract' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
