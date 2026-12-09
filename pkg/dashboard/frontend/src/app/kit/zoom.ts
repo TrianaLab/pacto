@@ -30,10 +30,10 @@ function when(ready: () => boolean, f: () => void, n = 40) {
 function topbar() { return document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0; }
 
 export function installZoom() {
-  let lastY = 0, lastEl: Element | null = null, lastSig = '';
+  let lastY = 0, lastEl: Element | null = null, lastSig = '', lastAt = -Infinity;
   // the item a click or a key opens the zoom from, read before the page redraws: its signature too, since a page that
   // redraws its map under the card (Data sources) has dropped the clicked node by the time the address changes
-  addEventListener('click', (e) => { lastY = scrollY; lastEl = (e.target as Element | null)?.closest?.('a[href], button, [tabindex], [data-ev], [data-chz], [data-srcz], [data-mst], [data-mgate]') ?? null; lastSig = sigOf(lastEl); }, true);
+  addEventListener('click', (e) => { lastY = scrollY; lastEl = (e.target as Element | null)?.closest?.('a[href], button, [tabindex], [data-ev], [data-chz], [data-srcz], [data-mst], [data-mgate]') ?? null; lastSig = sigOf(lastEl); lastAt = performance.now(); }, true);
   addEventListener('hashchange', (e) => {
     const o = split(new URL(e.oldURL).hash), n = split(new URL(e.newURL).hash);
     // a link from another page that opens its zoom here (an Audit log row's version, ?focus=) is a navigation: the new
@@ -42,7 +42,9 @@ export function installZoom() {
     if (away && !n.f) return;
     if (n.f && (!o.f || away)) {
       const a = document.activeElement;
-      if (!away) mem.set(n.key, { y: lastEl ? lastY : scrollY, sel: sigOf(a && a !== document.body ? a : null) || lastSig });
+      // the item clicked just now opened it: on a slow page the focus can still sit on the item an earlier zoom gave back
+      const clicked = lastSig && performance.now() - lastAt < 1500;
+      if (!away) mem.set(n.key, { y: lastEl ? lastY : scrollY, sel: clicked ? lastSig : sigOf(a && a !== document.body ? a : null) || lastSig });
       when(() => !!card() && !(away && document.querySelector('#app[aria-busy]')), () => {
         const c = card();
         if (!c) return;
