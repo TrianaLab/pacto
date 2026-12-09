@@ -1417,16 +1417,20 @@ type HistoryCounts struct {
 	Unfinished int `json:"unfinished,omitempty" doc:"With changes: changes with no outcome yet"`
 }
 
-// count adds e to the outcome counts, as the History page reads an outcome.
+// count adds e to the outcome counts, as the History page reads an outcome
+// (outcomeOf in the dashboard's delivery data). A change that ended another
+// way (cancelled, expired, superseded or witnessed) is in none of them.
 func (c *HistoryCounts) count(e delivery.HistoryEntry) {
-	switch {
-	case e.Outcome == delivery.Failed || e.Outcome == delivery.Rejected || e.Outcome == delivery.Errored:
+	switch e.Outcome {
+	case delivery.Failed, delivery.Rejected, delivery.Errored:
 		c.Refused++
-	case e.Verification == delivery.Verified:
-		c.Verified++
-	case e.Outcome == delivery.Succeeded:
-		c.Unverified++
-	default:
+	case delivery.Succeeded:
+		if e.Verification == delivery.Verified {
+			c.Verified++
+		} else {
+			c.Unverified++
+		}
+	case "":
 		c.Unfinished++
 	}
 }

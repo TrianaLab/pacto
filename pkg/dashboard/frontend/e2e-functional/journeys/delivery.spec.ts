@@ -187,4 +187,10 @@ test('[UC-PROMOTE] edge: the stage page of a real stage draws its flow', async (
   await open(page, '#/stages/checkout/prod-us');
   await expect(title(page)).toBeVisible();
   await expect(view(page)).toContainText(/What flows into/);
+  // the story's payments in prod: 2.4.0 failed its health check and the promoter put 2.3.0 back by itself
+  await open(page, '#/stages/payments/prod');
+  const hist = view(page).locator('#st-hist');
+  await expect(hist).toContainText(/failed or refused/);
+  await expect(hist.locator('li', { hasText: 'rolled back to 2.3.0' }).first()).toContainText(/verified.*automatic/);
+  await expect(hist.locator('li', { hasText: /^2\.4\.0/ }).first()).toContainText('failed');
 });
