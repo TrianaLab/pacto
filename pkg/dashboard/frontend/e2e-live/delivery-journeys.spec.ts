@@ -91,7 +91,7 @@ test('B7: carol finds the change in Needs you and approves it', async ({ page })
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
   await axe(page, 'decision, as carol');
-  await decide(page, 'Approve');
+  await decide(page, 'Confirm placement'); // a promotion's approval reads Confirm placement, as the mockup's
 });
 
 test('B8: carol accepts the unknown check on the shipped change', async ({ page }) => {

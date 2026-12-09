@@ -81,7 +81,10 @@ const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by 
 const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
 // the isometric models' plain words (src/app/iso/geo.ts M): a model's button reads its word, the fleet's name and its state
 const ISO_WORDS = [...fs.readFileSync(path.join(HERE, '../src/app/iso/geo.ts'), 'utf8').matchAll(/\['[^']+', '([^']+)', '(?:Block kinds|Offering families|Fleet entities|Delivery)'/g)].map((m) => m[1]);
-const isoModel = (l) => ISO_WORDS.some((w) => l.startsWith(w + ' ') && (/[(:]/.test(w) || /[,*#]/.test(l)));
+// a word of the model's own text may be one the crawler folds as the fleet's data (the demo's team "platform" makes
+// "drawn as a raised platform" read "drawn as a raised *"), so each of its words matches itself or *
+const ISO_RES = ISO_WORDS.map((w) => [w, new RegExp('^' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[a-z]{3,}/g, (m) => `(?:${m}|\\*)`) + ' ')]);
+const isoModel = (l) => ISO_RES.some(([w, re]) => re.test(l) && (/[(:]/.test(w) || /[,*#]/.test(l)));
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
@@ -134,8 +137,8 @@ const fold = (key0) => {
   if (k === 'button' && !key.includes(' > ') && /^Copy \[!\[[^\]]*\]\(/.test(l)) return 'button:' + l.match(/^Copy \[!\[[^\]]*\]\(/)[0] + '*';
   if (key.includes(' > ')) return key;
   // a finding row names its code and environment, the fleet's findings: the mockup's CONFIG_KEY_UNKNOWN in staging, the
-  // demo's INTERFACE_ABSENT in staging
-  if (k === 'link' && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+ in ?[a-z]/.test(l)) return 'link:<data rows>';
+  // demo's INTERFACE_ABSENT in staging; a figure wraps a long code after an underscore, so its text may hold a space there
+  if (k === 'link' && /^[A-Z][A-Z0-9]*(_ ?[A-Z0-9]+)+ in ?[a-z]/.test(l)) return 'link:<data rows>';
   const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
   // a Stage history link opens with the Stage's environment, the mockup's "Production", the demo's "prod"
   if (k === 'link' && /^\S+ Stage history: what ran when$/.test(l)) return 'link:<env> Stage history: what ran when';

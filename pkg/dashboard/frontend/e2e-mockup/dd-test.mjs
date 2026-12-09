@@ -14,9 +14,9 @@ const b = await chromium.launch(); const out = []; let nativeLeft = 0, dds = 0, 
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 await Promise.all(([[1440, 900], [390, 844]]).flatMap((v0) => (['light', 'dark']).map((v1) => [v0, v1])).map(async ([[w, h], theme]) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h } }); await memServe(ctx); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  for (let i = 0; ; i++) { try { await p.goto(`${BASE}&theme=${theme}#/`, { timeout: 20000 }); break; } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } await p.waitForTimeout(800);
+  for (let i = 0; ; i++) { try { await p.goto(`${BASE}&theme=${theme}#/`, { timeout: 20000 }); break; } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(800);
   for (const r of [...routes, 'TOPBAR']) {
-    if (r !== 'TOPBAR') { await p.evaluate((x) => (location.hash = x), r); await p.waitForTimeout(500); }
+    if (r !== 'TOPBAR') { await p.evaluate((x) => (location.hash = x), r); await p.waitForTimeout(150); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(350); } // a slow runner draws the route after its reads
     const left = await p.$$eval('select:not(.dd-native)', (s) => s.filter((x) => x.checkVisibility()).length); nativeLeft += left; if (left) fail(`${w} ${theme} ${r}: ${left} native select(s) visible`);
     const cbs = await p.$$(r === 'TOPBAR' ? '.topbar .dd-btn' : '#app .dd-btn, #dlg-root .dd-btn');
     for (let i = 0; i < cbs.length; i++) { const cb = cbs[i]; if (!(await cb.isVisible()) || await cb.getAttribute('aria-disabled')) continue; dds++;
