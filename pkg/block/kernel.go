@@ -362,6 +362,23 @@ func (q ListQuery) SeesBlock(b Block) bool {
 	return q.Sees(b.Ref.Repo) || q.Shared(b.Ref.Repo) && slices.Contains(CatalogKinds, b.Kind)
 }
 
+// Visible reports whether q's caller may see the block r pins: one of a
+// repository in q's view, a kind's own document (no one's block) or, read to
+// learn its kind, one of the catalog kinds under q's registry (SeesBlock).
+// One that cannot be read is not seen. Every surface that refuses a hidden
+// block as a missing one asks this, so a block a listing shows is one they
+// read and plan.
+func (k *Kernel) Visible(ctx context.Context, q ListQuery, r Ref) bool {
+	if q.Sees(r.Repo) || DocumentRef(r) != nil {
+		return true
+	}
+	if !q.Shared(r.Repo) {
+		return false
+	}
+	b, _, err := k.Get(ctx, r)
+	return err == nil && q.SeesBlock(b)
+}
+
 // State is how far a listed block got: built (a published version), draft
 // (written for a person to accept) or inferred (read from what runs).
 type State string

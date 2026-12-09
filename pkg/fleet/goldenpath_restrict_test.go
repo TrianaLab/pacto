@@ -89,6 +89,9 @@ func TestRestrictGoldenPathBesideJoinedMember(t *testing.T) {
 	if !hasLimitation(r.snap.Limitations, LimitationClusterHidden) {
 		t.Fatalf("the view names no hidden member: %+v", r.snap.Limitations)
 	}
+	if note := r.PartialViewNote(); !strings.HasPrefix(note, "; your view is partial (cluster pr-482"+joinedHidden+")") || q.PartialViewNote() != "" {
+		t.Errorf("partial view note = %q, unrestricted %q", note, q.PartialViewNote())
+	}
 	if !r.BundleRepos()[acme+"/http-service"] {
 		t.Errorf("the golden path's repository left the view: %v", r.BundleRepos())
 	}

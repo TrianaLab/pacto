@@ -1049,6 +1049,24 @@ var clusterHiddenReasons = map[string]string{
 // the registry: no live channel reviews a person there yet.
 const joinedHidden = " joined through the registry and has no live channel yet, so its services are hidden from signed-in readers"
 
+// PartialViewNote is what a refusal of a missing block adds in a view that
+// hides clusters: that the view is partial and why (each CLUSTER_HIDDEN
+// message its meta already carries), so a block of a service there may be
+// hidden rather than missing; "" in a view that hides none. It is added
+// whether or not such a block exists, so it reveals none.
+func (q *Query) PartialViewNote() string {
+	var why []string
+	for _, l := range q.base.Limitations {
+		if l.Code == LimitationClusterHidden {
+			why = append(why, l.Message)
+		}
+	}
+	if len(why) == 0 {
+		return ""
+	}
+	return "; your view is partial (" + strings.Join(why, "; ") + "), so a block of a service there may be hidden from you rather than missing"
+}
+
 // clusterLabel names a cluster in a limitation; "" is the one cluster whose
 // id was never read.
 func clusterLabel(name string) string {

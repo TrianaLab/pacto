@@ -109,6 +109,10 @@ type Options struct {
 	// Blocks is the kernel the block routes (/api/block/*) call; nil
 	// registers none.
 	Blocks *block.Kernel
+	// BlockRegistry is the installation's registry, under which a viewer
+	// reads the blocks of the catalog kinds as the listing shows them
+	// (block.Kernel.Visible); "" reads only those of the viewer's view.
+	BlockRegistry string
 	// BlockWrites registers POST /api/block/plan and /api/block/publish
 	// beside the reads; nil registers neither.
 	BlockWrites BlockWriter
