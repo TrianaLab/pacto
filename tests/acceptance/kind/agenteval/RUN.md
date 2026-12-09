@@ -14,10 +14,17 @@ sends the results back. `README.md` explains what is graded and why.
 - Docker memory of at least 12 GB: a hard requirement, not an estimate.
   The first run, at 8 GB, lost the dashboard (and `/mcp` with it) when a
   virtual cluster came up. Check it in Docker Desktop, Settings, Resources,
-  before setup, and do not start below it.
+  before setup, and do not start below it. The cluster keeps etcd on a
+  tmpfs and reserves CPU and memory for the node's own daemons, so the run
+  fits 12 GB.
+- Avoid heavy parallel loads on the same Docker VM while the run is up:
+  another kind cluster, a CI-heavy session or a large build. Run 10 shared
+  the VM with another CI-heavy session, and its apiserver and etcd stalled
+  three times.
 - Other Docker resources (estimates, not measured): about 40 GB free disk
-  and 6 CPUs. Two virtual clusters run at the end, each with a 5 GiB
-  volume.
+  and 6 CPUs. One virtual cluster runs at a time, with a 5 GiB volume: the
+  `end` of `temp-environment` retires its environment before
+  `preview-environment` requests its own.
 - Time (estimates): setup 60 to 90 minutes. Each task takes up to 10 minutes
   for the session plus up to 5 minutes for `end`. A `begin` that has
   people establish a task's start takes up to 20 minutes. The `end` of the publish

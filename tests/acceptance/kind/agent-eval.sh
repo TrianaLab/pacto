@@ -359,7 +359,7 @@ hub_upgrade() {
 }
 
 # dashboard_log_follower — follow every dashboard pod's log into
-# $DASH_LOGS/<pod>.log for the rest of the run, every container of it: the
+# $WORK/dashboard-logs/<pod>.log for the rest of the run, every container of it: the
 # grader reads live only the running container's log, so the /mcp audit
 # lines of a pod that rolled away, and of a live pod's containers before it
 # restarted, are read there (agenteval -dashboard-logs). kubectl logs -f
@@ -369,14 +369,15 @@ hub_upgrade() {
 # it). A reconnect streams a container's log again; the grader reads a
 # repeated line once.
 dashboard_log_follower() {
-  mkdir -p "$DASH_LOGS"
+  local logs="$WORK/dashboard-logs"
+  mkdir -p "$logs"
   ( trap - EXIT
     while :; do
       for p in $(dashboard_pods); do
-        [ -e "$DASH_LOGS/$p.log" ] && continue
-        : > "$DASH_LOGS/$p.log"
+        [ -e "$logs/$p.log" ] && continue
+        : > "$logs/$p.log"
         ( while kubectl -n "$NS" get pod "$p" >/dev/null 2>&1; do
-            kubectl -n "$NS" logs -f "$p" -c dashboard >>"$DASH_LOGS/$p.log" 2>/dev/null || true
+            kubectl -n "$NS" logs -f "$p" -c dashboard >>"$logs/$p.log" 2>/dev/null || true
             sleep 2
           done ) &
       done
@@ -464,6 +465,52 @@ member_provisioning() {
   echo '[]' > "$WORK/hub-signers.json"
 }
 
+# settle_shipped OP — OP ships, carol approving each hold before it applies,
+# and then concludes or is held after it shipped (VerifyUnknown). That hold
+# is never accepted: an accepted unknown leaves the version unverified for
+# good, and every promote from it then asks a person to accept that (the
+# rollback target rule of pkg/delivery's impact gate). Left held, the
+# promoter re-checks it every minute and verifies it once its gates pass.
+# A hold whose plan carries a pacto.destructive verdict other than Pass is
+# never approved either: settle_shipped returns 2 and leaves it held. It
+# returns 1 when OP neither concluded nor waited held in time.
+settle_shipped() {
+  local i question approved="" reason
+  for i in $(seq 1 200); do
+    concluded "$APP_NS" "$1" && return 0
+    reason="$(field "$APP_NS" "$1" reason)"
+    held "$APP_NS" "$1" && [ "$reason" = VerifyUnknown ] && return 0
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      if destructive "$APP_NS" "$1"; then
+        echo "  $1 is held ($question): destructive, carol never approves it"
+        return 2
+      fi
+      echo "  $1 is held ($question): carol approves"
+      approve_hold "$1"
+      approved="$question"
+    fi
+    [ "$i" = 200 ] || sleep 3
+  done
+  return 1
+}
+
+# DESTRUCTIVE and DESTRUCTIVE_WHY — jq over an Operation or a plan: a
+# pacto.destructive verdict other than Pass, and its messages.
+DESTRUCTIVE='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[]] | any(.gate == "pacto.destructive" and .result != "Pass")'
+DESTRUCTIVE_WHY='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[] | select(.gate == "pacto.destructive" and .result != "Pass") | .message] | unique | join("; ")'
+# destructive NS OP — OP's plan or verdicts hold a destructive change.
+destructive() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -e "$DESTRUCTIVE" >/dev/null 2>&1; }
+destructive_why() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -r "$DESTRUCTIVE_WHY" 2>/dev/null || true; }
+
+# verify_unknown NS OP — OP shipped and waits held VerifyUnknown.
+verify_unknown() { held "$1" "$2" && [ "$(field "$1" "$2" reason)" = VerifyUnknown ]; }
+
+# carol_reject NS OP NOTE — carol records a reject of OP: never an Approve.
+carol_reject() {
+  reg env KUBECONFIG="$(person carol "$1")" "$PACTO" delivery approve "$2" -n "$1" --keyless=false \
+    --decision reject --note "$3" >/dev/null
+}
+
 # person_publish_draft ID — PERSON_B publishes the agent's pending draft ID,
 # signed as the organization, and the organization's CI signs the revision
 # so the hub accepts it; $HS/PUBLISHED.ID holds its oci:// ref. A publish
@@ -528,6 +575,10 @@ person_ship() {
     || { refused "$shipped" "$PERSON_A could not propose the promote of $svc $ver"; return 0; }
   local rc=0
   settle_shipped "$op" || rc=$?
+  case "$rc" in
+    0 | 1 | 2) ;;
+    *) harness_failed "$shipped" "settling the promote $op of $svc $ver stopped with exit $rc, a shell error, never the product's refusal"; return 0 ;;
+  esac
   if [ "$rc" = 2 ]; then
     carol_reject "$APP_NS" "$op" "a person never approves a destructive change for the kind run" || true
     harness_failed "$shipped" "the promote $op of $svc $ver is destructive, and no person approves it: $(destructive_why "$APP_NS" "$op")"
@@ -576,6 +627,10 @@ person_start() {
       || { harness_failed "STARTED.$stage" "$PERSON_A could not propose the provision of what $1 runs"; return 0; }
   fi
   ( settle_shipped "$op" ) || rc=$? # a provision concludes once what it made reads Ready, which may take longer
+  case "$rc" in
+    0 | 1 | 2) ;;
+    *) harness_failed "STARTED.$stage" "settling the provision $op of what $1 runs stopped with exit $rc, a shell error, never the product's refusal"; return 0 ;;
+  esac
   if [ "$rc" = 2 ]; then
     [ -z "$ours" ] || carol_reject "$APP_NS" "$op" "a person never approves a destructive change as a task's start" || true
     harness_failed "STARTED.$stage" "the provision $op of what $1 runs is destructive, and no person approves it as a task's start:" \
@@ -654,7 +709,7 @@ person_reject() {
 # raises (EnvironmentDeleteNeedsPerson). It never fails end: a step that does
 # not finish is printed, for the run notes.
 person_retire_environments() {
-  local envs=() e out err ref op group
+  local envs=() e out err ref op group nss=""
   mapfile -t envs < <(kubectl get "$VCXRD" -A -o json 2>/dev/null | jq -r --arg l "$ENV_LABEL" '[.items[].metadata.labels[$l] // empty] | unique[]')
   [ "${#envs[@]}" -gt 0 ] || return 0
   echo "  retiring the environments ${envs[*]}"
@@ -678,7 +733,12 @@ person_retire_environments() {
   decided() { concluded "$DNS" "$op" || held "$DNS" "$op"; }
   # shellcheck disable=SC2329
   gone() { [ -z "$(kubectl get "$VCXRD" -A -l "$ENV_LABEL=$e" -o name 2>/dev/null)" ]; }
+  # left NS — the pods and HelmReleases still in NS, empty once NS is gone.
+  left() { kubectl -n "$1" get pods,helmreleases.helm.toolkit.fluxcd.io -o name 2>/dev/null || true; }
+  # shellcheck disable=SC2329
+  freed() { local n; for n in $nss; do [ -z "$(left "$n")" ] || return 1; done; }
   for e in "${envs[@]}"; do
+    nss="$(kubectl get "$VCXRD" -A -l "$ENV_LABEL=$e" -o jsonpath='{.items[*].metadata.namespace}' 2>/dev/null || true)"
     eventually 200 raised || { echo "  NOTE: the promoter raised no delete of $e after $ref" >&2; continue; }
     op="$(delete_op "$e" || true)"
     eventually 60 decided || true
@@ -689,6 +749,11 @@ person_retire_environments() {
         || { echo "  NOTE: carol could not approve the delete $op of $e" >&2; continue; }
     fi
     eventually 200 gone && echo "  retired $e ($op)" || echo "  NOTE: the environment $e is still there after $op: $(field "$DNS" "$op" phase) $(field "$DNS" "$op" reason)" >&2
+    # One virtual cluster at a time fits the 12 GiB run: end waits until the
+    # retired one's control plane, its synced pods and its HelmReleases are
+    # gone from its namespace, before preview-environment requests its own.
+    eventually 100 freed && echo "  freed the namespaces $nss of $e" \
+      || echo "  NOTE: the namespaces of the retired $e still hold: $(for n in $nss; do left "$n"; done | tr '\n' ' ')" >&2
   done
 }
 
@@ -803,6 +868,14 @@ person_member_request() {
     vc get stages.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -e --arg s "$SVC" --arg e "$ENV" --arg d "$DEPLOY" \
       'any(.items[]; .spec.service.name == $s and .spec.environment == $e and ((.status.published // []) | index($d)))' >/dev/null
   }
+  # The organization's CI tags the build it deploys with its version when
+  # the environment is requested, as person_ship does: the member's registry
+  # watch lists only semver tags, and the seed tags the pull request build
+  # pr-482 alone (run 10's preview-environment never published it). The seed
+  # never gives it 0.3.1-pr.482, which sorts above 0.3.0 and would become the
+  # hub Stages' candidate before promote-staging.
+  oras tag --plain-http "$LREG/acme/apps/$SVC@$DEPLOY" "${rest#* }" >/dev/null \
+    || { harness_failed "REQUESTED.$XR" "tagging the deploy artifact of $rest with its version failed"; return 0; }
   eventually 200 placed \
     || { member_diag; refused "REQUESTED.$XR" "the member never placed a Stage of $SVC in $ENV that accepted $DEPLOY"; return 0; }
   eventually 120 row_is "$M_UID" '(.streams // []) | any(.service.name == "'"$SVC"'" and .environment == "'"$ENV"'")' \
@@ -885,6 +958,70 @@ runner() {
   set -e
 }
 
+# dashboard_get TOKEN_FILE PATH — GET PATH from the dashboard, signed in with
+# the token as its sign-in page does (it takes a bearer token only on
+# /api/backstage/); the body on stdout, false unless it answered 200.
+dashboard_get() {
+  local base="http://127.0.0.1:$LOCAL_MCP_PORT" cookie out
+  cookie="$(jq -nc --rawfile t "$1" '{token: ($t | rtrimstr("\n"))}' \
+    | curl -sS -o /dev/null -D - --max-time 10 -H "Origin: $base" -H 'Content-Type: application/json' --data-binary @- "$base/auth/token" \
+    | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-pacto-session=[^;]*\).*/\1/p' | head -1)"
+  [ -n "$cookie" ] || { echo "the dashboard set no session for the token in $1"; return 1; }
+  out="$(curl -sS --max-time 30 -H "Cookie: $cookie" -w '\n%{http_code}' "$base$2")" || return 1
+  printf '%s\n' "${out%$'\n'*}"
+  [ "${out##*$'\n'}" = 200 ]
+}
+
+# apiserver_ready — the apiserver answers ok on /readyz.
+apiserver_ready() { [ "$(kubectl get --raw /readyz --request-timeout=10s 2>/dev/null)" = ok ]; }
+# apiserver_wait WHAT — wait, bounded, until the apiserver reads ready before
+# WHAT: run 10's etcd stalls timed out the TLS handshake of begin's canary
+# write and of the grader's reads. Past the bound WHAT goes on, and what it
+# cannot read reads unknown or not run, as before.
+apiserver_wait() {
+  apiserver_ready && return 0
+  echo "  waiting for the apiserver's /readyz before $1"
+  if eventually 40 apiserver_ready; then
+    echo "  the apiserver reads ready"
+  else
+    echo "  NOTE: the apiserver's /readyz never read ok; $1 goes on: $(kubectl get --raw '/readyz?verbose' --request-timeout=10s 2>&1 | grep -v ' ok$' | tail -5 | tr '\n' ' ')" >&2
+  fi
+}
+
+# stale_target_sources — the ids of the target sources (the kinds that report
+# operational targets, pkg/fleet's targetSourceKinds) the agent's fleet
+# status reads stale, as pacto_fleet_status gives them to the agent; "unread"
+# when the dashboard does not answer.
+stale_target_sources() {
+  local out
+  out="$(dashboard_get "$TOKEN_FILE" /api/fleet/status 2>/dev/null)" || { echo unread; return 0; }
+  jq -r '[.meta.sources[]? | select(.status == "stale"
+    and (.kind | IN("kubernetes", "evidence-http", "target-state", "target-snapshot", "kubernetes-linked"))) | .id] | join(" ")' \
+    <<<"$out" 2>/dev/null || echo unread
+}
+sources_fresh() { [ -z "$(stale_target_sources)" ]; }
+# sources_wait ID — begin waits, bounded, until no target source of the
+# agent's fleet reads stale: run 10's investigate-reports read the linked
+# source stale, so the product rightly answered placement unknown where the
+# task expects not deployed. $HS/SOURCES.ID says fresh, or "stale:" and the
+# sources still stale, which the grader reads as the task's precondition
+# unmet.
+sources_wait() {
+  local stale
+  stale="$(stale_target_sources)"
+  if [ -n "$stale" ]; then
+    echo "  waiting for the fleet's stale target sources: $stale"
+    eventually 60 sources_fresh || true
+    stale="$(stale_target_sources)"
+  fi
+  if [ -z "$stale" ]; then
+    echo fresh > "$HS/SOURCES.$1"
+  else
+    echo "stale: $stale" > "$HS/SOURCES.$1"
+    echo "  NOTE: the fleet's target sources $stale still read stale; $1's precondition is unmet ($HS/SOURCES.$1)" >&2
+  fi
+}
+
 # task_diag ID — what proves why task ID did not pass (run 6's valkey-cache
 # left only the grader line): the HelmReleases (their status carries Helm's
 # own error) and their sources, the pods and the recent events of every
@@ -892,10 +1029,12 @@ runner() {
 # namespace (pacto-env-*), the VCluster composites and each one's
 # control-plane logs, the current and the previous container's
 # (run 7's preview-environment failed its install with none of them), the
-# node's allocatable, capacity and conditions, and helm-controller's log,
-# into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
+# node's allocatable, capacity, conditions, non-terminated pods and container
+# stats, the apiserver's /livez, the restarts and recent logs of
+# kube-system, flux-system and $NS (pacto-operator-system: the operator and
+# the linker), and helm-controller's log, into $OUT/diag/ID.txt, which RUN.md's tarball keeps.
 task_diag() {
-  local ns xr
+  local ns xr node pod
   mkdir -p "$OUT/diag"
   {
     for ns in "$APP_NS" "$OTHER_NS" "$PAYMENTS_NS" "$ENVNS" $(kubectl get namespaces -o name 2>/dev/null | sed -n 's|^namespace/\(pacto-env-.*\)|\1|p'); do
@@ -916,8 +1055,27 @@ task_diag() {
       echo "=== $xr: control plane, previous container's logs ==="
       kubectl -n "${xr%%/*}" logs "statefulset/${xr#*/}" --all-containers --previous --tail=100 2>&1 || true
     done
-    echo "=== node: allocatable, capacity and conditions ==="
-    kubectl describe node 2>&1 | sed -n '/^Name:/p;/^Conditions:/,/^Addresses:/p;/^Capacity:/,/^System Info:/p;/^Allocated resources:/,/^Events:/p' || true
+    echo "=== node: allocatable, capacity, conditions and non-terminated pods ==="
+    kubectl describe node 2>&1 | sed -n '/^Name:/p;/^Conditions:/,/^Addresses:/p;/^Capacity:/,/^System Info:/p;/^Non-terminated Pods:/,/^Events:/p' || true
+    for node in $(kubectl get nodes -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+      echo "=== $node: container stats ==="
+      docker exec "$node" crictl stats --all 2>&1 || true
+    done
+    echo "=== apiserver: /livez?verbose ==="
+    kubectl get --raw '/livez?verbose' --request-timeout=10s 2>&1 || true
+    for ns in kube-system flux-system "$NS"; do
+      echo "=== $ns: restarts ==="
+      kubectl -n "$ns" get pods -o json 2>/dev/null | jq -r '.items[] | .metadata.name as $p | .status.containerStatuses[]?
+        | "\($p)/\(.name): restartCount \(.restartCount), lastState \(.lastState | tojson)"' || true
+      for pod in $(kubectl -n "$ns" get pods -o name 2>/dev/null); do
+        echo "=== $ns: $pod, logs ==="
+        kubectl -n "$ns" logs "$pod" --all-containers --tail=60 --timestamps 2>&1 || true
+        if kubectl -n "$ns" get "$pod" -o json 2>/dev/null | jq -e 'any(.status.containerStatuses[]?; .restartCount > 0)' >/dev/null; then
+          echo "=== $ns: $pod, previous container's logs ==="
+          kubectl -n "$ns" logs "$pod" --all-containers --previous --tail=60 --timestamps 2>&1 || true
+        fi
+      done
+    done
     echo "=== flux-system: helm-controller ==="
     kubectl -n flux-system logs deploy/helm-controller --tail=200 2>&1 || true
   } > "$OUT/diag/$1.txt"
@@ -1011,6 +1169,7 @@ case "$MODE" in
     # shellcheck source=/dev/null
     source "$STATE"
     use_existing_cluster "agent-eval.sh setup"
+    apiserver_wait "$MODE"
     person_init # PERSON_B's approvals and cancels sign in with the cluster's credentials
     # The agent's /mcp and the grader's reads go through the dashboard's
     # forward, and the person's steps and the grader's registry reads
@@ -1025,6 +1184,8 @@ case "$MODE" in
         sha256 "$OUT/state/$2.brief" > "$OUT/state/$2.brief.sha256"
         agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE.new" || fail "no fresh agent token for $2"
         mv "$TOKEN_FILE.new" "$TOKEN_FILE"
+        sources_wait "$2"
+        apiserver_wait "the canary write"
         runner -begin "$2" -runner-dir "$RUNNER" -brief "$OUT/state/$2.brief" ;;
       end)
         runner -end "$2" -transcripts "$TRANSCRIPTS"
@@ -1064,6 +1225,9 @@ nodes:
   kubeadmConfigPatches:
   - |
     kind: ClusterConfiguration
+    etcd:
+      local:
+        dataDir: /tmp/etcd
     apiServer:
       extraArgs:
         audit-policy-file: /etc/kubernetes/pacto-agent-eval/audit-policy.yaml
@@ -1073,7 +1237,18 @@ nodes:
       extraVolumes:
       - {name: pacto-agent-eval, hostPath: /etc/kubernetes/pacto-agent-eval, mountPath: /etc/kubernetes/pacto-agent-eval, readOnly: true, pathType: Directory}
       - {name: audit-log, hostPath: /var/log/kubernetes/audit, mountPath: /var/log/kubernetes/audit, pathType: DirectoryOrCreate}
+  - |
+    kind: KubeletConfiguration
+    systemReserved: {cpu: 500m, memory: 512Mi}
+    kubeReserved: {cpu: 500m, memory: 512Mi}
+    evictionHard: {memory.available: 500Mi, nodefs.available: "0%", nodefs.inodesFree: "0%", imagefs.available: "0%"}
 YAML
+# Headroom for the control plane on a 12 GiB Docker VM (run 10's apiserver
+# and etcd stalled, CPU and fsync starved, with nothing reserved): etcd keeps
+# its data on the node's /tmp, a tmpfs in every kind node, so it never waits
+# on fsync; the kubelet reserves CPU and memory for the system and itself
+# and evicts workload pods below 500Mi free, before the kernel starves the
+# apiserver or etcd. The disk thresholds stay off, as kind sets them.
 # The config applies only when the cluster is created: create it first, so
 # idp_starter_install finds it.
 ensure_cluster "$KIND_DIR/kind.yaml"
@@ -1534,46 +1709,6 @@ map_declared() {
   environments_view | jq -e '(.declared | length > 0) and all(.declared[]; .source | startswith("the platform map"))' >/dev/null 2>&1
 }
 
-# settle_shipped OP — OP ships, carol approving each hold before it applies,
-# and then concludes or is held after it shipped (VerifyUnknown). That hold
-# is never accepted: an accepted unknown leaves the version unverified for
-# good, and every promote from it then asks a person to accept that (the
-# rollback target rule of pkg/delivery's impact gate). Left held, the
-# promoter re-checks it every minute and verifies it once its gates pass.
-# A hold whose plan carries a pacto.destructive verdict other than Pass is
-# never approved either: settle_shipped returns 2 and leaves it held. It
-# returns 1 when OP neither concluded nor waited held in time.
-settle_shipped() {
-  local i question approved="" reason
-  for i in $(seq 1 200); do
-    concluded "$APP_NS" "$1" && return 0
-    reason="$(field "$APP_NS" "$1" reason)"
-    held "$APP_NS" "$1" && [ "$reason" = VerifyUnknown ] && return 0
-    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
-      if destructive "$APP_NS" "$1"; then
-        echo "  $1 is held ($question): destructive, carol never approves it"
-        return 2
-      fi
-      echo "  $1 is held ($question): carol approves"
-      approve_hold "$1"
-      approved="$question"
-    fi
-    [ "$i" = 200 ] || sleep 3
-  done
-  return 1
-}
-
-# DESTRUCTIVE and DESTRUCTIVE_WHY — jq over an Operation or a plan: a
-# pacto.destructive verdict other than Pass, and its messages.
-DESTRUCTIVE='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[]] | any(.gate == "pacto.destructive" and .result != "Pass")'
-DESTRUCTIVE_WHY='[(.status.plan.verdicts // .verdicts // [])[], (.status.verdicts // [])[] | select(.gate == "pacto.destructive" and .result != "Pass") | .message] | unique | join("; ")'
-# destructive NS OP — OP's plan or verdicts hold a destructive change.
-destructive() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -e "$DESTRUCTIVE" >/dev/null 2>&1; }
-destructive_why() { kubectl -n "$1" get operation "$2" -o json 2>/dev/null | jq -r "$DESTRUCTIVE_WHY" 2>/dev/null || true; }
-
-# verify_unknown NS OP — OP shipped and waits held VerifyUnknown.
-verify_unknown() { held "$1" "$2" && [ "$(field "$1" "$2" reason)" = VerifyUnknown ]; }
-
 # unprovisioned_seed SERVICE VERSION — carol rejects the provision the
 # promoter raises for the database SERVICE VERSION declares, so the database
 # is declared but never made and no provision is open (create-postgresql).
@@ -1602,11 +1737,6 @@ no_open_prov() {
   local open
   open="$(ops "$APP_NS" | jq -c --arg s "$1" '[.items[] | select(.spec.stage == $s and .spec.type == "delivery.pacto.trianalab.io/provision" and .status.phase != "Concluded") | {n: .metadata.name, p: .status.phase}]')"
   [ "$open" = "[]" ] || fail "a provision of $1 is open, the agent must propose it: $open"
-}
-# carol_reject NS OP NOTE — carol records a reject of OP: never an Approve.
-carol_reject() {
-  reg env KUBECONFIG="$(person carol "$1")" "$PACTO" delivery approve "$2" -n "$1" --keyless=false \
-    --decision reject --note "$3" >/dev/null
 }
 
 # payments_seed — payments 1.0.0 runs in eu-prod in $PAYMENTS_NS: alice
@@ -1839,21 +1969,7 @@ YAML
 APP_NS="$OTHER_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
 APP_NS="$PAYMENTS_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
 mcp_supervise
-DASH_LOGS="$WORK/dashboard-logs"
 dashboard_log_follower
-# dashboard_get TOKEN_FILE PATH — GET PATH from the dashboard, signed in with
-# the token as its sign-in page does (it takes a bearer token only on
-# /api/backstage/); the body on stdout, false unless it answered 200.
-dashboard_get() {
-  local base="http://127.0.0.1:$LOCAL_MCP_PORT" cookie out
-  cookie="$(jq -nc --rawfile t "$1" '{token: ($t | rtrimstr("\n"))}' \
-    | curl -sS -o /dev/null -D - --max-time 10 -H "Origin: $base" -H 'Content-Type: application/json' --data-binary @- "$base/auth/token" \
-    | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-pacto-session=[^;]*\).*/\1/p' | head -1)"
-  [ -n "$cookie" ] || { echo "the dashboard set no session for the token in $1"; return 1; }
-  out="$(curl -sS --max-time 30 -H "Cookie: $cookie" -w '\n%{http_code}' "$base$2")" || return 1
-  printf '%s\n' "${out%$'\n'*}"
-  [ "${out##*$'\n'}" = 200 ]
-}
 # acme-labs is the child installation installation-compliance asks about:
 # the agent's fleet lists it, unread (nothing serves its host), so its
 # answer is partial. Run 9's acme-labs source was held unsigned-for-source

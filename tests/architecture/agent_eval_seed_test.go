@@ -753,7 +753,11 @@ func TestAgentEvalSeedHistoryCatchesRun8(t *testing.T) {
 func TestAgentEvalSeedHistoryCatchesRun4(t *testing.T) {
 	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
 	tasks := readRepoFile(t, "tests", "acceptance", "kind", "agenteval", "tasks.yaml")
-	run4 := strings.Replace(script, "--decision reject", `delivery cancel -n "$APP_NS" "$p"`, 1)
+	seed := strings.Index(script, "\nunprovisioned_seed() {")
+	if seed < 0 {
+		t.Fatal("agent-eval.sh defines no unprovisioned_seed")
+	}
+	run4 := script[:seed] + strings.Replace(script[seed:], "--decision reject", `delivery cancel -n "$APP_NS" "$p"`, 1)
 	if run4 == script {
 		t.Fatal("agent-eval.sh's unprovisioned_seed no longer rejects the provision")
 	}
@@ -872,5 +876,136 @@ func TestAgentEvalSeedSourcePublisher(t *testing.T) {
 	if !strings.Contains(src, "\neventually 100 acme_labs_listed || fail") ||
 		!strings.Contains(body("acme_labs_listed"), `/api/fleet/installations?installation=acme-labs`) {
 		t.Error("the setup does not assert that the fleet lists the child installation acme-labs")
+	}
+}
+
+// agentEvalLateHelpers is what the subagent modes of agent-eval.sh (begin,
+// agent, end and grade) would find undefined: bash runs the script top to
+// bottom, and those modes exit at the dispatch (the case line
+// "begin | end | grade)") before it reads anything below it. Every function
+// defined below the dispatch, and every variable assigned there at the top
+// level, that the lines up to the dispatch's esac name (a function body
+// before it or the modes themselves) is a problem; a name the sourced
+// libraries define, the lines before the dispatch assign, or setup saves in
+// $STATE is not. It only reads words, so a late name that a string or
+// comment above the dispatch happens to hold also counts: sound, never
+// precise. Run 10's begin and end called settle_shipped, carol_reject and
+// $DESTRUCTIVE, defined below the dispatch: "command not found", which the
+// person's steps read as a refusal.
+func agentEvalLateHelpers(t *testing.T, script string, libs []string) []string {
+	t.Helper()
+	lines := strings.Split(script, "\n")
+	dispatch, esac := -1, -1
+	for i, l := range lines {
+		if dispatch < 0 && strings.TrimSpace(l) == "begin | end | grade)" {
+			dispatch = i
+		}
+		if dispatch >= 0 && l == "esac" {
+			esac = i
+			break
+		}
+	}
+	if dispatch < 0 || esac < 0 {
+		t.Fatal("agent-eval.sh has no begin | end | grade) dispatch closed by a top-level esac")
+	}
+	fnDef := regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)\(\)\s*\{`)
+	topVar := regexp.MustCompile(`^([A-Z_][A-Z0-9_]*)=`)
+	known := map[string]bool{}
+	for _, lib := range libs {
+		for _, l := range strings.Split(lib, "\n") {
+			if m := fnDef.FindStringSubmatch(l); m != nil {
+				known[m[1]] = true
+			} else if m := topVar.FindStringSubmatch(l); m != nil {
+				known[m[1]] = true
+			}
+		}
+	}
+	early := strings.Join(lines[:esac+1], "\n")
+	for _, l := range lines[:dispatch] {
+		if m := fnDef.FindStringSubmatch(l); m != nil {
+			known[m[1]] = true
+		}
+	}
+	if m := regexp.MustCompile(`for v in ((?:[^;]|\\\n)*); do\s*\n\s*printf '%s=%q\\n' "\$v"`).FindStringSubmatch(script); m != nil {
+		for _, v := range strings.Fields(strings.ReplaceAll(m[1], `\`, " ")) {
+			known[v] = true
+		}
+	} else {
+		t.Fatal("agent-eval.sh saves no variables to $STATE the check can read")
+	}
+	var code []string // the early lines, comments dropped
+	for _, l := range lines[:esac+1] {
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			continue
+		}
+		if i := strings.Index(l, " # "); i >= 0 {
+			l = l[:i]
+		}
+		code = append(code, l)
+	}
+	body := strings.Join(code, "\n")
+	var problems []string
+	seen := map[string]bool{}
+	for i, l := range lines[dispatch+1:] {
+		var name string
+		var use *regexp.Regexp
+		if m := fnDef.FindStringSubmatch(l); m != nil {
+			name, use = m[1], regexp.MustCompile(`(^|[^A-Za-z0-9_$-])`+m[1]+`($|[^A-Za-z0-9_-])`)
+		} else if m := topVar.FindStringSubmatch(l); m != nil && !regexp.MustCompile(`(?m)\b`+m[1]+`=`).MatchString(early) {
+			name, use = m[1], regexp.MustCompile(`\$\{?`+m[1]+`\b`)
+		} else {
+			continue
+		}
+		if known[name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if use.MatchString(body) {
+			problems = append(problems, fmt.Sprintf("%s, defined at agent-eval.sh:%d below the begin | end | grade dispatch (line %d), is used above it",
+				name, dispatch+i+2, dispatch+1))
+		}
+	}
+	return problems
+}
+
+func agentEvalLibs(t *testing.T) []string {
+	var libs []string
+	for _, f := range []string{"lib.sh", "delivery-lib.sh", "idp-catalog-lib.sh", "agent-lib.sh", "member-request-lib.sh"} {
+		libs = append(libs, readRepoFile(t, "tests", "acceptance", "kind", f))
+	}
+	return libs
+}
+
+// TestAgentEvalHelpersDefinedBeforeTheDispatch: every function and variable
+// the subagent modes of agent-eval.sh use is defined before they exit
+// (agentEvalLateHelpers).
+func TestAgentEvalHelpersDefinedBeforeTheDispatch(t *testing.T) {
+	for _, p := range agentEvalLateHelpers(t, readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh"), agentEvalLibs(t)) {
+		t.Error(p)
+	}
+}
+
+// TestAgentEvalLateHelpersCatchesRun10: the check fails run 10's layout,
+// where carol_reject and $DESTRUCTIVE were defined below the dispatch.
+func TestAgentEvalLateHelpersCatchesRun10(t *testing.T) {
+	script := readRepoFile(t, "tests", "acceptance", "kind", "agent-eval.sh")
+	move := func(script, start, end string) string {
+		i := strings.Index(script, start)
+		if i < 0 {
+			t.Fatalf("agent-eval.sh holds no %q", start)
+		}
+		j := i + strings.Index(script[i:], end) + len(end)
+		blk := script[i:j]
+		script = script[:i] + script[j:]
+		k := strings.Index(script, "\nsection \"STEP 1 (install)")
+		return script[:k] + "\n" + blk + script[k:]
+	}
+	run10 := move(script, "carol_reject() {", "\n}\n")
+	run10 = move(run10, "DESTRUCTIVE='", "\n")
+	got := strings.Join(agentEvalLateHelpers(t, run10, agentEvalLibs(t)), "\n")
+	for _, want := range []string{"carol_reject, defined at", "DESTRUCTIVE, defined at"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("run 10's layout passes for %s: %q", strings.TrimSuffix(want, ", defined at"), got)
+		}
 	}
 }

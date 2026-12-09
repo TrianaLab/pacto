@@ -149,8 +149,9 @@ reads only the system. `begin -brief <file>` records the brief's sha256;
 (`--replay-user-messages`) and marks the run invalid when it is missing or
 differs.
 
-Prerequisites: Docker, `kind`, `kubectl`, `helm`, `oras`, `cosign`, `jq` and
-Go. From the repository root:
+Prerequisites: Docker with at least 12 GB of memory and no other heavy load
+on it (`RUN.md` has the details), `kind`, `kubectl`, `helm`, `oras`,
+`cosign`, `jq` and Go. From the repository root:
 
 1. Bring the cluster up:
 
