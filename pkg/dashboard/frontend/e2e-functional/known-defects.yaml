@@ -74,7 +74,8 @@ asymmetry:
   # a block's published version rows fold into <published versions> (asym.mjs): the demo's offerings carry revisions where
   # the mockup's routes draw none, the real settings rows stay named (UC-SETTINGS lists them), and the Crossplane inspector
   # names each producer by its pinned reference where the mockup lists its versions
-  - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^(offering|offerings|x-offerings-cat) extra button:<published versions>$' }
+  # the golden paths tab is the catalog page too: its Audit log chain names the same published versions
+  - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^(offering|offerings|x-offerings-cat|golden-paths) extra button:<published versions>$' }
   - { spec: UC-SETTINGS, asserts: 'is current', match: '^(settings|x-settings-breakglass) missing button:<published versions>$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'each producer names its pinned reference', match: '^x-sources-crossplane missing button:<published versions>$' }
   # an entity's Audit log draws its newest object's chain: the demo's mesh source has one, its referrers named by their signer
@@ -89,6 +90,14 @@ asymmetry:
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
   # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the mockup's second service is drawn flat
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
+  # a contract with a dependency open stands in isometric as the contract page does (the 3D copy); the working mockup draws
+  # the 2D figure there, whose completeness list links each section: the real page keeps those sections as its folds
+  - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2) extra button:(Fit|Models|Zoom in|Zoom out)$' }
+  - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
+  # a history that fits one page draws no page numbers (the mockup's longer history pages)
+  - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
+  # Accept as golden path asks for a fresh sign-in, then signs: the mockup toasts at once
+  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^golden-paths effect button:Accept as golden path \(mockup toast, real [^)]*\)$' }
   # an agent access row with more than one identity revokes each one from the row's menu; the mockup's rows hold one
   # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }

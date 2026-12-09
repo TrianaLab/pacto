@@ -284,7 +284,7 @@ for (const rk of Object.keys(REAL).sort()) {
   const blind = (e) => e.includes(' > ') && Object.entries(MOCK[rk] || {}).some(([mk, v]) => v.eff === 'error' && (mk === pre(e) || star(mk) === star(pre(e))));
   // a gate block the demo's Stages run that the mockup's fleet does not (a row of the Build list, named by its type),
   // on a list whose mockup names its own gate blocks
-  const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities)$/.test(e);
+  const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities|budget|waves)$/.test(e); // budget and waves: the demo's progressive rollout gate
   // a Delivery step folds its gates into one chip ("N gates into <env>") only when its ladders' gates do not fit beside the
   // stations (mtPlace, the working mockup's): how many ladders share a step is the fleet's, so on a route whose mockup draws
   // gates the chip may be drawn by one side only; its gates are compared one by one wherever they are drawn unfolded

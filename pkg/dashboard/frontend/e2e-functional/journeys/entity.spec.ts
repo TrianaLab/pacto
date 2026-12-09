@@ -177,6 +177,26 @@ test.describe('UC-CONTRACT', () => {
   });
 });
 
+test.describe('UC-CONTRACT isometric', () => {
+  // a contract with a dependency's details open stands in isometric as the contract page does (#600 M15e, the 3D copy):
+  // its zoom, Fit and Models list; the completeness list's sections stay the folds under it
+  test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Models list', async ({ page }) => {
+    await open(page, '#/services/payments-reconciler/contract?dep=payments-ledger');
+    const st = view(page).locator('.iso-stage').first();
+    await expect(st, 'the contract stands in isometric').toBeVisible();
+    const svg = st.locator('svg.iso-svg .vp');
+    const t0 = await svg.getAttribute('transform');
+    await expect(st.getByRole('button', { name: 'Fit' }), 'Fit has nothing to do while the whole contract is in view').toBeDisabled();
+    await st.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the contract' }).not.toBe(t0);
+    await st.getByRole('button', { name: 'Fit' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole contract back' }).toBe(t0);
+    await st.getByRole('button', { name: 'Models' }).click();
+    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    for (const id of ['c-deps', 'c-config', 'c-fields']) await expect(view(page).locator(`details.fold#${id}, #${id}`).first(), `the ${id} section is a fold under the drawing`).toBeAttached();
+  });
+});
+
 test.describe('UC-CONTRACT sections', () => {
   // the mockup's contract page: every section folds under a summary of what it holds, and the completeness list links each
   // section to its fold; a figure Pacto cannot read says unknown, never a seeded value
