@@ -339,7 +339,9 @@ dump_starter() {
 # CloudNativePG, the registry, the run's certificate authority and keys, and
 # one helm install of $IDP_CHART (default $PACTO_CHART) with profile platform, its
 # Flux, Crossplane, Envoy Gateway and cert-manager, Dex and the allowed lists.
-# Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID.
+# Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID. With
+# IDP_KIND_CONFIG set, the cluster is created from that kind config and every
+# node, the control plane too, runs pods.
 #
 # In a CI group that shares its cluster, a scenario after the first that keys
 # the same install (idp_install_key) reuses the one the first made, brought
@@ -357,7 +359,7 @@ idp_starter_install() {
   image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
   FLUX_IMAGES=()
   for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
-  _IDP_KEY= _IDP_REUSED=
+  _IDP_KEY='' _IDP_REUSED=''
   [ -z "${PACTO_KIND_SHARED:-}" ] || _IDP_KEY="$(idp_install_key)"
   if [ -n "$_IDP_KEY" ] && shared_install "$_IDP_KEY"; then
     _IDP_REUSED=1
@@ -373,7 +375,7 @@ idp_starter_install() {
   WORK="$(mktemp -d)"
   KEYS="$WORK/keys"
   mkdir -p "$KEYS"
-  cluster_start_bg
+  cluster_start_bg "${IDP_KIND_CONFIG:-}"
   load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
   pull_pinned "$PAUSE_IMG"
   pull_pinned "$PACTO_CROSSPLANE_IMAGE"
@@ -381,7 +383,10 @@ idp_starter_install() {
   PACTO="$(build_pacto)"
   SIGN_BIN="$WORK/keylesssign"
   (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building keylesssign failed"
-  ensure_cluster
+  ensure_cluster "${IDP_KIND_CONFIG:-}"
+  # kind taints the control plane of a cluster with workers; it runs pods here
+  # as on a single node, so its CPU counts too.
+  [ -z "${IDP_KIND_CONFIG:-}" ] || kubectl taint nodes --all node-role.kubernetes.io/control-plane- >/dev/null 2>&1 || true
   # Envoy Gateway, cert-manager, Dex, MetalLB, CloudNativePG, SeaweedFS and the
   # Functions are pulled in the cluster, by the upstream charts or by digest.
   infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${PACTO_CROSSPLANE_IMAGE%@*}" "${FLUX_IMAGES[@]}"

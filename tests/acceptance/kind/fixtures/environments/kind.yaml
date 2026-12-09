@@ -1,0 +1,11 @@
+# The cluster environment-offerings.sh runs on: a control plane and a worker.
+# The ci phase runs two environments at once beside the hub, each a vcluster
+# control plane (500m CPU requested) with a whole member inside; on a 4-CPU
+# runner one node has about 430m left after the first, so the second
+# environment's vcluster never schedules (Insufficient cpu). The worker adds
+# the room a platform running two environments gives them.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker

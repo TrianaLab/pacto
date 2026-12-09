@@ -86,6 +86,7 @@ source "$(dirname "$0")/idp-catalog-lib.sh"
 source "$(dirname "$0")/member-request-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/environments"
+IDP_KIND_CONFIG="$FIX/kind.yaml" # a worker beside the control plane: room for the ci phase's two environments
 ENVNS=pacto-environments # the organization's shared member Secrets
 ENV=pr-482
 ENV2=pr-483 # the ci phase's second environment, beside ENV
