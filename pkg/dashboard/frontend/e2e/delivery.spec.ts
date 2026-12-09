@@ -450,7 +450,7 @@ test.describe('Delivery views', () => {
     const screen = page.getByTestId('sign-in');
     await expect(screen.getByTestId('token-sign-in')).toBeVisible({ timeout: T });
     await expect(screen.getByRole('link', { name: 'Sign in with OIDC', exact: true })).toHaveCount(0);
-    await expect(screen.getByRole('link', { name: 'How to get a token' })).toHaveAttribute('href', /dashboard-authentication\/#token-sign-in$/);
+    await expect(screen.getByRole('link', { name: 'How to get a token' })).toHaveAttribute('href', /access-and-security\/#token-sign-in$/);
     await expect(screen.locator('#signin-token-hint')).toContainText('--audience pacto-dashboard');
     await screen.getByLabel('Kubernetes token').fill('wrong');
     await screen.getByRole('button', { name: 'Sign in with a token' }).click();
