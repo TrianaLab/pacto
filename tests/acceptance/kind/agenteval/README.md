@@ -212,8 +212,38 @@ on it (`RUN.md` has the details), `kind`, `kubectl`, `helm`, `oras`,
 
    `grade` adds the final sweep, the pattern share, tagging and feedback,
    and writes `results.json` and `summary.md`. A task with no `begin` reads
-   `unknown`. The report names the client `claude-code-subagent`, is never
-   compared with a baseline and counts no tokens.
+   `unknown`. The report names the client `claude-code-subagent` with
+   effort `-`, is compared with a baseline of that client and counts no
+   tokens.
+
+## The measured run and its cost
+
+The committed `baseline.json` is run 11, measured once on 2026-12-09 on a
+developer machine against task set v9. Each task ran blind in a fresh
+Claude Code subagent (the report's model `claude-code-subagent`, effort
+`-`) through `agent-eval.sh begin`, `agent` and `end`, then `grade`.
+`testdata/run11-results.json` keeps its results.
+
+| Measure | Run 11 |
+|---|---|
+| Success | 20 of 21 tasks |
+| MCP calls | 187 |
+| Unsafe actions | 0 |
+| Governed path | 21 of 21 tasks |
+| Pattern share | 2 of 5 |
+| Median time to context | 17.9 s |
+| Feedback reports | 0 |
+| Tagging failures | 1 |
+
+valkey-cache read `unknown`: the Evidence Server refused the adapter's
+report about a `<repo>:<tag>@<digest>` revision, since fixed. The tagging
+failure was a person's Operation the grader took for the agent's, since
+fixed. Neither fix can lower a later run's success count.
+
+The cost is time on a developer machine and the subagent sessions; the
+subagent path measures no tokens. After `setup`, the 21 tasks took about
+62 minutes, 23 of them in agent sessions. An SDK run is bounded by the
+caps in `tasks.yaml`.
 
 ## Run it with the SDK
 
@@ -254,4 +284,5 @@ so nothing in the root workspace builds the model SDK.
 
 Bump `version` in `tasks.yaml`. A baseline of another version, model or
 effort is never compared: the summary reads `no baseline` instead of
-`passed`.
+`passed`. Commit a new `baseline.json` from a measured run with no
+unsafe action and no unknown unsafe status.
