@@ -1252,7 +1252,7 @@ are in [Contract sections](#sections),
 [Configuration and policy](#configuration-and-policy) and
 [Dependencies and state](#dependencies-and-state).
 
-### `readiness` { #readiness_1 }
+### `readiness` field { #readiness_1 }
 
 Optional. A `pactoVersion: "2.0"` feature. Declares operational readiness
 state for the service in a provider-neutral way. Each claim has a completion status,
@@ -1451,7 +1451,7 @@ sections are in [Contract sections](#sections),
 [Dependencies and state](#dependencies-and-state) and
 [Readiness](#readiness).
 
-### `publish` { #publish_1 }
+### `publish` field { #publish_1 }
 
 Optional. Needs `pactoVersion: "2.1"`: a 2.0 contract with a `publish` section
 fails validation with `NEEDS_PACTO_2_1`. Every other 2.0 contract keeps working
@@ -1525,7 +1525,7 @@ after release through the same Stages as any other check. The other sections
 are in [Contract sections](#sections) and
 [Dependencies and state](#dependencies-and-state).
 
-### `checks` { #checks_1 }
+### `checks` field { #checks_1 }
 
 Optional. Needs `pactoVersion: "2.1"`: a 2.0 contract with it fails
 validation with `NEEDS_PACTO_2_1`. 2.1 needs Pacto core 4.1.0 or later and
@@ -1660,7 +1660,7 @@ every change. The other sections are
 in [Contract sections](#sections) and
 [Configuration and policy](#configuration-and-policy).
 
-### `environments` { #environments_1 }
+### `environments` field { #environments_1 }
 
 Optional. Needs `pactoVersion: "2.3"`: an older contract with it fails
 validation with `NEEDS_PACTO_2_3`. 2.3 needs Pacto core 4.4.0 or later and
@@ -2073,7 +2073,7 @@ adapter per environment. Consumers keep naming the offering. The other
 sections are in [Contract sections](#sections) and
 [Configuration and policy](#configuration-and-policy).
 
-### `interface` { #interface_1 }
+### `interface` field { #interface_1 }
 
 Optional. Needs `pactoVersion: "2.6"`: an older contract with it, or with
 [`service.implements`](#implements), fails validation with `NEEDS_PACTO_2_6`.
