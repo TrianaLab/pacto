@@ -865,7 +865,7 @@ func TestBlockPlanEditAndAdoptLive(t *testing.T) {
 		}
 	}
 	tools := listTools(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true}}))
-	if d := schemaProps(tools["pacto_block_plan"])["edit"]; !strings.Contains(fmt.Sprint(d), "ladders.<ladder>.gates.<segment>") {
+	if d := schemaProps(tools["pacto_block_plan"])["edit"]; !strings.Contains(fmt.Sprint(d), "ladders.<ladder>.gates.<from>><to>") {
 		t.Errorf("edit property: %v", d)
 	}
 }

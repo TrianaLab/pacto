@@ -88,9 +88,9 @@ spec:
             {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
-            {{- /* Helm caps a release name at 53 bytes: a longer XR name keeps its first 44 characters and 8 hex of its sha256, stable across renders. The vcluster service, its labels and its issuer take the release name. */}}
+            {{- /* The vcluster StatefulSet takes the release name and labels its pods controller-revision-hash "<name>-<10 characters>", at most 63 bytes, so the release name stays at 52 bytes (Helm allows 53): a longer XR name keeps its first 43 characters and 8 hex of its sha256, stable across renders. The vcluster service, its labels and its issuer take the release name. */}}
             {{- $release := $name }}
-            {{- if gt (len $name) 53 }}{{ $release = printf "%s-%s" (trunc 44 $name) (trunc 8 (sha256sum $name)) }}{{ end }}
+            {{- if gt (len $name) 52 }}{{ $release = printf "%s-%s" (trunc 43 $name) (trunc 8 (sha256sum $name)) }}{{ end }}
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}

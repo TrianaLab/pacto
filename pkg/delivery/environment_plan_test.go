@@ -85,7 +85,7 @@ func TestPlanEnvironmentCreate(t *testing.T) {
 	p := planOf(unattendedIn(accepted("payments", now, preview("pr-482", later, nil))))
 	c := envChange(t, p)
 	if c.Action != ProvisionCreate || c.Produces != "cluster" || c.Namespace != "pacto-env-pr-482" || c.OfferingDigest != "sha256:4b2a" ||
-		c.Name != ResourceName("", "pr-482", "environment", "pr-482") || c.Offering != "environment-vcluster" || c.DeletionPolicy != DeletionOrphan {
+		c.Name != ResourceName("", "pr-482", "environment", "pr-482") || c.Offering != "environment-vcluster" || c.DeletionPolicy != DeletionDelete {
 		t.Fatalf("change %+v", c)
 	}
 	if p.Floor.Human || p.Predicted != PredictProceeds || p.Provision.Revision != "oci://reg.example/payments@sha256:payments" {
@@ -174,7 +174,7 @@ func TestSharedEnvironmentExpiresOnlyWhenAllExpired(t *testing.T) {
 	in := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)), accepted("orders", now, preview("pr-482", earlier, nil)))
 	in.Environment.Created = created(earlier)
 	p := planOf(in)
-	if c := envChange(t, p); c.Action != ProvisionDelete || c.Destructive || c.Reason != "expired temporary environment" || c.DeletionPolicy != DeletionOrphan || p.Floor.Human {
+	if c := envChange(t, p); c.Action != ProvisionDelete || c.Destructive || c.Reason != "expired temporary environment" || c.DeletionPolicy != DeletionDelete || p.Floor.Human {
 		t.Fatalf("all expired: %+v %+v", c, p.Floor)
 	}
 	notYet := unattendedIn(accepted("payments", now, preview("pr-482", later, nil)), accepted("orders", now, preview("pr-482", later, nil)))
@@ -432,6 +432,26 @@ func TestExpiryDeleteOrphansStateful(t *testing.T) {
 	c := envChange(t, planOf(in))
 	if c.Action != ProvisionDelete || !c.Stateful || c.Destructive || c.DeletionPolicy != DeletionOrphan {
 		t.Fatalf("%+v", c)
+	}
+}
+
+// TestEnvironmentDeleteRemovesWhatItComposed: an environment whose offering
+// keeps no state is deleted with what it composed; one whose offering
+// Pacto could not read keeps it, and a person decides the delete.
+func TestEnvironmentDeleteRemovesWhatItComposed(t *testing.T) {
+	in := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
+	in.Environment.Created = created(earlier)
+	c := envChange(t, planOf(in))
+	if c.Action != ProvisionDelete || c.Stateful || c.DeletionPolicy != DeletionDelete {
+		t.Fatalf("stateless: %+v", c)
+	}
+	in.Environment.Offering = EnvironmentOfferingRevision{Ref: in.Environment.Offering.Ref, Err: "registry down"}
+	p := planOf(in)
+	if c := envChange(t, p); c.Action != ProvisionDelete || c.DeletionPolicy != DeletionOrphan {
+		t.Fatalf("unread offering: %+v", c)
+	}
+	if v := verdictOf(t, p, GateOffering); v.Result != Unknown || v.Citation["code"] != string(refusal.EnvironmentDeleteNeedsPerson) {
+		t.Fatalf("unread offering verdict %+v", v)
 	}
 }
 

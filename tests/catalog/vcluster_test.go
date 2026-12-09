@@ -98,15 +98,29 @@ func TestVClusterExposesIdentity(t *testing.T) {
 	}
 }
 
-// TestVClusterReleaseNameFitsHelm: Helm refuses a release name over 53
-// bytes, so an XR named with 63 characters gets the release name of its
-// first 44 characters and 8 hex of its sha256 (the same on every render),
-// and the service the kubeconfig server, the issuer and the serving
-// certificate name agrees with it.
+// TestVClusterReleaseNameFitsHelm: the vcluster StatefulSet takes the
+// release name, and its pods carry the label controller-revision-hash
+// "<name>-<10 characters>", which may be at most 63 bytes, so the release
+// name may be at most 52 bytes (under Helm's own 53). An XR named with 53 or
+// more characters gets the release name of its first 43 characters and 8 hex
+// of its sha256 (the same on every render), and the service the kubeconfig
+// server, the issuer and the serving certificate name agrees with it. A name
+// of 52 characters stays as it is.
 func TestVClusterReleaseNameFitsHelm(t *testing.T) {
-	long := strings.Repeat("invoices-preview-", 4)[:63]
-	sum := sha256.Sum256([]byte(long))
-	want := long[:44] + "-" + hex.EncodeToString(sum[:])[:8]
+	base := strings.Repeat("invoices-preview-", 4)
+	for _, n := range []int{63, 53, 52} {
+		long := base[:n]
+		want := long
+		if n > 52 {
+			sum := sha256.Sum256([]byte(long))
+			want = long[:43] + "-" + hex.EncodeToString(sum[:])[:8]
+		}
+		checkVClusterReleaseName(t, long, want)
+	}
+}
+
+func checkVClusterReleaseName(t *testing.T, long, want string) {
+	t.Helper()
 	svc := want + ".team-a.svc"
 	for _, pkg := range []string{"vcluster", "adapters/vcluster/vcluster/crossplane"} {
 		for _, c := range compositionNames(t, pkgDir(pkg)) {
@@ -117,7 +131,7 @@ func TestVClusterReleaseNameFitsHelm(t *testing.T) {
 				t.Fatalf("%s: no vcluster HelmRelease in %v", c, r.all)
 			}
 			spec := vc["spec"].(map[string]any)
-			if got, _ := spec["releaseName"].(string); got != want || len(got) > 53 {
+			if got, _ := spec["releaseName"].(string); got != want || len(got) > 52 {
 				t.Errorf("%s: releaseName %q (%d bytes), want %q", c, got, len(got), want)
 			}
 			values := spec["values"].(map[string]any)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
@@ -50,6 +51,31 @@ func TestRenderEnvironmentInManagedNamespace(t *testing.T) {
 		}
 		if secret := str(t, obj, claimSecretRef...); offering == "bucket" && secret != "pr-482-kubeconfig" {
 			t.Errorf("the Claim names connection Secret %q, want pr-482-kubeconfig", secret)
+		}
+	}
+}
+
+// TestEnvironmentDeletePropagation: an environment the plan deletes with
+// policy Delete takes what it composed with it; one whose offering keeps
+// state is deleted orphaning what it composed, so its volumes stay.
+func TestEnvironmentDeletePropagation(t *testing.T) {
+	for policy, want := range map[string]metav1.DeletionPropagation{
+		delivery.DeletionDelete: metav1.DeletePropagationBackground,
+		delivery.DeletionOrphan: metav1.DeletePropagationOrphan,
+	} {
+		c := envChange("postgresqlinstance")
+		c.Stateful, c.DeletionPolicy = policy == delivery.DeletionOrphan, policy
+		obj, err := Render(c, map[string]any{"class": "small"}, classes, nil, delivery.ServiceRef{}, "pr-482", 3, "rec-3", xrds(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if obj.GetAnnotations()[AnnotationDeletionPolicy] != policy {
+			t.Errorf("%s: annotations %v", policy, obj.GetAnnotations())
+		}
+		c.Action = delivery.ProvisionDelete
+		opts, why := DeleteOptions(obj, c)
+		if why != "" || opts.PropagationPolicy == nil || *opts.PropagationPolicy != want {
+			t.Errorf("%s: opts %+v, why %q, want %s", policy, opts, why, want)
 		}
 	}
 }

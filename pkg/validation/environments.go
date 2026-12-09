@@ -306,7 +306,9 @@ func schemaViolations(err error) []*jsonschema.ValidationError {
 	if ve == nil {
 		return nil
 	}
-	if len(ve.Causes) == 0 {
+	if _, key := ve.ErrorKind.(*kind.PropertyNames); key || len(ve.Causes) == 0 {
+		// A key's causes judge the key alone, as a value at the root: the
+		// violation stays at the object that holds the key.
 		return []*jsonschema.ValidationError{ve}
 	}
 	var out []*jsonschema.ValidationError

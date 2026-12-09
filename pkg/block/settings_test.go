@@ -360,3 +360,15 @@ func TestSettingsTrustListsNeedAPerson(t *testing.T) {
 		}
 	}
 }
+
+// TestLadderGateKeyRefusedAtTheKey: a gates key that is not <from>><to> is
+// refused at that key, naming the form with an example, never at the root.
+func TestLadderGateKeyRefusedAtTheKey(t *testing.T) {
+	values := map[string]any{"environments": []any{map[string]any{"name": "staging"}, map[string]any{"name": "production"}},
+		"ladders": []any{map[string]any{"name": "web", "path": []any{"staging", "production"}, "gates": map[string]any{"production": []any{"friday-hold"}}}}}
+	got := CheckDocument(t.Context(), ladderDocument, values)
+	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.ladders.0.gates.production" ||
+		!strings.Contains(got[0].Message, "<from>><to>") || !strings.Contains(got[0].Message, "such as staging>production") {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -94,7 +94,7 @@ func (m PlatformMap) Values() map[string]any {
 
 // WithSet is m with each LadderEditPaths key of set applied, in key order
 // (shapeOf refused any other path): environments.<env>.offerings and
-// .upstreams, ladders.<ladder>.path and .gates.<segment>, and assignments.
+// .upstreams, ladders.<ladder>.path and .gates.<from>><to>, and assignments.
 // An environment or a ladder the key names that m lacks is added; a null
 // gates segment drops it. A value of another type is ArgumentInvalid at
 // edit.<key>.
@@ -119,7 +119,7 @@ func (m PlatformMap) WithSet(set map[string]any) (PlatformMap, *refusal.Refusal)
 			m.env(parts[1]).Upstreams = list
 		case parts[2] == "path":
 			m.ladderNamed(parts[1]).Path = list
-		default: // ladders.<ladder>.gates.<segment>
+		default: // ladders.<ladder>.gates.<from>><to>
 			m.ladderNamed(parts[1]).setGates(parts[3], list, set[key] == nil)
 		}
 	}

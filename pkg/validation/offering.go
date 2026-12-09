@@ -8,6 +8,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -118,6 +119,7 @@ func (o offeringParams) violations(schema *jsonschema.Schema, values any, legacy
 // violation at or below a sensitive field set to a Secret reference is
 // none: the reference is how such a field is set (see [secretRefAt]).
 func eachParameter(doc any, schema *jsonschema.Schema, values any, legacy func(*jsonschema.ValidationError), fn func(code string, at []string, k jsonschema.ErrorKind)) {
+	seen := map[string]bool{}
 	for _, v := range schemaViolations(schema.Validate(values)) {
 		if secretRefAt(doc, values, v.InstanceLocation) {
 			continue
@@ -132,6 +134,14 @@ func eachParameter(doc any, schema *jsonschema.Schema, values any, legacy func(*
 			keys = e.Properties
 		case *kind.Required:
 			keys = e.Missing
+		case *kind.PropertyNames:
+			for _, at := range keyHolders(values, v.SchemaURL, e.Property, v.InstanceLocation) {
+				if !seen[paramKey(append(at, e.Property))] { // parameterCode covers every key violation
+					seen[paramKey(append(at, e.Property))] = true
+					fn(code, append(at, e.Property), k)
+				}
+			}
+			continue
 		}
 		switch {
 		case code == "":
@@ -375,6 +385,9 @@ func nextStep(code string, r ResolvedConfigRef, cfgIdx int, doc any, path []stri
 	if rule, ok := k.(*ruleKind); ok {
 		return rule.next
 	}
+	if _, ok := k.(*kind.PropertyNames); ok {
+		return "rename it to a key " + keyBound(doc, path[:len(path)-1]) + lists
+	}
 	switch code {
 	case string(finding.CodeTierNotTunable):
 		owner := cmp.Or(p.Owner.DisplayString(), "the offering owner")
@@ -397,10 +410,72 @@ func schemaProperties(doc any, path []string) []string {
 	return slices.Sorted(maps.Keys(props))
 }
 
+// keyHolders are the paths of the objects in values that hold key where
+// the propertyNames at schemaURL applies. The validator reports a key's
+// violation at a location slice it later reuses for a sibling, so the
+// location is walked again from the schema path.
+// ponytail: properties.<name> and items alone; any other keyword on the way
+// ($ref, allOf) falls back to the reported location.
+func keyHolders(values any, schemaURL, key string, reported []string) [][]string {
+	type node struct {
+		at []string
+		v  any
+	}
+	_, frag, _ := strings.Cut(schemaURL, "#/")
+	tokens := strings.Split(frag, "/")
+	nodes := []node{{nil, values}}
+	for i := 0; i < len(tokens)-1; i++ {
+		var next []node
+		for _, n := range nodes {
+			switch tokens[i] {
+			case "properties":
+				m, _ := n.v.(map[string]any)
+				next = append(next, node{append(slices.Clone(n.at), tokens[i+1]), m[tokens[i+1]]})
+			case "items":
+				list, _ := n.v.([]any)
+				for j, item := range list {
+					next = append(next, node{append(slices.Clone(n.at), strconv.Itoa(j)), item})
+				}
+			default:
+				return [][]string{slices.Clone(reported)}
+			}
+		}
+		if tokens[i] == "properties" {
+			i++
+		}
+		nodes = next
+	}
+	var out [][]string
+	for _, n := range nodes {
+		if _, has := n.v.(map[string]any)[key]; has {
+			out = append(out, n.at)
+		}
+	}
+	return out
+}
+
+// keyBound describes the keys the schema doc allows in the object at path:
+// its propertyNames' description, bounds and first example.
+func keyBound(doc any, path []string) string {
+	n, _ := schemax.NodeAt(doc, path)["propertyNames"].(map[string]any)
+	parts := []string{nodeBound(n)}
+	if d, ok := n["description"].(string); ok {
+		parts = append([]string{d}, parts...)
+	}
+	if ex, _ := n["examples"].([]any); len(ex) > 0 {
+		parts = append(parts, fmt.Sprintf("such as %v", ex[0]))
+	}
+	return cmp.Or(strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), ", "), "the schema allows")
+}
+
 // schemaBound describes the values the schema doc allows at path, such as
 // "of type integer, >= 1, <= 5"; empty when the node states no bound.
 func schemaBound(doc any, path []string) string {
-	n := schemax.NodeAt(doc, path)
+	return nodeBound(schemax.NodeAt(doc, path))
+}
+
+// nodeBound describes the values the schema node n allows.
+func nodeBound(n map[string]any) string {
 	var parts []string
 	for _, b := range []struct{ key, text string }{
 		{"type", "of type %v"}, {"enum", "in %v"}, {"const", "equal to %v"},
