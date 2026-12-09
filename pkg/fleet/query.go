@@ -73,6 +73,8 @@ type Query struct {
 	// (offeringUsesIn): an offering detail read builds neither again.
 	availNames func() map[ServiceKey]map[ServiceKey]map[string]bool
 	useIdx     func() useIndexes
+	// offeringList memoizes buildOfferingList.
+	offeringList func() offeringListMemo
 	// affected keeps the items of the last Affected question asked (see
 	// affectedItems), so the pages of one answer read them once.
 	affected *atomic.Pointer[affectedMemo]
@@ -94,6 +96,7 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.joined = sync.OnceValue(q.joinRuns)
 	q.availNames = sync.OnceValue(q.buildAvailNames)
 	q.useIdx = sync.OnceValue(q.buildUseIndexes)
+	q.offeringList = sync.OnceValue(q.buildOfferingList)
 	return q
 }
 

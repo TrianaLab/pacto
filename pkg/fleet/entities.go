@@ -1016,6 +1016,23 @@ func (q *Query) domainListRefs() []EntityRef {
 // services that provide it, the targets they run on and the facts
 // offeringFactsByName gathers, which it returns too for the aggregate.
 func (q *Query) offeringListRefs() ([]EntityRef, map[string]*offeringFacts) {
+	if q.offeringList == nil { // a bare query (&Query{snap: s}) memoizes nothing
+		m := q.buildOfferingList()
+		return m.refs, m.facts
+	}
+	m := q.offeringList()
+	return slices.Clone(m.refs), m.facts
+}
+
+// offeringListMemo is offeringListRefs' answer, built once per query: the
+// snapshot does not change under it, and every offering list and consumable
+// read (the catalog asks both on one page) walked every service again.
+type offeringListMemo struct {
+	refs  []EntityRef
+	facts map[string]*offeringFacts
+}
+
+func (q *Query) buildOfferingList() offeringListMemo {
 	by := map[string]*EntityRef{}
 	facts := q.offeringFactsByName()
 	for _, s := range q.snap.Services {
@@ -1039,7 +1056,7 @@ func (q *Query) offeringListRefs() ([]EntityRef, map[string]*offeringFacts) {
 		q.applyOfferingFacts(ref, facts[name], x)
 		refs = append(refs, *ref)
 	}
-	return refs, facts
+	return offeringListMemo{refs, facts}
 }
 
 // serviceListRef is a service row with its target count and owner summary,

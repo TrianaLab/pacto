@@ -311,6 +311,25 @@ func TestOfferingListOneUsesPass(t *testing.T) {
 	}
 }
 
+// TestOfferingListBuiltOncePerQuery: the catalog asks the offering list and
+// the consumable list on one page; the query builds the rows once, and a
+// caller that reorders its answer leaves the next answer as it was.
+func TestOfferingListBuiltOncePerQuery(t *testing.T) {
+	a := newAvailSnap()
+	for i := range 5 {
+		a.svc(fmt.Sprintf("p%d", i), fmt.Sprintf("o%d", i))
+	}
+	q := a.query()
+	first, _ := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	before := offeringUsesInCalls.Load()
+	slices.Reverse(first.Entities)
+	again, _ := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	_, _ = q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Consumable: true})
+	if n := offeringUsesInCalls.Load() - before; n != 0 || again.Total != 5 || again.Entities[0].Key != "o0" {
+		t.Errorf("uses passes after the first = %d, total %d, first %s", n, again.Total, again.Entities[0].Key)
+	}
+}
+
 // offeringAggregate is the aggregate of an offering list over q.
 func offeringAggregate(t *testing.T, q *Query, f EntityFilter) EntityAggregate {
 	t.Helper()
