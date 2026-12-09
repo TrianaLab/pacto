@@ -17,13 +17,14 @@
   import SelfBanner from './SelfBanner.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import EnvPanel from '../delivery/EnvPanel.svelte';
+  import LadderPanel from '../delivery/LadderPanel.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { mFocus, mFHref, mUp, ladRule } from '../delivery/delivery.ts';
+  import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, ladderChange, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edGraph, edDiff, slugName, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -67,13 +68,6 @@
   const M = $derived(map ? edGraph(map, d) : null);
   const drafted = $derived(map ? edDiff(map, d).length : 0);
   let ladErr = $state('');
-  const ladPath = (lid: string, fn: (p: string[]) => string[]) => {
-    const l = d.ladders.find((x) => x.id === lid); if (!l) return;
-    const p = fn([...l.path]); const bad = edTryPath(d, lid, p);
-    if (bad) { ladErr = `${bad[0]} ${bad[1]}`; return; }
-    if (p.length < 2) { ladErr = 'ParameterOutOfRange A ladder needs at least two environments.'; return; }
-    const x = $state.snapshot(d) as EdDraft; x.ladders.find((y) => y.id === lid)!.path = p; d = x; edSave(x); ladErr = ''; flow.reset();
-  };
   // gates onto a line: drag a gate from the palette onto a line, or click the line and pick one under + Add gate (the
   // keyboard path); the step's card names what is there, and a second gate of a type is refused (GateAlreadyOnStep)
   let gDrag = $state('');
@@ -96,7 +90,6 @@
   const lineClick = (e: MouseEvent) => { const at = lineAt(e); if (at) location.hash = mFHref(`env:${at[1].split('>')[1]}/gate:${at[0]}:${at[1]}`); };
   const lineDrop = (e: DragEvent) => { const at = lineAt(e); if (!at || !gDrag) return; e.preventDefault(); const t = gDrag; gDrag = ''; attach(t, at[0], at[1]); };
   const nmOf = (id: string) => M?.rungs.find((r) => r.id === id)?.name ?? id;
-  let addSel = $state('');
   const yaml = $derived(M ? mapYaml(M, d) : '');
   let draft = $state<string | null>(null);
   const src = $derived(draft ?? yaml);
@@ -186,13 +179,6 @@
   };
   const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: 'Impact',
     change: planOf((x) => { x.avail = { ...(x.avail ?? {}), [r.id]: (availIn(r) ?? []).filter((o) => o !== n) }; }) });
-  // Retire ladder: the kernel's retire of that ladder; services keep promoting until they get another ladder
-  // Retire ladder (the mockup's retire-ladder): the platform map without the rule that assigns services to it, so no new
-  // service follows it; dialogs name a ladder as the platform map does (its slug: "test → prod" is test-prod)
-  const ladRetire = (l: Ladder): DelItem => ({ key: 'retire-ladder:' + l.id, label: 'Retire ladder', verb: 'Retire', kind: 'ladder', name: slugName(l.name), uses: ['no service is assigned to it any more', 'promotions already on it finish'], usesLabel: 'Impact', change: planOf((x) => { const y = x.ladders.find((z) => z.id === l.id); if (y) delete y.rule; }) });
-  const ladDel = (l: Ladder): DelItem => ({ key: 'mladder:' + l.id, label: 'Delete ladder', verb: 'Delete', kind: 'ladder', name: slugName(l.name), uses: l.services ? [`${plural(l.services, 'service')} follow it`] : [], usesLabel: 'Services that follow it', change: { kind: 'ladder', name: slugName(l.name), action: 'delete' } });
-  // ponytail: the kernel's ladder delete, refused with LadderInUse while it cannot tell which services follow the ladder; the
-  // map-document delete (dropping it from platform-map) returns once that in-use rule reads the assignments
   // Remove gate from this step (the mockup's gateon:<ladder>:<step>:<gate>): the dialog previews the platform map planned
   // without it
   const gateOffDel = (l: Ladder, a: string, b: string, type: string): DelItem => ({ key: `gateon:${l.id}:${a}>${b}:${type}`, label: 'Remove gate from this step', verb: 'Remove', kind: 'gate', name: `${type} on ${l.name} ${nmOf(a)} → ${nmOf(b)}`, uses: [`changes from ${nmOf(a)} to ${nmOf(b)} stop waiting for ${type}`], usesLabel: 'Impact',
@@ -210,24 +196,10 @@
   const bundleDel = (gp: string, b: Bundle): DelItem => ({ key: `bundle:${gp}:${b.offering}`, label: `Remove from ${gp}`, verb: 'Remove', kind: 'offering', name: b.offering, uses: ['new services from this golden path no longer request it'], usesLabel: 'Impact',
     change: { kind: 'golden-path', name: gp, edit: { [`dependencies.${b.dep}`]: null } } });
   const shut = (e: Event) => (e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
-  // Rename: the name field of the environment's or the ladder's card; a name no document takes or one already used is
-  // refused at the field, never written into the draft
-  let renErr = $state('');
-  const SLUG = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
-  // Rename (the mockup's data-mren-open) puts the cursor in the card's Name field; the new name enters the draft on change
-  const focusName = (id: string) => { const i = document.querySelector<HTMLInputElement>(`.mt-card [data-mren="${CSS.escape(id)}"]`); i?.focus(); i?.select(); };
   // a station's ⋯ item zooms into what it acts on and puts the cursor on that control (an environment's lives in its panel)
   const openAt = (focus: string, sel: string) => { location.hash = mFHref(focus); setTimeout(() => { const el = document.querySelector<HTMLElement>(`.mt-card ${sel}`); el?.closest('details')?.setAttribute('open', ''); el?.focus(); }, 400); };
-  // the environment panel edits the draft this page draws
+  // the environment and ladder panels edit the draft this page draws
   const onedit = (x: EdDraft) => { d = x; flow.reset(); };
-  const rename = (id: string) => {
-    const v = (document.querySelector<HTMLInputElement>(`.mt-card [data-mren="${CSS.escape(id)}"]`)?.value ?? '').trim();
-    const x = $state.snapshot(d) as EdDraft; const list = x.ladders;
-    if (!SLUG.test(v)) { renErr = `NameInvalid ${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`; return; }
-    if (list.some((e) => e.id !== id && e.name === v)) { renErr = `NameTaken ${v} is already the name of another ladder.`; return; }
-    const it = list.find((e) => e.id === id); if (!it) return;
-    it.name = v; d = x; edSave(x); renErr = ''; flow.reset();
-  };
   const NEW: [string, string][] = [['environment', '#/build/new?goal=environment&step=1'], ['ladder', '#/build/environments?step=2'], ['offering', '#/build/new?goal=offer&step=1'], ['golden path', '#/build/new?goal=golden-path&step=1'], ['gate', '#/build/new?goal=gate&step=1']];
 </script>
 
@@ -273,11 +245,7 @@
             {@const gh = gbHeld(gb.type)}<p class="more">Would hold {gh === 'unknown' ? 'an unknown number of changes' : plural(gh, 'change')} now.</p>
             <h4 class="h4">Where it is used <span class="more">{gateUses(gb.type).length} · the environments whose way in it guards</span></h4><ul class="rows">{#each gateUses(gb.type) as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.lid}:${u.a}>${u.b}`)}>on the way into {nmOf(u.b)} in ladder {u.name}</a></li>{:else}<li class="more">Not on any ladder yet: drag it onto a line.</li>{/each}</ul><div class="actions"><button type="button" class="btn" onclick={() => dm?.open(gateDel(gb.type))}>Delete</button></div>{@render agent()}<AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
           {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />{@render agent()}
-          {:else if l}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{l.name} <span class="more">Ladder</span></h3><p class="more">{ladRule(l)}</p><h4 class="h4">Steps, in order</h4><ol class="mt-steps">{#each l.path as id, i (id)}<li><span class="t1">{nmOf(id)}</span>{#if i}<span class="mt-gw"><span class="more">Gates on the way in:</span> {#each gatesAt(l, l.path[i - 1], id) as g (g.type)}<a class="tag" href={mFHref('gb:' + g.type)}>◆ {g.type}</a> {:else}<span class="more">none</span>{/each} <a class="btn sm" href={mFHref(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}>+ Add gate</a></span>{/if}<span class="mt-sa"><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:-1" disabled={!i} aria-label="Move {nmOf(id)} earlier" onclick={() => ladPath(l.id, (p) => { [p[i - 1], p[i]] = [p[i], p[i - 1]]; return p; })}>↑</button><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:1" disabled={i >= l.path.length - 1} aria-label="Move {nmOf(id)} later" onclick={() => ladPath(l.id, (p) => { [p[i], p[i + 1]] = [p[i + 1], p[i]]; return p; })}>↓</button><button type="button" class="icon-btn" data-mlrm="{l.id}:{i}" aria-label="Take {nmOf(id)} off {l.name}" onclick={() => ladPath(l.id, (p) => p.filter((_, k) => k !== i))}>×</button></span></li>{:else}<li class="more">No steps yet.</li>{/each}</ol>
-            {@const rest = M!.rungs.filter((r) => !l.path.includes(r.id))}<div class="mt-add"><label class="fld"><span>Add a step</span><select data-mlsel={l.id} value={addSel || rest[0]?.id || ''} onchange={(e) => (addSel = e.currentTarget.value)}>{#each M!.rungs as r (r.id)}<option value={r.id}>{r.name}{l.path.includes(r.id) ? ' (already a step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-mladd={l.id} onclick={() => { const id = addSel || rest[0]?.id; if (id) ladPath(l.id, (p) => [...p, id]); addSel = ''; }}>Add a step</button></div><p class="mp-ref" id="mlref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
-            <h4 class="h4">Who follows it</h4><p>{l.services ? plural(l.services, 'service') : 'No services yet.'}</p>
-            <label class="fld"><span>Name</span><input data-mren={l.id} value={l.name} autocomplete="off" spellcheck="false" aria-describedby="mlren-e" onchange={() => rename(l.id)}><small>Lowercase, digits and dashes</small><p class="ferr" id="mlren-e" hidden={!renErr}>{#if renErr}<b class="mono">{renErr.split(' ')[0]}</b> {renErr.slice(renErr.indexOf(' ') + 1)}{/if}</p></label>
-            <div class="actions"><button type="button" class="btn" onclick={() => focusName(l.id)}>Rename</button><button type="button" class="btn" onclick={() => dm?.open(ladRetire(l))}>Retire</button><button type="button" class="btn" onclick={() => dm?.open(ladDel(l))}>Delete</button></div>{@render agent()}
+          {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />{@render agent()}
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
         {#snippet agent()}<div class="cv-agent"><p class="agentline"><span class="k">Agent</span> the same action, same result and codes</p><pre class="code cv-call">pacto_block_plan({'{'} kind: "ladder", name: "platform-map" {'}'})</pre><AgentPrompt {spec} /></div>{/snippet}
         {#snippet legendExtra()}<li><button type="button" class="btn sm" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button></li>{/snippet}

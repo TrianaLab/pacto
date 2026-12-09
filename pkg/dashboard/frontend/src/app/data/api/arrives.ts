@@ -488,6 +488,36 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
   if (edCycle(d.ladders.map((l) => (l.id === lid ? { ...l, path } : l)))) return ['LadderCycle', 'This order makes a loop with another ladder (an environment would promote back into its own upstream).'];
   return null;
 }
+// One ladder's edits in the draft (#600 M15i), the only ones the dashboard makes: the ladder panel calls them from Build,
+// Build › Environments and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
+export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
+  v = v.trim();
+  if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
+  if (x.ladders.some((l) => l.id !== lid && l.name === v)) return ['NameTaken', `${v} is already the name of another ladder.`];
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  l.name = v; return null;
+}
+export function edLadderPath(x: EdDraft, lid: string, path: string[]): EdErr | null {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  const bad = edTryPath(x, lid, path); if (bad) return bad;
+  if (path.length < 2) return ['ParameterOutOfRange', 'A ladder needs at least two environments.'];
+  l.path = path; return null;
+}
+// which services follow a ladder: an unset rule keeps the published one, which the read does not name
+export function edLadderRule(x: EdDraft, lid: string, k: string, v?: string): EdErr | null {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; return null;
+}
+// Retire: no new service is assigned to it; promotions already on it finish
+export function edRetireLadder(x: EdDraft, lid: string): EdErr | null {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  delete l.rule; return null;
+}
+// Delete: refused while services follow it (services, from the read); give them another ladder first
+export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr | null {
+  if (services) return ['LadderInUse', `${services === 1 ? '1 service follows' : `${services} services follow`} it; give them another ladder first.`];
+  x.ladders = x.ladders.filter((l) => l.id !== lid); return null;
+}
 // A gate put on a ladder's step in the draft, refused as the kernel refuses it: one gate per type on each step
 // (GateAlreadyOnStep). g is the step's gates as the draft graph draws them.
 export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string): EdErr | null {

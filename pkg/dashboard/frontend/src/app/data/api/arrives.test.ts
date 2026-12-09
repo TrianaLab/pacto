@@ -124,16 +124,17 @@ describe('the arrives-with routes (M10)', () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, segments: [], stations: ['dev', 'staging'] }], ...meta } as never);
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=ladder:web'), map: m, cat: null } });
     flushSync();
-    const steps = () => [...document.body.querySelectorAll('.mt-steps > li > .t1')].map((x) => x.textContent);
+    // the ladder panel (#600 M15i): the same one Build › Environments and Delivery draw
+    const steps = () => [...document.body.querySelectorAll('.ladp-def .mt-steps > li > .t1')].map((x) => x.textContent);
     expect(steps()).toEqual(['dev', 'prod']);
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click(); flushSync();
     expect(steps()).toEqual(['prod', 'dev']);
-    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
+    const add = (v: string) => { const sel = document.body.querySelector<HTMLSelectElement>('[data-ld-add="web"]')!; sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync(); };
+    add('staging');
     expect(steps()).toEqual(['prod', 'dev', 'staging']);
-    const sel = document.body.querySelector<HTMLSelectElement>('[data-mlsel="web"]')!; sel.value = 'dev'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
-    expect(document.body.querySelector('#mlref')?.textContent).toContain('LadderNotLinear');
-    (document.body.querySelector('[aria-label="Take staging off web"]') as HTMLButtonElement).click(); flushSync();
+    add('dev');
+    expect(document.body.querySelector('.ladp-def .ed-bad')?.textContent).toContain('LadderNotLinear');
+    (document.body.querySelector('[aria-label="Remove staging from web"]') as HTMLButtonElement).click(); flushSync();
     expect(steps()).toEqual(['prod', 'dev']);
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['prod', 'dev']);
     unmount(app); sessionStorage.clear();
@@ -793,7 +794,7 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click();
     flushSync();
     expect(web()).toEqual(['staging', 'dev', 'prod']);
-    (document.body.querySelector('[data-edl="web"] .lm-nf button') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-edl="web"] [data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
     // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays (the mockup's data-ld-del)
     expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');

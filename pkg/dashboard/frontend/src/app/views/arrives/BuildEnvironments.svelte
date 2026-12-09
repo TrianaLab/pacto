@@ -16,6 +16,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import GateDialog from '../delivery/GateDialog.svelte';
   import EnvPanel from '../delivery/EnvPanel.svelte';
+  import LadderPanel from '../delivery/LadderPanel.svelte';
   import { ladderHrefOf } from '../../data/api/delivery.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -23,7 +24,7 @@
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type DeliveryInbox } from '../../../lib/api.ts';
   import type { Gate, Rung, ClusterLabels } from '../../data/api/delivery.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edAddEnv, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edAddEnv, edFrom, edErrors, edDiff, edGraph, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -36,8 +37,6 @@
 
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
-  // field-level refusals from the last attempted edit, shown until the next edit
-  let fieldErr = $state<Record<string, EdErr>>({});
   const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? id;
   const G = $derived(map ? edGraph(map, d) : null);
   const errs = $derived(map ? edErrors(d, map) : []);
@@ -47,39 +46,20 @@
   const src = $derived(codeSrc ?? yaml);
 
   function edit(fn: (x: EdDraft) => void, focus?: string) {
-    const x = $state.snapshot(d) as EdDraft; fn(x); d = x; edSave(x); fieldErr = {}; codeSrc = null; flow.reset(); unErr = null;
+    const x = $state.snapshot(d) as EdDraft; fn(x); d = x; edSave(x); codeSrc = null; flow.reset(); unErr = null;
     if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
   }
-  function path(lid: string, p: string[], focus?: string) {
-    const bad = edTryPath(d, lid, p);
-    if (bad) { fieldErr = { [lid]: bad }; return; }
-    edit((x) => { x.ladders.find((l) => l.id === lid)!.path = p; }, focus);
-  }
-  const move = (lid: string, i: number, dir: number) => { const p = [...d.ladders.find((l) => l.id === lid)!.path]; [p[i], p[i + dir]] = [p[i + dir], p[i]]; path(lid, p, `[data-ld-mv="${lid}|${i + dir}|${dir}"]`); };
-  const dropStep = (lid: string, i: number) => path(lid, d.ladders.find((l) => l.id === lid)!.path.filter((_, k) => k !== i), `[data-ld-add="${lid}"]`);
-  // the step's select is drawn again once the path changes (the mockup draws the card again), focused for the next step
-  const addStep = (lid: string, id: string) => { if (id) path(lid, [...d.ladders.find((l) => l.id === lid)!.path, id], `[data-ld-add="${lid}"]`); };
   const slug = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  // Delete ladder, the mockup's data-ld-del: a ladder services follow is refused at its card with the kernel's LadderInUse;
-  // one nobody follows leaves the draft (Preview the impact plans the change)
-  function delLadder(lid: string) {
-    const n = map?.ladders.find((x) => x.id === lid)?.services ?? 0;
-    if (n) { fieldErr = { [lid]: ['LadderInUse', `${plural(n, 'service')} follow it; give them another ladder first.`] }; requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-ld-del="${lid}"]`)?.focus()); return; }
-    edit((x) => { x.ladders = x.ladders.filter((l) => l.id !== lid); }, '[data-ld-new]');
-  }
   function newLadder() { let id = ''; edit((x) => { id = edNewLadder(x); }); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-ld-name="${id}"]`)?.focus()); }
   // + Add environment: a new one in the draft, opened in the environment panel where it is named and placed
   function addEnv() { let id = ''; edit((x) => { id = edAddEnv(x); }); onenv(id, true); }
-  // which services follow a ladder: an unset rule keeps the published one, which the read does not name
-  const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
-  const setRule = (lid: string, k: string, v?: string) => edit((x) => { const l = x.ladders.find((y) => y.id === lid)!; l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; });
-  const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; flow.reset(); unErr = null; } };
+  const discard = () => { if (map) { edSave(null); d = edFrom(map); codeSrc = null; flow.reset(); unErr = null; } };
   // the combined graph's gates and every environment open the same panels Delivery's map opens; the environment panel
   // edits this page's draft, its definition open first
   let open = $state<{ kind: 'gate'; g: Gate; r: Rung; from: string } | { kind: 'env'; id: string; why: boolean } | null>(null);
   const ongate = (g: Gate, r: Rung, from: string) => { open = { kind: 'gate', g, r, from }; openDialog({ kind: 'custom', label: `Gate ${g.label} into ${r.name}`, body: panel }); };
   const onenv = (id: string, why: boolean) => { open = { kind: 'env', id, why }; openDialog({ kind: 'custom', label: `Environment ${nm(id)}`, body: panel }); };
-  const onedit = (x: EdDraft) => { d = x; fieldErr = {}; codeSrc = null; flow.reset(); unErr = null; };
+  const onedit = (x: EdDraft) => { d = x; codeSrc = null; flow.reset(); unErr = null; };
   const X = $derived(G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null);
 
   // the plan of the draft, and its publish
@@ -171,16 +151,8 @@
     {#if code}
       <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); unErr = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
     {:else}
-      <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}{@const o = G.ladders.find((x) => x.id === l.id)}
-        <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><h3 class="lm-nh" id="edl-{l.id}">{l.name}</h3>
-          <label class="fld"><span>Name</span><input data-ld-name={l.id} value={l.name} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => { x.ladders.find((y) => y.id === l.id)!.name = slug(e.currentTarget.value); })}></label>
-          <div class="fld"><span id="edp-{l.id}">Path</span><ol class="ed-path" aria-labelledby="edp-{l.id}">{#each l.path as id, i (id)}{#if i}<li class="ed-arr" aria-hidden="true">→</li>{/if}<li class="ed-chip" data-ld-step="{i ? l.path[i - 1] : ''}>{id}" tabindex="-1"><b>{nm(id)}</b><span class="ed-cb"><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|-1" aria-label="Move {nm(id)} earlier" disabled={!i} onclick={() => move(l.id, i, -1)}>←</button><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|1" aria-label="Move {nm(id)} later" disabled={i === l.path.length - 1} onclick={() => move(l.id, i, 1)}>→</button><button type="button" class="icon-btn" aria-label="Remove {nm(id)} from {l.name}" onclick={() => dropStep(l.id, i)}>✕</button></span></li>{/each}</ol>
-            {#key l.path.join('|')}<label class="ed-add"><span class="visually-hidden">Add an environment to {l.name}</span><select data-ld-add={l.id} value="" onchange={(e) => addStep(l.id, e.currentTarget.value)}><option value="">+ add a step</option>{#each d.envs as e (e.id)}<option value={e.id}>{e.name}{l.path.includes(e.id) ? ' (already here)' : ''}</option>{/each}</select></label>{/key}
-            {#if fieldErr[l.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr[l.id][0]}</span> {fieldErr[l.id][1]}</p>{/if}</div>
-          <div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={l.id} value={l.rule?.k ?? ''} onchange={(e) => setRule(l.id, e.currentTarget.value)}>{#if !l.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if l.rule && l.rule.k !== 'default'}<label class="fld"><span>Value</span><input data-ld-rv={l.id} value={l.rule.v ?? ''} placeholder={l.rule.k === 'label' ? 'tier=edge' : l.rule.k === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => setRule(l.id, l.rule!.k, e.currentTarget.value)}></label>{/if}</div>
-          <p class="ed-pv"><b>{plural(o?.services ?? 0, 'service')}</b> <span class="more">follow it · {o?.provenance ?? 'new'}{o?.source ? ` from ${o.source}` : ''}</span></p>
-          <p class="lm-nf"><button type="button" class="linkb" data-ld-del={l.id} onclick={() => delLadder(l.id)}>Delete ladder</button></p>
-        </section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
+      <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}
+        <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><LadderPanel id={l.id} place="inline" {map} draft={d} {onedit} first="definition" /></section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
       <section class="sec" id="ed-order" aria-labelledby="ede-h"><h2 id="ede-h" class="h4">Environments</h2><ul class="rows ed-envs">{#each d.envs as e (e.id)}{@const r = G.rungs.find((x) => x.id === e.id)}{@const off = e.sel ? undefined : e.off ?? offOf(e.id)}
         <li data-edk={e.id}><span class="t1"><button type="button" class="linkb" data-env-open={e.id} aria-haspopup="dialog" onclick={() => onenv(e.id, true)}>{e.name}</button>{#if !map.rungs.some((x) => x.id === e.id)} <span class="tag acc">new</span>{:else if r?.source === 'inferred'} <span class="tag dash">inferred</span>{/if}</span><span class="s">{e.sel ? `runs on ${e.sel}` : off ? 'runs on an environment offering' : r?.envs.length ? `today: ${plural(r.envs.length, 'target')}` : 'no target yet'} · {r?.ladders.length ? `on ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'on no ladder'}</span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button>{#if proposed}<a class="btn" href={proposed.href}>{proposed.names}: proposed</a>{/if}</div>
         {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}{#if !offs}<p class="more">Pacto could not read the placements: the environment offering each environment runs on is unknown.</p>{/if}</section>
