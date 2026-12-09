@@ -10,7 +10,8 @@ const GP = 'http-service';
 const detail = (kind, key) => p.evaluate(async ([k, key]) => (await fetch(`/api/fleet/entities/${k}?key=${encodeURIComponent(key)}`)).json(), [kind, key]);
 
 await p.go(`#/golden-paths/${GP}`);
-const t = await p.locator('#app').innerText();
+// the isometric figure engraves its platforms' names, shortened to fit, and names each whole in its <title> (M15e)
+const t = (await p.locator('#app').innerText()) + '\n' + (await p.locator('#app svg title').allTextContents()).join('\n');
 ok(/Builds on/.test(t) && /Created/.test(t) && /Every service it created/.test(t), `${GP}: what it builds on, what it created and every service it created`);
 const use = await p.locator('#app .gp-use').innerText().catch(() => '');
 ok(/pacto init \S+ --from \S+/.test(use) && /follows ladder|ladder/.test(use), `${GP}: how a developer starts from it (pacto init --from) and the ladder new services follow (${use.split('\n').slice(1, 3).join(' · ').slice(0, 90)})`);
