@@ -38,7 +38,7 @@
 }
 
 * { box-sizing: border-box; }
-html { font-size: var(--root-size); }
+html { font-size: var(--root-size); scroll-padding-top: calc(var(--navbar-h) + 8px); } /* what scrolls into view (a focused control, an anchor) stops below the sticky top bar, never under it */
 body { margin: 0; background: var(--c-bg); color: var(--c-text); font: 400 var(--text-base)/1.65 var(--font-sans); -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; color: inherit; }
 /* One field style for every text-like control; contexts only set size. :where keeps it at zero specificity. */
