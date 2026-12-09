@@ -171,7 +171,9 @@ export type Meta = { asOf?: string; completeness?: string };
 const metaOf = (m?: ProductMeta): Meta => ({ asOf: m?.asOf, completeness: m?.completeness });
 export const refName = (r?: Ref) => r?.label ?? r?.key ?? '';
 // The cluster and namespace of a target key (<cluster uid>/<namespace>/<Kind>/<name>) and the cluster's name from its label.
-export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/'), clusterName: label.split(' / ')[0] || cl }; };
+// a key a source writes in fewer segments (an evidence target's demo/kubernetes/checkout) still names its workload: its
+// last segment, so a link to the target never draws empty
+export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/') || key.split('/').pop() || key, clusterName: label.split(' / ')[0] || cl }; };
 
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');

@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -560,5 +560,12 @@ describe('isSecretRef', () => {
     expect(isSecretRef('vault://secret/acme/payments-reconciler/password')).toBe(true);
     expect(isSecretRef('postgresql://db:5432/x')).toBe(false);
     expect(isSecretRef('vault://')).toBe(false);
+  });
+});
+
+describe('targetParts', () => {
+  it('names the workload of a key in fewer segments by its last one, never empty', () => {
+    expect(targetParts('uid-1/prod/Deployment/payments').name).toBe('payments');
+    expect(targetParts('demo/kubernetes/checkout').name).toBe('checkout');
   });
 });
