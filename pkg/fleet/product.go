@@ -1048,14 +1048,15 @@ type Overview struct {
 func (q *Query) Overview() *Overview { return jsonClone(q.overview()) }
 
 // Precompute builds what a dashboard's first paint reads, the whole-fleet
-// map, the overview and the content identity (the capabilities and the
+// map, the overview, the content identity (the capabilities and the
 // delivery reads name it: hashing the whole snapshot on the first of them
-// held the first paint back), so a host can do it when it publishes a
-// snapshot.
+// held the first paint back) and the offering rows (Home's platform blocks
+// count them), so a host can do it when it publishes a snapshot.
 func (q *Query) Precompute() {
 	_, _ = q.Map(MapQuery{})
 	q.overview()
 	q.ContentID()
+	q.offeringList()
 }
 
 // buildOverview computes the product landing summary in a single pass over
