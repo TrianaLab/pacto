@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall/js"
@@ -181,6 +182,9 @@ func main() {
 	handler = demoHandler(opts)
 
 	js.Global().Set("__pactoServe", js.FuncOf(serve))
+	// The garbage of the build is collected before the page is told the engine is ready: wasm runs one thread, so a
+	// collection the first reads set off stalls every answer of the first paint with it (half a second at 3000 services).
+	runtime.GC()
 	if cb := js.Global().Get("__pactoOnReady"); cb.Type() == js.TypeFunction {
 		cb.Invoke()
 	}
