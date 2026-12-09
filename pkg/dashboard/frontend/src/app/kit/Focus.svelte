@@ -81,7 +81,8 @@
 
 
 <div class="focusd" data-focus={id} role="group" aria-label="{spec.center.label} in context" bind:clientWidth={cw0}><svg class="fsvg" width={W} height={layout.H} viewBox="0 0 {W} {layout.H}" aria-hidden="false">
-{#snippet tsp(lines: string[], x: number, y: number, lh: number)}{#each lines as l, i (i)}<tspan {x} y={y + i * lh}>{l}</tspan>{/each}{/snippet}
+<!-- a wrapped label's lines keep the space they broke at between them, so the label reads as one text (a key: value pair) -->
+{#snippet tsp(lines: string[], x: number, y: number, lh: number)}{#each lines as l, i (i)}{#if i}{' '}{/if}<tspan {x} y={y + i * lh}>{l}</tspan>{/each}{/snippet}
 
 {#snippet nodeInner(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
   {@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
