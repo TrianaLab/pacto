@@ -85,7 +85,7 @@ func Page(ds []Draft, after string, limit int) ([]Draft, string) {
 // in scope. An installation's own documents (a ladder, a gate, settings)
 // are no one's block, so they are in every scope.
 func Outside(c block.Change, scope map[string]bool) string {
-	for _, r := range pinnedRefs(c) {
+	for _, r := range PinnedRefs(c) {
 		if !scope[r.Repo] && block.DocumentRef(r) == nil {
 			return "block"
 		}
@@ -96,9 +96,9 @@ func Outside(c block.Change, scope map[string]bool) string {
 	return ""
 }
 
-// pinnedRefs are the blocks change c names by reference: the block its
+// PinnedRefs are the blocks change c names by reference: the block its
 // values fill and the block its start reads.
-func pinnedRefs(c block.Change) []block.Ref {
+func PinnedRefs(c block.Change) []block.Ref {
 	var out []block.Ref
 	if c.Edit != nil && c.Edit.Block != nil {
 		out = append(out, *c.Edit.Block)

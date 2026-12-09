@@ -499,15 +499,19 @@ func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
 	return q.BundleRepos(), nil
 }
 
-// visibleBlock refuses a block the viewer's scope hides as a missing one.
+// visibleBlock refuses a block the viewer may not see (block.Kernel.Visible)
+// as a missing one, saying when the view is partial and why.
 func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error) {
-	scope, err := s.blockScope(ctx)
 	r := block.ParseRef(ref)
+	if s.opts.View == nil {
+		return r, nil
+	}
+	q, err := s.fleetQuery(ctx)
 	switch {
 	case err != nil:
 		return r, err
-	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
-		return r, huma.Error404NotFound("no block with this reference in your view")
+	case !s.opts.Blocks.Visible(ctx, block.ListQuery{Visible: q.BundleRepos(), Registry: s.opts.BlockRegistry}, r):
+		return r, huma.Error404NotFound("no block with this reference in your view" + q.PartialViewNote())
 	}
 	return r, nil
 }

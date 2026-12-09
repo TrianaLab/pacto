@@ -963,6 +963,40 @@ func TestDraftsPlanInTheCallersView(t *testing.T) {
 	}
 }
 
+// TestDraftsPlanWhatTheListShows: a golden path pacto_block_list shows
+// under the installation's registry, which no revision in the caller's view
+// comes from, is planned from too; a block outside the view is still a
+// missing one, and in a partial view the refusal says the view is partial
+// and why, naming the hidden cluster.
+func TestDraftsPlanWhatTheListShows(t *testing.T) {
+	const joined = "cluster pr-482 joined through the registry and has no live channel yet, so its services are hidden from signed-in readers"
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{
+		{Code: fleet.LimitationClusterHidden, Source: "pr-482", Message: joined}, {Code: "OTHER", Message: "not a cluster"}}})
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	gp := pgBlock(t)
+	gp.Ref, gp.Kind, gp.Name = block.Ref{Repo: "reg.io/acme/agent-service", Version: "2.0.1", Digest: "sha256:gp"}, block.KindGoldenPath, "agent-service"
+	svc := pgBlock(t)
+	svc.Ref, svc.Kind, svc.Name = block.Ref{Repo: "reg.io/acme/secret", Version: "1.0.0", Digest: "sha256:s"}, block.KindService, "secret"
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{blocks: []block.Block{gp, svc}}})
+	b := ViewedBlocks(k, f)
+	b.Plans, b.Drafts, b.Registry = true, true, "reg.io/acme"
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	gpRef := "oci://reg.io/acme/agent-service:2.0.1@sha256:gp"
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": gpRef}); res.IsError {
+		t.Fatalf("get: %s", contentText(res))
+	}
+	if got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "new", "start": map[string]any{"golden_path": gpRef}})); !isDraft(got) {
+		t.Errorf("plan from the listed golden path: %v", got)
+	}
+	for _, pinned := range []string{"oci://reg.io/acme/secret:1.0.0@sha256:s", "oci://reg.io/hidden/pg:1.0.0@sha256:h"} {
+		r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "new", "start": map[string]any{"golden_path": pinned}}))
+		if r == nil || r.Code != refusal.NotFound || !strings.Contains(r.Message, "your view is partial") || !strings.Contains(r.Message, joined) || strings.Contains(r.Message, "not a cluster") {
+			t.Errorf("%s: %+v", pinned, r)
+		}
+	}
+}
+
 // isDraft is whether a plan answer is a draft of its change, by the local
 // caller, that waits for a person and names how they accept it.
 func isDraft(got map[string]any) bool {

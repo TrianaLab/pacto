@@ -499,6 +499,26 @@ func TestKernelListShowsTheCatalogKinds(t *testing.T) {
 	}
 }
 
+// TestKernelVisible: a caller sees what its listing shows: a block of its
+// view, a kind's own document and a catalog-kind block under its registry;
+// never another kind there, a block outside it or one that cannot be read.
+func TestKernelVisible(t *testing.T) {
+	reg := &fakeRegistry{}
+	reg.add(Block{Kind: KindGoldenPath, Name: "api", Ref: pinned("reg.io/acme/paths/api")})
+	reg.add(Block{Kind: KindService, Name: "other", Ref: pinned("reg.io/acme/other")})
+	reg.add(Block{Kind: KindOffering, Name: "far", Ref: pinned("reg.io/far/pg")})
+	k := NewKernel(Options{Registry: reg})
+	q := ListQuery{Registry: "reg.io/acme", Visible: map[string]bool{"reg.io/acme/seen": true}}
+	for ref, want := range map[Ref]bool{
+		pinned("reg.io/acme/seen"): true, {Repo: "ladder"}: true, pinned("reg.io/acme/paths/api"): true,
+		pinned("reg.io/acme/other"): false, pinned("reg.io/far/pg"): false, pinned("reg.io/acme/gone"): false,
+	} {
+		if got := k.Visible(t.Context(), q, ref); got != want {
+			t.Errorf("%s: visible = %v, want %v", ref.Repo, got, want)
+		}
+	}
+}
+
 func TestPlanGrade(t *testing.T) {
 	if g := (Plan{}).Grade(); g != "" {
 		t.Errorf("an ungraded plan grades %q", g)

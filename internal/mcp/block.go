@@ -95,23 +95,10 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 		return r, nil
 	}
 	scope, err := b.scope(ctx, req)
-	q := block.ListQuery{Visible: scope, Registry: b.Registry}
-	// A kind's own document is no one's block.
-	if err == nil && !q.Sees(r.Repo) && block.DocumentRef(r) == nil && !b.sharedBlock(ctx, q, r) {
+	if err == nil && !b.Kernel.Visible(ctx, block.ListQuery{Visible: scope, Registry: b.Registry}, r) {
 		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
-}
-
-// sharedBlock reports whether r pins a block of a catalog kind under the
-// installation's registry, which every caller with a view reads (as
-// pacto_block_list lists it). One that cannot be read is not shown.
-func (b *BlockMode) sharedBlock(ctx context.Context, q block.ListQuery, r block.Ref) bool {
-	if !q.Shared(r.Repo) {
-		return false
-	}
-	blk, _, err := b.Kernel.Get(ctx, r)
-	return err == nil && q.SeesBlock(blk)
 }
 
 // blockToolNames are the block tools a server with mode b registers.
@@ -1054,9 +1041,10 @@ func prepareDecision(p block.Plan) string {
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
 // refusing change c, as a missing block, when a block it pins or the
-// published block it changes with no start lies outside that view. An
-// installation's own documents (a ladder, a gate, settings) are no one's
-// block, so every caller plans them.
+// published block it changes with no start lies outside that view. A pinned
+// block of a catalog kind under the installation's registry is in it, as
+// pacto_block_list lists it. An installation's own documents (a ladder, a
+// gate, settings) are no one's block, so every caller plans them.
 func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
 	if b.view == nil {
 		return ctx, nil
@@ -1065,11 +1053,18 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	if err != nil {
 		return ctx, err
 	}
-	switch blockdraft.Outside(c, q.BundleRepos()) {
+	scope := q.BundleRepos()
+	lq := block.ListQuery{Visible: scope, Registry: b.Registry}
+	for _, r := range blockdraft.PinnedRefs(c) {
+		if b.Kernel.Visible(ctx, lq, r) {
+			scope[r.Repo] = true
+		}
+	}
+	switch blockdraft.Outside(c, scope) {
 	case "block":
-		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
 	case "name":
-		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
 }

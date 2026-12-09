@@ -62,9 +62,41 @@ func TestRestrictGoldenPathVisible(t *testing.T) {
 	if path == nil || !path.Template {
 		t.Fatalf("golden path = %+v", path)
 	}
+	// A golden path is shown as one, with no target, owner right or older
+	// revision, so a Kubernetes source that is down hides nothing more.
 	down := goldenRestrictFleet(t, templated("http-service", "1.0.0"), NewFailingSource("k8s-2", SourceKindKubernetes, errors.New("down"))).Restrict(anyCluster(shopOnly), anyClusterKind(nil))
-	if down.snap.Services[NewServiceKeyDomain(acme, "http-service")] != nil {
-		t.Error("with a Kubernetes source down the path cannot be placed and stays hidden")
+	if p := down.snap.Services[NewServiceKeyDomain(acme, "http-service")]; p == nil || len(p.Targets) != 0 {
+		t.Errorf("with a Kubernetes source down the path stays visible as a golden path: %+v", p)
+	}
+}
+
+// TestRestrictGoldenPathBesideJoinedMember: once a member joins with no live
+// channel yet (CLUSTER_HIDDEN) and its evidence section reads partial, the
+// fleet cannot place a target-less service, yet a restricted reader still
+// sees the golden path and plans from it: its repository stays in
+// BundleRepos, as pacto_block_list shows it.
+func TestRestrictGoldenPathBesideJoinedMember(t *testing.T) {
+	cl := &Cluster{ID: "pr-482", Name: "pr-482"}
+	member := NewMemorySource("targets-pr-482", SourceKindTargetSnapshot, &Collection{
+		Cluster: cl, State: &SourceState{Status: SourceAvailable, Signer: "member:pr-482"}})
+	evidence := NewMemorySource("targets-pr-482-evidence", SourceKindEvidenceHTTP, &Collection{
+		Cluster: cl, Limitations: []Limitation{{Code: LimitationSourcePartial, Message: "the evidence section reads partial"}}})
+	q := goldenRestrictFleet(t, templated("http-service", "1.0.0"), member, evidence)
+	if q.snap.Services[NewServiceKeyDomain(acme, "http-service")].Template {
+		t.Fatal("with a partial target source the fleet cannot tell the path runs nowhere")
+	}
+	r := q.Restrict(anyCluster(shopOnly), anyClusterKind(nil)).WithClusterAccess(q, map[string]string{"pr-482": ClusterNotReviewable})
+	if !hasLimitation(r.snap.Limitations, LimitationClusterHidden) {
+		t.Fatalf("the view names no hidden member: %+v", r.snap.Limitations)
+	}
+	if note := r.PartialViewNote(); !strings.HasPrefix(note, "; your view is partial (cluster pr-482"+joinedHidden+")") || q.PartialViewNote() != "" {
+		t.Errorf("partial view note = %q, unrestricted %q", note, q.PartialViewNote())
+	}
+	if !r.BundleRepos()[acme+"/http-service"] {
+		t.Errorf("the golden path's repository left the view: %v", r.BundleRepos())
+	}
+	if p := r.snap.Services[NewServiceKeyDomain(acme, "http-service")]; p == nil || len(p.Revisions) != 1 {
+		t.Errorf("the path shows only its template revision: %+v", p)
 	}
 }
 

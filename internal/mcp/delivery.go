@@ -62,7 +62,7 @@ const provisionNote = " With type delivery.pacto.trianalab.io/provision it plans
 
 const deliveryInstructions = "Pacto delivery decides which version each environment (a Stage) runs. Use " +
 	"pacto_delivery_status to see where each Stage of a service stands and what you may ask for there, " +
-	"pacto_delivery_operation_types to learn what you may propose (with a type, what it checks), " +
+	"pacto_delivery_operation_types to learn what you may propose, among them the day-2 types restart, scale-override, rotate-secret, pause and resume (with a type, what it checks), " +
 	"pacto_delivery_candidates to list the versions a Stage may take with their digests, " +
 	"pacto_delivery_operation_plan to see what the promoter will do (verdicts, whether a person is needed, " +
 	"the one question they are asked and, in next, what proposing it leads to), then propose with the plan's intent digest " +
@@ -118,6 +118,27 @@ const wavesNote = " A Stage with gates.waves plans pacto.waves, and plan.waves l
 // budgetNote says how an agent reads the error budget gate.
 const budgetNote = " gates.errorBudget plans pacto.errorbudget (plan.errorBudget): ErrorBudgetLow asks a person to approve, ErrorBudgetUnknown to accept the unknown."
 
+// typeRow is one line of the operation type listing: the full descriptor
+// (gates, floor, deadlines) comes only with a type named.
+type typeRow struct {
+	ID      string                `json:"id"`
+	Facet   string                `json:"facet"`
+	Raisers []delivery.ActorClass `json:"raisers"`
+	Summary string                `json:"summary"`
+}
+
+// typeRows lists every operation type as a compact row, its summary the
+// first sentence of its description.
+func typeRows() []typeRow {
+	types := delivery.Types()
+	rows := make([]typeRow, len(types))
+	for i, t := range types {
+		first, _, _ := strings.Cut(t.Description, ". ")
+		rows[i] = typeRow{ID: t.ID, Facet: t.Facet, Raisers: t.Raisers, Summary: strings.TrimSuffix(first, ".") + "."}
+	}
+	return rows
+}
+
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human
 // identity, so a person's credentials in an agent's hands propose nothing
@@ -128,14 +149,15 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_types",
 		Annotations: readOnly(true),
-		Description: "List the operation types you may propose, with their facet and who may raise them, or with type set " +
+		Description: "List the operation types you may propose, among them the day-2 types restart, scale-override, rotate-secret, pause and resume, " +
+			"as one compact row each (id, facet, who may raise it and one line), or with type set " +
 			"describe that one: what it checks, when a person is needed, how it is undone and its digest. Read-only." + noApprove,
 		InputSchema: inputSchema(map[string]property{"type": {Type: "string", Description: "Type id to describe, e.g. delivery.pacto.trianalab.io/promote; empty lists them all"}}, nil),
 	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, a struct {
 		Type string `json:"type"`
 	}) (*mcpsdk.CallToolResult, any, error) {
 		if a.Type == "" {
-			r, err := jsonResult(delivery.Types())
+			r, err := jsonResult(typeRows())
 			return r, nil, err
 		}
 		t, ok := delivery.TypeByID(a.Type)
