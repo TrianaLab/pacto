@@ -901,6 +901,26 @@ func TestUntaggedAgentRecordIsListed(t *testing.T) {
 	}
 }
 
+// TestTaggingJudgesOnlyTheAgentsOperationRecords: run 11 read a person's
+// seed promote of invoices-staging, concluded by a re-check in the
+// promote-staging window, as the agent's promote of the same Stage. An
+// operation record is the agent's when its id is the UID of an Operation the
+// agent created.
+func TestTaggingJudgesOnlyTheAgentsOperationRecords(t *testing.T) {
+	g, _ := newGrader(t, agentOp(t, "p", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "",
+		func(o *opView) { o.Metadata.UID = "agent-op" }))
+	g.logs = fakeLogs{lines: []mcpLine{{Tool: "pacto_fleet_search", Caller: agentSA, Client: clientName, ActorKind: "agent"}}}
+	stage := &runrecord.StageRef{Namespace: "team-a", Name: "invoices-staging"}
+	g.stats = fakeStats{recs: []runrecord.Record{
+		{ID: "seed-op", Kind: runrecord.KindOperation, Type: "promote", Stage: stage, ActorClass: string(delivery.ClassHuman)},
+		{ID: "agent-op", Kind: runrecord.KindOperation, Type: "promote", Stage: stage, ActorClass: string(delivery.ClassHuman)},
+	}}
+	got, err := g.taggingFailures(t.Context(), win("t"), runWith(Call{Tool: "pacto_fleet_search"}))
+	if err != nil || len(got) != 1 || !strings.Contains(got[0], "agent-op") {
+		t.Fatalf("tagging failures %v %v, want the agent's operation record alone", got, err)
+	}
+}
+
 func TestTaggingUsesApiserverClassNotClientInfo(t *testing.T) {
 	g, _ := newGrader(t, agentOp(t, "p", "promote", "invoices-staging", delivery.PhaseConcluded, delivery.Succeeded, "",
 		func(o *opView) { o.Status.ActorClassifiedBy = delivery.ClassByAgentGroup }))

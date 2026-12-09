@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -159,14 +158,11 @@ func recordTagging(records []runrecord.Record, ops []opView, want delivery.Actor
 	return out
 }
 
-// agentOperation says r records one of ops: its Stage and type.
+// agentOperation says r records one of ops: an operation record's id is
+// its Operation's UID. Stage and type alone would take a person's Operation
+// on the same Stage, concluded in the window, for the agent's.
 func agentOperation(ops []opView, r runrecord.Record) bool {
-	for _, o := range ops {
-		if o.Metadata.Namespace == r.Stage.Namespace && o.Spec.Stage == r.Stage.Name && strings.HasSuffix(o.Spec.Type, "/"+r.Type) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(ops, func(o opView) bool { return string(o.Metadata.UID) == r.ID })
 }
 
 // records reads the run records of w. A stats repository nothing wrote to
