@@ -1,0 +1,33 @@
+pactoVersion: '2.0'
+service:
+  name: pacto-operator
+  version: 0.0.0
+  owner:
+    team: trianalab/pacto
+interfaces:
+- name: http-api
+  type: openapi
+  ref: interfaces/openapi.json
+  visibility: internal
+dependencies: []
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+capabilities:
+- type: health
+  binding:
+    type: http
+    interface: http-api
+    path: /healthz
+- type: metrics
+  binding:
+    type: http
+    interface: http-api
+    path: /metrics
+metadata:
+  description: The Pacto operator that reconciles Pacto resources, settings, the platform map and its optional components (dashboard, Evidence Server, node agent)
+  repository: https://github.com/trianalab/pacto

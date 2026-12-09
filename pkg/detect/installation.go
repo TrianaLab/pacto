@@ -32,8 +32,8 @@ const MaxAllowed = 50
 
 // AllowedAd is the installation's allowed lists, by name: the values an
 // offering field closed with x-pacto-allowed may take there. They come from
-// the chart values idp.allowed.domains, idp.allowed.issuers and the names of
-// idp.allowed.identityProviders and idp.allowed.models; issuer URLs, client IDs and secret
+// the chart values platform.allowed.domains, platform.allowed.issuers and the names of
+// platform.allowed.identityProviders and platform.allowed.models; issuer URLs, client IDs and secret
 // references stay in the ConfigMap the compositions read. Each list is
 // sorted and holds at most MaxAllowed values on read; an empty list allows
 // nothing.
@@ -95,6 +95,9 @@ type Installation struct {
 	// operator that does not advertise it.
 	Profile  []string `json:"profile,omitempty"`
 	Registry string   `json:"registry"`
+	// Namespace is the operator's own namespace, the only one it writes in
+	// under profile observe; empty from an operator that does not advertise it.
+	Namespace string `json:"namespace,omitempty"`
 	// Targets, Index and Inferred are <registry>/pacto-targets, pacto-index
 	// and pacto-inferred.
 	Targets  string `json:"targets,omitempty"`
@@ -136,6 +139,11 @@ type Installation struct {
 	// none, nil from an operator that does not advertise them or with a
 	// list that does not validate, which leaves the trust list unread.
 	Blocks *block.Trust `json:"blocks,omitempty"`
+	// ScanMaxAge is the chart value vulnerabilities.scanMaxAge, a Go
+	// duration: the scan age fleet affected applies when a query names
+	// none. Empty from an operator that does not advertise it; one that is
+	// not a positive duration is dropped on read.
+	ScanMaxAge string `json:"scanMaxAge,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -151,7 +159,11 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
 	}
 	if b := inst.Blocks; b != nil {
-		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
+		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs), RequirePostQuantum: b.RequirePostQuantum,
+			Sources: block.SourceSettings{AllowedHosts: slices.Clone(b.Sources.AllowedHosts)}, HelmRepositories: slices.Clone(b.HelmRepositories)}
+	}
+	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
+		d.ScanMaxAge = age
 	}
 	return d
 }
@@ -183,7 +195,7 @@ func sanitizeInstallation(inst *Installation) {
 	if inst == nil {
 		return
 	}
-	for _, s := range []*string{&inst.Registry, &inst.Targets, &inst.Index, &inst.Inferred, &inst.SnapshotKey, &inst.SnapshotKeyID} {
+	for _, s := range []*string{&inst.Registry, &inst.Namespace, &inst.Targets, &inst.Index, &inst.Inferred, &inst.SnapshotKey, &inst.SnapshotKeyID} {
 		*s = clean(*s)
 	}
 	if inst.ChartVersion = clean(inst.ChartVersion); !chartVersion.MatchString(inst.ChartVersion) {
@@ -275,12 +287,17 @@ func installationRow(res Result, source string, now time.Time) fleet.Provider {
 }
 
 // profileEvidence is the row's leading "profile <names>; ", empty for a block
-// from an operator that does not advertise its profile.
+// from an operator that does not advertise its profile. Under observe it says
+// the operator reads only.
 func profileEvidence(inst *Installation) string {
 	if len(inst.Profile) == 0 {
 		return ""
 	}
-	return "profile " + strings.Join(inst.Profile, ", ") + "; "
+	out := "profile " + strings.Join(inst.Profile, ", ")
+	if slices.Contains(inst.Profile, "observe") {
+		out += ": read-only, writes nothing outside " + cmp.Or(inst.Namespace, "its namespace")
+	}
+	return out + "; "
 }
 
 // installationProvider is the declared Installation row with no details.

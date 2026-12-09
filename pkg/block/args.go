@@ -37,6 +37,8 @@ type ChangeArgs struct {
 	// reset lists the keys dropped back to their defaults.
 	Edit       map[string]any `json:"edit"`
 	OnBehalfOf string         `json:"on_behalf_of"`
+	// AcceptVulnerability is the vulnerability a service owner accepts.
+	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -142,12 +144,18 @@ func (a ChangeArgs) Change() (Change, error) {
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
 	}
-	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil {
-		return c, nil
+	c.Edit, err = a.edit()
+	return c, err
+}
+
+// edit is the edit a names; nil when a names none.
+func (a ChangeArgs) edit() (*Edit, error) {
+	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil && a.AcceptVulnerability == nil {
+		return nil, nil
 	}
-	e := &Edit{Values: a.Values, Environments: a.Environments}
+	e := &Edit{Values: a.Values, Environments: a.Environments, Vulnerability: a.AcceptVulnerability}
 	if err := e.paths(a.Edit); err != nil {
-		return c, err
+		return nil, err
 	}
 	for _, r := range a.Accept {
 		e.Accept = append(e.Accept, AcceptRange(r))
@@ -159,8 +167,7 @@ func (a ChangeArgs) Change() (Change, error) {
 		r := ParseRef(a.Block)
 		e.Block = &r
 	}
-	c.Edit = e
-	return c, nil
+	return e, nil
 }
 
 // paths sets e's Set and Reset from edit: its key reset is the keys reset

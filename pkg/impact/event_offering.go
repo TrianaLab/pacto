@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Limitation codes of an offering event.
@@ -39,8 +40,8 @@ func analyzeOfferingEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 		res.noteNameInferred(snap, p)
 	}
 	if n := q.HiddenProviders(ev.Offering); n > 0 {
-		res.partial(LimitationHiddenProviders, strconv.Itoa(n)+" "+plural(n, "provider", "providers")+" of "+ev.Offering+
-			" you may not see "+plural(n, "is", "are")+" not analyzed, so "+plural(n, "its", "their")+" consumers are not listed")
+		res.partial(LimitationHiddenProviders, strconv.Itoa(n)+" "+words.Plural(n, "provider", "providers")+" of "+ev.Offering+
+			" you may not see "+words.Plural(n, "is", "are")+" not analyzed, so "+words.Plural(n, "its", "their")+" consumers are not listed")
 	}
 	observed := res.eventObserved(snap, opts)
 	rows := []AffectedConsumer{}
@@ -60,6 +61,7 @@ func analyzeOfferingEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Domain+"/"+rows[i].Service < rows[j].Domain+"/"+rows[j].Service })
 	res.Consumers = rows
+	res.notePortableSuccessor(q, ev)
 	res.collectOwnersAndTargets(snap, providers...)
 	res.ChangedOwnerKey = ""
 	res.noteUnlistedOffering(q, providers)
@@ -189,5 +191,23 @@ func (r *Result) providersNote() string {
 	for i, k := range r.Providers {
 		_, names[i] = fleet.ParseServiceKey(fleet.ServiceKey(k))
 	}
-	return " (" + plural(len(names), "provider ", "providers ") + strings.Join(names, ", ") + ")"
+	return " (" + words.Plural(len(names), "provider ", "providers ") + strings.Join(names, ", ") + ")"
+}
+
+// notePortableSuccessor names, on the removal of an offering a person
+// accepted from an inferred one that is now mapped to an interface (D17),
+// the canonical offering its consumers move to, on the answer and on each
+// consumer.
+func (r *Result) notePortableSuccessor(q *fleet.Query, ev Event) {
+	to := ""
+	if ev.Kind == EventRemoved {
+		to = q.MovesTo(ev.Offering)
+	}
+	if to == "" {
+		return
+	}
+	r.Portability = &PortabilityImpact{Offering: ev.Offering, MovesTo: to}
+	for i := range r.Consumers {
+		r.Consumers[i].Note = strings.TrimPrefix(r.Consumers[i].Note+"; moves to the canonical offering "+to, "; ")
+	}
 }

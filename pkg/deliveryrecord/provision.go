@@ -124,35 +124,22 @@ type ProvisionRefusalListing struct {
 // is an error: the registry could not be read, which is never the same as no
 // refusal.
 func (r *Reader) ListProvisionRefusals(ctx context.Context, repo *remote.Repository, svc delivery.ServiceRef, verify func([]byte) error) (ProvisionRefusalListing, error) {
-	stream := delivery.ProvisionRefusalStream(svc)
-	fetched, cut, err := r.ListPredicate(ctx, repo, stream, delivery.PredicateProvisionRefusal, "", MaxProvisionRefusals)
+	l, err := listVerified(ctx, r, repo, delivery.ProvisionRefusalStream(svc), delivery.PredicateProvisionRefusal, MaxProvisionRefusals,
+		func(f Fetched) (ProvisionRefusal, string, bool) {
+			st, id, err := delivery.OpenProvisionRefusal(f.Bundle, verify)
+			switch {
+			case err != nil:
+				return ProvisionRefusal{}, err.Error(), true
+			case st.Predicate.Service != svc:
+				return ProvisionRefusal{}, fmt.Sprintf("names service %q, read from the provision refusals of %q", st.Predicate.Service.Name, svc.Name), true
+			}
+			return ProvisionRefusal{ID: id, Manifest: f.Manifest, Refusal: st.Predicate}, "", false
+		}, func(p ProvisionRefusal) string { return p.Refusal.At })
 	if err != nil {
 		return ProvisionRefusalListing{}, err
 	}
-	out := ProvisionRefusalListing{Refusals: []ProvisionRefusal{}, Cut: cut}
-	for _, f := range fetched {
-		st, id, err := delivery.OpenProvisionRefusal(f.Bundle, verify)
-		why := ""
-		switch {
-		case err != nil:
-			why = err.Error()
-		case st.Predicate.Service != svc:
-			why = fmt.Sprintf("names service %q, read from the provision refusals of %q", st.Predicate.Service.Name, svc.Name)
-		}
-		if why != "" {
-			r.Reject(stream, delivery.PredicateProvisionRefusal, f.Manifest)
-			out.Unreadable = append(out.Unreadable, f.Manifest+": "+why)
-			continue
-		}
-		out.Refusals = append(out.Refusals, ProvisionRefusal{ID: id, Manifest: f.Manifest, Refusal: st.Predicate})
-	}
-	slices.SortStableFunc(out.Refusals, func(a, b ProvisionRefusal) int { return cmp.Compare(b.Refusal.At, a.Refusal.At) })
-	seen := map[[3]string]bool{}
-	out.Refusals = slices.DeleteFunc(out.Refusals, func(a ProvisionRefusal) bool {
-		k := [3]string{a.Refusal.Namespace, a.Refusal.Stage, a.Refusal.Operation}
-		dup := seen[k]
-		seen[k] = true
-		return dup
+	refusals := newestPer(l.items, func(p ProvisionRefusal) [3]string {
+		return [3]string{p.Refusal.Namespace, p.Refusal.Stage, p.Refusal.Operation}
 	})
-	return out, nil
+	return ProvisionRefusalListing{Refusals: refusals, Unreadable: l.unreadable, Cut: l.cut}, nil
 }

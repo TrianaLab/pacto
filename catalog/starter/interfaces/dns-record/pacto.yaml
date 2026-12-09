@@ -1,0 +1,45 @@
+# The dns-record interface: the common core every dns-record adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the outputs below on every adapter; the adapters (externalDns)
+# live under adapters/dns-record. crossplane/xrd.yaml is the XRD the
+# dns-record package installs.
+pactoVersion: "2.6"
+service:
+  name: dns-record
+  version: 1.0.0
+  summary: A DNS record for a name under the allowed domains, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: DNSRecord
+  xrd: crossplane/xrd.yaml
+  category: network
+  family: dns
+  outputs:
+    status:
+      - {path: record, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: externaldns.k8s.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, which names it may use and when the record is removed

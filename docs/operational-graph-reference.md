@@ -208,6 +208,7 @@ cluster:                             # optional: the cluster of every target
   name: eu-prod                      # a display name
 targets:
   - service: orders-service          # required: the service this target runs
+    domain: ghcr.io/acme             # the service's registry domain, when its revisions come from a registry
     name: commerce/orders-service    # required: unique within the scope
     scope: production-eu             # the environment, for example a cluster
     kind: kubernetes-workload        # what sort of target it is

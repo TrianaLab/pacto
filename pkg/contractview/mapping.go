@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/sbom"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/skills"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -569,11 +570,9 @@ func metadataFromContract(c *contract.Contract) map[string]string {
 	return m
 }
 
+// truncateContent is content cut to 10240 characters.
 func truncateContent(content string) string {
-	if len(content) > 10240 {
-		return content[:10240] + "\n... (truncated)"
-	}
-	return content
+	return textcap.Runes(content, 10240, "\n... (truncated)")
 }
 
 func validationInfoFromResult(r validation.ValidationResult) *ValidationInfo {

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model through Envoy AI Gateway",
+  "description": "The envoyAiGateway extensions: the offering's binding names the Secret holding the provider key.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "providerAuthRef": {
+      "type": "string",
+      "description": "The Secret, in the namespace of each service that claims a provider model, whose key apiKey holds the provider key (synced by the secrets-store offering).",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 253,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

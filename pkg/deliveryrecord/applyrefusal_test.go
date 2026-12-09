@@ -155,3 +155,29 @@ func TestListApplyRefusalsBoundKeepsTheNewest(t *testing.T) {
 		}
 	}
 }
+
+// TestListApplyRefusalsIgnoresAFutureOrUnreadableAt: a registry writer
+// re-pushing old signed refusals under an AnnAt in the reader's future, or
+// one that is no RFC 3339 time and so sorts first as a string, never evicts
+// the genuinely newest refusal from the bound: such a time orders as none.
+func TestListApplyRefusalsIgnoresAFutureOrUnreadableAt(t *testing.T) {
+	for _, forged := range []string{"9999-12-31T00:00:00Z", "zzz"} {
+		_, repo := refusalRepo(t, capabilities.ReferrersNative)
+		_, key, _ := ed25519.GenerateKey(rand.Reader)
+		stream := delivery.ApplyRefusalStream(payments)
+		for i := range MaxApplyRefusals {
+			old := signedApplyRefusal(t, key, applyRefusalOf(payments, "prod", fmt.Sprintf("sha256:%02d", i), fmt.Sprintf("2026-10-01T00:%02d:00Z", i)))
+			if _, err := Push(t.Context(), repo, stream, capabilities.ReferrersNative, delivery.PredicateApplyRefusal, old, map[string]string{AnnAt: forged}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		newest := applyRefusalOf(payments, "prod", "sha256:new", "2026-11-02T00:00:00Z")
+		if _, err := PushApplyRefusal(t.Context(), repo, capabilities.ReferrersNative, signedApplyRefusal(t, key, newest)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := (&Reader{}).ListApplyRefusals(t.Context(), repo, payments, func([]byte) error { return nil })
+		if err != nil || !got.Cut || len(got.Refusals) == 0 || got.Refusals[0].Refusal.Digest != "sha256:new" {
+			t.Fatalf("AnnAt %q: the newest refusal was evicted (%d listed, cut %v): %v", forged, len(got.Refusals), got.Cut, err)
+		}
+	}
+}

@@ -126,7 +126,12 @@ func TestBuildReadinessStatus(t *testing.T) {
 	}
 	eval := readiness.Evaluate(c.Readiness, readinessNow)
 	rs := buildReadinessStatus(eval, c.Readiness)
+	assertReadinessSummary(t, rs)
+	assertReadinessClaims(t, rs)
+}
 
+func assertReadinessSummary(t *testing.T, rs *pactov1.ReadinessStatus) {
+	t.Helper()
 	// deferred is excluded from the total: total = 60 + 20 = 80;
 	// earned = 60 + round(20*0.5)=10 = 70; score = round(70/80*100) = 88.
 	if rs.Score != 88 || rs.TotalWeight != 80 || rs.EarnedWeight != 70 {
@@ -141,6 +146,10 @@ func TestBuildReadinessStatus(t *testing.T) {
 	if rs.DoneCount != 1 || rs.PartialCount != 1 || rs.NotDoneCount != 0 || rs.DeferredCount != 1 {
 		t.Errorf("unexpected counts: done=%d partial=%d notDone=%d deferred=%d", rs.DoneCount, rs.PartialCount, rs.NotDoneCount, rs.DeferredCount)
 	}
+}
+
+func assertReadinessClaims(t *testing.T, rs *pactov1.ReadinessStatus) {
+	t.Helper()
 	if len(rs.Claims) != 3 {
 		t.Fatalf("expected 3 claims, got %d", len(rs.Claims))
 	}

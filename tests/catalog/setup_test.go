@@ -11,7 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
-// TestStarterSetupDocsPresent: the offerings that need an external system
+// TestStarterSetupDocsPresent: the adapters that need an external system
 // (the DNS zone, the ACME authority, the identity provider) declare it as
 // an external dependency with a setup-<name> readiness claim, and ship
 // setup steps for every provider and an agent prompt that the one loader
@@ -19,11 +19,15 @@ import (
 // its own provider needs.
 func TestStarterSetupDocsPresent(t *testing.T) {
 	s := source(t)
-	needs := map[string]string{"dns-record": "dns-zone", "certificate": "acme-issuer", "oidc-auth": "identity-provider"}
-	// The starters whose producer the platform team installs: the external
+	needs := map[string]string{"dns-record-external-dns": "dns-zone", "certificate-cert-manager": "acme-issuer", "oidc-auth-envoy-gateway": "identity-provider"}
+	// The adapters whose producer the platform team installs: the external
 	// requirement each declares, set up through its generic steps.
-	producers := map[string]string{"secrets-store": "external-secrets", "agent-sandbox": "agent-sandbox-controller",
-		"cache": "flux", "observability": "opentelemetry-operator", "backup": "velero", "model": "ai-gateway", "pacto": "flux"}
+	producers := map[string]string{"secrets-store-openbao": "external-secrets", "secrets-store-aws-secrets-manager": "external-secrets",
+		"secrets-store-azure-key-vault": "external-secrets", "secrets-store-gcp-secret-manager": "external-secrets",
+		"agent-sandbox-gvisor": "agent-sandbox-controller", "agent-sandbox-kata": "agent-sandbox-controller",
+		"cache-valkey": "flux", "observability-otel-collector": "opentelemetry-operator", "backup-velero": "velero", "pacto-helm": "flux",
+		"model-kserve": "ai-gateway", "model-envoy-ai-gateway": "ai-gateway",
+		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account"}
 	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)
@@ -46,7 +50,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			}
 		}
 		if dep, ok := needs[e.Name]; ok {
-			if e.Kind != catalogpack.KindOffering || len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
+			if e.Kind != catalogpack.KindAdapter || len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
 				t.Errorf("%s: requires %+v, want external %s", e.Name, blk.Requires, dep)
 			}
 			providers = block.SetupProviders
@@ -60,7 +64,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 	}
 	for n := range producers {
 		if !seen[n] {
-			t.Errorf("the catalog has no offering %s", n)
+			t.Errorf("the catalog has no adapter %s", n)
 		}
 	}
 }

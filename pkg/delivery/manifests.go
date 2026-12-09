@@ -6,8 +6,6 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,11 +16,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // GateManifests refuses a promote whose deploy artifact reaches outside the
@@ -163,6 +163,23 @@ type ManifestInspection struct {
 	ValuesFile   string
 	ValuesDigest string
 	Values       map[string]any `json:"-"`
+	// every is every object judged, its namespace filled in, and parsed
+	// the document of each plain or unpatched one, for an objects diff.
+	every  []ManifestObject
+	parsed map[ManifestObject]map[string]any
+}
+
+// Side is the inspection as one side of an objects diff: every object it
+// judged, the document of each plain manifest or unpatched Kustomize resource
+// (none for a template or a patched one) and what it could not read.
+func (in ManifestInspection) Side() DiffSide {
+	return DiffSide{Objects: in.every, Doc: in.Doc, Unread: in.Unread}
+}
+
+// Doc is the parsed document of o, false for a templated or patched one.
+func (in ManifestInspection) Doc(o ManifestObject) (map[string]any, bool) {
+	d, ok := in.parsed[o]
+	return d, ok
 }
 
 // ManifestTargetOf is the target of a Stage: its namespace, unless the applier
@@ -177,7 +194,7 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 	switch refKind(ref) {
 	case ApplierHelmRelease:
 		t.HelmRelease = ref.Name
-		t.judgeApplier("HelmRelease "+ref.Name, str(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
+		t.judgeApplier("HelmRelease "+ref.Name, anypath.String(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
 	case ApplierArgoCD:
 		transforms := present(applier, []string{"spec", "source", "helm"}, []string{"spec", "source", "kustomize"}, []string{"spec", "source", "plugin"},
 			[]string{"spec", "source", "directory", "jsonnet"})
@@ -186,8 +203,8 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 			// values the inspector reads; it transforms nothing else.
 			transforms, t.valuesChart = slices.DeleteFunc(transforms, func(f string) bool { return f == "spec.source.helm" }), true
 		}
-		t.judgeApplier("Application "+ref.Name, str(applier, "spec", "destination", "namespace"), transforms)
-		t.Path = cleanPath(str(applier, "spec", "source", "path"))
+		t.judgeApplier("Application "+ref.Name, anypath.String(applier, "spec", "destination", "namespace"), transforms)
+		t.Path = cleanPath(anypath.String(applier, "spec", "source", "path"))
 	default:
 		t.judgeKustomizations(ref.Name, ks, ksErr)
 	}
@@ -245,27 +262,11 @@ func (t *ManifestTarget) judgeApplier(what, targetNS string, transforms []string
 	}
 }
 
-// field is the value at path in obj, nil when absent.
-func field(obj map[string]any, path ...string) any {
-	var cur any = obj
-	for _, p := range path {
-		m, _ := cur.(map[string]any)
-		cur = m[p]
-	}
-	return cur
-}
-
-// str is the string at path in obj, "" when absent.
-func str(obj map[string]any, path ...string) string {
-	s, _ := field(obj, path...).(string)
-	return s
-}
-
 // present lists, dotted, the paths set in obj.
 func present(obj map[string]any, paths ...[]string) []string {
 	var out []string
 	for _, p := range paths {
-		if field(obj, p...) != nil {
+		if anypath.Get(obj, p...) != nil {
 			out = append(out, strings.Join(p, "."))
 		}
 	}
@@ -345,8 +346,7 @@ func (in *ManifestInspection) readChartValues(files []tarFile, target ManifestTa
 			in.Unread = append(in.Unread, target.ValuesFile+" in this version is not valid YAML")
 			return
 		}
-		sum := sha256.Sum256(f.data)
-		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, "sha256:"+hex.EncodeToString(sum[:]), values
+		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, digest.Of(f.data), values
 	case target.HelmRelease != "" && target.Environment != "":
 		if _, ok := file(envFile); ok {
 			in.Unread = append(in.Unread, "the chart carries "+envFile+", and HelmRelease "+target.HelmRelease+
@@ -380,7 +380,7 @@ type tarFile struct {
 func readTar(layer []byte) ([]tarFile, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(layer))
 	if err != nil {
-		return nil, errors.New("the artifact layer is not a gzipped tar: " + err.Error())
+		return nil, fmt.Errorf("the artifact layer is not a gzipped tar: %w", err)
 	}
 	r := &limited{r: gz, left: MaxManifestBytes}
 	tr := tar.NewReader(r)
@@ -407,7 +407,7 @@ func readTar(layer []byte) ([]tarFile, error) {
 			if r.left < 0 {
 				return nil, fmt.Errorf("the artifact holds more than %d MiB uncompressed", MaxManifestBytes>>20)
 			}
-			return nil, errors.New("the artifact layer is not a readable tar: " + err.Error())
+			return nil, fmt.Errorf("the artifact layer is not a readable tar: %w", err)
 		}
 	}
 }
@@ -435,6 +435,9 @@ type doc struct {
 	override string
 	// chart marks a Helm template.
 	chart bool
+	// plain marks a document applied as written: no template and no
+	// kustomization transforms it.
+	plain bool
 }
 
 var kustomizationFiles = []string{"kustomization.yaml", "kustomization.yml", "Kustomization"}
@@ -462,7 +465,7 @@ func fluxDocs(files []tarFile, in *ManifestInspection) (string, []doc) {
 				// Argo CD evaluates jsonnet in a directory source.
 				in.Unread = append(in.Unread, f.name+" is jsonnet, which Pacto does not read")
 			case ext == ".yaml" || ext == ".yml" || ext == ".json":
-				docs = append(docs, doc{file: f.name, data: f.data})
+				docs = append(docs, doc{file: f.name, data: f.data, plain: true})
 			}
 		}
 		return "manifests", docs
@@ -504,8 +507,13 @@ func kustomizeDocs(files []tarFile, k tarFile, in *ManifestInspection) []doc {
 		in.Refused = append(in.Refused, "the kustomization moves every object to "+ns)
 		return nil
 	}
+	// Only a kustomization that lists and places its resources leaves their
+	// content as written.
+	plain := !slices.ContainsFunc(slices.Collect(maps.Keys(kz)), func(f string) bool {
+		return !slices.Contains([]string{"apiVersion", "kind", "metadata", "resources", "namespace", "sortOptions", "buildMetadata"}, f)
+	})
 	for i := range docs {
-		docs[i].override = ns
+		docs[i].override, docs[i].plain = ns, plain
 	}
 	return docs
 }
@@ -545,6 +553,8 @@ type facts struct {
 	roleRef                string
 	subjects               []subject
 	templated              bool
+	// node is the document, for a plain one's content.
+	node *yaml.Node
 }
 
 // Sentinels the template scan writes in place of a template action.
@@ -618,7 +628,9 @@ func splitFacts(data []byte) ([]facts, error) {
 		if len(n.Content) == 0 || n.Content[0].Kind == yaml.ScalarNode && n.Content[0].Value == "" {
 			continue
 		}
-		out = append(out, factsOf(n.Content[0]))
+		f := factsOf(n.Content[0])
+		f.node = n.Content[0]
+		out = append(out, f)
 	}
 }
 
@@ -767,6 +779,9 @@ func (in *ManifestInspection) judgeDoc(d doc, k kindInfo) bool {
 		if d.override != "" {
 			f.namespaces = []string{d.override}
 		}
+		if !d.plain {
+			f.node = nil
+		}
 		in.judgeObject(d.file, f, k)
 	}
 	return true
@@ -784,13 +799,14 @@ func (in *ManifestInspection) judgeObject(file string, f facts, k kindInfo) {
 		return
 	}
 	in.Total++
+	ns := ""
+	if len(f.namespaces) > 0 {
+		ns = strings.ReplaceAll(f.namespaces[0], releaseNS, in.Namespace)
+	}
 	if len(in.Objects) < MaxListedObjects {
-		ns := ""
-		if len(f.namespaces) > 0 {
-			ns = strings.ReplaceAll(f.namespaces[0], releaseNS, in.Namespace)
-		}
 		in.Objects = append(in.Objects, ManifestObject{Kind: f.kind, Namespace: ns, Name: name})
 	}
+	in.keep(ManifestObject{Kind: f.kind, Namespace: cmp.Or(ns, in.Namespace), Name: name}, f.node)
 	if group := groupOf(f.apiVersion); !deliveryGroup(group) {
 		raw, why := k.rawInfra(group, f.kind)
 		if raw {
@@ -807,6 +823,24 @@ func (in *ManifestInspection) judgeObject(file string, f facts, k kindInfo) {
 	if unread != "" {
 		in.Unread = append(in.Unread, unread)
 	}
+}
+
+// keep records o for an objects diff, with its document when node holds a
+// plain one. Two documents of one object leave its content unread.
+func (in *ManifestInspection) keep(o ManifestObject, node *yaml.Node) {
+	if slices.Contains(in.every, o) {
+		delete(in.parsed, o)
+		return
+	}
+	in.every = append(in.every, o)
+	var m map[string]any
+	if node == nil || node.Decode(&m) != nil {
+		return
+	}
+	if in.parsed == nil {
+		in.parsed = map[ManifestObject]map[string]any{}
+	}
+	in.parsed[o] = m
 }
 
 // unreadable says why Pacto cannot judge an object at all: no literal kind, or
@@ -923,7 +957,8 @@ func (in ManifestInspection) Verdict() Verdict {
 	}
 	refused, unread := in.Refused, in.Unread
 	if in.RefuseInfra && len(in.Infra) > 0 {
-		refused, v.Citation["code"] = slices.Concat(refused, in.Infra), string(refusal.RawInfraInArtifact)
+		e, _ := refusal.Lookup(refusal.RawInfraInArtifact)
+		refused, v.Citation["code"], v.Citation["next"] = slices.Concat(refused, in.Infra), string(e.Code), e.Next
 	} else {
 		unread = slices.Concat(unread, in.Infra)
 	}
@@ -979,7 +1014,7 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 	defer cancel()
 	mediaType, layer, err := reg.Layer(bounded, repo+"@"+digest, maxLayerBytes)
 	if err != nil {
-		why := err.Error()
+		why := refusal.Cause(ctx, err)
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			why = "the registry did not answer within " + registryTimeout.String()
 		}
@@ -987,6 +1022,20 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 			Unread: append(slices.Clone(target.Unread), "Pacto could not read the artifact "+short(digest)+": "+why)}
 	}
 	return InspectArtifact(mediaType, layer, target, scope)
+}
+
+// connectionRefusal is why the connection patch Pacto writes on a managed
+// Stage's Kustomization cannot name a container of the workload the version
+// renders (ConnectionPatchOf): ambiguous, or its containers or Secrets
+// unread. Nil when it can, gives
+// no Secret, or Pacto writes none: a chart is applied by a HelmRelease,
+// which takes no patch.
+func connectionRefusal(in PlanInput, ins ManifestInspection) *refusal.Refusal {
+	if !in.Managed || ins.Artifact == "chart" {
+		return nil
+	}
+	_, r := ConnectionPatchOf(in.Stage.Service, in.Stage.WorkloadOf(), in.To, in.Stage.Environment, func() ManifestInspection { return ins })
+	return r
 }
 
 // manifestsGate judges pacto.manifests with in.Manifests, which it calls only
@@ -1000,7 +1049,21 @@ func InspectRevision(ctx context.Context, reg Registry, repo, digest string, tar
 func manifestsGate(ctx context.Context, in PlanInput, p *Plan, pub Verdict) (ManifestInspection, bool, string) {
 	ins := in.Manifests(ctx)
 	ins.RefuseInfra = in.RefuseRawInfra
+	// Containers Pacto cannot read are unread like any other part of the
+	// version: the verdict is Unknown, for a person, never a patch left out.
+	r := connectionRefusal(in, ins)
+	if r != nil && r.Code == refusal.ConnectionContainersUnread {
+		ins.Unread = append(ins.Unread, r.Message)
+	}
 	v := ins.Verdict()
+	switch {
+	case r == nil || v.Result == Fail:
+	case r.Code == refusal.ConnectionContainerAmbiguous:
+		v.Result, v.Message = Fail, r.Message
+		v.Citation["refused"], v.Citation["code"], v.Citation["next"] = r.Message, string(r.Code), r.CLI
+	case v.Citation["code"] == "":
+		v.Citation["code"], v.Citation["next"] = string(r.Code), r.CLI
+	}
 	p.Verdicts = append(p.Verdicts, v)
 	switch v.Result {
 	case Fail:

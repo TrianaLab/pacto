@@ -59,7 +59,7 @@ func TestInstallationConfigUnavailableState(t *testing.T) {
 func TestInstallationConfigNamesK8sRef(t *testing.T) {
 	t.Parallel()
 	b, err := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: detectedNow, Cluster: "uid-1",
-		Installation: &detect.Installation{Profile: []string{"idp"}}})
+		Installation: &detect.Installation{Profile: []string{"platform"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

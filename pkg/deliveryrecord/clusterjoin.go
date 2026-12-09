@@ -35,6 +35,18 @@ func EnsureAnchor(ctx context.Context, repo *remote.Repository, stream string) (
 	return ocireferrer.Probes.Probe(ctx, repo, art.ManifestDesc.Digest.String(), true)
 }
 
+// PushAnchored writes bundle, a signed record of predicate, on stream in
+// repo with the annotations ann, anchoring the stream first, and returns
+// where it is and the form it took.
+func PushAnchored(ctx context.Context, repo *remote.Repository, stream, predicate string, bundle []byte, ann map[string]string) (string, capabilities.ReferrersMode, error) {
+	caps, err := EnsureAnchor(ctx, repo, stream)
+	if err != nil {
+		return "", "", err
+	}
+	ref, err := Push(ctx, repo, stream, caps.Referrers, predicate, bundle, ann)
+	return ref, caps.Referrers, err
+}
+
 // PushClusterJoin writes bundle, a signed join record
 // (delivery.SignClusterJoin), on its cluster's join stream in repo, the
 // pacto-targets repository, anchoring the stream first, and returns where it
@@ -44,13 +56,7 @@ func PushClusterJoin(ctx context.Context, repo *remote.Repository, bundle []byte
 	if err != nil {
 		return "", "", err
 	}
-	stream := delivery.ClusterJoinStream(st.Predicate.Cluster)
-	caps, err := EnsureAnchor(ctx, repo, stream)
-	if err != nil {
-		return "", "", err
-	}
-	ref, err := Push(ctx, repo, stream, caps.Referrers, delivery.PredicateClusterJoin, bundle, nil)
-	return ref, caps.Referrers, err
+	return PushAnchored(ctx, repo, delivery.ClusterJoinStream(st.Predicate.Cluster), delivery.PredicateClusterJoin, bundle, nil)
 }
 
 // ListGroupMappings reads the group mapping records of cluster uid in repo,
@@ -70,11 +76,5 @@ func PushClusterGroupMapping(ctx context.Context, repo *remote.Repository, bundl
 	if err != nil {
 		return "", "", err
 	}
-	stream := delivery.ClusterJoinStream(st.Predicate.Cluster)
-	caps, err := EnsureAnchor(ctx, repo, stream)
-	if err != nil {
-		return "", "", err
-	}
-	ref, err := Push(ctx, repo, stream, caps.Referrers, delivery.PredicateClusterGroupMapping, bundle, nil)
-	return ref, caps.Referrers, err
+	return PushAnchored(ctx, repo, delivery.ClusterJoinStream(st.Predicate.Cluster), delivery.PredicateClusterGroupMapping, bundle, nil)
 }

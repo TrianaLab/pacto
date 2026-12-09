@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -84,7 +85,7 @@ func (f *fakeRegistry) Tags(_ context.Context, path string, fn func([]string) er
 		return err
 	}
 	f.mu.Lock()
-	names := sortedKeys(f.tags[path])
+	names := slices.Sorted(maps.Keys(f.tags[path]))
 	f.mu.Unlock()
 	return pages(names, f.page, fn)
 }
@@ -179,6 +180,38 @@ func TestInitialWalkIndexesTagsReferrersAndTheirReferrers(t *testing.T) {
 	}
 	if p.Entries[0].Subject != digestOf("r0") || p.Entries[1].Subject != digestOf("b1") {
 		t.Fatalf("subjects = %+v", p.Entries[:2])
+	}
+}
+
+// TestVerdictPastTheDeadlineIsJudgedAgain: a verdict the verifier reached
+// once the caller's deadline passed is not kept, so the next Sync judges the
+// entry anew instead of holding a spent-budget verdict for good.
+func TestVerdictPastTheDeadlineIsJudgedAgain(t *testing.T) {
+	f := seed()
+	ctx, cancel := context.WithCancel(t.Context())
+	spent := true
+	ix := New(f, Options{Verdict: func(ctx context.Context, _ string, d Descriptor) string {
+		if spent && d.Digest == digestOf("r2") {
+			cancel()
+			return "unknown"
+		}
+		return "verified"
+	}})
+	if err := ix.Sync(ctx, repoPath); !errors.Is(err, context.Canceled) {
+		t.Fatalf("spent sync: %v", err)
+	}
+	spent = false
+	if err := ix.Sync(t.Context(), repoPath); err != nil {
+		t.Fatal(err)
+	}
+	p := all(t, ix, Query{})
+	if len(p.Entries) != 7 || !p.Complete {
+		t.Fatalf("page = %+v", p)
+	}
+	for _, e := range p.Entries {
+		if e.Verdict != "verified" {
+			t.Errorf("%s kept verdict %q", e.Digest, e.Verdict)
+		}
 	}
 }
 
@@ -445,4 +478,20 @@ func TestConcurrentSyncAndQuery(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// TestDefaultFieldsActionFallback: evidence another tool attached without
+// io.pacto.action reads the action of its artifact type; an annotated
+// action and any other type keep theirs, and the kind stays the type.
+func TestDefaultFieldsActionFallback(t *testing.T) {
+	for typ, want := range map[string]string{"application/spdx+json": "sbomAttached", "application/vnd.cyclonedx+json": "sbomAttached",
+		"application/vnd.pacto.scan.v1+json": "scanAttached", "application/sarif+json": "scanAttached", "application/vnd.osv+json": "scanAttached",
+		"application/vnd.openvex+json": "vexAttached", "application/vnd.in-toto+json": ""} {
+		if got := defaultFields(Descriptor{ArtifactType: typ}); got.Action != want || got.Kind != typ {
+			t.Errorf("%s: %+v", typ, got)
+		}
+	}
+	if got := defaultFields(Descriptor{ArtifactType: "application/spdx+json", Annotations: map[string]string{AnnAction: "promote"}}); got.Action != "promote" {
+		t.Errorf("annotated: %+v", got)
+	}
 }

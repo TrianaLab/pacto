@@ -1,0 +1,24 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-aws-rds-small}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-aws-rds-medium}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-aws-rds-large}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []

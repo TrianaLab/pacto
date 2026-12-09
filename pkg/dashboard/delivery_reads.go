@@ -535,7 +535,7 @@ type installation struct {
 func installationOf(ctx context.Context, api DeliveryAPI, l *Listing) installation {
 	v, rows, readable, err := api.Environments(ctx)
 	if err != nil {
-		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the installation ladder: "+err.Error())
+		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the installation ladder: "+refusal.Cause(ctx, err))
 		return installation{}
 	}
 	if v != nil && v.Completeness == fleet.CompletenessPartial {
@@ -672,7 +672,7 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
 	renew, duration, err := api.Heartbeat(ctx)
 	if err != nil {
-		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+err.Error())
+		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+refusal.Cause(ctx, err))
 		l.Completeness = "partial"
 	}
 	names := map[string]string{}
@@ -1179,8 +1179,8 @@ type historyInput struct {
 	Cluster       string `query:"cluster" doc:"With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own"`
 	Service       string `query:"service" doc:"Without a stage: keep only the Stages of the service with exactly this name"`
 	Domain        string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
-	Since         string `query:"since" doc:"RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
-	Until         string `query:"until" doc:"RFC 3339 time: keep only changes that started at or before it. A change with no time is kept"`
+	Since         string `query:"since" doc:"RFC 3339 time, or a duration before now such as 2h: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
+	Until         string `query:"until" doc:"RFC 3339 time, or a duration before now such as 30m: keep only changes that started at or before it. A change with no time is kept"`
 	Timed         bool   `query:"timed" doc:"With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out"`
 	Cause         string `query:"cause" doc:"Keep only changes whose cause (reason, operation or cited verdict) names this text, ignoring case. A line with no record carries an unsigned cause. It narrows the timeline too"`
 	CorrelationID string `query:"correlationID" doc:"Keep only changes with exactly this correlation id. It narrows the timeline too"`
@@ -1437,7 +1437,7 @@ func historyUndoOffers(ctx context.Context, api DeliveryAPI, targets []delivery.
 	caller, err := api.WhoAmI(ctx)
 	if err != nil {
 		for i := range hs {
-			hs[i].Note += "; undo offers need who you are, which could not be read: " + err.Error()
+			hs[i].Note += "; undo offers need who you are, which could not be read: " + refusal.Cause(ctx, err)
 		}
 		return
 	}
@@ -1474,19 +1474,18 @@ func queryWindow(sinceQ, untilQ string) (since, until time.Time, err error) {
 		return since, until, err
 	}
 	if err = delivery.CheckWindow(since, until); err != nil {
-		err = huma.Error400BadRequest(err.Error())
+		err = RefuseAt(http.StatusBadRequest, refusal.ArgumentInvalid, "until", err.Error())
 	}
 	return since, until, err
 }
 
-// queryTime reads an optional RFC 3339 query parameter.
+// queryTime reads an optional time query parameter as pacto delivery
+// history and pacto_delivery_history read it: an RFC 3339 time or a
+// duration before now; anything else is ArgumentInvalid at name.
 func queryTime(name, v string) (time.Time, error) {
-	if v == "" {
-		return time.Time{}, nil
-	}
-	t, err := time.Parse(time.RFC3339, v)
+	t, err := delivery.ParseWhen(v, time.Now())
 	if err != nil {
-		return time.Time{}, huma.Error400BadRequest(name + " is not an RFC 3339 time")
+		return t, RefuseAt(http.StatusBadRequest, refusal.ArgumentInvalid, name, name+" "+err.Error())
 	}
 	return t, nil
 }
@@ -1700,7 +1699,7 @@ func undoOffers(ctx context.Context, api DeliveryAPI, shown []delivery.StageObje
 		}
 		g.Go(func() error {
 			b, err := api.Blame(ctx, rows[i].Namespace, rows[i].Stage, "")
-			offers[i] = delivery.UndoOfferFor(shown[i], b, err, caller)
+			offers[i] = delivery.UndoOfferFor(shown[i], b, refusal.CauseErr(ctx, err), caller)
 			return nil
 		})
 	}

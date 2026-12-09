@@ -41,10 +41,10 @@ once let delivery run without its policies fail with their replacement.
 {{- end }}
 {{- if not $ap.skipCapabilityCheck }}
 {{- if not (semverCompare ">=1.30.0-0" .Capabilities.KubeVersion.Version) }}
-{{- fail (printf "Pacto delivery (delivery.enabled or profile idp) needs Kubernetes 1.30 or later for its admission policies, and this cluster is %s. Upgrade the cluster, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster" .Capabilities.KubeVersion.Version) }}
+{{- fail (printf "Pacto delivery (delivery.enabled or profile platform) needs Kubernetes 1.30 or later for its admission policies, and this cluster is %s. Upgrade the cluster, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster" .Capabilities.KubeVersion.Version) }}
 {{- end }}
 {{- if not (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") }}
-{{- fail "Pacto delivery (delivery.enabled or profile idp) needs the admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy API, and this cluster does not serve it. Enable it, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster (with helm template, pass --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy)" }}
+{{- fail "Pacto delivery (delivery.enabled or profile platform) needs the admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy API, and this cluster does not serve it. Enable it, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster (with helm template, pass --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy)" }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -125,18 +125,21 @@ issuer vouches for approve, so it fails the render. */ -}}
 {{- range $i.signers }}{{ if not .subjects }}{{ fail (printf "delivery.identities.signers: the signer for issuer %q needs subjects, the regular expression an approver's whole email must match" .issuer) }}{{ end }}{{ end -}}
 {{- if $i.signers }}{{ $_ := set $p "signers" $i.signers }}{{ end -}}
 {{- if include "pacto-operator.delivery.manifestInspector" . }}{{ $_ := set $p "manifestInspector" true }}{{ end -}}
-{{- /* Under profile idp infrastructure reaches a cluster only as a dependency
+{{- if .Values.delivery.breakGlass.enabled }}{{ $_ := set $p "breakGlassMinutes" (int .Values.delivery.breakGlass.windowMinutes) }}{{ end -}}
+{{- /* Under profile platform infrastructure reaches a cluster only as a dependency
 on an offering: the inspector refuses raw infrastructure in a deploy artifact. */ -}}
-{{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
-{{- /* Production is canonical production and the last rung of the
-installation ladder: the readiness gate and the provisioning floor read it. */ -}}
-{{- $prod := list "production" -}}
-{{- with dig "environments" "ladder" list .Values.delivery }}{{ $prod = append $prod (last .) | uniq }}{{ end -}}
-{{- $_ := set $p "productionEnvironments" $prod -}}
+{{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
+{{- /* Production is canonical production. The rungs that end the declared
+ladder (the platform map, or the delivery.environments.ladder seed until a
+person publishes one) the promoter adds from its environments view, never
+from this value. */ -}}
+{{- $_ := set $p "productionEnvironments" (list "production") -}}
+{{- /* The vulnerability gate's limits, which a Stage may only tighten. */ -}}
+{{- with .Values.vulnerabilities }}{{ $_ := set $p "vulnerabilities" (pick . "severityThreshold" "scanMaxAge") }}{{ end -}}
 {{- /* The floor of environments built from offerings: the targets that need
 no person and how many one owner holds with none. */ -}}
-{{- if include "pacto-operator.idp" . }}
-{{- with dig "environments" dict (.Values.idp | default dict) }}
+{{- if include "pacto-operator.platform" . }}
+{{- with dig "environments" dict (.Values.platform | default dict) }}
 {{- with .unattendedTargets }}{{ $_ := set $p "environmentUnattendedTargets" . }}{{ end -}}
 {{- $_ := set $p "environmentMaxUnattendedPerOwner" (int (dig "maxUnattendedPerOwner" 3 .)) -}}
 {{- end -}}
@@ -207,9 +210,9 @@ rendered.
 */}}
 {{- define "pacto-operator.delivery.flux" -}}
 {{- $v := dig "flux" "enabled" nil .Values.delivery }}
-{{- /* Under idp, auto is true: Flux may arrive with a later upgrade of this
-release (idp.flux.install), and RBAC on a group not served yet is valid. */}}
-{{- if and (include "pacto-operator.idp" .) (eq (toString $v) "auto") }}true
+{{- /* Under platform, auto is true: Flux may arrive with a later upgrade of this
+release (platform.flux.install), and RBAC on a group not served yet is valid. */}}
+{{- if and (include "pacto-operator.platform" .) (eq (toString $v) "auto") }}true
 {{- else }}
 {{- include "pacto-operator.delivery.applierAPI" (list . $v "source.toolkit.fluxcd.io/v1/OCIRepository" true) }}
 {{- end }}
@@ -224,7 +227,7 @@ served, so a release reused without that API renders what it rendered.
 {{- $v := dig "flux" "enabled" nil .Values.delivery }}
 {{- if and (kindIs "bool" $v) $v }}true
 {{- else if not (include "pacto-operator.delivery.flux" .) }}
-{{- else if or (include "pacto-operator.idp" .) (include "pacto-operator.apiServed" (list . "helm.toolkit.fluxcd.io/v2/HelmRelease")) }}true
+{{- else if or (include "pacto-operator.platform" .) (include "pacto-operator.apiServed" (list . "helm.toolkit.fluxcd.io/v2/HelmRelease")) }}true
 {{- end }}
 {{- end }}
 
@@ -319,29 +322,29 @@ trusted root and the pin signer, each only when set. Empty when none is.
 
 {{/*
 The namespace guard (templates/delivery/namespace-guard.yaml). Every helper
-reads idp through `default dict`, so a release upgraded with --reuse-values
-from before idp.namespaceGuard, or with idp: null, renders.
+reads platform through `default dict`, so a release upgraded with --reuse-values
+from before platform.namespaceGuard, or with platform: null, renders.
 
 The Crossplane namespace whose ServiceAccounts the guard exempts: the release
 namespace when this release installs Crossplane, else
-idp.namespaceGuard.crossplaneNamespace. There is no default such as
+platform.namespaceGuard.crossplaneNamespace. There is no default such as
 crossplane-system: whoever could create that namespace and a ServiceAccount in
 it would be exempt.
 */}}
 {{- define "pacto-operator.namespaceGuard.crossplaneNamespace" -}}
-{{- $idp := .Values.idp | default dict }}
+{{- $idp := .Values.platform | default dict }}
 {{- if dig "crossplane" "install" false $idp }}{{ .Release.Namespace }}{{ else }}{{ dig "namespaceGuard" "crossplaneNamespace" "" $idp }}{{ end }}
 {{- end }}
 
 {{/*
 Whether the namespace guard runs, and why not: on, off
-(idp.namespaceGuard.enabled=false), hardened, adapter-disabled (no adapter
+(platform.namespaceGuard.enabled=false), hardened, adapter-disabled (no adapter
 ServiceAccount and rights to tell infrastructure apart) or
-crossplane-namespace-unset. Empty outside profile idp.
+crossplane-namespace-unset. Empty outside profile platform.
 */}}
 {{- define "pacto-operator.namespaceGuardState" -}}
-{{- if include "pacto-operator.idp" . }}
-{{- $idp := .Values.idp | default dict }}
+{{- if include "pacto-operator.platform" . }}
+{{- $idp := .Values.platform | default dict }}
 {{- if include "pacto-operator.hardened" . }}hardened
 {{- else if not (dig "namespaceGuard" "enabled" true $idp) }}off
 {{- else if not (include "pacto-operator.crossplaneAdapter" .) }}adapter-disabled
@@ -360,4 +363,93 @@ guarded namespace besides Crossplane itself and break-glass.
 */}}
 {{- define "pacto-operator.namespaceGuard.exempt" -}}
 system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
+{{- end }}
+
+{{/*
+The binding of the delivery admission policy <delivery fullname>-<name>:
+every delivery policy is bound the same way, denying. Called with (list .
+name).
+*/}}
+{{- define "pacto-operator.delivery.vapBinding" -}}
+{{- $root := index . 0 }}
+{{- $name := printf "%s-%s" (include "pacto-operator.delivery.fullname" $root) (index . 1) -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" $root | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+{{- end }}
+
+{{/*
+A delivery pointer policy: on an applier object labelled
+delivery.pacto.trianalab.io/apply-ref, the revision at spec.<ref>.<field>
+changes only by the promoter or break-glass, the label goes only by
+break-glass, creating or deleting one is for lifecycle, and the last rule
+guards the fields that decide what the pointer runs. Called with a dict:
+root, name (the policy is <delivery fullname>-<name>), group, resource, ref,
+field, var and oldVar (the revision variables), breakGlass and controller,
+vars (the kind's own variables, each line indented, ending in a newline),
+lifecycle, labelEscape, last (the last rule's expression lines) and
+lastMessage.
+
+The Flux and Argo CD pointers escape differently because they switch
+differently. On Flux the pointer is the OCIRepository the promoter creates
+and deletes beside a declared Kustomization or HelmRelease, so its lifecycle
+lets the promoter create and delete one named after its own label, and the
+source switch never touches the pointer's label. On Argo CD the pointer is
+the Application itself, which an adopt labels and a release unlabels, so its
+label rule and its last rule let the promoter's adopt and release through
+(variables.adopts, variables.releases).
+*/}}
+{{- define "pacto-operator.delivery.pointerPolicy" -}}
+{{- $p := . -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" $p.root }}-{{ $p.name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" $p.root | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [{{ $p.group }}]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [{{ $p.resource }}]
+  variables:
+    - name: {{ $p.var }}
+      expression: "has(object.spec.{{ $p.ref }}) && has(object.spec.{{ $p.ref }}.{{ $p.field }}) ? object.spec.{{ $p.ref }}.{{ $p.field }} : ''"
+    - name: {{ $p.oldVar }}
+      expression: "has(oldObject.spec.{{ $p.ref }}) && has(oldObject.spec.{{ $p.ref }}.{{ $p.field }}) ? oldObject.spec.{{ $p.ref }}.{{ $p.field }} : ''"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in {{ $p.breakGlass }})"
+{{ $p.vars }}  validations:
+    - expression: >-
+        {{ $p.lifecycle }}
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        variables.{{ $p.var }} == variables.{{ $p.oldVar }} ||
+        request.userInfo.username == '{{ $p.controller }}' ||
+        variables.breakGlass
+      message: {{ include "pacto-operator.refusal.PointerGuarded" (printf "spec.%s.%s is the Pacto delivery pointer: propose a promote, or use break-glass" $p.ref $p.field) | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass ||{{ $p.labelEscape }}
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
+      reason: Forbidden
+    - expression: >-
+{{ $p.last }}      message: {{ include "pacto-operator.refusal.PointerGuarded" $p.lastMessage | quote }}
+      reason: Forbidden
 {{- end }}

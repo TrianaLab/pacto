@@ -8,6 +8,13 @@ import "strings"
 var privileged = []string{
 	"*.serviceAccount*", "*.iam*", "*.policy*", "*.role*", "*.rbac*", "*.securityContext*", "*.hostNetwork", "*.hostPath*",
 	"*.privileged", "*.capabilities*", "*.service.type", "*.ingressClassName", "*.loadBalancer*",
+	// Pod fields that reach the node or the API like hostNetwork, and the
+	// metadata maps whose keys grant (a role ARN annotation, a Pod Security
+	// or NetworkPolicy label).
+	"*.hostPID", "*.hostIPC", "*.automountServiceAccountToken", "*.annotations*", "*.labels*",
+	// What a provider-kubernetes Object composes: a parameter that picks the
+	// wrapped manifest's kind or namespace picks what Pacto creates and where.
+	"*.manifest.kind", "*.manifest.apiVersion", "*.manifest.metadata.namespace",
 }
 
 // Privileged is whether the field at path grants access: it matches one of

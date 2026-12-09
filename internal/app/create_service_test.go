@@ -99,7 +99,7 @@ func (e *createEnv) consumable(t *testing.T) map[string]CreateOffering {
 	return map[string]CreateOffering{
 		"postgresql": {Repository: "oci://" + e.host + "/acme/postgresql"},
 		"redis": {Repository: e.host + "/acme/redis",
-			Snippet: &fleet.ConsumeSnippet{Entries: fleet.ConsumeEntries{Dependency: &contract.Dependency{Name: "redis", Ref: redis, Compatibility: "^7.0.0"},
+			Snippet: &fleet.ConsumableSnippet{Entries: fleet.ConsumeEntries{Dependency: &contract.Dependency{Name: "redis", Ref: redis, Compatibility: "^7.0.0"},
 				Configurations: []fleet.ConsumeConfiguration{{Configuration: contract.Configuration{Name: "cache", Ref: redis, ProviderConfiguration: "provisioning", Required: true}}}}}},
 	}
 }
@@ -1153,7 +1153,7 @@ func TestCreateDocEdges(t *testing.T) {
 	}}}
 	// A dependency of the snippet's name is kept; a configuration with no
 	// ref is never an offering's, nor is a ref that reaches no offering.
-	d.appendOffering(CreateOffering{Snippet: &fleet.ConsumeSnippet{Entries: fleet.ConsumeEntries{Dependency: &contract.Dependency{Name: "redis"}}}})
+	d.appendOffering(CreateOffering{Snippet: &fleet.ConsumableSnippet{Entries: fleet.ConsumeEntries{Dependency: &contract.Dependency{Name: "redis"}}}})
 	d.appendOffering(CreateOffering{})
 	d.check(validation.ConfigRefs{}, "pacto init")
 	if len(d.doc["dependencies"].([]any)) != 1 || len(d.refusals) != 0 {
@@ -1696,7 +1696,7 @@ func TestCreateRefThatDoesNotReadIsUnknown(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	req := e.createReq(t, OfferingPick{Offering: "queue"}, OfferingPick{Offering: "redis"})
 	missing := "oci://" + e.host + "/acme/queue:1.0.0"
-	req.Create.Consumable["queue"] = CreateOffering{Repository: e.host + "/acme/queue", Snippet: &fleet.ConsumeSnippet{Entries: fleet.ConsumeEntries{
+	req.Create.Consumable["queue"] = CreateOffering{Repository: e.host + "/acme/queue", Snippet: &fleet.ConsumableSnippet{Entries: fleet.ConsumeEntries{
 		Configurations: []fleet.ConsumeConfiguration{{Configuration: contract.Configuration{Name: "jobs", Ref: missing}}}}}}
 	redis := req.Create.Consumable["redis"]
 	redis.Snippet.Entries.Configurations[0].ProviderConfiguration = "nope"

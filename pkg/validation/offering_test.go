@@ -27,8 +27,12 @@ const offeringRef = "oci://r/postgresql:16.1.0"
 
 // offeringBundle is an offering named name (service.offering name, owner
 // team-data) whose one configuration has schema.
+// declaredOutputs is a producers file whose outputs declare what a claim
+// gives the workload, so no ConnectionOutputsUndeclared note is warned.
+const declaredOutputs = "outputs: {keys: [uri], secret: '{name}'}\n"
+
 func offeringBundle(name, offering, schema string, extra fstest.MapFS) *contract.Bundle {
-	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
+	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}, "producers.yaml": {Data: []byte(declaredOutputs)}}
 	for k, v := range extra {
 		fsys[k] = v
 	}
@@ -486,5 +490,32 @@ func TestOfferingValuesApartLeavesOfferingValuesOut(t *testing.T) {
 	// The same contract, values judged in the stages, fails inline and in both environments.
 	if r := Merged(ValidateStagesWithResolverAt(t.Context(), c, raw, fsys, pgResolver(map[string]*contract.Bundle{offeringRef: pg()}), time.Now())); len(r.Errors) != 3 {
 		t.Fatalf("got %+v", r.Errors)
+	}
+}
+
+// TestConnectionOutputsUndeclaredNoted: a configuration naming an offering
+// that declares nothing it gives the workload is warned
+// ConnectionOutputsUndeclared, a note that never fails the stage, saying why
+// and how to declare outputs; declared outputs, or a producers file that does
+// not read (the provision plan says why), note nothing.
+func TestConnectionOutputsUndeclaredNoted(t *testing.T) {
+	c, fsys := offeringConsumer(baseValues(), "{}\n", "{}\n")
+	bare := pg()
+	delete(bare.FS.(fstest.MapFS), "producers.yaml")
+	_, refs := runOffering(t, c, fsys, bare)
+	if refs.Status != StagePass || len(refs.Warnings) != 1 {
+		t.Fatalf("got %+v", refs)
+	}
+	w := refs.Warnings[0]
+	if w.Code != string(finding.CodeConnectionOutputsUndeclared) || w.Path != "configurations[0].ref" ||
+		!strings.HasPrefix(w.Message, "configuration database names offering postgresql, which gives the workload no keys, so Pacto wires no connection for it: "+
+			"it ships no producers.yaml. Next: ") || !strings.Contains(w.Message, "outputs.secret") {
+		t.Fatalf("got %+v", w)
+	}
+	for _, file := range []string{declaredOutputs, "nope: 1\n"} {
+		b := offeringBundle("postgresql", "postgresql", offeringSchema, fstest.MapFS{"producers.yaml": {Data: []byte(file)}})
+		if _, refs := runOffering(t, c, fsys, b); len(refs.Warnings) != 0 {
+			t.Errorf("%q: got %+v", file, refs.Warnings)
+		}
 	}
 }

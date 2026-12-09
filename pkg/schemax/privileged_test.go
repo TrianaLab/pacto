@@ -19,6 +19,12 @@ func TestPrivilegedPaths(t *testing.T) {
 		"replicas":                           false,
 		"spec.service.typed":                 false,
 		"spec.kms.keyId":                     true,
+		"spec.template.spec.hostPID":         true,
+		"spec.hostIPC":                       true,
+		"spec.automountServiceAccountToken":  true,
+		"metadata.annotations":               true,
+		"metadata.annotations[eks.amazonaws.com/role-arn]": true,
+		"spec.forProvider.manifest.metadata.labels":        true,
 	} {
 		if got := Privileged(path, []string{"*.kms.keyId"}); got != want {
 			t.Errorf("Privileged(%q) = %v, want %v", path, got, want)

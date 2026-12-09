@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 func TestIDIsDistinctChangeKey(t *testing.T) {
@@ -13,7 +15,7 @@ func TestIDIsDistinctChangeKey(t *testing.T) {
 	if base != ID(KindDiff, "payments", "a", "b") {
 		t.Fatal("same inputs gave different ids")
 	}
-	if !digestPattern.MatchString(base) {
+	if !digest.Valid(base) {
 		t.Fatalf("id %q is malformed", base)
 	}
 	for _, other := range []string{

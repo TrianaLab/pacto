@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -111,6 +112,9 @@ type Options struct {
 	// BlockWrites registers POST /api/block/plan and /api/block/publish
 	// beside the reads; nil registers neither.
 	BlockWrites BlockWriter
+	// Drafts, with Blocks, registers the pending agent drafts routes
+	// (/api/block/drafts): list and withdraw, and publish with BlockWrites.
+	Drafts BlockDrafts
 	// CreateService plans and carries out creating a service from a declared
 	// golden path for the person behind a request. Nil registers neither
 	// POST /api/fleet/services nor /api/fleet/services/accept; a creator that
@@ -127,6 +131,10 @@ type Options struct {
 	// API bound to the request's own identity, or a *DeliveryError saying why
 	// there is none. Nil on hosts without a cluster: no delivery routes.
 	Delivery func(*http.Request) (DeliveryAPI, error)
+	// Adoptions lists the declared adoptions the request's reader may list
+	// in namespace ("" for every one), each kind and namespace they may not
+	// list named. Nil answers an unknown, empty list.
+	Adoptions func(r *http.Request, namespace string) (*delivery.AdoptionList, error)
 	// DeliveryInstalled reports whether the cluster serves the delivery API
 	// group; an error means the cluster could not be asked. Nil means it does.
 	DeliveryInstalled func(context.Context) (bool, error)
@@ -218,7 +226,8 @@ func APIConfig() huma.Config {
 			// the same name in the shared OpenAPI component registry. Non-fleet
 			// types keep their default names, so existing schemas are unchanged.
 			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				Schemas:         huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				SecuritySchemes: securitySchemes(),
 			},
 		},
 		OpenAPIPath:   "/openapi",
@@ -364,7 +373,17 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	if s.listenAddr != "" {
 		cfg.Servers = []*huma.Server{{URL: s.listenAddr}}
 	}
+	cfg.Transformers = append(cfg.Transformers, s.servedErrors)
 	api := humago.New(mux, cfg)
+	// Every caller but the person running a local dashboard reads a call's
+	// error in fixed words in every reason and note (refusal.Cause, sec-c p12
+	// F4): a signed-in viewer of a shared dashboard is remote too.
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		if s.remoteCaller(ctx.Context()) {
+			ctx = huma.WithContext(ctx, refusal.Remote(ctx.Context()))
+		}
+		next(ctx)
+	})
 	s.RegisterOperations(api)
 	s.RegisterRawRoutes(mux)
 }
@@ -416,6 +435,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerDeliveryOperations(api)
+	s.registerAdoptionOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
 	s.registerBlockOperations(api)
@@ -423,6 +443,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)
+	declareSecurity(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live
@@ -550,7 +571,7 @@ func (s *Server) getSources(ctx context.Context, _ *struct{}) (*getSourcesOutput
 func (s *Server) refresh(ctx context.Context, _ *struct{}) (*refreshOutput, error) {
 	if s.opts.Refresh != nil {
 		if err := s.opts.Refresh(ctx); err != nil {
-			return nil, huma.Error502BadGateway(err.Error())
+			return nil, huma.Error502BadGateway(refusal.Cause(ctx, err))
 		}
 	}
 	out := &refreshOutput{}

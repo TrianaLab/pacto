@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 
 	"github.com/spf13/cobra"
@@ -196,6 +197,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			}
 			identity.members = newMemberDelivery(svc, fopts.ClusterJoins)
 			identity.planMembers = svc.PlanMembers(fopts.ClusterJoins)
+			identity.planPeers = svc.PlanPeerStages(fopts.ClusterJoins)
 			go identity.signing.report(cmd.Context())
 			warnOpen(cmd.Context(), identity)
 			opts := dashboard.Options{
@@ -227,6 +229,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Declare = declarer
 			opts.Blocks = d.blockKernel(svc)
 			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
+			if err := identity.storeDrafts(v, declarer, &opts); err != nil {
+				return err
+			}
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
 			opts.Outside = members.outside()
 			opts.ClusterJoins = identity.clusterJoins(joins)
@@ -242,7 +247,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 
 			addr := fmt.Sprintf("http://%s:%d", displayHost(host), port)
 			if identity.auth.Local() {
-				// The per-launch token: delivery actions in this browser need it.
+				// The per-launch token: delivery and every state-changing request in this browser need it.
 				addr = identity.auth.LaunchURL(addr)
 			}
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nPacto Dashboard running at %s\nSources: %s\n%s%sPress Ctrl+C to stop\n", addr, strings.Join(configured, ", "), signInLine(includeCurrent, contexts, clusterCfg != nil), mcpLine)
@@ -281,6 +286,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		"and declarations made in the dashboard are published there; without it the dashboard offers no Declare (also PACTO_DASHBOARD_REGISTRY)")
 	cmd.Flags().String("declare-registry-config", "", "a Docker config.json with push access to --registry: a shared dashboard writes declarations and drafts only with this credential of its own, "+
 		"never with the credentials it reads registries with (also PACTO_DASHBOARD_DECLARE_REGISTRY_CONFIG)")
+	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires, at most 744h; "+
+		"the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL; the chart's dashboard.declare.draftsTTL)")
 	cmd.Flags().Var(new(indexFlag), "index", "organization index whose every service the dashboard reads, as <registry>/pacto-index; none or unset reads none "+
 		"(also PACTO_DASHBOARD_INDEX; the operator sets it from its registry)")
 	cmd.Flags().Duration("session-idle-timeout", 0, "a session without a request for this long ends (default 1h)")
@@ -294,6 +301,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().StringSlice("badges", nil, "who may show README badges of their services at /badge/<service>/<metric>.svg (ci-plan, match or completeness), comma-separated team:<name>, dri:<name> or service:<name>; "+
 		"an owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only with --allow-anonymous (also PACTO_DASHBOARD_BADGES)")
 	cmd.Flags().Bool("allow-anonymous", false, "serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)")
+	cmd.Flags().StringSlice("allowed-hosts", nil, "with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
 	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
 	// Not bound to viper, which also reads ./pacto.yaml, the contract.
@@ -320,13 +328,14 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.owner-policy", cmd.Flags().Lookup("owner-policy"))
 	_ = v.BindPFlag("dashboard.registry", cmd.Flags().Lookup("registry"))
 	_ = v.BindPFlag("dashboard.declare-registry-config", cmd.Flags().Lookup("declare-registry-config"))
+	_ = v.BindPFlag("dashboard.drafts-ttl", cmd.Flags().Lookup("drafts-ttl"))
 	_ = v.BindPFlag("dashboard.detected", cmd.Flags().Lookup("detected"))
 	_ = v.BindPFlag("dashboard.otlp-receiver", cmd.Flags().Lookup("otlp-receiver"))
 	_ = v.BindPFlag("dashboard.fingerprints", cmd.Flags().Lookup("fingerprints"))
 	_ = v.BindPFlag("dashboard.index", cmd.Flags().Lookup("index"))
 	for _, f := range []string{"oidc-issuer-url", "oidc-client-id", "oidc-redirect-url", "oidc-display-name", "oidc-extra-scopes", "oidc-ca-file", "oidc-internal-issuer-url",
 		"oidc-username-claim", "oidc-username-prefix", "oidc-groups-claim", "oidc-groups-prefix",
-		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "review", "mira-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
+		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "allowed-hosts", "review", "mira-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
 		_ = v.BindPFlag("dashboard."+f, cmd.Flags().Lookup(f))
 	}
 	// A secret never goes on a command line, where any process can read it.
@@ -350,7 +359,7 @@ func checkSourceURLs(miraURLs []string, backstageURL, backstageToken string) err
 	if backstageURL == "" {
 		return nil
 	}
-	return fleetsrc.CheckBackstageConfig(backstageURL, backstageToken)
+	return fleetsrc.CheckTokenURL("backstage", backstageURL, backstageToken)
 }
 
 // startReceiver starts the OTLP receiver at advertised (--otlp-receiver)
@@ -469,7 +478,7 @@ type dashboardSources struct {
 	miraURLs []string
 	// backstageURL is the Backstage catalog (--backstage-url,
 	// PACTO_DASHBOARD_BACKSTAGE_URL) and backstageToken its reader token
-	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckBackstageConfig.
+	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckTokenURL.
 	backstageURL, backstageToken string
 	// openCost are the OpenCost cost sources (--opencost,
 	// PACTO_DASHBOARD_OPENCOST), already checked, each with its token.

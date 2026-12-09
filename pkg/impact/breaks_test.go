@@ -194,13 +194,6 @@ func TestExpiredBreakBoundary(t *testing.T) {
 	}
 }
 
-func TestNewerRevisionTieBreaksOnKey(t *testing.T) {
-	a, b := &fleet.ContractRevision{Key: "b", Version: "1.0.0"}, &fleet.ContractRevision{Key: "a", Version: "1.0.0"}
-	if !newerRevision(a, b) || newerRevision(b, a) {
-		t.Fatal("an equal version orders by key")
-	}
-}
-
 func TestRangeAdmitsSkipsOtherServicesTargets(t *testing.T) {
 	snap := breakSnap(t, reportsRev{"1.6.0", "sha256:r16", "^3.0.0", true})
 	snap.Targets["other"] = &fleet.TargetRecord{Key: "other", ServiceKey: "ledger"}

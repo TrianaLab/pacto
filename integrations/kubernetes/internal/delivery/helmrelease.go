@@ -97,8 +97,6 @@ func helmRelease(ctx context.Context, r client.Reader, ns, name string) (applier
 // status.history[0].ociDigest, or status.lastAttemptedRevisionDigest when the
 // history carries none (helm-controller v2, Flux v2.9).
 func (a helmReleaseApplier) applied(_ context.Context, _ Cluster, _, digest string) (ok, failed bool, msg string, err error) {
-	name := a.hr.GetName()
-	ready, reason, message := readyCondition(a.hr.Object)
 	attempted, _, _ := unstructured.NestedString(a.hr.Object, "status", "lastAttemptedRevisionDigest")
 	released := attempted
 	if history, _, _ := unstructured.NestedSlice(a.hr.Object, "status", "history"); len(history) > 0 {
@@ -106,18 +104,9 @@ func (a helmReleaseApplier) applied(_ context.Context, _ Cluster, _, digest stri
 			released, _ = m["ociDigest"].(string)
 		}
 	}
-	switch {
-	case ready == statusTrue && delivery.RevisionDigest(released) == digest:
-		return true, false, "", nil
-	case ready == statusFalse && delivery.RevisionDigest(attempted) == digest && !helmProgress[reason]:
-		return false, true, fmt.Sprintf("HelmRelease %s failed to release %s: %s: %s", name, digest, reason, message), nil
-	}
-	return false, false, "HelmRelease " + name + " has not released " + digest + " yet", nil
+	ok, failed, msg = fluxOutcome(a.hr, digest, fluxRevisions{kind: "HelmRelease", verb: "release", verbed: "released", done: released, attempted: attempted})
+	return ok, failed, msg, nil
 }
-
-// helmProgress are the Ready reasons of a HelmRelease still working on a
-// release.
-var helmProgress = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
 
 // mediated is the Mediated condition of a labelled HelmRelease: its chart
 // source carries the apply-ref label, it runs as its own service account and

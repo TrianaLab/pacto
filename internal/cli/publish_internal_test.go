@@ -135,6 +135,9 @@ func TestPublishCommandPublish(t *testing.T) {
 		Deploy: "reg/deploy@" + cliB}
 	out, err := runPublish(t, publishDeps(done, nil, &got), "text", "--propose", "prod/payments-prod", "--on-behalf-of", "dana")
 	wantRun(t, out, err, false, "pushed manifests", "Deploy: reg/deploy@"+cliB, "Proposed "+cliB+" on prod/payments-prod")
+	// The Stage reads its candidates from a Flux OCIRepository, which then
+	// verifies the deploy artifact: an ML-DSA signing key is refused.
+	expect(t, got.FluxVerifies, "a Flux-fed Stage did not reach the publish: %+v", got)
 	// Under json, stdout is the one result document; the propose line goes to
 	// stderr and a failed propose rides in the document as its exit.
 	out, err = runPublish(t, publishDeps(done, nil, &got), "json", "--propose", "prod/payments-prod", "--on-behalf-of", "dana")
@@ -192,8 +195,10 @@ func TestPublishCommandFailures(t *testing.T) {
 	refused.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no cluster") }
 	out, err = runPublish(t, refused, "text", "--propose", "prod/payments-prod")
 	wantRun(t, out, err, true, "no cluster")
+	expect(t, !got.FluxVerifies, "an unreachable cluster read as a Flux Stage")
 	out, err = runPublish(t, publishDeps(done, nil, &got), "text", "--propose", "prod/missing")
 	wantRun(t, out, err, true, "published, but not proposed on prod/missing")
+	expect(t, !got.FluxVerifies, "a Stage that cannot be read as a Flux Stage")
 	noCreate := publishDeps(done, nil, &got)
 	inner := noCreate.newDynamic
 	noCreate.newDynamic = func() (dynamic.Interface, error) {

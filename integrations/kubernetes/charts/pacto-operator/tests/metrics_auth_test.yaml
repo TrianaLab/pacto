@@ -1,0 +1,54 @@
+suite: secure delivery metrics
+templates:
+  - templates/delivery/metrics-auth.yaml
+  - templates/delivery/deployment.yaml
+release:
+  name: pacto
+  namespace: pacto-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+set:
+  delivery.enabled: true
+tests:
+  - it: renders no review grant while delivery metrics are plain HTTP
+    template: templates/delivery/metrics-auth.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: serves the promoter's metrics securely under delivery.metrics.secure (452-R1, operator-05)
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.metrics.secure: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --metrics-secure
+
+  - it: lets the promoter review the tokens of its scrapes and offers a reader role
+    template: templates/delivery/metrics-auth.yaml
+    set:
+      delivery.metrics.secure: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [authentication.k8s.io], resources: [tokenreviews], verbs: [create]}
+            - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
+        documentIndex: 0
+      - equal:
+          path: roleRef.name
+          value: pacto-pacto-operator-pacto-system-metrics-auth
+        documentIndex: 1
+      - equal:
+          path: rules
+          value: [{nonResourceURLs: [/metrics], verbs: [get]}]
+        documentIndex: 2

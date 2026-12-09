@@ -26,6 +26,7 @@ import (
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/probe"
 	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -90,6 +91,11 @@ type CollectInput struct {
 	// ConfigRefs holds what each configuration that names its schema by ref resolved to: a bound
 	// ConfigMap of one is validated against the resolved provider schema.
 	ConfigRefs validation.ConfigRefs
+	// Environment is the environment the target runs in: a provisioning report counts only when it names it.
+	Environment string
+	// Provisioned reads the provisioning reports of the Evidence Server (evidenceingest.ProvisionedReader);
+	// nil reads none, so a required configuration no binding gives the workload stays Unsupported.
+	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
 
 	InterfaceBindings   []InterfaceBinding
 	ConfigBindings      []unversioned.ConfigBinding
@@ -337,20 +343,7 @@ func (o *Observer) Collect(ctx context.Context, input CollectInput) (evidence.Ev
 		windowUpdates = append(windowUpdates, cUpdates...)
 	}
 
-	// Workload producer (spec section 7.1 + AR7).
-	if input.Contract.Workload != "" && input.WorkloadName != "" {
-		if obs := o.observeWorkloadDim(ctx, input, prov); obs != nil {
-			observations = append(observations, *obs)
-		}
-	}
-
-	// Persistence producer (spec section 7.2 / B3). It runs for any declared state: durability is asserted
-	// only for persistent state, but the scope facet is judged either way.
-	if input.Contract.State != nil && input.WorkloadName != "" {
-		if obs := o.observePersistenceDim(ctx, input, prov); obs != nil {
-			observations = append(observations, *obs)
-		}
-	}
+	observations = append(observations, o.observeWorkloadScoped(ctx, input, prov)...)
 
 	// Peers only the kernel sees: Pacto-managed services no declared dependency resolves to.
 	observations = append(observations, o.observeUndeclaredPeers(ctx, input, now)...)
@@ -371,6 +364,28 @@ func (o *Observer) Collect(ctx context.Context, input CollectInput) (evidence.Ev
 		ObservedAt:   now,
 		Observations: observations,
 	}, windowUpdates, errors.Join(o.run.failures...)
+}
+
+// observeWorkloadScoped runs the producers that read the named workload: workload and persistence.
+func (o *Observer) observeWorkloadScoped(ctx context.Context, input CollectInput, prov evidence.Provenance) []evidence.Observation {
+	if input.WorkloadName == "" {
+		return nil
+	}
+	var observations []evidence.Observation
+	// Workload producer (spec section 7.1 + AR7).
+	if input.Contract.Workload != "" {
+		if obs := o.observeWorkloadDim(ctx, input, prov); obs != nil {
+			observations = append(observations, *obs)
+		}
+	}
+	// Persistence producer (spec section 7.2 / B3). It runs for any declared state: durability is asserted
+	// only for persistent state, but the scope facet is judged either way.
+	if input.Contract.State != nil {
+		if obs := o.observePersistenceDim(ctx, input, prov); obs != nil {
+			observations = append(observations, *obs)
+		}
+	}
+	return observations
 }
 
 // stabilize applies the stabilization window logic to a single observation (spec section 9.5 / B5). It is a

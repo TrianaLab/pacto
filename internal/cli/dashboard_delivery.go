@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -23,23 +24,33 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // dashboardIdentity is how the dashboard identifies callers and acts for them.
 type dashboardIdentity struct {
-	auth    *authn.Dashboard
+	auth *authn.Dashboard
+	// drafts stores the drafts agents plan over /mcp (nil: none stored).
+	drafts  *draftstore.Store
 	cluster *rest.Config // nil: no cluster, so no delivery
 	// policyNS is where the promoter's identity policy is published.
 	policyNS string
 	// trustedRoot is the Sigstore trusted_root.json offering signatures are
 	// verified with (--trusted-root), as the promoter verifies them.
 	trustedRoot string
+	// provisioned reads the provisioning reports of the operator-wired
+	// Evidence Server (PACTO_EVIDENCE_SOURCE_URL), as the promoter does, so
+	// a provision this dashboard plans (a wrap switching to managed among
+	// them) matches the one the promoter admits; nil reads none.
+	provisioned func(context.Context) ([]fleet.RawProvisioning, string)
 	registry    func(...string) app.DeliveryRegistry
 	records     app.RecordRepo
 	trust       *delivery.TrustConfig
@@ -51,9 +62,12 @@ type dashboardIdentity struct {
 	// planMembers are the hub's approved members a promote's plan reads
 	// (Service.PlanMembers); nil reads none.
 	planMembers func(context.Context, string, map[string]bool) delivery.Members
-	served      func(*rest.Config, string) (bool, error)
-	now         func() time.Time
-	state       func(context.Context) authn.State
+	// planPeers are the Stages the hub's members record, which a promote's
+	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
+	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)
+	served    func(*rest.Config, string) (bool, error)
+	now       func() time.Time
+	state     func(context.Context) authn.State
 	// viewer narrows the fleet views to what the signed-in person's Kubernetes
 	// RBAC lets them read; nil outside shared mode with sign-in.
 	viewer *authn.Viewer
@@ -80,8 +94,8 @@ type dashboardIdentity struct {
 	selfAuthTime string
 	selfAt       time.Time
 
-	// probe guards the discovery answer; mu guards revisions. A slow cluster
-	// never holds up describe.
+	// probe guards the discovery answer. A slow cluster never holds up
+	// describe.
 	probe     sync.Mutex
 	checked   time.Time
 	installed bool
@@ -90,8 +104,7 @@ type dashboardIdentity struct {
 	// (see servedVersion); nil until asked.
 	version map[string]string
 
-	mu        sync.Mutex
-	revisions map[string]delivery.Revision
+	revisions boundedmap.Map[string, delivery.Revision]
 	// members reads the hub's members' plans and refusals; nil on a host
 	// that reads no members.
 	members *memberDelivery
@@ -243,6 +256,27 @@ func viewedMembers(v *authn.Viewer, members func(context.Context, string, map[st
 	}
 }
 
+// viewedPeerStages is peers as the viewer sees them: a Stage of a member
+// cluster the person may not list hides every peer, so pacto.waves reads
+// unknown and holds for a person rather than name a cluster they may not
+// see or let it pass on what they cannot check.
+func viewedPeerStages(v *authn.Viewer, peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error),
+	personOf func(context.Context) (authn.Person, bool)) func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error) {
+	if v == nil || peers == nil {
+		return peers
+	}
+	return func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+		out, err := peers(ctx, svc, environment)
+		p, named := personOf(ctx)
+		for _, s := range out {
+			if all, lerr := v.MayList(ctx, p, s.Metadata.Cluster, "", authn.PactoResource, "list"); !named || lerr != nil || !all {
+				return nil, errors.New("a Stage of " + svc.Name + " in " + environment + " sits in a member cluster you may not see")
+			}
+		}
+		return out, err
+	}
+}
+
 // delivery is the caller's delivery API: the kubeconfig user in local mode,
 // the signed-in person's own token in shared mode, nothing in open mode. In
 // shared mode, Stages and Operations are read from the shared cache, filtered
@@ -282,7 +316,9 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	}
 	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
+		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
+		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
+		ClusterID: id.homeUID}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}
@@ -328,26 +364,17 @@ func (id *dashboardIdentity) sharedReads() *sharedReads {
 const callerQPS = 100
 
 // describe caches what a digest carries: a digest never changes.
-// ponytail: a bounded map reset when full; an LRU if dashboards ever cycle
-// through more than maxRevisions digests.
 const maxRevisions = 1024
 
 func (id *dashboardIdentity) describe(ctx context.Context, d *app.Delivery, stage *delivery.StageObject, digest string) delivery.Revision {
 	key := stage.Spec.ApplyRef.Name + "/" + stage.Metadata.Namespace + "@" + digest
-	id.mu.Lock()
-	r, ok := id.revisions[key]
-	id.mu.Unlock()
+	r, ok := id.revisions.Get(key)
 	if ok {
 		return r
 	}
 	r = d.Describe(ctx, stage, digest)
 	if r.Bundle != nil || r.NoContract {
-		id.mu.Lock()
-		if len(id.revisions) >= maxRevisions {
-			id.revisions = map[string]delivery.Revision{}
-		}
-		id.revisions[key] = r
-		id.mu.Unlock()
+		id.revisions.Put(key, r, maxRevisions)
 	}
 	return r
 }
@@ -388,7 +415,19 @@ func deliveryRefusalOf(err error) error {
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {
 		st := api.Status()
-		return dashboard.Refuse(int(st.Code), refusal.FromAPIStatus(string(st.Reason)), string(st.Reason)+": "+st.Message)
+		// The API server's message names the identity it judged and what it
+		// holds: a cause, kept apart from the refusal (sec-c p12 fixF). A
+		// typed refusal that wraps it keeps its words and the status code.
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message))
+		}
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(int(st.Code), r)
+	}
+	if r, ok := refusal.Of(err); ok {
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
 	}
 	var netErr net.Error
 	switch {
@@ -397,8 +436,57 @@ func deliveryRefusalOf(err error) error {
 	case errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded):
 		return dashboard.Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable, err.Error())
 	}
-	// Everything else is delivery saying no to the request itself.
-	return dashboard.Refuse(http.StatusUnprocessableEntity, refusal.Refused, err.Error())
+	// Everything else is delivery saying no to the request itself, in its
+	// own words; an error it wraps (a registry, cluster, signing or parse
+	// call) is a cause kept apart (sec-c p12 fixG).
+	return dashboard.FromRefusal(http.StatusUnprocessableEntity, ownWords(err))
+}
+
+// ownWords is err as a Refused refusal: the words err adds around the errors
+// it wraps are the message, the wrapped errors the cause. An errors.Join
+// keeps the words of each error it joins; an error that wraps none is the
+// message whole (sec-c p12 fixH).
+func ownWords(err error) *refusal.Refusal {
+	own, causes := splitCauses(err)
+	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...))
+}
+
+// splitCauses walks err's wrap tree: a single %w whose text ends err's is a
+// cause, and so is each error of several %w; the errors an errors.Join holds
+// are walked in turn, their words joined with "; ".
+func splitCauses(err error) (string, []error) {
+	msg := err.Error()
+	switch u := err.(type) {
+	case interface{ Unwrap() error }:
+		if c := u.Unwrap(); c != nil {
+			if own, ok := strings.CutSuffix(msg, ": "+c.Error()); ok {
+				return own, []error{c}
+			}
+		}
+	case interface{ Unwrap() []error }:
+		errs := u.Unwrap()
+		texts := make([]string, len(errs))
+		for i, e := range errs {
+			texts[i] = e.Error()
+		}
+		if msg == strings.Join(texts, "\n") { // errors.Join
+			var owns []string
+			var causes []error
+			for _, e := range errs {
+				own, c := splitCauses(e)
+				owns, causes = append(owns, own), append(causes, c...)
+			}
+			return strings.Join(slices.DeleteFunc(owns, func(s string) bool { return s == "" }), "; "), causes
+		}
+		for _, t := range texts {
+			if strings.Contains(msg, ": "+t) {
+				t = ": " + t
+			}
+			msg = strings.Replace(msg, t, "", 1)
+		}
+		return strings.Trim(msg, " :;,"), errs
+	}
+	return msg, nil
 }
 
 func (a dashDelivery) WhoAmI(ctx context.Context) (delivery.Caller, error) {
@@ -504,7 +592,7 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	if a.d.Records == nil {
 		return a.memberRefusals(ctx, nil), nil
 	}
-	stages, err := a.d.Stages(ctx, ns)
+	stages, unread, err := a.refusalStages(ctx, ns)
 	if err != nil {
 		return nil, deliveryRefusalOf(err)
 	}
@@ -533,17 +621,45 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	out := &dashboard.PublishRefusals{Completeness: "complete", Refusals: []dashboard.PublishRefusal{},
 		Note: "read from each service's contract bundle repository (refused publishes; their signatures are not checked here) " +
 			"and delivery record stream (refused promotes and provisions, verified with the delivery trust config)"}
+	if len(unread) > 0 {
+		out.Completeness, out.Unreadable = "partial", unread
+	}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+refusal.Cause(ctx, err))
 		}
 	}
 	for _, ref := range refs {
 		if err := a.applyRefusalsOf(ctx, ref, streams[ref], listed, out); err != nil {
-			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+err.Error())
+			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, ref.Name+": "+refusal.Cause(ctx, err))
 		}
 	}
 	return a.memberRefusals(ctx, out), nil
+}
+
+// refusalStages are the Stages the refusals are read for: those in ns, or
+// cluster-wide when allowed, else those in each namespace the caller may
+// list Stages in (StageNamespaces), naming a namespace whose list failed.
+// When the host cannot tell those namespaces, the cluster-wide refusal stands.
+func (a dashDelivery) refusalStages(ctx context.Context, ns string) ([]delivery.StageObject, []string, error) {
+	stages, err := a.d.Stages(ctx, ns)
+	if ns != "" || !apierrors.IsForbidden(err) {
+		return stages, nil, err
+	}
+	nss, nerr := a.StageNamespaces(ctx)
+	if nerr != nil || nss == nil {
+		return nil, nil, err
+	}
+	var unread []string
+	for _, n := range nss {
+		s, err := a.d.Stages(ctx, n)
+		if err != nil {
+			unread = append(unread, n+": "+refusal.Cause(ctx, err))
+			continue
+		}
+		stages = append(stages, s...)
+	}
+	return stages, unread, nil
 }
 
 // applyRefusalsOf appends the apply refusals of svc kept in the streams

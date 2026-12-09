@@ -8,7 +8,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 
-	msemver "github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
@@ -57,13 +56,13 @@ func BestTag(tags []string, constraint string) (string, error) {
 	if constraint == contract.CompatibilityUnknown {
 		return "", ErrCompatibilityUnknown
 	}
-	c, err := msemver.NewConstraint(constraint)
+	c, err := semver.NewConstraint(constraint)
 	if err != nil {
 		return "", fmt.Errorf("invalid constraint %q: %w", constraint, err)
 	}
 	for _, tag := range sorted {
 		// Filter already accepted these, so the re-parse cannot fail.
-		v, _ := msemver.NewVersion(tag)
+		v, _ := semver.Parse(tag, semver.Lenient)
 		if c.Check(v) {
 			return tag, nil
 		}

@@ -9,7 +9,7 @@ package member
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -35,7 +35,7 @@ func (l *Link) Start(ctx context.Context) error { return l.m.Run(ctx) }
 // installation key and answering with rv. caFile, when set, adds the CAs the
 // hub's certificate may chain to beside the system pool. Each missing piece is
 // one sentence.
-func New(hubURL, caFile string, ident kubecluster.Identity, key ed25519.PrivateKey, rv *Reviewer) (*Link, error) {
+func New(hubURL, caFile string, ident kubecluster.Identity, key crypto.Signer, rv *Reviewer) (*Link, error) {
 	if _, err := memberlink.ParseHubURL(hubURL); err != nil {
 		return nil, fmt.Errorf("--hub-url: %w", err)
 	}

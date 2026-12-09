@@ -1,0 +1,9 @@
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 1.0.0
+configurations:
+  - name: database
+    ref: ../implementing-pg
+    required: false
+    values: {class: small}

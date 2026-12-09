@@ -2,21 +2,20 @@ package contract
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // ExternalDependencyName is the dependency name an external system with
 // identity id is declared under: the identity when it is a valid dependency
 // name, else its last component made one.
 func ExternalDependencyName(id string) string {
-	if externalDependencyNameRE.MatchString(id) {
+	if k8sname.Label(id) {
 		return id
 	}
 	return SanitizeName(id[strings.LastIndex(id, "/")+1:])
 }
-
-var externalDependencyNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 // ExternalDependencyYAML writes the dependencies block of an external system
 // in one of the two shapes validation accepts: with no ref it names the

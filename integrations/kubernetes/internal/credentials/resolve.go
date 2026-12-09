@@ -23,6 +23,8 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 const dockerIORegistry = "docker.io"
@@ -175,12 +177,7 @@ const dockerHubHost = "index.docker.io"
 // "ghcr.io/org/repo:tag" → "ghcr.io"
 // "registry:5000/org/repo" → "registry:5000"
 func RegistryFromRef(ref string) string {
-	ref = strings.TrimPrefix(ref, "oci://")
-
-	// Strip digest
-	if i := strings.Index(ref, "@"); i >= 0 {
-		ref = ref[:i]
-	}
+	ref, _ = contract.SplitOCIDigest(contract.TrimOCIScheme(ref))
 
 	// The registry is everything before the first slash, unless it looks like
 	// a simple name (no dots, no colons) — then it's a Docker Hub library image.

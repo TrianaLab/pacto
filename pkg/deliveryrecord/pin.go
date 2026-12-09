@@ -1,7 +1,6 @@
 package deliveryrecord
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -101,27 +100,16 @@ func PinApproval(open func(path string) (*remote.Repository, error), person func
 // (40 bits of sha256); reading its intent record for the exact params is the
 // upgrade path.
 func (r *Reader) ListPins(ctx context.Context, repo *remote.Repository, ns string, svc delivery.ServiceRef, verify func([]byte) error, approval ApprovalCheck) (PinListing, error) {
-	stream := delivery.PinStream(svc)
-	fetched, cut, err := r.ListPredicate(ctx, repo, stream, delivery.PredicateIdentityPin, "", MaxPins)
+	l, err := listVerified(ctx, r, repo, delivery.PinStream(svc), delivery.PredicateIdentityPin, MaxPins,
+		func(f Fetched) (Pin, string, bool) {
+			p, id, why, reject := usablePin(ctx, f.Bundle, svc, verify, approval)
+			return Pin{ID: id, Manifest: f.Manifest, Pin: p}, why, reject
+		}, func(p Pin) string { return p.Pin.At })
 	if err != nil {
 		return PinListing{}, err
 	}
-	out := PinListing{Pins: []Pin{}, Cut: cut}
-	for _, f := range fetched {
-		p, id, why, reject := usablePin(ctx, f.Bundle, svc, verify, approval)
-		switch {
-		case why != "":
-			if reject {
-				r.Reject(stream, delivery.PredicateIdentityPin, f.Manifest)
-			}
-			out.Incomplete = out.Incomplete || !reject
-			out.Unreadable = append(out.Unreadable, f.Manifest+": "+why)
-		case ns == "" || p.Namespace == ns:
-			out.Pins = append(out.Pins, Pin{ID: id, Manifest: f.Manifest, Pin: p})
-		}
-	}
-	slices.SortStableFunc(out.Pins, func(a, b Pin) int { return cmp.Compare(b.Pin.At, a.Pin.At) })
-	return out, nil
+	pins := slices.DeleteFunc(l.items, func(p Pin) bool { return ns != "" && p.Pin.Namespace != ns })
+	return PinListing{Pins: pins, Unreadable: l.unreadable, Cut: l.cut, Incomplete: l.incomplete}, nil
 }
 
 // usablePin opens one pin of svc and checks the approval it cites, or says

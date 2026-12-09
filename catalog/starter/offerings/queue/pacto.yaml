@@ -1,15 +1,18 @@
-# The queue offering: a durable message queue per service, provisioned from
-# the Composition its class names (the queue package in the same catalog).
-# Its interface guarantees at-least-once delivery, ordering per key
-# (subject) and at least 168 hours of retention.
+# The queue offering: the organization's queue, one per service. It
+# implements the queue interface: its parameter schema is a byte-identical
+# copy of the interface's core, and producers.yaml binds the adapter each
+# environment provisions through (natsJetstream by default). A consumer
+# names it in configurations[].ref with the values the core accepts.
 pactoVersion: "2.6"
 service:
   name: queue
-  version: 1.0.0
+  version: 2.0.0
   offering: queue
   summary: Durable message queues on NATS JetStream, served from the service's namespace
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
 interfaces:
   - name: messages
     type: asyncapi
@@ -30,14 +33,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 100
-      description: What a consumer gets and the ConfigMap it reads the server, stream and subjects from

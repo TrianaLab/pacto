@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // ServeStatic starts a local HTTP server that serves the given in-memory static
@@ -41,7 +43,7 @@ func ServeStaticOnListener(ctx context.Context, files map[string][]byte, ln net.
 		_, _ = w.Write(data)
 	})
 
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{Handler: loopbackOnly(mux)}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -54,6 +56,20 @@ func ServeStaticOnListener(ctx context.Context, files map[string][]byte, ln net.
 	case err := <-errCh:
 		return err
 	}
+}
+
+// loopbackOnly answers only requests whose Host names this machine. Both
+// servers listen on 127.0.0.1, so a page that rebinds its own name to that
+// address sends its own name as Host and gets nothing: neither the docs nor
+// the Try-it proxy to the --target the person named.
+func loopbackOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !netguard.IsLoopback(r.Host) {
+			http.Error(w, "this server answers only on a loopback address", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // WriteStaticExport writes the in-memory static export tree to dir, creating

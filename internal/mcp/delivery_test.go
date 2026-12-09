@@ -191,6 +191,13 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 	if strings.Contains(read+write, "approve") {
 		t.Fatal("there must be no approve tool")
 	}
+	// The instructions name the write tools only where they are served.
+	if in := instructionsFor(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: false}}); strings.Contains(in, "pacto_delivery_operation_propose") {
+		t.Fatalf("human instructions name propose: %s", in)
+	}
+	if in := instructionsFor(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}}); !strings.Contains(in, "pacto_delivery_operation_propose") || !strings.Contains(in, "pacto_delivery_cancel") {
+		t.Fatalf("agent instructions name no propose or cancel: %s", in)
+	}
 	for _, tool := range []string{"pacto_delivery_candidates", "pacto_delivery_explain", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_undo_plan", "pacto_delivery_record_verify", "pacto_delivery_record_get", "pacto_delivery_lifecycle", "pacto_delivery_status"} {
 		if !strings.Contains(read, tool) {
 			t.Fatalf("%s is a read tool: %s", tool, read)

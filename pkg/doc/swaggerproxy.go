@@ -73,7 +73,7 @@ func newProxyHandler(allowed []string) http.HandlerFunc {
 		}
 		copyHeaders(proxyReq.Header, r.Header)
 
-		resp, err := http.DefaultClient.Do(proxyReq)
+		resp, err := proxyClient.Do(proxyReq)
 		if err != nil {
 			http.Error(w, "upstream unreachable", http.StatusBadGateway)
 			return
@@ -85,6 +85,12 @@ func newProxyHandler(allowed []string) http.HandlerFunc {
 		_, _ = io.Copy(w, resp.Body)
 	}
 }
+
+// proxyClient forwards Try-it requests. It hands a redirect back to the
+// browser instead of following it: the allowlist checks the target the person
+// named, and a followed redirect would carry the request (and its headers) to
+// an address the allowlist never saw, cloud metadata included.
+var proxyClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // hopByHop lists headers that must not be forwarded by proxies.
 var hopByHop = map[string]bool{

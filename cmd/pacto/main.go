@@ -57,6 +57,7 @@ func signalContext() (context.Context, context.CancelFunc) {
 func run() error {
 	ctx, stop := signalContext()
 	defer stop()
+	ctx = oci.WithPingCache(ctx) // one command: each registry's version check is answered once
 
 	keychain := oci.NewKeychain(oci.EnvCredentialOptions())
 	var clientOpts []oci.ClientOption

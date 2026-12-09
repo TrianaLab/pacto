@@ -47,12 +47,9 @@ const planModeNote = "baseline unverified in plan mode"
 // each changed one through Publish in dependency order. A failure blocks only
 // the services of the run that depend on it, a lost tag race re-plans a
 // derived version up to ci.MaxAttempts times, and a pull or merge request
-// pipeline is refused before any token is asked for or anything is built.
+// pipeline is refused before any token is asked for or anything is built,
+// unless it publishes into an environment a contract of the run declares.
 func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Plan, error) {
-	refused := ""
-	if ci.Detect(opts.CI.Getenv).Base.Value != "" {
-		refused = RefusedPullRequest
-	}
 	o := opts.CI
 	if o.Bundles == nil {
 		o.Bundles = map[string]*contract.Bundle{}
@@ -61,6 +58,10 @@ func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Pla
 	p, _, err := s.CIPlan(ctx, o)
 	if err != nil {
 		return nil, err
+	}
+	refused := ""
+	if ci.Detect(o.Getenv).Base.Value != "" && (opts.Environment == nil || !runDeclares(o.Bundles, opts.Environment.Name)) {
+		refused = RefusedPullRequest
 	}
 	p.Refused = refused
 	hub, hubWhy, err := s.ciEnvironment(ctx, opts.Environment, refused, p, o.Bundles)
@@ -313,12 +314,11 @@ func acceptsVersion(compatibility, v string) bool {
 // repository (invalid, say) is matched by name, so its dependents are still
 // held when it fails.
 func providerOf(rows []ci.Row, d contract.Dependency) (ci.Row, bool) {
-	repo := refRepo(contract.TrimOCIScheme(d.Ref))
+	repo := contract.OCIRepository(d.Ref)
 	for _, r := range rows {
-		published, _, _ := strings.Cut(r.Published, "@")
 		switch {
 		case (d.Ref == "" || r.Repository == "") && r.Service == d.Name && r.Service != "":
-		case d.Ref != "" && (repo == r.Repository || repo == refRepo(published)):
+		case d.Ref != "" && (repo == r.Repository || repo == contract.OCIRepository(r.Published)):
 		default:
 			continue
 		}

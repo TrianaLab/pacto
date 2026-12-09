@@ -1,8 +1,9 @@
-# The Configuration package behind the model offering: the XRD and one
-# Composition per allowed model. Self-hosted models compose KServe objects;
-# every model composes Envoy AI Gateway and Envoy Gateway objects, so those
-# must run. Functions are pinned by digest; the comment names the release
-# the digest was read from.
+# The Configuration package of the model interface: its XRD, which every
+# model adapter package depends on, and the Compositions starter 1.0.0
+# composites name, frozen for this release: no new provision picks one,
+# and each composite moves to its adapter's Composition on its next
+# provision. Functions are pinned by digest; the comment names the
+# release the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

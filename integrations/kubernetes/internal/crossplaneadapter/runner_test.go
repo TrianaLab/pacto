@@ -37,6 +37,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/managedfields"
 	dynfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
@@ -51,6 +52,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -114,6 +116,8 @@ func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
 	_, e.adapter, _ = ed25519.GenerateKey(rand.Reader)
 	e.trustDir = t.TempDir()
 	e.writeTrust(SignerFile, e.key, nil)
+	// The hub places every service on every member in team-billing.
+	e.writePlacement(delivery.PlacementRule{Name: "all", Environments: []string{"*"}, Namespace: "team-billing"})
 
 	e.dyn = fakeCluster(t, func() bool { return e.ready }, objs...)
 	e.kube = fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: stateName}}).Build()
@@ -140,51 +144,99 @@ func newAdapterEnv(t *testing.T, objs ...runtime.Object) *adapterEnv {
 }
 
 // fakeCluster is a cluster serving the v2 PostgreSQLInstance XRD whose API
-// server records the field manager of a create and server-side applies as
-// far as the adapter needs, and where Crossplane marks a created object Ready
-// while ready holds.
+// server tracks field managers with its own field manager, so a create
+// records an Update manager and an unforced apply conflicts as it does on a
+// real one, and where Crossplane marks a created object Ready while ready
+// holds.
 func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfake.FakeDynamicClient {
 	t.Helper()
 	v2 := xrd(t, "xrd-v2.yaml")
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
 		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
 	}, append([]runtime.Object{&v2}, objs...)...)
-	// The API server records the field manager of a create; Crossplane marks
-	// the object Ready.
+	fm := xrFieldManager(t)
 	dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
 		ca := a.(k8stesting.CreateActionImpl)
 		u := ca.GetObject().(*unstructured.Unstructured)
-		u.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: ca.CreateOptions.FieldManager, Operation: metav1.ManagedFieldsOperationUpdate}})
+		out, err := fm.Update(newXR(), u, ca.CreateOptions.FieldManager)
+		must(t, err)
+		u.SetManagedFields(out.(*unstructured.Unstructured).GetManagedFields())
 		if ready() {
 			markReady(u)
 		}
 		return false, nil, nil
 	})
-	// Server-side apply, as far as the adapter needs it: the applied object
-	// replaces the one stored, which keeps its field managers.
 	dyn.PrependReactor("patch", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
 		pa := a.(k8stesting.PatchActionImpl)
 		if pa.GetPatchType() != types.ApplyPatchType {
 			return false, nil, nil
 		}
-		old, err := dyn.Tracker().Get(xrGVR, pa.GetNamespace(), pa.GetName())
+		live, err := dyn.Tracker().Get(xrGVR, pa.GetNamespace(), pa.GetName())
 		if err != nil {
 			return true, nil, err
 		}
-		u := &unstructured.Unstructured{}
-		must(t, json.Unmarshal(pa.GetPatch(), &u.Object))
-		u.SetManagedFields(old.(*unstructured.Unstructured).GetManagedFields())
-		return true, u, dyn.Tracker().Update(xrGVR, u, pa.GetNamespace())
+		applied := &unstructured.Unstructured{}
+		must(t, json.Unmarshal(pa.GetPatch(), &applied.Object))
+		opts := pa.GetPatchOptions()
+		out, err := fm.Apply(live, applied, opts.FieldManager, opts.Force != nil && *opts.Force)
+		if err != nil {
+			return true, nil, err
+		}
+		return true, out, dyn.Tracker().Update(xrGVR, out, pa.GetNamespace())
 	})
 	return dyn
+}
+
+// xrFieldManager is the API server's field manager of the PostgreSQLInstance
+// kind, schemaless as for a CRD that preserves unknown fields.
+func xrFieldManager(t *testing.T) *managedfields.FieldManager {
+	t.Helper()
+	gvk := xrGVR.GroupVersion().WithKind("PostgreSQLInstance")
+	fm, err := managedfields.NewDefaultFieldManager(managedfields.NewDeducedTypeConverter(), unstructuredScheme{}, unstructuredScheme{},
+		unstructuredScheme{}, gvk, gvk.GroupVersion(), "", nil)
+	must(t, err)
+	return fm
+}
+
+func newXR() *unstructured.Unstructured {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(xrGVR.GroupVersion().WithKind("PostgreSQLInstance"))
+	return u
+}
+
+// unstructuredScheme converts, defaults and creates unstructured objects of
+// one version, as the API server does for a CRD.
+type unstructuredScheme struct{}
+
+func (unstructuredScheme) Convert(in, out, _ any) error {
+	out.(*unstructured.Unstructured).Object = runtime.DeepCopyJSON(in.(*unstructured.Unstructured).Object)
+	return nil
+}
+
+func (unstructuredScheme) ConvertToVersion(in runtime.Object, _ runtime.GroupVersioner) (runtime.Object, error) {
+	return in, nil
+}
+
+func (unstructuredScheme) ConvertFieldLabel(_ schema.GroupVersionKind, label, value string) (string, string, error) {
+	return label, value, nil
+}
+
+func (unstructuredScheme) Default(runtime.Object) {}
+
+func (unstructuredScheme) New(gvk schema.GroupVersionKind) (runtime.Object, error) {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(gvk)
+	return u, nil
 }
 
 // newRunner is a fresh runner of the env, as after a restart.
 func (e *adapterEnv) newRunner() *Runner {
 	verify, handoffs, err := LoadVerifier(e.trustDir, cid)
 	must(e.t, err)
+	placement, err := LoadHandoffPlacement(e.trustDir)
+	must(e.t, err)
 	adapterKey := e.adapter
-	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
+	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Placement: placement, Registry: "ghcr.io/acme", Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
 		Pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
 			if ref != offeringRepo+"@"+offeringDig {
 				return nil, errors.New("no such offering " + ref)
@@ -478,6 +530,70 @@ func TestAdapterRefusesIntentWithWrongPlanDigest(t *testing.T) {
 	e.tick()
 	if e.object() != nil {
 		t.Fatal("an intent whose changes are not its plan digest's was applied")
+	}
+}
+
+// The create records the adapter as an Update manager; the update moves
+// those fields to its Apply manager first, so it applies without a conflict
+// with the adapter's own create.
+func TestRunnerUpdatesWhatItCreated(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := e.object()
+	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); got != float64(30) || u.GetAnnotations()[AnnotationIntentSeq] != "2" {
+		t.Fatalf("the update was not applied: %+v, logs %v", u, e.logs)
+	}
+	var ops []metav1.ManagedFieldsOperationType
+	for _, f := range u.GetManagedFields() {
+		if f.Manager == FieldManager {
+			ops = append(ops, f.Operation)
+		}
+	}
+	if !slices.Equal(ops, []metav1.ManagedFieldsOperationType{metav1.ManagedFieldsOperationApply}) {
+		t.Fatalf("the adapter's managers are %v, want one Apply manager", ops)
+	}
+}
+
+// A field another manager changed is not overwritten: the change is
+// reported Insufficient and the log names the manager and the field.
+func TestRunnerReportsAConflictWithAnotherManager(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	live := e.object()
+	edited := live.DeepCopy()
+	must(t, unstructured.SetNestedField(edited.Object, int64(25), "spec", "storageGB"))
+	out, err := xrFieldManager(t).Update(live, edited, "kubectl-edit")
+	must(t, err)
+	must(t, e.dyn.Tracker().Update(xrGVR, out, "team-billing"))
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := e.object()
+	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); got != int64(25) || u.GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatalf("another manager's change was overwritten: %+v", u)
+	}
+	if r := e.reports(); r[len(r)-1].Outcome != evidence.Insufficient {
+		t.Fatalf("reports %+v", r)
+	}
+	if !e.logged("not overwritten") || !e.logged(`conflict with \"kubectl-edit\"`) || !e.logged(".spec.storageGB") {
+		t.Fatalf("the conflict does not name the manager and the field: %v", e.logs)
+	}
+}
+
+// A failed move of the create's fields to the Apply manager is retried.
+func TestRunnerRetriesAFailedManagerUpgrade(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.dyn.PrependReactor("patch", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		return a.(k8stesting.PatchActionImpl).GetPatchType() == types.JSONPatchType, nil, errors.New("boom")
+	})
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	if err := e.runner.Tick(t.Context()); err == nil || e.object().GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatalf("a failed upgrade was no error: %v", err)
 	}
 }
 
@@ -989,6 +1105,24 @@ func TestAdapterRefusesUnscopedMemberKey(t *testing.T) {
 	}
 }
 
+// TestAdapterKeepsHandoffPostQuantumRule: the hand-off entry carries the
+// hub's record trust rule, so a classical member key verifies nothing even
+// when the adapter's own trust files name no rule.
+func TestAdapterKeepsHandoffPostQuantumRule(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, member, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(member.Public())
+	b, _ := json.Marshal(delivery.TrustConfig{RequirePostQuantum: []string{delivery.KindRecord}, Keys: []delivery.TrustedKey{{
+		PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), Streams: []string{delivery.ProvisionHandoffStream(cid, "m1")}}}})
+	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), b, 0o600))
+	e.runner = e.newRunner()
+	e.push(member, handoffIntent(1))
+	e.tick()
+	if e.object() != nil {
+		t.Fatal("a classical member key applied a hand-off under requirePostQuantum")
+	}
+}
+
 func TestLoadVerifierRefusesUnparsableHandoffFile(t *testing.T) {
 	e := newAdapterEnv(t)
 	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), []byte("keys: [{bogus: 1}]"), 0o600))
@@ -1213,5 +1347,170 @@ func TestRunnerReportsAnAppliedObjectAgainWhenItChanges(t *testing.T) {
 	e.tick()
 	if n := len(e.reports()); n != 3 {
 		t.Fatalf("an unchanged object past wrapReportEvery: %d reports", n)
+	}
+}
+
+// writeHandoffTrust writes the hand-off trust file trusting each member's
+// key for its own hand-off stream only.
+func (e *adapterEnv) writeHandoffTrust(keys map[string]ed25519.PrivateKey) {
+	e.t.Helper()
+	var t delivery.TrustConfig
+	for m, key := range keys {
+		der, _ := x509.MarshalPKIXPublicKey(key.Public())
+		t.Keys = append(t.Keys, delivery.TrustedKey{PublicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+			Streams: []string{delivery.ProvisionHandoffStream(cid, m)}})
+	}
+	b, _ := json.Marshal(t)
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), b, 0o600))
+}
+
+// handoffChange is member m's hand-off intent at seq with one control-plane
+// change of action on invoices' database.
+func handoffChange(m string, seq int64, action string, vals map[string]any) delivery.ProvisionIntent {
+	p := intent(seq, action, vals)
+	p.Cluster, p.Hub = m, cid
+	p.Changes[0].RendersOn, p.Changes[0].Cluster = "control-plane", cid
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	return p
+}
+
+// TestHandoffStreamChangesOnlyWhatItWrote: a member's hand-off stream never
+// updates or deletes an object the hub's own stream or another member wrote,
+// whatever seq it claims; it changes what it created itself; and a hand-off
+// stream that skips seqs is applied no further (sec-c p12 F14).
+func TestHandoffStreamChangesOnlyWhatItWrote(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, m1, _ := ed25519.GenerateKey(rand.Reader)
+	_, m2, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	e.runner = e.newRunner()
+	// The hub's own stream creates the database.
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	hub := e.object()
+	if hub == nil || hub.GetAnnotations()[AnnotationIntentStream] != delivery.ProvisionIntentStream(cid) {
+		t.Fatalf("the hub's object: %v", hub)
+	}
+	// m2 updates and deletes it with seqs past the hub's: refused.
+	e.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	e.push(m2, handoffChange("m2", 2, delivery.ProvisionUpdate, values(500)))
+	e.push(m2, handoffChange("m2", 3, delivery.ProvisionDelete, nil))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "1" {
+		t.Fatalf("a member changed the hub's object: %v", got)
+	}
+	// The hub's own stream still updates it afterwards: m2's seq locked nothing.
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	if got := e.object(); got == nil || got.GetAnnotations()[AnnotationIntentSeq] != "2" {
+		t.Fatalf("the hub's own update after a member's claimed seq: %v", got)
+	}
+
+	// A member changes what it created itself, and nothing another wrote.
+	f := newAdapterEnv(t)
+	f.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1, "m2": m2})
+	f.runner = f.newRunner()
+	f.push(m1, handoffChange("m1", 1, delivery.ProvisionCreate, values(20)))
+	f.tick()
+	f.push(m2, handoffChange("m2", 1, delivery.ProvisionCreate, values(20)))
+	f.push(m2, handoffChange("m2", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() == nil {
+		t.Fatal("another member deleted m1's object")
+	}
+	f.push(m1, handoffChange("m1", 2, delivery.ProvisionDelete, nil))
+	f.tick()
+	if f.object() != nil {
+		t.Fatal("m1 could not delete what it created")
+	}
+
+	// A hand-off stream that skips seqs is applied no further.
+	g := newAdapterEnv(t)
+	g.writeTrust(HandoffTrustFile, m1, []string{delivery.ProvisionHandoffStream(cid, "m1")})
+	g.runner = g.newRunner()
+	g.push(m1, handoffChange("m1", 3, delivery.ProvisionCreate, values(20)))
+	g.tick()
+	if g.object() != nil {
+		t.Fatal("a hand-off intent past a gap was applied")
+	}
+}
+
+// writePlacement writes the hub's verified placement policy with rules, as
+// the hub's promoter publishes it.
+func (e *adapterEnv) writePlacement(rules ...delivery.PlacementRule) {
+	e.t.Helper()
+	b, _ := json.Marshal(delivery.PlacementPolicy{Rules: rules, At: "2026-12-07T00:00:00Z"})
+	must(e.t, os.WriteFile(filepath.Join(e.trustDir, HandoffPlacementFile), b, 0o600))
+}
+
+// TestHandoffCreatesOnlyWhatThePlacementPlaces: a member's hand-off creates
+// a claim on the hub only in the namespace, for the service and environment
+// a rule of the hub's verified placement policy places on that member, and
+// only from an offering under the hub's registry; with no placement policy
+// it creates nothing (sec-c p12 F14).
+func TestHandoffCreatesOnlyWhatThePlacementPlaces(t *testing.T) {
+	_, m1, _ := ed25519.GenerateKey(rand.Reader)
+	placed := delivery.PlacementRule{Name: "billing", ClusterUIDs: []string{"m1"}, Services: []string{"invoices"},
+		Environments: []string{"staging"}, Namespace: "team-billing"}
+	for name, tc := range map[string]struct {
+		rules  []delivery.PlacementRule
+		none   bool
+		mutate func(*delivery.ProvisionIntent)
+		code   refusal.Code
+	}{
+		"placed":              {rules: []delivery.PlacementRule{placed}},
+		"another namespace":   {rules: []delivery.PlacementRule{{Name: "n", Environments: []string{"*"}, Namespace: "team-other"}}, code: refusal.HandoffOutOfScope},
+		"another service":     {rules: []delivery.PlacementRule{{Name: "s", Services: []string{"payments"}, Environments: []string{"staging"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"another member":      {rules: []delivery.PlacementRule{{Name: "m", ClusterUIDs: []string{"m2"}, Environments: []string{"staging"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"another environment": {rules: []delivery.PlacementRule{{Name: "e", Environments: []string{"prod"}, Namespace: "team-billing"}}, code: refusal.HandoffOutOfScope},
+		"no placement policy": {none: true, code: refusal.HandoffOutOfScope},
+		"foreign offering repo": {rules: []delivery.PlacementRule{placed}, code: refusal.HandoffRepositoryNotAllowed,
+			mutate: func(p *delivery.ProvisionIntent) {
+				p.Changes[0].OfferingRepository = "evil.example.com/acme/offerings/postgresql"
+			}},
+		"foreign adapter repo": {rules: []delivery.PlacementRule{placed}, code: refusal.HandoffRepositoryNotAllowed,
+			mutate: func(p *delivery.ProvisionIntent) {
+				p.Changes[0].Adapter, p.Changes[0].AdapterDigest = "ghcr.io/acmeevil/adapter", offeringDig
+			}},
+	} {
+		e := newAdapterEnv(t)
+		e.writeHandoffTrust(map[string]ed25519.PrivateKey{"m1": m1})
+		if tc.none {
+			must(t, os.Remove(filepath.Join(e.trustDir, HandoffPlacementFile)))
+		} else {
+			e.writePlacement(tc.rules...)
+		}
+		e.runner = e.newRunner()
+		p := handoffChange("m1", 1, delivery.ProvisionCreate, values(20))
+		if tc.mutate != nil {
+			tc.mutate(&p)
+			p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+		}
+		e.push(m1, p)
+		e.tick()
+		switch {
+		case tc.code == "" && e.object() == nil:
+			t.Fatalf("%s: a placed hand-off created nothing: %v", name, e.logs)
+		case tc.code != "" && (e.object() != nil || !e.logged(string(tc.code))):
+			t.Fatalf("%s: applied %v, logs %v", name, e.object() != nil, e.logs)
+		}
+	}
+}
+
+// TestLoadHandoffPlacement: an absent file is no policy; an undecodable
+// or unreadable one is an error naming the file.
+func TestLoadHandoffPlacement(t *testing.T) {
+	dir := t.TempDir()
+	if p, err := LoadHandoffPlacement(dir); p != nil || err != nil {
+		t.Fatalf("absent: %v %v", p, err)
+	}
+	must(t, os.WriteFile(filepath.Join(dir, HandoffPlacementFile), []byte(`{"rules":[],"bogus":1}`), 0o600))
+	if _, err := LoadHandoffPlacement(dir); err == nil || !strings.Contains(err.Error(), HandoffPlacementFile) {
+		t.Fatalf("undecodable: %v", err)
+	}
+	must(t, os.Remove(filepath.Join(dir, HandoffPlacementFile)))
+	must(t, os.Mkdir(filepath.Join(dir, HandoffPlacementFile), 0o700))
+	if _, err := LoadHandoffPlacement(dir); err == nil {
+		t.Fatal("an unreadable placement file was no error")
 	}
 }

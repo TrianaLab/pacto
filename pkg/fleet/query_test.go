@@ -162,8 +162,8 @@ func TestDomainSearch_SameNameAcrossDomains(t *testing.T) {
 	}
 	// Deterministic order by service key: east/shared before west/shared.
 	if len(res.Services) != 2 ||
-		!containsStr(res.Services[0].Sources, "east") ||
-		!containsStr(res.Services[1].Sources, "west") {
+		!slices.Contains(res.Services[0].Sources, "east") ||
+		!slices.Contains(res.Services[1].Sources, "west") {
 		t.Errorf("results not deterministically ordered by key: %+v", res.Services)
 	}
 }
@@ -412,7 +412,7 @@ func TestGetService(t *testing.T) {
 	if len(capA.Skills) == 0 {
 		t.Error("leaf-svc revision should expose skills")
 	}
-	if !containsStr(leaf.Dependents, "alpha") {
+	if !slices.Contains(leaf.Dependents, "alpha") {
 		t.Errorf("leaf-svc dependents should include alpha, got %v", leaf.Dependents)
 	}
 	if len(leaf.Revisions) != 1 {

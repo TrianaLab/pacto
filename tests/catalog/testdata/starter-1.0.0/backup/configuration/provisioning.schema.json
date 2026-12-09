@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Backup",
+  "description": "Scheduled backups of one service's namespace and its stateful claims.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-restore": ["namespace", "snapshot"],
+  "required": [
+    "class",
+    "storageLocation"
+  ],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "How backups are taken: velero runs a Velero Schedule for the service's namespace.",
+      "enum": [
+        "velero"
+      ],
+      "x-pacto-tier": "contract"
+    },
+    "method": {
+      "type": "string",
+      "description": "csiSnapshot (volume snapshots), fileCopy (file-level copy) or databaseNative (the claimed database's own backup), set once.",
+      "enum": [
+        "csiSnapshot",
+        "fileCopy",
+        "databaseNative"
+      ],
+      "default": "csiSnapshot",
+      "x-pacto-tier": "contract"
+    },
+    "volumeSnapshotClass": {
+      "type": "object",
+      "description": "The CSI VolumeSnapshotClass the csiSnapshot method snapshots with, and the CSI driver it belongs to. Unset, Velero picks the driver's class labelled velero.io/csi-volumesnapshot-class.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "driver"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The VolumeSnapshotClass name.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "driver": {
+          "type": "string",
+          "description": "The CSI driver of the class, such as ebs.csi.aws.com.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 63
+        }
+      },
+      "x-pacto-tier": "tunable"
+    },
+    "schedule": {
+      "type": "string",
+      "description": "When a backup runs, as a five-field cron expression.",
+      "pattern": "^([0-9*/,-]+ ){4}[0-9*/,-]+$",
+      "maxLength": 64,
+      "default": "0 2 * * *",
+      "x-pacto-tier": "tunable"
+    },
+    "retentionDays": {
+      "type": "integer",
+      "description": "How long a backup is kept, in days.",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 30,
+      "x-pacto-tier": "tunable"
+    },
+    "storageLocation": {
+      "type": "string",
+      "description": "The Velero backup storage location, the bucket the platform team names for it.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-tier": "contract"
+    }
+  }
+}

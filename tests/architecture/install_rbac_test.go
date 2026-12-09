@@ -15,6 +15,10 @@ import (
 // installGroups are the Crossplane groups whose writes install a producer.
 var installGroups = []string{"pkg.crossplane.io", "apiextensions.crossplane.io", "*"}
 
+// configResources are Crossplane kinds that hold data and install nothing:
+// the operator writes the member baseline EnvironmentConfig.
+var configResources = []string{"environmentconfigs"}
+
 // installerRole is the one Pacto role that may write them (KB-S5-2).
 const installerRole = "pacto-operator-producer-installer"
 
@@ -33,7 +37,7 @@ type rbacRole struct {
 // TestCoreHoldsNoInstallRBAC renders the chart under every profile and
 // fails on any Pacto ClusterRole or Role but the producer installer's that
 // may write a Crossplane package or composition. The roles the upstream
-// Crossplane install renders (idp.crossplane.install) are Crossplane's own.
+// Crossplane install renders (platform.crossplane.install) are Crossplane's own.
 func TestCoreHoldsNoInstallRBAC(t *testing.T) {
 	helm, err := exec.LookPath("helm")
 	if err != nil {
@@ -44,10 +48,10 @@ func TestCoreHoldsNoInstallRBAC(t *testing.T) {
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/recorder"}
 	sawInstaller := false
 	for name, extra := range map[string][]string{
-		"default":             nil,
-		"idp":                 {"--set", "profile=idp"},
-		"idp with crossplane": {"--set", "profile=idp", "--set", "idp.crossplane.install=true"},
-		"hardened and idp":    {"--set", "profile={hardened,idp}", "--set", "controller.watchNamespaces={payments}"},
+		"default":                     nil,
+		"platform":                    {"--set", "profile=platform"},
+		"platform with crossplane":    {"--set", "profile=platform", "--set", "platform.crossplane.install=true"},
+		"platform at scope namespace": {"--set", "profile=platform", "--set", "scope=namespace", "--set", "controller.watchNamespaces={payments}"},
 	} {
 		out, err := exec.Command(helm, append(slices.Clone(base), extra...)...).Output()
 		if err != nil {
@@ -66,7 +70,8 @@ func TestCoreHoldsNoInstallRBAC(t *testing.T) {
 			}
 			for _, rule := range r.Rules {
 				if !slices.ContainsFunc(rule.APIGroups, func(g string) bool { return slices.Contains(installGroups, g) }) ||
-					!slices.ContainsFunc(rule.Verbs, func(v string) bool { return v != "get" && v != "list" && v != "watch" }) {
+					!slices.ContainsFunc(rule.Verbs, func(v string) bool { return v != "get" && v != "list" && v != "watch" }) ||
+					len(rule.Resources) > 0 && !slices.ContainsFunc(rule.Resources, func(r string) bool { return !slices.Contains(configResources, r) }) {
 					continue
 				}
 				if r.Metadata.Name == installerRole && r.Kind == "ClusterRole" {

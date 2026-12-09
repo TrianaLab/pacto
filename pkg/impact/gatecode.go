@@ -11,7 +11,7 @@ const (
 	// Unverified.
 	GateCodePolicyReferrersFailUnplaced = "POLICY_REFERRERS_FAIL_UNPLACED"
 	GateCodePolicyUnchecked             = "POLICY_UNCHECKED"
-	GateCodeServiceNotInFleet           = "SERVICE_NOT_IN_FLEET"
+	GateCodeServiceNotInFleet           = LimitationServiceNotInFleet
 	GateCodeServiceNameInferred         = LimitationServiceNameInferred
 	GateCodeAnswerPartial               = "ANSWER_PARTIAL"
 	GateCodeClustersUnread              = fleet.LimitationClustersUnread
@@ -72,7 +72,7 @@ func (r *Result) classifiedCode() string {
 		return GateCodeNotBreaking
 	}
 	switch {
-	case hasCode(r.Limitations, "SERVICE_NOT_IN_FLEET"):
+	case hasCode(r.Limitations, LimitationServiceNotInFleet):
 		return GateCodeServiceNotInFleet
 	case r.nameInferred() != "":
 		return GateCodeServiceNameInferred

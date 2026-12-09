@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
@@ -53,7 +54,7 @@ type ProvisioningStatus struct {
 	Conformance   string     `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
 	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
 	Wired         string     `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
-	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource"`
+	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage,values-unobservable" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched, values-unobservable for a Helm release whose values its provider does not report (mismatches lists where its render differs from the values captured at draft, evidence only); empty for any other resource"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
 	// usageNotReportedBy is the producer of the current signed report when it
 	// states it reports no usage; never serialized.
@@ -114,12 +115,19 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 		Message: fmt.Sprintf("%d provisioning records were invalid and dropped", invalid)}}
 }
 
+// printable reports whether s holds only printable runes: no control
+// character a terminal would run and no format character (zero-width, bidi
+// override) that would make two values read the same.
+func printable(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
 // validProvisioning applies the ResourceProvisioned rules to a raw record: a
 // named consumer revision with a complete digest and entry, a producer with only printable characters, a known outcome, the payload (all but the
 // environment) only for an Observed outcome, and an observedAt no more than MaxProvisioningClockSkew
 // after the time it was accepted (now for a record with no accept time).
 func validProvisioning(raw RawProvisioning, now time.Time) bool {
-	if raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
+	if raw.Service == "" || !digest.Valid(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
 		(raw.Kind != provisioningConfiguration && raw.Kind != provisioningDependency) || !evidence.Outcome(raw.Outcome).Valid() {
 		return false
 	}
@@ -127,7 +135,7 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	// adapter's name, so a control character a terminal would run drops the record.
 	// Format characters (zero-width, bidi overrides) are refused too, as
 	// externalRef's are: they would make two producers read the same.
-	if strings.ContainsFunc(raw.Producer, func(r rune) bool { return !unicode.IsPrint(r) }) {
+	if !printable(raw.Producer) {
 		return false
 	}
 	if aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
@@ -190,29 +198,64 @@ func provisioningUse(rel *Relationship) bool {
 // name, with one counted limitation per source that names no service, then
 // keeps the newest MaxProvisioningRecords.
 func matchProvisioning(snap *FleetSnapshot) {
+	snap.Provisioning = keepUsed(snap, snap.Provisioning, LimitationProvisioningUnmatched, "provisioning")
+	snap.Provisioning, snap.provisioningDropped = boundNewest(snap, snap.Provisioning, MaxProvisioningRecords, LimitationProvisioningTruncated, "provisioning")
+}
+
+// usedReport is a provider report about one consumer entry.
+type usedReport[T any] interface {
+	*T
+	reportRecord
+	use() provisioningKey
+	source() string
+}
+
+// keepUsed drops the reports that name no use of snap ([useKeys]), with one
+// counted limitation per source that names no service.
+func keepUsed[T any, P usedReport[T]](snap *FleetSnapshot, recs []T, code, noun string) []T {
 	uses := useKeys(snap)
 	unmatched := map[string]int{}
-	snap.Provisioning = slices.DeleteFunc(snap.Provisioning, func(rec ProvisioningRecord) bool {
-		if uses[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}] {
+	recs = slices.DeleteFunc(recs, func(rec T) bool {
+		if uses[P(&rec).use()] {
 			return false
 		}
-		unmatched[rec.Source]++
+		unmatched[P(&rec).source()]++
 		return true
 	})
 	for _, src := range slices.Sorted(maps.Keys(unmatched)) {
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationProvisioningUnmatched, Source: src,
-			Message: fmt.Sprintf("%d provisioning reports name no contract revision in this snapshot or a use it resolves", unmatched[src])})
+		snap.Limitations = append(snap.Limitations, Limitation{Code: code, Source: src,
+			Message: fmt.Sprintf("%d %s reports name no contract revision in this snapshot or a use it resolves", unmatched[src], noun)})
 	}
-	if len(snap.Provisioning) > MaxProvisioningRecords {
-		slices.SortStableFunc(snap.Provisioning, func(a, b ProvisioningRecord) int { return b.at().Compare(a.at()) })
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationProvisioningTruncated,
-			Message: fmt.Sprintf("%d provisioning reports exceed the limit of %d; the oldest were dropped", len(snap.Provisioning), MaxProvisioningRecords)})
-		snap.provisioningDropped = map[ServiceKey]int{}
-		for _, rec := range snap.Provisioning[MaxProvisioningRecords:] {
-			snap.provisioningDropped[rec.ServiceKey]++
-		}
-		snap.Provisioning = snap.Provisioning[:MaxProvisioningRecords]
+	return recs
+}
+
+// boundNewest keeps the newest limit reports (ties keep their order), with one
+// limitation for the fleet-wide drop, and counts the dropped reports per
+// consumer service so a restricted view can say how many of its own were
+// dropped. dropped is nil when nothing was.
+func boundNewest[T any, P usedReport[T]](snap *FleetSnapshot, recs []T, limit int, code, noun string) (kept []T, dropped map[ServiceKey]int) {
+	if len(recs) <= limit {
+		return recs, nil
 	}
+	slices.SortStableFunc(recs, func(a, b T) int { return P(&b).at().Compare(P(&a).at()) })
+	snap.Limitations = append(snap.Limitations, Limitation{Code: code,
+		Message: fmt.Sprintf("%d %s reports exceed the limit of %d; the oldest were dropped", len(recs), noun, limit)})
+	dropped = map[ServiceKey]int{}
+	for i := range recs[limit:] {
+		dropped[P(&recs[limit+i]).use().service]++
+	}
+	return recs[:limit], dropped
+}
+
+// indexByUse groups recs by the consumer entry they are about, so each use
+// looks up its own instead of scanning every report.
+func indexByUse[T any, P usedReport[T]](recs []T) map[provisioningKey][]P {
+	idx := map[provisioningKey][]P{}
+	for i := range recs {
+		rec := P(&recs[i])
+		idx[rec.use()] = append(idx[rec.use()], rec)
+	}
+	return idx
 }
 
 // useKeys is every consumer entry of snap a provider may report on.
@@ -256,15 +299,9 @@ func sortProvisioning(recs []ProvisioningRecord) {
 }
 
 // provisioningIndex groups the snapshot's reports by the consumer entry they
-// are about, so each use looks up its own instead of scanning every report.
+// are about.
 func (q *Query) provisioningIndex() map[provisioningKey][]*ProvisioningRecord {
-	idx := map[provisioningKey][]*ProvisioningRecord{}
-	for i := range q.snap.Provisioning {
-		rec := &q.snap.Provisioning[i]
-		k := provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}
-		idx[k] = append(idx[k], rec)
-	}
-	return idx
+	return indexByUse(q.snap.Provisioning)
 }
 
 // provisioningSlot is one status of a use: an environment and the consumer
@@ -630,7 +667,11 @@ func newestReport[R reportRecord](recs []R) R {
 }
 
 func (r *ProvisioningRecord) origin() string { return r.Source + "\x00" + r.Producer }
-func (r *ProvisioningRecord) env() string    { return r.Environment }
+func (r *ProvisioningRecord) source() string { return r.Source }
+func (r *ProvisioningRecord) use() provisioningKey {
+	return provisioningKey{r.ServiceKey, r.Digest, r.Kind, r.Name}
+}
+func (r *ProvisioningRecord) env() string { return r.Environment }
 
 // staleReport reports whether r is older than the provisioning window.
 func (q *Query) staleReport(r *ProvisioningRecord) bool {
@@ -648,6 +689,7 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 // current reports (fresh, about the current consumer revision) can disagree or
 // speak for the slot; with none, the newest report explains the Unknown.
 func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs map[string]*ContractRevision, current *ContractRevision) ProvisioningStatus {
+	current = q.slotRevision(env, recs, current)
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
 	currentReports := slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
@@ -697,6 +739,42 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	return st
 }
 
+// slotRevision is the consumer revision the slot env of recs speaks for:
+// the one running in env, else current. A newer revision published but
+// running nowhere there has nothing to report yet.
+func (q *Query) slotRevision(env string, recs []*ProvisioningRecord, current *ContractRevision) *ContractRevision {
+	if current == nil || len(recs) == 0 {
+		return current
+	}
+	if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
+		return r
+	}
+	return current
+}
+
+// runningRevision is the one revision every target of svc labelled env runs,
+// linked by digest; nil when env is empty, no target there is linked
+// exactly, or its targets run different revisions.
+func (q *Query) runningRevision(svc ServiceKey, env string) *ContractRevision {
+	s := q.snap.Services[svc]
+	if env == "" || s == nil {
+		return nil
+	}
+	var running *ContractRevision
+	for _, tk := range s.Targets {
+		t := q.snap.Targets[tk]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || t.RevisionMatch != revisionMatchExact || running != nil && running.Key != r.Key {
+			return nil
+		}
+		running = r
+	}
+	return running
+}
+
 // readStatements copies what rec, the report that speaks for st, states about
 // conformance and usage, when it is signed: an unsigned report states nothing.
 func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
@@ -704,7 +782,9 @@ func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
 		return
 	}
 	st.Mismatches, st.Wrap = slices.Clone(rec.Mismatches), rec.Wrap
-	if len(st.Mismatches) > 0 {
+	// A Helm release's mismatches are evidence captured at draft, never a
+	// difference found in what runs.
+	if len(st.Mismatches) > 0 && st.Wrap != evidence.WrapValuesUnobservable {
 		st.Conformance = conformanceMismatch
 	}
 	if rec.UsageNotReported {

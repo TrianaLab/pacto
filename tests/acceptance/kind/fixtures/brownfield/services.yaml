@@ -1,0 +1,48 @@
+# The two services acme's platform runs before Pacto, each with its database
+# claimed through XPostgres. orders reads its connection Secret in its pod
+# spec, so its pod only starts once the Composition wrote it.
+apiVersion: platform.acme.io/v1alpha1
+kind: XPostgres
+metadata: {name: orders-db, namespace: team-shop}
+spec:
+  storageGi: 20
+  crossplane: {compositionRef: {name: pg-small}}
+---
+apiVersion: platform.acme.io/v1alpha1
+kind: XPostgres
+metadata: {name: invoices-db, namespace: team-shop}
+spec:
+  storageGi: 100
+  crossplane: {compositionRef: {name: pg-large}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orders, namespace: team-shop, labels: {app: orders, team: shop}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: orders}}
+  template:
+    metadata: {labels: {app: orders}}
+    spec:
+      containers:
+      - name: app
+        image: registry.k8s.io/pause:3.9
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: DB_PORT
+          valueFrom: {secretKeyRef: {name: orders-db-conn, key: port}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoices, namespace: team-shop, labels: {app: invoices, team: shop}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoices}}
+  template:
+    metadata: {labels: {app: invoices}}
+    spec:
+      containers:
+      - name: app
+        image: registry.k8s.io/pause:3.9
+        imagePullPolicy: IfNotPresent
+        envFrom: [{secretRef: {name: invoices-db-conn}}]

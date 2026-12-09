@@ -3,7 +3,7 @@ package contract
 import (
 	"fmt"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // Range represents a parsed semver constraint range.
@@ -30,7 +30,7 @@ func (r Range) Contains(version string) bool {
 // Check reports whether version satisfies this range, with an error when version is not semver, so a
 // caller can tell "outside the range" from "no usable version".
 func (r Range) Check(version string) (bool, error) {
-	v, err := semver.NewVersion(version)
+	v, err := semver.Parse(version, semver.Lenient)
 	if err != nil {
 		return false, fmt.Errorf("invalid semver version %q: %w", version, err)
 	}

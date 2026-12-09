@@ -1,0 +1,50 @@
+# The envoyAiGateway adapter of the model interface: provider models through
+# the in-cluster Envoy AI Gateway, which holds the provider key. It
+# honours every core field and guarantee of the interface for the models it
+# serves (its classes). The offering's binding names the Secret holding
+# the provider key (providerAuthRef, a platform-owned extension).
+pactoVersion: "2.6"
+service:
+  name: model-envoy-ai-gateway
+  version: 1.0.0
+  summary: Provider models through the in-cluster Envoy AI Gateway, which holds the provider key
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/model:1.0.0
+    adapter: envoyAiGateway
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-ai-gateway readiness claim checks it.
+  - name: ai-gateway
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-ai-gateway
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: Envoy Gateway with a fail-closed rate limit and Envoy AI Gateway run and the provider key is synced; the check at the end of the setup steps passes

@@ -22,7 +22,7 @@ type TimelineCounts struct {
 	AcceptedUnknown int `json:"acceptedUnknown" doc:"Changes whose verification ended unknown and a person accepted it"`
 	Unverified      int `json:"unverified" doc:"Changes that succeeded and moved what the Stage runs but were never verified: an override, or a promote a rollback or override preempted"`
 	Released        int `json:"released" doc:"Changes that succeeded, moved what the Stage runs and verified: a promotion or rollback"`
-	Other           int `json:"other" doc:"Every other line: in flight, cancelled, rejected, expired, superseded, or a change that moved nothing"`
+	Other           int `json:"other" doc:"Every other line: in flight, cancelled, rejected, expired, superseded or a change that moved nothing"`
 }
 
 // TimelineBucket is one slice of a timeline's window.

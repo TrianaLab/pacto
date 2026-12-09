@@ -2,7 +2,7 @@
   import CopyableIdentifier from './CopyableIdentifier.svelte';
   import { ladderCommand } from '../lib/delivery.ts';
 
-  // The inbox's one installation ladder block (511-S5): the chain the chart declares,
+  // The inbox's installation ladder (511-S5): the chain the chart declares,
   // the rungs a person confirmed and, muted, the inferred rungs Pacto proposes, each a
   // leaf. One line; the sources sit in its details. The dashboard never signs: [Confirm]
   // hands a person the apiserver lets approve environmentladders the exact command.

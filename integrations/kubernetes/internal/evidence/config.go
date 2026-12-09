@@ -25,7 +25,7 @@ type Config struct {
 	// Enabled controls whether the operator manages an Evidence Server deployment.
 	Enabled bool
 
-	// Auto is --evidence-server-auto (profile idp): the reconciler runs the
+	// Auto is --evidence-server-auto (profile platform): the reconciler runs the
 	// server only while its Gate is on. Ignored when Enabled is set.
 	Auto bool
 
@@ -33,6 +33,11 @@ type Config struct {
 	// `pacto evidence serve`. Set at build time to couple it to the Pacto library
 	// version, same as the dashboard image. Not user-configurable.
 	Image string
+
+	// ImagePullSecrets names the Secrets the Evidence Server, the provider
+	// adapter and the producer installer pull their images with: the
+	// operator's own, in the operator namespace.
+	ImagePullSecrets []string
 
 	// Namespace is the operator's own namespace, where evidence resources live.
 	Namespace string

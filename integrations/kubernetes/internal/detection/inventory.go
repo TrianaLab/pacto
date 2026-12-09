@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // The inventory reads are list only: detection is uncached and opens no
@@ -57,7 +58,7 @@ type InventoryConfig struct {
 // source reads unknown, never absent.
 func (d *Detector) inventory(ctx context.Context, argoServed, fluxServed, helmServed bool, argoErr, fluxErr error) ([]detect.Entry, *detect.Clusters) {
 	in := detect.InventoryInput{AsOf: d.Now().UTC(), Cluster: d.Cluster, Granted: d.Inventory.SecretNamespaces, Errs: map[string]error{},
-		Hardened: d.Installation != nil && slices.Contains(d.Installation.Profile, "hardened")}
+		Hardened: d.Installation != nil && slices.Contains(d.Installation.Profile, fleet.ScopeNamespace)}
 	if len(d.Namespaces) > 0 {
 		in.Scoped = scopedReason
 	}
@@ -175,7 +176,13 @@ func (d *Detector) listMeta(ctx context.Context, gv, kind string, namespaces []s
 				return nil, err
 			}
 			for _, o := range l.Items {
-				out = append(out, detect.Meta{Kind: kind, Namespace: o.Namespace, Name: o.Name, Labels: o.Labels, Annotations: o.Annotations})
+				// Only the annotation the inventory reads is kept: kubectl's
+				// last-applied annotation on a Secret holds its data.
+				var ann map[string]string
+				if v, ok := o.Annotations[detect.ClusterUIDAnnotation]; ok {
+					ann = map[string]string{detect.ClusterUIDAnnotation: v}
+				}
+				out = append(out, detect.Meta{Kind: kind, Namespace: o.Namespace, Name: o.Name, Labels: o.Labels, Annotations: ann})
 			}
 			if next = l.Continue; next == "" {
 				break

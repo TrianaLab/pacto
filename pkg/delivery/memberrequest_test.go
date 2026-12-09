@@ -231,6 +231,11 @@ func TestRequestOutcomeRoundTrip(t *testing.T) {
 	if st, err := delivery.OpenRequestOutcome(b, nil, "", nil); err != nil || st.Predicate.Cluster != reqCluster {
 		t.Fatalf("unverified read: %v", err)
 	}
+	// Each key keeps the trust config's requirePostQuantum rule (sec-c P13b).
+	pq := &delivery.TrustConfig{Keys: trust.Keys, RequirePostQuantum: []string{delivery.KindRecord}}
+	if _, err := delivery.OpenRequestOutcome(b, pq, reqCluster, signing.OpenKey); err == nil || !strings.Contains(err.Error(), "ML-DSA") {
+		t.Fatalf("a classical key verified a request outcome under requirePostQuantum: %v", err)
+	}
 	if _, err := delivery.SignRequestOutcome(t.Context(), failSigner{}, delivery.NewRequestOutcomeStatement(outcome(delivery.RequestRaised))); err == nil {
 		t.Fatal("a failing signer signed")
 	}

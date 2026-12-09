@@ -112,3 +112,35 @@ func TestPlanSourcesNamespace(t *testing.T) {
 		t.Errorf("unreadable: %+v", v)
 	}
 }
+
+// TestPlanSourcesAdapterProofsAndInterfaces: the adapters' conformance
+// proofs and the interface reader come from the configured readers; with
+// none, every adapter's conformance and every interface reference is
+// unknown and says why, so a person decides.
+func TestPlanSourcesAdapterProofsAndInterfaces(t *testing.T) {
+	s := delivery.StageObject{}
+	refs := []string{"reg.example/adapters/postgresql/aws-rds@" + c1}
+	none := planSources{}
+	if got := none.AdapterProofs(context.Background(), s, refs); len(got) != 1 || got[0].Ref != refs[0] || got[0].Err != "the promoter reads no conformance proofs" {
+		t.Fatalf("no reader: %+v", got)
+	}
+	if r := none.Interfaces(context.Background(), s); r.Map != nil || r.Why != "the promoter reads no platform map" {
+		t.Fatalf("no reader: %+v", r)
+	}
+	var asked []string
+	read := planSources{Cluster{
+		AdapterProofs: func(_ context.Context, refs []string) []delivery.AdapterProofs {
+			asked = append(asked, refs...)
+			return []delivery.AdapterProofs{{Ref: refs[0], Publisher: "release@acme"}}
+		},
+		Interfaces: func(context.Context) delivery.InterfaceReader {
+			return delivery.InterfaceReader{Why: "the platform map could not be read: denied"}
+		},
+	}}
+	if got := read.AdapterProofs(context.Background(), s, refs); len(got) != 1 || got[0].Publisher != "release@acme" || !slices.Equal(asked, refs) {
+		t.Fatalf("reader: %+v asked %v", got, asked)
+	}
+	if r := read.Interfaces(context.Background(), s); r.Why != "the platform map could not be read: denied" {
+		t.Fatalf("reader: %+v", r)
+	}
+}

@@ -71,7 +71,8 @@ func actFor(t *testing.T, d deps) *app.Delivery {
 	t.Helper()
 	dyn, err := d.newDynamic()
 	expect(t, err == nil, "client: %v", err)
-	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now,
+		Vulnerabilities: d.revisionEvidence}
 }
 
 // mcpReadServer is `pacto mcp --delivery` over stdio with flags, built as
@@ -500,7 +501,7 @@ func TestMCPDashboardIdentityIsComplete(t *testing.T) {
 	d := readDeps(nil)
 	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, "pacto-delivery")
 	expect(t, id.newClient != nil && id.now != nil && id.registry != nil && id.served != nil && id.state != nil && id.reads != nil &&
-		id.revisions != nil && id.stageNS != nil && id.policyNS == "pacto-delivery", "incomplete identity: %+v", id)
+		id.stageNS != nil && id.policyNS == "pacto-delivery", "incomplete identity: %+v", id)
 	_, err := newDashDelivery(id, actFor(t, d), "").StageNamespaces(context.Background())
 	expect(t, err != nil, "the fake cannot list namespaces, and says so without panicking")
 }

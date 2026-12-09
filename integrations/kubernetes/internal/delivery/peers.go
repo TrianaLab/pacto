@@ -75,6 +75,9 @@ type Peers struct {
 type peerView struct {
 	why     string
 	members []delivery.ClusterJoinState
+	// hub is the hub's own snapshot, read for the Stages it records
+	// (PeerStages).
+	hub delivery.JoinCandidate
 }
 
 type peerVerdict struct {
@@ -103,25 +106,7 @@ func (p *Peers) upstream(ctx context.Context, svc delivery.ServiceRef, rung stri
 	if v.why != "" {
 		return nil, "upstream " + rung + " runs on another member, and " + v.why
 	}
-	var named []string
-	for _, r := range rules {
-		if r.Places(svc.Name, rung) {
-			named = append(named, r.ClusterUIDs...)
-		}
-	}
-	var hosts []delivery.ClusterJoinState
-	var streams [][]delivery.JoinStream
-	for _, m := range v.members {
-		if len(named) > 0 && !slices.Contains(named, m.UID) {
-			continue
-		}
-		ss := slices.DeleteFunc(slices.Clone(m.Streams), func(s delivery.JoinStream) bool {
-			return s.Service != svc || !delivery.SameEnvironment(s.Environment, rung)
-		})
-		if len(ss) > 0 || len(m.Environments) > 0 && len(delivery.HostedRungs([]delivery.LadderRung{{Name: rung}}, m.Environments)) == 1 {
-			hosts, streams = append(hosts, m), append(streams, ss)
-		}
-	}
+	hosts, streams := upstreamHosts(v.members, namedClusters(rules, svc, rung), svc, rung)
 	switch {
 	case len(hosts) == 0:
 		return nil, noTrustedPeer(rung)
@@ -143,6 +128,37 @@ func (p *Peers) upstream(ctx context.Context, svc delivery.ServiceRef, rung stri
 	key.Name, key.Role, key.Streams, key.UntilSeq, key.UntilRecord = "member-recorder:"+m.Name, "", []string{stream}, 0, ""
 	p.bind(bind, &key)
 	return &delivery.RemoteStage{Repository: m.StreamsRepository, Stream: stream}, ""
+}
+
+// namedClusters are the cluster UIDs the rules placing svc in rung name.
+func namedClusters(rules []delivery.PlacementRule, svc delivery.ServiceRef, rung string) []string {
+	var named []string
+	for _, r := range rules {
+		if r.Places(svc.Name, rung) {
+			named = append(named, r.ClusterUIDs...)
+		}
+	}
+	return named
+}
+
+// upstreamHosts are the members, limited to named when it names any, that
+// record a Stage stream of svc in rung or host rung, each with those streams.
+func upstreamHosts(members []delivery.ClusterJoinState, named []string, svc delivery.ServiceRef,
+	rung string) ([]delivery.ClusterJoinState, [][]delivery.JoinStream) {
+	var hosts []delivery.ClusterJoinState
+	var streams [][]delivery.JoinStream
+	for _, m := range members {
+		if len(named) > 0 && !slices.Contains(named, m.UID) {
+			continue
+		}
+		ss := slices.DeleteFunc(slices.Clone(m.Streams), func(s delivery.JoinStream) bool {
+			return s.Service != svc || !delivery.SameEnvironment(s.Environment, rung)
+		})
+		if len(ss) > 0 || len(m.Environments) > 0 && len(delivery.HostedRungs([]delivery.LadderRung{{Name: rung}}, m.Environments)) == 1 {
+			hosts, streams = append(hosts, m), append(streams, ss)
+		}
+	}
+	return hosts, streams
 }
 
 // bind sets the key of placement b, or removes it when k is nil.
@@ -213,7 +229,7 @@ func (p *Peers) read(ctx context.Context) peerView {
 		}
 	}
 	states, _ := delivery.JoinStates(hub, cands, recs)
-	v := peerView{}
+	v := peerView{hub: p.candidate(ctx, repo, hub)}
 	for _, st := range states {
 		if st.State == delivery.JoinApproved {
 			v.members = append(v.members, st)
@@ -361,7 +377,7 @@ func UpstreamReader(static *delivery.TrustConfig, member func(stream string) *de
 		if rd := readers[string(id)]; rd != nil {
 			return rd, ""
 		}
-		v, err := delivery.TrustConfig{Keys: append(slices.Clone(base.Keys), *k)}.Verifier(signing.OpenKey)
+		v, err := delivery.TrustConfig{Keys: append(slices.Clone(base.Keys), *k), RequirePostQuantum: base.RequirePostQuantum}.Verifier(signing.OpenKey)
 		if err != nil {
 			return nil, "the recorder key " + k.Name + " cannot verify records: " + err.Error()
 		}

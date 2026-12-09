@@ -12,7 +12,6 @@ package scope
 
 import (
 	"slices"
-	"strings"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -21,18 +20,14 @@ import (
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
+	"github.com/trianalab/pacto/v4/pkg/flagx"
 )
 
 // Namespaces merges --watch-namespaces (comma-separated) with the deprecated
 // --watch-namespace into one sorted list without duplicates. Nil means the
 // operator watches the whole cluster.
 func Namespaces(list, legacy string) []string {
-	var out []string
-	for s := range strings.SplitSeq(list+","+legacy, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
-	}
+	out := flagx.SplitList(list + "," + legacy)
 	slices.Sort(out)
 	return slices.Compact(out)
 }

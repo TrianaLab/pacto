@@ -25,7 +25,7 @@ export class ApiError extends Error {
   /** The fresh plan a PlanStale refusal carries. */
   plan?: DeliveryPlan;
   /** On PlanStale, the bound field that alone explains the difference
-   *  (reason, on-behalf-of person, both, or cause); empty when something else moved. */
+   *  (reason, on-behalf-of person, both or cause); empty when something else moved. */
   differs: string;
   /** On a 409 for a target key that names targets in more than one cluster, the
    *  cluster-qualified keys to choose from, each with its label; empty otherwise. */
@@ -91,7 +91,7 @@ export type ProvidersResult = JSON200<'fleet-providers'>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
-/** One building block, or with detail one view of it (GET /api/block/get). */
+/** One block, or with detail one view of it (GET /api/block/get). */
 export type BlockDetail = JSON200<'block-get'>;
 /** What installing a producer takes per member, its cloud identity included (detail install). */
 export type InstallDetail = NonNullable<BlockDetail['install']>;
@@ -141,6 +141,13 @@ export type DeliveryQuery<P extends keyof paths> =
   paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
+export type AdoptionPage = components['schemas']['AdoptionPage'];
+/** The block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
+export type BlockList = components['schemas']['BlockList'];
+export type BlockPlan = components['schemas']['BlockPlan'];
+export type BlockChange = components['schemas']['BlockChangeInput'];
+export type BlockPublished = components['schemas']['BlockPublished'];
+export type AdoptionRow = components['schemas']['Delivery.AdoptionRow'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
@@ -571,9 +578,6 @@ export const api = {
       throw e;
     }
   },
-  /** One pinned block: its summary, an offering's producer per environment included. */
-  blockGet: (ref: string): Promise<BlockDetail> =>
-    unwrap(client.GET('/api/block/get', { params: { query: { ref } } })),
   /** What installing the producer ref pins takes per member, only cluster when set. */
   blockInstall: async (ref: string, cluster?: string): Promise<InstallDetail | undefined> =>
     (await unwrap(client.GET('/api/block/get', { params: { query: { ref, detail: 'install', cluster } } }))).install,
@@ -681,6 +685,19 @@ export const api = {
     unwrap(client.GET('/api/delivery/inbox', { params: { query } })),
   deliveryEnvironments: (query: DeliveryQuery<'/api/delivery/environments'> = {}): Promise<DeliveryEnvironments> =>
     unwrap(client.GET('/api/delivery/environments', { params: { query } })),
+  /** The declared adoptions the caller may list; a Fleet host serves it whatever the delivery capability. */
+  deliveryAdoptions: (query: DeliveryQuery<'/api/delivery/adoptions'> = {}): Promise<AdoptionPage> =>
+    unwrap(client.GET('/api/delivery/adoptions', { params: { query } })),
+  // ── Blocks. A kind's own document (ref settings) is read with no registry; a pinned block answers its summary, an offering's producer per environment included. ──
+  blockGet: (query: DeliveryQuery<'/api/block/get'>): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query } })),
+  blockList: (query: DeliveryQuery<'/api/block/list'> = {}): Promise<BlockList> =>
+    unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Plans one block change and writes nothing. */
+  blockPlan: (body: BlockChange): Promise<BlockPlan> => unwrap(client.POST('/api/block/plan', { body })),
+  /** Publishes the change a person reviewed, bound to its intent digest. */
+  blockPublish: (body: BlockChange & { intentDigest: string }): Promise<BlockPublished> =>
+    unwrap(client.POST('/api/block/publish', { body })),
   deliveryAutonomy: (query: DeliveryQuery<'/api/delivery/autonomy'> = {}): Promise<DeliveryAutonomy> =>
     unwrap(client.GET('/api/delivery/autonomy', { params: { query } })),
   deliveryPublished: (query: DeliveryQuery<'/api/delivery/published'> = {}): Promise<DeliveryPublished> =>

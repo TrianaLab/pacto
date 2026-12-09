@@ -146,6 +146,15 @@ func TestImpactUnavailableOfferingText(t *testing.T) {
 	wantLines(t, got, "Event: offering postgresql unavailable  asOf")
 }
 
+// TestImpactPortabilityText: a retired offering's answer says which
+// canonical offering its consumers move to.
+func TestImpactPortabilityText(t *testing.T) {
+	res := &impact.Result{Service: "postgresql", Completeness: fleet.CompletenessComplete, Gate: impact.GateUnverified,
+		Portability: &impact.PortabilityImpact{Offering: "postgresql-legacy", MovesTo: "postgresql"}}
+	got := textOf(t, func(cmd *cobra.Command) error { return printImpactResult(cmd, res, "text") })
+	wantLines(t, got, "Portability of postgresql-legacy:\n  consumers move to the canonical offering postgresql\nRelease gate: ")
+}
+
 // TestFleetEntitiesOfferingHiddenProvidersText: a restricted row says how many
 // providers it leaves out, never naming them.
 func TestFleetEntitiesOfferingHiddenProvidersText(t *testing.T) {

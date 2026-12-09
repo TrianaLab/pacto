@@ -1,7 +1,7 @@
 # A member (514-S4): hub.url makes a joined cluster's operator dial the hub and
 # answer its per-person reviews with this cluster's SubjectAccessReview. It adds
 # the two flags, the optional CA mount and one RBAC rule, and nothing inbound:
-# no Service, Ingress, HTTPRoute or container port. Profile hardened renders no
+# no Service, Ingress, HTTPRoute or container port. Scope namespace renders no
 # ClusterRole, so it runs no review channel.
 suite: member
 templates:
@@ -149,7 +149,7 @@ tests:
 
   - it: TestHardenedMemberRunsNoChannel
     set:
-      profile: hardened
+      scope: namespace
       registry: ghcr.io/acme
       hub.url: https://pacto.acme.dev
       controller.watchNamespaces: [payments]
@@ -161,5 +161,5 @@ tests:
       - hasDocuments: {count: 0}
         template: templates/clusterrole.yaml
       - matchRegexRaw:
-          pattern: "Profile hardened: this member answers no hub reviews \\(a SubjectAccessReview needs a cluster role\\)"
+          pattern: "Scope namespace: this member answers no hub reviews \\(a SubjectAccessReview needs a cluster role\\)"
         template: templates/NOTES.txt

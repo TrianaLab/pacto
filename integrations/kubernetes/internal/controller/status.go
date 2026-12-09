@@ -56,23 +56,7 @@ func (r *PactoReconciler) populateContractStatus(pacto *pactov1.Pacto, lr *loade
 
 	// Interfaces (v2: Type is openapi/asyncapi/grpc, Ref not Contract)
 	for _, iface := range c.Interfaces {
-		ii := pactov1.InterfaceInfo{
-			Name:       iface.Name,
-			Type:       iface.Type,
-			Ref:        iface.Ref,
-			Visibility: iface.Visibility,
-			// ponytail: plain conversions; a field added to the contract type
-			// without one here stops the build instead of drifting silently.
-			CompatibilityEpoch: int32(iface.CompatibilityEpoch),
-			Port:               int32(iface.Port), // the schema bounds it to 1-65535
-		}
-		if l := iface.Lifecycle; l != nil {
-			ii.Lifecycle = new(pactov1.InterfaceLifecycleInfo(*l))
-		}
-		if g := iface.Guarantees; g != nil {
-			ii.Guarantees = new(pactov1.GuaranteesInfo(*g))
-		}
-		pacto.Status.Interfaces = append(pacto.Status.Interfaces, ii)
+		pacto.Status.Interfaces = append(pacto.Status.Interfaces, interfaceInfo(iface))
 	}
 
 	// Capabilities (v2)
@@ -85,64 +69,17 @@ func (r *PactoReconciler) populateContractStatus(pacto *pactov1.Pacto, lr *loade
 
 	// Configurations
 	for _, cfg := range c.Configurations {
-		ci := pactov1.ConfigurationInfo{
-			Name:      cfg.Name,
-			HasSchema: cfg.Schema != "",
-			Ref:       cfg.Ref,
-		}
-		for k, v := range cfg.Values {
-			ci.ValueKeys = append(ci.ValueKeys, k)
-			if s, ok := v.(string); ok && strings.HasPrefix(s, "secret://") {
-				ci.SecretKeys = append(ci.SecretKeys, k)
-			}
-		}
-		sort.Strings(ci.ValueKeys)
-		sort.Strings(ci.SecretKeys)
-		// Surface configuration content (declared keys + types) so consumers can
-		// render it without re-reading the bundle. Literal values win; otherwise
-		// extract from the bundled schema, or from the provider's for a ref.
-		if len(cfg.Values) > 0 {
-			ci.Properties = toSchemaProps(schemax.Values(cfg.Values))
-		} else if cfg.Schema != "" {
-			ci.Properties = schemaPropsFromBundle(lr.BundleFS, cfg.Schema)
-		} else if rr := refs[cfg.Name]; rr.Schema != nil {
-			ci.Properties = schemaPropsFromBundle(rr.ProviderFS, rr.SchemaPath)
-		}
-		pacto.Status.Configurations = append(pacto.Status.Configurations, ci)
+		pacto.Status.Configurations = append(pacto.Status.Configurations, configurationInfo(cfg, lr.BundleFS, refs))
 	}
 
 	// Dependencies
 	for _, dep := range c.Dependencies {
-		requires := make([]pactov1.RequirementInfo, 0, len(dep.Requires))
-		for _, req := range dep.Requires {
-			requires = append(requires, pactov1.RequirementInfo{Interface: req.Interface, GuaranteesInfo: pactov1.GuaranteesInfo(req.Guarantees)})
-		}
-		pacto.Status.Dependencies = append(pacto.Status.Dependencies, pactov1.DependencyInfo{
-			Requires:      requires,
-			Name:          dep.Name,
-			Ref:           dep.Ref,
-			Required:      dep.Required,
-			Compatibility: dep.Compatibility,
-			External:      dep.External,
-			Version:       dep.Version,
-		})
+		pacto.Status.Dependencies = append(pacto.Status.Dependencies, dependencyInfo(dep))
 	}
 
 	// Policies
 	for _, pol := range c.Policies {
-		pi := pactov1.PolicyInfo{
-			Name:      pol.Name,
-			HasSchema: pol.Schema != "",
-			Schema:    pol.Schema,
-			Ref:       pol.Ref,
-		}
-		// Surface policy schema content (title/description + keys) for local
-		// schemas so consumers can render it without re-reading the bundle.
-		if pol.Schema != "" {
-			pi.Properties = schemaPropsFromBundle(lr.BundleFS, pol.Schema)
-			pi.Title, pi.Description = schemaMetaFromBundle(lr.BundleFS, pol.Schema)
-		}
-		pacto.Status.Policies = append(pacto.Status.Policies, pi)
+		pacto.Status.Policies = append(pacto.Status.Policies, policyInfo(pol, lr.BundleFS))
 	}
 
 	// Metadata
@@ -152,6 +89,90 @@ func (r *PactoReconciler) populateContractStatus(pacto *pactov1.Pacto, lr *loade
 			pacto.Status.Metadata[k] = metadataString(v)
 		}
 	}
+}
+
+// interfaceInfo maps one contract interface to its status entry.
+func interfaceInfo(iface contract.Interface) pactov1.InterfaceInfo {
+	ii := pactov1.InterfaceInfo{
+		Name:       iface.Name,
+		Type:       iface.Type,
+		Ref:        iface.Ref,
+		Visibility: iface.Visibility,
+		// ponytail: plain conversions; a field added to the contract type
+		// without one here stops the build instead of drifting silently.
+		CompatibilityEpoch: int32(iface.CompatibilityEpoch),
+		Port:               int32(iface.Port), // the schema bounds it to 1-65535
+	}
+	if l := iface.Lifecycle; l != nil {
+		ii.Lifecycle = new(pactov1.InterfaceLifecycleInfo(*l))
+	}
+	if g := iface.Guarantees; g != nil {
+		ii.Guarantees = new(pactov1.GuaranteesInfo(*g))
+	}
+	return ii
+}
+
+// configurationInfo maps one contract configuration to its status entry.
+func configurationInfo(cfg contract.Configuration, bundle fs.FS, refs validation.ConfigRefs) pactov1.ConfigurationInfo {
+	ci := pactov1.ConfigurationInfo{
+		Name:      cfg.Name,
+		HasSchema: cfg.Schema != "",
+		Ref:       cfg.Ref,
+	}
+	for k, v := range cfg.Values {
+		ci.ValueKeys = append(ci.ValueKeys, k)
+		if s, ok := v.(string); ok && strings.HasPrefix(s, "secret://") {
+			ci.SecretKeys = append(ci.SecretKeys, k)
+		}
+	}
+	sort.Strings(ci.ValueKeys)
+	sort.Strings(ci.SecretKeys)
+	// Surface configuration content (declared keys + types) so consumers can
+	// render it without re-reading the bundle. Literal values win; otherwise
+	// extract from the bundled schema, or from the provider's for a ref.
+	if len(cfg.Values) > 0 {
+		ci.Properties = toSchemaProps(schemax.Values(cfg.Values))
+	} else if cfg.Schema != "" {
+		ci.Properties = schemaPropsFromBundle(bundle, cfg.Schema)
+	} else if rr := refs[cfg.Name]; rr.Schema != nil {
+		ci.Properties = schemaPropsFromBundle(rr.ProviderFS, rr.SchemaPath)
+	}
+	return ci
+}
+
+// dependencyInfo maps one contract dependency to its status entry.
+func dependencyInfo(dep contract.Dependency) pactov1.DependencyInfo {
+	requires := make([]pactov1.RequirementInfo, 0, len(dep.Requires))
+	for _, req := range dep.Requires {
+		requires = append(requires, pactov1.RequirementInfo{
+			Interface: req.Interface, GuaranteesInfo: pactov1.GuaranteesInfo(req.Guarantees),
+		})
+	}
+	return pactov1.DependencyInfo{
+		Requires:      requires,
+		Name:          dep.Name,
+		Ref:           dep.Ref,
+		Required:      dep.Required,
+		Compatibility: dep.Compatibility,
+		External:      dep.External,
+		Version:       dep.Version,
+	}
+}
+
+// policyInfo maps one contract policy to its status entry, surfacing local schema content
+// (title/description + keys) so consumers can render it without re-reading the bundle.
+func policyInfo(pol contract.Policy, bundle fs.FS) pactov1.PolicyInfo {
+	pi := pactov1.PolicyInfo{
+		Name:      pol.Name,
+		HasSchema: pol.Schema != "",
+		Schema:    pol.Schema,
+		Ref:       pol.Ref,
+	}
+	if pol.Schema != "" {
+		pi.Properties = schemaPropsFromBundle(bundle, pol.Schema)
+		pi.Title, pi.Description = schemaMetaFromBundle(bundle, pol.Schema)
+	}
+	return pi
 }
 
 // metadataString renders a metadata value for status.metadata: a string as is, anything else as

@@ -7,8 +7,9 @@ A golden path for a worker that consumes a durable message queue.
 - A skeleton in the language picked with `--language`: `go`, `python`,
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
   service root and `service.origin.skeleton` records it.
-- The `jobs` configuration on the `queue` offering (class `jetstream`, a
-  week of retention).
+- The `jobs` configuration on the `queue` interface (a week of retention),
+  provisioned in each environment through the offering your platform map
+  names for the interface there.
 - Environments `staging` and `production` with their largest message.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a tested idempotent handler, a dashboard and a runbook. The
@@ -18,8 +19,8 @@ A golden path for a worker that consumes a durable message queue.
 
 Services created from the path follow the ladder named `default`. Rename it
 to a ladder of your platform map in your copy: every environment of that
-ladder must offer `queue`, or a create from the path is refused with
-`OfferingNotAccepted` at the environment that lacks one.
+ladder must serve the `queue` interface under the platform map's
+`interfaces`, or a provision there is refused with `InterfaceNotServed`.
 
 ## Exposing the service
 
@@ -31,17 +32,17 @@ allowed domains:
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:1.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: gateway, host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
+    values: {host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
   - name: certificate
-    ref: oci://<registry>/certificate:1.0.0@sha256:<digest>
+    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: issued, host: <name>.<allowed domain>, issuer: <allowed issuer>}
+    values: {host: <name>.<allowed domain>, issuer: <allowed issuer>}
   - name: login
-    ref: oci://<registry>/oidc-auth:1.0.0@sha256:<digest>
+    ref: oci://<registry>/oidc-auth:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: oidc, identityProvider: <allowed identity provider>, route: route}
+    values: {identityProvider: <allowed identity provider>, route: route}
 ```
 
 The certificate is what the `tls-certificate` readiness check asks for.

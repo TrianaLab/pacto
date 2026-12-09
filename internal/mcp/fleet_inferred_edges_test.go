@@ -47,7 +47,7 @@ func TestFleetGraphToolInferredEdges(t *testing.T) {
 }
 
 func TestFleetGetToolReplacedFrom(t *testing.T) {
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(inferredEdgesFleet(t)), map[string]any{"service": "k8s:shop/Deployment/cart"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(inferredEdgesFleet(t), nil), map[string]any{"service": "k8s:shop/Deployment/cart"})
 	var out fleet.ServiceView
 	decode(t, res, &out)
 	r := out.ReplacedFrom

@@ -145,7 +145,7 @@ func (s *Server) fleetAccept(ctx context.Context, in *fleetAcceptInput) (*fleetA
 	}
 	ans, err := s.opts.AcceptPlan(ctx, key, rev, in.Body.FromDraft)
 	if err != nil {
-		return nil, impactHTTPError(err)
+		return nil, impactHTTPError(ctx, err)
 	}
 	// A plan of another service (a contract naming a hidden service's
 	// repository) answers as a hidden one.

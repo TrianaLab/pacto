@@ -91,35 +91,40 @@ func TestConformanceAfterApply(t *testing.T) {
 		if row.AfterApply == string(refusal.ProducerResourceNotAllowed) {
 			continue // what was composed, not the running values: crossplaneadapter.TestConformanceAfterApplyComposed drives it
 		}
-		t.Run(row.Name, func(t *testing.T) {
-			var consumer struct {
-				Configurations []struct {
-					Values map[string]any `json:"values"`
-				} `json:"configurations"`
-			}
-			raw, err := os.ReadFile(filepath.Join(root, "conformance", row.Fixture, "pacto.yaml"))
-			if err == nil {
-				err = yaml.Unmarshal(raw, &consumer)
-			}
-			if err != nil || len(consumer.Configurations) == 0 {
-				t.Fatalf("fixture %q: %v", row.Fixture, err)
-			}
-			running, _ := yaml.Marshal(consumer.Configurations[0].Values)
-			observations := offeringConfigInput(t, fstest.MapFS{"schema.json": {Data: schema}}, string(running))
-			p, err := observations[0].GetConfigurationObservation()
-			if err != nil || p.Conformant {
-				t.Fatalf("got %+v, %v, want a mismatch", p, err)
-			}
-			if !slices.ContainsFunc(p.Mismatches, func(m evidence.ParameterMismatch) bool {
-				return m.Code == row.AfterApply && strings.HasPrefix(m.Path, "values.")
-			}) {
-				t.Fatalf("mismatches %+v, want %s at a values path", p.Mismatches, row.AfterApply)
-			}
-		})
+		t.Run(row.Name, func(t *testing.T) { checkAfterApplyRow(t, root, row.Fixture, row.AfterApply, schema) })
 		ran++
 	}
 	if ran == 0 {
 		t.Fatal("no conformance row reaches after apply")
+	}
+}
+
+// checkAfterApplyRow judges the running values of one conformance fixture against the pg offering schema
+// and fails unless they mismatch with afterApply at a values path.
+func checkAfterApplyRow(t *testing.T, root, fixture, afterApply string, schema []byte) {
+	t.Helper()
+	var consumer struct {
+		Configurations []struct {
+			Values map[string]any `json:"values"`
+		} `json:"configurations"`
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "conformance", fixture, "pacto.yaml"))
+	if err == nil {
+		err = yaml.Unmarshal(raw, &consumer)
+	}
+	if err != nil || len(consumer.Configurations) == 0 {
+		t.Fatalf("fixture %q: %v", fixture, err)
+	}
+	running, _ := yaml.Marshal(consumer.Configurations[0].Values)
+	observations := offeringConfigInput(t, fstest.MapFS{"schema.json": {Data: schema}}, string(running))
+	p, err := observations[0].GetConfigurationObservation()
+	if err != nil || p.Conformant {
+		t.Fatalf("got %+v, %v, want a mismatch", p, err)
+	}
+	if !slices.ContainsFunc(p.Mismatches, func(m evidence.ParameterMismatch) bool {
+		return m.Code == afterApply && strings.HasPrefix(m.Path, "values.")
+	}) {
+		t.Fatalf("mismatches %+v, want %s at a values path", p.Mismatches, afterApply)
 	}
 }
 

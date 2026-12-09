@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 var ladderServices = []string{"payments", "orders", "cart", "search", "payments-api"}
@@ -120,7 +121,7 @@ func TestRungNamesAreDNSLabels(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	for _, r := range got {
-		if !dnsLabel(r.Name) {
+		if !k8sname.Label(r.Name) {
 			t.Fatalf("%q is not a DNS label", r.Name)
 		}
 	}
@@ -224,5 +225,46 @@ func TestProductionEnvironment(t *testing.T) {
 		if got := ProductionEnvironment(c.name, c.production); got != c.want {
 			t.Errorf("ProductionEnvironment(%q, %v) = %v", c.name, c.production, got)
 		}
+	}
+}
+
+// TestCapLifetimeRetiresATemporaryEnvironment: a temporary environment
+// retires once maxLifetime has passed since its first Stage, before its
+// expires; a persistent one, one already retiring, one with no Stage yet
+// and a map with no cap are left as they are.
+func TestCapLifetimeRetiresATemporaryEnvironment(t *testing.T) {
+	now := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	envs := []contract.Environment{{Name: "pr-1", Lifetime: contract.EnvironmentTemporary, Expires: "2027-01-01T00:00:00Z"},
+		{Name: "pr-2", Lifetime: contract.EnvironmentTemporary}, {Name: "prod", Lifetime: contract.EnvironmentPersistent}, {Name: "pr-3", Lifetime: contract.EnvironmentTemporary}}
+	created := func(env string) (time.Time, bool) { return now.Add(-15 * 24 * time.Hour), env != "pr-2" }
+	desired := func() []DesiredEnvironment {
+		return []DesiredEnvironment{{Name: "pr-1"}, {Name: "pr-2"}, {Name: "prod"}, {Name: "pr-3", RetireFrom: "2026-11-01T00:00:00Z"}, {Name: "ladder-only"}}
+	}
+	d := desired()
+	CapLifetime(d, envs, 14*24*time.Hour, created, now)
+	if d[0].RetireFrom != "2026-12-02T00:00:00Z" || d[1].RetireFrom != "" || d[2].RetireFrom != "" || d[3].RetireFrom != "2026-11-01T00:00:00Z" || d[4].RetireFrom != "" {
+		t.Fatalf("%+v", d)
+	}
+	d = desired()
+	CapLifetime(d, envs, 30*24*time.Hour, created, now)
+	CapLifetime(d, envs, 0, created, now)
+	if d[0].RetireFrom != "" {
+		t.Fatalf("within the cap: %+v", d)
+	}
+}
+
+// TestProductionEndsTheDeclaredLadderOnly: a confirmed rung (a preview a
+// person confirmed beside the ladder) ends no ladder, so it is not production.
+func TestProductionEndsTheDeclaredLadderOnly(t *testing.T) {
+	v := &EnvironmentsView{Declared: []LadderRung{{Name: "staging"}, {Name: "production", Upstream: "staging"}},
+		Confirmed: []LadderRung{{Name: "preview", Provenance: RungConfirmed}}}
+	if got := v.Production(); !reflect.DeepEqual(got, []string{"production"}) {
+		t.Fatalf("production %v, want the end of the declared ladder alone", got)
+	}
+	if got := v.Rungs(); !reflect.DeepEqual(got, []string{"staging", "production", "preview"}) {
+		t.Fatalf("rungs %v", got)
+	}
+	if got := (&EnvironmentsView{Confirmed: v.Confirmed}).Production(); got != nil {
+		t.Fatalf("confirmed rungs alone end no ladder: %v", got)
 	}
 }

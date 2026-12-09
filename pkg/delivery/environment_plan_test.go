@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,17 +79,32 @@ func envChange(t *testing.T, p Plan) ProvisionChange {
 }
 
 // TestPlanEnvironmentCreate: a declared preview with nothing created plans
-// one create of the produced cluster in the Pacto-managed namespace, and
-// proceeds with no person.
+// one create of the produced cluster in the Pacto-managed namespace of that
+// environment alone, and proceeds with no person.
 func TestPlanEnvironmentCreate(t *testing.T) {
 	p := planOf(unattendedIn(accepted("payments", now, preview("pr-482", later, nil))))
 	c := envChange(t, p)
-	if c.Action != ProvisionCreate || c.Produces != "cluster" || c.Namespace != EnvironmentNamespace || c.OfferingDigest != "sha256:4b2a" ||
+	if c.Action != ProvisionCreate || c.Produces != "cluster" || c.Namespace != "pacto-env-pr-482" || c.OfferingDigest != "sha256:4b2a" ||
 		c.Name != ResourceName("", "pr-482", "environment", "pr-482") || c.Offering != "environment-vcluster" || c.DeletionPolicy != DeletionOrphan {
 		t.Fatalf("change %+v", c)
 	}
 	if p.Floor.Human || p.Predicted != PredictProceeds || p.Provision.Revision != "oci://reg.example/payments@sha256:payments" {
 		t.Fatalf("plan %+v", p)
+	}
+}
+
+// TestEnvironmentNamespaceOf: each environment's composite lives in a
+// namespace of its own, never the shared one the organization provisions
+// its Secrets in, so the installer and the vcluster of one environment
+// reach no other environment's admin kubeconfig (S-18). A long name stays
+// a DNS label.
+func TestEnvironmentNamespaceOf(t *testing.T) {
+	a, b := EnvironmentNamespaceOf("pr-482"), EnvironmentNamespaceOf("pr-483")
+	if a != "pacto-env-pr-482" || a == b || a == EnvironmentNamespace {
+		t.Fatalf("namespaces %q %q", a, b)
+	}
+	if long := EnvironmentNamespaceOf(strings.Repeat("e", 63)); len(long) > 63 || !strings.HasPrefix(long, "pacto-env-") {
+		t.Fatalf("long %q", long)
 	}
 }
 
@@ -235,6 +251,21 @@ func TestProviderConfigMissingRefusesAtParameters(t *testing.T) {
 	}
 }
 
+// TestUnrenderedPlanNeverPassesParameters: a plan that could not tell
+// whether the environment exists renders nothing, so a target whose
+// ProviderConfig is missing was never judged: the parameters gate is
+// Unknown with the reason, never a silent pass, and a person decides.
+func TestUnrenderedPlanNeverPassesParameters(t *testing.T) {
+	in := envIn("pr-9", accepted("payments", now, preview("pr-9", later, map[string]any{"target": "prod-eu"})))
+	in.Environment.Targets.Items[0] = fleet.EnvironmentTarget{Parameter: "target", Name: "prod-eu", State: fleet.TargetUnavailable, Code: string(refusal.ProviderConfigMissing)}
+	in.Environment.CreatedWhy = "the fleet was read in part (oci down)"
+	p := planOf(in)
+	v := verdictOf(t, p, GateParameters)
+	if v.Result != Unknown || !strings.Contains(v.Message, "were not checked") || !strings.Contains(v.Message, "oci down") || !p.Floor.Human {
+		t.Fatalf("%+v %+v", v, p.Floor)
+	}
+}
+
 // TestEnvironmentUnknownNeverProceeds: whatever Pacto cannot tell (the
 // offering unread, its acceptance, a target's state, whether the
 // environment exists, the owner count) holds the change for a person.
@@ -277,7 +308,7 @@ func TestEnvironmentFloorProductionAlwaysPerson(t *testing.T) {
 // its name.
 func TestEnvironmentFloorProductionTargetAlwaysPerson(t *testing.T) {
 	in := unattendedIn(accepted("payments", now, preview("pr-482", later, map[string]any{"target": "prod-eu"})))
-	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "target prod-eu is not listed in idp.environments.unattendedTargets") {
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "target prod-eu is not listed in platform.environments.unattendedTargets") {
 		t.Fatalf("%+v %q", p.Floor, p.Question)
 	}
 	in.Environment.Floor.UnattendedTargets = nil // empty: every target with a ProviderConfig needs a person
@@ -298,6 +329,35 @@ func TestOverOwnerCapNeedsPerson(t *testing.T) {
 	in.Environment.Floor.MaxUnattendedPerOwner = 0
 	if p := planOf(in); p.Floor.Human {
 		t.Fatalf("no cap: %+v", p.Floor)
+	}
+}
+
+// TestOwnerCapCountsEveryLifetimeByServiceOwner: an accepted contract
+// that declares persistent or undeclared lifetimes, each under an owner its
+// entry picks, still fills its own service owner's cap, and a contract's
+// create that is not temporary waits for a person (p12-independent F13).
+func TestOwnerCapCountsEveryLifetimeByServiceOwner(t *testing.T) {
+	var envs []contract.Environment
+	for i, lifetime := range []string{"", contract.EnvironmentPersistent, ""} {
+		e := preview("qa-"+strconv.Itoa(i), "", nil)
+		e.Lifetime, e.Owner = lifetime, &contract.Owner{Team: "picked-" + strconv.Itoa(i)}
+		envs = append(envs, e)
+	}
+	revs := []AcceptedRevision{accepted("payments", now, append(envs, preview("pr-482", later, nil))...)}
+	open := OpenUnattended(revs, "pr-482")
+	if open["team-payments"] != 3 || len(open) != 1 {
+		t.Fatalf("counted %v", open)
+	}
+	in := unattendedIn(revs...)
+	in.Environment.Floor.OpenUnattended = open
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "owner team-payments holds 3 unattended environments") {
+		t.Fatalf("%+v %q", p.Floor, p.Question)
+	}
+	persistent := preview("pr-482", "", nil)
+	persistent.Lifetime = contract.EnvironmentPersistent
+	in = unattendedIn(accepted("payments", now, persistent))
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "no temporary lifetime") {
+		t.Fatalf("a persistent create: %+v %q", p.Floor, p.Question)
 	}
 }
 

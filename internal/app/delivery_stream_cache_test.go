@@ -65,8 +65,8 @@ func TestStreamCacheKeepsOnlyCleanReads(t *testing.T) {
 	for i := range maxStreams {
 		c.put(fmt.Sprint(i), &streamRead{})
 	}
-	if c.get("ok") != nil || len(c.m) != 1 {
-		t.Fatalf("a full cache starts again: %d entries", len(c.m))
+	if c.get("ok") != nil || c.get(fmt.Sprint(maxStreams-2)) != nil || c.get(fmt.Sprint(maxStreams-1)) == nil {
+		t.Fatal("a full cache starts again with the put that found it full")
 	}
 }
 

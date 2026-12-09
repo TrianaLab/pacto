@@ -1,10 +1,9 @@
-# The Configuration package behind the oidc-auth offering: the XRD and its
-# Composition, which puts an OpenID Connect login from one of the
-# installation's identity providers in front of an http-route through an
-# Envoy Gateway SecurityPolicy. Another gateway implementation brings its
-# own oidc-auth Composition. No Crossplane provider and no cloud credential
-# is needed. Functions are pinned by digest; the comment names the release
-# the digest was read from.
+# The Configuration package of the oidc-auth interface: its XRD, which every
+# oidc-auth adapter package depends on, and the Compositions starter 1.0.0
+# composites name, frozen for this release: no new provision picks one, and
+# each composite moves to its adapter's Composition on its next provision.
+# Functions are pinned by digest; the comment names the release the digest
+# was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

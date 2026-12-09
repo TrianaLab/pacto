@@ -13,7 +13,7 @@ import (
 func loadExtensionTrust(t *testing.T, fields string) (map[string][]string, error) {
 	t.Helper()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "backup", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "backup", "", false); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, "trust.yaml")
@@ -59,7 +59,7 @@ func TestLoadStructuredTrustStore_ExtensionRefs(t *testing.T) {
 func TestTrustConfigBarePubGrantsNoExtension(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "acme-backup", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "acme-backup", "", false); err != nil {
 		t.Fatal(err)
 	}
 	ts, err := loadTrustStore(dir)

@@ -28,6 +28,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // baseEnv is a prod Stage running A, its OCIRepository pinned to A and applied,
@@ -870,6 +871,15 @@ func TestVerdictUnknownReasons(t *testing.T) {
 	if m := check(); !strings.Contains(m, "reading the Stage") {
 		t.Fatal(m)
 	}
+	// As the promoter runs it (its context logs every cause, RunChecks
+	// keeps the gate's), the failed read is the verdict's cause: the
+	// message it persists in status, which remote callers read, carries
+	// none (sec-c p12 fixI).
+	v := delivery.RunChecks(refusal.LogCauses(context.Background()), e.op.Gates,
+		[]delivery.GateCheck{{Name: "contract", Provider: delivery.GateContract}}, in)[0]
+	if v.Message != "reading the Stage: "+refusal.CauseInVerdict || !strings.Contains(v.Cause, "injected get failure") {
+		t.Fatalf("persisted: %+v", v)
+	}
 }
 
 // TestNotPublishedIsRefused: a version pacto publish did not publish (no
@@ -1265,6 +1275,41 @@ func TestConclusionConflictTakesOneSeq(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "injected read failure") {
 		t.Fatalf("a failed re-read after a conflict must surface: %v", err)
+	}
+}
+
+// TestConclusionConflictKeepsRecorderFields: the recorder writes the intent
+// record between the Stage taking the seq and the conclusion write; the retry
+// keeps it beside the plan instead of erasing it (the delivery-records policy
+// would refuse that write, and the plan would be lost with it).
+func TestConclusionConflictKeepsRecorderFields(t *testing.T) {
+	e := baseEnv(t, opObj("p1", delivery.TypePromote, dA, dB, bot))
+	delete(e.reg.contracts, dB)
+	intent := &delivery.ApprovalRecordRef{Digest: "sha256:intent", Ref: "reg/streams@sha256:intent"}
+	conflicted := false
+	r := *e.op
+	r.Client = interceptor.NewClient(e.c, interceptor.Funcs{
+		SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+			if o, ok := obj.(*dv1.Operation); ok && o.Status.Phase == delivery.PhaseConcluded && !conflicted {
+				conflicted = true
+				var stored dv1.Operation
+				if err := c.Get(ctx, client.ObjectKeyFromObject(o), &stored); err != nil {
+					return err
+				}
+				stored.Status.IntentRecord = intent
+				if err := c.Status().Update(ctx, &stored, opts...); err != nil {
+					return err
+				}
+				return apierrors.NewConflict(schema.GroupResource{Group: dv1.GroupVersion.Group, Resource: "operations"}, o.Name, errors.New("modified"))
+			}
+			return c.Status().Update(ctx, obj, opts...)
+		},
+	})
+	e.op = &r
+	o := e.drive("p1")
+	wantOutcome(t, o, delivery.Rejected, "NotPublished")
+	if !conflicted || o.Status.IntentRecord == nil || *o.Status.IntentRecord != *intent || o.Status.Plan == nil {
+		t.Fatalf("the retry must keep the recorder's intent record and the plan: conflicted %v, intent %v, plan %v", conflicted, o.Status.IntentRecord, o.Status.Plan != nil)
 	}
 }
 

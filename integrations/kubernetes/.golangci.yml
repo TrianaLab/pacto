@@ -1,6 +1,12 @@
 version: "2"
 run:
   allow-parallel-runners: true
+  # Lint the tagged suites too: the envtest e2e matrix, the in-process OCI
+  # integration test and the perf budgets.
+  build-tags:
+    - e2e
+    - integration
+    - perfenvtest
 linters:
   default: none
   enable:
@@ -28,6 +34,9 @@ linters:
       logcheck:
         type: "module"
         description: Checks Go logging calls for Kubernetes logging conventions.
+    gocyclo:
+      # Same limit as the engine module's ci-cyclo (gocyclo -over 15), tests included.
+      min-complexity: 15
     goconst:
       # goconst 1.11 (golangci-lint v2.13) also counts strings in composite
       # literals: unstructured field paths, CloudEvent keys, metric labels.
@@ -57,7 +66,6 @@ linters:
         path: internal/*
       - linters:
           - goconst
-          - gocyclo
           - unparam
         path: _test\.go
     paths:

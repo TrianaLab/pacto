@@ -34,7 +34,7 @@ When `spec.target` is omitted the Pacto is reference-only: the operator parses a
 | `spec.target.interfaceBindings[].interface` | `string` | yes |  | Interface is the contract interfaces[].name this binding resolves. |
 | `spec.target.interfaceBindings[].servicePort` | `object` | yes |  | ServicePort is the Service port name or number that serves the interface. |
 | `spec.target.serviceName` | `string` | no |  | ServiceName is the name of the Kubernetes Service to observe. |
-| `spec.target.workloadRef` | `object` | no |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
+| `spec.target.workloadRef` | `object` | no |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
 | `spec.target.workloadRef.kind` | `string` | no | `Deployment`, `StatefulSet`, `ReplicaSet`, `Job`, `CronJob` | Kind of the workload resource. Left unspecified (empty) unless the author sets it explicitly; WORKLOAD_MISMATCH only fires when BOTH name AND kind were explicit (AR7). No default is applied here so the collector can distinguish "author asserted kind X" from "kind was defaulted for the GET". |
 | `spec.target.workloadRef.name` | `string` | yes |  | Name of the workload resource. |
 

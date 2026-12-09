@@ -8,7 +8,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -19,9 +18,10 @@ type blockCatalogs struct{ s *Service }
 // catalogKinds are the block kinds of the catalog entries a listing holds:
 // a Crossplane package is no block, so it is copied by a catalog start and
 // never listed.
-var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindTemplate: block.KindGoldenPath}
+var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindTemplate: block.KindGoldenPath,
+	catalogpack.KindInterface: block.KindInterface, catalogpack.KindAdapter: block.KindAdapter}
 
-// Entries are c's offering and golden-path entries, read only once c's
+// Entries are c's offering, golden-path, interface and adapter entries, read only once c's
 // signature verified against c's own identity and issuer: a signature that
 // does not verify is BlockSignatureUnverified, a catalog the registry does
 // not hold NotFound and one it cannot read RegistryUnreadable.
@@ -42,12 +42,15 @@ func (cs blockCatalogs) Entries(ctx context.Context, c block.Catalog) ([]block.B
 		return nil, r
 	}
 	ref := block.ParseRef(at)
-	if err := publish.VerifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
-		return nil, refusal.New(refusal.BlockSignatureUnverified, subject, "no signature by "+signer+" verifies on "+at+": "+err.Error())
+	if err := verifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+		if r, ok := refusal.As(err); ok {
+			return nil, r
+		}
+		return nil, refusal.New(refusal.BlockSignatureUnverified, subject, "no signature by "+signer+" verifies on "+at).WithCause(err)
 	}
 	pack, err := decodePack(ctx, reg, ref.Repo, head)
 	if err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, subject, at+" is no catalog pack: "+err.Error())
+		return nil, refusal.New(refusal.ArgumentInvalid, subject, at+" is no catalog pack").WithCause(err)
 	}
 	var out []block.Block
 	for _, e := range pack.Entries {

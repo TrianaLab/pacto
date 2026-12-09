@@ -1,0 +1,134 @@
+# Class medium of the postgresql interface on the awsRds adapter: an Amazon
+# RDS instance (db.m7g.large, Multi-AZ true unless the awsRds extensions
+# instanceClass and multiAz say otherwise) through the Crossplane AWS RDS
+# provider, in the region, subnet group and security groups the
+# offering's binding sets (platform-owned extensions), with automated
+# snapshots kept for backupRetentionDays and point-in-time recovery. The
+# connection details land in the Secret <name>-app; the master password
+# is generated once and kept from the observed Secret. A governed restore
+# (spec.restore, written by the Pacto provider adapter) creates a new
+# instance beside this one, restored to a point in time or from a
+# snapshot; status.restored names it.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgresql-aws-rds-medium
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ext := dig "extensions" "awsRds" (dict) $spec }}
+            {{- $instanceClass := default "db.m7g.large" (get $ext "instanceClass") }}
+            {{- $multiAz := ternary (get $ext "multiAz") true (hasKey $ext "multiAz") }}
+            {{- /* The master password is generated once and kept from the observed Secret. */}}
+            {{- $secret := dig "secret" "resource" "data" (dict) $observed }}
+            {{- $pw := default (randAlphaNum 32 | b64enc) (get $secret "password") }}
+            {{- $at := dig "instance" "resource" "status" "atProvider" (dict) $observed }}
+            {{- $host := default "" (get $at "address") }}
+            {{- $port := toString (default 5432 (get $at "port")) }}
+            {{- $instanceReady := "False" }}
+            {{- range (dig "instance" "resource" "status" "conditions" list $observed) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $instanceReady = "True" }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-app
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: secret
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              user: {{ "app" | b64enc }}
+              dbname: {{ "app" | b64enc }}
+              password: {{ $pw }}
+              host: {{ $host | b64enc }}
+              port: {{ $port | b64enc }}
+              {{- /* the userinfo is printed apart, so the bundle holds no URL template with a password in it */}}
+              uri: {{ printf "postgresql://%s@%s:%s/app" (printf "app:%s" (b64dec $pw | urlquery)) $host $port | b64enc }}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: instance
+                gotemplating.fn.crossplane.io/ready: {{ $instanceReady | quote }}
+            spec:
+              forProvider:
+                region: {{ $ext.region }}
+                engine: postgres
+                engineVersion: {{ $spec.version | quote }}
+                instanceClass: {{ $instanceClass }}
+                multiAz: {{ $multiAz }}
+                allocatedStorage: {{ $spec.storageGi }}
+                storageEncrypted: true
+                dbName: app
+                username: app
+                passwordSecretRef: {name: {{ $name }}-app, key: password}
+                backupRetentionPeriod: {{ $spec.backupRetentionDays }}
+                dbSubnetGroupName: {{ $ext.subnetGroup }}
+                vpcSecurityGroupIds: {{ $ext.securityGroups | toJson }}
+                publiclyAccessible: false
+                deletionProtection: true
+                skipFinalSnapshot: false
+                finalSnapshotIdentifier: {{ printf "%s-%s-final" $xr.metadata.namespace $name }}
+            {{- with $spec.restore }}
+            {{- /* A governed restore: a new instance from the named snapshot or this
+                 instance's log at pointInTime, beside the running one. */}}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+            spec:
+              forProvider:
+                region: {{ $ext.region }}
+                instanceClass: {{ $instanceClass }}
+                dbSubnetGroupName: {{ $ext.subnetGroup }}
+                vpcSecurityGroupIds: {{ $ext.securityGroups | toJson }}
+                publiclyAccessible: false
+                deletionProtection: true
+                skipFinalSnapshot: false
+                finalSnapshotIdentifier: {{ printf "%s-%s-restore-final" $xr.metadata.namespace $name }}
+                {{- if .snapshot }}
+                snapshotIdentifier: {{ .snapshot }}
+                {{- else }}
+                restoreToPointInTime:
+                  sourceDbInstanceIdentifier: {{ $name }}
+                  {{- if .pointInTime }}
+                  restoreTime: {{ .pointInTime | quote }}
+                  {{- else }}
+                  useLatestRestorableTime: true
+                  {{- end }}
+                {{- end }}
+            {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PostgreSQL
+            status:
+              secretName: {{ $name }}-app
+              {{- with $spec.restore }}
+              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              {{- end }}
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}

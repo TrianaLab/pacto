@@ -108,7 +108,7 @@ func CheckContractRef(ref string) error { return validateContractRef(ref, nil) }
 // producer's contribution or anything else below its grant. None is ever a
 // compliance subject.
 func underInferred(ref string) bool {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	return len(segs) >= 3 && slices.Contains(segs[2:len(segs)-1], contract.InferredRepository)
 }
@@ -152,7 +152,7 @@ func providerRepo(ref string) (string, bool) {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return "", false
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo, repo != ""
 }
 
@@ -263,13 +263,25 @@ func NewAcceptor(trust evidenceenvelope.TrustStore, resolver ContractResolver, s
 // with the durable write), so it is the last step and never leaves a phantom
 // reservation on failure. Every error is safe to surface (no secrets).
 func (a *Acceptor) Accept(ctx context.Context, data []byte) (Record, error) {
-	env, err := evidenceenvelope.Decode(data)
+	env, err := a.verified(data)
 	if err != nil {
-		return Record{}, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
-	}
-	if err := evidenceenvelope.Verify(env, a.trust, a.now()); err != nil {
 		return Record{}, err
 	}
+	return a.accept(ctx, env)
+}
+
+// verified decodes data and checks its signature against the trust store,
+// with no I/O: an unsigned body never reaches the registry.
+func (a *Acceptor) verified(data []byte) (evidenceenvelope.Envelope, error) {
+	env, err := evidenceenvelope.Decode(data)
+	if err != nil {
+		return env, fmt.Errorf("%w: %w", ErrMalformedEnvelope, err)
+	}
+	return env, evidenceenvelope.Verify(env, a.trust, a.now())
+}
+
+// accept is Accept for an envelope verified already.
+func (a *Acceptor) accept(ctx context.Context, env evidenceenvelope.Envelope) (Record, error) {
 	if errs := evidence.ValidateEvidenceSet(env.EvidenceSet); len(errs) > 0 {
 		// The detail is for the server log (the handler logs err and answers
 		// with classifyAcceptError's generic message), so a producer can be told
@@ -501,7 +513,11 @@ func hasInnerSegment(rest, seg string) bool {
 // checkProvisionedObservation checks one provisioning or usage observation
 // against the consumer's declared uses, environments and the key's provider scope.
 func checkProvisionedObservation(c contract.Contract, o evidence.Observation, scope []string) error {
-	ref, ok := declaredUseRef(c, o.Subject)
+	env := o.ProvisionedEnvironment()
+	if o.Kind == evidence.ResourceUsage {
+		env = o.UsageEnvironment()
+	}
+	ref, ok := declaredUseRef(c, o.Subject, env)
 	if !ok {
 		return fmt.Errorf("the contract declares no configuration reference or dependency %s %q", o.Subject.Kind, o.Subject.Name)
 	}
@@ -514,10 +530,6 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 			return fmt.Errorf("%w: %s %q refers to %s, outside %v", ErrProviderNotAllowed, o.Subject.Kind, o.Subject.Name, cmp.Or(repo, "no provider repository"), scope)
 		}
 	}
-	env := o.ProvisionedEnvironment()
-	if o.Kind == evidence.ResourceUsage {
-		env = o.UsageEnvironment()
-	}
 	// A contract that declares no environments takes the ones its Stages
 	// run in, so a report about any of them stands; one that declares some
 	// is held to them, as the provision planner holds a provision.
@@ -528,9 +540,16 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 }
 
 // declaredUseRef returns the ref through which c asks for a resource named by
-// subject: a configuration that takes its schema by ref, or any declared
-// dependency (whose ref may be empty). ok is false when c declares no such use.
-func declaredUseRef(c contract.Contract, subject evidence.SubjectRef) (ref string, ok bool) {
+// subject in env: environment env declared on an offering (the use
+// fleet.EnvironmentUse), a configuration that takes its schema by ref, or
+// any declared dependency (whose ref may be empty). ok is false when c
+// declares no such use.
+func declaredUseRef(c contract.Contract, subject evidence.SubjectRef, env string) (ref string, ok bool) {
+	if subject.Kind == "configuration" && subject.Name == fleet.EnvironmentUse {
+		if i := slices.IndexFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env && e.Offering != nil }); i >= 0 {
+			return c.Environments[i].Offering.Ref, true
+		}
+	}
 	if subject.Kind == "configuration" {
 		i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool {
 			return cfg.Name == subject.Name && cfg.Ref != ""
@@ -554,12 +573,29 @@ func (a *Acceptor) List(ctx context.Context) ListResult {
 }
 
 // TargetKey identifies the operational target a record reports on: the producer
-// environment plus the subject service. Exported so a store can fold records
-// into the latest-per-target projection under the same key the handler and the
-// fleet source use.
+// environment plus the subject service, in the contract repository it reports
+// on, so a record attached in one repository never stands for another's target
+// (sec-c p12 F25). Exported so a store can fold records into the
+// latest-per-target projection under the same key.
 func TargetKey(rec Record) string {
 	env := rec.Envelope
-	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name))
+	repo, _, _ := strings.Cut(contract.TrimOCIScheme(env.EvidenceSet.ContractRef), "@")
+	return string(fleet.NewTargetKey(env.Producer.ID, "external", env.EvidenceSet.Subject.Name)) + "\x00" + repo
+}
+
+// Admitted says a record read back from the registry could be accepted
+// under trust now: its key is trusted, names its producer and may report
+// on its contract repository, and it is no contribution. A store reads
+// records signed once at ingestion without verifying them again, so a
+// writer to one repository under a subject prefix could otherwise plant a
+// trusted producer's record for another repository's target, or poison the
+// producer's sequence everywhere (sec-c p12 F25). A record of a key the
+// trust store no longer lists is not read.
+func Admitted(trust evidenceenvelope.TrustStore, rec Record) bool {
+	env := rec.Envelope
+	entry, ok := trust.Entry(env.Producer.KeyID)
+	return ok && (entry.ProducerID == "" || entry.ProducerID == env.Producer.ID) &&
+		!underInferred(env.EvidenceSet.ContractRef) && validateContractRef(env.EvidenceSet.ContractRef, entry.ContractRepos) == nil
 }
 
 // maxSourceTargets bounds the number of targets GET /targets returns so a large
@@ -619,7 +655,8 @@ type ProducerContributor struct {
 }
 
 // ContributorKey is one key of a contributor: its key id and the base64
-// Ed25519 public key its .pub file holds.
+// public key its .pub file holds (evidenceenvelope.PublicKeyBytes: an Ed25519
+// key's 32 bytes or an ML-DSA key's PKIX DER).
 type ContributorKey struct {
 	KeyID     string `json:"keyId"`
 	PublicKey string `json:"publicKey"`
@@ -636,7 +673,7 @@ func ContributorsOf(ts evidenceenvelope.MapTrustStore) []ProducerContributor {
 			// here is a store built in code and grants nothing.
 			if repo, ok, _ := contract.ContributionGrant(prefix, e.ProducerID); ok {
 				k := [2]string{e.ProducerID, repo}
-				byRepo[k] = append(byRepo[k], ContributorKey{KeyID: id, PublicKey: base64.StdEncoding.EncodeToString(e.PublicKey)})
+				byRepo[k] = append(byRepo[k], ContributorKey{KeyID: id, PublicKey: base64.StdEncoding.EncodeToString(evidenceenvelope.PublicKeyBytes(e.PublicKey))})
 			}
 		}
 	}
@@ -722,18 +759,25 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 }
 
 func (h *Handler) handleEnvelope(w http.ResponseWriter, r *http.Request) {
-	// Refuse ingestion until the durable store is reachable: a write cannot be
-	// replay-protected against a history nobody can read.
-	if h.ready != nil && !h.ready(r.Context()) {
-		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
-		return
-	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, evidenceenvelope.MaxEnvelopeBytes+1))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_envelope", "the request body could not be read")
 		return
 	}
-	rec, err := h.acceptor.Accept(r.Context(), data)
+	// The signature is checked first, with no I/O, so an unsigned body never
+	// makes the server read the registry (sec-c p12 F26). Then ingestion
+	// waits for the durable store: a write cannot be replay-protected against
+	// a history nobody can read.
+	env, err := h.acceptor.verified(data)
+	var rec Record
+	switch {
+	case err != nil:
+	case h.ready != nil && !h.ready(r.Context()):
+		writeErr(w, http.StatusServiceUnavailable, "store_not_ready", "the evidence store is not ready")
+		return
+	default:
+		rec, err = h.acceptor.accept(r.Context(), env)
+	}
 	if err != nil {
 		status, code, msg := classifyAcceptError(err)
 		// The DETAILED error is logged server-side only; the client gets a stable

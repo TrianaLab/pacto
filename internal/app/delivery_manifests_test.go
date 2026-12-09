@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,8 +16,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // manifestLayer is a gzipped tar of one manifests file.
@@ -81,7 +85,7 @@ func TestDeliveryPlanUnreadablePolicyAsksAboutTheInspector(t *testing.T) {
 
 // TestDeliveryPlanRefusesRawInfraUnderIDP: a claim the discovery categories
 // call infrastructure is refused under the published refuseRawInfra (profile
-// idp), and asks a person without it.
+// platform), and asks a person without it.
 func TestDeliveryPlanRefusesRawInfraUnderIDP(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -132,7 +136,7 @@ func TestPlanSourcesAgreeOnInspection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := (planSources{d}).Manifests(ctx, *stage, dlB).Verdict()
+	got := (planSources{d: d}).Manifests(ctx, *stage, dlB).Verdict()
 	// The promoter-shaped source.
 	repo, _ := c.Resource(gvrOCIRepository).Namespace("prod").Get(ctx, "payments", metav1.GetOptions{})
 	kss, _ := d.kustomizations(ctx)
@@ -143,8 +147,22 @@ func TestPlanSourcesAgreeOnInspection(t *testing.T) {
 	}
 	// An applier the client cannot read is Unknown, and says why.
 	stage.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: "gone"}
-	if in := (planSources{d}).Manifests(ctx, *stage, dlB); in.Verdict().Result != delivery.Unknown || !strings.Contains(in.Unread[0], "the applier: ") {
+	if in := (planSources{d: d}).Manifests(ctx, *stage, dlB); in.Verdict().Result != delivery.Unknown || !strings.Contains(in.Unread[0], "the applier: ") {
 		t.Fatalf("unreadable applier: %+v", in)
+	}
+	// A restricted remote caller reads an applier or Kustomization listing
+	// the cluster refused in fixed words (sec-c p12 fixI).
+	remote := refusal.Remote(ctx)
+	if in := (planSources{d: d}).Manifests(remote, *stage, dlB); in.Unread[0] != "the applier: "+refusal.CauseHidden {
+		t.Fatalf("remote unreadable applier: %+v", in)
+	}
+	stage.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments"}
+	c.PrependReactor("list", "kustomizations", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("dial tcp 10.0.0.1:6443: connect: connection refused")
+	})
+	if in := (planSources{d: d}).Manifests(remote, *stage, dlB); strings.Contains(fmt.Sprint(in), "10.0.0.1") ||
+		!strings.Contains(fmt.Sprint(in.Unread), refusal.CauseHidden) {
+		t.Fatalf("remote unread Kustomizations: %+v", in)
 	}
 	// The applier object is read by its kind.
 	for _, kind := range []string{delivery.ApplierArgoCD, delivery.ApplierHelmRelease} {

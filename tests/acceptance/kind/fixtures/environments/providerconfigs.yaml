@@ -1,5 +1,5 @@
 # dev-eu holds a federated identity; static-eu a key in a Secret, which
-# profile idp refuses until idp.environments.allowStaticCredentials lists it.
+# profile platform refuses until platform.environments.allowStaticCredentials lists it.
 # No prod-eu exists.
 apiVersion: e2e.pacto.trianalab.io/v1
 kind: ProviderConfig

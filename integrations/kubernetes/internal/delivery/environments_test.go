@@ -60,8 +60,15 @@ type envFixture struct {
 
 func newEnvFixture(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *envFixture {
 	t.Helper()
+	return newEnvFixtureStatus(t, nil, funcs, objs...)
+}
+
+// newEnvFixtureStatus is newEnvFixture serving the status subresource of
+// the kinds of status.
+func newEnvFixtureStatus(t *testing.T, status []client.Object, funcs interceptor.Funcs, objs ...client.Object) *envFixture {
+	t.Helper()
 	f := &envFixture{}
-	base := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(objs...).Build()
+	base := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(objs...).WithStatusSubresource(status...).Build()
 	f.c = base
 	f.review = func(authorizationv1.SubjectAccessReviewSpec) (authorizationv1.SubjectAccessReviewStatus, error) {
 		return authorizationv1.SubjectAccessReviewStatus{Allowed: true}, nil
@@ -83,6 +90,7 @@ func newEnvFixture(t *testing.T, funcs interceptor.Funcs, objs ...client.Object)
 		f.writes = append(f.writes, "patch/"+o.GetName())
 		return c.Patch(ctx, o, p, opts...)
 	}
+	logEnvWrites(t, &funcs)
 	cl := interceptor.NewClient(base, funcs)
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	f.r = &EnvironmentReconciler{Client: cl, APIReader: cl, Namespace: deliveryNS, ClusterID: "cid",

@@ -77,7 +77,7 @@ type ApplierTarget struct {
 
 // NoApplierMessage is what a Stage whose applier API the cluster does not
 // serve reads, on its applier status and its Ready condition.
-const NoApplierMessage = "no applier: install Flux or Argo CD; in profile idp, set idp.flux.install=true on the Pacto release"
+const NoApplierMessage = "no applier: install Flux or Argo CD; in profile platform, set platform.flux.install=true on the Pacto release"
 
 // ApplierInput is what AdoptApplier reads: the Stage's namespace, service
 // and applyRef, each target, the workloads a Pacto reports that do not exist

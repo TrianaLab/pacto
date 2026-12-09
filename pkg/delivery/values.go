@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 )
 
 // The forms an applier selects an environment's values in.
@@ -40,9 +42,9 @@ func SelectedValues(ref ApplyRef, applier map[string]any, ks []KustomizationView
 // argoValues reads spec.source.helm.valueFiles, else an overlay
 // spec.source.path. An empty valueFiles selects nothing, as Argo CD reads it.
 func argoValues(what string, applier map[string]any, environment string) ValuesSelection {
-	raw, _ := field(applier, "spec", "source", "helm", "valueFiles").([]any)
+	raw, _ := anypath.Get(applier, "spec", "source", "helm", "valueFiles").([]any)
 	if len(raw) == 0 {
-		return overlayValues(what, cleanPath(str(applier, "spec", "source", "path")), environment)
+		return overlayValues(what, cleanPath(anypath.String(applier, "spec", "source", "path")), environment)
 	}
 	files := make([]string, len(raw))
 	for i, f := range raw {
@@ -130,6 +132,6 @@ func appliesStage(k KustomizationView, namespace, name string) bool {
 // helmSelectsValuesOnly says whether spec.source.helm sets valueFiles and
 // nothing else.
 func helmSelectsValuesOnly(applier map[string]any) bool {
-	helm, _ := field(applier, "spec", "source", "helm").(map[string]any)
+	helm, _ := anypath.Get(applier, "spec", "source", "helm").(map[string]any)
 	return len(helm) == 1 && helm["valueFiles"] != nil
 }

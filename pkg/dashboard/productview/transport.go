@@ -208,6 +208,35 @@ type ProductOverview struct {
 	Attention      ProductAttentionPreview `json:"attention"`
 	RecentEvidence ProductEvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []ProductEntryPoint     `json:"entryPoints"`
+	FirstRisks     ProductFirstRisks       `json:"firstRisks"`
+}
+
+// ProductRiskLine is a first-risks line whose items carry hrefs.
+type ProductRiskLine struct {
+	fleet.RiskLine
+	Items []ProductRiskItem `json:"items,omitempty"`
+}
+
+// ProductRiskItem is a first-risks item with its canonical dashboard href.
+type ProductRiskItem struct {
+	fleet.RiskItem
+	Href string `json:"href"`
+}
+
+// ProductFirstRisks is [fleet.FirstRisks] with navigable items.
+type ProductFirstRisks struct {
+	UndeclaredCalls ProductRiskLine `json:"undeclaredCalls"`
+	OutOfRange      ProductRiskLine `json:"outOfRange"`
+	Unowned         ProductRiskLine `json:"unowned"`
+}
+
+// productRiskLine adds an href to every item of l.
+func productRiskLine(l fleet.RiskLine) ProductRiskLine {
+	out := ProductRiskLine{RiskLine: l}
+	for _, it := range l.Items {
+		out.Items = append(out.Items, ProductRiskItem{RiskItem: it, Href: Entity(it.Kind, it.Key)})
+	}
+	return out
 }
 
 // ToOverview adds an href to every overview entry point.
@@ -215,6 +244,8 @@ func ToOverview(ov *fleet.Overview) *ProductOverview {
 	out := &ProductOverview{Overview: *ov}
 	out.Attention = productAttentionPreview(ov.Attention)
 	out.RecentEvidence = productEvidencePreview(ov.RecentEvidence)
+	fr := ov.FirstRisks
+	out.FirstRisks = ProductFirstRisks{productRiskLine(fr.UndeclaredCalls), productRiskLine(fr.OutOfRange), productRiskLine(fr.Unowned)}
 	out.EntryPoints = make([]ProductEntryPoint, len(ov.EntryPoints))
 	for i, ep := range ov.EntryPoints {
 		out.EntryPoints[i] = ProductEntryPoint{EntryPoint: ep, Href: EntryPoint(ep.View, ep.Category)}
@@ -829,6 +860,31 @@ type ProductOfferingDetail struct {
 	Availability ProductAvailability             `json:"availability"`
 	// ObservedConsumers is the navigable preview of observed consumers.
 	ObservedConsumers ProductObservedConsumersPreview `json:"observedConsumers"`
+	// Resources is the navigable preview of the offering's resources.
+	Resources ProductOfferingResourcesPreview `json:"resources"`
+}
+
+// ProductOfferingResource is an offering resource with navigable consumers.
+type ProductOfferingResource struct {
+	fleet.OfferingResource
+	Consumers []ProductRef `json:"consumers,omitempty"`
+}
+
+// ProductOfferingResourcesPreview is a navigable preview of offering resources.
+type ProductOfferingResourcesPreview struct {
+	fleet.OfferingResourcesPreview
+	Items []ProductOfferingResource `json:"items"`
+}
+
+func productOfferingResources(p fleet.OfferingResourcesPreview) ProductOfferingResourcesPreview {
+	items := make([]ProductOfferingResource, len(p.Items))
+	for i, r := range p.Items {
+		items[i] = ProductOfferingResource{OfferingResource: r}
+		for _, c := range r.Consumers {
+			items[i].Consumers = append(items[i].Consumers, Ref(c))
+		}
+	}
+	return ProductOfferingResourcesPreview{OfferingResourcesPreview: p, Items: items}
 }
 
 // ProductObservedConsumer is an observed consumer with a navigable provider
@@ -875,6 +931,7 @@ func toProductOfferingDetail(d *fleet.OfferingDetailData) *ProductOfferingDetail
 		Consumers:          productOfferingUses(d.Consumers),
 		Availability:       productAvailability(d.Availability),
 		ObservedConsumers:  productObservedConsumers(d.ObservedConsumers),
+		Resources:          productOfferingResources(d.Resources),
 	}
 }
 

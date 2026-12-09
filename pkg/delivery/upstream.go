@@ -21,6 +21,7 @@ import (
 // verification is not passed in at all: it is not the stream's history, and
 // anyone who can push to the registry could otherwise blind every follower. A
 // trusted record that stops verifying leaves a hole, which offers nothing.
+// A verified record's finish time is VerifiedAt, as a local Stage stamps it.
 // Stream.Seq and Stream.Head name the newest record read: what a decision on
 // this view cites. seen is the newest record the Stage already read
 // (status.upstreamSeen), which the stream must still hold (UpstreamTruncated).
@@ -106,6 +107,7 @@ func (s *StageStatus) foldUpstream(p RecordPredicate) {
 			return
 		}
 		s.Verified = AddDigest(s.Verified, to, MaxVerified)
+		s.VerifiedAt = p.Time.Finished
 		if p.Type.ID == TypePromote && slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GatePublished && v.Result == Pass }) {
 			s.Offered = AddDigest(s.Offered, to, MaxOffered)
 		}

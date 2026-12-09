@@ -296,7 +296,7 @@ func TestPlanOwnerChangeAsksTheTeamThatOwnsItNow(t *testing.T) {
 	snap, _ := Snapshot(context.Background(), nil, nil, []Revision{from, rev(dB, c2, moved)}, now, Members{})
 	p := autonomousPlan(PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), Snapshot: snap, Class: ClassAgent,
 		Status: StageStatus{Pointer: dA, Published: []string{dB}}, From: from, To: rev(dB, c2, moved)})
-	if p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "sha256:bbbbbbbbbbbb changes who owns payments") ||
+	if p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "sha256:bbbbbbbbbbbb… changes who owns payments") ||
 		!strings.Contains(p.Question, "never verified here") {
 		t.Fatalf("an owner change on a held plan: %+v", p)
 	}
@@ -474,7 +474,7 @@ func TestPlanFrozenWaitsAndPolicyRaisesTheFloor(t *testing.T) {
 }
 
 func TestShortAndHelpers(t *testing.T) {
-	if short("") != "(none)" || short("abc") != "abc" || short(dA) != "sha256:aaaaaaaaaaaa" {
+	if short("") != "(none)" || short("abc") != "abc" || short(dA) != "sha256:aaaaaaaaaaaa…" {
 		t.Fatal("short")
 	}
 	if !strings.HasPrefix(ownersOrAnyone(nil, false), "any person") || !strings.HasPrefix(ownersOrAnyone(nil, true), "nobody") ||
@@ -934,7 +934,7 @@ func TestPlanEnvironmentGate(t *testing.T) {
 		decision Decision
 		message  string
 	}{
-		{"no environments", bundle("payments", "1.1.0"), Pass, "", "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments"},
+		{"no environments", bundle("payments", "1.1.0"), Pass, "", "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments"},
 		{"no matching environment", envBundle(map[string]string{"dev": "dev.yaml", "staging": "staging.yaml"}, nil, true), Pass, Approve,
 			"version 1.1.0 declares no environment prod for Stage payments-prod (it declares dev, staging)"},
 		{"invalid values", envBundle(map[string]string{"prod": "prod.yaml"}, map[string]string{"prod.yaml": "app:\n  replicas: many\n"}, true), Pass, Approve,
@@ -1397,7 +1397,7 @@ func TestHelmServiceWithoutEnvironments(t *testing.T) {
 	p := valuesPlan(t, bundle("payments", "1.1.0"), chartValues(3))
 	v := verdict(t, p, GateEnvironment)
 	if v.Result != Pass || v.Citation["applicable"] != "false" || v.Citation["appliedValues"] != "values-prod.yaml" || p.Predicted != PredictProceeds ||
-		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments; the applier applies values-prod.yaml (sha256:5e0c)" {
+		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments; the applier applies values-prod.yaml (sha256:5e0c)" {
 		t.Fatalf("not applicable, with the applied clause: %+v %+v", v, p)
 	}
 	if m := verdict(t, p, GateManifests); m.Citation["valuesFile"] != "values-prod.yaml" || m.Citation["valuesDigest"] != "sha256:5e0c" {
@@ -1406,7 +1406,7 @@ func TestHelmServiceWithoutEnvironments(t *testing.T) {
 	ins := passInspection
 	ins.ValuesFile = "overlays/prod"
 	if v := verdict(t, valuesPlan(t, bundle("payments", "1.1.0"), ins), GateEnvironment); v.Result != Pass ||
-		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments; the applier applies overlays/prod" {
+		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments; the applier applies overlays/prod" {
 		t.Fatalf("an overlay is named with no digest: %+v", v)
 	}
 }
@@ -1443,5 +1443,40 @@ func TestIntentDigestUnchangedWithoutStages(t *testing.T) {
 	const want = "sha256:285ec5d861ffe1f3f6fe73d9f58d129d88ed00e1c2cb0c1b8284e923cf701a84"
 	if got := IntentDigest(promote(dA, dB), spec); got != want {
 		t.Fatalf("digest %s, want %s", got, want)
+	}
+}
+
+func TestIntentDigestBindsSourceSwitch(t *testing.T) {
+	stage := StageSpec{Service: ServiceRef{Name: "payments"}}
+	sw := SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main", Path: "deploy"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: "sha256:1"}}
+	spec := OperationSpec{Type: TypeAdopt, Stage: "payments-staging", Facet: FacetSource, Source: &sw}
+	base := IntentDigest(spec, stage)
+	other := sw
+	other.To.Revision = "sha256:2"
+	changed := spec
+	changed.Source = &other
+	if IntentDigest(changed, stage) == base {
+		t.Fatal("another source switch hashes the same intent")
+	}
+	none := spec
+	none.Source = nil
+	if IntentDigest(none, stage) == base {
+		t.Fatal("dropping the source switch hashes the same intent")
+	}
+	if got := IntentDiffers(spec, stage, IntentDigest(none, stage)); got != "source switch" {
+		t.Fatalf("IntentDiffers = %q, want source switch", got)
+	}
+}
+
+// TestIntentDigestUnchangedWithoutSource pins a source-less digest computed
+// before the source switch joined the digest: operations already open never
+// turn PlanStale.
+func TestIntentDigestUnchangedWithoutSource(t *testing.T) {
+	s := OperationSpec{Type: TypePromote, Stage: "prod", Facet: FacetPointer, Params: Params{From: "sha256:0", To: "sha256:1"}, Reason: "ship",
+		Cause: &Cause{Operation: "u1"}, CorrelationID: "CHG-7"}
+	const want = "sha256:76b6021a81793178f9f92e1b2b67d05aa0c5eee38d5aa2cdcde87f06fcdfd153"
+	if got := IntentDigest(s, StageSpec{Service: ServiceRef{Name: "payments"}, Environment: "production"}); got != want {
+		t.Fatalf("source-less digest %s, want %s", got, want)
 	}
 }

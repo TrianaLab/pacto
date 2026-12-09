@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,38 @@ func TestCISignedAcceptanceReadsAsProposal(t *testing.T) {
 func TestWorkloadIdentitySignedAcceptanceReadsAsProposal(t *testing.T) {
 	if class, _ := ClassifySigner(workloadSignerID, nil); class != ClassAgent || ReadsAsDecision(class) {
 		t.Fatalf("a workload-signed acceptance decides: %s", class)
+	}
+}
+
+// TestVerifiedSignersSortedUnique: signers are classified, sorted and listed
+// once however often they were read; none is nil.
+func TestVerifiedSignersSortedUnique(t *testing.T) {
+	var ids []PublisherIdentity
+	for i := 7; i > 0; i-- {
+		ids = append(ids, PublisherIdentity{Subject: fmt.Sprintf("p%d@acme.com", i), Issuer: issuerGitHubActions,
+			Class: ClassHuman})
+	}
+	ids = append(ids, ids[0]) // read twice
+	got := VerifiedSigners(ids, nil)
+	if len(got) != 7 || got[0].Subject != "p1@acme.com" || got[6].Subject != "p7@acme.com" || got[0].Class != "ci" {
+		t.Fatalf("signers %+v", got)
+	}
+	if VerifiedSigners(nil, nil) != nil {
+		t.Fatal("no signer is nil")
+	}
+}
+
+// TestVerifiedSignersUsePolicyClassRules: the verified installation
+// policy's signer rules classify a signer before the default rule does: an
+// email the policy names as an agent is no person.
+func TestVerifiedSignersUsePolicyClassRules(t *testing.T) {
+	const google = "https://accounts.google.com"
+	bot := PublisherIdentity{Subject: "deploy-bot@acme.com", Issuer: google}
+	rules := []SignerClassRule{{Name: "bots", Issuer: google, Subject: `^deploy-bot@acme\.com$`, Class: ClassAgent}}
+	if got := VerifiedSigners([]PublisherIdentity{bot}, rules); got[0].Class != string(ClassAgent) {
+		t.Errorf("class = %s, want the policy's agent", got[0].Class)
+	}
+	if got := VerifiedSigners([]PublisherIdentity{bot}, nil); got[0].Class != string(ClassHuman) {
+		t.Errorf("class = %s, want the default rule's human", got[0].Class)
 	}
 }

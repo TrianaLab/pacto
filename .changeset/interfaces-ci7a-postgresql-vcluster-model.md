@@ -1,0 +1,5 @@
+---
+"@pacto/starter-catalog": minor
+---
+
+The starter catalog publishes its first canonical interfaces, postgresql, vcluster and model, with five adapters: cloudnativepg and awsRds for postgresql, vcluster for vcluster, kserve and envoyAiGateway for model. Each interface carries the core every adapter honours, the outputs a consumer reads, its guarantees and its category and family; each adapter its extensions, its Compositions (`<interface>-<adapter>-<class>`) and a conformance proof. The postgresql offering (1.1.0) and the vcluster and model offerings (2.0.0) implement them and bind adapters in `producers.yaml`. The ConfigMap `crossplane-system/pacto-producer-postgresql` is retired: bind the awsRds adapter in an environment instead. The model offering's `class` is a model name its adapters serve, no longer an enum, and `providerAuthRef` leaves the core: the offering's binding names the provider key Secret. The legacy Compositions stay in the 2.0.0 interface packages for this release, and each composite moves to its adapter's Composition on its next provision. A vcluster `ttlHours` of 0, now its default, never expires.

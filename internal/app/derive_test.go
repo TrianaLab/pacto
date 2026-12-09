@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/mldsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -19,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -534,5 +538,40 @@ func TestDeriveSectionRefusals(t *testing.T) {
 	bad := &contract.Bundle{Contract: c, FS: contract.WithInferredRecord(os.DirFS(t.TempDir()), []byte("nope"))}
 	if _, err := withField(bad, contract.InferredInputs{}, contract.Inferred{Field: "publish.build"}); err == nil {
 		t.Fatal("a broken record is refused")
+	}
+}
+
+// TestPublishMLDSAKeyForFlux: Flux and cosign verify ML-DSA only
+// experimentally, so an ML-DSA --sign-key on a deploy artifact is a note on
+// the plan, and refused with FluxSignatureUnsupported, before anything is
+// written, when the Stage --propose names reads its candidates from a Flux
+// OCIRepository (sec-c P13b).
+func TestPublishMLDSAKeyForFlux(t *testing.T) {
+	t.Parallel()
+	host, reg := publishRegistry(t)
+	pinned := host + "/acme/payments@" + digest64
+	dir := sectionless(t, "1.0.0", "", map[string]string{"Dockerfile": "FROM scratch\n", "k8s/deploy.yaml": deployment(pinned)})
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	der, _ := x509.MarshalPKCS8PrivateKey(ml)
+	key := filepath.Join(t.TempDir(), "ml.key")
+	if err := os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := PublishOptions{Path: dir, Revision: "r1", Registry: host + "/acme", SignKey: key, NoTransparencyLog: true, Plan: true}
+	res, err := publishService(&fakeRun{}, reg).withRun(&buildRun{}).Publish(t.Context(), opts)
+	if err != nil || !res.Plan.Ready || !slices.ContainsFunc(res.Notes, func(n string) bool { return strings.Contains(n, "ML-DSA key "+key) }) {
+		t.Fatalf("an ML-DSA key with no Flux Stage: %v %+v", err, res)
+	}
+	opts.FluxVerifies, opts.Plan = true, false
+	res, err = publishService(&fakeRun{}, reg).withRun(&buildRun{}).Publish(t.Context(), opts)
+	if c := check(res.Plan, "flux signature"); err == nil || c.Passed || c.Code != refusal.FluxSignatureUnsupported || len(res.Digests) != 0 {
+		t.Fatalf("an ML-DSA key on a Flux Stage: %v %+v", err, res)
+	}
+	// A classical key on a Flux Stage says nothing.
+	classical := signedOpts(t, dir, host)
+	classical.FluxVerifies, classical.Plan = true, true
+	if res, err := publishService(&fakeRun{}, reg).withRun(&buildRun{}).Publish(t.Context(), classical); err != nil || !res.Plan.Ready ||
+		check(res.Plan, "flux signature").Name != "" || slices.ContainsFunc(res.Notes, func(n string) bool { return strings.Contains(n, "ML-DSA") }) {
+		t.Fatalf("a classical key on a Flux Stage: %v %+v", err, res)
 	}
 }

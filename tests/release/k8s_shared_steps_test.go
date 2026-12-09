@@ -169,7 +169,7 @@ func TestDocsSupplyChainCheckBitesOnAMissingClaim(t *testing.T) {
 		out := append([]string(nil), lines...)
 		for i, l := range out {
 			if strings.HasPrefix(l, row) {
-				out[i] = strings.ReplaceAll(l, " and SLSA build provenance", "")
+				out[i] = strings.NewReplacer(" and SLSA build provenance", "", ", SLSA build provenance", "").Replace(l)
 			}
 		}
 		return strings.Join(out, "\n")

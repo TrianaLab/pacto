@@ -1,0 +1,8 @@
+# The adapters the postgresql offering binds: cloudnativepg in every
+# environment unless one overrides it under adapters.<environment>, as an
+# environment on Amazon RDS does with the awsRds adapter and its network:
+#   adapters:
+#     production:
+#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql/aws-rds:1.0.0
+#       values: {region: eu-west-1, subnetGroup: <db-subnet-group>, securityGroups: [<sg-id>]}
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql/cloudnativepg:1.0.0

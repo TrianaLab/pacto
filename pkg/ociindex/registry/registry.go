@@ -21,6 +21,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
@@ -142,4 +143,34 @@ func (r *Registry) Referrers(ctx context.Context, path, subject string, fn func(
 
 func convert(d ocispec.Descriptor) ociindex.Descriptor {
 	return ociindex.Descriptor{Digest: d.Digest.String(), MediaType: d.MediaType, ArtifactType: d.ArtifactType, Annotations: d.Annotations}
+}
+
+// Payload reads the one layer of the manifest digest in path, at most max
+// bytes, verified against its descriptor. A manifest with any other number
+// of layers, or a layer over max, is an error: evidence is one document.
+func (r *Registry) Payload(ctx context.Context, path, digest string, max int64) ([]byte, error) {
+	repo, err := r.repo(path)
+	if err != nil {
+		return nil, err
+	}
+	desc, rc, err := repo.FetchReference(ctx, digest)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := content.ReadAll(rc, desc)
+	_ = rc.Close() // a read-only body
+	if err != nil {
+		return nil, err
+	}
+	var m ocispec.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, fmt.Errorf("the manifest of %s@%s: %w", path, digest, err)
+	}
+	switch {
+	case len(m.Layers) != 1:
+		return nil, fmt.Errorf("%s@%s has %d layers, not the one document evidence is", path, digest, len(m.Layers))
+	case m.Layers[0].Size > max:
+		return nil, fmt.Errorf("%s@%s: its layer is %d bytes, over the %d-byte bound: %w", path, digest, m.Layers[0].Size, max, ociindex.ErrTooLarge)
+	}
+	return content.FetchAll(ctx, repo.Blobs(), m.Layers[0])
 }

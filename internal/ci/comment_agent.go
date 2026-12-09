@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fixItem is one thing the author of a row must act on, as an agent step
@@ -46,7 +48,7 @@ func fixItems(p *Plan, r Row) []fixItem {
 		if f.Subject != "" {
 			at = " at " + f.Subject
 		}
-		out = append(out, fixItem{mcp: "Fix " + string(f.Code) + at + ": " + strings.TrimRight(f.Message, ". ") + ". Next: " + f.CLI, cli: f.CLI})
+		out = append(out, fixItem{mcp: "Fix " + string(f.Code) + at + ": " + strings.TrimRight(f.Message, ". ") + ". Next: " + f.CLI + refusalTool(f), cli: f.CLI})
 	}
 	if t := readinessFix(r.Readiness); t != "" {
 		out = append(out, fixItem{mcp: t + " Call pacto_check and fix what it reports.", cli: "pacto check " + r.Dir})
@@ -62,6 +64,20 @@ func fixItems(p *Plan, r Row) []fixItem {
 		out = append(out, fixItem{mcp: "Pacto could not read the installation ladder (" + p.PromotionsUnknown + "): confirm with the platform team which environments merging promotes into."})
 	}
 	return out
+}
+
+// refusalTool is the MCP tool the catalog names for f and, for a code only
+// a person clears (an unknown vulnerability gate, say), that it waits for
+// one; "" when the catalog names neither.
+func refusalTool(f refusal.Refusal) string {
+	var t string
+	if f.MCP != "" {
+		t = ". Over MCP: " + f.MCP
+	}
+	if e, ok := refusal.Lookup(f.Code); ok && e.Person {
+		t += ". Only a person clears it: ask the owner of " + cmp.Or(f.Subject, "the service")
+	}
+	return t
 }
 
 // readinessFix is the readiness step: a score below the minimum, or a
@@ -108,7 +124,7 @@ func agentDetails(o CommentOptions, r Row, fix []fixItem) string {
 		b.WriteString("pacto check " + r.Dir + "\n")
 	}
 	text := b.String()
-	fc := fence(text)
+	fc := mdsafe.Fence(text)
 	return "\n<details>\n<summary><b>Fix it with an agent</b></summary>\n\n" + fc + "text\n" + text + fc + "\n\n</details>\n"
 }
 

@@ -399,7 +399,7 @@ export function ownerRanking(agg: OwnerRankingTally | undefined, href: (ownerKey
   const unidentified = n(agg?.unidentifiedOwnership);
   const shown = rows.length;
   const svc = (v: number) => `${v} ${v === 1 ? 'service' : 'services'}`;
-  // The namespace is shown only where it is load-bearing — on the rows a reader
+  // The namespace is shown only where it tells rows apart — on the rows a reader
   // could otherwise not tell apart. Two owners called alice must not be two
   // identical bars; every other row reads as the name its owner authored.
   //
@@ -519,7 +519,7 @@ export function changeSegments(c: { breaking?: number; potential?: number; nonBr
 
 /**
  * Impact consumer tallies. The backend emits ordered {key, count} buckets over EVERY
- * consumer (not the current page), so the ranking here is the whole blast radius. The
+ * consumer (not the current page), so the ranking here covers every affected consumer. The
  * label and tone of each key are decided once, and an unrecognized key -- a value a
  * newer engine emits -- is shown as itself in neutral rather than dropped.
  */

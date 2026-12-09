@@ -1,0 +1,105 @@
+# The otelCollector adapter of the observability interface: an
+# OpenTelemetryCollector in the XR's namespace that receives OTLP, deletes
+# request and prompt bodies and exports to the claim's backend, and an
+# Instrumentation workloads opt into with the annotation
+# instrumentation.opentelemetry.io/inject-<language>.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: observability-otel-collector
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Observability}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            ---
+            apiVersion: opentelemetry.io/v1beta1
+            kind: OpenTelemetryCollector
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: collector
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              mode: deployment
+              config:
+                receivers:
+                  otlp:
+                    protocols: {grpc: {endpoint: "0.0.0.0:4317"}, http: {endpoint: "0.0.0.0:4318"}}
+                processors:
+                  batch: {}
+                  # Request and prompt bodies are never exported.
+                  attributes/redact:
+                    actions:
+                      - {key: http.request.body, action: delete}
+                      - {key: gen_ai.prompt, action: delete}
+                      - {key: gen_ai.completion, action: delete}
+                exporters:
+                  {{- if eq $spec.exporter "prometheusRemoteWrite" }}
+                  prometheusremotewrite:
+                  {{- else }}
+                  otlphttp:
+                  {{- end }}
+                    endpoint: {{ $spec.endpoint | quote }}
+                    {{- if $spec.headersRef }}
+                    headers: {authorization: "${env:EXPORTER_AUTHORIZATION}"}
+                    {{- end }}
+                service:
+                  pipelines:
+                    {{- if eq $spec.exporter "prometheusRemoteWrite" }}
+                    metrics: {receivers: [otlp], processors: [batch], exporters: [prometheusremotewrite]}
+                    {{- else }}
+                    traces: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlphttp]}
+                    metrics: {receivers: [otlp], processors: [batch], exporters: [otlphttp]}
+                    logs: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlphttp]}
+                    {{- end }}
+              {{- if $spec.headersRef }}
+              env:
+                - name: EXPORTER_AUTHORIZATION
+                  valueFrom: {secretKeyRef: {name: {{ $spec.headersRef }}, key: authorization}}
+              {{- end }}
+            ---
+            apiVersion: opentelemetry.io/v1alpha1
+            kind: Instrumentation
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: instrumentation
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              exporter:
+                endpoint: {{ printf "http://%s-collector.%s.svc:4318" $name $ns | quote }}
+              propagators: [tracecontext, baggage]
+              sampler:
+                type: parentbased_traceidratio
+                argument: {{ $spec.samplingRatio | toString | quote }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Observability
+            status:
+              otlpEndpoint: {{ printf "http://%s-collector.%s.svc:4318" $name $ns }}
+              instrumentation: {{ printf "%s/%s" $ns $name }}

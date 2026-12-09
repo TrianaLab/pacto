@@ -121,6 +121,21 @@ func TestFeedbackKeepMessageScrubsSecrets(t *testing.T) {
 	}
 }
 
+// TestFeedbackScrubsRecordShapes: the shapes delivery records refuse and
+// feedback used to keep, a JSON-quoted secret pair and a Slack xoxs- token,
+// are redacted from a kept message (452-R1, go-pkg-04, D8).
+func TestFeedbackScrubsRecordShapes(t *testing.T) {
+	sink, got := recordingSink(true, nil)
+	msg := `plan failed: {"password": "hunter22"} and xoxs-1234567890ab`
+	feedbackCall(t, context.Background(), mustNew("v", Authoring{}, Modes{Feedback: sink}), map[string]any{"tool": "pacto_schema", "outcome": "failed", "message": msg})
+	r := (*got)[0]
+	for _, s := range []string{"hunter22", "xoxs-1234567890ab"} {
+		if strings.Contains(r.Message, s) {
+			t.Errorf("the kept message holds %q: %q", s, r.Message)
+		}
+	}
+}
+
 func TestFeedbackMessageBounded(t *testing.T) {
 	server := mustNew("test", Authoring{}, Modes{})
 	r := structuredRefusal(t, callToolOn(t, server, "pacto_feedback", map[string]any{"tool": "pacto_schema", "outcome": "other", "message": strings.Repeat("é", 513)}))

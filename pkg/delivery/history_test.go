@@ -67,7 +67,7 @@ func TestFoldStreamProblemsUseShortIDs(t *testing.T) {
 		rec(id("3"), 2, id("1"), id("a"), id("c"))})
 	got := strings.Join(f.Problems, "|")
 	if len(f.Problems) < 3 || strings.Contains(got, strings.Repeat("1", 13)) || strings.Contains(got, strings.Repeat("a", 13)) ||
-		!strings.Contains(got, "sha256:"+strings.Repeat("1", 12)) || !strings.Contains(got, "two records, sha256:"+strings.Repeat("2", 12)+" and sha256:"+strings.Repeat("3", 12)+": the stream forked") || strings.Contains(got, strings.Repeat("3", 13)) ||
+		!strings.Contains(got, "sha256:"+strings.Repeat("1", 12)) || !strings.Contains(got, "two records, sha256:"+strings.Repeat("2", 12)+"… and sha256:"+strings.Repeat("3", 12)+"…: the stream forked") || strings.Contains(got, strings.Repeat("3", 13)) ||
 		!strings.Contains(got, "names a parent, "+id("0")+",") {
 		t.Fatalf("problems = %v", f.Problems)
 	}

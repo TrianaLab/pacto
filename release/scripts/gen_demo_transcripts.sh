@@ -41,6 +41,9 @@ export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=
 unset NO_PROXY no_proxy
 # Run records are opt-in: an exported stats target would add warning lines to every beat.
 unset PACTO_STATS_REGISTRY PACTO_STATS_FILE
+# No cluster either: an ambient kubeconfig makes the in-cluster probe run its
+# credential helper (gcloud, aws), whose stderr lands in the transcript.
+export KUBECONFIG=/dev/null
 
 mkdir -p "$OUT"
 # Drop transcripts from a previous beat numbering first. The tour snippet-includes

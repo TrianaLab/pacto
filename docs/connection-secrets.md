@@ -1,0 +1,74 @@
+# Connection Secrets
+
+A claim gives the consuming workload what the `outputs` of the binding that
+renders it declare in `producers.yaml`: connection keys in a Secret, an
+identity binding or a secrets-store. That is the offering's own file, or
+the file of the adapter it binds when it implements an interface. Pacto
+wires a connection only for declared keys and their Secret.
+
+## Declare the outputs
+
+```yaml
+outputs:
+  keys: [host, port, username, password]
+  secret: "{name}-conn"     # {name} is the claim's resource name
+  keyMap: {username: user}  # optional: username is read from the Secret's key user
+```
+
+- `keys` names the connection keys the Secret holds.
+- `secret` names the Secret the producer writes them to in the service's
+  namespace. `{name}` stands for the claim's resource name, the composite's
+  `metadata.name`.
+- `keyMap` names the Secret key each connection key is read from when they
+  differ. An adapter maps its interface's keys to the platform's.
+
+A file that declares only `outputs` names no producer: a catalog package the
+platform team installs makes the offering. An offering that implements an
+interface declares no `outputs`; its adapters do. The adapters of the
+starter `postgresql`, `oidc-auth`, `cache`, `bucket` and `vcluster`
+interfaces declare `<resource>-app`, `<resource>-oidc-client`,
+`<resource>-valkey-auth`, `<resource>-s3` and `<resource>-kubeconfig`. A hosted producer
+composes the Secret named from the composite's `metadata.name`, so its
+offering declares `secret: "{name}"`.
+
+The connection Secret `outputs.secret` names is the only core Secret a
+producer may compose. The offering plan checks it before apply, the
+conformance kit checks it in its render and live legs, and the provider
+adapter checks it after apply. Any other composed Secret, an internal one
+too, is `ProducerResourceNotAllowed`. Outputs that name keys but no `secret`
+allow no composed Secret.
+
+The live leg reads the keys of that same Secret, whichever status field
+reports it, such as `secretName` or vcluster's `kubeconfigSecret`. For
+outputs that name no `secret` it reads the Secret at the composite's
+`secretName` status, else its `writeConnectionSecretToRef`.
+
+A configuration whose offering declares no keys and Secret, no identity and
+no secrets-store gets no connection. `pacto check`, `pacto validate` and the
+provision plan of `pacto delivery plan` note it with
+`ConnectionOutputsUndeclared`, an info code that names the configuration and
+how to declare the outputs. For an implementing offering the note names
+each bound adapter that declares none. The starter `http-route` and
+`certificate` adapters declare no Secret.
+
+## How Pacto wires a connection
+
+In platform mode Pacto adds one patch to the Kustomization it created for a
+managed Stage, and mediation accepts no other patch there. The patch gives
+an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys it
+gives an `env` entry per key and a pod volume named like the Secret that
+projects each key at its own name.
+
+The patch goes to the workload's only container, whatever its name, at the
+pod template of its kind (a CronJob's under `jobTemplate`). When the workload
+has several containers it goes to the one named like the service. With none
+of that name the promote is refused with `ConnectionContainerAmbiguous`.
+
+When Pacto cannot read the containers, or the Secrets the version gives, the
+promote holds for a person with `ConnectionContainersUnread` and the existing
+patch stays. Pacto removes the patch only for a version that gives no
+connection Secret.
+
+Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
+reads `wired: yes`, `no` or `unknown` from whether the workload references
+the Secret.

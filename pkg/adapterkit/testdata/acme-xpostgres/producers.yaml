@@ -1,0 +1,9 @@
+target: {apiVersion: platform.acme.io/v1alpha1, kind: XPostgres}
+classes: {small: xpostgres-dev, large: xpostgres-prod}
+fields:
+  storageGi: {to: spec.parameters.size, format: "{}Gi"}
+  version: spec.parameters.pgVersion
+outputs:
+  keys: [host, port, user, password]
+  keyMap: {user: username}
+  status: {secretName: connection.secretName}

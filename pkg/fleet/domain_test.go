@@ -154,13 +154,14 @@ func TestEntities_RegistryDomainUnchanged(t *testing.T) {
 	}
 }
 
-func TestEntities_OwnerFilterRejectedOnDomainsOnly(t *testing.T) {
+// D7: an owner search on domains lists the domains the owner page lists, so it
+// is accepted; a business domain still means nothing to a source.
+func TestEntities_OwnerFilterAppliesToDomains(t *testing.T) {
 	q := domainFleet(t)
-	_, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindDomain}, Owner: "x"})
-	var iq *InvalidQueryError
-	if !errors.As(err, &iq) {
-		t.Fatalf("err = %v, want InvalidQueryError", err)
+	if _, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindDomain}, Owner: "x"}); err != nil {
+		t.Fatalf("an owner search on domains = %v", err)
 	}
+	var iq *InvalidQueryError
 	if _, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindSource}, BusinessDomain: "x"}); !errors.As(err, &iq) {
 		t.Fatalf("a business domain on sources only = %v, want InvalidQueryError", err)
 	}

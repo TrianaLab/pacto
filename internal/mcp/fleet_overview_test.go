@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,27 @@ func TestMCPFleetOverviewTool(t *testing.T) {
 		if !strings.Contains(text, key) {
 			t.Errorf("answer lacks %s:\n%s", key, text)
 		}
+	}
+}
+
+// TestFleetOverviewCarriesFirstRisks: the tool answers the query's first
+// risks, each line a count with its items or unknown with the reason.
+func TestFleetOverviewCarriesFirstRisks(t *testing.T) {
+	q := buildProductQuery(t)
+	tool := fleetOverviewTool()
+	res := callHandler(t, tool, fleetOverviewHandler(q, false, fleet.NoTools), map[string]any{})
+	var ov fleet.Overview
+	decode(t, res, &ov)
+	if want := q.Overview().FirstRisks; !reflect.DeepEqual(ov.FirstRisks, want) {
+		t.Errorf("first risks %+v, want %+v", ov.FirstRisks, want)
+	}
+	for _, key := range []string{`"firstRisks"`, `"undeclaredCalls"`, `"outOfRange"`, `"unowned"`} {
+		if !strings.Contains(resultText(t, res), key) {
+			t.Errorf("answer lacks %s", key)
+		}
+	}
+	if !strings.Contains(tool.Description, "firstRisks") {
+		t.Errorf("description does not name firstRisks: %s", tool.Description)
 	}
 }
 

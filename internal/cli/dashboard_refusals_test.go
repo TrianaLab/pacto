@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -148,4 +150,43 @@ func TestDashDeliveryPublishRefusalsFailures(t *testing.T) {
 	api, _ = id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	_, err = api.PublishRefusals(ctx, "prod")
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity), "a failed Stage list: %v", err)
+}
+
+// TestDashDeliveryPublishRefusalsPerNamespace: a caller who may not list
+// Stages cluster-wide (an agent bound in its team's namespaces) reads the
+// refusals of each namespace it may list Stages in, a namespace whose list
+// fails named; when the host cannot tell those namespaces the refusal stands.
+func TestDashDeliveryPublishRefusalsPerNamespace(t *testing.T) {
+	ctx := context.Background()
+	_, _, id, _ := refusalsFixture(t)
+	fixture := id.newClient
+	var reviewErr error
+	id.newClient = func(cfg *rest.Config) (dynamic.Interface, error) {
+		c, err := fixture(cfg)
+		f := c.(*dynamicfake.FakeDynamicClient)
+		f.PrependReactor("list", "stages", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			switch a.GetNamespace() {
+			case "":
+				return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "delivery.pacto.trianalab.io", Resource: "stages"}, "", errors.New("no"))
+			case "gone":
+				return true, nil, errors.New("boom")
+			}
+			return false, nil, nil
+		})
+		f.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"allowed": true}}}, reviewErr
+		})
+		return c, err
+	}
+	// The namespaces the dashboard lists, kept as namespaceNames keeps them.
+	id.nsAll, id.nsAt = []string{"gone", "prod"}, id.now()
+	api, _ := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
+	r, err := api.PublishRefusals(ctx, "")
+	expect(t, err == nil && r != nil && len(r.Refusals) == 2 && r.Completeness == "partial" &&
+		strings.Contains(strings.Join(r.Unreadable, "|"), "gone: listing Stages in gone: boom"), "per namespace: %+v %v", r, err)
+
+	id.stageNS, reviewErr = map[string]stageNamespaces{}, errors.New("review down")
+	api, _ = id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
+	_, err = api.PublishRefusals(ctx, "")
+	expect(t, isRefusal(err, http.StatusForbidden), "the host cannot tell the namespaces: %v", err)
 }

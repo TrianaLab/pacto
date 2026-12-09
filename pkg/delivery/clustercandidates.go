@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // How a candidate stands against the hub's members.
@@ -135,7 +136,7 @@ func addInventoryEnvironments(m *ClusterJoinState, d detect.Candidate) {
 	ref := candidateRef(d)
 	for _, key := range inventoryEnvironmentLabels {
 		v := d.Labels[key]
-		if !dnsLabel(v) || len(m.InventoryEnvironments) >= maxAdvertisedEnvironments ||
+		if !k8sname.Label(v) || len(m.InventoryEnvironments) >= maxAdvertisedEnvironments ||
 			slices.ContainsFunc(m.InventoryEnvironments, func(e InventoryEnvironment) bool { return e.Name == v }) {
 			continue
 		}

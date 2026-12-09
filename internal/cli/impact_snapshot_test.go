@@ -63,8 +63,15 @@ func ordersStore(t *testing.T) oci.BundleStore {
 // host and a trust config with the key scoped to that cluster as ci-demo.
 func webappTargets(t *testing.T, compat string) (host, trust string) {
 	t.Helper()
+	host, trust, _ = webappTargetsKeyed(t, compat)
+	return host, trust
+}
+
+// webappTargetsKeyed is webappTargets, also returning the snapshot key path.
+func webappTargetsKeyed(t *testing.T, compat string) (host, trust, key string) {
+	t.Helper()
 	t.Setenv(app.TrustEnv, "")
-	host, key, _ := targetsEnv(t)
+	host, key, _ = targetsEnv(t)
 	var p delivery.PactoView
 	p.Metadata.Namespace, p.Metadata.Name = "shop", "webapp"
 	p.Spec.Target = &delivery.PactoTargetView{ServiceName: "webapp"}
@@ -84,7 +91,7 @@ func webappTargets(t *testing.T, compat string) (host, trust string) {
 	if err := os.WriteFile(trust, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return host, trust
+	return host, trust, key
 }
 
 // runImpact runs pacto impact orders 1.0.0 -> 2.0.0 at host with args.

@@ -392,7 +392,7 @@ func TestPromoterMembersEqualMembersOf(t *testing.T) {
 	e := parityFixture(t)
 	list, repo := e.readJoinsAsTheRootModule(t)
 	trust := delivery.JoinTrust(list.Clusters)
-	want := collect(t, delivery.MembersOf(list, func(uid string) (delivery.TargetSnapshot, error) {
+	want := collect(t, delivery.MembersOf(context.Background(), list, func(uid string) (delivery.TargetSnapshot, error) {
 		b, _, err := deliveryrecord.FetchTargetSnapshot(t.Context(), repo, delivery.TargetSnapshotTagPrefix+uid)
 		if err != nil {
 			return delivery.TargetSnapshot{}, err
@@ -452,7 +452,7 @@ func TestMemberConsumerIncompatibleAsksItsOwnersOnThePromoter(t *testing.T) {
 	view := pactoView(t, u.Object)
 	list := delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{{UID: peerUS, Name: "us-prod", State: delivery.JoinApproved}}}
 	e.op.Cluster.Members = func(_ context.Context, env string, _ map[string]bool) delivery.Members {
-		return delivery.MembersOf(list, func(string) (delivery.TargetSnapshot, error) {
+		return delivery.MembersOf(context.Background(), list, func(string) (delivery.TargetSnapshot, error) {
 			return delivery.TargetSnapshot{Cluster: peerUS, AsOf: e.now.Format(time.RFC3339), Completeness: fleet.CompletenessComplete, Pactos: []delivery.PactoView{view}}, nil
 		}, env, nil, e.now, &fleet.Cluster{ID: "cid"})
 	}
@@ -509,5 +509,96 @@ func TestMemberHandoffPublishesApprovedMembers(t *testing.T) {
 	must(t, c.Get(t.Context(), client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
 	if cm.Data[ProvisionHandoffTrustFile] == "" {
 		t.Fatal("an unread join list removed the members' keys")
+	}
+}
+
+// TestOperatorCountsAutomaticJoinUnderItsRecorderKey: a join this hub's
+// recorder signed for a produced cluster makes it a member under the hub's
+// own pin signer, with no approver signer; without the pin signer, under a
+// record trust whose requirePostQuantum lists record (the recorder key is
+// classical), or once the member's key changes, it stays pending.
+func TestOperatorCountsAutomaticJoinUnderItsRecorderKey(t *testing.T) {
+	e := newPeerEnv(t)
+	_, rec, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(rec.Public())
+	pinSigner := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	eu := newPeer(peerEU, "vcluster")
+	e.publish(t, eu, e.now)
+	j := eu.join()
+	rj := delivery.ClusterJoin{Cluster: eu.uid, Hub: peerHub, KeyID: j.KeyID, PublicKey: j.PublicKey, Decision: delivery.JoinApprove,
+		Approver: delivery.ProvisionApprover + "pacto-delivery/pr-482-provision-x", At: e.now.Add(-time.Hour).Format(time.RFC3339),
+		Provision: &delivery.JoinProvision{Environment: "pr-482", Offering: "oci://o@sha256:1", OfferingDigest: "sha256:1", Operation: "pacto-delivery/pr-482-provision-x"}}
+	kp, _ := signing.FromPrivateKey(rec)
+	b, err := delivery.SignClusterJoin(t.Context(), signing.Keyed(kp, ""), delivery.NewClusterJoinStatement(rj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := ocireferrer.Open(e.path, ocireferrer.Options{})
+	if _, _, err := deliveryrecord.PushClusterJoin(t.Context(), repo, b); err != nil {
+		t.Fatal(err)
+	}
+	var rule []string
+	state := func(pin []byte) delivery.ClusterJoinState {
+		o := e.options(false)
+		o.Policy, o.PinSigner, o.RequirePostQuantum = delivery.ClassPolicy{}, pin, rule
+		list, _ := (&peerReader{o: o}).joinsLocked(t.Context())
+		for _, c := range list.Clusters {
+			if c.UID == eu.uid {
+				return c
+			}
+		}
+		t.Fatalf("%s not listed: %+v", eu.uid, list)
+		return delivery.ClusterJoinState{}
+	}
+	if st := state(pinSigner); st.State != delivery.JoinApproved || st.Provision == nil {
+		t.Fatalf("%+v", st)
+	}
+	if st := state(nil); st.State != delivery.JoinPending {
+		t.Fatalf("counted with no pin signer: %+v", st)
+	}
+	rule = []string{delivery.KindRecord}
+	if st := state(pinSigner); st.State != delivery.JoinPending {
+		t.Fatalf("counted a classical recorder's join under requirePostQuantum: %+v", st)
+	}
+	rule = nil
+	e.publish(t, newPeer(peerEU, "vcluster"), e.now)
+	if st := state(pinSigner); st.State != delivery.JoinPending || st.ApprovedKeyID == st.KeyID {
+		t.Fatalf("counted under another key: %+v", st)
+	}
+}
+
+// TestMemberHandoffPublishesPlacement: the hub's promoter writes its
+// verified placement policy beside the members' keys, which a later publish
+// of the recorder keeps; a policy it cannot read leaves the published one,
+// and no policy removes it, so the adapter creates no hand-off (sec-c p12
+// F14).
+func TestMemberHandoffPublishesPlacement(t *testing.T) {
+	ctx := t.Context()
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: "identity"}}
+	c := fake.NewClientBuilder().WithObjects(cm).Build()
+	pol := &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "billing", Environments: []string{"*"}, Namespace: "team-billing"}},
+		At: "2026-12-07T00:00:00Z"}
+	var why string
+	read := func(context.Context) (*delivery.PlacementPolicy, string) { return pol, why }
+	m := &MemberHandoff{Client: c, Namespace: "pacto-delivery", Name: "identity", Placement: read}
+	entry := func() string {
+		t.Helper()
+		must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+		return cm.Data[ProvisionHandoffPlacementFile]
+	}
+	must(t, m.publishPlacement(ctx))
+	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", delivery.TrustedKey{Name: "recorder", PublicKey: "pem"}, ""))
+	var got delivery.PlacementPolicy
+	if err := json.Unmarshal([]byte(entry()), &got); err != nil || len(got.Rules) != 1 || got.Rules[0].Namespace != "team-billing" {
+		t.Fatalf("published %q (%v)", entry(), err)
+	}
+	pol, why = nil, "the placement policy could not be read"
+	if err := m.publishPlacement(ctx); err == nil || entry() == "" {
+		t.Fatalf("an unread policy: %v, entry %q", err, entry())
+	}
+	why = ""
+	must(t, m.publishPlacement(ctx))
+	if entry() != "" {
+		t.Fatal("no placement policy, still a placement entry")
 	}
 }

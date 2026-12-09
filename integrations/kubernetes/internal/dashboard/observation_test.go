@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 )
 
 // TestObservationSource_Validate is the configuration counterexample set. Each
@@ -208,7 +209,27 @@ func TestDeploymentAC_WithObservationSources(t *testing.T) {
 	}
 	spec := deploy.Spec.Template.Spec
 	container := spec.Containers[0]
+	assertObservationMounts(t, container)
+	assertObservationVolumes(t, spec)
 
+	env := map[string]string{}
+	for _, e := range container.Env {
+		env[*e.Name] = *e.Value
+	}
+	want := "fixture=/var/lib/pacto/observation/fixture/traces.json " +
+		"orders=/var/lib/pacto/observation/orders/traces.json"
+	if env[ObservationEnvVar] != want {
+		t.Errorf("%s = %q, want %q", ObservationEnvVar, env[ObservationEnvVar], want)
+	}
+	if env["PACTO_EVIDENCE_SOURCE_URL"] != cfg.EvidenceSourceURL() {
+		t.Error("observation wiring displaced the evidence source URL")
+	}
+}
+
+// assertObservationMounts: each source mounts read-only at its own path, and
+// the oci-creds mount stays.
+func assertObservationMounts(t *testing.T, container corev1ac.ContainerApplyConfiguration) {
+	t.Helper()
 	mounts := map[string]string{}
 	for _, vm := range container.VolumeMounts {
 		if vm.ReadOnly == nil || !*vm.ReadOnly {
@@ -228,48 +249,50 @@ func TestDeploymentAC_WithObservationSources(t *testing.T) {
 	if _, ok := mounts["oci-creds"]; !ok {
 		t.Error("observation wiring displaced the oci-creds mount")
 	}
+}
 
+// assertObservationVolumes: the claim source is a read-only PVC volume and the
+// ConfigMap source an optional ConfigMap volume.
+func assertObservationVolumes(t *testing.T, spec *corev1ac.PodSpecApplyConfiguration) {
+	t.Helper()
 	var claim, configMap bool
 	for _, v := range spec.Volumes {
 		switch *v.Name {
 		case "obs-orders":
-			if v.PersistentVolumeClaim == nil || *v.PersistentVolumeClaim.ClaimName != "orders-traces" {
-				t.Errorf("obs-orders volume = %+v, want the declared PVC", v)
-				continue
-			}
-			if v.PersistentVolumeClaim.ReadOnly == nil || !*v.PersistentVolumeClaim.ReadOnly {
-				t.Error("obs-orders PVC volume must be read-only: Pacto never writes to a trace export")
-			}
-			claim = true
+			claim = observationClaimVolume(t, v)
 		case "obs-fixture":
-			if v.ConfigMap == nil || *v.ConfigMap.Name != "fixture-traces" {
-				t.Errorf("obs-fixture volume = %+v, want the declared ConfigMap", v)
-				continue
-			}
-			// Optional, so an absent ConfigMap degrades the Data Source instead of
-			// holding the pod in ContainerCreating.
-			if v.ConfigMap.Optional == nil || !*v.ConfigMap.Optional {
-				t.Error("obs-fixture ConfigMap volume must be optional")
-			}
-			configMap = true
+			configMap = observationConfigMapVolume(t, v)
 		}
 	}
 	if !claim || !configMap {
 		t.Errorf("expected both observation volumes, got %+v", spec.Volumes)
 	}
+}
 
-	env := map[string]string{}
-	for _, e := range container.Env {
-		env[*e.Name] = *e.Value
+func observationClaimVolume(t *testing.T, v corev1ac.VolumeApplyConfiguration) bool {
+	t.Helper()
+	if v.PersistentVolumeClaim == nil || *v.PersistentVolumeClaim.ClaimName != "orders-traces" {
+		t.Errorf("obs-orders volume = %+v, want the declared PVC", v)
+		return false
 	}
-	want := "fixture=/var/lib/pacto/observation/fixture/traces.json " +
-		"orders=/var/lib/pacto/observation/orders/traces.json"
-	if env[ObservationEnvVar] != want {
-		t.Errorf("%s = %q, want %q", ObservationEnvVar, env[ObservationEnvVar], want)
+	if v.PersistentVolumeClaim.ReadOnly == nil || !*v.PersistentVolumeClaim.ReadOnly {
+		t.Error("obs-orders PVC volume must be read-only: Pacto never writes to a trace export")
 	}
-	if env["PACTO_EVIDENCE_SOURCE_URL"] != cfg.EvidenceSourceURL() {
-		t.Error("observation wiring displaced the evidence source URL")
+	return true
+}
+
+func observationConfigMapVolume(t *testing.T, v corev1ac.VolumeApplyConfiguration) bool {
+	t.Helper()
+	if v.ConfigMap == nil || *v.ConfigMap.Name != "fixture-traces" {
+		t.Errorf("obs-fixture volume = %+v, want the declared ConfigMap", v)
+		return false
 	}
+	// Optional, so an absent ConfigMap degrades the Data Source instead of
+	// holding the pod in ContainerCreating.
+	if v.ConfigMap.Optional == nil || !*v.ConfigMap.Optional {
+		t.Error("obs-fixture ConfigMap volume must be optional")
+	}
+	return true
 }
 
 // TestDeploymentAC_ObservationOrderIsNotIdentity proves reordering the declared

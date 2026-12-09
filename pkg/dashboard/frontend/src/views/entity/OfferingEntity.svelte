@@ -51,6 +51,10 @@
   // provider is the service that declares the offering.
   const adapters = $derived(d.adapters ?? { items: [], total: 0, count: 0, conflicting: 0, unattributed: 0 });
   const unresolved = $derived(d.unresolvedUses?.count ?? 0);
+  // The platform API's instances (Crossplane XRs and claims of its XRD), observed in
+  // the clusters, each with the services that read its connection Secret.
+  const resources = $derived(d.resources ?? { items: [], total: 0, count: 0, hidden: 0 });
+  const READY = { true: ['ready', 'ok'], false: ['not ready', 'warn'], unknown: ['ready unknown', 'neutral'] };
   const BUCKETS = ['ready', 'failed', 'provisioning', 'requested', 'deleting', 'unknown'];
   const BUCKET_PHASE = { ready: 'Ready', failed: 'Failed', provisioning: 'Provisioning', requested: 'Requested', deleting: 'Deleting', unknown: 'Unknown' };
   // The request the reader opened: which use row and which of its statuses.
@@ -250,6 +254,31 @@
   </PreviewSection>
   {#if (adapters.conflicting ?? 0) > 0}<p class="oe-note" data-testid="adapters-conflicting">{countOf(adapters.conflicting, 'request')} where adapters disagree, so their status is Unknown</p>{/if}
   {#if (adapters.unattributed ?? 0) > 0}<p class="oe-note" data-testid="adapters-unattributed">{countOf(adapters.unattributed, 'request')} no adapter reports on</p>{/if}
+
+  <!-- Rendered only when a cluster runs instances of the API: most offerings have none. -->
+  {#if (resources.total ?? 0) + (resources.hidden ?? 0) > 0}
+    <div data-testid="offering-resources">
+      <PreviewSection title="Resources" collapsible open={false} total={resources.total ?? 0} count={resources.count ?? 0} truncated={resources.truncated}
+        summary={`${countOf(resources.total ?? 0, 'instance')} of this API running${resources.completeness === 'partial' ? ', more may exist' : ''}`}
+        empty="You may not see any instance of this API."
+        help="Instances of the platform API this offering is backed by (Crossplane XRs and claims of its XRD), observed in the clusters, with the services whose pods read their connection Secret.">
+        <ul class="oe-uses">
+          {#each resources.items ?? [] as r (`${r.cluster}:${r.namespace}/${r.name}:${r.type}`)}
+            {@const rd = READY[r.ready] ?? READY.unknown}
+            <li data-testid="offering-resource">
+              <bdi class="oe-name" title={`${r.type} ${r.namespace ? `${r.namespace}/` : ''}${r.name}`}>{r.namespace ? `${r.namespace}/` : ''}{r.name}</bdi>
+              <ProvenanceMark label={`Observed: ${r.name}`} text={`Observed ${r.type}${r.clusterName ? ` in cluster ${r.clusterName}` : ''}${r.observedAt ? `, read ${formatRelative(r.observedAt)}` : ''}`} />
+              <IdentityBadge label={rd[0]} tone={rd[1]} />
+              {#if (r.consumers ?? []).length}<span class="oe-note">used by</span>{#each r.consumers as c (c.key)}<EntityLink ref={c} showKind={false} />{/each}{/if}
+              {#if r.hiddenConsumers}<span class="oe-note">+{formatCount(r.hiddenConsumers)} you may not see</span>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if resources.truncated}<p class="oe-note">+{formatCount((resources.total ?? 0) - (resources.count ?? 0))} more instances</p>{/if}
+        {#if resources.hidden}<p class="oe-note" data-testid="hidden-resources">{countOf(resources.hidden, 'instance')} you may not see</p>{/if}
+      </PreviewSection>
+    </div>
+  {/if}
 
   <PreviewSection title="Also calling a provider" total={observed.total ?? 0} count={observed.count ?? 0} truncated={observed.truncated}
     empty="No observation source saw an undeclared caller. A caller outside the observed sources is not seen." emptyBody={hiddenObserved > 0 ? hiddenObservedNote : null}

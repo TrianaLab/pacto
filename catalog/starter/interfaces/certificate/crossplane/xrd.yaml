@@ -1,0 +1,67 @@
+# The XRD of the certificate interface: a TLS certificate for one host under
+# the installation's allowed domains. The core every adapter honours sits at
+# spec, each adapter's extensions at spec.extensions.<adapterKey>, which
+# Pacto validates against that adapter's schema; the adapter picks the
+# Composition. Status carries the outputs the interface declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: tlscertificates.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: certificate
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: TLSCertificate, plural: tlscertificates}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A TLS certificate for one host under the installation's allowed domains.
+          properties:
+            spec:
+              type: object
+              required: [host, issuer]
+              properties:
+                host:
+                  type: string
+                  description: The host the certificate names, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: host is set once}
+                issuer:
+                  type: string
+                  description: The ClusterIssuer that issues the certificate, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: issuer is set once}
+                durationDays:
+                  type: integer
+                  description: How many days the certificate is valid for once issued.
+                  minimum: 2
+                  maximum: 397
+                  default: 90
+                renewBeforeDays:
+                  type: integer
+                  description: How many days before it expires the certificate is renewed, below durationDays.
+                  minimum: 1
+                  maximum: 60
+                  default: 30
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret holding tls.crt and tls.key.
+                expiresAt:
+                  type: string
+                  description: When the current certificate expires, RFC 3339.

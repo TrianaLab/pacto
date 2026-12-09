@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/workloadshape"
 )
@@ -215,10 +216,15 @@ func inferredServiceRecord(in inferredInput, multi bool) (*ServiceRecord, []Limi
 	name := K8sCaller(cluster, r.Namespace, r.Kind, r.Name)
 	w := &InferredWorkload{Source: in.source, Cluster: in.cluster, Namespace: r.Namespace, Kind: r.Kind, Name: r.Name, ObservedAt: copyTime(r.ObservedAt)}
 	w.Dropped = append(readShape(w, r), readGroup(w, r, cluster)...)
-	return &ServiceRecord{
+	s := &ServiceRecord{
 		Key: NewServiceKey(name), Name: name, Declaration: DeclarationInferred, Workload: w,
 		Sources: []string{in.source}, BusinessDomainUnknown: true, SummaryUnknown: true,
-	}, nil
+	}
+	if team := (contract.Owner{Team: r.Team}).KeyString(); r.Team != "" && cleanText(team, MaxInferredPathRunes) {
+		s.InferredOwner = &InferredFact{Value: team, Source: in.source, Where: r.Kind + " " + r.Namespace + "/" + r.Name + " metadata.labels.team", AsOf: copyTime(r.ObservedAt)}
+		markInferredOwner(s)
+	}
+	return s, nil
 }
 
 // readShape copies the image, ports and probes of r that pass cleanText into
@@ -574,6 +580,8 @@ func InferredServiceOf(kind string, obj map[string]any, now time.Time) RawInferr
 	name, _ := meta["name"].(string)
 	ns, _ := meta["namespace"].(string)
 	in := RawInferredService{Namespace: ns, Kind: kind, Name: name, ObservedAt: &now}
+	labels, _ := meta["labels"].(map[string]any)
+	in.Team, _ = labels["team"].(string)
 	if created, _ := meta["creationTimestamp"].(string); created != "" {
 		if t, err := time.Parse(time.RFC3339, created); err == nil {
 			in.CreatedAt = &t

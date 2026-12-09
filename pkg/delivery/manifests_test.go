@@ -390,7 +390,11 @@ func TestInspectRevision(t *testing.T) {
 		t.Fatalf("read: %+v", in)
 	}
 	in := InspectRevision(ctx, layerRegistry{err: errors.New("down")}, "r/a", dA, ManifestTarget{Namespace: "prod", Unread: []string{"x"}}, BuiltinScope)
-	wantVerdict(t, "down", in, Unknown, "x; Pacto could not read the artifact sha256:aaaaaaaaaaaa: down")
+	wantVerdict(t, "down", in, Unknown, "x; Pacto could not read the artifact sha256:aaaaaaaaaaaa…: down")
+	in = InspectRevision(refusal.Remote(ctx), layerRegistry{err: errors.New("dial tcp 10.0.0.1:443")}, "r/a", dA, ManifestTarget{Namespace: "prod"}, BuiltinScope)
+	if !slices.Equal(in.Unread, []string{"Pacto could not read the artifact sha256:aaaaaaaaaaaa…: " + refusal.CauseHidden}) {
+		t.Errorf("remote: %q", in.Unread)
+	}
 	old := registryTimeout
 	registryTimeout = 0
 	defer func() { registryTimeout = old }()
@@ -400,7 +404,7 @@ func TestInspectRevision(t *testing.T) {
 
 // TestInspectRawInfra: every Crossplane kind is raw infrastructure, a
 // refusal with RawInfraInArtifact when the inspection refuses it (profile
-// idp) and a question for a person otherwise.
+// platform) and a question for a person otherwise.
 func TestInspectRawInfra(t *testing.T) {
 	served := ChainScope(BuiltinScope, func(group, kind string) (bool, bool) { return kind != "Composition", group != "unknown.example.org" })
 	infra := func(group, kind string) (bool, bool) {
@@ -415,14 +419,15 @@ func TestInspectRawInfra(t *testing.T) {
 	} {
 		in := InspectArtifact(FluxContentMediaType, tgz(t, map[string]string{"a.yaml": c.doc}), ManifestTarget{Namespace: "prod", Infra: infra}, served)
 		if v := wantVerdict(t, c.name+" default", in, Unknown, c.sentence); v.Citation["code"] != "" {
-			t.Errorf("%s: no code outside idp: %+v", c.name, v.Citation)
+			t.Errorf("%s: no code outside platform: %+v", c.name, v.Citation)
 		}
 		in.RefuseInfra = true
-		if v := wantVerdict(t, c.name+" idp", in, Fail, c.sentence); v.Citation["code"] != string(refusal.RawInfraInArtifact) || !strings.Contains(v.Citation["refused"], c.sentence) {
-			t.Errorf("%s: idp refuses with the code: %+v", c.name, v.Citation)
+		if v := wantVerdict(t, c.name+" platform", in, Fail, c.sentence); v.Citation["code"] != string(refusal.RawInfraInArtifact) || !strings.Contains(v.Citation["refused"], c.sentence) ||
+			v.Citation["next"] != "move the infrastructure into an offering and consume it from the contract" {
+			t.Errorf("%s: platform refuses with the code: %+v", c.name, v.Citation)
 		}
 	}
-	// A group the inspector cannot classify waits for a person, under idp
+	// A group the inspector cannot classify waits for a person, under platform
 	// too; a kind discovery serves but lists outside every infrastructure
 	// category passes.
 	for _, c := range []struct {
@@ -439,14 +444,14 @@ func TestInspectRawInfra(t *testing.T) {
 		in.RefuseInfra = true
 		wantVerdict(t, c.name, in, c.result, c.msg)
 	}
-	// A cluster-scoped Composition stays refused outside idp, and idp
+	// A cluster-scoped Composition stays refused outside platform, and platform
 	// refuses it as raw infrastructure too.
 	comp := InspectArtifact(FluxContentMediaType, tgz(t, map[string]string{"a.yaml": obj("apiextensions.crossplane.io/v1", "Composition", "c", "")}),
 		ManifestTarget{Namespace: "prod", Infra: infra}, served)
 	wantVerdict(t, "composition default", comp, Fail, "the manifest inspector refuses what the version applies: Composition c is cluster-scoped")
 	comp.RefuseInfra = true
-	if v := wantVerdict(t, "composition idp", comp, Fail, "Composition c is cluster-scoped; Composition c is raw infrastructure"); v.Citation["code"] != string(refusal.RawInfraInArtifact) {
-		t.Errorf("composition idp: %+v", v.Citation)
+	if v := wantVerdict(t, "composition platform", comp, Fail, "Composition c is cluster-scoped; Composition c is raw infrastructure"); v.Citation["code"] != string(refusal.RawInfraInArtifact) {
+		t.Errorf("composition platform: %+v", v.Citation)
 	}
 	// Without discovery, Crossplane groups still count.
 	in := inspectFlux(t, map[string]string{"a.yaml": obj("apiextensions.crossplane.io/v1", "Composition", "c", "")})

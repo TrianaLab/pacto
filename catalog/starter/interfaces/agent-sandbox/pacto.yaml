@@ -1,0 +1,47 @@
+# The agent-sandbox interface: the common core every agent-sandbox adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the outputs below on every adapter; the adapters (gvisor, kata)
+# live under adapters/agent-sandbox. crossplane/xrd.yaml is the XRD the
+# agent-sandbox package installs.
+pactoVersion: "2.6"
+service:
+  name: agent-sandbox
+  version: 1.0.0
+  summary: Isolated sandboxes for an agent's code with a warm pool and default-deny egress, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: AgentSandbox
+  xrd: crossplane/xrd.yaml
+  category: ai
+  family: agent
+  outputs:
+    status:
+      - {path: sandboxTemplate, required: true}
+      - {path: idleTimeoutMinutes, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: extensions.agents.x-k8s.io}
+    - {group: networking.k8s.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What a consumer gets, how an agent claims a sandbox and what the sandbox may reach

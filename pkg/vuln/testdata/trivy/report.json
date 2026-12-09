@@ -1,0 +1,47 @@
+{
+  "SchemaVersion": 2,
+  "CreatedAt": "2026-11-20T10:00:00.123456Z",
+  "ArtifactName": "ghcr.io/acme/payments@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "ArtifactType": "container_image",
+  "Trivy": {"Version": "0.58.1"},
+  "Results": [
+    {
+      "Target": "ghcr.io/acme/payments (debian 12.8)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-0001",
+          "PkgID": "openssl@3.0.7-1",
+          "PkgName": "openssl",
+          "PkgIdentifier": {"PURL": "pkg:deb/debian/openssl@3.0.7?distro=debian-12.8"},
+          "InstalledVersion": "3.0.7",
+          "FixedVersion": "3.0.8",
+          "Severity": "HIGH"
+        },
+        {
+          "VulnerabilityID": "DLA-0000-1",
+          "PkgName": "zlib",
+          "InstalledVersion": "1.2.13",
+          "Severity": "UNKNOWN"
+        }
+      ]
+    },
+    {
+      "Target": "app/package-lock.json",
+      "Class": "lang-pkgs",
+      "Type": "npm",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "GHSA-xxxx-yyyy-zzzz",
+          "VendorIDs": ["CVE-2026-0002"],
+          "PkgName": "lodash",
+          "PkgIdentifier": {"PURL": "pkg:npm/lodash@4.17.20"},
+          "InstalledVersion": "4.17.20",
+          "FixedVersion": "4.17.21",
+          "Severity": "CRITICAL"
+        }
+      ]
+    }
+  ]
+}

@@ -15,7 +15,7 @@
 # check reads no installation list: a field closed against one is a note
 # (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
 # installation's lists. check runs under the platform profile (pacto block
-# check --profile idp), where an unpinned offering reference is an error.
+# check --profile platform), where an unpinned offering reference is an error.
 rows:
   - name: out of range
     kinds: [service, offering]
@@ -173,15 +173,15 @@ rows:
     kind: OfferingSchemaOpen
   - name: default out of range
     kinds: [offering]
-    fixture: default-out-of-range
-    input: "an offering whose sizeGi default is 900 against a maximum of 64"
+    fixture: ""
+    input: "a wrapped draft whose replicas default 0 is below its minimum 1"
     form: n/a
-    mcp: DefaultOutOfRange
-    check: DefaultOutOfRange
+    mcp: n/a
+    check: n/a
     plan: DefaultOutOfRange
     admission: n/a
     after_apply: n/a
-    kind: DefaultOutOfRange
+    kind: n/a
   - name: schema too large
     kinds: [offering]
     fixture: schema-too-large
@@ -475,6 +475,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: composites unchecked
+    kinds: [catalog]
+    fixture: ""
+    input: "planning a catalog import that replaces a Configuration with no cluster to read the composite resources its Compositions serve"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: COMPOSITES_UNCHECKED
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: block in use
     kinds: [producer]
     fixture: ""
@@ -497,7 +508,7 @@ rows:
     plan: ApplierOverlap
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 kind step (an agent drafts the overlapping Flux source)"
+    kind: ApplierOverlap
   - name: federation cycle
     kinds: [source]
     fixture: ""
@@ -532,6 +543,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: member in use
+    kinds: [cluster-member]
+    fixture: ""
+    input: "deleting member eu-prod of the hub while environment prod is placed on it or a placement targets it, or while the hub's members or the placements were not read"
+    form: n/a
+    mcp: EnvironmentInUse
+    check: n/a
+    plan: EnvironmentInUse
+    admission: n/a
+    after_apply: n/a
+    kind: EnvironmentInUse
   - name: unbound parameter
     kinds: [offering]
     fixture: ""
@@ -626,6 +648,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ProducerNeedsPerson
+  - name: offering binding needs a person
+    kinds: [offering]
+    fixture: ""
+    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
+    form: "pending: #600"
+    mcp: BindingNeedsPerson
+    check: n/a
+    plan: BindingNeedsPerson
+    publish: BindingNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: producer not installed on a member
     kinds: [producer]
     fixture: ""
@@ -659,7 +693,7 @@ rows:
     plan: OriginUpgradeConflict
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: OriginUpgradeConflict
   - name: sensitive template file
     kinds: [golden-path]
     fixture: ""
@@ -749,7 +783,7 @@ rows:
     kind: ProviderConfigMissing
   - name: static credentials refused
     kinds: [environment-offering]
-    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
+    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile platform, not listed in platform.environments.allowStaticCredentials"
     form: n/a
     mcp: n/a
     check: n/a
@@ -778,6 +812,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: EnvironmentDeleteNeedsPerson
+  - name: environment offering at scope namespace
+    kinds: [environment-offering]
+    input: "pacto block plan environment-offering/pr-482 --detected naming an installation that advertises profile [platform, namespace]"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentNeedsPlatform
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: overlay adds a property
     kinds: [offering]
     fixture: overlay-adds-property
@@ -822,14 +866,290 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S14 P8"
-  - name: wrapped workload would change
+  - name: wrapped Helm release values unobservable
     kinds: [offering]
     fixture: ""
-    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while the release runs 2"
+    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while its draft captured 2, and provider-helm reports no values"
     form: n/a
     mcp: n/a
     check: n/a
     plan: n/a
     admission: n/a
     after_apply: n/a
-    kind: WrapWouldChangeWorkload
+    kind: WrapValuesUnobservable
+  - name: adoption target ambiguous
+    kinds: [adoption]
+    fixture: ""
+    input: "pacto block plan adoption/payments where an Application and a Kustomization are both named payments"
+    form: n/a
+    mcp: AdoptionTargetAmbiguous
+    check: n/a
+    plan: AdoptionTargetAmbiguous
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: settings key not declared
+    kinds: [settings, agent-access, ladder, placement]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: placement in a system namespace
+    kinds: [placement]
+    fixture: ""
+    input: "pacto block plan placement/staging-team-a with environment: staging, target: {cluster: team-a, namespace: kube-system}"
+    form: "pending: #600 environment create flow"
+    mcp: NamespaceNotOwned
+    check: n/a
+    plan: NamespaceNotOwned
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: settings value out of range
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCount: 0 against a minimum of 1"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: setting needs a person
+    kinds: [settings, agent-access, ladder, policy]
+    fixture: ""
+    input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
+    form: "pending: 511-S9 P15"
+    mcp: SettingNeedsPerson
+    check: n/a
+    plan: SettingNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
+  - name: settings owned by GitOps
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block publish settings with replicaCount: 2 while an Argo CD Application applies Pacto's own release"
+    form: "pending: 511-S9 P15"
+    mcp: SourceOwnedByParent
+    check: n/a
+    plan: n/a
+    publish: SourceOwnedByParent
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
+  - name: gate declaration open
+    kinds: [policy]
+    fixture: ""
+    input: "pacto block plan policy/prod-readiness with type: readiness, minScore: 80 and url: https://x, a field no gate type declares"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: interface core invalid
+    kinds: [interface]
+    fixture: interface-invalid
+    input: "a canonical interface whose provisioning core lacks the reserved extensions property"
+    form: n/a
+    mcp: n/a
+    check: InterfaceInvalid
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: interface taxonomy unknown
+    kinds: [interface]
+    fixture: interface-taxonomy-unknown
+    input: "a canonical interface of category database whose family is queue, a family of messaging"
+    form: n/a
+    mcp: n/a
+    check: InterfaceTaxonomyUnknown
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension required
+    kinds: [offering]
+    fixture: extension-required
+    input: "an adapter whose extensions schema lists the consumer-owned field instanceClass in required"
+    form: n/a
+    mcp: n/a
+    check: ExtensionRequired
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension shadows core
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose extensions schema declares storageGi, a field of the interface core (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ExtensionShadowsCore
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension owner mismatch
+    kinds: [offering]
+    fixture: ""
+    input: "a consumer sets values.extensions.awsRds.region, a field the adapter marks x-pacto-owner: platform"
+    form: "pending: #600"
+    mcp: n/a
+    check: n/a
+    plan: ExtensionOwnerMismatch
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter interface mismatch
+    kinds: [offering, adapter]
+    fixture: ""
+    input: "an implementing offering whose parameter schema differs by one byte from the interface core at the pinned digest, or an adapter checked against a same-slug interface of another signer (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterInterfaceMismatch
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension not portable
+    kinds: [service]
+    fixture: extension-not-portable
+    input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning of pacto check)"
+    form: "pending: #600"
+    mcp: n/a
+    check: EXTENSION_NOT_PORTABLE
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter core unmapped
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose producers.yaml maps no target for the core field version and whose target XRD declares no spec.version (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterCoreUnmapped
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter field target invalid
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose fields map storageGi to spec.writeConnectionSecretToRef.name, a field Crossplane owns (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterFieldTargetInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter output missing
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter whose outputs.keys leave out password, a connection key of the interface (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterOutputMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter output undeclared
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter that writes the extra connection key arn without its awsRds. prefix (pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterOutputUndeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter partial coverage
+    kinds: [adapter]
+    fixture: ""
+    input: "an adapter that serves small and large of the interface classes small, medium and large (a note of pacto block test, conformance kit)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ADAPTER_PARTIAL_COVERAGE
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter key conflict
+    kinds: [offering]
+    fixture: ""
+    input: "an implementing offering that binds reg.io/acme/adapters/postgresql/aws-rds by default and reg.io/fork/aws-rds in production, both with adapter key awsRds (pacto block plan offering)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterKeyConflict
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: interface not served
+    kinds: [service, ladder]
+    fixture: ""
+    input: "a configuration that references the postgresql interface in environment dev, where the platform map names no offering under interfaces.postgresql (block.ResolveInterface)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: InterfaceNotServed
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: extension not applied
+    kinds: [service, offering]
+    fixture: ""
+    input: "values.extensions.awsRds set by a consumer validated for staging, where the offering binds cloudnativepg and binds aws-rds only in production (a note of pacto check; the provision plan's droppedExtensions)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EXTENSION_NOT_APPLIED
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: offering not portable
+    kinds: [service, offering]
+    fixture: offering-not-portable
+    input: "a configuration whose ref names the postgresql offering, which implements the postgresql interface, instead of the interface (a warning of pacto check)"
+    form: n/a
+    mcp: n/a
+    check: OFFERING_NOT_PORTABLE
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: adapter not conformant
+    kinds: [service, adapter]
+    fixture: ""
+    input: "a provision of a consumer whose offering binds aws-rds in production, which carries no conformance proof signed by an identity the trust policy lists with attests: [adapter] (the provision gate)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterNotConformant
+    admission: n/a
+    after_apply: n/a
+    kind: AdapterNotConformant
+  - name: live test needs local credentials
+    kinds: [adapter]
+    fixture: ""
+    input: "pacto_block_test with live: true on the shared HTTP /mcp, or POST /api/block/test with live: true on the dashboard: neither holds the caller's own kube credentials"
+    form: n/a
+    mcp: LiveTestNeedsLocalCredentials
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

@@ -1,0 +1,15 @@
+{"openapi": "3.0.0", "components": {"schemas": {
+  "io.k8s.api.core.v1.Namespace": {"type": "object", "x-kubernetes-group-version-kind": [{"group": "", "version": "v1", "kind": "Namespace"}],
+    "properties": {"apiVersion": {"type": "string"}, "kind": {"type": "string"}, "metadata": {"allOf": [{"$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"}]}}},
+  "io.k8s.api.core.v1.ResourceQuota": {"type": "object", "x-kubernetes-group-version-kind": [{"group": "", "version": "v1", "kind": "ResourceQuota"}],
+    "properties": {"apiVersion": {"type": "string"}, "kind": {"type": "string"}, "metadata": {"allOf": [{"$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"}]},
+      "spec": {"allOf": [{"$ref": "#/components/schemas/io.k8s.api.core.v1.ResourceQuotaSpec"}]}}},
+  "io.k8s.api.core.v1.ResourceQuotaSpec": {"type": "object", "properties": {"hard": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/io.k8s.apimachinery.pkg.api.resource.Quantity"}}}},
+  "io.k8s.api.core.v1.LimitRange": {"type": "object", "x-kubernetes-group-version-kind": [{"group": "", "version": "v1", "kind": "LimitRange"}],
+    "properties": {"apiVersion": {"type": "string"}, "kind": {"type": "string"}, "metadata": {"allOf": [{"$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"}]},
+      "spec": {"type": "object", "properties": {"limits": {"type": "array", "items": {"type": "object", "required": ["type"], "properties": {"type": {"type": "string", "enum": ["Container", "Pod"]},
+        "max": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/io.k8s.apimachinery.pkg.api.resource.Quantity"}}}}}}}}},
+  "io.k8s.apimachinery.pkg.api.resource.Quantity": {"type": "string"},
+  "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta": {"type": "object", "properties": {"name": {"type": "string"}, "namespace": {"type": "string"},
+    "labels": {"type": "object", "additionalProperties": {"type": "string"}}, "annotations": {"type": "object", "additionalProperties": {"type": "string"}}}}
+}}}

@@ -165,3 +165,31 @@ func TestRestores(t *testing.T) {
 		t.Fatalf("no object: got %v", got)
 	}
 }
+
+// TestNodeAtAndTierAtShareTheWalk: NodeAt follows the same properties path
+// TierAt reads a tier along.
+func TestNodeAtAndTierAtShareTheWalk(t *testing.T) {
+	doc := map[string]any{"properties": map[string]any{"size": map[string]any{
+		TierKeyword: TierTunable, "properties": map[string]any{"cpu": map[string]any{"type": "integer"}}}}}
+	for _, tc := range []struct {
+		path []string
+		node bool
+		tier string
+	}{
+		{nil, true, TierContract},
+		{[]string{"size"}, true, TierTunable},
+		{[]string{"size", "cpu"}, true, TierTunable},
+		{[]string{"size", "gone"}, false, TierTunable},
+		{[]string{"gone", "deeper"}, false, TierContract},
+	} {
+		if got := NodeAt(doc, tc.path); (got != nil) != tc.node {
+			t.Errorf("NodeAt(%v) = %v", tc.path, got)
+		}
+		if tier, _ := TierAt(doc, tc.path); tier != tc.tier {
+			t.Errorf("TierAt(%v) = %s, want %s", tc.path, tier, tc.tier)
+		}
+	}
+	if NodeAt("not a map", []string{"x"}) != nil {
+		t.Fatal("NodeAt of a non-map")
+	}
+}

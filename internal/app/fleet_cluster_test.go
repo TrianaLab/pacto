@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -243,5 +245,50 @@ func TestFleetWithoutMemberLinksUnchanged(t *testing.T) {
 	})
 	if l := linked.Clusters[0].Link; l == nil || l.Channel != fleet.LinkLive || len(linked.Sources) != len(base.Sources) {
 		t.Errorf("clusters = %+v, sources = %+v", linked.Clusters, linked.Sources)
+	}
+}
+
+// A detection that says the cluster's operator runs under profile observe
+// makes every Pacto there read unknown, with the limitation that says why;
+// another cluster's detection changes nothing.
+func TestObserveProfileDetectionMarksPactosUnknown(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, cluster string
+		profile       []string
+		want          bool
+	}{
+		{"observe here", clusterA, []string{"observe"}, true},
+		{"observe elsewhere", clusterB, []string{"observe"}, false},
+		{"default here", clusterA, []string{"default"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b, err := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: tc.cluster,
+				Installation: &detect.Installation{Profile: tc.profile}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "detected.json")
+			if err := os.WriteFile(path, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			svc := k8sService("eu-prod-ctx")
+			fake := &fakeFleetK8sClient{
+				disc:     &k8sclient.CRDDiscovery{Found: true, ResourceName: "pactos"},
+				listData: []byte(`{"items":[{"metadata":{"name":"svc-a","namespace":"prod"},"status":{"contractStatus":"Compliant","contract":{"serviceName":"svc-a"}}}]}`),
+				identity: kubecluster.Identity{ID: clusterA, Name: "eu-prod-ctx", NameSource: kubecluster.NameFromContext},
+			}
+			svc.sys.newK8s = func(string) (k8sclient.K8sClient, error) { return fake, nil }
+			snap, err := svc.Fleet(context.Background(), FleetOptions{IncludeK8s: true, Detected: path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tg := snap.Targets[fleet.NewTargetKey("prod", "kubernetes", "svc-a")]
+			got := tg.Compliance == fleet.StatusUnknown && hasLimitation(tg.Limitations, fleet.LimitationObserveProfile, clusterA)
+			if got != tc.want || (!tc.want && tg.Compliance != "Compliant") {
+				t.Fatalf("compliance %q limitations %+v; want observe %v", tg.Compliance, tg.Limitations, tc.want)
+			}
+		})
 	}
 }

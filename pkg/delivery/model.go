@@ -43,6 +43,23 @@ const (
 	// FacetRestore is the data a restore brings back from a backup
 	// (TypeRestore).
 	FacetRestore = "restore"
+	// FacetSource is where an adopted applier reads what it applies: an
+	// adopt switches it from a Git source to the signed OCI bundle and a
+	// release switches it back (TypeAdopt, TypeRelease).
+	FacetSource = "source"
+	// FacetWorkload is the live state of the Stage's workload a day-2
+	// operation touches without changing what is declared: a restart, a
+	// temporary replica override (TypeRestart, TypeScaleOverride).
+	FacetWorkload = "workload"
+	// FacetSecret is a rotation handed to the secrets-store offering's
+	// adapter (TypeRotateSecret). No value is ever part of it.
+	FacetSecret = "secret"
+	// FacetPause is whether delivery moves the Stage at all
+	// (status.pausedReason; TypePause, TypeResume).
+	FacetPause = "pause"
+	// FacetAccess is a time-boxed elevation in the Stage's namespace
+	// (TypeBreakGlass): the only way to elevate.
+	FacetAccess = "access"
 )
 
 // Result is a gate verdict.
@@ -258,6 +275,78 @@ type Gates struct {
 	Impact ImpactGate `json:"impact,omitzero"`
 	// +optional
 	Verify VerifyGates `json:"verify,omitzero"`
+	// Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+	// gate is off.
+	// +optional
+	Vulnerabilities *VulnerabilityGate `json:"vulnerabilities,omitempty"`
+	// Waves opts the Stage into pacto.waves. Absent, the gate is off.
+	// +optional
+	Waves *WavesGate `json:"waves,omitempty"`
+	// ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+	// is off.
+	// +optional
+	ErrorBudget *ErrorBudgetGate `json:"errorBudget,omitempty"`
+}
+
+// ErrorBudgetGate tunes pacto.errorbudget: a promote holds for a person
+// while less than Min percent of the service's error budget remains in the
+// Stage's environment, and while the budget is unknown.
+type ErrorBudgetGate struct {
+	// Min is the percent of the error budget that must remain.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	Min int `json:"min"`
+	// Source names the provider of delivery.gates.providers to read. Empty
+	// reads the configured SLO source (prometheus, grafana or openslo),
+	// else a mira provider that sets an objective.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	Source string `json:"source,omitempty"`
+}
+
+// WavesGate tunes pacto.waves. The targets are the Stages that deliver the
+// service to the Stage's environment that the planner lists (the promoter:
+// its cluster, every namespace), ordered by cluster, namespace and name;
+// they split into waves. A Stage of a later wave waits until every Stage of the waves before
+// it verified the version and Wait passed; a version that failed on one of
+// them holds the promote for a person.
+type WavesGate struct {
+	// Waves is how many waves the targets split into.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=20
+	Waves int `json:"waves"`
+	// Sizes are how many targets the waves up to each one cover, for every
+	// wave but the last, which covers them all: a count such as "1" or a
+	// percentage such as "25%". Empty splits the targets evenly.
+	// +optional
+	// +kubebuilder:validation:MaxItems=19
+	// +kubebuilder:validation:items:Pattern=`^([1-9][0-9]{0,3}|[1-9][0-9]?%)$`
+	Sizes []string `json:"sizes,omitempty"`
+	// Wait is how long a wave waits after the waves before it verified, as
+	// a Go duration (default none).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
+	Wait string `json:"wait,omitempty"`
+}
+
+// VulnerabilityGate tunes pacto.vulnerabilities: a promote carrying a
+// vulnerability at or above the threshold in the signed scans of its images
+// is refused unless a VEX statement or a person's exception covers it, and a
+// revision whose images have no signed SBOM or fresh scan waits for a person.
+// Both fields override the installation's settings (VulnerabilityDefaults)
+// and may only tighten them: a looser value is ignored.
+type VulnerabilityGate struct {
+	// MinSeverity is the lowest severity that refuses a promote (default
+	// the installation's vulnerabilities.severityThreshold). A finding of
+	// unknown severity meets every threshold.
+	// +optional
+	// +kubebuilder:validation:Enum=critical;high;medium;low
+	MinSeverity string `json:"minSeverity,omitempty"`
+	// MaxScanAge is how old a scan may be, as a Go duration such as 72h
+	// (default the installation's vulnerabilities.scanMaxAge).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
+	MaxScanAge string `json:"maxScanAge,omitempty"`
 }
 
 // ImpactGate tunes pacto.impact.
@@ -373,6 +462,13 @@ type AutonomyPolicy struct {
 	// +kubebuilder:validation:Maximum=20
 	// +kubebuilder:default=10
 	ProposeAfter int `json:"proposeAfter,omitempty"`
+}
+
+// StageCluster names the cluster a Stage's promoter runs in.
+type StageCluster struct {
+	// ID is the kube-system namespace uid.
+	// +optional
+	ID string `json:"id,omitempty"`
 }
 
 // Stream numbers a Stage's concluded operations.
@@ -535,6 +631,14 @@ type StageStatus struct {
 	// Verified holds the newest verified digests, oldest first (cap 10).
 	// +optional
 	Verified []string `json:"verified,omitempty"`
+	// VerifiedAt is when the newest digest of Verified verified here (RFC
+	// 3339): pacto.waves waits by it.
+	// +optional
+	VerifiedAt string `json:"verifiedAt,omitempty"`
+	// ErrorBudget is the service's error budget in the Stage's environment
+	// as the promoter last read it, every recheck interval.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
 	// FailedDigests are the last 50 versions that failed here; none of them is
 	// promoted again. An older failure drops out.
 	// +optional
@@ -547,6 +651,20 @@ type StageStatus struct {
 	// promoted back to a version the Stage already verified.
 	// +optional
 	AutoHold bool `json:"autoHold,omitempty"`
+	// PausedReason says a pause operation stopped delivery on the Stage, and why:
+	// every pointer, source and provision change is refused until a resume.
+	// +optional
+	PausedReason string `json:"pausedReason,omitempty"`
+	// ScaleOverride is the temporary replica count a scale-override set and
+	// when the promoter reverts it. It is durable: a restarted promoter
+	// still reverts it at ExpiresAt.
+	// +optional
+	ScaleOverride *ScaleOverride `json:"scaleOverride,omitempty"`
+	// UnplannedChange is the newest change without a plan the promoter
+	// witnessed on the Stage's workload: a finding, never a block. Its
+	// unplanned-change operation's record is the Audit log entry.
+	// +optional
+	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty"`
 	// RolledBack holds the uids of the failed operations the promoter raised
 	// its one automatic rollback for, oldest first (cap 50). A failure listed
 	// here never gets a second one.
@@ -554,6 +672,12 @@ type StageStatus struct {
 	RolledBack []string `json:"rolledBack,omitempty"`
 	// +optional
 	Stream Stream `json:"stream,omitzero"`
+	// Cluster is the cluster the promoter runs in, as it names it in every
+	// change it plans. A caller bound in one namespace may not read
+	// kube-system, so a client plans on this id to match the promoter's plan
+	// digest. Written by the promoter only.
+	// +optional
+	Cluster StageCluster `json:"cluster,omitzero"`
 	// Published holds the candidate digests whose signature was verified,
 	// oldest first (cap 50): by Flux on the candidate OCIRepository
 	// (spec.verify naming the publisher's identity), or by the promoter's
@@ -694,6 +818,31 @@ type Params struct {
 	// approval, covers them.
 	// +optional
 	PlanDigest string `json:"planDigest,omitempty"`
+	// Replicas is the replica count a scale-override sets until ExpiresAt.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1000
+	Replicas *int32 `json:"replicas,omitempty"`
+	// ExpiresAt is when a scale-override is reverted (RFC 3339).
+	// +optional
+	ExpiresAt string `json:"expiresAt,omitempty"`
+	// Claim is the secrets-store offering claim a rotate-secret rotates.
+	// +optional
+	Claim string `json:"claim,omitempty"`
+	// Key is the key of Claim a rotate-secret rotates. Never a value.
+	// +optional
+	Key string `json:"key,omitempty"`
+	// Namespace is where a break-glass elevates: the Stage's own.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+	// Role is the fixed role a break-glass elevates to (BreakGlassRoles).
+	// +optional
+	Role string `json:"role,omitempty"`
+	// Minutes is how long a break-glass elevation lasts.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=1440
+	Minutes int32 `json:"minutes,omitempty"`
 	// Sandbox, on a provision, asks for a sandbox instance of an offering
 	// instead of what the running revision asks for: From and To stay
 	// empty.
@@ -751,6 +900,12 @@ type Verdict struct {
 	Citation map[string]string `json:"citation,omitempty"`
 	// +optional
 	Message string `json:"message,omitempty"`
+	// Cause is the error of the registry, network or cluster call the
+	// verdict could not complete, kept apart from Message: the person
+	// running Pacto reads it, and a remote caller of the dashboard or an
+	// HTTP MCP server reads fixed words in its place.
+	// +optional
+	Cause string `json:"cause,omitempty"`
 }
 
 // Cause is why an operation was raised. A person or an agent sets one field;
@@ -766,10 +921,38 @@ type Cause struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// SourceRef is one source an applier may read what it applies from: a Git
+// repository or an OCI artifact. It is signed into records, so it never
+// carries a credential.
+type SourceRef struct {
+	// +kubebuilder:validation:Enum=git;oci
+	Kind string `json:"kind"`
+	// +kubebuilder:validation:MaxLength=512
+	URL string `json:"url"`
+	// Revision is a Git branch, tag or commit, or an OCI digest.
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Revision string `json:"revision,omitempty"`
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Path string `json:"path,omitempty"`
+	// Chart is the chart a Helm source renders, when it is one.
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Chart string `json:"chart,omitempty"`
+}
+
+// SourceSwitch is the source an adopt or release moves an applier from and
+// to.
+type SourceSwitch struct {
+	From SourceRef `json:"from"`
+	To   SourceRef `json:"to"`
+}
+
 // OperationSpec is the intent. It is frozen at admission.
 // +kubebuilder:validation:XValidation:rule="has(self.stage) && size(self.stage) > 0 ? !has(self.environment) : (self.type == 'delivery.pacto.trianalab.io/provision' && has(self.environment))",message="set exactly one of stage and environment; an operation with environment and no Stage is of type delivery.pacto.trianalab.io/provision"
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release;delivery.pacto.trianalab.io/restart;delivery.pacto.trianalab.io/scale-override;delivery.pacto.trianalab.io/rotate-secret;delivery.pacto.trianalab.io/pause;delivery.pacto.trianalab.io/resume;delivery.pacto.trianalab.io/break-glass;delivery.pacto.trianalab.io/unplanned-change
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace; empty on
 	// an operation that provisions an environment, which has no Stage
@@ -780,7 +963,7 @@ type OperationSpec struct {
 	// creates, updates or deletes, built from the offering it declares.
 	// +optional
 	Environment string `json:"environment,omitempty"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;restore
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;restore;source;workload;secret;pause;access
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`
@@ -791,7 +974,13 @@ type OperationSpec struct {
 	Reason string `json:"reason,omitempty"`
 	// +optional
 	CorrelationID string `json:"correlationID,omitempty"`
-	Actor         Actor  `json:"actor"`
+	// IdempotencyKey makes a retried day-2 operation a no-op: a second
+	// operation of the same type on the same Stage with the same key
+	// concludes Succeeded without acting. It is not part of the intent.
+	// +optional
+	// +kubebuilder:validation:MaxLength=128
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	Actor          Actor  `json:"actor"`
 	// +optional
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
 	// RequestedBy is who caused an environment operation the promoter
@@ -801,8 +990,12 @@ type OperationSpec struct {
 	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 	// +optional
 	Cause *Cause `json:"cause,omitempty"`
-	// Witnessed marks an override the promoter raised for an edit it saw but
-	// did not make. Only the promoter may set it.
+	// Source is the source switch an adopt or release asks for, bound by
+	// the intent digest so an approval covers exactly this switch.
+	// +optional
+	Source *SourceSwitch `json:"source,omitempty"`
+	// Witnessed marks an override or an unplanned-change the promoter raised
+	// for an edit it saw but did not make. Only the promoter may set it.
 	// +optional
 	Witnessed bool `json:"witnessed,omitempty"`
 }
@@ -877,6 +1070,48 @@ type Plan struct {
 	// plan after it ships.
 	// +optional
 	Provision *ProvisionPlan `json:"provision,omitempty"`
+	// Objects is what a promote or a rollback applies differently from
+	// what runs now: added, removed and changed objects, and what Pacto
+	// could not compare.
+	// +optional
+	Objects *ObjectsDiff `json:"objects,omitempty"`
+	// Source is the source switch an adopt or a release asks for, as its
+	// spec binds it.
+	// +optional
+	Source *SourceSwitch `json:"source,omitempty"`
+	// Waves are the waves pacto.waves moves the version through and the
+	// one this Stage is in.
+	// +optional
+	Waves *WavePlan `json:"waves,omitempty"`
+	// ErrorBudget is the error budget pacto.errorbudget or a progressive
+	// gate block judged.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
+}
+
+// WavePlan is the waves of a promote: every wave with its Stages and the
+// one the Stage planned is in (Current, from 1).
+type WavePlan struct {
+	Current int    `json:"current"`
+	Waves   []Wave `json:"waves"`
+}
+
+// Wave is one wave: its number (from 1), state and Stages.
+type Wave struct {
+	Number int `json:"number"`
+	// State is verified when every Stage of the wave verified the version,
+	// failed when it failed on one of them, else pending.
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State  string       `json:"state" enum:"verified,failed,pending"`
+	Stages []WaveTarget `json:"stages"`
+}
+
+// WaveTarget is one Stage of a wave: its key (StageKey) and what it did
+// with the version.
+type WaveTarget struct {
+	Stage string `json:"stage"`
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State string `json:"state" enum:"verified,failed,pending"`
 }
 
 // Precedent is what the records attached to a version say happened to it.
@@ -1186,3 +1421,30 @@ func (in *ApprovalSpec) DeepCopyInto(out *ApprovalSpec) { deepCopyJSON(in, out) 
 
 // DeepCopyInto copies the receiver into out.
 func (in *ApprovalStatus) DeepCopyInto(out *ApprovalStatus) { deepCopyJSON(in, out) }
+
+// UnplannedChange is a live edit of the Stage's workload no operation or
+// promotion made.
+type UnplannedChange struct {
+	// Manager is the field manager that wrote it (kubectl-edit, kubectl-scale...).
+	Manager string `json:"manager"`
+	// Workload is "Kind name".
+	Workload string `json:"workload"`
+	// At is when it was written (RFC 3339).
+	At string `json:"at"`
+	// Operation is the unplanned-change operation that recorded it.
+	Operation string `json:"operation"`
+}
+
+// ScaleOverride is a temporary replica count on the Stage's workload.
+type ScaleOverride struct {
+	// Operation is the uid of the scale-override that set it.
+	Operation string `json:"operation"`
+	// Workload is "Kind name".
+	Workload string `json:"workload"`
+	Replicas int32  `json:"replicas"`
+	// Previous is the replica count it reverts to; nil leaves it unset.
+	// +optional
+	Previous *int32 `json:"previous,omitempty"`
+	// ExpiresAt is when it is reverted (RFC 3339).
+	ExpiresAt string `json:"expiresAt"`
+}

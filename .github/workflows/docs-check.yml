@@ -112,6 +112,7 @@ jobs:
               - 'pkg/impact/**'
               - 'internal/mcp/**'
               - 'pkg/sbom/**'
+              - 'pkg/vuln/**'
               - 'pkg/graph/**'
               # docs_check.py builds ./cmd/pacto and runs `pacto validate` on every
               # fenced contract example in the docs, so a change to the validator,
@@ -142,7 +143,7 @@ jobs:
           go-version-file: go.mod
       # Node provides npx, which check_mermaid.py uses to run mermaid-cli (mmdc),
       # and the frontend's pinned Playwright + Mermaid for the browser gate below.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'npm'

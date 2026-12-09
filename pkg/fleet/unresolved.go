@@ -112,6 +112,6 @@ func countUnresolved(snap *FleetSnapshot, m providerMatch, relTypes []string) in
 
 // repository is the repository a ref names, without scheme, tag or digest.
 func repository(ref string) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }

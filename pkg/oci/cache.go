@@ -522,7 +522,7 @@ func digestFromRef(ref string) string {
 // carries. A tag is a ':' after the last '/', so a registry port
 // (localhost:5000/...) is never mistaken for a tag separator.
 func PinRefToDigest(ref, digest string) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo + "@" + digest
 }
 

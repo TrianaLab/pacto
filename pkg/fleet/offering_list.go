@@ -41,6 +41,30 @@ type offeringFacts struct {
 	uses                      []OfferingUse
 }
 
+// invalidOfferings is one OFFERING_INVALID limitation per service that
+// declares an offering only in revisions that do not validate, sorted by
+// service key: offeringOf reads no offering from an invalid revision, so
+// without it the offering would drop out of the list unnamed.
+func (q *Query) invalidOfferings() []Limitation {
+	var out []Limitation
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
+		if s.Offering != "" || s.Inferred() || s.Template {
+			continue
+		}
+		for _, r := range q.revisionsOf(s) {
+			if r.Contract != nil && r.Contract.Service.Offering != "" && !readableRevision(r) {
+				out = append(out, Limitation{Code: LimitationOfferingInvalid, Source: "fleet", Message: s.Name +
+					" declares the offering " + r.Contract.Service.Offering +
+					" only in revisions that do not validate, so no offering row reads from it: " +
+					"pacto fleet get " + string(k) + " names the findings"})
+				break
+			}
+		}
+	}
+	return out
+}
+
 // offeringFactsByName gathers the facts of every offering row in one pass over
 // the services and one pass over the uses, so a list stays linear in the
 // relationships.
@@ -162,6 +186,15 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	ref.Availability, ref.AvailabilityProvenance = av.State, rowProvenance(av)
 	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
 	ref.ImportedFrom = q.offeringImports(f.providers)
+	q.setImplementation(ref, f.providers)
+}
+
+// setImplementation sets ref, an offering reference, from what its
+// providers say of the canonical interface they implement.
+func (q *Query) setImplementation(ref *EntityRef, providers []*ServiceRecord) {
+	if im := q.offeringImplementation(ref.Key, slices.Clone(providers)); im != nil {
+		ref.Implementation, ref.Category, ref.Family = im, im.Interface.Category, im.Interface.Family
+	}
 }
 
 // offeringImports are where providers' current revisions (their newest
@@ -245,7 +278,7 @@ func rowProvenance(av Availability) string {
 // merge adds every claim of o to c.
 func (c *ownerClaimSet) merge(o ownerClaimSet) {
 	for _, k := range o.keys {
-		if !containsStr(c.keys, k) {
+		if !slices.Contains(c.keys, k) {
 			c.keys = append(c.keys, k)
 		}
 	}

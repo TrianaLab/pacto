@@ -108,10 +108,10 @@ func TestMarkdownEscapesCells(t *testing.T) {
 		"- `Registry: ghcr.io/acme (from --registry)`\n" +
 		"- `Base: none`\n" +
 		"- `Consumer source: none (IMPACT reads unverified)`\n" +
-		"- `images name 'x' # heading`\n\n" +
+		"- ``images name `x` # heading``\n\n" +
 		"| SERVICE | CHANGED | VERSION | CLASSIFICATION | IMPACT | INFERRED |\n" +
 		"|---|---|---|---|---|---|\n" +
-		"| `pay'ments` | `yes` | `- -> 1.0.0` | - | `unverified (a \\| b 'c'  [x](https://evil) <img src=x>)` | - |\n" +
+		"| ``pay`ments`` | `yes` | `- -> 1.0.0` | - | ``unverified (a \\| b `c`  [x](https://evil) <img src=x>)`` | - |\n" +
 		"| `reports` | `no` | - | - | - | - |\n\n" +
 		"- `skipped: services/old (from .pactoignore:2)`\n" +
 		"- `error: services/pay ments: bad ## yaml`\n"

@@ -1,6 +1,9 @@
-# A PostgreSQL database for one service. The offering's class picks the
-# Composition (the named size); version is set once. Status names the
-# Secret CloudNativePG writes the connection details into.
+# The XRD of the postgresql interface: the core every adapter honours at
+# spec, each adapter's extensions at spec.extensions.<adapterKey>, which
+# Pacto validates against that adapter's schema and the API server keeps
+# as given. The adapter's class picks the Composition; version is set
+# once. Status names the Secret holding the connection details and, after
+# a governed restore, the database it created.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -16,7 +19,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: A PostgreSQL database for one service, run by CloudNativePG in its namespace.
+          description: A PostgreSQL database for one service.
           properties:
             spec:
               type: object
@@ -55,6 +58,10 @@ spec:
                     snapshot: {type: string, maxLength: 253}
                     pointInTime: {type: string, format: date-time}
                     targetNamespace: {type: string, maxLength: 63}
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

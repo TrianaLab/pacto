@@ -3,11 +3,13 @@ package managedres
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -57,12 +59,12 @@ type instance struct {
 // catalog entry's identity with the missing parts listed. State records what
 // Terraform last applied, so the engine is observed.
 func ParseState(r io.Reader, location string, cat *externalcatalog.Catalog, now time.Time) ([]fleet.RawManagedResource, int, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxStateBytes+1))
+	data, err := boundio.ReadAll(r, MaxStateBytes)
 	switch {
+	case errors.Is(err, boundio.ErrTooLarge):
+		return nil, 0, fmt.Errorf("terraform state %s is over 64 MiB, so it is not read", location)
 	case err != nil:
 		return nil, 0, fmt.Errorf("terraform state %s: %w", location, err)
-	case len(data) > MaxStateBytes:
-		return nil, 0, fmt.Errorf("terraform state %s is over 64 MiB, so it is not read", location)
 	}
 	var doc state
 	if err := json.Unmarshal(data, &doc); err != nil {

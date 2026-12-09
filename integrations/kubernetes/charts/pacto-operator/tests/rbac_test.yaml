@@ -31,7 +31,8 @@ tests:
           content:
             apiGroups: [rbac.authorization.k8s.io]
             resources: [clusterroles, clusterrolebindings]
-            verbs: [create, delete, get, list, patch, update, watch]
+            verbs: [create, delete, get, patch, update]
+            resourceNames: [pacto-dashboard]
         any: true
 
   - it: should not read Stages and Operations when the dashboard is disabled

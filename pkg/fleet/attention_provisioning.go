@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
@@ -115,18 +116,13 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 	case st.Phase == "Failed":
 		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
 	case st.Conformance == conformanceMismatch:
-		if st.Wrap != "" {
-			return severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
-				" stays observe-only: managing it would change " + strings.Join(st.Mismatches, ", ")
-		}
-		return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
-			" differs from its request at " + strings.Join(st.Mismatches, ", ")
-	case st.Wired == wiredNo:
-		// No new code: an unwired Secret is the provisioning family's
-		// nonconformance, with its own reason line.
-		return severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
-			" is Ready, and no workload of " + consumer + " references its connection Secret"
-	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
+		return mismatchItemKind(st)
+	case st.Wrap == evidence.WrapValuesUnobservable && len(st.Mismatches) > 0:
+		return severityWarning, string(finding.CodeWrapValuesUnobservable), "Wrapped release's values cannot be read",
+			" stays observe-only: its render differs from the values captured at draft at " + strings.Join(st.Mismatches, ", ") +
+				" (evidence captured when the draft was made, not a verdict); re-capture the draft from what runs now, " +
+				"or edit the wrap's values to match, and the switch is offered for a person"
+	case st.Stale && reportsRevision(st, current):
 		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):
 		return severityError, codeProvisioningExpiring, "Resource expired", " expired " + st.ExpiresAt.UTC().Format(time.RFC3339)
@@ -138,8 +134,31 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 		// A hidden provider's reason is dropped by Restrict, so this never
 		// names it.
 		return severityWarning, codeProvisioningNotReady, "Resource is not ready", " is not ready: " + st.Reason
+	case st.Wired == wiredNo:
+		// No new code: an unwired Secret is the provisioning family's
+		// nonconformance, with its own reason line. Last, so it never hides
+		// an expiry or a stale or not-ready report about the same resource.
+		return severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
+			" is Ready, and no workload of " + consumer + " references its connection Secret"
 	}
 	return "", "", "", ""
+}
+
+// reportsRevision reports whether st reports on current, the consumer's
+// current revision; false when either is unknown.
+func reportsRevision(st ProvisioningStatus, current *ContractRevision) bool {
+	return current != nil && st.Revision != nil && st.Revision.Key == string(current.Key)
+}
+
+// mismatchItemKind is provisioningItemKind for a resource that differs from
+// its request: a wrapped workload stays observe-only.
+func mismatchItemKind(st ProvisioningStatus) (severity, code, summary, state string) {
+	if st.Wrap != "" {
+		return severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
+			" stays observe-only: managing it would change " + strings.Join(st.Mismatches, ", ")
+	}
+	return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
+		" differs from its request at " + strings.Join(st.Mismatches, ", ")
 }
 
 // provisioningAttentionReason names who reported what, signed or unsigned, and when.

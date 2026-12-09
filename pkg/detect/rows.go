@@ -2,7 +2,6 @@ package detect
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // rowNames are the row names of every kind the operator's detector can emit
@@ -47,12 +47,12 @@ var usedFor = map[string]string{
 	"istio-egress":            egressSentence,
 	"cilium-fqdn":             egressSentence,
 	"egress-gateway":          egressSentence,
-	fleet.ProviderApplier:     "proposal for delivery in profile idp; set it on the Pacto release yourself",
-	"crossplane":              "provisioning engine; profile idp offers its XRDs once accepted",
-	"evidence":                "Evidence Server for provisioning reports (profile idp)",
-	"recorder":                "signed delivery records (profile idp)",
-	fleet.ProviderProvisioner: "provider adapter that applies signed provision intents and reports them (profile idp)",
-	"namespace-guard":         "refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile idp)",
+	fleet.ProviderApplier:     "proposal for delivery in profile platform; set it on the Pacto release yourself",
+	"crossplane":              "provisioning engine; profile platform offers its XRDs once accepted",
+	"evidence":                "Evidence Server for provisioning reports (profile platform)",
+	"recorder":                "signed delivery records (profile platform)",
+	fleet.ProviderProvisioner: "provider adapter that applies signed provision intents and reports them (profile platform)",
+	"namespace-guard":         "refuses claims and namespaced XRs in namespaces Pacto manages unless the Crossplane adapter, Crossplane or break-glass writes them (profile platform)",
 	"backstage":               "inferred owners, domains, dependencies and golden paths, read by the dashboard; nothing is turned on",
 	inventoryKind:             "candidate clusters for pacto cluster install; nothing joins on its own",
 }
@@ -168,6 +168,11 @@ func CappedLimitations(res Result, source string) []fleet.Limitation {
 			Message: strconv.Itoa(res.ManagedResourcesTotal-len(res.ManagedResources)) + " of " + strconv.Itoa(res.ManagedResourcesTotal) +
 				" managed resources past the bound of " + strconv.Itoa(MaxManagedResources) + " were not kept; raise MaxManagedResources if a real cluster hits it"})
 	}
+	if res.OfferingResourcesCapped() {
+		out = append(out, fleet.Limitation{Code: fleet.LimitationManagedResourcesCapped, Source: source,
+			Message: strconv.Itoa(res.OfferingResourcesTotal-len(res.OfferingResources)) + " of " + strconv.Itoa(res.OfferingResourcesTotal) +
+				" Crossplane XRs and claims past the bound of " + strconv.Itoa(MaxOfferingResources) + " were not kept; raise MaxOfferingResources if a real cluster hits it"})
+	}
 	if res.SecretRefsCapped() {
 		out = append(out, fleet.Limitation{Code: fleet.LimitationSecretRefsCapped, Source: source,
 			Message: "the Secret names the running pods reference were not all kept or read, so a service that uses a managed resource through its connection Secret may be missing"})
@@ -241,13 +246,10 @@ func status(c string, age time.Duration) fleet.SourceStatus {
 func inventoryHint(namespaces []string) string {
 	hint := "Set clusterInventory on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator" +
 		" --version <version> -n <namespace> --reset-then-reuse-values --set clusterInventory.enabled=true"
-	ns := slices.DeleteFunc(slices.Clone(namespaces), func(n string) bool { return !dnsLabel.MatchString(n) })
+	ns := slices.DeleteFunc(slices.Clone(namespaces), func(n string) bool { return !k8sname.Label(n) })
 	slices.Sort(ns)
 	if ns = slices.Compact(ns); len(ns) > 0 {
 		hint += " --set 'clusterInventory.secretNamespaces={" + strings.Join(ns, ",") + "}'"
 	}
 	return hint
 }
-
-// dnsLabel is a namespace name: a DNS label of at most 63 characters.
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)

@@ -16,6 +16,17 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
+// TestDashboardRefusesADraftsTTLOutOfBounds: a local dashboard that
+// writes (with --registry) stops at start on a drafts TTL past the bound.
+func TestDashboardRefusesADraftsTTLOutOfBounds(t *testing.T) {
+	e, svc := discoverFixture(t, 0)
+	isolateHost(t)
+	_, err := runDashboard(t, svc, viper.New(), t.TempDir(), "--port", "0", "--registry", e.discoverPrefix(), "--drafts-ttl", "800h")
+	if err == nil || !strings.Contains(err.Error(), "--drafts-ttl") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 // TestDashboardRegistryDiscoversGoldenPaths: a local dashboard given
 // --registry starts on it alone, names it as a source, and its fleet serves
 // the golden paths published under it on /api/fleet/entities.

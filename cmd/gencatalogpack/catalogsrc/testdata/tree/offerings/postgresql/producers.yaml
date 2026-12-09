@@ -1,0 +1,2 @@
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql/cloudnativepg:1.0.0
+adapterValues: {storageClass: standard}

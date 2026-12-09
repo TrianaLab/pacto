@@ -1,9 +1,9 @@
-# The Configuration package behind the vcluster offering: the XRD and one
-# Composition per named size. Each runs vcluster in the XR's namespace
-# through Flux and installs the Pacto operator chart the host names inside
-# it, so Flux must run in the host cluster; no Crossplane provider and no
-# cloud account is needed. Functions are pinned by digest; the comment names
-# the release the digest was read from.
+# The Configuration package of the vcluster interface: its XRD, which every
+# vcluster adapter package depends on, and the Compositions starter 1.0.0
+# composites name, frozen for this release: no new provision picks one,
+# and each composite moves to its adapter's Composition on its next
+# provision. Functions are pinned by digest; the comment names the
+# release the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
 kind: Configuration
 metadata:

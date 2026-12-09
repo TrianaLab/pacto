@@ -1,0 +1,174 @@
+# The seaweedfs adapter of the bucket interface: one SeaweedFS server
+# (Apache-2.0) serving the S3 API in the XR's namespace, its data on a
+# volume of quotaGi. It composes the connection Secret <name>-s3 (its
+# credentials generated once, then kept from the observed Secret), the
+# volume, a Deployment that writes the server's identity file from those
+# credentials and creates the bucket on start, a Service and a
+# NetworkPolicy that admits only pods of the same namespace. The image is
+# pinned by digest; the tag names the release the digest was read from.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: bucket-seaweedfs
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $id := randAlphaNum 20 }}
+            {{- $key := randAlphaNum 40 }}
+            {{- with index $observed "credentials" }}
+            {{- $id = .resource.data.AWS_ACCESS_KEY_ID | b64dec }}
+            {{- $key = .resource.data.AWS_SECRET_ACCESS_KEY | b64dec }}
+            {{- end }}
+            {{- $available := 0 }}
+            {{- with index $observed "server" }}
+            {{- $available = default 0 .resource.status.availableReplicas }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-s3
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: credentials
+                gotemplating.fn.crossplane.io/ready: "True"
+            stringData:
+              AWS_ENDPOINT_URL: http://{{ $name }}.{{ $ns }}.svc:8333
+              BUCKET: {{ $name }}
+              AWS_ACCESS_KEY_ID: {{ $id }}
+              AWS_SECRET_ACCESS_KEY: {{ $key }}
+            ---
+            apiVersion: v1
+            kind: PersistentVolumeClaim
+            metadata:
+              name: {{ $name }}-data
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: data
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              accessModes: [ReadWriteOnce]
+              resources:
+                requests: {storage: {{ $xr.spec.quotaGi }}Gi}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server
+                gotemplating.fn.crossplane.io/ready: {{ if ge (int $available) 1 }}"True"{{ else }}"False"{{ end }}
+            spec:
+              replicas: 1
+              strategy: {type: Recreate}
+              selector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
+              template:
+                metadata:
+                  labels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
+                spec:
+                  initContainers:
+                    # The server's identity file, written into memory from the
+                    # credentials of the connection Secret: the Composition
+                    # composes no other Secret.
+                    - name: identities
+                      # 4.55
+                      image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+                      command:
+                        - sh
+                        - -c
+                        - >-
+                          printf '{"identities":[{"name":"%s",
+                          "credentials":[{"%s":"%s","%s":"%s"}],
+                          "actions":["Read","Write","List","Tagging","Admin"]}]}'
+                          "$BUCKET" accessKey "$AWS_ACCESS_KEY_ID"
+                          secretKey "$AWS_SECRET_ACCESS_KEY" > /etc/seaweedfs/s3.json
+                      env:
+                        - {name: BUCKET, value: {{ $name }}}
+                        - name: AWS_ACCESS_KEY_ID
+                          valueFrom: {secretKeyRef: {name: {{ $name }}-s3, key: AWS_ACCESS_KEY_ID}}
+                        - name: AWS_SECRET_ACCESS_KEY
+                          valueFrom: {secretKeyRef: {name: {{ $name }}-s3, key: AWS_SECRET_ACCESS_KEY}}
+                      volumeMounts:
+                        - {name: identities, mountPath: /etc/seaweedfs}
+                  containers:
+                    - name: seaweedfs
+                      # 4.55
+                      image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+                      args: [server, -dir=/data, -volume.max=0, -s3, -s3.port=8333, -s3.config=/etc/seaweedfs/s3.json]
+                      env:
+                        - {name: BUCKET, value: {{ $name }}}
+                      ports:
+                        - {name: s3, containerPort: 8333}
+                      readinessProbe:
+                        tcpSocket: {port: s3}
+                      lifecycle:
+                        postStart:
+                          exec:
+                            command:
+                              - sh
+                              - -c
+                              - >-
+                                for i in $(seq 1 60); do
+                                echo s3.bucket.list | weed shell -master=localhost:9333 2>/dev/null | grep -qw "$BUCKET" && exit 0;
+                                echo "s3.bucket.create -name $BUCKET" | weed shell -master=localhost:9333 >/dev/null 2>&1;
+                                sleep 2; done; exit 1
+                      volumeMounts:
+                        - {name: data, mountPath: /data}
+                        - {name: identities, mountPath: /etc/seaweedfs, readOnly: true}
+                  volumes:
+                    - name: data
+                      persistentVolumeClaim: {claimName: {{ $name }}-data}
+                    - name: identities
+                      emptyDir: {medium: Memory}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: service
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              selector: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
+              ports:
+                - {name: s3, port: 8333, targetPort: s3}
+            ---
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: network-policy
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              podSelector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: seaweedfs}
+              policyTypes: [Ingress]
+              ingress:
+                - from: [{podSelector: {}}]
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Bucket
+            status:
+              secretName: {{ $name }}-s3
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}

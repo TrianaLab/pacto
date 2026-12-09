@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // TreeColors holds optional colorizer functions applied to tree tokens.
@@ -65,11 +67,7 @@ func ShortRef(ref string) string {
 		name = name[i+1:]
 	}
 	if at := strings.Index(name, "@sha256:"); at != -1 {
-		digest := name[at+8:]
-		if len(digest) > 7 {
-			digest = digest[:7]
-		}
-		name = name[:at] + "@sha256:" + digest
+		name = name[:at+1] + digest.Short(name[at+1:])
 	}
 	return name
 }

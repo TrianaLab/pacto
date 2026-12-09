@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/probe"
 	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -473,7 +474,7 @@ func (r *round) probeHost() (string, bool) {
 	if r.t.Host == "" {
 		return "", false
 	}
-	if r.ForeignNetns && isLoopback(r.t.Host) {
+	if r.ForeignNetns && netguard.IsLoopback(r.t.Host) {
 		note := "probes unsupported: " + r.t.Host + " is a loopback address of the host's network namespace and this " +
 			"process runs in another one (run the agent with --network=host)"
 		if !slices.Contains(r.notes, note) {
@@ -482,12 +483,6 @@ func (r *round) probeHost() (string, bool) {
 		return "", false
 	}
 	return r.t.Host, true
-}
-
-// isLoopback reports whether a probe host names this network namespace's loopback.
-func isLoopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 // observeUndeclared reports every other target of the round the workload connected to successfully that
@@ -520,7 +515,7 @@ func (r *round) observeUndeclared(c *contract.Contract) []evidence.Observation {
 		for _, a := range o.addrs {
 			// ponytail: a loopback address is the host's only for a workload on the host's network, which a
 			// loopback probe host stands for; a bridge container's loopback is its own.
-			if !isLoopback(a.IP) || isLoopback(r.t.Host) {
+			if !netguard.IsLoopback(a.IP) || netguard.IsLoopback(r.t.Host) {
 				candidates.Dependencies[name] = append(candidates.Dependencies[name], a)
 			}
 		}

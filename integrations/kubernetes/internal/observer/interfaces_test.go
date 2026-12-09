@@ -87,567 +87,584 @@ func TestStabilize(t *testing.T) {
 
 // Test interfaces producer with various states.
 func TestObserveInterfacesDim(t *testing.T) {
-	now := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
-	window := 2 * time.Minute
+	t.Run("no binding - Unsupported", testIfaceNoBinding)
+	t.Run("Service NotFound - no observation (EVIDENCE_MISSING)", testIfaceServiceNotFound)
+	t.Run("Service ExternalName - Insufficient", testIfaceExternalName)
+	t.Run("port not found - Insufficient", testIfacePortNotFound)
+	t.Run("ready endpoints - Observed Present=true", testIfaceReadyEndpoints)
+	t.Run("zero ready first time - Insufficient", testIfaceZeroReadyFirst)
+	t.Run("zero ready within window - Insufficient", testIfaceZeroReadyWithin)
+	t.Run("zero ready beyond window - Observed Present=false", testIfaceZeroReadyBeyond)
+	t.Run("multiple interfaces", testIfaceMultipleInterfaces)
+	t.Run("empty EndpointSlice list - zero ready", testIfaceEmptySliceList)
+	t.Run("EndpointSlice list error - Failed", testIfaceSliceListError)
+	t.Run("name-match discovery ON + ready endpoint - Observed Present=true", testIfaceNameMatchReady)
+	t.Run("name-match discovery ON + zero ready - Unsupported (never absent)", testIfaceNameMatchZeroReady)
+	t.Run("name-match discovery OFF - Unsupported (no effect)", testIfaceNameMatchOff)
+}
 
-	setup := func(objects ...client.Object) *Observer {
-		scheme := runtime.NewScheme()
-		_ = corev1.AddToScheme(scheme)
-		_ = discoveryv1.AddToScheme(scheme)
-		fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-		return New(fakeClient)
+var (
+	ifaceNow    = time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
+	ifaceWindow = 2 * time.Minute
+)
+
+func newIfaceObserver(objects ...client.Object) *Observer {
+	scheme := runtime.NewScheme()
+	_ = corev1.AddToScheme(scheme)
+	_ = discoveryv1.AddToScheme(scheme)
+	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+	return New(fakeClient)
+}
+
+// M4b: name-match discovery. The Service exposes a port NAMED after the interface, but the interface
+// has NO explicit binding. Discovery is a positive-availability assist only (INV-4) — never absent.
+func nameMatchObserver(ready bool) *Observer {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "api", Port: 8080}},
+		},
 	}
+	port := int32(8080)
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	return newIfaceObserver(svc, slice)
+}
+func nameMatchCollectInput(discovery bool) CollectInput {
+	return CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:                 []InterfaceBinding{},
+		StabilizationWindow:               ifaceWindow,
+		ObservationWindows:                map[string]*metav1.Time{},
+		Now:                               ifaceNow,
+		EnableInterfaceNameMatchDiscovery: discovery,
+	}
+}
 
-	t.Run("no binding - Unsupported", func(t *testing.T) {
-		obs := setup()
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+func testIfaceNoBinding(t *testing.T) {
+	obs := newIfaceObserver()
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if len(observations) != 1 {
+		t.Fatalf("len(observations) = %d, want 1", len(observations))
+	}
+	if observations[0].Outcome != evidence.Unsupported {
+		t.Errorf("Outcome = %v, want Unsupported", observations[0].Outcome)
+	}
+	if observations[0].Subject.Name != "api" {
+		t.Errorf("Subject.Name = %v, want api", observations[0].Subject.Name)
+	}
+	if len(windowUpdates) != 0 {
+		t.Errorf("len(windowUpdates) = %d, want 0 (no binding)", len(windowUpdates))
+	}
+}
+
+func testIfaceServiceNotFound(t *testing.T) {
+	obs := newIfaceObserver()
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	// A bound interface whose Service is NotFound emits NO observation, so the engine infers
+	// EVIDENCE_MISSING (spec section 7.3), never OBSERVATION_UNSUPPORTED.
+	if len(observations) != 0 {
+		t.Fatalf("len(observations) = %d, want 0 (Service NotFound -> EVIDENCE_MISSING)", len(observations))
+	}
+	if len(windowUpdates) != 0 {
+		t.Errorf("len(windowUpdates) = %d, want 0 (no observation)", len(windowUpdates))
+	}
+}
+
+func testIfaceExternalName(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Type:         corev1.ServiceTypeExternalName,
+			ExternalName: "external.example.com",
+		},
+	}
+	obs := newIfaceObserver(svc)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, _ := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if len(observations) != 1 {
+		t.Fatalf("len(observations) = %d, want 1", len(observations))
+	}
+	if observations[0].Outcome != evidence.Insufficient {
+		t.Errorf("Outcome = %v, want Insufficient (ExternalName unmappable -> EVIDENCE_INSUFFICIENT)", observations[0].Outcome)
+	}
+}
+
+func testIfacePortNotFound(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	obs := newIfaceObserver(svc)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(9090)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, _ := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Insufficient {
+		t.Errorf("Outcome = %v, want Insufficient (port unmappable -> EVIDENCE_INSUFFICIENT)", observations[0].Outcome)
+	}
+}
+
+func testIfaceReadyEndpoints(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	ready := true
+	port := int32(8080)
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	obs := newIfaceObserver(svc, slice)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromString("http")}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if len(observations) != 1 {
+		t.Fatalf("len(observations) = %d, want 1", len(observations))
+	}
+	if observations[0].Outcome != evidence.Observed {
+		t.Errorf("Outcome = %v, want Observed", observations[0].Outcome)
+	}
+	iObs, err := observations[0].GetInterfaceObservation()
+	if err != nil {
+		t.Fatalf("GetInterfaceObservation() error = %v", err)
+	}
+	if !iObs.Present {
+		t.Errorf("Present = false, want true")
+	}
+	if iObs.Type != "openapi" {
+		t.Errorf("Type = %v, want openapi", iObs.Type)
+	}
+	if len(windowUpdates) != 1 {
+		t.Fatalf("len(windowUpdates) = %d, want 1", len(windowUpdates))
+	}
+	if windowUpdates[0].FirstObservedNegativeAt != nil {
+		t.Errorf("FirstObservedNegativeAt = %v, want nil (reset)", windowUpdates[0].FirstObservedNegativeAt)
+	}
+}
+
+func testIfaceZeroReadyFirst(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	ready := false
+	port := int32(8080)
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	obs := newIfaceObserver(svc, slice)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Insufficient {
+		t.Errorf("Outcome = %v, want Insufficient (first negative)", observations[0].Outcome)
+	}
+	if len(windowUpdates) != 1 {
+		t.Fatalf("len(windowUpdates) = %d, want 1", len(windowUpdates))
+	}
+	if windowUpdates[0].FirstObservedNegativeAt == nil {
+		t.Fatal("FirstObservedNegativeAt = nil, want timestamp")
+	}
+	if !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(ifaceNow) {
+		t.Errorf("FirstObservedNegativeAt = %v, want %v", windowUpdates[0].FirstObservedNegativeAt.Time, ifaceNow)
+	}
+}
+
+func testIfaceZeroReadyWithin(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	ready := false
+	port := int32(8080)
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	obs := newIfaceObserver(svc, slice)
+	firstNegative := metav1.NewTime(ifaceNow.Add(-1 * time.Minute))
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{"interface/api": &firstNegative},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Insufficient {
+		t.Errorf("Outcome = %v, want Insufficient (within ifaceWindow)", observations[0].Outcome)
+	}
+	if windowUpdates[0].FirstObservedNegativeAt == nil || !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(firstNegative.Time) {
+		t.Errorf("FirstObservedNegativeAt = %v, want %v (preserved)", windowUpdates[0].FirstObservedNegativeAt, firstNegative.Time)
+	}
+}
+
+func testIfaceZeroReadyBeyond(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	ready := false
+	port := int32(8080)
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	obs := newIfaceObserver(svc, slice)
+	firstNegative := metav1.NewTime(ifaceNow.Add(-3 * time.Minute))
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{"interface/api": &firstNegative},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Observed {
+		t.Errorf("Outcome = %v, want Observed (beyond ifaceWindow)", observations[0].Outcome)
+	}
+	iObs, err := observations[0].GetInterfaceObservation()
+	if err != nil {
+		t.Fatalf("GetInterfaceObservation() error = %v", err)
+	}
+	if iObs.Present {
+		t.Errorf("Present = true, want false (INTERFACE_ABSENT beyond ifaceWindow)")
+	}
+	if windowUpdates[0].FirstObservedNegativeAt == nil || !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(firstNegative.Time) {
+		t.Errorf("FirstObservedNegativeAt = %v, want %v (preserved)", windowUpdates[0].FirstObservedNegativeAt, firstNegative.Time)
+	}
+}
+
+func testIfaceMultipleInterfaces(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports: []corev1.ServicePort{
+				{Name: "http", Port: 8080},
+				{Name: "grpc", Port: 9090},
 			},
-			InterfaceBindings:   []InterfaceBinding{},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if len(observations) != 1 {
-			t.Fatalf("len(observations) = %d, want 1", len(observations))
-		}
-		if observations[0].Outcome != evidence.Unsupported {
-			t.Errorf("Outcome = %v, want Unsupported", observations[0].Outcome)
-		}
-		if observations[0].Subject.Name != "api" {
-			t.Errorf("Subject.Name = %v, want api", observations[0].Subject.Name)
-		}
-		if len(windowUpdates) != 0 {
-			t.Errorf("len(windowUpdates) = %d, want 0 (no binding)", len(windowUpdates))
-		}
-	})
-
-	t.Run("Service NotFound - no observation (EVIDENCE_MISSING)", func(t *testing.T) {
-		obs := setup()
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+	}
+	ready := true
+	port1 := int32(8080)
+	port2 := int32(9090)
+	slice1 := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-svc-abc",
+			Namespace: "test-ns",
+			Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
+		},
+		Endpoints: []discoveryv1.Endpoint{
+			{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+		},
+		Ports: []discoveryv1.EndpointPort{{Port: &port1}, {Port: &port2}},
+	}
+	obs := newIfaceObserver(svc, slice1)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{
+				{Name: "api", Type: "openapi"},
+				{Name: "rpc", Type: "grpc"},
 			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
+		},
+		InterfaceBindings: []InterfaceBinding{
+			{Interface: "api", ServicePort: intstr.FromString("http")},
+			{Interface: "rpc", ServicePort: intstr.FromString("grpc")},
+		},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
 
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
 
-		// A bound interface whose Service is NotFound emits NO observation, so the engine infers
-		// EVIDENCE_MISSING (spec section 7.3), never OBSERVATION_UNSUPPORTED.
-		if len(observations) != 0 {
-			t.Fatalf("len(observations) = %d, want 0 (Service NotFound -> EVIDENCE_MISSING)", len(observations))
+	if len(observations) != 2 {
+		t.Fatalf("len(observations) = %d, want 2", len(observations))
+	}
+	for i, obs := range observations {
+		if obs.Outcome != evidence.Observed {
+			t.Errorf("observations[%d].Outcome = %v, want Observed", i, obs.Outcome)
 		}
-		if len(windowUpdates) != 0 {
-			t.Errorf("len(windowUpdates) = %d, want 0 (no observation)", len(windowUpdates))
-		}
-	})
-
-	t.Run("Service ExternalName - Insufficient", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Type:         corev1.ServiceTypeExternalName,
-				ExternalName: "external.example.com",
-			},
-		}
-		obs := setup(svc)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, _ := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if len(observations) != 1 {
-			t.Fatalf("len(observations) = %d, want 1", len(observations))
-		}
-		if observations[0].Outcome != evidence.Insufficient {
-			t.Errorf("Outcome = %v, want Insufficient (ExternalName unmappable -> EVIDENCE_INSUFFICIENT)", observations[0].Outcome)
-		}
-	})
-
-	t.Run("port not found - Insufficient", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		obs := setup(svc)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(9090)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, _ := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Insufficient {
-			t.Errorf("Outcome = %v, want Insufficient (port unmappable -> EVIDENCE_INSUFFICIENT)", observations[0].Outcome)
-		}
-	})
-
-	t.Run("ready endpoints - Observed Present=true", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		ready := true
-		port := int32(8080)
-		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port}},
-		}
-		obs := setup(svc, slice)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromString("http")}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if len(observations) != 1 {
-			t.Fatalf("len(observations) = %d, want 1", len(observations))
-		}
-		if observations[0].Outcome != evidence.Observed {
-			t.Errorf("Outcome = %v, want Observed", observations[0].Outcome)
-		}
-		iObs, err := observations[0].GetInterfaceObservation()
+		iObs, err := obs.GetInterfaceObservation()
 		if err != nil {
-			t.Fatalf("GetInterfaceObservation() error = %v", err)
+			t.Fatalf("observations[%d].GetInterfaceObservation() error = %v", i, err)
 		}
 		if !iObs.Present {
-			t.Errorf("Present = false, want true")
-		}
-		if iObs.Type != "openapi" {
-			t.Errorf("Type = %v, want openapi", iObs.Type)
-		}
-		if len(windowUpdates) != 1 {
-			t.Fatalf("len(windowUpdates) = %d, want 1", len(windowUpdates))
-		}
-		if windowUpdates[0].FirstObservedNegativeAt != nil {
-			t.Errorf("FirstObservedNegativeAt = %v, want nil (reset)", windowUpdates[0].FirstObservedNegativeAt)
-		}
-	})
-
-	t.Run("zero ready first time - Insufficient", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		ready := false
-		port := int32(8080)
-		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port}},
-		}
-		obs := setup(svc, slice)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Insufficient {
-			t.Errorf("Outcome = %v, want Insufficient (first negative)", observations[0].Outcome)
-		}
-		if len(windowUpdates) != 1 {
-			t.Fatalf("len(windowUpdates) = %d, want 1", len(windowUpdates))
-		}
-		if windowUpdates[0].FirstObservedNegativeAt == nil {
-			t.Fatal("FirstObservedNegativeAt = nil, want timestamp")
-		}
-		if !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(now) {
-			t.Errorf("FirstObservedNegativeAt = %v, want %v", windowUpdates[0].FirstObservedNegativeAt.Time, now)
-		}
-	})
-
-	t.Run("zero ready within window - Insufficient", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		ready := false
-		port := int32(8080)
-		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port}},
-		}
-		obs := setup(svc, slice)
-		firstNegative := metav1.NewTime(now.Add(-1 * time.Minute))
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{"interface/api": &firstNegative},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Insufficient {
-			t.Errorf("Outcome = %v, want Insufficient (within window)", observations[0].Outcome)
-		}
-		if windowUpdates[0].FirstObservedNegativeAt == nil || !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(firstNegative.Time) {
-			t.Errorf("FirstObservedNegativeAt = %v, want %v (preserved)", windowUpdates[0].FirstObservedNegativeAt, firstNegative.Time)
-		}
-	})
-
-	t.Run("zero ready beyond window - Observed Present=false", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		ready := false
-		port := int32(8080)
-		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port}},
-		}
-		obs := setup(svc, slice)
-		firstNegative := metav1.NewTime(now.Add(-3 * time.Minute))
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{"interface/api": &firstNegative},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Observed {
-			t.Errorf("Outcome = %v, want Observed (beyond window)", observations[0].Outcome)
-		}
-		iObs, err := observations[0].GetInterfaceObservation()
-		if err != nil {
-			t.Fatalf("GetInterfaceObservation() error = %v", err)
-		}
-		if iObs.Present {
-			t.Errorf("Present = true, want false (INTERFACE_ABSENT beyond window)")
-		}
-		if windowUpdates[0].FirstObservedNegativeAt == nil || !windowUpdates[0].FirstObservedNegativeAt.Time.Equal(firstNegative.Time) {
-			t.Errorf("FirstObservedNegativeAt = %v, want %v (preserved)", windowUpdates[0].FirstObservedNegativeAt, firstNegative.Time)
-		}
-	})
-
-	t.Run("multiple interfaces", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports: []corev1.ServicePort{
-					{Name: "http", Port: 8080},
-					{Name: "grpc", Port: 9090},
-				},
-			},
-		}
-		ready := true
-		port1 := int32(8080)
-		port2 := int32(9090)
-		slice1 := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port1}, {Port: &port2}},
-		}
-		obs := setup(svc, slice1)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{
-					{Name: "api", Type: "openapi"},
-					{Name: "rpc", Type: "grpc"},
-				},
-			},
-			InterfaceBindings: []InterfaceBinding{
-				{Interface: "api", ServicePort: intstr.FromString("http")},
-				{Interface: "rpc", ServicePort: intstr.FromString("grpc")},
-			},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if len(observations) != 2 {
-			t.Fatalf("len(observations) = %d, want 2", len(observations))
-		}
-		for i, obs := range observations {
-			if obs.Outcome != evidence.Observed {
-				t.Errorf("observations[%d].Outcome = %v, want Observed", i, obs.Outcome)
-			}
-			iObs, err := obs.GetInterfaceObservation()
-			if err != nil {
-				t.Fatalf("observations[%d].GetInterfaceObservation() error = %v", i, err)
-			}
-			if !iObs.Present {
-				t.Errorf("observations[%d].Present = false, want true", i)
-			}
-		}
-		if len(windowUpdates) != 2 {
-			t.Fatalf("len(windowUpdates) = %d, want 2", len(windowUpdates))
-		}
-	})
-
-	t.Run("empty EndpointSlice list - zero ready", func(t *testing.T) {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		obs := setup(svc)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Insufficient {
-			t.Errorf("Outcome = %v, want Insufficient (empty slice list)", observations[0].Outcome)
-		}
-		if windowUpdates[0].FirstObservedNegativeAt == nil {
-			t.Error("FirstObservedNegativeAt = nil, want timestamp (first negative)")
-		}
-	})
-
-	t.Run("EndpointSlice list error - Failed", func(t *testing.T) {
-		scheme := runtime.NewScheme()
-		_ = corev1.AddToScheme(scheme)
-		// Do NOT add discoveryv1 to scheme -> List will fail.
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
-			},
-		}
-		fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(svc).Build()
-		obs := New(fakeClient)
-		input := CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
-			StabilizationWindow: window,
-			ObservationWindows:  map[string]*metav1.Time{},
-			Now:                 now,
-		}
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
-
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, now)
-
-		if observations[0].Outcome != evidence.Failed {
-			t.Errorf("Outcome = %v, want Failed (API error)", observations[0].Outcome)
-		}
-		if len(windowUpdates) != 0 {
-			t.Errorf("len(windowUpdates) = %d, want 0 (API error)", len(windowUpdates))
-		}
-	})
-
-	// M4b: name-match discovery. The Service exposes a port NAMED after the interface, but the interface
-	// has NO explicit binding. Discovery is a positive-availability assist only (INV-4) — never absent.
-	nameMatchSetup := func(ready bool) *Observer {
-		svc := &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
-			Spec: corev1.ServiceSpec{
-				Selector: map[string]string{"app": "test"},
-				Ports:    []corev1.ServicePort{{Name: "api", Port: 8080}},
-			},
-		}
-		port := int32(8080)
-		slice := &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-svc-abc",
-				Namespace: "test-ns",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: "test-svc"},
-			},
-			Endpoints: []discoveryv1.Endpoint{
-				{Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			},
-			Ports: []discoveryv1.EndpointPort{{Port: &port}},
-		}
-		return setup(svc, slice)
-	}
-	nameMatchInput := func(discovery bool) CollectInput {
-		return CollectInput{
-			Namespace:   "test-ns",
-			ServiceName: "test-svc",
-			Contract: &contract.Contract{
-				Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
-			},
-			InterfaceBindings:                 []InterfaceBinding{},
-			StabilizationWindow:               window,
-			ObservationWindows:                map[string]*metav1.Time{},
-			Now:                               now,
-			EnableInterfaceNameMatchDiscovery: discovery,
+			t.Errorf("observations[%d].Present = false, want true", i)
 		}
 	}
+	if len(windowUpdates) != 2 {
+		t.Fatalf("len(windowUpdates) = %d, want 2", len(windowUpdates))
+	}
+}
 
-	t.Run("name-match discovery ON + ready endpoint - Observed Present=true", func(t *testing.T) {
-		obs := nameMatchSetup(true)
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
+func testIfaceEmptySliceList(t *testing.T) {
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	obs := newIfaceObserver(svc)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
 
-		observations, windowUpdates := obs.observeInterfacesDim(context.Background(), nameMatchInput(true), prov, now)
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
 
-		if len(observations) != 1 {
-			t.Fatalf("len(observations) = %d, want 1", len(observations))
-		}
-		if observations[0].Outcome != evidence.Observed {
-			t.Fatalf("Outcome = %v, want Observed (name-match + ready)", observations[0].Outcome)
-		}
-		iObs, err := observations[0].GetInterfaceObservation()
-		if err != nil {
-			t.Fatalf("GetInterfaceObservation() error = %v", err)
-		}
-		if !iObs.Present {
-			t.Error("Present = false, want true (positive availability assist)")
-		}
-		// Positive-only path emits no window update.
-		if len(windowUpdates) != 0 {
-			t.Errorf("len(windowUpdates) = %d, want 0 (positive assist)", len(windowUpdates))
-		}
-	})
+	if observations[0].Outcome != evidence.Insufficient {
+		t.Errorf("Outcome = %v, want Insufficient (empty slice list)", observations[0].Outcome)
+	}
+	if windowUpdates[0].FirstObservedNegativeAt == nil {
+		t.Error("FirstObservedNegativeAt = nil, want timestamp (first negative)")
+	}
+}
 
-	t.Run("name-match discovery ON + zero ready - Unsupported (never absent)", func(t *testing.T) {
-		obs := nameMatchSetup(false)
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
+func testIfaceSliceListError(t *testing.T) {
+	scheme := runtime.NewScheme()
+	_ = corev1.AddToScheme(scheme)
+	// Do NOT add discoveryv1 to scheme -> List will fail.
+	svc := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-svc", Namespace: "test-ns"},
+		Spec: corev1.ServiceSpec{
+			Selector: map[string]string{"app": "test"},
+			Ports:    []corev1.ServicePort{{Name: "http", Port: 8080}},
+		},
+	}
+	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(svc).Build()
+	obs := New(fakeClient)
+	input := CollectInput{
+		Namespace:   "test-ns",
+		ServiceName: "test-svc",
+		Contract: &contract.Contract{
+			Interfaces: []contract.Interface{{Name: "api", Type: "openapi"}},
+		},
+		InterfaceBindings:   []InterfaceBinding{{Interface: "api", ServicePort: intstr.FromInt32(8080)}},
+		StabilizationWindow: ifaceWindow,
+		ObservationWindows:  map[string]*metav1.Time{},
+		Now:                 ifaceNow,
+	}
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
 
-		observations, _ := obs.observeInterfacesDim(context.Background(), nameMatchInput(true), prov, now)
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), input, prov, ifaceNow)
 
-		if observations[0].Outcome != evidence.Unsupported {
-			t.Errorf("Outcome = %v, want Unsupported (zero-ready name-match must not be absent)", observations[0].Outcome)
-		}
-	})
+	if observations[0].Outcome != evidence.Failed {
+		t.Errorf("Outcome = %v, want Failed (API error)", observations[0].Outcome)
+	}
+	if len(windowUpdates) != 0 {
+		t.Errorf("len(windowUpdates) = %d, want 0 (API error)", len(windowUpdates))
+	}
+}
 
-	t.Run("name-match discovery OFF - Unsupported (no effect)", func(t *testing.T) {
-		obs := nameMatchSetup(true)
-		prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: now}
+func testIfaceNameMatchReady(t *testing.T) {
+	obs := nameMatchObserver(true)
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
 
-		observations, _ := obs.observeInterfacesDim(context.Background(), nameMatchInput(false), prov, now)
+	observations, windowUpdates := obs.observeInterfacesDim(context.Background(), nameMatchCollectInput(true), prov, ifaceNow)
 
-		if observations[0].Outcome != evidence.Unsupported {
-			t.Errorf("Outcome = %v, want Unsupported (discovery off -> no effect)", observations[0].Outcome)
-		}
-	})
+	if len(observations) != 1 {
+		t.Fatalf("len(observations) = %d, want 1", len(observations))
+	}
+	if observations[0].Outcome != evidence.Observed {
+		t.Fatalf("Outcome = %v, want Observed (name-match + ready)", observations[0].Outcome)
+	}
+	iObs, err := observations[0].GetInterfaceObservation()
+	if err != nil {
+		t.Fatalf("GetInterfaceObservation() error = %v", err)
+	}
+	if !iObs.Present {
+		t.Error("Present = false, want true (positive availability assist)")
+	}
+	// Positive-only path emits no ifaceWindow update.
+	if len(windowUpdates) != 0 {
+		t.Errorf("len(windowUpdates) = %d, want 0 (positive assist)", len(windowUpdates))
+	}
+}
+
+func testIfaceNameMatchZeroReady(t *testing.T) {
+	obs := nameMatchObserver(false)
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, _ := obs.observeInterfacesDim(context.Background(), nameMatchCollectInput(true), prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Unsupported {
+		t.Errorf("Outcome = %v, want Unsupported (zero-ready name-match must not be absent)", observations[0].Outcome)
+	}
+}
+
+func testIfaceNameMatchOff(t *testing.T) {
+	obs := nameMatchObserver(true)
+	prov := evidence.Provenance{Collector: "k8s-observer", DetectedAt: ifaceNow}
+
+	observations, _ := obs.observeInterfacesDim(context.Background(), nameMatchCollectInput(false), prov, ifaceNow)
+
+	if observations[0].Outcome != evidence.Unsupported {
+		t.Errorf("Outcome = %v, want Unsupported (discovery off -> no effect)", observations[0].Outcome)
+	}
 }
 
 func TestCollect_Now(t *testing.T) {

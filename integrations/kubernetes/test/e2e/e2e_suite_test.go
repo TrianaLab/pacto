@@ -1,5 +1,4 @@
 //go:build e2e
-// +build e2e
 
 /*
 Copyright 2026.
@@ -28,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -343,7 +343,7 @@ func createEndpointSlice(t *testing.T, ns, svcName string, port int32, ready int
 	t.Helper()
 	p := port
 	eps := make([]discoveryv1.Endpoint, 0, ready)
-	for i := 0; i < ready; i++ {
+	for i := range ready {
 		yes := true
 		eps = append(eps, discoveryv1.Endpoint{
 			Addresses:  []string{fmt.Sprintf("10.244.0.%d", i+1)},
@@ -501,7 +501,9 @@ func startProbeServer(t *testing.T, ns, svc string, port int32, h http.HandlerFu
 // window-recovery case can serve a sustained negative (e.g. 404) and then flip to healthy (2xx) between
 // reconciles. Returns a setter for the live handler. The handler is read under an atomic pointer because the
 // httptest server serves each request on its own goroutine.
-func startSwitchableProbeServer(t *testing.T, ns, svc string, port int32, initial http.HandlerFunc) func(http.HandlerFunc) {
+func startSwitchableProbeServer(
+	t *testing.T, ns, svc string, port int32, initial http.HandlerFunc,
+) func(http.HandlerFunc) {
 	t.Helper()
 	var h atomic.Pointer[http.HandlerFunc]
 	h.Store(&initial)
@@ -546,7 +548,8 @@ func status501(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.Stat
 func promMetrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("# HELP http_requests_total Total requests.\n# TYPE http_requests_total counter\nhttp_requests_total 42\n"))
+	_, _ = w.Write([]byte("# HELP http_requests_total Total requests.\n" +
+		"# TYPE http_requests_total counter\nhttp_requests_total 42\n"))
 }
 
 // substringButNotPrometheus serves 200 with a body that CONTAINS "# HELP" as a substring but does NOT
@@ -587,15 +590,6 @@ func validationCodes(p *pactov1.Pacto) []string {
 	return out
 }
 
-func contains(hay []string, needle string) bool {
-	for _, s := range hay {
-		if s == needle {
-			return true
-		}
-	}
-	return false
-}
-
 func requireStatus(t *testing.T, p *pactov1.Pacto, want string) {
 	t.Helper()
 	if p.Status.ContractStatus != want {
@@ -606,14 +600,14 @@ func requireStatus(t *testing.T, p *pactov1.Pacto, want string) {
 
 func requireFinding(t *testing.T, p *pactov1.Pacto, code string) {
 	t.Helper()
-	if !contains(findingCodes(p), code) {
+	if !slices.Contains(findingCodes(p), code) {
 		t.Fatalf("expected finding %q, got %v", code, findingCodes(p))
 	}
 }
 
 func requireNoFinding(t *testing.T, p *pactov1.Pacto, code string) {
 	t.Helper()
-	if contains(findingCodes(p), code) {
+	if slices.Contains(findingCodes(p), code) {
 		t.Fatalf("did not expect finding %q, got %v", code, findingCodes(p))
 	}
 }

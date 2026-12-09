@@ -1,0 +1,2 @@
+class: vcluster-standard
+kubernetesVersion: "1.36"

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // CandidatesHint says where to find a valid value for an operation's to: the
@@ -179,17 +181,17 @@ func (c CandidateVersions) Resolve(to, tagDigest string) (string, error) {
 	unread := slices.ContainsFunc(c.Versions, func(v CandidateVersion) bool { return v.Unreadable != "" })
 	switch {
 	case len(match) > 1:
-		return "", fmt.Errorf("%q names %d versions this Stage may take (%s), so Pacto cannot tell which you mean: pass the digest", to, len(match), strings.Join(match, ", "))
+		return "", refusal.New(refusal.ArgumentInvalid, "to", fmt.Sprintf("%q names %d versions this Stage may take (%s), so Pacto cannot tell which you mean: pass the digest", to, len(match), strings.Join(match, ", ")))
 	case unread:
-		return "", fmt.Errorf("%q cannot be matched to exactly one published version, because Pacto could not read every candidate (%s): pass the digest instead",
-			to, c.unreadable())
+		return "", refusal.New(refusal.RegistryUnreadable, "to", fmt.Sprintf("%q cannot be matched to exactly one published version, because Pacto could not read every candidate (%s): pass the digest instead",
+			to, c.unreadable()))
 	case len(match) == 1:
 		return match[0], nil
 	case tagDigest != "":
-		return "", fmt.Errorf("the tag %q points at %s, which is not a version this Stage may take: only a version pacto publish published that the %s offers is. %s",
-			to, tagDigest, c.Source, c.listed())
+		return "", refusal.New(refusal.NotPublished, "to", fmt.Sprintf("the tag %q points at %s, which is not a version this Stage may take: only a version pacto publish published that the %s offers is. %s",
+			to, tagDigest, c.Source, c.listed()))
 	}
-	return "", fmt.Errorf("no version %q was published for Stage %s/%s. %s", to, c.Namespace, c.Stage, c.listed())
+	return "", refusal.New(refusal.NotPublished, "to", fmt.Sprintf("no version %q was published for Stage %s/%s. %s", to, c.Namespace, c.Stage, c.listed()))
 }
 
 // listed names the candidates, or why there are none.

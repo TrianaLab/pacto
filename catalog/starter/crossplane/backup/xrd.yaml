@@ -1,5 +1,10 @@
-# Scheduled Velero backups of one service's namespace into a storage
-# location. Status names the Velero Schedule and its phase.
+# The XRD of the backup interface: scheduled backups of one service's
+# namespace and its stateful claims. The core every adapter honours sits at
+# spec, each adapter's extensions at spec.extensions.<adapterKey>, which
+# Pacto validates against that adapter's schema; the adapter picks the
+# Composition. volumeSnapshotClass stays declared for the composites starter
+# 1.0.0 wrote, and the adapters that take it map their own extension onto
+# it. Status carries the outputs the interface declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -61,6 +66,10 @@ spec:
                     snapshot: {type: string, maxLength: 253}
                     pointInTime: {type: string, format: date-time}
                     targetNamespace: {type: string, maxLength: 63}
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

@@ -41,6 +41,10 @@ func (cliRegistry) Annotations(context.Context, string) (map[string]string, erro
 	return map[string]string{delivery.ContractAnnotation: "oci://reg/pactos/payments@" + cliC}, nil
 }
 
+func (cliRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (cliRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	return "", nil, errors.New("no layer")
 }
@@ -78,6 +82,7 @@ func deliveryDeps(user string, dynErr error) deps {
 			{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}:         "StageList",
 			{Group: "pacto.trianalab.io", Version: "v1", Resource: "pactos"}:                  "PactoList",
 			{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations"}: "KustomizationList",
+			{Version: "v1", Resource: "configmaps"}:                                           "ConfigMapList",
 		}
 		c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
 			u("delivery.pacto.trianalab.io/v1", "Stage", "payments-prod", map[string]any{
@@ -166,7 +171,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", "", nil, d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -183,7 +188,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", "", nil, retry)(nil)
+	again := deliveryClientsFor(nil, "", "", nil, nil, nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -197,6 +202,22 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 	expect(t, servedVersions(none)() == nil, "discovery failed")
 	none.served = func(*rest.Config, string) (bool, error) { return false, nil }
 	expect(t, servedVersions(none)() == nil, "served at neither")
+}
+
+// TestDeliveryClientReadsTheClusterIDAsTheServer: the MCP delivery clients
+// read the cluster's id with the server's credentials, so a caller whose
+// token may not read kube-system plans the cluster the promoter binds.
+func TestDeliveryClientReadsTheClusterIDAsTheServer(t *testing.T) {
+	d := deliveryDeps("agent", nil)
+	d.clusterConfig = func() (*rest.Config, error) { return &rest.Config{Host: "https://k8s"}, nil }
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace",
+		"metadata": map[string]any{"name": "kube-system", "uid": "uid-server"}}}
+	d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) {
+		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns), nil
+	}
+	c := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	id, ok := c.ClusterID(t.Context())
+	expect(t, ok && id == "uid-server", "cluster id %q %v", id, ok)
 }
 
 func runDelivery(t *testing.T, d deps, format string, args ...string) (string, error) {
@@ -246,6 +267,8 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"json", []string{"types"}, false, []string{`"id": "delivery.pacto.trianalab.io/promote"`}},
 		{"text", []string{"describe", "rollback"}, false, []string{"inverse:        delivery.pacto.trianalab.io/promote"}},
 		{"text", []string{"describe", "delivery.pacto.trianalab.io/unfreeze"}, false, []string{"inverse:        none"}},
+		{"text", []string{"describe", "adopt"}, false, []string{"inverse:        delivery.pacto.trianalab.io/release", "raisers:        controller", "pacto.readiness"}},
+		{"text", []string{"types"}, false, []string{"delivery.pacto.trianalab.io/adopt", "delivery.pacto.trianalab.io/release"}},
 		{"text", []string{"describe", "scale"}, true, []string{"unknown operation type"}},
 		// This cluster publishes no policy the caller can read, so whether the
 		// promoter inspects the version is unknown, and a person is asked.
@@ -972,7 +995,7 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		Unknown: []string{"ProvisionTooLarge: 22 changes"},
 	}}})
 	for _, want := range []string{
-		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive\n",
 		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
 		"provision: unknown: ProvisionTooLarge: 22 changes\n",
 	} {
@@ -983,18 +1006,73 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 }
 
 // TestSnippetOutsidePlatform: the plan prints what the workload adds to
-// read the connection Secret of a resource it creates on the workload's
-// cluster, and nothing for a control-plane one or another action.
+// read the connection a resource it creates gives (the Secret its offering's
+// outputs declare, key by key when a keyMap renames keys), and nothing for
+// one whose offering declares none or another action.
 func TestSnippetOutsidePlatform(t *testing.T) {
 	var b strings.Builder
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
-		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql"},
-		{Action: "create", Namespace: "team-billing", Name: "invoices-queue-staging", Offering: "queue", RendersOn: "control-plane"},
-		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
+			Connection: &delivery.Connection{Secret: "invoices-database-staging-app"}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-auth-staging", Offering: "oidc-auth",
+			Connection: &delivery.Connection{Secret: "a", Keys: []delivery.ConnectionKey{{Name: "secret", Key: "client-secret"}}}},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-route-staging", Offering: "http-route"},
+		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Connection: &delivery.Connection{Secret: "c"}},
 	}}}})
 	out := b.String()
-	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
-		strings.Count(out, "provision: wire:") != 1 {
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging-app}}] on the workload's container in team-billing") ||
+		!strings.Contains(out, "provision: wire: env: [{name: secret, valueFrom: {secretKeyRef: {name: a, key: client-secret}}}] on the workload's container") ||
+		strings.Count(out, "provision: wire:") != 2 {
 		t.Fatalf("got:\n%s", out)
+	}
+}
+
+// TestPrintPlanObjectsDiff: a plan prints its objects diff in one line, then
+// at most five changed objects with their paths, the rest counted, and what
+// Pacto did not compare.
+func TestPrintPlanObjectsDiff(t *testing.T) {
+	d := &delivery.ObjectsDiff{AddedCount: 1, ChangedCount: 7, UnknownCount: 1, Completeness: "partial", Unknown: []string{"ConfigMap prod/x: its content is not readable on both sides"}}
+	for i := range 6 {
+		d.Changed = append(d.Changed, delivery.ObjectChange{Object: delivery.ObjectRef{Kind: "Deployment", Namespace: "prod", Name: fmt.Sprint("d", i)}, Paths: []string{"spec.replicas", "spec.paused"}})
+	}
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Type: delivery.TypePromote, Objects: d}})
+	for _, want := range []string{"diff:      1 added, 0 removed, 7 changed, 1 unknown (partial)\n", "  changed  Deployment prod/d0: spec.replicas, spec.paused\n",
+		"  changed  and 2 more\n", "  unknown  ConfigMap prod/x: its content is not readable on both sides\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "prod/d5") {
+		t.Fatalf("more than five changed objects printed:\n%s", b.String())
+	}
+	b.Reset()
+	printObjectsDiff(&b, nil)
+	printObjectsDiff(&b, &delivery.ObjectsDiff{Unchanged: 2, Completeness: "complete"})
+	if b.String() != "diff:      0 added, 0 removed, 0 changed, 0 unknown (complete)\n" {
+		t.Fatal(b.String())
+	}
+}
+
+// A Stage's change without a plan is printed with the operation that
+// recorded it.
+func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
+	var b strings.Builder
+	printStageNow(&b, delivery.StageNow{Name: "payments-prod", UnplannedChange: &delivery.UnplannedChange{
+		Manager: "kubectl-edit", Workload: "Deployment payments", At: "2026-10-20T09:30:00Z", Operation: "payments-prod-unplanned-1"}})
+	if !strings.Contains(b.String(), "change without a plan: kubectl-edit edited Deployment payments at 2026-10-20T09:30:00Z (recorded by payments-prod-unplanned-1)") {
+		t.Fatal(b.String())
+	}
+}
+
+// TestPrintVerdictShowsTheCause: the person running the CLI reads a gate
+// verdict's cause, the failed call the promoter kept apart from the
+// message (sec-c p12 fixI).
+func TestPrintVerdictShowsTheCause(t *testing.T) {
+	var b strings.Builder
+	printVerdict(&b, "  ", delivery.Verdict{Gate: "health", Phase: "verify", Result: delivery.Unknown,
+		Message: refusal.CauseInVerdict, Cause: "dial tcp 10.0.0.1:5000: connect: connection refused"})
+	if want := "  health            Unknown  " + refusal.CauseInVerdict + "\n      cause: dial tcp 10.0.0.1:5000: connect: connection refused\n"; b.String() != want {
+		t.Fatalf("got %q, want %q", b.String(), want)
 	}
 }

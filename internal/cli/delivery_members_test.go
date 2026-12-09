@@ -136,8 +136,8 @@ func TestDeliveryPlanMemberMode(t *testing.T) {
 		Published: "pacto.published: no publisher signature for billing", Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "billing-req-77"}})
 	out, _, err := e.delivery(t, memberArgs("plan", memberDigest)...)
 	want := "placement: eu-prod, us-prod (confirmed by " + alice + ")\n" +
-		"eu-prod (aaaa0000): applied sha256:5e1f00000000 billing/billing-prod-req-0123456789 (Succeeded) as of <t>\n" +
-		"us-prod (bbbb0000): refused sha256:5e1f00000000 billing/billing-req-77 (Rejected: pacto.published: no publisher signature for billing) as of <t>\n" +
+		"eu-prod (aaaa0000): applied sha256:5e1f00000000… billing/billing-prod-req-0123456789 (Succeeded) as of <t>\n" +
+		"us-prod (bbbb0000): refused sha256:5e1f00000000… billing/billing-req-77 (Rejected: pacto.published: no publisher signature for billing) as of <t>\n" +
 		"as of <t> (complete)\n" +
 		"confirm with: pacto delivery propose --service billing --environment production --to " + memberDigest + " --registry " + e.repo + " --confirm\n"
 	if got := timestamps.ReplaceAllString(out, "<t>"); err != nil || got != want {
@@ -248,7 +248,7 @@ func TestDeliveryProposeMemberSignsPerMember(t *testing.T) {
 			logins := e.logins
 			out, errOut, err := e.delivery(t, memberArgs("propose", memberDigest, "--confirm", "--reason", "ship")...)
 			if err != nil || e.logins != logins+1 || len(e.requests(t, eu.uid)) != 1 || len(e.requests(t, us.uid)) != 1 ||
-				!strings.Contains(out, "requested sha256:5e1f00000000 on eu-prod (aaaa0000) as "+alice+"; recorded "+e.repo+"@sha256:") ||
+				!strings.Contains(out, "requested sha256:5e1f00000000… on eu-prod (aaaa0000) as "+alice+"; recorded "+e.repo+"@sha256:") ||
 				!strings.Contains(errOut, "To sign a member request on billing in production") ||
 				(mode == capabilities.ReferrersWriteOnceTags) != strings.Contains(out, "(write-once tag; registry has no Referrers)") {
 				t.Fatalf("%v\n%s\n%s", err, out, errOut)

@@ -245,7 +245,7 @@ func TestShadowKeepsARealHold(t *testing.T) {
 	}
 	for _, s := range []delivery.Shadow{
 		held("Pacto cannot see enough to clear payments 1.1.0: ledger has no usable compatibility range for this change; the operational graph is partial (PACTO_NOT_RECONCILED). Accept the unknown?"),
-		held("Pacto cannot see enough to clear payments 1.1.0: the operational graph is partial (PACTO_NOT_RECONCILED, SOURCE_PARTIAL); the version a rollback would return to (sha256:aaaaaaaaaaaa) was never verified here. Accept the unknown?"),
+		held("Pacto cannot see enough to clear payments 1.1.0: the operational graph is partial (PACTO_NOT_RECONCILED, SOURCE_PARTIAL); the version a rollback would return to (sha256:aaaaaaaaaaaa…) was never verified here. Accept the unknown?"),
 		held("Pacto cannot see enough to clear payments 1.1.0: the operational graph is partial (PACTO_NOT_RECONCILED, PACTOS_UNREADABLE). Accept the unknown?"),
 		held("Pacto cannot see enough to clear payments 1.1.0: the operational graph is partial (SOURCE_PARTIAL). Accept the unknown?"),
 		{Predicted: delivery.PredictHeld, Decision: delivery.Approve, Question: "Pacto cannot see enough to clear payments 1.1.0: the operational graph is partial (PACTO_NOT_RECONCILED). Accept the unknown?"},

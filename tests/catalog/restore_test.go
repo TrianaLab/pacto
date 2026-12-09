@@ -33,9 +33,11 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 		t.Fatalf("velero Restore %v", restore)
 	}
 
-	pg := strings.Replace(postgresXR("small"), "backupRetentionDays: 14,", "backupRetentionDays: 14, backupBucket: backups, "+
-		"restore: {pointInTime: \"2026-11-30T10:00:00Z\", targetNamespace: team-a},", 1)
-	clusters := render(t, renderCase{pkg: "postgresql", composition: "small", xr: pg}).named("Cluster")
+	withRestore := func(comp, ext string) string {
+		return strings.Replace(postgresXR(comp, ext), "backupRetentionDays: 14", "backupRetentionDays: 14, backupBucket: backups, "+
+			"restore: {pointInTime: \"2026-11-30T10:00:00Z\", targetNamespace: team-a}", 1)
+	}
+	clusters := render(t, renderCase{pkg: cnpgPkg, composition: "postgresql-cloudnativepg-small", xr: withRestore("postgresql-cloudnativepg-small", "")}).named("Cluster")
 	var restored map[string]any
 	for name, c := range clusters {
 		if strings.HasPrefix(name, "orders-db-prod-restore-") {
@@ -50,8 +52,7 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 		t.Fatalf("recovery %v", rec)
 	}
 
-	rds := producer(`producer: rds, region: eu-west-1, subnetGroup: data, securityGroups: "sg-1"`)
-	instances := render(t, renderCase{pkg: "postgresql", composition: "small", xr: pg, required: []string{rds}}).named("Instance")
+	instances := render(t, renderCase{pkg: rdsPkg, composition: "postgresql-aws-rds-small", xr: withRestore("postgresql-aws-rds-small", "{awsRds: "+rdsNetwork+"}")}).named("Instance")
 	if len(instances) != 2 || instances["orders-db-prod"] == nil {
 		t.Fatalf("rds instances %v", instances)
 	}

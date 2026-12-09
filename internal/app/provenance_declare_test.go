@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -30,22 +29,6 @@ func TestProvenanceListsVerifiedSigners(t *testing.T) {
 	}
 	if c := cloneProvenance(p); &c.Signers[0] == &p.Signers[0] {
 		t.Fatal("a clone shares the signer list")
-	}
-}
-
-func TestProvenanceSignersSortedUnique(t *testing.T) {
-	t.Parallel()
-	var ids []delivery.PublisherIdentity
-	for i := 7; i > 0; i-- {
-		ids = append(ids, delivery.PublisherIdentity{Subject: fmt.Sprintf("p%d@acme.com", i), Issuer: provIssuer, Class: delivery.ClassHuman})
-	}
-	ids = append(ids, ids[0]) // read twice
-	got := verifiedSigners(ids, nil)
-	if len(got) != 7 || got[0].Subject != "p1@acme.com" || got[6].Subject != "p7@acme.com" || got[0].Class != "ci" {
-		t.Fatalf("signers %+v", got)
-	}
-	if verifiedSigners(nil, nil) != nil {
-		t.Fatal("no signer is nil")
 	}
 }
 
@@ -116,20 +99,5 @@ func TestExplainPrintsDeclaration(t *testing.T) {
 	// A machine reader gets the caveat a person reads.
 	if b, _ := json.Marshal(got); !strings.Contains(string(b), `"declarationNote":"signer not checked: run pacto pull --verify-identity"`) {
 		t.Errorf("the JSON names no unchecked signer: %s", b)
-	}
-}
-
-// The verified installation policy's signer rules classify a signer before
-// the default rule does: an email the policy names as an agent is no person.
-func TestProvenanceSignersUsePolicyClassRules(t *testing.T) {
-	t.Parallel()
-	const google = "https://accounts.google.com"
-	bot := delivery.PublisherIdentity{Subject: "deploy-bot@acme.com", Issuer: google}
-	rules := []delivery.SignerClassRule{{Name: "bots", Issuer: google, Subject: `^deploy-bot@acme\.com$`, Class: delivery.ClassAgent}}
-	if got := verifiedSigners([]delivery.PublisherIdentity{bot}, rules); got[0].Class != string(delivery.ClassAgent) {
-		t.Errorf("class = %s, want the policy's agent", got[0].Class)
-	}
-	if got := verifiedSigners([]delivery.PublisherIdentity{bot}, nil); got[0].Class != string(delivery.ClassHuman) {
-		t.Errorf("class = %s, want the default rule's human", got[0].Class)
 	}
 }

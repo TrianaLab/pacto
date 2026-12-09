@@ -131,8 +131,12 @@ const ProducersFile = producer.OfferingFile
 
 // ReadProducers reads a producers file as the producers it names: one per
 // environment by ref, named after the environment, or the one a detection
-// observed, each with the cost the file declares (none, or unset). A file
-// producer.ParseBinding refuses is an error.
+// observed, each with the cost the file declares (none, or unset). An
+// implementing offering's file names the adapters it binds instead: one
+// adapter requirement per binding path (adapter, adapterByClass.<class>,
+// adapters.<env>.ref, adapters.<env>.classes.<class>), resolved by digest
+// like any block it requires. A file producer.ParseBinding refuses is an
+// error.
 func ReadProducers(data []byte) ([]Requirement, error) {
 	b, err := producer.ParseBinding(data)
 	if err != nil {
@@ -149,6 +153,15 @@ func requirements(b producer.Binding) []Requirement {
 	}
 	if o := b.Observed; o != nil {
 		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: b.Cost})
+	}
+	refs := b.AdapterRefs()
+	for _, at := range slices.Sorted(maps.Keys(refs)) {
+		q := Requirement{Kind: string(KindAdapter), Name: at, Ref: refs[at], Cost: b.Cost}
+		if env, ok := strings.CutPrefix(at, "adapters."); ok {
+			env, _, _ = strings.Cut(env, ".")
+			q.Environments = []string{env}
+		}
+		out = append(out, q)
 	}
 	return out
 }

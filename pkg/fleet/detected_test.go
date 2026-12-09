@@ -297,7 +297,7 @@ func TestRestrictDropsDeclaredRowOfHiddenCluster(t *testing.T) {
 func TestRestrictDropsApplierRowOfHiddenCluster(t *testing.T) {
 	at := fixedNow()
 	applier := Provider{ID: ProviderApplier, Name: "Applier", Evidence: "none found", Status: SourceAvailable, Provenance: ProvenanceInferred,
-		AsOf: &at, Cluster: "prod-eu", ClusterID: "uid-2", Hint: "Set idp.flux.install=true on this Pacto release"}
+		AsOf: &at, Cluster: "prod-eu", ClusterID: "uid-2", Hint: "Set platform.flux.install=true on this Pacto release"}
 	q := NewQuery(buildProviders(t,
 		NewMemorySource("k8s-1", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-1", "staging", ClusterNameFromContext), Targets: []RawTarget{workload("team-a", "web")}}),
 		NewMemorySource("k8s-2", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-2", "prod-eu", ClusterNameFromContext), Targets: []RawTarget{workload("shop", "api")}}),
@@ -319,7 +319,7 @@ func TestRestrictDropsApplierRowOfHiddenCluster(t *testing.T) {
 // its hint.
 func TestHideClusterClearsDetectedClusterIDAndHint(t *testing.T) {
 	crossplane := detectedRow(ProviderCrossplane, "")
-	crossplane.ClusterID, crossplane.Cluster, crossplane.Hint = "uid-2", "prod-eu", "helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true"
+	crossplane.ClusterID, crossplane.Cluster, crossplane.Hint = "uid-2", "prod-eu", "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true"
 	crossplane.Evidence = CrossplaneNoneFound + " apiextensions.crossplane.io is not served (from API discovery, cluster prod-eu)"
 	metrics := detectedRow("metrics", "")
 	metrics.Hint = "keep me"

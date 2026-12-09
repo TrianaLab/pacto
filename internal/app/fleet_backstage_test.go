@@ -74,7 +74,7 @@ func TestFleetRejectsBackstageTokenOverPlainHTTP(t *testing.T) {
 }
 
 // detectedCatalog serves the ledger page at the detected name
-// backstage.idp.svc:7007, recording each Authorization header, and answers
+// backstage.platform.svc:7007, recording each Authorization header, and answers
 // status when it is not 200. Every other address dials as usual.
 func detectedCatalog(t *testing.T, status int) *[]string {
 	t.Helper()
@@ -92,7 +92,7 @@ func detectedCatalog(t *testing.T, status int) *[]string {
 	t.Cleanup(func() { http.DefaultTransport = prev })
 	var d net.Dialer
 	http.DefaultTransport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if addr == "backstage.idp.svc:7007" {
+		if addr == "backstage.platform.svc:7007" {
 			addr = srv.Listener.Addr().String()
 		}
 		return d.DialContext(ctx, network, addr)
@@ -103,7 +103,7 @@ func detectedCatalog(t *testing.T, status int) *[]string {
 func backstageDetection(t *testing.T, endpoint string) string {
 	t.Helper()
 	return writeDetected(t, detect.Entry{Kind: "backstage", Value: "Backstage", Completeness: detect.Complete, Endpoint: endpoint,
-		Objects: []detect.Object{{Kind: "Service", Namespace: "idp", Name: "backstage"}}})
+		Objects: []detect.Object{{Kind: "Service", Namespace: "platform", Name: "backstage"}}})
 }
 
 // ledgerRoot is a local root holding ledger.
@@ -114,7 +114,7 @@ func ledgerRoot(t *testing.T) string {
 	return root
 }
 
-const detectedEndpoint = "http://backstage.idp.svc:7007"
+const detectedEndpoint = "http://backstage.platform.svc:7007"
 
 // TestDetectedBackstageEndpointFillsURL: with no URL the dashboard reads the
 // detected catalog without the token, keeps its row and never names the

@@ -32,6 +32,11 @@ const (
 	KindClusterMember       Kind = "cluster-member"
 	KindCatalog             Kind = "catalog"
 	KindPlacement           Kind = "placement"
+	// KindInterface is a canonical interface (pactoVersion 2.6): the core
+	// every adapter of it honours. KindAdapter is one implementation of
+	// one interface. Neither is consumed: consumers reference an offering.
+	KindInterface Kind = "interface"
+	KindAdapter   Kind = "adapter"
 )
 
 // SchemaSource is where a kind's schema of truth lives, read at the exact
@@ -75,10 +80,13 @@ type Target struct {
 
 // Use is one place that uses a block: a service in an environment, or a
 // place named otherwise (a ladder, a cluster). A Hidden use is one the
-// caller may not see: it is counted, never named.
+// caller may not see: it is counted, never named. Revision is the block's
+// version the use was made from, when the kind records one (a golden
+// path's service.origin).
 type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
+	Revision                    string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing
@@ -172,6 +180,16 @@ type Trust struct {
 	// Sources is the installation's data source settings (the chart's
 	// sources values), read with the trust list from the same file.
 	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
+	// HelmRepositories (blocks.helmRepositories) are the Helm https
+	// repositories a person lists for a producer import, each with
+	// allowPrivate to let the import dial it on a loopback, private or
+	// link-local address. Any other repository is dialed on public addresses
+	// only.
+	HelmRepositories []HelmRepository `json:"helmRepositories,omitempty" yaml:"helmRepositories,omitempty"`
+	// RequirePostQuantum (blocks.requirePostQuantum) accepts only ML-DSA
+	// signatures by a publisher or a catalog: a classical key or a keyless
+	// identity is refused with PostQuantumSignatureRequired.
+	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is
@@ -219,11 +237,18 @@ type Facts struct {
 	// Allowed are the lists of the installation the values target; nil when
 	// none was read, which leaves every field closed against one unchecked.
 	Allowed *validation.AllowedLists
+	// Map is the installation's platform map, which says the offerings each
+	// environment makes available; nil when none was read, which leaves
+	// every environment unjudged.
+	Map *PlatformMap
 }
 
 // InstalledProducer is one package a member's inventory reports installed,
-// Pacto's or not: its name, package, digest and health.
-type InstalledProducer struct{ Name, Package, Digest, Health string }
+// Pacto's or not: its name, package, digest and health. A hosted producer
+// carries Source instead, the producer artifact (repository@digest) whose
+// CompositeResourceDefinitions and Compositions the cluster holds with the
+// same content.
+type InstalledProducer struct{ Name, Package, Digest, Health, Source string }
 
 // Input is everything one check needs: the block, the values a consumer
 // sets once and per environment, the facts and the consumer's other

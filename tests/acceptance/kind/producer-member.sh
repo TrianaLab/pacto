@@ -7,9 +7,9 @@
 #
 #   zot ($ZOT)          on the kind docker network, plain HTTP: the one
 #                       registry both clusters read and write
-#   hub ($CLUSTER)      profile idp with Crossplane and the producer installer,
+#   hub ($CLUSTER)      profile platform with Crossplane and the producer installer,
 #                       delivery with the approver signer alice joins with
-#   member ($MEMBER)    profile idp with Flux, Crossplane, the Evidence Server,
+#   member ($MEMBER)    profile platform with Flux, Crossplane, the Evidence Server,
 #                       the recorder, the Crossplane adapter and the producer
 #                       installer, the Stage invoices-staging of team-billing
 #
@@ -18,10 +18,11 @@
 #
 # It proves, in this order:
 #   1. case_producer_not_installed_then_clears: with the kube-secret offering
-#      available in staging and invoices 0.1.0 running there, the provision
-#      Operation on the member is held with ProducerNotInstalled; once carol
-#      publishes provider-kubernetes and kube-secret naming the member, it
-#      clears;
+#      available in staging, its Composition's content changed under Pacto's
+#      labels and source annotation and invoices 0.1.0 running there, the
+#      provision Operation on the member is held with ProducerNotInstalled;
+#      once the installer writes the Composition back and carol publishes
+#      provider-kubernetes naming the member, it clears;
 #   2. case_member_pulls_producer_by_digest: the member's installer applied
 #      the Provider pinned by digest and the hosted Composition, and the hub,
 #      whose identity the producers do not name, holds neither;
@@ -30,9 +31,15 @@
 #   4. case_secret_local_hub_holds_none: the connection Secret is in
 #      team-billing on the member, and the hub holds no Secret of that name in
 #      any namespace;
-#   5. case_workload_reads_secret: under platform, the Kustomization of
-#      invoices-staging carries exactly Pacto's envFrom patch, the pod's
-#      environment holds the key and Resources reads wired: yes.
+#   5. case_workload_reads_secret: the harness owns the Kustomization of
+#      invoices-staging, so Pacto leaves its patches alone (it patches only
+#      one it created) and the Deployment reads the connection Secret itself;
+#      the pod reads it through envFrom and Resources reads wired: yes;
+#   6. case_member_delete_refused_while_in_use: once the member advertises
+#      staging (the invoices Pacto it runs carries the environment label),
+#      planning its delete on the hub is refused EnvironmentInUse naming
+#      environment staging, read from the hub's members (an unread hub
+#      refuses with the same code and names none).
 # shellcheck disable=SC2016  # the jq filters name jq variables
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -81,6 +88,12 @@ dump_member() {
   kubectl --context "kind-$MEMBER" -n "$APP_NS" get stages,operations,kustomizations -o yaml || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs "deploy/$INSTALLER" --tail=200 || true
   kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/pacto-operator-crossplane-adapter --tail=200 || true
+  # A Provider with no status means the member's Crossplane never reconciled
+  # it: its revisions, events and logs say why.
+  echo "--- member: Crossplane provider revisions, events and logs ---"
+  kubectl --context "kind-$MEMBER" get providerrevisions.pkg.crossplane.io -o yaml || true
+  kubectl --context "kind-$MEMBER" -n "$NS" get events --sort-by=.lastTimestamp || true
+  kubectl --context "kind-$MEMBER" -n "$NS" logs deploy/crossplane --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_member; }; [ -z "$SIGSTORE_PID" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
@@ -141,8 +154,8 @@ SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.
       --set fullnameOverride=pacto-operator --set controller.stabilizationWindow=5s --set registry="$PREG"
       --set "insecureRegistries[0]=$REG" --set "delivery.insecureRegistries[0]=$REG" --set delivery.createNamespace=false
       --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never
-      --set profile=idp --set idp.crossplane.install=true -f "$KEYS/producer-values.yaml")
-helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set idp.flux.install=true --set dashboard.enabled=false \
+      --set profile=platform --set platform.crossplane.install=true -f "$KEYS/producer-values.yaml")
+helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set platform.flux.install=true --set dashboard.enabled=false \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --set delivery.publishers.registry=ghcr.io/acme \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG/pacto-delivery-streams" --set delivery.recorder.poll=5s \
@@ -187,22 +200,29 @@ KS_REPO="$PREG/platform/producers/kube-secret"
 # The producer is pinned by digest once published; until then the offering
 # names the digest the publish will write, so the plan is read before the
 # publish and the publish must write exactly it.
-KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}]}')"
+# The plan's outputs name the Secret the Composition composes, named like the
+# resource: a composed Secret is allowed only as the declared connection Secret.
+KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"], secret: "{name}"}}')"
 kubectl config use-context "$CTX_H" >/dev/null
 mkdir -p "$WORK/kube-secret"
 cp "$FIX/member/xrd.yaml" "$FIX/member/composition.yaml" "$WORK/kube-secret/"
 cp -R "$FIX/offering" "$WORK/offering"
 sed -i.bak 's/kube-config/kube-secret/g; s/One ConfigMap/One connection Secret/' "$WORK/offering/pacto.yaml" && rm -f "$WORK/offering/pacto.yaml.bak"
+# The class selects the Composition: the adapter renders only a class the
+# offering's class enum lists, so the offering offers kube-secret's one.
+SCHEMA="$WORK/offering/configuration/provisioning.schema.json"
+jq '.properties.class = {type: "string", enum: ["kube-secret"]}' "$SCHEMA" >"$SCHEMA.new" && mv "$SCHEMA.new" "$SCHEMA"
 # offering_producer DIGEST — the offering's producers.yaml naming kube-secret
-# at DIGEST for staging, with its connection key.
+# at DIGEST for staging, with its connection key and the Secret, named like
+# the resource, it lands in.
 offering_producer() {
-  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n' "$KS_REPO" "$1" \
+  printf 'producers:\n  staging: oci://%s:1.0.0@%s\ncost: none\ncreates:\n  - {group: e2e.pacto.run, kind: XKubeSecret}\noutputs:\n  keys: [endpoint]\n  secret: "{name}"\n' "$KS_REPO" "$1" \
     >"$WORK/offering/producers.yaml"
 }
 # The producer is published first and installed nowhere: it names the member,
 # whose provider-kubernetes is not published yet, so the Composition cannot
 # compose and ProducerNotInstalled holds the provision until it is.
-KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start scratch --dir "$WORK/kube-secret" --version 1.0.0)"
+KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start "scratch:$WORK/kube-secret" --version 1.0.0)"
 offering_producer "$KS_DIGEST"
 OFFERING_DIGEST="$("$PACTO" push "oci://$PREG/kube-secret:1.0.0" -p "$WORK/offering" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 [ -n "$OFFERING_DIGEST" ] || fail "pushing the kube-secret offering resolved no digest"
@@ -220,7 +240,7 @@ environments: [{name: staging}]
 dependencies:
   - {name: kube-secret, ref: "oci://$PREG/kube-secret", required: true, compatibility: ^1.0.0}
 configurations:
-  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {data: e2e}}
+  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {class: kube-secret, data: e2e}}
 YAML
 C_REF="oci://$PREG/invoices@$("$PACTO" push "oci://$PREG/invoices:0.1.0" -p "$WORK/invoices" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 tree="$(mktemp -d)"
@@ -234,7 +254,7 @@ spec:
   template:
     metadata: {labels: {app: invoices}}
     spec:
-      containers: [{name: app, image: "${PAUSE_IMG%@*}"}]
+      containers: [{name: app, image: "${PAUSE_IMG%@*}", envFrom: [{secretRef: {name: $RES, optional: true}}]}]
 ---
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
@@ -256,6 +276,16 @@ pass "kube-secret $KS_DIGEST, its offering $OFFERING_DIGEST and invoices 0.1.0 (
 
 section "case_producer_not_installed_then_clears"
 TIMING_PHASE=not_installed
+# A Composition that keeps Pacto's labels and source annotation but holds
+# other content is no install: change the step of the kube-secret
+# Composition the member's installer applied (it leaves an object whose
+# source it already wrote) and the provision reads ProducerNotInstalled
+# until the installer writes the artifact's content back.
+COMP=compositions.apiextensions.crossplane.io
+has_comp() { mk get "$COMP" kube-secret >/dev/null 2>&1; }
+eventually 200 has_comp || fail "the member's installer never applied the kube-secret Composition"
+mk patch "$COMP" kube-secret --type=json -p '[{"op": "replace", "path": "/spec/pipeline/0/step", "value": "spoofed"}]' >/dev/null \
+  || fail "changing the content of the kube-secret Composition failed"
 mk apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
@@ -265,6 +295,18 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: invoices-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+subjects: [{kind: ServiceAccount, name: invoices-deployer}]
+---
+# admin aggregates no pactos: the deployer applies the contract's Pacto too.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: invoices-deployer-pacto}
 subjects: [{kind: ServiceAccount, name: invoices-deployer}]
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
@@ -306,13 +348,14 @@ PK_VALUES="$(jq -nc --arg p "$PROVIDER_KUBERNETES" --arg m "$M_UID" '{type: "pro
 PK_DIGEST="$(publish_producer provider-kubernetes "$PK_VALUES" --version 1.4.1)"
 eventually 200 healthy mk providers.pkg.crossplane.io provider-kubernetes || fail "provider-kubernetes never read Healthy on the member"
 sed "s/CROSSPLANE_NAMESPACE/$NS/; s/SERVICE_NAMESPACE/$APP_NS/" "$FIX/member/provider-kubernetes.yaml" | mk apply -f - >/dev/null
+mk delete "$COMP" kube-secret >/dev/null || fail "deleting the changed kube-secret Composition failed"
 cleared() { ! not_installed || [ "$(mk -n "$APP_NS" get operation "$PROV" -o jsonpath='{.status.phase}')" = Concluded ]; }
 eventually 120 cleared || fail "$PROV still reads ProducerNotInstalled after the install landed"
-pass "$PROV read ProducerNotInstalled until provider-kubernetes ($PK_DIGEST) landed on the member, then cleared"
+pass "$PROV read ProducerNotInstalled while the kube-secret Composition held other content under Pacto's labels, and cleared once the installer wrote it back and provider-kubernetes ($PK_DIGEST) landed"
 
 section "case_member_pulls_producer_by_digest"
 TIMING_PHASE=member_pulls
-prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json)"
+prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json --show-managed-fields)"
 jq -e --arg p "$PROVIDER_KUBERNETES" '.spec.package == $p and .spec.skipDependencyResolution == true' <<<"$prov" >/dev/null \
   || fail "the member's Provider is not pinned with dependency resolution off: $(jq -c .spec <<<"$prov")"
 installed_by_pacto "$prov" provider-kubernetes || fail "the member's Provider is not the installer's"
@@ -325,7 +368,13 @@ pass "the member pulled provider-kubernetes by digest and kube-secret's Composit
 section "case_claim_renders_on_member"
 TIMING_PHASE=claim_renders
 xr_ready() { mk -n "$APP_NS" get "$XR" "$RES" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
-eventually 200 xr_ready || fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"
+# member_object_diag — what the composed Object and the provider say when the XR stays unready.
+member_object_diag() {
+  echo "  -- member Objects:"; mk get objects.kubernetes.m.crossplane.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", ref: .spec.providerConfigRef, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member provider-kubernetes pods:"; mk -n "$NS" get pods -o wide 2>&1 | grep -i kubernetes | sed 's/^/    /'
+  echo "  -- member provider-kubernetes log:"; mk -n "$NS" logs -l pkg.crossplane.io/provider=provider-kubernetes --tail=40 2>&1 | sed 's/^/    /'
+}
+eventually 200 xr_ready || { member_object_diag; fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"; }
 ! hk get "$XR" -A >/dev/null 2>&1 || [ -z "$(hk get "$XR" -A -o name 2>/dev/null)" ] || fail "the hub holds an XR of $XR"
 pass "invoices' claim rendered $RES on the member, Ready"
 
@@ -338,18 +387,37 @@ pass "the connection Secret $RES is in $APP_NS on the member; the hub holds none
 
 section "case_workload_reads_secret"
 TIMING_PHASE=workload_reads
-patched() {
-  mk -n "$APP_NS" get kustomization invoices -o json | jq -e --arg s "$RES" \
-    '(.spec.patches | length) == 1 and (.spec.patches[0].patch | contains($s)) and (.spec.patches[0].patch | contains("envFrom"))' >/dev/null
-}
-eventually 120 patched || fail "the Kustomization invoices does not carry exactly Pacto's envFrom patch: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
+# Pacto writes the connection patch only on a Kustomization it created for a
+# managed Stage; the harness's own is never touched.
+unpatched() { mk -n "$APP_NS" get kustomization invoices -o json | jq -e '(.spec.patches // []) | length == 0' >/dev/null; }
+always 10 unpatched || fail "Pacto patched the harness's Kustomization invoices: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
 env_has_key() {
   mk -n "$APP_NS" get pods -l app=invoices -o json | jq -e --arg s "$RES" 'any(.items[].spec.containers[].envFrom[]?; .secretRef.name == $s)' >/dev/null
 }
 eventually 120 env_has_key || fail "the invoices pod does not read $RES through envFrom"
 kubectl config use-context "$CTX_M" >/dev/null
-entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
+# The member's adapter reports provisioning to its own Evidence Server, the
+# only source a provisioning status, and so wired, is read from.
+EV_PF_PID="$(pf 5613 svc/pacto-evidence 8686)" || fail "port-forwarding the member's Evidence Server failed"
+entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --evidence-url http://127.0.0.1:5613 --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
-pass "the Kustomization carries exactly Pacto's patch, the pod reads $RES and Resources reads wired: yes"
+kill "$EV_PF_PID" 2>/dev/null || true
+pass "Pacto left the harness's Kustomization unpatched, the pod reads $RES and Resources reads wired: yes"
+
+section "case_member_delete_refused_while_in_use"
+TIMING_PHASE=member_in_use
+kubectl config use-context "$CTX_H" >/dev/null
+# The structured refusal, never a substring of a message: its code and the
+# environment it names, which only a hub read whole can name.
+member_in_use() {
+  local del rc=0
+  # A plan that succeeds is retried: the member may not have republished
+  # its snapshot with staging yet.
+  del="$("$PACTO" block plan "cluster-member/$M_UID" --action delete --registry "$PREG" -o json 2>"$WORK/member-delete.err")" || rc=$?
+  printf '%s' "$del" >"$WORK/member-delete.json"
+  [ "$rc" -ne 0 ] && jq -e '.refusal.code == "EnvironmentInUse" and (.refusal.message | test("in use by environment staging"))' <<<"$del" >/dev/null
+}
+eventually 120 member_in_use || fail "deleting member $M_UID was not refused EnvironmentInUse naming environment staging: $(cat "$WORK/member-delete.json" "$WORK/member-delete.err")"
+pass "deleting member $M_UID on the hub is refused EnvironmentInUse, naming environment staging"
 timing_end

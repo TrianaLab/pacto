@@ -75,6 +75,9 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('simulated', { timeout: T });
   expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(reload ? undefined : 1);
   await next.click();
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Adopt one application at a time');
+  await expect(page.getByTestId('adoption-figure')).toBeVisible({ timeout: T });
+  await next.click();
   await expect(page.getByTestId('demo-tour-title')).toHaveText('A contract, written for you');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('pacto init --plan --owner risk');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('team: risk');
@@ -146,6 +149,12 @@ async function playTour(page: Page, reload: boolean) {
   await expect(caught).toContainText('Breaking changes caught', { timeout: T });
   await expect(caught).toContainText('2');
   await expect.poll(() => lit(page, '[data-testid="metrics-tiles"] .mx-tile:first-child'), { timeout: T }).toBe(true);
+  await next.click();
+  // Which repositories run Pacto in CI: the same run records, read per repository.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Which repositories run Pacto in CI?');
+  await expect(page).toHaveURL(/#\/fleet\/services\?tab=repos/);
+  await expect(page.getByTestId('repository-segments')).toContainText('No CI run', { timeout: T });
+  await expect.poll(() => lit(page, '[data-testid="repository-segments"]'), { timeout: T }).toBe(true);
   await next.click();
   await expect(page.getByTestId('demo-tour-explore').getByRole('link')).toHaveCount(4);
   await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/kubernetes-demo/');
@@ -358,7 +367,8 @@ test.describe('Browser demo: the delivery story', () => {
     const text = page.getByTestId('demo-tour-text');
     const next = page.getByTestId('demo-tour-next');
     await expect(text).toContainText('simulated', { timeout: T });
-    for (let i = 0; i < 4; i++) await next.click();
+    // The five read-only moments before the first gated step (playTour names them).
+    for (let i = 0; i < 5; i++) await next.click();
 
     const step = async (says: string, sel: string) => {
       await expect(text).toContainText(says, { timeout: T });

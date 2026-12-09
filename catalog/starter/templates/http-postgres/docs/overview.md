@@ -10,8 +10,10 @@ can be recovered to any point within the retention.
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
   service root and `service.origin.skeleton` records it.
 - An OpenAPI interface with a health endpoint, to replace with its own.
-- The `database` configuration on the `postgresql` offering (class `small`,
-  version 17) and the `backups` configuration on the `bucket` offering.
+- The `database` configuration on the `postgresql` interface (class `small`,
+  version 17) and the `backups` configuration on the `bucket` interface.
+  Each environment provisions them through the offering your platform map
+  names for the interface there.
 - Environments `staging` and `production` with their storage and retention.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a rehearsed recovery, a dashboard and a runbook. The service
@@ -21,8 +23,9 @@ can be recovered to any point within the retention.
 
 Services created from the path follow the ladder named `default`. Rename it
 to a ladder of your platform map in your copy: every environment of that
-ladder must offer `postgresql` and `bucket`, or a create from the path is
-refused with `OfferingNotAccepted` at the environment that lacks one.
+ladder must serve the `postgresql` and `bucket` interfaces under the
+platform map's `interfaces`, or a provision there is refused with
+`InterfaceNotServed`.
 
 ## Exposing the service
 
@@ -34,17 +37,17 @@ allowed domains:
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:1.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: gateway, host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
+    values: {host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
   - name: certificate
-    ref: oci://<registry>/certificate:1.0.0@sha256:<digest>
+    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: issued, host: <name>.<allowed domain>, issuer: <allowed issuer>}
+    values: {host: <name>.<allowed domain>, issuer: <allowed issuer>}
   - name: login
-    ref: oci://<registry>/oidc-auth:1.0.0@sha256:<digest>
+    ref: oci://<registry>/oidc-auth:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: oidc, identityProvider: <allowed identity provider>, route: route}
+    values: {identityProvider: <allowed identity provider>, route: route}
 ```
 
 The certificate is what the `tls-certificate` readiness check asks for.

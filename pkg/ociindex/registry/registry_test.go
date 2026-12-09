@@ -209,3 +209,76 @@ func TestErrors(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+// TestPayloadBounded: the one layer of a referrer is read whole within its
+// bound, and refused over it.
+func TestPayloadBounded(t *testing.T) {
+	path := serve(t, testutil.ReferrersOptions{}, nil)
+	bundle := fixture(t, path)
+	scan := ocireferrer.Build("application/vnd.pacto.scan.v1+json", "application/json", []byte(`{"matches":[]}`), &bundle.ManifestDesc, nil)
+	push(t, path, scan, "")
+	reg := New(ocireferrer.Options{})
+	d := scan.ManifestDesc.Digest.String()
+	if body, err := reg.Payload(t.Context(), path, d, 1<<10); err != nil || string(body) != `{"matches":[]}` {
+		t.Fatalf("%q %v", body, err)
+	}
+	if _, err := reg.Payload(t.Context(), path, d, 4); err == nil || !strings.Contains(err.Error(), "over the 4-byte bound") {
+		t.Fatal(err)
+	}
+	if _, err := reg.Payload(t.Context(), path, "sha256:"+strings.Repeat("0", 64), 1<<10); err == nil {
+		t.Fatal("a missing manifest read")
+	}
+	if _, err := reg.Payload(t.Context(), "bad path", d, 1); err == nil {
+		t.Fatal("a bad path read")
+	}
+}
+
+// TestPayloadRefusesManyLayers: a manifest of other than one layer, or not
+// a manifest, is no evidence document.
+func TestPayloadRefusesManyLayers(t *testing.T) {
+	path := serve(t, testutil.ReferrersOptions{}, nil)
+	pushRaw(t, path, "two", ocispec.MediaTypeImageManifest,
+		[]byte(`{"schemaVersion":2,"config":{"mediaType":"c","digest":"sha256:`+strings.Repeat("a", 64)+`","size":1},"layers":[]}`))
+	pushRaw(t, path, "junk", "application/vnd.junk", []byte(`[`))
+	reg := New(ocireferrer.Options{})
+	for _, tag := range []string{"two", "junk"} {
+		d, err := reg.Manifest(t.Context(), path, tag)
+		if err != nil && tag == "two" {
+			t.Fatal(err)
+		}
+		if tag == "junk" {
+			d.Digest = ocireferrer.Descriptor("application/vnd.junk", []byte(`[`)).Digest.String()
+		}
+		if _, err := reg.Payload(t.Context(), path, d.Digest, 1<<10); err == nil {
+			t.Fatalf("%s read", tag)
+		}
+	}
+}
+
+// TestPayloadRefusesATamperedManifest: a manifest whose bytes do not match
+// the digest it was asked by is refused.
+func TestPayloadRefusesATamperedManifest(t *testing.T) {
+	tamper := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/manifests/sha256:") {
+				h.ServeHTTP(w, r)
+				return
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			body := rec.Body.Bytes()
+			body[len(body)-1] ^= 1
+			for k, v := range rec.Header() {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(rec.Code)
+			_, _ = w.Write(body)
+		})
+	}
+	path := serve(t, testutil.ReferrersOptions{}, tamper)
+	scan := ocireferrer.Build("application/vnd.pacto.scan.v1+json", "application/json", []byte(`{}`), nil, nil)
+	push(t, path, scan, "")
+	if _, err := New(ocireferrer.Options{}).Payload(t.Context(), path, scan.ManifestDesc.Digest.String(), 1<<10); err == nil {
+		t.Fatal("a tampered manifest read")
+	}
+}

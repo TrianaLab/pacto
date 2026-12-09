@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -44,11 +46,19 @@ func newDeliveryWatch(api DeliveryAPI, reads DeliveryReads) *deliveryWatch {
 	return &deliveryWatch{api: api, reads: reads, now: time.Now}
 }
 
-// track follows op, just proposed, until it concludes; past maxPendingOps
-// the oldest is dropped with a log line.
+// track follows op, just proposed or read while it runs, until it
+// concludes; an operation followed already keeps its correlation id unless
+// this one names one. Past maxPendingOps the oldest is dropped with a log
+// line.
 func (d *deliveryWatch) track(ctx context.Context, op *delivery.OperationObject, correlationID string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if i := slices.IndexFunc(d.pending, func(p pendingOp) bool {
+		return p.namespace == op.Metadata.Namespace && p.name == op.Metadata.Name
+	}); i >= 0 {
+		d.pending[i].correlationID = cmp.Or(correlationID, d.pending[i].correlationID)
+		return
+	}
 	d.pending = append(d.pending, pendingOp{op.Metadata.Namespace, op.Metadata.Name, correlationID})
 	if len(d.pending) > maxPendingOps {
 		old := d.pending[0]

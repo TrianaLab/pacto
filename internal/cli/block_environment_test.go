@@ -2,9 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -41,7 +45,7 @@ func TestDeliveryPlanEnvironmentUX(t *testing.T) {
 	printPlanEnvironment(&buf, previewPlan())
 	want := `operation   provision Environment pr-482 (offering environment-vcluster@1.0.0 sha256:4b2a...)
 declared    by payments 0.9.0 (lifetime temporary, owner team-payments)
-produces    cluster pr-482  identity: kubeconfig secret pacto-environments/pr-482-kubeconfig + OIDC issuer
+produces    cluster pr-482  identity: kubeconfig secret pacto-env-pr-482/pr-482-kubeconfig + OIDC issuer
 target      in-cluster (no ProviderConfig needed)
 baseline    pacto-operator (member), flux, gateway, certificates
 join        automatic when ready, linked to Environment pr-482 and offering revision 1.0.0
@@ -76,7 +80,7 @@ next        ask a platform admin to create ProviderConfig 'prod-eu' with federat
 // environment as declared plans no operation.
 func TestDeliveryPlanEnvironmentPersonAndWhatIf(t *testing.T) {
 	ep := previewPlan()
-	ep.Plan.Floor.Human, ep.Reasons, ep.WhatIf = true, []string{"target prod-eu is not listed in idp.environments.unattendedTargets"}, true
+	ep.Plan.Floor.Human, ep.Reasons, ep.WhatIf = true, []string{"target prod-eu is not listed in platform.environments.unattendedTargets"}, true
 	ep.Owner.Service = nil
 	ep.Plan.Provision.Changes[0].Action = delivery.ProvisionDelete
 	var buf bytes.Buffer
@@ -140,5 +144,57 @@ func TestEnvironmentCallerCarriesDelivery(t *testing.T) {
 	}
 	if bc, _ := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindService}, app.RunTrust{}, io.Discard); bc.Delivery != nil {
 		t.Fatal("a service caller carries delivery")
+	}
+}
+
+// TestBlockPlanEnvironmentAtScopeNamespace: pacto block plan of an
+// environment offering against an installation that advertises scope
+// namespace answers EnvironmentNeedsPlatform and its next step, from the
+// planner pacto_block_plan and POST /api/block/plan share.
+func TestBlockPlanEnvironmentAtScopeNamespace(t *testing.T) {
+	noKube(t)
+	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1",
+		Installation: &detect.Installation{Profile: []string{"platform", "namespace"}, Registry: "reg.example/acme"}})
+	file := writeFile(t, "detected.json", string(b))
+	out, stderr, err := runRoot(t, defaultDeps(), nil, "block", "plan", "environment-offering/pr-482", "--registry", "reg.example/acme", "--detected", file, "-o", "json")
+	if err == nil || !strings.Contains(out, string(refusal.EnvironmentNeedsPlatform)) || !strings.Contains(out, "need profile platform") {
+		t.Fatalf("%v\n%s%s", err, out, stderr)
+	}
+}
+
+// TestCatalogCallerCarriesTheCluster: a catalog plan reads the cluster its
+// legacy-Composition guard (D21) checks the composites of on every surface
+// that plans it: pacto block plan and the local dashboard through
+// blockCallerFor, and pacto_block_plan over stdio through mcpBlocks.
+func TestCatalogCallerCarriesTheCluster(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: c.Registry}, c, app.RunTrust{}, io.Discard)
+	if err != nil || bc.Declare.Dynamic == nil {
+		t.Fatalf("pacto block plan and the dashboard: %+v %v", bc.Declare, err)
+	}
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
+	if err != nil || app.BlockCallerOf(ctx).Declare.Dynamic == nil {
+		t.Fatalf("pacto_block_plan over stdio: %+v %v", app.BlockCallerOf(ctx).Declare, err)
+	}
+}
+
+// TestMCPBlocksLiveLeg: pacto_block_test's live leg over stdio reads the
+// cluster the kubeconfig reaches, and a kubeconfig that reaches none is
+// ClusterUnreachable.
+func TestMCPBlocksLiveLeg(t *testing.T) {
+	svc := app.NewService(nil, nil)
+	d := defaultDeps()
+	d.newDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context())
+	if err != nil || app.BlockCallerOf(ctx).LiveCluster == nil {
+		t.Fatalf("%+v %v", app.BlockCallerOf(ctx), err)
+	}
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	if _, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context()); !isCode(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "no kubeconfig") {
+		t.Fatal(err)
 	}
 }

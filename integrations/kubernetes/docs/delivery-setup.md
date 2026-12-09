@@ -41,6 +41,12 @@ Delivery is the `pacto-operator` chart's `delivery` section, off by default. Tur
   their APIs at install or upgrade. Install Flux or Argo CD before Pacto, or
   run `helm upgrade` after; with `helm template`, pass their APIs with
   `--api-versions`. `true` or `false` decide regardless of the API.
+- Pacto supports Flux 2.10.1 or later, the release the chart vendors. Its
+  Kustomization and HelmRelease serve `spec.commonMetadata`, through which Pacto
+  labels what a Stage applies with `delivery.pacto.trianalab.io/environment`.
+  On an older Flux whose HelmRelease lacks it, the environment of a chart
+  Stage's workload reads Unknown, naming the Flux it runs, until you label its
+  Pacto.
 - The promoter moves versions through the manager that already applies each
   workload ([which manager applies a Stage](#which-manager-applies-a-stage)).
   The first Stage of a service admits new versions through the promoter's
@@ -52,8 +58,8 @@ It needs no identity values: whoever may update a Stage's workload decides
 ([who may decide](#who-may-decide)).
 
 With `crds.install=false`, apply the
-delivery CRDs before you turn delivery on. The promoter and the recorder do not
-start without them:
+delivery CRDs before you turn delivery on; the promoter and recorder need them
+to start:
 
 --8<-- "integrations/kubernetes/docs/generated/_delivery-crd-apply.md"
 
@@ -63,7 +69,8 @@ role, so it cannot act as the promoter. It reads its Secrets only when
 [watched or granted](access-and-security.md#the-operators-own-rights): prefer KMS or keyless recorder
 signing. Set `delivery.createNamespace=false` to
 create the namespace, with the recorder key, yourself. Bind
-`pacto-operator-delivery-agent` to agents. People with `edit` or `admin` in a
+`pacto-operator-delivery-agent` and the read-only
+`pacto-operator-delivery-planner` to agents. People with `edit` or `admin` in a
 namespace may already decide there. The image is
 [signed](artifact-hub.md).
 
@@ -92,12 +99,17 @@ The repository of [delivery run records](#delivery-run-records) must be private.
 
 ## Metrics and Events
 
-The promoter and the recorder serve Prometheus metrics over plain HTTP on
+The promoter and recorder serve Prometheus metrics over plain HTTP on
 port 8080. The promoter's are behind the `<release>-delivery-metrics` Service; set
 `delivery.metrics.serviceMonitor.enabled=true` to create a Prometheus Operator
 ServiceMonitor for it. `delivery.recorder.monitoring.enabled=true` gives the
 recorder's their own Service, ServiceMonitor and
 [alerts](#delivery-records).
+
+With `delivery.metrics.secure=true` both serve HTTPS with HTTP/2 off, as the
+operator does, and authenticate and authorize every scrape. The ServiceMonitors
+then scrape with their ServiceAccount token. Bind your Prometheus to the
+`<fullname>-<namespace>-metrics-reader` ClusterRole the chart renders.
 
 | Metric | What it counts |
 |--------|----------------|
@@ -132,11 +144,11 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 
 <!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
-Under `profile: idp` delivery is on. Where no GitOps engine runs, the Applier
+Under `profile: platform` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
@@ -146,7 +158,7 @@ Pacto then creates each service's Stages and Flux objects from the
 
 Turning the value off or `helm uninstall` keeps Flux and the workloads it
 applied (`helm.sh/resource-policy: keep`). Keep it, or remove it
-in this order, which stops the controllers so nothing is pruned:
+in this order, stopping the controllers so nothing is pruned:
 
 ```bash
 kubectl -n flux-system scale deployment -l app.kubernetes.io/part-of=flux --replicas=0
@@ -167,8 +179,8 @@ kubectl delete crd -l app.kubernetes.io/part-of=flux
 
 A **Stage** names the applier, such as a Flux `OCIRepository`, and its
 `status.pointer` is the digest it moved the environment to. Only the promoter
-moves it, and the only field it writes on an object it does not own is that
-repository's `spec.ref.digest`. Every change is an **Operation** whose spec
+moves it; on an object it does not own it writes only that repository's
+`spec.ref.digest`. Every change is an **Operation** whose spec
 never changes:
 
 ```mermaid
@@ -217,13 +229,13 @@ flowchart LR
   joins any later gate's, so a breaking change still asks its consumers'
   owners. It judges every chart template as if it renders, so a ClusterRole
   behind an `if` is refused too. Rollbacks skip it.
-  Under `profile: idp` infrastructure reaches a cluster only as a dependency
+  Under `profile: platform` infrastructure reaches a cluster only as a dependency
   on an offering, so it also refuses raw infrastructure with the code
   `RawInfraInArtifact`: Crossplane claims, composite resources, definitions,
   compositions and every managed resource (the `claim`, `composite` and
   `managed` discovery categories, and the `*.crossplane.io` and
   `*.upbound.io` groups). The next step it names is to declare a dependency on
-  an offering. Under `default` and `hardened` it asks a person about those
+  an offering. Under `observe` and `govern` it asks a person about those
   objects instead.
   `pacto.readiness` runs after `pacto.manifests` on a promote into a
   production Stage. It reads the new version's
@@ -242,6 +254,23 @@ flowchart LR
   production may run in another cluster. When Pacto cannot tell, the verdict
   is Unknown. A hand-written automatic
   production Stage whose service declares no readiness now asks a person.
+  `pacto.vulnerabilities` runs after `pacto.readiness` on a Stage that sets
+  `gates.vulnerabilities`. The chart values `vulnerabilities.severityThreshold`
+  (`critical`, `high`, `medium` or `low`, default `critical`) and
+  `vulnerabilities.scanMaxAge` (a Go duration, default `168h`) set its limits;
+  the Stage's `minSeverity` and `maxScanAge` may only tighten them. It reads the signed SBOMs, scans and
+  VEX statements attached to each image the version deploys. A finding at or
+  above the threshold that no trusted VEX statement or unexpired exception
+  covers fails with `VulnerabilityBlocksPromotion`; the promote is rejected.
+  No SBOM or scan, a stale scan or only unsigned evidence reads Unknown with
+  `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the
+  promote for a person. A version that deploys no image passes. See
+  [Know who a vulnerability affects](../../vulnerabilities.md#the-stage-gate).
+  `pacto.waves` moves a promote through waves of the service's Stages in the
+  environment on a Stage that sets `gates.waves`: see [Waves](delivery-waves.md).
+  `pacto.errorbudget` holds a promote for a person while too little of the
+  service's error budget remains, or while it is unknown, on a Stage that
+  sets `gates.errorBudget`: see [Error budget](delivery-error-budget.md).
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`
@@ -357,8 +386,8 @@ lists each digest Flux verified in `status.published` and refuses anything else
 as `NotPublished`. Without a `secretRef` or `matchOIDCIdentity` Flux accepts a
 keyless signature from anyone, so such a Stage promotes nothing. Flux reads a
 `matchOIDCIdentity` issuer and subject as regular expressions, so each must be
-anchored (`^...$`) and must not match an identity nobody has: `.*`, or a
-subject left open at the end, counts as no identity at all. A Stage that
+anchored (`^...$`) and match only real identities: `.*` or a subject open at
+the end counts as no identity. A Stage that
 cannot promote has `Ready` `False` with the reason `CandidateUnverified`,
 `CandidateNotFound`, `NoCandidateSource` or `UpstreamUntrusted`.
 
@@ -378,9 +407,9 @@ Label the `OCIRepository` that applies the Stage with
 everyone but the promoter and break-glass off its digest, and give it the same
 `spec.verify`. The value names the one Stage that applies through it, so a
 second Stage cannot drive the same pointer. Without the label, or with another
-Stage's name in it, the promoter may not write the digest either: the Stage has
-`Ready` `False` with the reason `ApplierUnlabelled`, and a refused write shows
-in the operation's `status.message`. A downstream Stage takes only what its upstream lists in
+Stage's name, the promoter may not write the digest either: the Stage has
+`Ready` `False` (`ApplierUnlabelled`) and a refused write shows in the
+operation's `status.message`. A downstream Stage takes only what its upstream lists in
 `status.offered`: versions that passed the published gate and were verified
 there, never one let through on an accepted unknown.
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Vendor the upstream Crossplane chart the Pacto chart installs under
-# idp.crossplane.install, rendered once with its own defaults into
+# platform.crossplane.install, rendered once with its own defaults into
 # files/crossplane/crossplane.yaml.
 #
 #   hack/vendor-crossplane.sh <version> [<out dir>]
 #
 # Crossplane is not a chart dependency: Helm enables a dependency whose
 # condition path is missing, and `helm upgrade --reuse-values` from a release
-# with no `idp` key carries no such path, so a subchart would install
+# with no `platform` key carries no such path, so a subchart would install
 # Crossplane on an upgrade nobody asked for. templates/idp/crossplane.yaml
-# emits this file only when idp.crossplane.install is true, with the release
+# emits this file only when platform.crossplane.install is true, with the release
 # name and namespace put back in place of the placeholders below. VERSION,
 # written last, holds the sha256 of the file so a hand edit shows.
 set -euo pipefail

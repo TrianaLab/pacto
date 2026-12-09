@@ -9,7 +9,6 @@ package evidence
 
 import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -65,20 +64,8 @@ func deploymentAC(cfg Config, managedSecret, managedSum string) runtime.ApplyCon
 
 	// Only set when configured: an empty list leaves the container env unset
 	// rather than declaring an empty one.
-	var env []*corev1ac.EnvVarApplyConfiguration
-	if cfg.InsecureRegistries != "" {
-		env = append(env, corev1ac.EnvVar().
-			WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
-	}
-	if cfg.CredentialsSecret != "" {
-		volumeMounts = append(volumeMounts,
-			corev1ac.VolumeMount().WithName(volumeRegistry).WithMountPath(RegistryMountPath).WithReadOnly(true),
-		)
-		// Projected as config.json so the directory IS a Docker config dir; the
-		// Secret itself keeps its standard .dockerconfigjson key.
-		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
-		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
-	}
+	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
+	volumeMounts, volumes = append(volumeMounts, regMounts...), append(volumes, regVolumes...)
 	template := corev1ac.PodTemplateSpec().WithLabels(Labels())
 	if managedSecret != "" {
 		args = append(args, "--trust-managed", ManagedTrustMountPath)
@@ -125,6 +112,10 @@ func deploymentAC(cfg Config, managedSecret, managedSum string) runtime.ApplyCon
 		WithSecurityContext(component.RestrictedContainerSecurityContext()).
 		WithResources(corev1ac.ResourceRequirements().WithRequests(res.Requests).WithLimits(res.Limits))
 
+	// FSGroup is the Evidence Server's own: the nonroot group reads its
+	// mounted Secrets.
+	pod := component.PodSpec(cfg.ImagePullSecrets)
+	pod.SecurityContext.WithFSGroup(65532)
 	deploy := appsv1ac.Deployment(Name, cfg.Namespace).
 		WithLabels(Labels()).
 		WithSpec(appsv1ac.DeploymentSpec().
@@ -132,14 +123,7 @@ func deploymentAC(cfg Config, managedSecret, managedSum string) runtime.ApplyCon
 			WithStrategy(appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(SelectorLabels())).
 			WithTemplate(template.
-				WithSpec(corev1ac.PodSpec().
-					WithSecurityContext(
-						corev1ac.PodSecurityContext().
-							WithRunAsNonRoot(true).
-							WithRunAsUser(65532).
-							WithFSGroup(65532).
-							WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault)),
-					).
+				WithSpec(pod.
 					WithContainers(container).
 					WithVolumes(volumes...).
 					WithTerminationGracePeriodSeconds(30),

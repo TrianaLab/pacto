@@ -1,0 +1,47 @@
+# The platform team's own API, written before Pacto exists and with no Pacto
+# annotation: a Crossplane v2 namespaced XR in its own group platform.acme.io,
+# a bounded storageGi and nothing that mentions a cloud. brownfield-crossplane.sh
+# proves Pacto infers an offering from it (slug xpostgres, the lowercased
+# kind) and provisions through it without changing it. It holds what the
+# canonical postgresql interface's core needs under its own names (version,
+# backupRetentionDays, backupBucket, restore, status secretName and
+# restored), its own tier, and Compositions that write username for user
+# and serve small and large only: the adapter CI9 drafts from it maps
+# them (fields, outputs.keyMap, partial class coverage).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xpostgreses.platform.acme.io
+spec:
+  group: platform.acme.io
+  names: {kind: XPostgres, plural: xpostgreses}
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        description: A PostgreSQL database for one service of acme's platform.
+        properties:
+          spec:
+            type: object
+            properties:
+              storageGi: {type: integer, minimum: 10, maximum: 500}
+              version: {type: string, enum: ["16", "17"], default: "17"}
+              backupRetentionDays: {type: integer, minimum: 1, maximum: 35, default: 7}
+              backupBucket: {type: string, maxLength: 63}
+              tier: {type: string, enum: [bronze, silver], default: bronze}
+              restore:
+                type: object
+                properties:
+                  snapshot: {type: string, maxLength: 253}
+                  pointInTime: {type: string, format: date-time}
+                  targetNamespace: {type: string, maxLength: 63}
+            required: [storageGi]
+          status:
+            type: object
+            properties:
+              secretName: {type: string}
+              restored: {type: string}

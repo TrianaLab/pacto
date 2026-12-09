@@ -1,6 +1,7 @@
 package architecture
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -73,20 +74,26 @@ func sourced(t *testing.T, path string) bool {
 // kindMatrixScenarios returns the scenario list the ci-e2e-kind job shards over.
 func kindMatrixScenarios(t *testing.T) []string {
 	t.Helper()
+	// The ci-e2e-kind matrix is the groups of the selection map (tests/ciselect
+	// writes them, ci.yml's changes job hands them over); each group runs its
+	// scenarios one step at a time on one runner.
+	var m struct {
+		Kind struct {
+			Groups []struct {
+				Scenarios []string `json:"scenarios"`
+			} `json:"groups"`
+		} `json:"kind"`
+	}
+	if err := json.Unmarshal([]byte(readRepoFile(t, ".github", "ci-selection.json")), &m); err != nil {
+		t.Fatal(err)
+	}
 	wf := readRepoFile(t, ".github", "workflows", "ci.yml")
-	_, after, ok := strings.Cut(wf, "scenario: [")
-	if !ok {
-		t.Fatal("no `scenario: [...]` matrix in .github/workflows/ci.yml; the shards are wired some other way now")
+	if !strings.Contains(wf, "include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}") {
+		t.Fatal("ci-e2e-kind no longer takes its matrix from the selection map's groups; the shards are wired some other way now")
 	}
-	list, _, ok := strings.Cut(after, "]")
-	if !ok {
-		t.Fatal("the ci-e2e-kind scenario matrix has no closing bracket")
-	}
-	// A leg may name several scenarios, separated by spaces: it runs them one
-	// after another on one runner.
 	var out []string
-	for leg := range strings.SplitSeq(list, ",") {
-		out = append(out, strings.Fields(leg)...)
+	for _, g := range m.Kind.Groups {
+		out = append(out, g.Scenarios...)
 	}
 	return out
 }
@@ -226,7 +233,7 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 // names its phases in its AGENT_INFRA_PHASES default; every phase with cases
 // (a phase_<name> function) runs in exactly one target, every target names
 // only such phases, its leg is in the ci-e2e-kind matrix and the step that
-// installs ORAS covers it. A phase dropped from every target, or a target
+// installs ORAS runs for every group. A phase dropped from every target, or a target
 // whose leg CI never runs, stops running with every check still green.
 func TestEveryAgentInfraPhaseHasAShard(t *testing.T) {
 	sh := code(t, filepath.Join(kindDir(t), "agent-infra.sh"))
@@ -279,14 +286,14 @@ func TestEveryAgentInfraPhaseHasAShard(t *testing.T) {
 	if !ok {
 		t.Fatal("no ci-e2e-kind job in .github/workflows/ci.yml")
 	}
-	before, _, _ := strings.Cut(job, "oras-project/setup-oras")
-	orasIf := before[strings.LastIndex(before, "- if:")+1:]
+	// ORAS is installed for every group, unconditionally: no if: on its step.
+	before, _, found := strings.Cut(job, "oras-project/setup-oras")
+	if !found || strings.Contains(before[strings.LastIndex(before, "\n      - ")+1:], "if:") {
+		t.Error("ci-e2e-kind does not install ORAS unconditionally, which the agent-infra legs publish with")
+	}
 	for leg := range shards {
 		if !slices.Contains(matrix, leg) {
 			t.Errorf("%s%s is not in the ci-e2e-kind matrix %v, so CI never runs it", prefix, leg, matrix)
-		}
-		if !strings.Contains(orasIf, "startsWith(matrix.scenario, 'agent-infra')") && !strings.Contains(orasIf, "'"+leg+"'") {
-			t.Errorf("the ORAS install step (if: %s) does not cover the leg %s, which publishes with oras", strings.TrimSpace(orasIf), leg)
 		}
 	}
 }

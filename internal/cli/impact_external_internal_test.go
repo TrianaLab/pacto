@@ -35,7 +35,7 @@ func externalChangedResult() *impact.Result {
 func TestImpactChangedExternalText(t *testing.T) {
 	got := textOf(t, func(cmd *cobra.Command) error { return printImpactResult(cmd, externalChangedResult(), "text") })
 	want := "Event: stripe changed (inferred external, vendor-api): 3 consumers, 2 declared, 1 observed only  asOf 2026-11-22T00:00:00Z  completeness complete\n" +
-		"changed: 0.0.4 -> 0.0.5  openapi sha256:3e9a00000000... -> sha256:7c2100000000...  clients +stripe-go/77\n" +
+		"changed: 0.0.4 -> 0.0.5  openapi sha256:3e9a00000000… -> sha256:7c2100000000…  clients +stripe-go/77\n" +
 		"gate: unverified (provider is inferred)\n" +
 		"Affected consumers (3):\n" +
 		"ATTENTION (3):\n" +

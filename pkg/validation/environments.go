@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // EnvironmentStage checks the values each environment declares against the
@@ -184,8 +185,37 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 			}
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
+		if a := refs[cfg.Name].Adapters; a != nil && ok {
+			environmentAdapterFindings(*a, env.Name, cfg, given, raw, path, fail, r, refs)
+		}
 	}
 	return unverified
+}
+
+// environmentAdapterFindings is the D11 check of the values environment
+// env gives cfg (given, over its inline values) against the adapters its
+// implementing offering binds there: what the inline values alone already
+// answer (checkBoundValues) is not said twice, and a dropped extension is
+// a warning.
+func environmentAdapterFindings(a OfferingAdapters, env string, cfg contract.Configuration, given any, raw []byte, path string, fail func(string, []string, []byte, string), r *ValidationResult, refs ConfigRefs) {
+	inline, _ := EffectiveValues(cfg.Values, nil).(map[string]any)
+	said := map[string]bool{}
+	for _, f := range ExtensionValueFindings(a, env, cfg.Name, inline, refs) {
+		said[f.Field+"\x00"+string(f.Code)] = true
+	}
+	values, _ := EffectiveValues(cfg.Values, given).(map[string]any)
+	info := refusal.CodesOf(refusal.FamilyInfo)
+	for _, f := range ExtensionValueFindings(a, env, cfg.Name, values, refs) {
+		msg := "environment " + env + ": " + f.Message
+		code, _ := refusal.Parse(string(f.Code)) // every value finding is a catalog code
+		switch {
+		case said[f.Field+"\x00"+string(f.Code)]:
+		case slices.Contains(info, code):
+			r.AddWarning(path, string(f.Code), msg)
+		default:
+			fail(string(f.Code), strings.Split(f.Field, "."), raw, msg)
+		}
+	}
 }
 
 // unknownConfigurations calls fail with each configuration env's values

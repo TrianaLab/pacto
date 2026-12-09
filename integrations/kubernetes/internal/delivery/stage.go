@@ -29,7 +29,6 @@ import (
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -171,26 +170,17 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 		return reconcile.Result{}, client.IgnoreNotFound(err)
 	}
 	r.observe(stage)
-	if stage.Status.Level == "" {
-		// The one level write not done through an operation. A Stage whose
-		// status was lost seeds back to its startLevel, which an admin chose
-		// when creating it.
-		return reconcile.Result{RequeueAfter: immediately}, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
-			if s.Status.Level == "" {
-				s.Status.Level = delivery.CurrentLevel(s.Spec, s.Status)
-			}
-		})
-	}
-	if stage.Status.Stream.ID == "" {
-		return reconcile.Result{RequeueAfter: immediately}, r.seedStream(ctx, stage)
+	if seeded, err := r.seedStatus(ctx, stage); seeded {
+		return reconcile.Result{RequeueAfter: immediately}, err
 	}
 	if err := r.streamConflict(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.witness(ctx, stage); err != nil {
+	expires, err := r.witnessAndRevert(ctx, stage)
+	if err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.recheck(ctx, stage); err != nil {
+	if err := errors.Join(r.recheck(ctx, stage), r.readBudget(ctx, stage)); err != nil {
 		return reconcile.Result{}, err
 	}
 	cand, up, err := r.ready(ctx, stage)
@@ -212,7 +202,54 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.raiseProvision(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	return reconcile.Result{RequeueAfter: r.resync(stage)}, nil
+	return reconcile.Result{RequeueAfter: r.resyncBy(stage, expires)}, nil
+}
+
+// seedStatus writes the first missing one of the Stage's level, stream and
+// cluster in its status; false when none is missing.
+func (r *StageReconciler) seedStatus(ctx context.Context, stage *dv1.Stage) (bool, error) {
+	switch {
+	case stage.Status.Level == "":
+		// The one level write not done through an operation. A Stage whose
+		// status was lost seeds back to its startLevel, which an admin chose
+		// when creating it.
+		return true, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+			if s.Status.Level == "" {
+				s.Status.Level = delivery.CurrentLevel(s.Spec, s.Status)
+			}
+		})
+	case stage.Status.Stream.ID == "":
+		return true, r.seedStream(ctx, stage)
+	case stage.Status.Cluster.ID != r.ClusterID:
+		// Published where a caller bound in the Stage's namespace reads it:
+		// a client plans on it, so its plan digest names this cluster too.
+		return true, r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+			s.Status.Cluster.ID = r.ClusterID
+		})
+	}
+	return false, nil
+}
+
+// witnessAndRevert witnesses edits made outside Pacto and reverts a
+// scale-override that expired, also one a promoter that restarted since
+// set: the record lives in the Stage's status. It returns how long until
+// the override still running expires (zero for none).
+func (r *StageReconciler) witnessAndRevert(ctx context.Context, stage *dv1.Stage) (time.Duration, error) {
+	if err := r.witness(ctx, stage); err != nil {
+		return 0, err
+	}
+	if err := r.witnessWorkload(ctx, stage); err != nil {
+		return 0, err
+	}
+	return RevertScaleOverride(ctx, r.Client, r.APIReader, stage, r.Now().UTC())
+}
+
+// resyncBy is resync, or sooner when a scale-override expires first.
+func (r *StageReconciler) resyncBy(stage *dv1.Stage, expires time.Duration) time.Duration {
+	if expires > 0 {
+		return min(r.resync(stage), expires)
+	}
+	return r.resync(stage)
 }
 
 // advance proposes the Stage's next level, raises its automatic promote
@@ -298,6 +335,10 @@ func (r *StageReconciler) stageDeleted(_ context.Context, e cevent.DeleteEvent, 
 	event(r.Events, stage, false, "EnvironmentDeleted", deletedMessage(stage))
 }
 
+// updateStatus applies fn to a fresh read of stage and writes its status,
+// then writes the object the server returned back into stage, so every later
+// step of the reconcile reads what it wrote (a freeze holds the automatic
+// promote back) and carries the current resourceVersion.
 func (r *StageReconciler) updateStatus(ctx context.Context, stage *dv1.Stage, fn func(*dv1.Stage)) error {
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		fresh := &dv1.Stage{}
@@ -305,7 +346,11 @@ func (r *StageReconciler) updateStatus(ctx context.Context, stage *dv1.Stage, fn
 			return err
 		}
 		fn(fresh)
-		return r.Status().Update(ctx, fresh)
+		if err := r.Status().Update(ctx, fresh); err != nil {
+			return err
+		}
+		fresh.DeepCopyInto(stage)
+		return nil
 	})
 }
 
@@ -393,11 +438,11 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		return err
 	}
 	for _, o := range ops {
-		// A trust, provision or restore operation never moves the pointer,
-		// so a person's open question about a new signer, a resource change
-		// or a restore holds no promote back.
+		// A trust, provision, restore or day-2 operation never moves the
+		// pointer, so a person's open question about a new signer, a
+		// resource change or a restore holds no promote back.
 		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision &&
-			o.Spec.Facet != delivery.FacetRestore {
+			o.Spec.Facet != delivery.FacetRestore && !delivery.IsDay2(o.Spec.Type) {
 			return nil
 		}
 	}
@@ -459,7 +504,6 @@ func (r *StageReconciler) ready(ctx context.Context, stage *dv1.Stage) (*source,
 	if err := r.updateStatus(ctx, stage, set); err != nil {
 		return nil, nil, err
 	}
-	set(stage)
 	return cand, up, nil
 }
 
@@ -769,13 +813,9 @@ func (r *StageReconciler) recordPublished(ctx context.Context, stage *dv1.Stage,
 	if !a.verified || slices.Contains(stage.Status.Published, d) {
 		return nil
 	}
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
 		s.Status.Published = delivery.AddDigest(s.Status.Published, d, delivery.MaxPublished)
-	}); err != nil {
-		return err
-	}
-	stage.Status.Published = delivery.AddDigest(stage.Status.Published, d, delivery.MaxPublished)
-	return nil
+	})
 }
 
 // showCandidate writes the newest eligible candidate to status.candidate, so
@@ -786,11 +826,7 @@ func (r *StageReconciler) showCandidate(ctx context.Context, stage *dv1.Stage, r
 	if err != nil || cand == stage.Status.Candidate {
 		return err
 	}
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.Candidate = cand }); err != nil {
-		return err
-	}
-	stage.Status.Candidate = cand
-	return nil
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.Candidate = cand })
 }
 
 func (r *StageReconciler) candidate(ctx context.Context, stage *dv1.Stage, remote *delivery.StageStatus) (string, error) {
@@ -831,13 +867,7 @@ func (r *StageReconciler) raise(ctx context.Context, stage *dv1.Stage, kind stri
 // one it raised under that name before; one someone else took freezes the
 // Stage.
 func (r *StageReconciler) raiseNamed(ctx context.Context, stage *dv1.Stage, name string, spec delivery.OperationSpec) error {
-	op := &dv1.Operation{}
-	op.Namespace, op.Name = stage.Namespace, name
-	op.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(op, dv1.RecordFinalizer)
-	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
-	op.Spec = spec
-	squat, err := createRaised(ctx, r.Client, op)
+	squat, err := raiseOperation(ctx, r.Client, stage, name, spec)
 	if err != nil {
 		return err
 	}
@@ -902,7 +932,7 @@ func (r *StageReconciler) recheck(ctx context.Context, stage *dv1.Stage) error {
 	if applied := parseOr(shipped.Status.Times.Applied); applied.After(from) {
 		from = applied
 	}
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), gateInput(shipped, stage, from, now))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(shipped, stage, from, now), stage, r.Environments.withProduction(ctx, r.Policy)))
 	countVerdicts(vs)
 	check := &delivery.Recheck{Operation: s.LastOp, Digest: s.Pointer, At: ts(now), Verdicts: vs}
 	f := failing(vs)
@@ -910,6 +940,27 @@ func (r *StageReconciler) recheck(ctx context.Context, stage *dv1.Stage) error {
 		return r.recordCheck(ctx, stage, check, now)
 	}
 	return r.recheckFailed(ctx, stage, shipped, check, f)
+}
+
+// readBudget reads the Stage's error budget into status.errorBudget every
+// recheck interval, on a Stage that opts into pacto.errorbudget or once the
+// promoter has a source, so every reader sees it beside the Stage. A budget
+// no source answered is written as unknown with why, never left out.
+func (r *StageReconciler) readBudget(ctx context.Context, stage *dv1.Stage) error {
+	g := stage.Spec.Gates.ErrorBudget
+	if g == nil && !r.Cluster.Budgets.Configured() {
+		return nil
+	}
+	now := r.Now().UTC()
+	if b := stage.Status.ErrorBudget; b != nil && now.Before(parseOr(b.AsOf).Add(delivery.RecheckInterval(stage.Spec))) {
+		return nil
+	}
+	source := ""
+	if g != nil {
+		source = g.Source
+	}
+	b := r.Cluster.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, now)
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.ErrorBudget = &b })
 }
 
 // recheckDue says the Stage's running version is due a re-check: nothing
@@ -1067,7 +1118,7 @@ func (r *StageReconciler) reraise(ctx context.Context, stage *dv1.Stage, shipped
 	}
 	f := failing(lc.Verdicts)
 	if f == nil || slices.ContainsFunc(ops, func(o dv1.Operation) bool {
-		return o.Name == shipped.Name+"-rollback" && o.Spec.Type == delivery.TypeRollback &&
+		return o.Name == causedName(shipped, causeRollback) && o.Spec.Type == delivery.TypeRollback &&
 			o.Spec.Actor.User == r.Policy.ControllerUser && causeOp(&o) == string(shipped.UID)
 	}) {
 		return nil

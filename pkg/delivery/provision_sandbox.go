@@ -61,24 +61,29 @@ func SandboxRevision(ctx context.Context, s *SandboxParams, offering Revision) R
 	c := &contract.Contract{PactoVersion: offering.Bundle.Contract.PactoVersion,
 		Configurations: []contract.Configuration{{Name: s.Configuration, Ref: ref, Values: s.Values}}}
 	rev.Bundle = &contract.Bundle{Contract: c, FS: fstest.MapFS{}}
-	rev.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, c, rev.Bundle.FS, validation.ConfigRefOptions{Resolver: pinnedBundle{ref, offering.Bundle}})
+	rev.ConfigRefs, _ = validation.ResolveConfigRefs(ctx, c, rev.Bundle.FS, validation.ConfigRefOptions{Resolver: pinnedBundle{ref, offering.Bundle, offering.resolver}})
 	return rev
 }
 
 // pinnedBundle resolves the one reference it pins to the bundle already
-// read.
-// ponytail: an offering whose configuration is itself a ref is not
-// followed, so its values read Unknown and a person decides.
+// read, and any other (the interface and adapters an implementing offering
+// binds) through rest, the resolver the offering was read with.
+// With no rest (an offering not read from a registry) no other ref is
+// followed: what it names reads Unknown and a person decides.
 type pinnedBundle struct {
-	ref string
-	b   *contract.Bundle
+	ref  string
+	b    *contract.Bundle
+	rest validation.BundleResolver
 }
 
-func (p pinnedBundle) ResolveBundle(_ context.Context, ref string) (*contract.Bundle, error) {
-	if ref != p.ref {
-		return nil, errors.New("a sandbox reads its offering only, not " + ref)
+func (p pinnedBundle) ResolveBundle(ctx context.Context, ref string) (*contract.Bundle, error) {
+	switch {
+	case ref == p.ref:
+		return p.b, nil
+	case p.rest != nil:
+		return p.rest.ResolveBundle(ctx, ref)
 	}
-	return p.b, nil
+	return nil, errors.New("a sandbox reads its offering only, not " + ref)
 }
 
 // sandboxTargetGate admits a sandbox that expires within MaxSandboxTTL, in

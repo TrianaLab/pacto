@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -110,6 +112,12 @@ func (s *registrySource) collect(ctx context.Context) *fleet.Collection {
 	}
 	unreadable := l.unreadable + redactRefFailures(coll) + keepDiscovered(coll)
 	coll.Limitations = l.limitations(s.id, s.prefix, unreadable)
+	m, _, err := s.svc.InstalledMap(ctx, s.prefix)
+	coll.PlatformMap = m
+	if err != nil {
+		coll.Notes = append(coll.Notes, fleet.Limitation{Code: fleet.LimitationPlatformMapUnread, Source: s.id,
+			Message: "the platform map under " + s.prefix + " could not be read, so an interface reference resolves to no offering here: " + redactDigests(err.Error())})
+	}
 	coll.State = &fleet.SourceState{Status: fleet.SourceAvailable, ObservedAt: &at, LastSuccessfulSync: &at}
 	switch {
 	case l.index.outcome == listUnavailable && l.catalog.outcome == listUnavailable:
@@ -142,15 +150,18 @@ func discoveredOwnerRights(owners fleetsrc.OwnerRightsFunc) fleetsrc.OwnerRights
 	}
 }
 
-// boundToRepository reports whether ref's repository is named name.
+// boundToRepository reports whether ref's repository is named name, or is
+// where a catalog places the adapter name (catalogpack.Entry.Path):
+// adapters/<interface>/<adapter>, named <interface>-<adapter>.
 func boundToRepository(ref, name string) bool {
 	repo, _ := contract.SplitOCIDigest(contract.TrimOCIScheme(ref))
-	return contract.DependencyName(repo) == name
+	base, dir := contract.DependencyName(repo), path.Dir(repo)
+	return base == name || path.Base(path.Dir(dir)) == "adapters" && path.Base(dir)+"-"+base == name
 }
 
 // keepDiscovered drops every revision the listing cannot vouch for, with
 // the services the registry rows name for it, and returns how many: its
-// pulled contract is no template or offering (the kind annotation is the
+// pulled contract is a service, no template, offering, interface or adapter (the kind annotation is the
 // pusher's word), or its name is not its repository's, so a bundle pushed
 // to another repository never speaks for the service it names.
 func keepDiscovered(coll *fleet.Collection) int {
@@ -210,7 +221,9 @@ type registryListing struct {
 type registryMemo struct {
 	mu       sync.Mutex
 	listings map[string]*registryListing
-	kinds    map[string]string
+	// kinds remembers bundle kinds per digest: content is immutable, so a
+	// kind never changes.
+	kinds boundedmap.Map[string, string]
 }
 
 // maxKinds bounds the kinds a process remembers.
@@ -325,7 +338,7 @@ func pactoOwned(name string) bool {
 }
 
 // classifyAll classifies cands, Workers at a time, and returns the pinned
-// refs of the templates and offerings, deduplicated, and how many could not
+// refs of the templates, offerings, interfaces and adapters, deduplicated, and how many could not
 // be classified. A candidate the timeout stopped is not counted: the
 // listing reads truncated instead.
 func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []string, unreadable int) {
@@ -348,7 +361,7 @@ func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []st
 		switch {
 		case r.err != nil && ctx.Err() == nil:
 			unreadable++
-		case (r.kind == oci.KindTemplate || r.kind == oci.KindOffering) && !slices.Contains(refs, r.ref):
+		case r.kind != "" && r.kind != oci.KindService && !slices.Contains(refs, r.ref):
 			refs = append(refs, r.ref)
 		}
 	}
@@ -359,7 +372,7 @@ func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []st
 // classify is c's bundle pinned by digest and its kind, "" with no error
 // for a repository that holds no bundle version.
 func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, err error) {
-	if k, ok := s.cachedKind(c.ref); ok {
+	if k, ok := s.registryListings.kinds.Get(c.ref); ok {
 		return contract.OCIScheme + c.repo + "@" + c.ref, k, nil
 	}
 	r, err := s.env().refusalRepo(c.repo)
@@ -371,7 +384,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		if err != nil {
 			return "", "", err
 		}
-		if c.ref = newestTag(tags); c.ref == "" {
+		if c.ref = semver.Newest(tags); c.ref == "" {
 			return "", "", nil
 		}
 	}
@@ -380,7 +393,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		return "", "", err
 	}
 	ref = contract.OCIScheme + c.repo + "@" + desc.Digest.String()
-	if k, ok := s.cachedKind(desc.Digest.String()); ok {
+	if k, ok := s.registryListings.kinds.Get(desc.Digest.String()); ok {
 		return ref, k, nil
 	}
 	kind, err = s.bundleKind(ctx, r, ref, desc)
@@ -388,7 +401,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		kind, err = "", nil
 	}
 	if err == nil {
-		s.keepKind(desc.Digest.String(), kind)
+		s.registryListings.kinds.Put(desc.Digest.String(), kind, maxKinds)
 	}
 	return ref, kind, err
 }
@@ -429,46 +442,6 @@ func (s *Service) bundleKind(ctx context.Context, r *remote.Repository, ref stri
 		return "", err
 	}
 	return oci.BundleKind(b.Contract), nil
-}
-
-// newestTag is the highest release tag, else the highest prerelease, ""
-// with no version tag: orgindex.Newest's rule.
-func newestTag(tags []string) string {
-	versions := semver.Filter(tags)
-	for _, t := range versions {
-		if core, _, _ := strings.Cut(t, "+"); !strings.Contains(core, "-") {
-			return t
-		}
-	}
-	if len(versions) > 0 {
-		return versions[0]
-	}
-	return ""
-}
-
-// cachedKind is the remembered kind of the bundle with digest d.
-func (s *Service) cachedKind(d string) (string, bool) {
-	s.registryListings.mu.Lock()
-	defer s.registryListings.mu.Unlock()
-	k, ok := s.registryListings.kinds[d]
-	return k, ok
-}
-
-// keepKind remembers the kind of the bundle with digest d: content is
-// immutable, so the kind never changes.
-//
-// ponytail: one map under a mutex, cleared when it passes maxKinds; an LRU
-// if a registry ever lists more bundles than that per refresh.
-func (s *Service) keepKind(d, kind string) {
-	s.registryListings.mu.Lock()
-	defer s.registryListings.mu.Unlock()
-	if len(s.registryListings.kinds) >= maxKinds {
-		s.registryListings.kinds = nil
-	}
-	if s.registryListings.kinds == nil {
-		s.registryListings.kinds = map[string]string{}
-	}
-	s.registryListings.kinds[d] = kind
 }
 
 // limitations are what the listing of prefix leaves unknown, filed under

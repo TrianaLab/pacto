@@ -24,7 +24,7 @@ type EnvironmentTarget struct {
 	Parameter      string `json:"parameter" doc:"The configuration parameter whose enum lists the targets, in dot notation"`
 	Name           string `json:"name" doc:"The target: the enum value, which names the ProviderConfig"`
 	ProviderConfig string `json:"providerConfig" doc:"The ProviderConfig the target maps to, as <apiVersion>/<kind>/<name>"`
-	State          string `json:"state" enum:"available,risk,unavailable,unknown" doc:"available: it exists with federated identity; risk: it holds static keys an admin allowed, or runs outside profile idp; unavailable: it is missing or holds static keys profile idp refuses; unknown: Pacto could not read it, which never counts as available"`
+	State          string `json:"state" enum:"available,risk,unavailable,unknown" doc:"available: it exists with federated identity; risk: it holds static keys an admin allowed, or runs outside profile platform; unavailable: it is missing or holds static keys profile platform refuses; unknown: Pacto could not read it, which never counts as available"`
 	Code           string `json:"code,omitempty" doc:"The refusal code of an unavailable target: ProviderConfigMissing or StaticCredentialsRefused"`
 	Reason         string `json:"reason"`
 	Next           string `json:"next,omitempty"`
@@ -109,7 +109,7 @@ var targetRank = []string{TargetAvailable, TargetRisk, TargetUnknown, TargetUnav
 func (q *Query) judgeTarget(t envoffering.Target) EnvironmentTarget {
 	ref := envoffering.KindOf(t.APIVersion, t.Kind) + "/" + t.Name
 	best := EnvironmentTarget{State: TargetUnknown, Reason: "no installation in your view advertises the ProviderConfigs it read",
-		Next: "list " + apiGroupOf(t.APIVersion) + " ProviderConfigs in idp.environments.providerConfigResources so the operator reads them"}
+		Next: "list " + apiGroupOf(t.APIVersion) + " ProviderConfigs in platform.environments.providerConfigResources so the operator reads them"}
 	seen := false
 	for _, o := range q.snap.providerConfigs {
 		et := observedTarget(t, o)
@@ -134,7 +134,7 @@ func observedTarget(t envoffering.Target, o ProviderConfigObservation) Environme
 			Next: "check the Pacto operator in cluster " + o.Cluster + " still detects"}
 	case !slices.Contains(o.Kinds, kind):
 		return EnvironmentTarget{State: TargetUnknown, Reason: "the operator in cluster " + o.Cluster + " did not list " + kind + " in full",
-			Next: "list " + apiGroupOf(t.APIVersion) + " ProviderConfigs in idp.environments.providerConfigResources so the operator reads them"}
+			Next: "list " + apiGroupOf(t.APIVersion) + " ProviderConfigs in platform.environments.providerConfigResources so the operator reads them"}
 	}
 	i := slices.IndexFunc(o.Rows, func(r envoffering.ProviderConfigRow) bool {
 		return r.APIVersion == t.APIVersion && r.Kind == t.Kind && r.Name == t.Name
@@ -146,12 +146,12 @@ func observedTarget(t envoffering.Target, o ProviderConfigObservation) Environme
 	case r.Federation == envoffering.Federated:
 		return EnvironmentTarget{State: TargetAvailable, Reason: "it exists with federated identity (" + r.Source + ")"}
 	case r.Federation == envoffering.Static && r.StaticAllowed:
-		return EnvironmentTarget{State: TargetRisk, Reason: "it holds static keys, which an admin allowed in idp.environments.allowStaticCredentials",
+		return EnvironmentTarget{State: TargetRisk, Reason: "it holds static keys, which an admin allowed in platform.environments.allowStaticCredentials",
 			Next: "switch it to federated identity"}
-	case r.Federation == envoffering.Static && o.IDP:
-		return refusedTarget(refusal.StaticCredentialsRefused, t.Name, "it holds static keys, which profile idp refuses")
+	case r.Federation == envoffering.Static && o.Platform:
+		return refusedTarget(refusal.StaticCredentialsRefused, t.Name, "it holds static keys, which profile platform refuses")
 	case r.Federation == envoffering.Static:
-		return EnvironmentTarget{State: TargetRisk, Reason: "it holds static keys; cluster " + o.Cluster + " runs outside profile idp",
+		return EnvironmentTarget{State: TargetRisk, Reason: "it holds static keys; cluster " + o.Cluster + " runs outside profile platform",
 			Next: "switch it to federated identity"}
 	}
 	return EnvironmentTarget{State: TargetUnknown, Reason: "its credential source '" + o.Rows[i].Source + "' is not one Pacto knows",

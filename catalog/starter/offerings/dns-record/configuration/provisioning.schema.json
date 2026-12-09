@@ -1,17 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "DNS record",
-  "description": "The parameters of a DNS record for one name under the installation's allowed domains.",
+  "description": "The common core of a DNS record for one name under the installation's allowed domains: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["class", "name", "type", "target"],
+  "required": ["name", "type", "target"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the record is published: external-dns publishes it from an external-dns DNSEndpoint.",
-      "enum": ["external-dns"],
-      "x-pacto-tier": "contract"
-    },
     "name": {
       "type": "string",
       "description": "The record's name, under one of the installation's allowed domains.",
@@ -32,6 +26,9 @@
       "pattern": "^[!-~]+( [!-~]+)*$",
       "maxLength": 255,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

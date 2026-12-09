@@ -3,7 +3,6 @@ package delivery
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"net/url"
 	"strings"
 
@@ -49,12 +48,7 @@ func (p PublishRefusal) Refusal() *refusal.Refusal {
 // RefusalStatement is an in-toto Statement v1 carrying a publish refusal.
 // Its subject is the refused contract bundle, by the digest publish computed
 // for it; that bundle was never pushed.
-type RefusalStatement struct {
-	Type          string         `json:"_type"`
-	Subject       []Subject      `json:"subject"`
-	PredicateType string         `json:"predicateType"`
-	Predicate     PublishRefusal `json:"predicate"`
-}
+type RefusalStatement = PredicateStatement[PublishRefusal]
 
 // NewRefusalStatement builds the statement of a refusal of the contract
 // bundle with digest contract ("sha256:<hex>").
@@ -72,15 +66,7 @@ func SignRefusal(ctx context.Context, s Signer, st RefusalStatement) (bundle []b
 // and id. A bundle that is not one signed delivery.pacto.trianalab.io/publish-refusal/v1
 // statement is an error.
 func OpenRefusal(bundle []byte, verify func(bundle []byte) error) (RefusalStatement, string, error) {
-	var st RefusalStatement
-	payload, err := openStatement(bundle, PredicatePublishRefusal, &st)
-	if err != nil {
-		return RefusalStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return RefusalStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicatePublishRefusal, bundleVerifier[PublishRefusal](bundle, verify))
 }
 
 // PredicateApplyRefusal is a signed apply refusal: the manifest inspector
@@ -118,12 +104,7 @@ type ApplyRefusal struct {
 
 // ApplyRefusalStatement is an in-toto Statement v1 carrying an apply
 // refusal. Its subject is the refused deploy artifact.
-type ApplyRefusalStatement struct {
-	Type          string       `json:"_type"`
-	Subject       []Subject    `json:"subject"`
-	PredicateType string       `json:"predicateType"`
-	Predicate     ApplyRefusal `json:"predicate"`
-}
+type ApplyRefusalStatement = PredicateStatement[ApplyRefusal]
 
 // ApplyRefusalStream is the stream a service's apply refusals are attached
 // to: apply-refusals/<domain or ->/<name>, shaped like [PinStream].
@@ -186,13 +167,5 @@ func SignApplyRefusal(ctx context.Context, s Signer, st ApplyRefusalStatement) (
 // its statement and id. A bundle that is not one signed apply-refusal/v1
 // statement is an error.
 func OpenApplyRefusal(bundle []byte, verify func(bundle []byte) error) (ApplyRefusalStatement, string, error) {
-	var st ApplyRefusalStatement
-	payload, err := openStatement(bundle, PredicateApplyRefusal, &st)
-	if err != nil {
-		return ApplyRefusalStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return ApplyRefusalStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openVerified(bundle, PredicateApplyRefusal, bundleVerifier[ApplyRefusal](bundle, verify))
 }

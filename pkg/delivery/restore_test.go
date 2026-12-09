@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,8 +173,18 @@ func TestAssemblePlanInputRestore(t *testing.T) {
 	stage.Status = StageStatus{}
 	src.read, src.pactosErr = nil, errors.New("forbidden")
 	in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassHuman, now, false)
-	if !strings.Contains(in.RunningWhy, "could not be listed: forbidden") || in.To.Bundle != nil || len(src.read) != 0 {
-		t.Fatalf("unknown: got why %q, to %+v, read %v", in.RunningWhy, in.To, src.read)
+	if !strings.Contains(in.RunningWhy, "could not be listed: "+refusal.CauseInVerdict) || in.RunningCause != "forbidden" || in.To.Bundle != nil || len(src.read) != 0 {
+		t.Fatalf("unknown: got why %q, cause %q, to %+v, read %v", in.RunningWhy, in.RunningCause, in.To, src.read)
+	}
+	if v := PlanFor(context.Background(), in).Verdicts; len(v) == 0 || !slices.ContainsFunc(v, func(v Verdict) bool { return v.Gate == GateRestore && v.Cause == "forbidden" }) {
+		t.Fatalf("the restore verdict carries no cause: %+v", v)
+	}
+	// A restricted remote caller reads the listing failure in fixed words
+	// (sec-c p12 fixI).
+	src.pactosErr = errors.New("dial tcp 10.0.0.1:443: connection refused")
+	in, _ = AssemblePlanInput(refusal.Remote(context.Background()), src, spec, stage, ClassHuman, now, false)
+	if strings.Contains(in.RunningWhy, "10.0.0.1") || in.RunningCause != refusal.CauseHidden {
+		t.Fatalf("remote: got why %q", in.RunningWhy)
 	}
 }
 

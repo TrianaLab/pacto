@@ -7,17 +7,21 @@ ci: ci-static ci-test ci-chart
 
 ci-static: ci-fmt ci-vet ci-lint
 
+# GO_AFFECTED narrows the run to the packages a pull request affects (the root
+# ci.mk explains it); unset or empty runs every package.
 ci-test: envtest setup-envtest
 	@echo "==> Running unit/integration tests with coverage..."
-	@KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
-		go test $$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/) -coverprofile=cover.out
-	@total=$$(go tool cover -func=cover.out | grep '^total:' | awk '{print $$NF}'); \
+	@pkgs="$$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/$(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p))))"; \
+	if [ -z "$$pkgs" ]; then echo "    no affected package: unit tests skipped"; exit 0; fi; \
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
+		go test $$pkgs -coverprofile=cover.out || exit 1; \
+	total=$$(go tool cover -func=cover.out | grep '^total:' | awk '{print $$NF}'); \
 	if [ "$$total" != "100.0%" ]; then \
 		echo "FAIL: total coverage is $$total, expected 100.0%"; \
 		go tool cover -func=cover.out | grep -v '100.0%'; \
 		exit 1; \
-	fi
-	@echo "    total coverage: 100.0%"
+	fi; \
+	echo "    total coverage: 100.0%"
 
 ci-chart: crd-sync-check flux-vendor-check helm-deps-check helm-lint helm-template helm-golden helm-unittest helm-schema helm-docs-check docs-generate-check chart-flags-check
 
@@ -56,13 +60,13 @@ ci-lint: golangci-lint
 	GOLANGCI_LINT_CACHE="$(LOCALBIN)/.golangci-lint-cache" "$(GOLANGCI_LINT)" run
 
 # Upstream Flux, vendored under files/flux/ by hack/vendor-flux.sh at the
-# version files/flux/VERSION names (idp.flux.install). flux-vendor-check is
+# version files/flux/VERSION names (platform.flux.install). flux-vendor-check is
 # offline: every vendored file matches its sha256 line in VERSION (no hand
 # edit survives) and VERSION lists nothing missing, every image is a
-# ghcr.io/fluxcd release tag, each controller Deployment keeps one container
+# ghcr.io/fluxcd release tag that VERSION pins by digest, and no other, each controller Deployment keeps one container
 # (templates/idp/flux.yaml edits the first), upgradeFrom is an earlier release
 # of the same major, the docs name the version, and the packaged chart plus the
-# idp render fit the release Secret. flux-vendor-verify (network) reruns the
+# platform render fit the release Secret. flux-vendor-verify (network) reruns the
 # script and diffs. Bump: hack/vendor-flux.sh <version> <upgrade from>, then
 # make helm-golden-update.
 FLUX_DIR ?= charts/pacto-operator/files/flux
@@ -85,6 +89,10 @@ flux-vendor-check: ## Check the vendored upstream Flux against its VERSION pin.
 	images=$$(grep -h '^ *image: ' "$$dir"/*.yaml | awk '{print $$2}'); \
 	[ -n "$$images" ] || fail "no image in $$dir"; \
 	for i in $$images; do printf '%s\n' "$$i" | grep -Eq '^ghcr\.io/fluxcd/[a-z-]+:v[0-9]+\.[0-9]+\.[0-9]+$$' || fail "image $$i is not a ghcr.io/fluxcd release tag"; done; \
+	pinned=$$(awk '$$1 == "image:" {print $$2}' "$$v" | sort); \
+	[ "$$(printf '%s\n' "$$pinned" | sed 's/@.*//')" = "$$(cd "$$dir" && awk '$$1 == "image:" {print $$2}' deployment-*.yaml | sort)" ] || \
+		fail "the images VERSION pins differ from the vendored Deployments': rerun hack/vendor-flux.sh"; \
+	for i in $$pinned; do printf '%s\n' "$$i" | grep -Eq '@sha256:[0-9a-f]{64}$$' || fail "VERSION pins $$i by no digest"; done; \
 	for f in "$$dir"/deployment-*.yaml; do \
 		[ "$$(grep -c '^        image: ' "$$f")" = 1 ] || fail "$$f has more than one container: templates/idp/flux.yaml edits only the first"; \
 	done; \
@@ -94,11 +102,11 @@ flux-vendor-check: ## Check the vendored upstream Flux against its VERSION pin.
 	for d in $(FLUX_VERSION_DOCS); do grep -q "Flux $$version" "$$d" || fail "$$d does not name Flux $$version"; done; \
 	mkdir -p "$$scratch"; find "$$scratch" -name '*.tgz' -delete; \
 	helm package charts/pacto-operator -d "$$scratch" >/dev/null; \
-	helm template pacto charts/pacto-operator -n pacto --set profile=idp --set idp.flux.install=true \
+	helm template pacto charts/pacto-operator -n pacto --set profile=platform --set platform.flux.install=true \
 		--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy | gzip -9c >"$$scratch/render.gz"; \
 	size=$$(cat "$$scratch"/*.tgz "$$scratch/render.gz" | wc -c | tr -d ' '); \
-	echo "    Flux $$version (upgradeFrom $$from); packaged chart plus idp render: $$size bytes"; \
-	[ "$$size" -lt 921600 ] || fail "the packaged chart plus the idp render is $$size bytes, over the 900 KiB release Secret budget"
+	echo "    Flux $$version (upgradeFrom $$from); packaged chart plus platform render: $$size bytes"; \
+	[ "$$size" -lt 921600 ] || fail "the packaged chart plus the platform render is $$size bytes, over the 900 KiB release Secret budget"
 	@# ponytail: the size is an approximation of the release Secret (chart files
 	@# and render, 1 MiB cap); read the real Secret in the kind leg if it nears 900 KiB.
 
@@ -170,7 +178,7 @@ GOLDEN_RENDER = v=$$(awk '/^version:/{print $$2}' charts/pacto-operator/Chart.ya
 # renders it. It changes only with a Flux bump or a change to that template.
 FLUX_GOLDEN := charts/pacto-operator/tests/golden/idp-flux.yaml
 FLUX_GOLDEN_RENDER = v=$$(awk '/^version:/{print $$2}' charts/pacto-operator/Chart.yaml); \
-	helm template pacto-operator charts/pacto-operator --set profile=idp --set idp.flux.install=true \
+	helm template pacto-operator charts/pacto-operator --set profile=platform --set platform.flux.install=true \
 		--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy --show-only templates/idp/flux.yaml | sed "s/$$v/VERSION/g"
 OPERATOR_IDENTITY := -s templates/serviceaccount.yaml -s templates/clusterrole.yaml -s templates/clusterrolebinding.yaml \
 	-s templates/role.yaml -s templates/leader-election-role.yaml
@@ -184,7 +192,7 @@ helm-golden: ## Prove the default render is unchanged and delivery and MCP leave
 		{ echo "Error: the default render changed. If intended, run 'make helm-golden-update' and commit." >&2; exit 1; }
 	@echo "==> Checking the Flux-only render against its golden..."
 	@$(FLUX_GOLDEN_RENDER) | diff -u -B $(FLUX_GOLDEN) - || \
-		{ echo "Error: the idp.flux.install render changed. If intended (a Flux bump), run 'make helm-golden-update' and commit." >&2; exit 1; }
+		{ echo "Error: the platform.flux.install render changed. If intended (a Flux bump), run 'make helm-golden-update' and commit." >&2; exit 1; }
 	@echo "==> Checking delivery.enabled leaves the operator's ServiceAccount and RBAC unchanged..."
 	@diff -u <(helm template pacto-operator charts/pacto-operator $(OPERATOR_IDENTITY)) \
 		<(helm template pacto-operator charts/pacto-operator $(OPERATOR_IDENTITY) --set delivery.enabled=true \

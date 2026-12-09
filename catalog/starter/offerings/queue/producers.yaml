@@ -1,0 +1,3 @@
+# The adapters the queue offering binds: natsJetstream in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/queue/nats-jetstream:1.0.0

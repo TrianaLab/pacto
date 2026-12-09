@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 func TestPlanJSONCarriesConsumers(t *testing.T) {
@@ -254,6 +255,37 @@ func TestUnreadComplianceIsEmpty(t *testing.T) {
 		"ne": "unknown", "ref": "unknown", "none": "unknown", "idle": "notRunning", "missing": "unknown"} {
 		if got := rowCompliance(snap, key); got != want {
 			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestRowVulnerabilities: the changed service's baseline revision reads
+// affected with its open vulnerabilities, notAffected only from a scan with
+// none, and unknown with why otherwise: not published, no evidence read or
+// vuln's reason. An unread snapshot says nothing.
+func TestRowVulnerabilities(t *testing.T) {
+	t.Parallel()
+	if got := rowVulnerabilities(nil, "x", "sha256:a"); got != nil {
+		t.Fatalf("unread snapshot: %+v", got)
+	}
+	scan := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	revs := map[fleet.RevisionKey]*fleet.ContractRevision{
+		"hit":    {Digest: "sha256:hit", Version: "1.0.0", Security: &fleet.SecuritySummary{Status: vuln.SecurityScanned, Open: vuln.Counts{Critical: 1, Unknown: 1}, LastScan: scan}},
+		"clean":  {Digest: "sha256:clean", Version: "1.1.0", Security: &fleet.SecuritySummary{Status: vuln.SecurityScanned, LastScan: scan}},
+		"nosbom": {Digest: "sha256:nosbom", Version: "1.2.0", Security: &fleet.SecuritySummary{Status: vuln.SecurityUnknown, Reason: vuln.ReasonNoSbom}},
+		"unread": {Digest: "sha256:unread", Version: "1.3.0"},
+	}
+	snap := &fleet.FleetSnapshot{Revisions: revs, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{"pay": {Revisions: []fleet.RevisionKey{"hit", "clean", "nosbom", "unread"}}}}
+	for digest, want := range map[string]ci.Vulnerabilities{
+		"sha256:hit":    {Status: ci.VulnAffected, Revision: "1.0.0", Open: 2, LastScan: scan},
+		"sha256:clean":  {Status: ci.VulnNotAffected, Revision: "1.1.0", LastScan: scan},
+		"sha256:nosbom": {Status: ci.VulnUnknown, Reason: vuln.ReasonNoSbom, Revision: "1.2.0"},
+		"sha256:unread": {Status: ci.VulnUnknown, Reason: ci.VulnNotRead, Revision: "1.3.0"},
+		"sha256:gone":   {Status: ci.VulnUnknown, Reason: ci.VulnNotPublished},
+		"":              {Status: ci.VulnUnknown, Reason: ci.VulnNotPublished},
+	} {
+		if got := rowVulnerabilities(snap, "pay", digest); *got != want {
+			t.Errorf("%s: %+v, want %+v", digest, *got, want)
 		}
 	}
 }

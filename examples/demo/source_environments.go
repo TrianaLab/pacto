@@ -106,7 +106,7 @@ func demoPreviewProvisioning(preview, vcluster fleet.RawRevision) fleet.RawProvi
 		Phase: string(evidence.PhaseReady), Outcome: string(evidence.Observed), Producer: demoAdapter, ProducerKeyID: demoAdapter + "-4b2a9c1e",
 		ObservedAt: demoNow().Add(-6 * time.Minute), Verified: true,
 		Cluster: &evidence.ProducedCluster{UID: demoPreviewClusterUID, OIDCIssuer: "https://pr-482.environments.northwind.example",
-			MemberKeyID: "sha256:6d1f0a9c", KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}}
+			MemberKeyID: "sha256:6d1f0a9c", KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig"}}
 }
 
 // demoPreviewMember is pr-482's produced cluster as a member source: joined
@@ -134,7 +134,7 @@ func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fl
 func demoProviderConfigs(cluster string) []fleet.ProviderConfigObservation {
 	row := envoffering.ProviderConfigRow{APIVersion: "aws.upbound.io/v1beta1", Kind: "ProviderConfig", Name: "dev-eu", Source: "IRSA"}
 	row.Federation = envoffering.FederationOf(row.Source)
-	return []fleet.ProviderConfigObservation{{Cluster: cluster, AsOf: demoNow().Add(-2 * time.Minute), IDP: true,
+	return []fleet.ProviderConfigObservation{{Cluster: cluster, AsOf: demoNow().Add(-2 * time.Minute), Platform: true,
 		Kinds: []string{envoffering.KindOf(row.APIVersion, row.Kind)}, Rows: []envoffering.ProviderConfigRow{row}}}
 }
 

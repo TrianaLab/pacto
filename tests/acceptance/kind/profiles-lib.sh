@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Helpers the profile scenarios share (profiles.sh, idp.sh). Sourced, never
+# Helpers the profile scenarios share (profiles.sh, platform.sh). Sourced, never
 # executed directly. They read the caller's globals at call time: NS, DETECTED,
 # CLUSTER_ID, LOCAL_REG_PORT (the forwarded in-cluster registry, which holds
 # acme/pacto-targets), SESSION and LOCAL_DASH_PORT (a signed-in dashboard).

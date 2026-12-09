@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
@@ -185,15 +186,7 @@ func (l *Loader) ListTags(ctx context.Context, ociRef string, authOverride *auth
 // tagCacheKey returns a normalized cache key for tag list lookups.
 // Strips any tag or digest from the ref so all variants of the same repo share one entry.
 func tagCacheKey(ref string) string {
-	// Strip digest
-	if idx := strings.Index(ref, "@"); idx >= 0 {
-		ref = ref[:idx]
-	}
-	// Strip tag
-	if idx := strings.LastIndex(ref, ":"); idx > strings.LastIndex(ref, "/") {
-		ref = ref[:idx]
-	}
-	return "tags:" + ref
+	return "tags:" + contract.OCIRepository(ref)
 }
 
 func (l *Loader) cacheKey(ociRef, inline string) string {
@@ -212,7 +205,7 @@ func normalizeOCIRef(ref string) string {
 			ref = decoded
 		}
 	}
-	return strings.TrimPrefix(ref, "oci://")
+	return contract.TrimOCIScheme(ref)
 }
 
 func loadInline(yaml string) (*LoadResult, error) {

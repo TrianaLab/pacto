@@ -1,0 +1,10 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata: {name: postgresql-cloudnativepg}
+spec:
+  crossplane: {version: ">=v2.0.0"}
+  dependsOn:
+    - configuration: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql
+      version: "2.0.0"
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b

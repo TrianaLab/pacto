@@ -46,7 +46,7 @@ func (k *Kernel) CloudPolicy(ctx context.Context, r Ref, member string) (CloudPo
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return CloudPolicy{}, refusal.New(refusal.ContractInvalid, producer.File, err.Error())
+		return CloudPolicy{}, refusal.New(refusal.ContractInvalid, producer.File, "the producer declaration at "+r.String()+" does not parse").WithCause(err)
 	}
 	i := slices.IndexFunc(d.Spec.Identity, func(id producer.Identity) bool { return id.Member == member })
 	if i < 0 {

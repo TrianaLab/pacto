@@ -92,7 +92,8 @@ func claimIDs(r *readiness.Result, keep func(readiness.CheckResult) bool) []stri
 // zero policy still gates production and prod), or it has an upstream and no
 // listed Stage takes candidates from it, so it ends its service's chain. A
 // single Stage with no upstream is not production by the chain rule, and
-// neither is one named development or staging (or a dash-separated part of
+// neither is a temporary one (the incoming contract says so) nor one named
+// development or staging (or a dash-separated part of
 // its name is): in a ladder that spans clusters its downstream may sit in
 // another cluster, so ending the local chain says nothing. unknown says why
 // Pacto cannot tell: the policy or the Stages could not be read.
@@ -109,7 +110,7 @@ func productionStage(in PlanInput) (production bool, unknown string) {
 	switch {
 	case in.ProductionUnknown != "":
 		return false, in.ProductionUnknown
-	case !hasUpstream || preProductionEnvironment(in.Stage.Environment):
+	case !hasUpstream || preProductionEnvironment(in.Stage.Environment) || temporaryEnvironment(in):
 		return false, ""
 	case in.StagesErr != nil:
 		return false, "the Stages cannot be listed: " + in.StagesErr.Error()
@@ -125,6 +126,12 @@ func productionStage(in PlanInput) (production bool, unknown string) {
 		u := s.Spec.Candidates.UpstreamStage
 		return u != nil && u.Name == self.Name && cmp.Or(u.Namespace, s.Metadata.Namespace) == self.Namespace
 	}), ""
+}
+
+// temporaryEnvironment says whether the incoming contract declares the
+// planned Stage's environment temporary: one never ends a ladder.
+func temporaryEnvironment(in PlanInput) bool {
+	return in.To.Bundle != nil && in.To.Bundle.Contract != nil && environment(in.To, in.Stage.Environment).Lifetime == contract.EnvironmentTemporary
 }
 
 // preProductionEnvironment says whether name, or a dash-separated part of

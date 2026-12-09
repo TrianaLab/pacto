@@ -78,7 +78,9 @@ test.describe('WASM demo — managed resources', () => {
     await page.goto('/#/fleet/graph');
     await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
     const ladder = page.getByRole('group', { name: 'Level of detail' });
-    if (await ladder.isVisible()) await ladder.getByRole('button', { name: 'Names' }).click();
+    // Services draws every node with the whole fleet in view. Names zooms in on the
+    // centre, and the External systems group that holds orders-db sits below it.
+    if (await ladder.isVisible()) await ladder.getByRole('button', { name: 'Services' }).click();
     await page.evaluate(() => (window as unknown as { __fleetMap: { idle: () => Promise<void> } }).__fleetMap.idle());
     await expect.poll(() => page.evaluate((k) => (window as unknown as { __fleetMap: { select: (k: string) => boolean } }).__fleetMap.select(k), ORDERS_DB), { timeout: T }).toBe(true);
     await expect(page.getByTestId('fleet-map-selection')).toContainText('1 resource outside contract');

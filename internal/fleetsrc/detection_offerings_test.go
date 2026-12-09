@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
@@ -85,6 +86,24 @@ func TestDetectionOfferingsSetsContributionCluster(t *testing.T) {
 	}
 	if len(col.Offerings) != 1 || !reflect.DeepEqual(col.Offerings[0].Observed, []string{"xbucket"}) || col.Offerings[0].Cluster != "c1" {
 		t.Fatalf("observations = %+v", col.Offerings)
+	}
+}
+
+// TestDetectionOfferingsMLDSAInstallationKey: an installation whose key is
+// ML-DSA advertises its contributions with that key's PKIX DER, the form a
+// contribution reader takes (sec-c SEC-C-095); an ECDSA key advertises none.
+func TestDetectionOfferingsMLDSAInstallationKey(t *testing.T) {
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	r := &fakeContributions{}
+	collectWith(t, offeringsResult(t, "c1", ml.PublicKey()), r)
+	if len(r.asked) != 1 || len(r.asked[0].Keys) != 1 || r.asked[0].Keys[0].PublicKey != derKey(t, ml.PublicKey()) {
+		t.Fatalf("asked %+v", r.asked)
+	}
+	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	r = &fakeContributions{}
+	collectWith(t, offeringsResult(t, "c1", &ec.PublicKey), r)
+	if len(r.asked) != 1 || len(r.asked[0].Keys) != 0 {
+		t.Fatalf("an ECDSA installation key was advertised: %+v", r.asked)
 	}
 }
 

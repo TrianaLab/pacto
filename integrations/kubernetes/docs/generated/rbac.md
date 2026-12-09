@@ -78,7 +78,7 @@ When a managed component is on, the operator creates and reconciles that compone
 | `"" (core)` | `namespaces` | `list` | *not name-restricted* |
 | `authorization.k8s.io` | `subjectaccessreviews` | `create` | *not name-restricted* |
 | `delivery.pacto.trianalab.io` | `stages`, `operations` | `get`, `list`, `watch` | *not name-restricted* |
-| `rbac.authorization.k8s.io` | `clusterroles`, `clusterrolebindings` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | *not name-restricted* |
+| `rbac.authorization.k8s.io` | `clusterroles`, `clusterrolebindings` | `create`, `delete`, `get`, `patch`, `update` | `pacto-dashboard` |
 
 Their namespaced half is granted by the release namespace's `pacto-operator-manager` Role, so the operator can create these kinds there and nowhere else:
 
@@ -86,12 +86,6 @@ Their namespaced half is granted by the release namespace's `pacto-operator-mana
 | --- | --- | --- | --- |
 | `"" (core)` | `secrets`, `serviceaccounts`, `services` | `create`, `delete`, `get`, `patch`, `update` | *not name-restricted* |
 | `apps` | `deployments` | `create`, `delete`, `get`, `patch`, `update` | *not name-restricted* |
-
-!!! warning "This grant allows privilege escalation"
-
-    The rules above include unrestricted `create` on `clusterroles` and `clusterrolebindings`. A subject that can create a ClusterRoleBinding can grant itself any permission in the cluster, so at chart defaults the operator is effectively cluster-admin-capable, not read-only. This is what lets it create the managed components' RBAC.
-
-    If your threat model does not allow that, install with `--set dashboard.enabled=false --set evidence.enabled=false` and deploy those components yourself. The operator then keeps only the *Always granted* table plus narrow `get`/`delete` on the specific objects a previous install may have left behind.
 
 ## Additionally granted with the node agent (`nodeAgent.enabled`)
 

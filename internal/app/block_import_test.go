@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -393,9 +395,7 @@ func TestImportOverlayHoldsOnEverySurface(t *testing.T) {
 func TestImportOverlayMissingIsNotAccepted(t *testing.T) {
 	e := newImportEnv(t)
 	body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: "sha256:" + strings.Repeat("0", 64), AcceptedAt: "1"})
-	if _, err := publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, e.src.Repo, e.src.Digest); err != nil {
-		t.Fatal(err)
-	}
+	e.signedRecord(t, blockAcceptanceType, body, e.src.Repo, e.src.Digest)
 	got := refusalsOf(e.svc.BlockKernel().CheckValues(e.ctx(t), e.src, map[string]any{"region": "eu"}, nil))
 	if len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
 		t.Fatalf("%+v", got)
@@ -542,13 +542,70 @@ type importReg struct {
 	*publish.Client
 	referrers   string
 	layer, push bool
+	// hide lists no referrer of its artifact type, as after a deletion; many
+	// lists more of them than an import reads.
+	hide, many string
 }
 
 func (r *importReg) Referrers(ctx context.Context, repo, digest, artifactType string) ([]string, error) {
-	if artifactType == r.referrers {
+	switch artifactType {
+	case r.referrers:
 		return nil, errors.New("referrers down")
+	case r.hide:
+		return nil, nil
 	}
-	return r.Client.Referrers(ctx, repo, digest, artifactType)
+	got, err := r.Client.Referrers(ctx, repo, digest, artifactType)
+	for artifactType == r.many && err == nil && len(got) <= maxImportReferrers {
+		got = append(got, got...)
+	}
+	return got, err
+}
+
+// signedRecord attaches body to repo@digest as artifactType, signed by the
+// person e logs in as: its digest.
+func (e *importEnv) signedRecord(t *testing.T, artifactType string, body []byte, repo, digest string) string {
+	t.Helper()
+	ctx := e.ctx(t)
+	c, err := e.svc.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, false)
+	if err != nil || !c.MayDeclare {
+		t.Fatal(c, err)
+	}
+	d, err := attachSigned(ctx, e.reg, &c.Signer, artifactType, body, repo, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances: only an
+// acceptance a person signed counts, so a planted unsigned acceptance with no
+// overlay and a newer time leaves the overlay in force; an overlay a person
+// signed whose acceptance is gone, or more acceptances than an import reads,
+// holds the import (OfferingAcceptanceUnknown), never lifting the overlay
+// (sec-c p12 F18).
+func TestImportOverlayHoldsAgainstForgedOrDeletedAcceptances(t *testing.T) {
+	e := newImportEnv(t)
+	r := e.imported(t, `{"properties":{"storageGi":{"maximum":100}}}`, block.Approval{})
+	body, _ := json.Marshal(importAcceptance{State: importAccepted, Actor: "mallory", AcceptedAt: "9999"})
+	if _, err := publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, r.Repo, r.Digest); err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]any{"region": "eu", "storageGi": 200}
+	k := e.svc.BlockKernel()
+	if got := refusalsOf(k.CheckValues(e.ctx(t), r, values, nil)); len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange {
+		t.Fatalf("a forged acceptance lifted the overlay: %+v", got)
+	}
+	for _, f := range []importReg{{hide: blockAcceptanceType}, {many: blockAcceptanceType}, {many: blockOverlayType}} {
+		e.failing(f)
+		if got := refusalsOf(k.CheckValues(e.ctx(t), r, values, nil)); len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
+			t.Fatalf("%+v: %+v", f, got)
+		}
+	}
+	// Signatures that cannot be listed leave the parameters unread.
+	e.failing(importReg{hide: blockAcceptanceType, referrers: delivery.BundleMediaType})
+	if b, _, err := k.Get(e.ctx(t), r); err != nil || b.ParamsUnread == "" || b.Overlay != nil {
+		t.Fatalf("%q %v", b.ParamsUnread, err)
+	}
 }
 
 func (r *importReg) Layer(ctx context.Context, repo, digest string) ([]byte, map[string]string, error) {
@@ -577,11 +634,15 @@ func (e *importEnv) failing(f importReg) {
 func TestImportUnreadRecordsAreUnknown(t *testing.T) {
 	e := newImportEnv(t)
 	r := e.imported(t, `{"properties":{"storageGi":{"maximum":100}}}`, block.Approval{})
-	for _, f := range []importReg{{referrers: blockAcceptanceType}, {layer: true}} {
+	for _, f := range []importReg{{referrers: blockAcceptanceType}, {referrers: blockOverlayType}, {layer: true}} {
 		e.failing(f)
 		b, _, err := e.svc.BlockKernel().Get(e.ctx(t), r)
 		if err != nil || b.ParamsUnread == "" || b.Overlay != nil {
 			t.Fatalf("%+v: %q %v", f, b.ParamsUnread, err)
+		}
+		// A remote caller reads why in fixed words (sec-c p12 fixE).
+		if b, _, _ := e.svc.BlockKernel().Get(refusal.Remote(e.ctx(t)), r); f.referrers != "" && strings.Contains(b.ParamsUnread, "referrers down") {
+			t.Fatalf("%+v: remote %q", f, b.ParamsUnread)
 		}
 	}
 	e.failing(importReg{referrers: blockTestType})
@@ -591,13 +652,11 @@ func TestImportUnreadRecordsAreUnknown(t *testing.T) {
 	// An acceptance naming a record that is no overlay is not accepted.
 	e.failing(importReg{})
 	bad, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`[1]`), r.Repo, r.Digest)
-	if err == nil {
-		body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: bad, AcceptedAt: "9999"})
-		_, err = publish.Attach(t.Context(), e.reg, blockAcceptanceType, body, r.Repo, r.Digest)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	body, _ := json.Marshal(importAcceptance{State: importAccepted, OverlayDigest: bad, AcceptedAt: "9999"})
+	e.signedRecord(t, blockAcceptanceType, body, r.Repo, r.Digest)
 	if got := refusalsOf(e.svc.BlockKernel().CheckValues(e.ctx(t), r, map[string]any{"region": "eu"}, nil)); len(got) != 1 || got[0].Code != refusal.OfferingAcceptanceUnknown {
 		t.Fatalf("%+v", got)
 	}
@@ -628,6 +687,12 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 	e.verdictBy(t, e.src.Repo, e.src.Digest, block.VerdictPassed, "2026-11-01T00:00:00Z", e.vendor)
 	if _, err := k.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
+	}
+	// A block that can no longer be planned is refused as the plan is.
+	gone := p
+	gone.Change = e.change(block.Ref{Repo: e.src.Repo, Version: "9.9.9", Digest: "sha256:" + strings.Repeat("d", 64)}, "")
+	if _, err := (importPlanner{s: e.svc}).Publish(ctx, gone, block.Approval{}); err == nil {
+		t.Fatal("a block that cannot be planned was published")
 	}
 }
 
@@ -789,3 +854,66 @@ func TestUnsignedPackageAcceptedOnce(t *testing.T) {
 
 // refusalsOf is the refusals of a CheckValues answer, its notes dropped.
 func refusalsOf(r []refusal.Refusal, _ []block.Note) []refusal.Refusal { return r }
+
+// TestImportRequiresPostQuantumPublisher: the one requirePostQuantum rule
+// (delivery.KindPublisher) holds an import a classical key signed with
+// PostQuantumSignatureRequired whether the person asks for it
+// (--require-post-quantum), blocks.requirePostQuantum sets it or the
+// --trust-key config lists publisher, and an ML-DSA publisher's block
+// still imports under it (sec-c P13b).
+func TestImportRequiresPostQuantumPublisher(t *testing.T) {
+	e := newImportEnv(t)
+	trustPQ := writeTemp(t, "trust.yaml", "requirePostQuantum: [publisher]\nkeys:\n  - publicKey: "+strconv.Quote(e.vendorPEM)+"\n")
+	listed := &block.Trust{Publishers: []block.Publisher{{Key: e.vendorPEM}}, RequirePostQuantum: true}
+	for name, caller := range map[string]BlockCaller{
+		"flag":             {RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{RequirePostQuantum: true}},
+		"installation":     {Facts: block.Facts{Read: true, Trust: listed}},
+		"trust-key config": {RunTrust: RunTrust{Key: trustPQ}},
+	} {
+		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), caller), e.change(e.src, ""))
+		if !isRefusal(err, refusal.PostQuantumSignatureRequired) || p.IntentDigest != "" || !strings.Contains(err.Error(), "ML-DSA signatures on publisher") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	kp, err := signing.FromPrivateKey(ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	repo := e.host + "/pq/postgresql"
+	ref := block.Ref{Repo: repo, Version: "16.1.0", Digest: e.pushDir(t, repo, "16.1.0", filepath.Join(conformanceDir, "conformance", "pg"), kp)}
+	pq := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: mlPEM}}, RequirePostQuantum: true}}})
+	if acc := acceptanceOf(t, e.plan(t, pq, e.change(ref, ""))); acc.TrustedBy != trustedBySettings {
+		t.Fatalf("an ML-DSA publisher under the rule: %+v", acc)
+	}
+}
+
+// TestImportCanonicalKinds: an interface or an adapter is trusted only from
+// a publisher that names its kind, and the two kinds plan only an import.
+func TestImportCanonicalKinds(t *testing.T) {
+	e := newImportEnv(t)
+	for _, kind := range []block.Kind{block.KindInterface, block.KindAdapter} {
+		if _, refused := e.svc.judgeImport(e.ctx(t), e.src, kind); len(refused) != 1 || refused[0].Code != refusal.BlockSignatureUnverified {
+			t.Fatalf("%s trusted by a publisher that lists no kinds: %+v", kind, refused)
+		}
+		if j, refused := e.svc.judgeImport(e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{kind}}), e.src, kind); len(refused) != 0 || j.trustedBy != trustedBySettings {
+			t.Fatalf("%s: %+v %+v", kind, j, refused)
+		}
+		pl := canonicalPlanner{importPlanner{e.svc, kind}}
+		if _, err := pl.Plan(e.ctx(t), block.Change{Kind: kind, Name: "postgresql"}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s with no start: %v", kind, err)
+		}
+		if _, err := pl.Publish(e.ctx(t), block.Plan{Change: block.Change{Kind: kind, Start: &block.Start{Inferred: &e.src}}}, block.Approval{}); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s from an inferred start: %v", kind, err)
+		}
+	}
+	c := e.change(e.src, "")
+	c.Kind = block.KindInterface
+	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c)
+	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+	ok := e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{block.KindInterface}})
+	if _, err := (canonicalPlanner{importPlanner{e.svc, block.KindInterface}}).Publish(ok, block.Plan{Change: c, IntentDigest: "sha256:stale"}, block.Approval{}); err == nil || !strings.Contains(err.Error(), "is a offering block") {
+		t.Fatalf("an offering imported as an interface: %v", err)
+	}
+}

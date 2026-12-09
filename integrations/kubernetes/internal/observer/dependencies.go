@@ -11,7 +11,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -257,23 +256,7 @@ func matchesRef(depRef, siblingRef string) bool {
 	// Compare the base refs (no oci:// scheme, no tag/digest). A contract writes OCI dependencies as
 	// oci://registry/service-pacto[:tag], while the loader stores resolvedRef without the scheme
 	// (registry/service-pacto:1.2.3 or registry/service-pacto@sha256:...).
-	depBase := stripRefSuffix(depRef)
-	siblingBase := stripRefSuffix(siblingRef)
-	return depBase == siblingBase
-}
-
-// stripRefSuffix removes a trailing :tag or @digest from an OCI ref, ignoring the host:port colon in a
-// registry authority, after dropping an oci:// scheme. A '@' digest separator is unambiguous anywhere; a ':' is a tag separator only when
-// it appears AFTER the last '/' (so "oci://registry:5000/payments" keeps its full repo path).
-func stripRefSuffix(ref string) string {
-	ref = strings.TrimPrefix(ref, "oci://")
-	if idx := strings.LastIndexByte(ref, '@'); idx >= 0 {
-		return ref[:idx]
-	}
-	if idx := strings.LastIndexByte(ref, ':'); idx > strings.LastIndexByte(ref, '/') {
-		return ref[:idx]
-	}
-	return ref
+	return contract.OCIRepository(depRef) == contract.OCIRepository(siblingRef)
 }
 
 // countReadyEndpointsForService counts ready endpoints for a Service (protocol-agnostic, any port) and

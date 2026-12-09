@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +16,13 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -95,7 +98,8 @@ func (w *blockWorld) deps() deps {
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
-		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
+		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
+			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
@@ -126,7 +130,7 @@ func TestBlockHelpListsTheFamily(t *testing.T) {
 	for _, c := range newBlockCommand(nil, viper.New(), defaultDeps()).Commands() {
 		names = append(names, c.Name())
 	}
-	if strings.Join(names, " ") != "check get list plan publish test" {
+	if strings.Join(names, " ") != "check drafts get list plan publish test" {
 		t.Fatal(names)
 	}
 }
@@ -213,6 +217,21 @@ func TestBlockCLIValues(t *testing.T) {
 	}
 }
 
+// TestBlockCLIWholeDocumentValues: settings, policy, agent access and the ladder plan the values as their whole
+// document, with no block or start; a service's values still fill a named block.
+func TestBlockCLIWholeDocumentValues(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	for _, kind := range []string{"settings", "policy", "agent-access", "ladder"} {
+		if _, _, err := w.run(t, "plan", kind, "--values-json", `{"replicaCount":2}`); err != nil || w.planned.Edit.Values["replicaCount"] != float64(2) {
+			t.Fatalf("%s: %v %+v", kind, err, w.planned.Edit)
+		}
+	}
+	if _, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "--values-json", `{"a":1}`); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
 func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code
@@ -234,7 +253,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
-	var v blockPlanView
+	var v app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -258,12 +277,22 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}},
+		Impact: []block.Affected{{Service: "shop", Why: "moves to postgresql"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
+		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\nreaches: shop: moves to postgresql\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 || len(v.Impact) != 1 {
 		t.Fatal(v)
+	}
+	// A wrap's running secret never reaches the printed change; its source is left as given.
+	src := &block.WrapSource{Kind: "helm", Name: "web", Chart: "web", Values: map[string]any{"auth": map[string]any{"password": "hunter2"}, "replicaCount": 2},
+		Choices: []block.WrapChoice{{Path: "replicaCount", Tier: "tunable"}}}
+	p.Change = block.Change{Start: &block.Start{Wrap: src}}
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); strings.Contains(fmt.Sprint(v.Change.Start.Wrap.Values), "hunter2") ||
+		v.Change.Start.Wrap.Values["replicaCount"] != float64(2) || src.Values["auth"].(map[string]any)["password"] != "hunter2" {
+		t.Fatal(v.Change.Start.Wrap.Values, src.Values)
 	}
 	buf.Reset()
 	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "" {
@@ -408,6 +437,44 @@ func TestBlockCallerProducer(t *testing.T) {
 	}
 }
 
+// TestBlockCallerSettings: a settings change reads the operator Deployment of the detection, whose managers tell
+// who applies the release.
+func TestBlockCallerSettings(t *testing.T) {
+	noKube(t)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetErr(&strings.Builder{})
+	svc := app.NewService(nil, nil)
+	a := &blockArgs{req: app.DeclareRequest{Registry: "r"}}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
+	settings := block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}
+	a.req.Detected = "k8s:pacto-system/pacto-operator-detected"
+	if _, err := a.caller(cmd, svc, defaultDeps(), settings); err == nil || !strings.Contains(err.Error(), "operator Deployment") {
+		t.Fatal(err)
+	}
+	dep := &unstructured.Unstructured{}
+	dep.SetAPIVersion("apps/v1")
+	dep.SetKind("Deployment")
+	dep.SetNamespace("pacto-system")
+	dep.SetName("pacto-operator")
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep)
+	bc, err := a.caller(cmd, svc, defaultDeps(), settings)
+	if err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
+		t.Fatal(err, bc.Release)
+	}
+	_, _ = bc.Managed(t.Context()) // the kernel's inventory, whatever it answers
+	// A release Helm installed adds what it runs with; an unreadable one adds nothing.
+	dep.SetLabels(map[string]string{"app.kubernetes.io/instance": "pacto"})
+	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": "sh.helm.release.v1.pacto.v1", "namespace": "pacto-system", "labels": map[string]any{"owner": "helm", "name": "pacto", "status": "deployed", "version": "1"}},
+		"data":     map[string]any{"release": "%%%"}}}
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep, secret)
+	if bc, err = a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Live != nil {
+		t.Fatal(err, bc.Live)
+	}
+}
+
 func TestBlockList(t *testing.T) {
 	w := &blockWorld{}
 	out, _, err := w.run(t, "list", "--registry", "r/acme", "--kind", "offering", "--limit", "5")
@@ -420,7 +487,7 @@ func TestBlockList(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
 		t.Fatal(err)
 	}
-	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog source is configured") {
+	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog reader is configured") {
 		t.Fatalf("%v %q", err, out)
 	}
 	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
@@ -941,6 +1008,77 @@ func TestBlockSetResetAndAdoptLive(t *testing.T) {
 	}
 	a = blockArgs{set: []string{"no-value"}}
 	if _, err := a.change("ladder/default"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockTestLiveFlags: --live reaches the kernel's live leg (an
+// offering has none, so it fails with the leg's refusal), and --binding
+// without --live, or beside --values, is refused before anything runs.
+func TestBlockTestLiveFlags(t *testing.T) {
+	w := &blockWorld{dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	ref := "oci://" + fakeOffering.Ref.String()
+	out, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging")
+	if !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(out, "live: failed") {
+		t.Fatalf("live on an offering: %v %s", err, out)
+	}
+	if _, _, err := w.run(t, "test", ref, "--binding", "pg@staging"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding without --live: %v", err)
+	}
+	values := writeFile(t, "platform.yaml", "team: shop\n")
+	if _, _, err := w.run(t, "test", ref, "--live", "--binding", "pg@staging", "--values", values); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("--binding beside --values: %v", err)
+	}
+}
+
+// liveRegistry resolves one adapter block.
+type liveRegistry struct {
+	fakeRegistry
+	adapter block.Block
+}
+
+func (r liveRegistry) Resolve(context.Context, block.Ref) (block.Block, error) { return r.adapter, nil }
+
+// TestBlockTestLiveAttach: a passed live leg prints what it verified and
+// the brownfield hashes, and --attach attaches the conformance proof before
+// the verdict; a proof that fails to attach, a cluster that cannot be
+// reached and --values that cannot be read each exit with their error.
+func TestBlockTestLiveAttach(t *testing.T) {
+	adapter := block.Block{Ref: block.Ref{Repo: "r/acme/adapters/pg", Version: "1.0.0", Digest: "sha256:ad"}, Kind: block.KindAdapter, Name: "pg", Version: "1.0.0"}
+	const ref = "oci://r/acme/adapters/pg:1.0.0@sha256:ad"
+	d := (&blockWorld{dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}).deps()
+	d.blockKernel = func(*app.Service) *block.Kernel {
+		return block.NewKernel(block.Options{Registry: liveRegistry{adapter: adapter}, Live: func(context.Context, block.Block, block.LiveTest) (*adapterkit.LiveReport, error) {
+			return &adapterkit.LiveReport{Result: adapterkit.ResultPassed, Verified: []string{"secret keys", "status"},
+				Brownfield: &adapterkit.Brownfield{XRD: "sha256:x", Compositions: map[string]string{"small": "sha256:c"}, Cluster: "uid-a"}}, nil
+		}})
+	}
+	var attached []string
+	proofErr := error(nil)
+	d.attachConformance = func(*app.Service, context.Context, block.Report) error {
+		attached = append(attached, "proof")
+		return proofErr
+	}
+	d.attachBlockTest = func(*app.Service, context.Context, block.Report) (string, error) {
+		attached = append(attached, "verdict")
+		return "sha256:verdict", nil
+	}
+	out, errOut, _ := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging", "--attach")
+	if !strings.Contains(out, "live: passed\n  verified: secret keys, status\n  brownfield: XRD sha256:x, 1 Compositions, cluster uid-a\n") {
+		t.Fatalf("%q", out)
+	}
+	if !slices.Equal(attached, []string{"proof", "verdict"}) || !strings.Contains(errOut, "attached the signed conformance proof to r/acme/adapters/pg:1.0.0@sha256:ad") {
+		t.Fatalf("%v %q", attached, errOut)
+	}
+	proofErr = errors.New("no signer")
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging", "--attach"); err == nil || err.Error() != "no signer" {
+		t.Fatal(err)
+	}
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--binding", "pg@staging"); err == nil || err.Error() != "the live leg reads your cluster: no kubeconfig" {
+		t.Fatal(err)
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--values", filepath.Join(t.TempDir(), "none.yaml")); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

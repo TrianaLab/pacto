@@ -1,5 +1,5 @@
 // Package evidenceenvelope defines the transport-independent, versioned,
-// Ed25519-signed envelope that carries a Pacto [evidence.EvidenceSet] from a
+// signed (Ed25519 or post-quantum ML-DSA) envelope that carries a Pacto [evidence.EvidenceSet] from a
 // remote or disconnected environment to a platform that ingests it. It is the
 // wire contract of external evidence ingestion: a producer signs an envelope and
 // reports it outbound; the platform verifies the signature against a trust store,
@@ -13,7 +13,11 @@ package evidenceenvelope
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,6 +36,11 @@ const (
 	APIVersionV1     = "pacto.dev/evidence/v1"
 	KindEnvelope     = "EvidenceEnvelope"
 	AlgorithmEd25519 = "Ed25519"
+	// The ML-DSA (FIPS 204, post-quantum) algorithms carry their parameter
+	// set's name.
+	AlgorithmMLDSA44 = "ML-DSA-44"
+	AlgorithmMLDSA65 = "ML-DSA-65"
+	AlgorithmMLDSA87 = "ML-DSA-87"
 
 	// MaxEnvelopeBytes bounds a decoded envelope so a producer cannot exhaust
 	// memory at the ingestion boundary.
@@ -118,9 +127,15 @@ func canonicalJSON(v any) ([]byte, error) {
 	return json.Marshal(generic)
 }
 
-// Sign returns a copy of e signed with key (Ed25519). It fills Producer.KeyID is
-// the caller's responsibility; Sign only computes the signature.
-func Sign(e Envelope, key ed25519.PrivateKey) (Envelope, error) {
+// Sign returns a copy of e signed with key, an Ed25519 or ML-DSA private key;
+// any other key is ErrBadAlgorithm. ML-DSA signs deterministically, so
+// re-signing the same envelope gives the same bytes with either algorithm.
+// Filling Producer.KeyID is the caller's responsibility.
+func Sign(e Envelope, key crypto.Signer) (Envelope, error) {
+	alg := Algorithm(key.Public())
+	if alg == "" {
+		return Envelope{}, ErrBadAlgorithm
+	}
 	if e.APIVersion == "" {
 		e.APIVersion = APIVersionV1
 	}
@@ -131,9 +146,74 @@ func Sign(e Envelope, key ed25519.PrivateKey) (Envelope, error) {
 	if err != nil {
 		return Envelope{}, err
 	}
-	sig := ed25519.Sign(key, msg)
-	e.Signature = &Signature{Algorithm: AlgorithmEd25519, Value: base64.StdEncoding.EncodeToString(sig)}
+	sig, err := SignMessage(key, msg)
+	if err != nil {
+		return Envelope{}, err
+	}
+	e.Signature = &Signature{Algorithm: alg, Value: base64.StdEncoding.EncodeToString(sig)}
 	return e, nil
+}
+
+// SignMessage signs msg itself (no pre-hash) with an Ed25519 or ML-DSA key;
+// ML-DSA signs deterministically.
+func SignMessage(key crypto.Signer, msg []byte) ([]byte, error) {
+	if k, ok := key.(*mldsa.PrivateKey); ok {
+		return k.SignDeterministic(msg, nil)
+	}
+	return key.Sign(rand.Reader, msg, crypto.Hash(0))
+}
+
+// Algorithm names pub's signature algorithm: AlgorithmEd25519 or one of the
+// AlgorithmMLDSA names; "" for any other key.
+func Algorithm(pub crypto.PublicKey) string {
+	switch k := pub.(type) {
+	case ed25519.PublicKey:
+		if len(k) == ed25519.PublicKeySize {
+			return AlgorithmEd25519
+		}
+	case *mldsa.PublicKey:
+		return k.Parameters().String()
+	}
+	return ""
+}
+
+// VerifyMessage reports whether sig is pub's signature over msg itself, for an
+// Ed25519 or ML-DSA key; any other key never verifies.
+func VerifyMessage(pub crypto.PublicKey, msg, sig []byte) bool {
+	switch k := pub.(type) {
+	case ed25519.PublicKey:
+		return len(k) == ed25519.PublicKeySize && ed25519.Verify(k, msg, sig)
+	case *mldsa.PublicKey:
+		return mldsa.Verify(k, msg, sig, nil) == nil
+	}
+	return false
+}
+
+// PublicKeyBytes is the wire form of pub in a trust store or contributor key:
+// the raw 32 bytes of an Ed25519 key (the original format) and the PKIX DER of
+// an ML-DSA key, which names its algorithm. nil for any other key.
+func PublicKeyBytes(pub crypto.PublicKey) []byte {
+	switch Algorithm(pub) {
+	case "":
+		return nil
+	case AlgorithmEd25519:
+		return pub.(ed25519.PublicKey)
+	}
+	der, _ := x509.MarshalPKIXPublicKey(pub) // an ML-DSA key always marshals
+	return der
+}
+
+// ParsePublicKeyBytes reads PublicKeyBytes back: 32 bytes are an Ed25519 key,
+// anything else must be the PKIX DER of an Ed25519 or ML-DSA key.
+func ParsePublicKeyBytes(raw []byte) (crypto.PublicKey, error) {
+	if len(raw) == ed25519.PublicKeySize {
+		return ed25519.PublicKey(raw), nil
+	}
+	pub, err := x509.ParsePKIXPublicKey(raw)
+	if err != nil || Algorithm(pub) == "" {
+		return nil, fmt.Errorf("evidence envelope: public key is neither a %d-byte Ed25519 key nor the PKIX DER of an Ed25519 or ML-DSA key", ed25519.PublicKeySize)
+	}
+	return pub, nil
 }
 
 // TrustEntry binds a key id to its public key AND the identity and scope it is
@@ -145,8 +225,9 @@ func Sign(e Envelope, key ed25519.PrivateKey) (Envelope, error) {
 // identity survives a key change without any key being able to assume another
 // producer's identity.
 type TrustEntry struct {
-	// PublicKey verifies the signature.
-	PublicKey ed25519.PublicKey
+	// PublicKey verifies the signature: an ed25519.PublicKey or an
+	// *mldsa.PublicKey. The envelope's signature algorithm must be this key's.
+	PublicKey crypto.PublicKey
 	// ProducerID is the ONLY producer id an envelope signed by this key may claim.
 	// Empty means unbound (permitted only for a deliberately single-tenant store).
 	ProducerID string
@@ -212,7 +293,8 @@ func subjectAllowed(patterns []string, name string) bool {
 	return false
 }
 
-// Verify checks structural validity, freshness and the Ed25519 signature against
+// Verify checks structural validity, freshness and the signature (Ed25519 or
+// ML-DSA, the trusted key's algorithm) against
 // the trust store. now is the reference time for expiry (inject a fixed clock in
 // tests). It returns a sentinel error (see the Err* vars) whose message never
 // contains key or signature material.
@@ -223,12 +305,17 @@ func Verify(e Envelope, ts TrustStore, now time.Time) error {
 	if e.Signature == nil {
 		return ErrUnsignedEnvelope
 	}
-	if e.Signature.Algorithm != AlgorithmEd25519 {
+	if !slices.Contains([]string{AlgorithmEd25519, AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87}, e.Signature.Algorithm) {
 		return ErrBadAlgorithm
 	}
 	entry, ok := ts.Entry(e.Producer.KeyID)
 	if !ok {
 		return ErrUnknownKey
+	}
+	// The trusted key fixes the algorithm: an envelope never picks a weaker
+	// one than its key's, and a key of one algorithm never checks another's.
+	if e.Signature.Algorithm != Algorithm(entry.PublicKey) {
+		return ErrBadAlgorithm
 	}
 	sig, err := base64.StdEncoding.DecodeString(e.Signature.Value)
 	if err != nil {
@@ -238,7 +325,7 @@ func Verify(e Envelope, ts TrustStore, now time.Time) error {
 	if err != nil {
 		return ErrBadSignature
 	}
-	if !ed25519.Verify(entry.PublicKey, msg, sig) {
+	if !VerifyMessage(entry.PublicKey, msg, sig) {
 		return ErrBadSignature
 	}
 	if err := entry.authorize(e); err != nil {

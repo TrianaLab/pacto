@@ -45,3 +45,13 @@ func TestEntityRouteEnvironment(t *testing.T) {
 		t.Errorf("environment href = %q", got)
 	}
 }
+
+// TestEntityRouteCanonical: an interface or adapter opens the page of the
+// service that publishes it: no route of its own.
+func TestEntityRouteCanonical(t *testing.T) {
+	for _, k := range []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter} {
+		if got := Entity(k, "ghcr.io/x/postgresql"); got != Entity(fleet.KindService, "ghcr.io/x/postgresql") {
+			t.Errorf("%s href = %q", k, got)
+		}
+	}
+}

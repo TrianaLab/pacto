@@ -1,0 +1,12 @@
+# Crossplane v2 composes any Kubernetes kind once its core may manage it: the
+# platform team lets it write the ConfigMaps and Secrets its Compositions
+# compose. Pacto never gets this role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: acme-crossplane-compose
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [configmaps, secrets]
+  verbs: [get, list, watch, create, update, patch, delete]

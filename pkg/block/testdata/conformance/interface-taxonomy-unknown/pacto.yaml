@@ -1,0 +1,22 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.0.0
+  owner: {team: platform}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PostgreSQL
+  xrd: crossplane/xrd.yaml
+  category: database
+  family: queue
+  outputs:
+    keys: [uri]
+    status:
+      - {path: secretName, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: postgresql.cnpg.io}
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: false

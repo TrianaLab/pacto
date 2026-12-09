@@ -16,8 +16,8 @@ import (
 )
 
 // ParseRecorderState reads the --idp-recorder value the chart rendered under
-// profile idp: what it decided about the delivery recorder. Empty (outside
-// idp) is empty; anything outside detect.RecorderStates is an error.
+// profile platform: what it decided about the delivery recorder. Empty (outside
+// platform) is empty; anything outside detect.RecorderStates is an error.
 func ParseRecorderState(s string) (string, error) {
 	if s == "" || slices.Contains(detect.RecorderStates, s) {
 		return s, nil

@@ -114,11 +114,14 @@ type PactoStatusView struct {
 	// with, followed by " (embedded)" for the copy compiled into the operator.
 	ExternalCatalog string `json:"externalCatalog"`
 	// ObservedEgress are the systems outside the cluster the node agent saw
-	// the target workload call (status format 4).
-	ObservedEgress []EgressView `json:"observedEgress"`
+	// the target workload call (status format 4). Both egress fields are
+	// omitted when empty, so a target snapshot of Pactos with no observed
+	// egress stays readable by a 4.6 plugin, whose strict decoder knows
+	// neither.
+	ObservedEgress []EgressView `json:"observedEgress,omitempty"`
 	// ObservedEgressCoverage says whether ObservedEgress is complete; nil
 	// when runtime observation is not configured for this Pacto.
-	ObservedEgressCoverage *EgressCoverageView `json:"observedEgressCoverage"`
+	ObservedEgressCoverage *EgressCoverageView `json:"observedEgressCoverage,omitempty"`
 	// Configurations are status.configurations: each configuration's
 	// literal top-level values, flattened, when it sets any (ValueKeys).
 	Configurations []ConfigurationView `json:"configurations"`

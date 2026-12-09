@@ -18,9 +18,23 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
-// EnvironmentNamespace is the Pacto-managed namespace the composites of
-// environments live in.
+// EnvironmentNamespace is the Pacto-managed namespace the organization
+// provisions the Secrets every produced cluster shares in (the member
+// recorder key, the Evidence Server trust, the Sigstore trusted root). No
+// composite and no admin kubeconfig lives there.
 const EnvironmentNamespace = "pacto-environments"
+
+// EnvironmentNamespacePrefix starts the name of each environment's own
+// namespace.
+const EnvironmentNamespacePrefix = "pacto-env-"
+
+// EnvironmentNamespaceOf is the Pacto-managed namespace the composite of
+// environment env lives in, one per environment: the composition's
+// installer account and the vcluster there reach that environment alone,
+// never another one's admin kubeconfig (S-18).
+func EnvironmentNamespaceOf(env string) string {
+	return ResourceName("", "pacto", "env", env)
+}
 
 // EnvironmentOperationLabel names the environment a Stage-less provision operation
 // changes, on the Operation: one open operation per environment.
@@ -46,6 +60,12 @@ type AcceptedRevision struct {
 	Accepted             time.Time
 }
 
+// MaxRevisionEnvironments is the most environments with an offering one
+// accepted revision provisions, the 2.6 schema's environments maxItems: a
+// revision of an older version that declares more provisions the first ones
+// alone (sec-c p12 F13).
+const MaxRevisionEnvironments = 32
+
 // EnvironmentDeclaration is one declaration of an environment built from
 // an offering: by a service's newest accepted revision (Source contract)
 // or by a rung of the installation ladder (Source ladder, no Service).
@@ -59,8 +79,11 @@ type EnvironmentDeclaration struct {
 	Issuer               string
 	Lifetime, Expires    string
 	Owner                string
-	Offering             contract.EnvironmentOffering
-	Accepted             time.Time
+	// ServiceOwner is the declaring service's own owner: the bucket of the
+	// owner cap, which the environment entry cannot pick.
+	ServiceOwner string
+	Offering     contract.EnvironmentOffering
+	Accepted     time.Time
 }
 
 // Declarations are the declarations of environment name: the rung first,
@@ -99,7 +122,7 @@ func declarationOf(a AcceptedRevision, e contract.Environment) EnvironmentDeclar
 	svc := a.Service
 	return EnvironmentDeclaration{Name: e.Name, Source: DeclaredByContract, Service: &svc, Revision: a.Revision, Digest: a.Digest, Version: a.Contract.Service.Version,
 		Publisher: a.Publisher, ActorKind: a.ActorKind, Issuer: a.Issuer, Lifetime: e.Lifetime, Expires: e.Expires, Owner: owner,
-		Offering: *e.Offering, Accepted: a.Accepted}
+		ServiceOwner: a.Contract.Service.Owner.DisplayString(), Offering: *e.Offering, Accepted: a.Accepted}
 }
 
 // shares reports whether b declares the same environment as a: the same
@@ -147,9 +170,9 @@ type EnvironmentOfferingRevision struct {
 
 // FloorOptions are the installation's limits on environments created with
 // no person: the ProviderConfig names a target may use
-// (idp.environments.unattendedTargets; empty means only targets with no
+// (platform.environments.unattendedTargets; empty means only targets with no
 // ProviderConfig), how many such environments one owner may hold
-// (idp.environments.maxUnattendedPerOwner, 0 for no cap) and how many each
+// (platform.environments.maxUnattendedPerOwner, 0 for no cap) and how many each
 // owner holds now (nil when Pacto could not count them).
 type FloorOptions struct {
 	UnattendedTargets     []string
@@ -254,7 +277,7 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 // environmentChange is the change from what exists to what is wanted, and
 // false when nothing changes.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
-	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespace,
+	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
 	if in.Offering.Contract != nil {
 		c.Offering = in.Offering.Contract.Service.Offering
@@ -371,12 +394,16 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 // environmentParametersGate refuses values outside the offering's closed
 // parameters through block.Check, and a target whose ProviderConfig is
 // missing or holds keys the installation refuses; a target Pacto could not
-// judge is unknown.
+// judge is unknown. A plan Pacto could not make renders nothing, so its
+// values and targets were never judged: unknown, never a pass.
 func environmentParametersGate(env EnvironmentInput, plan ProvisionPlan) Verdict {
 	var notes []note
-	if rendering(plan) {
+	switch {
+	case rendering(plan):
 		notes = append(notes, environmentValueNotes(env)...)
 		notes = append(notes, environmentTargetNotes(env)...)
+	case len(plan.Unknown) > 0:
+		notes = append(notes, note{result: Unknown, msg: "the values and targets of environment " + env.Name + " were not checked: " + plan.Unknown[0]})
 	}
 	return gateVerdict(GateParameters, "every value is inside the offering's parameters and every target is available", notes)
 }
@@ -443,7 +470,7 @@ func environmentTargetNotes(env EnvironmentInput) []note {
 			i = slices.IndexFunc(env.Targets.Items, func(s fleet.EnvironmentTarget) bool { return s.Parameter == t.Parameter && s.Name == t.Name })
 		}
 		if i < 0 {
-			out = append(out, note{result: Unknown, next: "read the installation's ProviderConfigs (idp.environments.providerConfigResources)",
+			out = append(out, note{result: Unknown, next: "read the installation's ProviderConfigs (platform.environments.providerConfigResources)",
 				msg: subject + ": Pacto read no ProviderConfig for it"})
 			continue
 		}
@@ -507,7 +534,8 @@ func environmentDestructiveGate(env EnvironmentInput, plan ProvisionPlan) Verdic
 
 // environmentFloor is when an environment change needs a person, with why:
 // a target with a ProviderConfig outside the unattended list (decided
-// first, whatever the name), an owner at the cap, a gate Pacto cannot
+// first, whatever the name), a service owner at the cap, a contract's create
+// that is not temporary, a gate Pacto cannot
 // answer, production, a rung, a destructive change and a lifetime that
 // changes from persistent to temporary. No autonomy level is read.
 func environmentFloor(env EnvironmentInput, plan ProvisionPlan, verdicts []Verdict) (Floor, []string) {
@@ -518,7 +546,10 @@ func environmentFloor(env EnvironmentInput, plan ProvisionPlan, verdicts []Verdi
 	}
 	reasons := targetReasons(env, plan)
 	if owner != nil && rendering(plan) && plan.Changes[0].Action == ProvisionCreate {
-		reasons = append(reasons, capReasons(env.Floor, owner.Owner)...)
+		reasons = append(reasons, capReasons(env.Floor, owner.ServiceOwner)...)
+		if owner.Source == DeclaredByContract && owner.Lifetime != contract.EnvironmentTemporary {
+			reasons = append(reasons, "a contract declares "+env.Name+" with no temporary lifetime, and only a temporary one is created with no person")
+		}
 	}
 	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
 		f.Decision = AcceptUnknown
@@ -545,7 +576,7 @@ func targetReasons(env EnvironmentInput, plan ProvisionPlan) []string {
 	var out []string
 	for _, t := range ChosenTargets(env) {
 		if !slices.Contains(env.Floor.UnattendedTargets, t.Name) {
-			out = append(out, "target "+t.Name+" is not listed in idp.environments.unattendedTargets")
+			out = append(out, "target "+t.Name+" is not listed in platform.environments.unattendedTargets")
 		}
 	}
 	return out
@@ -561,7 +592,7 @@ func capReasons(o FloorOptions, owner string) []string {
 		return []string{"Pacto could not count the environments " + cmp.Or(owner, "this owner") + " holds with no person"}
 	case o.OpenUnattended[owner] >= o.MaxUnattendedPerOwner:
 		return []string{"owner " + cmp.Or(owner, "not declared") + " holds " + strconv.Itoa(o.OpenUnattended[owner]) + " unattended environments, at most " +
-			strconv.Itoa(o.MaxUnattendedPerOwner) + " (idp.environments.maxUnattendedPerOwner)"}
+			strconv.Itoa(o.MaxUnattendedPerOwner) + " (platform.environments.maxUnattendedPerOwner)"}
 	}
 	return nil
 }
@@ -591,12 +622,15 @@ func environmentQuestion(env EnvironmentInput, plan ProvisionPlan, reasons []str
 	return "Provision Environment " + env.Name + ": " + change + ". " + strings.Join(reasons, "; ") + ". Approve?"
 }
 
-// OpenUnattended counts, per owner, the temporary environments with an
-// offering the accepted revisions declare, environment except excluded:
-// what the owner cap of the floor reads.
-// ponytail: every declared temporary environment counts, whatever its
-// target; count only those on unattended targets, and open operations
-// rather than declarations, when an owner declares more than it runs.
+// OpenUnattended counts, per service owner, the environments with an
+// offering the accepted revisions declare, whatever their lifetime,
+// environment except excluded: what the owner cap of the floor reads. The
+// bucket is the declaring service's owner, never the owner an environment
+// entry names, so a contract cannot spread its environments over owners it
+// picks (p12-independent F13).
+// ponytail: every declared environment counts, whatever its target; count
+// only those on unattended targets, and open operations rather than
+// declarations, when an owner declares more than it runs.
 func OpenUnattended(accepted []AcceptedRevision, except string) map[string]int {
 	out := map[string]int{}
 	seen := map[string]bool{}
@@ -605,11 +639,11 @@ func OpenUnattended(accepted []AcceptedRevision, except string) map[string]int {
 			continue
 		}
 		for _, e := range a.Contract.Environments {
-			if e.Offering == nil || e.Lifetime != contract.EnvironmentTemporary || e.Name == except || seen[e.Name] {
+			if e.Offering == nil || e.Name == except || seen[e.Name] {
 				continue
 			}
 			seen[e.Name] = true
-			out[declarationOf(a, e).Owner]++
+			out[declarationOf(a, e).ServiceOwner]++
 		}
 	}
 	return out

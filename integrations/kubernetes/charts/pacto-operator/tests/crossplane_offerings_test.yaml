@@ -54,7 +54,7 @@ tests:
   - it: profile hardened renders no ClusterRole and so no XRD rule
     template: templates/clusterrole.yaml
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       registry: ghcr.io/acme
     asserts:

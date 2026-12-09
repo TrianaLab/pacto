@@ -268,7 +268,7 @@ func TestOfferingPublisherSignsWithInstallationKey(t *testing.T) {
 			host := testHost(t)
 			x := xrd("v2", "XBucket", 3, 500)
 			p, _, _ := publisher(t, host, clusterA, cluster(x), serves("v2"))
-			o, _ := xrdoffering.Map(x, nil, "6.5.0")
+			o, _ := xrdoffering.Map(x, nil, nil, "6.5.0")
 			var key ed25519.PrivateKey
 			if foreign == "other key" {
 				_, key, _ = ed25519.GenerateKey(rand.Reader)

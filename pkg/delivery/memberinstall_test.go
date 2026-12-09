@@ -34,9 +34,24 @@ func keyed(c detect.Candidate, key string) detect.Candidate {
 	return c
 }
 
+// installOpts pins the chart by digest for Flux, which then warns of no
+// tag; Argo CD always warns last that it pulls the chart by version (noChart).
 func installOpts(engine string) MemberInstallOptions {
-	return MemberInstallOptions{Engine: engine, Registry: "ghcr.io/acme", ChartVersion: "4.6.0",
+	o := MemberInstallOptions{Engine: engine, Registry: "ghcr.io/acme", ChartVersion: "4.6.0",
 		Flux: []detect.Candidate{fluxCand("Secret", "flux-system", "eu-prod"), fluxCand("ConfigMap", "clusters", "us-east")}}
+	if engine == InstallFlux {
+		o.ChartDigest = testDigest
+	}
+	return o
+}
+
+// noChart is an Argo CD install's warnings without the last, the chart's.
+func noChart(t *testing.T, w []string) []string {
+	t.Helper()
+	if len(w) == 0 || !strings.HasPrefix(w[len(w)-1], "Argo CD pulls the member chart by version") {
+		t.Fatalf("the chart warning is not last: %q", w)
+	}
+	return w[:len(w)-1]
 }
 
 func mustInstall(t *testing.T, o MemberInstallOptions) MemberInstallResult {
@@ -171,7 +186,7 @@ func TestArgoWarnsOnMatchedCandidates(t *testing.T) {
 	}
 	o := installOpts(InstallArgoCD)
 	o.ArgoNamespaces, o.Matched, o.HubUID = []string{"argocd"}, matched, hub
-	w := mustInstall(t, o).Warnings
+	w := noChart(t, mustInstall(t, o).Warnings)
 	if len(w) != 3 || !strings.Contains(w[0], "Argo CD cluster Secret argocd/eu-prod is the approved member eu-prod, which runs Pacto") ||
 		!strings.Contains(w[0], "kubectl -n argocd label secret eu-prod pacto.trianalab.io/install=false") ||
 		!strings.Contains(w[1], "argocd/ap-test states the UID a pending or removed cluster reported about itself; if that cluster still runs Pacto") ||
@@ -188,11 +203,11 @@ func TestArgoWarnsOnMatchedCandidates(t *testing.T) {
 	}
 	a := installOpts(InstallArgoCD)
 	a.ArgoNamespaces = []string{"argocd"}
-	if w := mustInstall(t, a).Warnings; w == nil || len(w) != 0 {
+	if w := noChart(t, mustInstall(t, a).Warnings); w == nil || len(w) != 0 {
 		t.Fatalf("no candidate gives %#v", w)
 	}
 	a.Warnings = []string{"the hub's candidate clusters were not read"}
-	if w := mustInstall(t, a).Warnings; len(w) != 1 || w[0] != a.Warnings[0] {
+	if w := noChart(t, mustInstall(t, a).Warnings); len(w) != 1 || w[0] != a.Warnings[0] {
 		t.Fatalf("input warnings %#v", w)
 	}
 }
@@ -202,7 +217,7 @@ func TestArgoWarnsOnMatchedCandidates(t *testing.T) {
 func TestArgoNamespaceFromTheControlPlane(t *testing.T) {
 	ns := func(o MemberInstallOptions) (string, []string) {
 		res := mustInstall(t, o)
-		return at(docs(t, res)[0], "metadata", "namespace").(string), res.Warnings
+		return at(docs(t, res)[0], "metadata", "namespace").(string), noChart(t, res.Warnings)
 	}
 	o := installOpts(InstallArgoCD)
 	o.ArgoNamespaces = []string{"openshift-gitops"}
@@ -332,7 +347,7 @@ func TestDigestIsOnlyForFlux(t *testing.T) {
 }
 
 // TestFluxBootstrapNeverTracksATag: nothing that reads pacto-targets, which
-// every member may push to, follows a tag; the chart source pins its version.
+// every member may push to, follows a tag; the chart source pins its digest.
 func TestFluxBootstrapNeverTracksATag(t *testing.T) {
 	o := installOpts(InstallFlux)
 	o.Digest = testDigest
@@ -345,7 +360,7 @@ func TestFluxBootstrapNeverTracksATag(t *testing.T) {
 		switch {
 		case strings.Contains(url, TargetSnapshotRepository) && (len(ref) != 1 || ref["digest"] == nil):
 			t.Fatalf("the bootstrap follows %v", ref)
-		case !strings.Contains(url, TargetSnapshotRepository) && !reflect.DeepEqual(ref, map[string]any{"tag": "4.6.0"}):
+		case !strings.Contains(url, TargetSnapshotRepository) && !reflect.DeepEqual(ref, map[string]any{"digest": testDigest}):
 			t.Fatalf("the chart follows %v", ref)
 		}
 	}
@@ -415,7 +430,7 @@ func TestMemberInstallRefusesBadOptions(t *testing.T) {
 		"chart path": {func(o *MemberInstallOptions) { o.Chart = "oci://ghcr.io" }, "oci://"},
 		"digest":     {func(o *MemberInstallOptions) { o.Digest = "sha256:abc" }, "sha256:<64 hex>"},
 		"argo ns": {func(o *MemberInstallOptions) {
-			o.Engine, o.Argo = InstallArgoCD, []detect.Candidate{{Namespace: "Argo CD"}}
+			o.Engine, o.ChartDigest, o.Argo = InstallArgoCD, "", []detect.Candidate{{Namespace: "Argo CD"}}
 		}, "not a DNS label"},
 		"flux kind": {func(o *MemberInstallOptions) { o.Flux = []detect.Candidate{fluxCand("Pod", "ns", "x")} }, "Secret or ConfigMap"},
 		"flux ns":   {func(o *MemberInstallOptions) { o.Flux = []detect.Candidate{fluxCand("Secret", "a.b", "x")} }, "DNS name"},
@@ -451,7 +466,7 @@ func TestMemberInstallEscapesNothingFromInput(t *testing.T) {
 	o.Flux[0].DisplayName = evil
 	o.Argo = []detect.Candidate{{Namespace: "argocd", Name: "x", Labels: map[string]string{"env": evil}}}
 	for _, engine := range []string{InstallArgoCD, InstallFlux} {
-		o.Engine = engine
+		o.Engine, o.ChartDigest = engine, installOpts(engine).ChartDigest
 		res := mustInstall(t, o)
 		y := string(MemberInstallYAML(res.Files))
 		if strings.Contains(y, "injected") || strings.Contains(y, "{{.server}}\"") {
@@ -505,5 +520,78 @@ func TestMemberInstallDownloadLeadsWithWarnings(t *testing.T) {
 	res := MemberInstallResult{Warnings: []string{"one\ntwo"}, Files: []InstallFile{{Path: "a.yaml", Content: "a: 1\n"}, {Path: "b.yaml", Content: "b: 2\n"}}}
 	if got := string(MemberInstallDownload(res)); got != "# warning: one two\na: 1\n---\nb: 2\n" {
 		t.Errorf("download = %q", got)
+	}
+}
+
+// chartSources are the member chart OCIRepositories of res.
+func chartSources(t *testing.T, res MemberInstallResult) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, d := range docs(t, res) {
+		if url, _ := at(d, "spec", "url").(string); d["kind"] == "OCIRepository" && !strings.Contains(url, TargetSnapshotRepository) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// TestMemberChartIsPinnedOrVerified: a registry writer who moves the member
+// chart's tag must not change what every member runs. Flux pins the chart by
+// --chart-digest when given and verifies the default chart's keyless release
+// signature always; a mirror gets no identity it may not carry.
+func TestMemberChartIsPinnedOrVerified(t *testing.T) {
+	res := mustInstall(t, installOpts(InstallFlux))
+	for _, src := range chartSources(t, res) {
+		if !reflect.DeepEqual(at(src, "spec", "ref"), map[string]any{"digest": testDigest}) {
+			t.Fatalf("the chart follows %v, not its digest", at(src, "spec", "ref"))
+		}
+		ids, _ := at(src, "spec", "verify", "matchOIDCIdentity").([]any)
+		if at(src, "spec", "verify", "provider") != "cosign" || len(ids) != 1 ||
+			at(ids[0], "subject") != `^https://github\.com/TrianaLab/pacto/\.github/workflows/release\.yml@refs/heads/main$` ||
+			at(ids[0], "issuer") != `^https://token\.actions\.githubusercontent\.com$` {
+			t.Fatalf("the default chart's signature is not verified: %v", at(src, "spec", "verify"))
+		}
+	}
+	if strings.Contains(strings.Join(res.Warnings, " "), "chart") {
+		t.Fatalf("a pinned and verified chart warns: %v", res.Warnings)
+	}
+	mirror := installOpts(InstallFlux)
+	mirror.Chart, mirror.ChartDigest = "oci://registry.acme/mirror/pacto-operator", ""
+	if src := chartSources(t, mustInstall(t, mirror))[0]; at(src, "spec", "verify") != nil {
+		t.Fatalf("a mirror got the release identity it may not carry: %v", at(src, "spec", "verify"))
+	}
+	tagged := installOpts(InstallFlux)
+	tagged.ChartDigest = ""
+	if src := chartSources(t, mustInstall(t, tagged))[0]; at(src, "spec", "verify", "provider") != "cosign" {
+		t.Fatalf("a default chart that follows a tag is not verified: %v", src)
+	}
+}
+
+// TestMemberChartTagIsNamed: a member chart that follows a tag nothing pins
+// or verifies, and Argo CD's pull by version, are named in a warning; a chart
+// digest Argo CD would drop, or one that is no digest, is refused.
+func TestMemberChartTagIsNamed(t *testing.T) {
+	mirror := installOpts(InstallFlux)
+	mirror.Chart, mirror.ChartDigest = "oci://registry.acme/mirror/pacto-operator", ""
+	if w := strings.Join(mustInstall(t, mirror).Warnings, " "); !strings.Contains(w, "--chart-digest") || !strings.Contains(w, "checks no signature") {
+		t.Fatalf("an unpinned, unverified mirror does not warn: %v", w)
+	}
+	tagged := installOpts(InstallFlux)
+	tagged.ChartDigest = ""
+	if w := strings.Join(mustInstall(t, tagged).Warnings, " "); !strings.Contains(w, "--chart-digest") {
+		t.Fatalf("a chart that follows a tag does not warn: %v", w)
+	}
+	if w := strings.Join(mustInstall(t, installOpts(InstallArgoCD)).Warnings, " "); !strings.Contains(w, "Argo CD pulls the member chart by version 4.6.0") {
+		t.Fatalf("Argo CD's pull by version does not warn: %v", w)
+	}
+	a := installOpts(InstallArgoCD)
+	a.ChartDigest = testDigest
+	if _, err := MemberInstall(a); err == nil || !strings.Contains(err.Error(), "Argo CD pulls a Helm chart by version") {
+		t.Fatalf("a chart digest for Argo CD was dropped silently: %v", err)
+	}
+	bad := installOpts(InstallFlux)
+	bad.ChartDigest = "latest"
+	if _, err := MemberInstall(bad); err == nil || !strings.Contains(err.Error(), "chart digest") {
+		t.Fatalf("a chart digest that is no digest: %v", err)
 	}
 }

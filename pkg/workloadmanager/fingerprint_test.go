@@ -162,3 +162,25 @@ func TestFingerprintsSplitPromoters(t *testing.T) {
 		t.Fatalf("no fingerprints: %v %v", det, crds)
 	}
 }
+
+// TestGitOpsReadsATakenOverRelease: Argo CD's tracking id names the tool
+// beside Helm's release annotations, which Detect reads ambiguous; a
+// tracking id of another object and a plain Helm release name none.
+func TestGitOpsReadsATakenOverRelease(t *testing.T) {
+	o := Object{Group: "apps", Kind: "Deployment", Namespace: "pacto", Name: "op", Annotations: map[string]string{
+		argoTrackingID: "app:apps/Deployment:pacto/op", helmName: "pacto", helmNamespace: "pacto"}}
+	if m, ok := GitOps(o); !ok || m.Name != ArgoCD || m.OwnerName != "app" {
+		t.Errorf("taken over: %+v %v", m, ok)
+	}
+	if Detect(o).Name != Ambiguous {
+		t.Errorf("Detect: %+v", Detect(o))
+	}
+	o.Annotations[argoTrackingID] = "app:apps/Deployment:pacto/other"
+	if m, ok := GitOps(o); ok {
+		t.Errorf("another object's tracking id: %+v", m)
+	}
+	delete(o.Annotations, argoTrackingID)
+	if m, ok := GitOps(o); ok {
+		t.Errorf("plain Helm release: %+v", m)
+	}
+}

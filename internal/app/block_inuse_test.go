@@ -152,7 +152,8 @@ func TestBlockUsesCountsObservedCallers(t *testing.T) {
 
 // TestBlockUsesReadsGoldenPathOrigins (KB-S8-3): a golden path is used by
 // every service whose service.origin names a revision of it, resolved or
-// only by its reference, and the services the view hides are counted.
+// only by its reference, each with that revision, and the services the
+// view hides are counted.
 func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
 	path := fleet.NewServiceKeyDomain("reg.io/acme", "http-postgres")
 	orders, billing, other := fleet.NewServiceKey("orders"), fleet.NewServiceKey("billing"), fleet.NewServiceKey("other")
@@ -164,12 +165,31 @@ func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
 	}}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
 	uses, err := NewService(nil, nil).blockUses(ctx, block.KindGoldenPath, block.Ref{Repo: "reg.io/acme/http-postgres"})
-	if err != nil || len(uses) != 3 || uses[0].Service != "billing" || uses[1].Service != "orders" || !uses[2].Hidden {
+	if err != nil || len(uses) != 3 || uses[0].Service != "billing" || uses[1].Service != "orders" || !uses[2].Hidden ||
+		uses[0].Revision != "0.9.0" || uses[1].Revision != "1.0.0" {
 		t.Fatalf("%+v %v", uses, err)
 	}
 	k := NewService(nil, nil).BlockKernel()
 	_, err = k.PlanChange(ctx, block.Change{Kind: block.KindGoldenPath, Name: "http-postgres", Registry: "reg.io/acme", Action: block.ActionDelete})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GoldenPathInUse || !strings.Contains(r.Message, "billing, orders and 1 place you cannot see") {
+		t.Fatal(err)
+	}
+}
+
+// TestOfferingInUseReadsPastCatalogAdapters: a starter catalog copied
+// under the registry puts each adapter at adapters/<interface>/<adapter>,
+// named <interface>-<adapter>. That is its own repository, never a gap,
+// so deleting an offering a service consumes is refused naming it.
+func TestOfferingInUseReadsPastCatalogAdapters(t *testing.T) {
+	e := newIdxEnv(t)
+	e.pushAt(t, "acme/postgresql", offeringYAML("postgresql", "1.0.0"), "")
+	e.pushAt(t, "acme/adapters/postgresql/aws-rds", "pactoVersion: \"2.6\"\nservice:\n  name: postgresql-aws-rds\n  version: 1.0.0\n"+
+		"  owner: {team: data}\n  implements:\n    ref: oci://"+e.prefix()+"/interfaces/postgresql:1.0.0\n    adapter: awsRds\n", "")
+	e.pushAt(t, "acme/invoices", "pactoVersion: \"2.4\"\nservice:\n  name: invoices\n  version: 0.1.0\n  owner: {team: billing}\n"+
+		"dependencies:\n  - {name: postgresql, ref: oci://"+e.prefix()+"/postgresql, required: true, compatibility: \"^1.0.0\"}\n", "")
+	_, err := e.svc.BlockKernel().PlanChange(t.Context(), block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: e.prefix(),
+		Action: block.ActionDelete})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !strings.Contains(r.Message, "in use by invoices") {
 		t.Fatal(err)
 	}
 }

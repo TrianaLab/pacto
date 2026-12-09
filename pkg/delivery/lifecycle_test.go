@@ -201,11 +201,12 @@ func TestApplyEffects(t *testing.T) {
 func TestTeamsWaiting(t *testing.T) {
 	p := ClassPolicy{TeamGroupPrefix: "acme:", TeamNarrowing: true}
 	owners := []string{"checkout", "orders"}
-	got := AnsweredTeams(p, owners, []string{"acme:checkout", "checkout"}, nil)
+	plan := &Plan{Floor: Floor{Owners: owners}}
+	got := AnsweredTeams(p, plan, ApprovalSpec{Groups: []string{"acme:checkout", "checkout"}}, nil)
 	if strings.Join(got, ",") != "checkout" || strings.Join(TeamsWaiting(owners, got), ",") != "orders" {
 		t.Fatalf("answered %v, waiting %v", got, TeamsWaiting(owners, got))
 	}
-	if got = AnsweredTeams(p, owners, []string{"acme:checkout", "acme:orders"}, got); len(TeamsWaiting(owners, got)) != 0 {
+	if got = AnsweredTeams(p, plan, ApprovalSpec{Groups: []string{"acme:checkout", "acme:orders"}}, got); len(TeamsWaiting(owners, got)) != 0 {
 		t.Fatalf("every team answered: %v", got)
 	}
 }
@@ -281,7 +282,7 @@ func TestSamePersonNeverMatchesNobody(t *testing.T) {
 // approval answers every owner team.
 func TestAnsweredTeamsOneApprovalWithoutNarrowing(t *testing.T) {
 	owners := []string{"orders", "checkout"}
-	got := AnsweredTeams(ClassPolicy{}, owners, []string{"devs"}, nil)
+	got := AnsweredTeams(ClassPolicy{}, &Plan{Floor: Floor{Owners: owners}}, ApprovalSpec{Groups: []string{"devs"}}, nil)
 	if len(got) != 2 || len(TeamsWaiting(owners, got)) != 0 {
 		t.Fatalf("answered %v, waiting %v", got, TeamsWaiting(owners, got))
 	}
@@ -493,5 +494,45 @@ func TestAdmitPrincipalCodesUnchanged(t *testing.T) {
 		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why == "" {
 			t.Errorf("%s: got %q %q", want, code, why)
 		}
+	}
+}
+
+// TestApprovalGateRefusesAuthorAndAuthorAliases: the person who asked for a
+// change never decides it, whoever they sign in as: their own name in
+// another case or padding, the name an agent asserted it acts for, and the
+// same person through another authenticator, whose username prefix differs
+// (sec-c A2).
+func TestApprovalGateRefusesAuthorAndAuthorAliases(t *testing.T) {
+	at := time.Unix(1_000_000, 0)
+	for _, c := range []struct {
+		name, actor, onBehalfOf, by string
+		class                       ActorClass
+	}{
+		{"author", "oidc:dana@example.com", "", "oidc:dana@example.com", ClassHuman},
+		{"author in another case", "oidc:dana@example.com", "", "OIDC:Dana@Example.com ", ClassHuman},
+		{"author through another client prefix", "oidc:dana@example.com", "", "corp:dana@example.com", ClassHuman},
+		{"author through an unprefixed authenticator", "oidc:dana@example.com", "", "dana@example.com", ClassHuman},
+		{"the person an agent acts for", "system:serviceaccount:agents:bot", "dana@example.com", "dana@example.com", ClassAgent},
+		{"that person under their prefixed username", "system:serviceaccount:agents:bot", "dana@example.com", "oidc:dana@example.com", ClassAgent},
+		{"that person named with a prefix, signed in without", "system:serviceaccount:agents:bot", "oidc:dana@example.com", "dana@example.com", ClassAgent},
+	} {
+		spec := OperationSpec{IntentDigest: "sha256:i", Actor: Actor{User: c.actor}}
+		if c.onBehalfOf != "" {
+			spec.OnBehalfOf = &Principal{User: c.onBehalfOf}
+		}
+		st := OperationStatus{Phase: PhaseHeld, ActorClass: c.class}
+		a := ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: Approve, By: c.by}
+		if code, why := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed); code != refusal.OwnChange {
+			t.Errorf("%s: got %q %q, want OwnChange", c.name, code, why)
+		}
+	}
+	// Another person still decides, and a prefix alone names nobody.
+	spec := OperationSpec{IntentDigest: "sha256:i", Actor: Actor{User: "oidc:dana@example.com"}}
+	a := ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: Approve, By: "oidc:erin@example.com"}
+	if code, why := ApprovalRefusal(spec, OperationStatus{Phase: PhaseHeld, ActorClass: ClassHuman}, "u1", a, at, ClassPolicy{}, 0, allowed); code != "" {
+		t.Errorf("another person: %q %q", code, why)
+	}
+	if samePerson("oidc:", "corp:") {
+		t.Error("two bare prefixes name nobody")
 	}
 }

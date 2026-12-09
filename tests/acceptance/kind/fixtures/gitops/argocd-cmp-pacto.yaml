@@ -101,6 +101,22 @@ data:
     # contract, and would otherwise be read as Pacto's config.
     set -- impact --running --local "" --config /etc/pacto/config.yaml
     for ref in ${PACTO_TARGET_SNAPSHOT:-}; do set -- "$@" --target-snapshot "$ref"; done
+    # PACTO_GATE_SCOPE=declared judges only the Applications that declare the
+    # gate in the signed adoptions statement beside each pinned snapshot; one
+    # Pacto cannot read judges. Unset or all judges every Application, as 4.6
+    # did. ARGOCD_APP_NAME is <namespace>_<name> outside the control-plane
+    # namespace (PACTO_ARGOCD_NAMESPACE) and the bare name inside it.
+    case "${PACTO_GATE_SCOPE:-all}" in
+      all) ;;
+      declared)
+        app=${ARGOCD_APP_NAME:-}
+        case "$app" in
+          "") fail "PACTO_GATE_SCOPE=declared needs ARGOCD_APP_NAME" ;;
+          *_*) set -- "$@" --gate-of "Application/${app%%_*}/${app#*_}" ;;
+          *) set -- "$@" --gate-of "Application/${PACTO_ARGOCD_NAMESPACE:-argocd}/$app" ;;
+        esac ;;
+      *) fail "PACTO_GATE_SCOPE is all or declared, not ${PACTO_GATE_SCOPE}" ;;
+    esac
     pacto "$@" "$contract" > "$work/out" 2> "$work/err"
     rc=$?
     # The full text goes to the sidecar log. Argo CD shows the render error

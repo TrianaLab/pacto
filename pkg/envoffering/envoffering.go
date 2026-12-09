@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
@@ -74,22 +75,13 @@ func Produces(c *contract.Contract) bool {
 // CheckInterface lists what statusSchema (the schema of the composite's
 // status) and connectionKeys lack of InterfaceV1: each status path not
 // typed string, then the connection key when absent. Empty when complete.
+// It is the conformance kit's output check with InterfaceV1 as its data.
 func CheckInterface(statusSchema map[string]any, connectionKeys []string) []string {
-	var missing []string
-	for _, path := range []string{InterfaceV1.UID, InterfaceV1.Issuer, InterfaceV1.MemberKey} {
-		node := statusSchema
-		for _, seg := range strings.Split(path, ".")[1:] { // the schema is status's own
-			props, _ := node["properties"].(map[string]any)
-			node, _ = props[seg].(map[string]any)
-		}
-		if node["type"] != "string" {
-			missing = append(missing, path)
-		}
+	var paths []string
+	for _, p := range []string{InterfaceV1.UID, InterfaceV1.Issuer, InterfaceV1.MemberKey} {
+		paths = append(paths, strings.TrimPrefix(p, "status.")) // the schema is status's own
 	}
-	if !slices.Contains(connectionKeys, InterfaceV1.ConnectionKey) {
-		missing = append(missing, "connection secret key "+InterfaceV1.ConnectionKey)
-	}
-	return missing
+	return adapterkit.MissingOutputs(statusSchema, connectionKeys, paths, []string{InterfaceV1.ConnectionKey}, "string")
 }
 
 // CheckBundle is CheckInterface over the bundle files of fsys; a file that

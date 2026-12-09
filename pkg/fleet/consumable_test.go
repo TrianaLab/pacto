@@ -145,7 +145,14 @@ func TestConsumableUntrustedKeyNotAccepted(t *testing.T) {
 	prov := csmProv(SignatureUnknown, "none")
 	prov.Signature.Signer, prov.Signature.Issuer = strings.Repeat("ab", 32), ""
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", prov)))
-	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "public key key:abababababab", CompletenessComplete)
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "claims a signature by the public key abababababab, which is not verified", CompletenessComplete)
+	// The hint is the bundle's own claim: a rule, pin or policy source beside
+	// it, as a forged answer would carry, accepts nothing.
+	for _, src := range publisherSources {
+		prov.Signature.Source = src
+		l = consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", prov)))
+		wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "which is not verified", CompletenessComplete)
+	}
 }
 
 func TestConsumableUnsignedNotAccepted(t *testing.T) {

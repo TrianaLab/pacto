@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -23,6 +22,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/boundio"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -85,7 +86,7 @@ func (pl producerPlanner) imported(ctx context.Context, c block.Change) (block.C
 	}
 	img, err := publish.ChartArtifact(tgz, nil)
 	if err != nil {
-		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", chartURL+" is no packaged chart: "+err.Error())
+		return c, nil, nil, refusal.New(refusal.ContractInvalid, "start", chartURL+" is no packaged chart").WithCause(err)
 	}
 	digest, _ := img.Digest() // a chart artifact describes itself
 	repo := path.Join(c.Registry, "platform", "charts", chart)
@@ -131,7 +132,7 @@ func (pl producerPlanner) helmEntry(ctx context.Context, index, chart, version s
 		Entries map[string][]helmEntry `yaml:"entries"`
 	}
 	if err := yaml.Unmarshal(raw, &idx); err != nil {
-		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", index+" is no Helm repository index: "+err.Error())
+		return helmEntry{}, "", refusal.New(refusal.ContractInvalid, "start", index+" is no Helm repository index").WithCause(err)
 	}
 	i := slices.IndexFunc(idx.Entries[chart], func(e helmEntry) bool { return e.Version == version && len(e.URLs) > 0 })
 	if i < 0 {
@@ -224,32 +225,69 @@ func sha256Hex(b []byte) string {
 // signed chart is held for a person; read the entries that list producer then.
 func producerPublisherKeys(context.Context) (openpgp.EntityList, bool) { return nil, false }
 
-// helmClient fetches charts from Helm https repositories.
-var helmClient = &http.Client{Timeout: time.Minute}
+// errInternalHelmRepo refuses a Helm https address (the repository, a URL its
+// index lists or a redirect) that resolves to a loopback, private,
+// link-local or metadata address: a chart import runs at plan time, before a
+// person approves anything (sec-c p12 F19). A person lists an internal
+// repository in blocks.helmRepositories with allowPrivate.
+var errInternalHelmRepo = errors.New("a chart is imported only from a public address: this one resolves to a loopback, private or link-local address, and blocks.helmRepositories lists it with no allowPrivate")
 
-// helmFetch is the body at u, at most limit bytes; errHelmNotFound when
-// the server answers 404.
+// helmClient fetches charts from Helm https repositories on public addresses.
+var helmClient = helmClientFor(nil, nil)
+
+// helmClientFor fetches charts over base (http.DefaultTransport when nil)
+// on public addresses and the host:port pairs open lists, checked at dial
+// time on every hop: a redirect is followed only to another https address,
+// at most 10 hops.
+func helmClientFor(base *http.Transport, open []string) *http.Client {
+	return &http.Client{Timeout: time.Minute, Transport: netguard.Transport(base, errInternalHelmRepo, open),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.URL.Scheme != "https" {
+				return fmt.Errorf("refusing the redirect to %s: a chart is imported over https only", req.URL.Redacted())
+			}
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return nil
+		}}
+}
+
+// helmFetch is the body at u through helmClient, or, when the caller's
+// installation lists Helm repositories with allowPrivate, through a client
+// that dials those alone on an internal address.
 func helmFetch(ctx context.Context, u string, limit int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
+	client := helmClient
+	if open := blockFacts(ctx).Trust.PrivateHelmAddrs(); len(open) > 0 {
+		client = helmClientFor(nil, open)
 	}
-	resp, err := helmClient.Do(req)
-	if err != nil {
-		return nil, err
+	return helmFetcher(client)(ctx, u, limit)
+}
+
+// helmFetcher reads the body at u through client, at most limit bytes;
+// errHelmNotFound when the server answers 404.
+func helmFetcher(client *http.Client) func(ctx context.Context, u string, limit int64) ([]byte, error) {
+	return func(ctx context.Context, u string, limit int64) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			return nil, errHelmNotFound
+		case resp.StatusCode != http.StatusOK:
+			return nil, fmt.Errorf("%s answered %s", u, resp.Status)
+		}
+		b, err := boundio.ReadAll(resp.Body, limit)
+		if errors.Is(err, boundio.ErrTooLarge) {
+			err = fmt.Errorf("%s is over the %d bytes Pacto reads", u, limit)
+		}
+		return b, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, errHelmNotFound
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%s answered %s", u, resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err == nil && int64(len(b)) > limit {
-		err = fmt.Errorf("%s is over the %d bytes Pacto reads", u, limit)
-	}
-	return b, err
 }
 
 // pushProducerChart writes an imported chart to its repository by digest

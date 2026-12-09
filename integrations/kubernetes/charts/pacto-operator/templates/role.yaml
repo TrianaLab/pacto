@@ -80,6 +80,19 @@ rules:
   - apiGroups: [""]
     resources: [secrets]
     verbs: [create]
+  # The signed settings declaration in <registry>/pacto-settings is applied to
+  # {{ include "pacto-operator.fullname" . }}-settings (server-side apply, so
+  # patch; create is the unnamed rule above), and a change to a key the
+  # settings schema marks x-pacto-restart rolls the operator's own Deployment
+  # through its pod template annotation.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}]
   {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials
@@ -92,7 +105,7 @@ rules:
     verbs: [create, delete, get, patch, update]
   {{- end }}
   {{- if include "pacto-operator.evidenceManaged" . }}
-  # Evidence Server lifecycle (evidence.enabled, or profile idp, where the
+  # Evidence Server lifecycle (evidence.enabled, or profile platform, where the
   # operator runs it only while its prerequisites hold). No storage permission of any kind: the server is
   # stateless and accepted evidence lives in the contract registry, so the
   # operator has nothing durable to create in the cluster.
@@ -105,7 +118,7 @@ rules:
   {{- end }}
   {{- if include "pacto-operator.crossplaneAdapter" . }}
   {{- $adapter := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
-  # The Crossplane provider adapter (profile idp): the operator creates its key
+  # The Crossplane provider adapter (profile platform): the operator creates its key
   # Secret and empty state ConfigMap under its own identity, copies the
   # recorder's public identity to {{ $adapter }}-trust and writes the trust
   # Secret scoping the adapter's key for the Evidence Server. Kubernetes cannot
@@ -125,7 +138,7 @@ rules:
   {{- end }}
   {{- if include "pacto-operator.producerInstaller" . }}
   {{- $installer := include "pacto-operator.producerInstaller.serviceAccountName" . }}
-  # The producer installer (profile idp): the operator reads the trusted
+  # The producer installer (profile platform): the operator reads the trusted
   # publishers the chart renders and writes the accepted ConfigMap (this
   # cluster's identity and the packages of verified producers naming it), so
   # the installer never writes what bounds it; and it applies and removes the
@@ -147,3 +160,27 @@ rules:
   {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-manager" (include "pacto-operator.fullname" .)) "namespace" .Release.Namespace "labels" (include "pacto-operator.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- with dig "memberRecorderKeySecret" "" (.Values.hub | default dict) }}
+---
+# The member recorder's key the organization provisions in
+# pacto-environments: the operator reads it by name to publish its public
+# half in the member baseline, so a produced member advertises the key its
+# intent records verify under. get by that one name, through the uncached
+# API reader; the private key never leaves the Secret.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.fullname" $ }}-member-recorder-key-reader
+  namespace: pacto-environments
+  labels:
+    {{- include "pacto-operator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+    resourceNames: [{{ . | quote }}]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-member-recorder-key-reader" (include "pacto-operator.fullname" $)) "namespace" "pacto-environments" "labels" (include "pacto-operator.labels" $) "serviceAccount" (include "pacto-operator.serviceAccountName" $) "serviceAccountNamespace" $.Release.Namespace) }}
+{{- end }}
+{{- end }}

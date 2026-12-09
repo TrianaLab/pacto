@@ -1124,3 +1124,32 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 		}
 	}
 }
+
+// A verified conclusion in the demo stamps status.verifiedAt with the time
+// it finished, as the promoter does, so a waves wait reads it instead of
+// WavesUnknown. The time is on the story's clock (story.Now at load), the
+// clock every demo plan judges by, so the replayed verifications lie before
+// it and a waves wait shorter than the gap passes.
+func TestDemoStampsVerifiedAt(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamped := 0
+	for _, s := range d.stages {
+		if s.Status.VerifiedAt == "" {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, s.Status.VerifiedAt)
+		if err != nil || len(s.Status.Verified) == 0 {
+			t.Fatalf("%s/%s: verifiedAt %q with verified %v", s.Metadata.Namespace, s.Metadata.Name, s.Status.VerifiedAt, s.Status.Verified)
+		}
+		if !at.Before(story.Now) || at.Before(story.Now.Add(-24*time.Hour)) {
+			t.Fatalf("%s/%s: verifiedAt %s is not on the story clock (the replay ends at %s)", s.Metadata.Namespace, s.Metadata.Name, at, story.Now)
+		}
+		stamped++
+	}
+	if stamped == 0 {
+		t.Fatal("no Stage the replay verified on carries verifiedAt")
+	}
+}

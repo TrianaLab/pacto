@@ -18,6 +18,9 @@ git clone -q "$ROOT" "$CLONE"
 [ -d "$ROOT/node_modules" ] || fail "root node_modules missing (run npm ci first)"
 ln -s "$ROOT/node_modules" "$CLONE/node_modules"
 cd "$CLONE"
+# detect.mjs reads a workflow_dispatch event as a recovery request; this harness
+# checks the push decision whatever event started the job (CI dispatch included).
+unset GITHUB_EVENT_NAME
 
 # Baseline previous versions (pre-bump), from the committed manifest.
 prev_core="$(jq -r '.units.core.version' release/release-manifest.json)"

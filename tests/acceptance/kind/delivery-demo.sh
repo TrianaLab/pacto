@@ -15,7 +15,7 @@
 #            payments in prod, a break-glass edit is a witnessed record),
 #            then the agent beat (pay-agent ships behind its evals); it runs
 #            once per cluster.
-#   reach    phase 8: a second cluster, prod-us, follows prod through its
+#   reach    phase 8: a second cluster, prod-us, follows test through its
 #            signed records, and Argo CD applies what its promoter promotes;
 #            then prod-eu (first cluster) freezes on a failed re-check it
 #            cannot roll back, and prod-us refuses the frozen version.
@@ -60,10 +60,6 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 STATS_REPO="$REG_HOST/pacto-stats"
 LOCAL_REG_PORT=5602
 MIRA_PORT=5603
-FLUX_VERSION=v2.9.5
-FLUX_INSTALL_SHA256=cc3dcd743af16215838b6937e1fce83745bf24c0dcc6c59737c59df15429caaf
-FLUX_IMAGES=(ghcr.io/fluxcd/source-controller:v1.9.5@sha256:6f20d232d596a758c923d2861f23511718fc303b8a2e36a1434a7c736b9f4268
-  ghcr.io/fluxcd/kustomize-controller:v1.9.5@sha256:a3a955eb2bc432c2eaa94d2d3714e3beae7fdf17586fd23aadf71ab597ac3339)
 MIRA_IMG=ghcr.io/trianalab/mira:0.4.5@sha256:f352396a4debb9c5b86ec820412c8071e5d68c86041baba213569eed3e8fce2a
 PODINFO_IMG=ghcr.io/stefanprodan/podinfo:6.7.1@sha256:862ca45e61b32392f7941a1bdfdbe5ff8b6899070135f1bdca1c287d0057fc94
 PYTHON_IMG=python:3.13-alpine@sha256:bf12ecc0bea3f171d55145dd02c78b5eeb09f30ee2ac9cc2b4c9e4e8f5e30741
@@ -78,6 +74,13 @@ source "$HERE/lib.sh"
 source "$HERE/delivery-identity.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$HERE/delivery-lib.sh"
+# The Flux release the chart vendors (files/flux/VERSION): its install manifest,
+# checked against the vendored checksum, and the source and kustomize
+# controller images its vendored Deployments run, pinned by the digests
+# files/flux/VERSION records.
+FLUX_VERSION="v$(vendored_flux version)"
+FLUX_INSTALL_SHA256="$(vendored_flux sha256)"
+FLUX_IMAGES=("$(vendored_flux_image source-controller)" "$(vendored_flux_image kustomize-controller)")
 # The demo's cluster carries the whole story, so its Operations take longer.
 # shellcheck disable=SC2034  # read by delivery-lib.sh
 DELIVERY_OP_WAIT=120 DELIVERY_CONCLUDE_WAIT=150
@@ -496,7 +499,7 @@ cmd_up() {
   local gobuild=$!
   local flux; flux="$(mktemp)"
   infra "download the Flux $FLUX_VERSION install manifest" \
-    curl -fsSL --retry 2 --max-time 60 -o "$flux" "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
+    curl -fsSL --retry 2 --max-time 60 -o "$flux" "$(vendored_flux source)"
   [ "$(shasum -a 256 "$flux" | cut -d' ' -f1)" = "$FLUX_INSTALL_SHA256" ] || fail "the Flux install manifest changed upstream"
   demo_images
   wait "$gobuild" || { cat "$DEMO/go-build.log" >&2; fail "pacto or the login helper did not build"; }
@@ -521,8 +524,8 @@ cmd_up() {
   openssl pkey -in "$KEYS/runner.pem" -pubout -out "$KEYS/runner.pub"
   local providers
   providers=$(jq -cn --arg ns "$NS" --arg runner "$(cat "$KEYS/runner.pub")" '[
-    {name: "mira", type: "mira", url: "http://mira.\($ns).svc.cluster.local:4318", allowPlainHTTP: true},
-    {name: "evals", type: "eval", url: "http://eval-runner.\($ns).svc.cluster.local:8080", allowPlainHTTP: true,
+    {name: "mira", type: "mira", url: "http://mira.\($ns).svc.cluster.local:4318", allowPlainHTTP: true, allowPrivate: true},
+    {name: "evals", type: "eval", url: "http://eval-runner.\($ns).svc.cluster.local:8080", allowPlainHTTP: true, allowPrivate: true,
      signers: [{name: "demo-eval-runner", publicKey: $runner}]}]')
   kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$KEYS/recorder.pem" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   (cd "$KEYS" && COSIGN_PASSWORD="" cosign generate-key-pair >/dev/null 2>&1) || fail "cosign could not make the publisher's key"
@@ -753,7 +756,8 @@ ship_test() {
 # would wait for a person to approve it.
 owner_propose() { local svc="$1"; shift; KUBECONFIG="$(person alice@example.com "team-$svc")" "$PACTO" delivery propose "$@" >/dev/null; }
 # ship_prod SERVICE VERSION — a verified version reaches prod: on autonomous
-# the promoter promotes it, on advise its team proposes it.
+# the promoter promotes it, on advise its team proposes it. Where prod's
+# health check reads Mira, the promote then waits for a person (advisory).
 ship_prod() {
   local d op="$1-${2//./-}"; d="$(digest_of "$1" "$2")"
   eventually 60 offered "$1" "$d" || fail "test never offered $1 $2 to prod"
@@ -762,7 +766,26 @@ ship_prod() {
   else
     owner_propose "$1" -n prod --stage "$1" --to "$d" --name "$op" --reason "the demo's starting point"
   fi
-  wait_concluded prod "$op" Succeeded/Verified
+  if advisory prod "$1"; then
+    accept_after_release prod "$op" "$1" "the demo's starting point; Mira signs no verdict"
+  else
+    wait_concluded prod "$op" Succeeded/Verified
+  fi
+}
+# advisory NS STAGE — the Stage's health check reads Mira, which signs no
+# verdict: in production its pass never clears a version, so a person decides.
+advisory() { kubectl -n "$1" get stage "$2" -o json | jq -e '[.spec.gates.verify.checks[]?.provider] | index("mira") != null' >/dev/null; }
+# accept_after_release NS OP SERVICE NOTE — OP shipped on a production Stage
+# whose health check is advisory, so once its verify window closes it waits
+# for a person (VerifyUnknown), and alice, on SERVICE's team, accepts the
+# unknown: OP concludes AcceptedUnknown, never Verified. alice must not be the
+# one who asked for OP.
+accept_after_release() {
+  local ns="$1" op="$2"
+  verify_unknown() { held "$ns" "$op" && [ "$(field "$ns" "$op" reason)" = VerifyUnknown ]; }
+  eventually 100 verify_unknown || fail "$ns/$op never waited for a person on its check after release: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason): $(field "$ns" "$op" message)"
+  accept_unknown_as alice@example.com "team-$3" "$ns" "$op" "$4"
+  wait_concluded "$ns" "$op" Succeeded/AcceptedUnknown
 }
 
 # bootstrap — the story's starting point, as far as DEMO_SEED goes: none (no
@@ -861,9 +884,16 @@ story_b1() {
   eventually 60 offered payments "$d" || fail "test never offered payments 2.4.0 to prod"
   local op; op="$(wait_op prod payments "$d")"
   predicted B1 prod "$op"
-  same B1 "a person asked" "$(field prod "$op" plan.floor.decision)" "$(expect B1 Decision | jq -r .)"
-  wait_concluded prod "$op" Succeeded/Verified
-  pass "payments 2.4.0 shipped to prod with nobody involved"
+  same B1 "the decision" "$(field prod "$op" plan.floor.decision)" "$(expect B1 Decision | jq -r .)"
+  same B1 "who is asked" "$(field prod "$op" plan.floor.owners)" "$(expect B1 Asked | jq -c .)"
+  # 2.3.0 runs in prod on an accepted unknown, so a rollback to it is an
+  # unknown too: alice accepts that before 2.4.0 ships.
+  eventually 60 held prod "$op" || fail "payments 2.4.0 did not wait for a person in prod: $(field prod "$op" phase) $(field prod "$op" message)"
+  accept_unknown_as alice@example.com team-payments prod "$op" "2.4.0 breaks nobody; 2.3.0 runs here on an accepted unknown"
+  echo "  the promoter proposes payments 2.4.0 for prod, which breaks nobody; alice accepts the unknown a rollback to 2.3.0 leaves"
+  accept_after_release prod "$op" payments "Mira saw no errors and signs no verdict"
+  echo "  Mira passes 2.4.0 in prod and signs no verdict, so alice accepts the unknown its check after release leaves"
+  pass "payments 2.4.0 breaks nobody and reached prod because a person decided: the promoter proposed it, alice on team payments accepted what Pacto cannot confirm"
 }
 
 story_b2() {
@@ -877,9 +907,11 @@ story_b2() {
   [ "$(jq -r .gate <<<"$cause")" = health ] || fail "the rollback cites $(jq -r .gate <<<"$cause"), not the health check: $cause"
   jq -e '.citation.query | length > 0' <<<"$cause" >/dev/null || fail "the rollback does not cite its Mira query: $cause"
   predicted B2 prod "$rb"
-  wait_concluded prod "$rb" Succeeded/Verified
+  # The rollback ships on its own; Mira's pass of 2.3.0 signs no verdict, so
+  # its check after release waits for a person.
+  accept_after_release prod "$rb" payments "back on 2.3.0; Mira signs no verdict"
   runs prod payments "$(digest_of payments 2.3.0)" || fail "prod is not back on payments 2.3.0"
-  pass "the health check failed, cited its query, and payments rolled back to 2.3.0 on its own"
+  pass "the health check failed, cited its query, and payments rolled back to 2.3.0 on its own; alice accepted the unknown its check after release leaves"
 }
 
 story_b3() {
@@ -1150,7 +1182,9 @@ b9() {
   eventually 60 rolled || fail "carol's rollback of payments 3.0.0 raised no operation"
   op="$(op_to prod payments "$d" delivery.pacto.trianalab.io/rollback | grep -vxF -e "$first" | head -1)"
   predicted B9 prod "$op"
-  wait_concluded prod "$op" Succeeded/Verified
+  # carol asked for the rollback, so alice, on payments' team, accepts the
+  # unknown Mira's unsigned pass leaves.
+  accept_after_release prod "$op" payments "back on 2.3.0; Mira signs no verdict"
   runs prod payments "$d" || fail "prod is not back on payments 2.3.0"
   [ "$(kubectl -n prod get stage payments -o jsonpath='{.status.autoHold}')" = true ] || fail "carol's rollback did not hold automation off"
   always 5 runs prod payments "$d" || fail "automation moved payments off 2.3.0 after carol's rollback"
@@ -1168,8 +1202,9 @@ person() {
     '.users[0].user += {as: $u, "as-groups": [$g], "as-user-extra": {"delivery.pacto.trianalab.io/auth-time": [$t]}}' > "$f"
   echo "$f"
 }
-# accept_unknown_as USER GROUP NS OP NOTE — USER, signed in just now, accepts
-# the unknown on OP: the Approval a fresh dashboard decision creates.
+# accept_unknown_as USER GROUP NS OP NOTE [DECISION] — USER, signed in just
+# now, accepts the unknown on OP (or gives DECISION): the Approval a fresh
+# dashboard decision creates.
 accept_unknown_as() {
   local kc at uid digest groups
   kc="$(person "$1" "$2")"
@@ -1183,7 +1218,7 @@ kind: Approval
 metadata:
   generateName: $4-
   ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: accept-unknown, note: "$5", by: "$1", authTime: "$at", groups: $groups}
+spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: ${6:-accept-unknown}, note: "$5", by: "$1", authTime: "$at", groups: $groups}
 YAML
 }
 rec() { reg "$PACTO" delivery "$@" --trust "$KEYS/recorder.pub"; }
@@ -1230,8 +1265,9 @@ b10() {
   eventually 60 conflict || fail "the recorder did not stop on the missing record: $(condition message)"
   eventually 30 frozen || fail "the payments prod Stage did not freeze on the missing record"
   out="$(KUBECONFIG="$AGENT_KC" "$PACTO" delivery propose -n prod --stage payments --type unfreeze --name b10-agent-unfreeze --reason "B10" --on-behalf-of dana@example.com 2>&1 || true)"
-  grep -q "only a person or break-glass may unfreeze" <<<"$out" || fail "pay-agent's unfreeze was not refused: $out"
-  echo "  pay-agent tries to unfreeze it: refused, only a person or break-glass may unfreeze a Stage"
+  # The client refuses before it creates the Operation admission would refuse.
+  { grep -q NotPermitted <<<"$out" && grep -q "an agent may not raise delivery.pacto.trianalab.io/unfreeze" <<<"$out"; } || fail "pay-agent's unfreeze was not refused: $out"
+  echo "  pay-agent tries to unfreeze it: refused NotPermitted, an agent may not raise an unfreeze"
   # The same signed bundle restores the record: its id is the digest of its
   # payload, whatever manifest carries it.
   attach head.json >/dev/null || fail "oras could not restore the deleted record"
@@ -1360,9 +1396,11 @@ cmd_browser() {
 
 # --- reach (phase 8) ---------------------------------------------------------
 
-# A second cluster, prod-us, runs payments wherever prod (the first cluster)
-# verified it. The controllers never talk to each other: prod-us's promoter
-# reads prod's signed records from the registry (in the demo that registry runs
+# A second cluster, prod-us, runs payments wherever test (the first cluster)
+# verified it. It follows test, not prod: prod's health check reads Mira, which
+# signs no verdict, so prod verifies nothing a follower could take. The
+# controllers never talk to each other: prod-us's promoter reads test's signed
+# records from the registry (in the demo that registry runs
 # in the first cluster and prod-us reaches it through a NodePort), and Argo CD,
 # not Flux, applies what it promotes.
 US_CLUSTER=pacto-delivery-demo-us
@@ -1440,20 +1478,20 @@ cmd_reach() {
   reach_cluster
   reach_follow
   reach_freeze
-  echo; echo "REACH PASS: prod-us followed prod through signed records, applied by Argo CD, and refused a version prod-eu froze on"
+  echo; echo "REACH PASS: prod-us followed test through signed records, applied by Argo CD, and refused a version prod-eu froze on"
 }
 
-prod_stream() { kubectl -n prod get stage payments -o jsonpath='{.status.stream.id}'; }
+stream_of() { kubectl -n "$1" get stage payments -o jsonpath='{.status.stream.id}'; } # NS
 
 # reach_cluster — prod-us: a second cluster with Argo CD, the Pacto operator
-# and the promoter, trusting the first cluster's recorder for prod's stream and
+# and the promoter, trusting the first cluster's recorder for test's stream and
 # prod-eu's.
 reach_cluster() {
   local ver stream op_chart trust
   ver="$(release_version kubernetes)"
-  has_stream() { [ -n "$(prod_stream)" ]; }
-  eventually 30 has_stream || fail "payments prod has no record stream yet"
-  stream="$(prod_stream)"
+  has_stream() { [ -n "$(stream_of test)" ]; }
+  eventually 30 has_stream || fail "payments test has no record stream yet"
+  stream="$(stream_of test)"
 
   section "prod-us: a second cluster with Argo CD, the Pacto operator and the promoter"
   kind get clusters 2>/dev/null | grep -qx "$US_CLUSTER" \
@@ -1468,7 +1506,7 @@ reach_cluster() {
   # The first cluster's recorder key, trusted for that one stream only.
   trust="$DEMO/us-values.json"
   jq -n --arg k "$(cat "$KEYS/recorder.pub")" --arg s "$stream" --arg eu "${stream%%/*}/prod-eu/payments" \
-    '{delivery: {promoter: {upstreamTrust: ({keys: [{name: "prod-recorder", publicKey: $k, streams: [$s, $eu]}]} | tojson)}}}' > "$trust"
+    '{delivery: {promoter: {upstreamTrust: ({keys: [{name: "first-cluster-recorder", publicKey: $k, streams: [$s, $eu]}]} | tojson)}}}' > "$trust"
   us helm upgrade --install pacto-operator "$op_chart" -n "$NS" --set global.imageRegistry= --set image.repository=localhost:5001/pacto-operator/pacto-controller \
     --set image.tag="$ver" --set image.pullPolicy=Never --set "insecureRegistries[0]=$REG_HOST" \
     --set delivery.enabled=true --set delivery.image.repository=localhost:5001/pacto-delivery --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
@@ -1492,12 +1530,12 @@ us_ready() {
   [ "$rc" = 0 ] || exit "$rc"
 }
 
-# reach_follow — payments in prod-us takes what prod verified, applied by Argo
-# CD, and refuses what failed there (2.4.0, in B2).
+# reach_follow — payments in prod-us takes the newest version test verified,
+# applied by Argo CD.
 reach_follow() {
   us_ready
-  local stream d; stream="$(prod_stream)"
-  section "payments in prod-us follows prod through its signed records, applied by Argo CD"
+  local stream d v; stream="$(stream_of test)"
+  section "payments in prod-us follows test through its signed records, applied by Argo CD"
   us kubectl apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -1519,34 +1557,35 @@ spec:
   startLevel: autonomous
   gates: {impact: {declaredConsumersOnly: true}}
 YAML
-  d="$(digest_of payments 2.3.0)"
+  # The newest version test offered and still counts verified: in the shard
+  # 2.3.0, after the whole story the newest one that never failed there.
+  d="$(kubectl -n test get stage payments -o json | jq -r '.status as $s | [$s.offered // [] | .[] | select(. as $d | ($s.verified // []) | index($d))] | last // empty')"
+  [ -n "$d" ] || fail "test verified no payments version prod-us could take"
+  v="$(grep -lxF "$d" "$DEMO"/digests/payments-* | head -1)"; v="${v##*/payments-}"
   us_runs() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.pointer}')" = "$d" ]; }
-  eventually 150 us_runs || fail "prod-us never took payments 2.3.0: $(us kubectl -n prod get stage payments -o jsonpath='{.status.conditions}')"
+  eventually 150 us_runs || fail "prod-us never took payments $v: $(us kubectl -n prod get stage payments -o jsonpath='{.status.conditions}')"
   synced() { us kubectl -n prod get application payments -o json | jq -e --arg d "$d" \
     '.status.sync.status == "Synced" and .status.health.status == "Healthy" and (.status.sync.revision | endswith($d | ltrimstr("sha256:")))' >/dev/null; }
-  eventually 90 synced || fail "Argo CD never applied payments 2.3.0: $(us kubectl -n prod get application payments -o jsonpath='{.status.sync}')"
-  [ "$(us kubectl -n prod get deploy payments -o jsonpath='{.spec.template.metadata.labels.app\.kubernetes\.io/version}')" = 2.3.0 ] \
-    || fail "prod-us does not run payments 2.3.0"
-  pass "prod-us runs payments 2.3.0, the version prod verified, and Argo CD applied it"
+  eventually 90 synced || fail "Argo CD never applied payments $v: $(us kubectl -n prod get application payments -o jsonpath='{.status.sync}')"
+  [ "$(us kubectl -n prod get deploy payments -o jsonpath='{.spec.template.metadata.labels.app\.kubernetes\.io/version}')" = "$v" ] \
+    || fail "prod-us does not run payments $v"
+  pass "prod-us runs payments $v, the newest version test verified, and Argo CD applied it"
   # The Application lives in the Stage namespace (apps in any namespace), so
   # its tracking id names prod_payments and the Stage adopts it.
   us_adopted() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}')" = \
     "argocd/Adopted/Application prod/payments/tracking annotation" ]; }
   eventually 30 us_adopted || fail "prod-us did not adopt Application prod/payments: $(us kubectl -n prod get stage payments -o jsonpath='{.status.applier}')"
   pass "prod-us adopted Application prod/payments as the Stage's applier from its tracking annotation"
-  [ -s "$DEMO/digests/payments-2.4.0" ] || fail "payments 2.4.0 never failed in prod: run 'make e2e-delivery-demo-story' first"
-  local bad msg; bad="$(digest_of payments 2.4.0)"
-  # reach reuses a running prod-us, and propose is a plain create: drop the last run's operation first.
-  us kubectl -n prod delete operation payments-2-4-0 --ignore-not-found --wait --timeout=60s >/dev/null \
-    || fail "could not remove the previous payments 2.4.0 operation in prod-us"
-  us "$PACTO" delivery propose -n prod --stage payments --to "$bad" --name payments-2-4-0 --reason "2.4.0 failed in prod" >/dev/null \
-    || fail "could not propose payments 2.4.0 in prod-us"
-  refused() { [ "$(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status.outcome}')" = Rejected ]; }
-  eventually 60 refused || fail "prod-us did not refuse payments 2.4.0: $(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status}')"
-  msg="$(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status.reason}: {.status.message}')"
-  grep -qF "failed after release on the upstream Stage $stream" <<<"$msg" \
-    || fail "prod-us refused payments 2.4.0 for another reason than its failure in prod: $msg"
-  pass "prod-us refuses payments 2.4.0 because it failed after release in prod: $msg"
+}
+
+# eu_ship OP DIGEST REASON — pay-agent proposes DIGEST for payments in prod-eu,
+# alice gives the decision its plan asks for, and accepts the unknown its
+# advisory check after release leaves.
+eu_ship() {
+  propose -n prod-eu --stage payments --to "$2" --name "$1" --reason "$3"
+  eventually 60 held prod-eu "$1" || fail "pay-agent's $1 did not wait for a person in prod-eu: $(field prod-eu "$1" phase) $(field prod-eu "$1" message)"
+  accept_unknown_as alice@example.com team-payments prod-eu "$1" "$3" "$(field prod-eu "$1" plan.floor.decision)"
+  accept_after_release prod-eu "$1" payments "Mira signs no verdict"
 }
 
 # reach_freeze — the failure a re-check cannot roll back reaches the other
@@ -1560,23 +1599,23 @@ YAML
 reach_freeze() {
   local a x eu fz=eu-2-4-0-rollback-freeze
   a="$(digest_of payments 2.3.0)" x="$(digest_of payments 2.4.0)"
-  eu="$(prod_stream)"; eu="${eu%%/*}/prod-eu/payments"
+  eu="$(stream_of test)"; eu="${eu%%/*}/prod-eu/payments"
   # reach reuses the first cluster too: prod-eu plays once per cluster.
   if ! kubectl -n prod-eu get operation "$fz" >/dev/null 2>&1; then
     section "prod-eu: a re-check fails on the promoter's own rollback, so the Stage freezes"
     kubectl create namespace prod-eu --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    # alice moves and later unfreezes prod-eu: payments' team may update it.
+    # alice decides on and later unfreezes prod-eu: payments' team may update it.
     kubectl -n prod-eu create rolebinding team-payments-edit --clusterrole=edit --group=team-payments --dry-run=client -o yaml | kubectl apply -f - >/dev/null
     kubectl -n prod-eu create secret generic cosign-pub --from-file=cosign.pub="$KEYS/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    # prod-eu advises, so payments' team moves it.
+    # prod-eu advises and its only check reads Mira, which signs no verdict:
+    # pay-agent proposes each version, alice decides before it ships and
+    # accepts the unknown its check after release leaves.
     environment payments prod-eu upstream false "$(payments_gates prod-eu 10s | grep -v pacto.runtime)"
-    owner_propose payments -n prod-eu --stage payments --to "$a" --name eu-2-3-0 --reason "prod-eu starts on 2.3.0"
-    wait_concluded prod-eu eu-2-3-0 Succeeded/Verified
-    owner_propose payments -n prod-eu --stage payments --to "$x" --name eu-2-4-0 --reason "prod-eu takes 2.4.0"
-    wait_concluded prod-eu eu-2-4-0 Succeeded/Verified
+    eu_ship eu-2-3-0 "$a" "prod-eu starts on 2.3.0"
+    eu_ship eu-2-4-0 "$x" "prod-eu takes 2.4.0"
     mode prod-eu.2.4.0 errors
     eventually 90 kubectl -n prod-eu get operation eu-2-4-0-rollback >/dev/null 2>&1 || fail "the failed re-check of 2.4.0 raised no rollback in prod-eu"
-    wait_concluded prod-eu eu-2-4-0-rollback Succeeded/Verified
+    accept_after_release prod-eu eu-2-4-0-rollback payments "back on 2.3.0; Mira signs no verdict"
     runs prod-eu payments "$a" || fail "prod-eu is not back on payments 2.3.0"
     echo "  2.4.0 failed after release in prod-eu and rolled back to 2.3.0 on its own (generated errors)"
     mode prod-eu.2.3.0 errors
@@ -1680,7 +1719,7 @@ From the repository root. The commands that read signed records need the
 registry: $k kubectl -n $NS port-forward svc/pacto-registry $LOCAL_REG_PORT:5000 &
 The guided path (five moments):
   1. pactify a service ............ $([ "$1" = up ] && echo "make e2e-delivery-demo-story" || echo "done: fraud")
-  2. a safe change ships alone .... $([ "$1" = up ] && echo "(story B1)" || echo "done: payments 2.4.0")
+  2. a safe change, a person decides in prod .... $([ "$1" = up ] && echo "(story B1)" || echo "done: payments 2.4.0")
   4. a bad release rolls back ..... $([ "$1" = up ] && echo "(story B2, B3)" || echo "done: 2.4.0 in prod, 2.4.2 in test")
   3. a breaking change asks only the affected teams .... $([ "$1" = up ] && echo "(story B5)" || echo "now: payments 3.0.0 is held")
   5. every step is a signed record:
@@ -1690,7 +1729,7 @@ The guided path (five moments):
 
 The dashboard: $DASH_URL  (sign in through Dex; every password is "password")
   carol@example.com  team orders, the one asked about payments 3.0.0
-  alice@example.com  team payments, never asked
+  alice@example.com  team payments, accepts what prod's health check cannot confirm
   pay-agent@example.com  an agent: it may look and propose, never approve
 
   make e2e-delivery-demo-status | make e2e-delivery-demo-logs | make e2e-delivery-demo-down
@@ -1731,7 +1770,7 @@ cmd_status() {
 # shard NAME — one CI shard (delivery-demo.yml runs a job per name in SHARDS):
 # the seed `up` leaves (DEMO_SEED), then the beats `play` runs. Together they
 # play every beat of the full run. A beat a shard needs to reach its own (B1
-# and B2 in reach) is played and checked again; the seed_* steps stand in for
+# and B2 in rollback) is played and checked again; the seed_* steps stand in for
 # beats another shard checks.
 SHARDS="story browser rollback reach freeze agent"
 shard() {
@@ -1739,7 +1778,7 @@ shard() {
     story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
     browser) echo "all seed_held b6 b7 b8 b9 history_beat metrics_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
-    reach) echo "payments us_bg story_b1 story_b2 reach_follow" ;;
+    reach) echo "payments us_bg reach_follow" ;;
     freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;
     agent) echo "none b_agent" ;;
     *) return 1 ;;

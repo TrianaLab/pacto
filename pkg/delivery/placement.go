@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -76,12 +78,7 @@ type PlacementPolicy struct {
 }
 
 // PlacementStatement is an in-toto Statement v1 carrying a placement policy.
-type PlacementStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     PlacementPolicy `json:"predicate"`
-}
+type PlacementStatement = PredicateStatement[PlacementPolicy]
 
 // OpenPlacementPolicy verifies a placement policy bundle with verify and
 // returns the policy. Decoding is strict; a policy with no signed time, or a
@@ -89,19 +86,16 @@ type PlacementStatement struct {
 // {service} and {environment} are filled in or that names a cluster by
 // anything but its uid, is refused.
 func OpenPlacementPolicy(bundle []byte, verify func(bundle []byte) error) (PlacementPolicy, error) {
-	var st PlacementStatement
-	if _, err := openStatement(bundle, PredicatePlacement, &st); err != nil {
+	st, _, err := openVerified(bundle, PredicatePlacement, func(PlacementStatement) error { return verify(bundle) })
+	if err != nil {
 		return PlacementPolicy{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return PlacementPolicy{}, fmt.Errorf("signature: %w", err)
 	}
 	p := st.Predicate
 	if _, err := time.Parse(time.RFC3339, p.At); err != nil {
 		return PlacementPolicy{}, errors.New("the placement policy carries no signed time (at, RFC 3339)")
 	}
 	for i, r := range p.Rules {
-		if len(r.Environments) == 0 || !dnsLabel(expandNamespace(r.Namespace, "a", "a")) {
+		if len(r.Environments) == 0 || !k8sname.Label(expandNamespace(r.Namespace, "a", "a")) {
 			return PlacementPolicy{}, fmt.Errorf("placement rule %d (%s) needs environments and a namespace that is a DNS label, with only {service} and {environment} filled in", i, r.Name)
 		}
 		for _, c := range r.ClusterUIDs {
@@ -319,6 +313,16 @@ func rungEnvironment(in PlacementInput, ns string) bool {
 	})
 }
 
+// otherRung reports whether Pacto p is tied to another rung the cluster
+// hosts, by its environment label or its namespace: it runs there, so it is
+// no candidate for in.Rung and needs no note.
+func otherRung(in PlacementInput, p PactoView) bool {
+	ns, label := p.Metadata.Namespace, p.Metadata.Labels[EnvironmentLabel]
+	return slices.ContainsFunc(in.HostedRungs, func(r string) bool {
+		return r != in.Rung && (label == r || ns == r || strings.HasSuffix(ns, "-"+r))
+	})
+}
+
 func unresolved(ns, rung, what string) string {
 	return what + " namespace " + ns + " is not tied to " + rung + ": label its Pacto " + EnvironmentLabel + "=" + rung
 }
@@ -337,6 +341,14 @@ func placeByStage(in PlacementInput) (Placement, bool, string) {
 // clusters it names.
 func (r PlacementRule) Places(service, environment string) bool {
 	return servesService(r.Services, service) && (slices.Contains(r.Environments, environment) || slices.Contains(r.Environments, "*"))
+}
+
+// PlacedNamespace is the namespace the first rule of rules that places
+// service in environment on the cluster with uid cluster renders, as
+// ResolvePlacement renders it; false when no rule places it.
+func PlacedNamespace(rules []PlacementRule, cluster, service, environment string) (string, bool) {
+	p, ok, _ := placeByPolicy(PlacementInput{Service: ServiceRef{Name: service}, Rung: environment, ClusterUID: cluster, Policy: rules})
+	return p.Namespace, ok
 }
 
 func placeByPolicy(in PlacementInput) (Placement, bool, string) {
@@ -362,14 +374,15 @@ func placeByPacto(in PlacementInput) (Placement, bool, string) {
 		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || c.Owner.Team != in.Owner {
 			continue
 		}
-		if repo, _, _ := strings.Cut(strings.TrimPrefix(c.ResolvedRef, "oci://"), "@"); repo != in.BundleRepository {
+		if repo := contract.OCIRepository(c.ResolvedRef); repo != in.BundleRepository {
 			continue
 		}
-		if !rungEnvironment(in, ns) {
+		switch {
+		case rungEnvironment(in, ns):
+			found[ns] = true
+		case !otherRung(in, p):
 			notes = append(notes, unresolved(ns, in.Rung, "the Pacto"))
-			continue
 		}
-		found[ns] = true
 	}
 	switch nss := slices.Sorted(maps.Keys(found)); len(nss) {
 	case 0:

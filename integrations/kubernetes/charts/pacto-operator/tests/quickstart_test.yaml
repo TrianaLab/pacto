@@ -23,7 +23,7 @@ tests:
       - hasDocuments: {count: 0}
         template: templates/dex-credentials.yaml
 
-  - it: the quickstart builds on profile idp
+  - it: the quickstart builds on profile platform
     values: [../values-quickstart.yaml]
     asserts:
       - contains:

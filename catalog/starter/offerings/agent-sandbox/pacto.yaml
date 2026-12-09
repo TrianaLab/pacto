@@ -1,16 +1,19 @@
-# The agent-sandbox offering: where an agent's code runs. A claim gets a
-# SandboxTemplate under an isolating RuntimeClass, a warm pool and an
-# egress allowlist (default deny), from kubernetes-sigs/agent-sandbox. It
-# pairs with an agent's mcp interface: that says which tools the agent may
-# call, the sandbox says where its code runs.
+# The agent-sandbox offering: the organization's agent-sandbox, one per
+# service. It implements the agent-sandbox interface: its parameter schema
+# is a byte-identical copy of the interface's core, and producers.yaml binds
+# the adapter each environment provisions through (gvisor by default; bind
+# kata per environment). A consumer names it in configurations[].ref with
+# the values the core accepts.
 pactoVersion: "2.6"
 service:
   name: agent-sandbox
-  version: 1.0.0
+  version: 2.0.0
   offering: agent-sandbox
   summary: Isolated sandboxes for an agent's code, under gVisor or Kata, with a warm pool and default-deny egress
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/agent-sandbox:1.0.0
 workload: service
 state:
   type: stateless
@@ -22,28 +25,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/generic.md, then the
-  # setup-agent-sandbox-controller readiness claim checks it.
-  - name: agent-sandbox-controller
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 90
-      description: What a consumer gets, how an agent claims a sandbox and what the sandbox may reach
-    - id: setup-agent-sandbox-controller
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: The agent-sandbox controller and the gvisor RuntimeClass run; the check at the end of the setup steps passes

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cache",
+  "description": "The common core of a Redis-protocol cache for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "memoryMiB": {
+      "type": "integer",
+      "description": "The memory the cache keeps, in MiB.",
+      "minimum": 64,
+      "maximum": 8192,
+      "default": 256,
+      "x-pacto-tier": "tunable"
+    },
+    "replicas": {
+      "type": "integer",
+      "description": "How many Valkey servers run: the first is the primary, the others replicate it.",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 1,
+      "x-pacto-tier": "tunable"
+    },
+    "persistence": {
+      "type": "boolean",
+      "description": "Whether the cache writes an append-only file to a volume, set once.",
+      "default": false,
+      "x-pacto-tier": "contract"
+    },
+    "evictionPolicy": {
+      "type": "string",
+      "description": "What the cache evicts when it is full.",
+      "enum": ["allkeys-lru", "allkeys-lfu", "volatile-lru", "volatile-ttl", "noeviction"],
+      "default": "allkeys-lru",
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

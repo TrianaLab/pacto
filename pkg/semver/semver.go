@@ -6,6 +6,7 @@ package semver
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/Masterminds/semver/v3"
 )
@@ -36,6 +37,21 @@ func Latest(tags []string) string {
 	return f[0]
 }
 
+// Newest is the highest release tag, else the highest prerelease, "" with
+// no version tag: orgindex.Newest's rule.
+func Newest(tags []string) string {
+	versions := Filter(tags)
+	for _, t := range versions {
+		if core, _, _ := strings.Cut(t, "+"); !strings.Contains(core, "-") {
+			return t
+		}
+	}
+	if len(versions) > 0 {
+		return versions[0]
+	}
+	return ""
+}
+
 // Compare orders two version strings for ASCENDING (oldest-first) sorting and
 // returns -1, 0 or 1. Two valid semver versions compare by semver precedence
 // (so 1.9.0 < 1.10.0 < 2.0.0 and a prerelease sorts before its release); a valid
@@ -57,3 +73,30 @@ func Compare(a, b string) int {
 		return 0 // both non-semver: equal for ordering; caller tie-breaks
 	}
 }
+
+// Version is a parsed semantic version.
+type Version = semver.Version
+
+// Mode is how [Parse] reads a version.
+type Mode int
+
+const (
+	// Lenient accepts what semver tags look like in the wild: "1.2", "v1.0.0".
+	Lenient Mode = iota
+	// Strict accepts only MAJOR.MINOR.PATCH[-pre][+build], no "v" prefix.
+	Strict
+)
+
+// Parse reads s as a version in mode m.
+func Parse(s string, m Mode) (*Version, error) {
+	if m == Strict {
+		return semver.StrictNewVersion(s)
+	}
+	return semver.NewVersion(s)
+}
+
+// Constraints is a parsed version range.
+type Constraints = semver.Constraints
+
+// NewConstraint parses a version range such as "^1.2.0".
+func NewConstraint(c string) (*Constraints, error) { return semver.NewConstraint(c) }

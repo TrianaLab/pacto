@@ -1,0 +1,105 @@
+# The externalDns adapter of the dns-record interface: an external-dns
+# DNSEndpoint holding the one record. external-dns publishes it in the zone
+# it manages and removes it when the DNSEndpoint goes, so a record composed
+# for a preview environment goes with that environment's resource.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for a name outside the allowed
+# domains, when the lists cannot be read or when the DNSEndpoint API is not
+# served. It sets condition Composed to False with the reason, and the XR
+# reads Ready False.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: dns-record-external-dns
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $record := lower (trimSuffix "." $spec.name) }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              api: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, matchName: dnsendpoints.externaldns.k8s.io}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- $domains := fromYaml (dig "resource" "data" "domains" "[]" (index $lists 0)) }}
+            {{- $ok := false }}
+            {{- if not (contains "*" $record) }}
+            {{- range $domains }}
+            {{- $d := lower (trimSuffix "." (toString .)) }}
+            {{- if and $d (or (eq $record $d) (hasSuffix (printf ".%s" $d) $record)) }}{{ $ok = true }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- if not $ok }}
+            {{- $reason = "HostNotAllowed" }}
+            {{- $message = printf "name %s is outside the installation's allowed domains" $record }}
+            {{- else if not (getExtraResources . "api") }}
+            {{- $reason = "DNSEndpointNotServed" }}
+            {{- $message = "external-dns DNSEndpoint API not served" }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: DNSRecord
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $ready := "False" }}
+            {{- with index $observed "endpoint" }}
+            {{- if dig "resource" "status" "observedGeneration" 0 . }}{{ $ready = "True" }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: externaldns.k8s.io/v1alpha1
+            kind: DNSEndpoint
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: endpoint
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              endpoints:
+                - dnsName: {{ $record }}
+                  recordType: {{ $spec.type }}
+                  targets: [{{ $spec.target | quote }}]
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: DNSRecord
+            status:
+              record: {{ printf "%s %s %s" $record $spec.type $spec.target | quote }}
+            {{- end }}

@@ -30,6 +30,8 @@ flowchart LR
 
 **Readiness and compliance** · readiness 84 → 86 (minimum 70) · compliance compliant
 
+**Vulnerabilities** · not affected: no open vulnerability in the scan of `1.4.0` at 2026-11-20T10:00:00Z
+
 <details>
 <summary><b>Fix it with an agent</b></summary>
 

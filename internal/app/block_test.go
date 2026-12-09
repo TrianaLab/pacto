@@ -285,8 +285,9 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest == "" {
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
+	// A helm wrap's Release only observes, so its chart is not inventoried.
 	p, err = k.PlanChange(t.Context(), wrapChange(2))
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ProducerResourceNotAllowed || len(p.Files) < 3 {
+	if err != nil || len(p.Refusals) != 0 || len(p.Files) < 3 {
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
 	c := wrapChange(2)
@@ -299,7 +300,7 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 // TestWrapNeverCopiesSecretValues: no file of a wrapped draft holds a
 // running secret, chosen sensitive or a credential in a URL.
 func TestWrapNeverCopiesSecretValues(t *testing.T) {
-	p, _ := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2)) // refused: its chart is not inventoried
+	p, _ := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2))
 	if len(p.Files) == 0 {
 		t.Fatal("no files drafted")
 	}
@@ -585,6 +586,12 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	e.svc.BundleStore = &testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return nil, errors.New("registry down") }}
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || !strings.Contains(page.Partial, "registry down") {
 		t.Fatalf("%+v", page)
+	}
+	// A caller with a view never makes the host pull a listed bundle its
+	// view hides: hidden, with no read to fail (sec-c SEC-C-071).
+	seen := map[string]bool{e.ir.host + "/acme/elsewhere": true}
+	if page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Visible: seen}); err != nil || len(page.Blocks) != 0 || page.Hidden != 2 || page.Partial != "" {
+		t.Fatalf("hidden entries were read: %+v %v", page, err)
 	}
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
 		t.Fatalf("absent index: %+v", page)

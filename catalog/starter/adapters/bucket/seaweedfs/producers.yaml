@@ -1,0 +1,19 @@
+# How the seaweedfs adapter implements the bucket interface: the package
+# that installs its Composition, the interface's composite kind it writes,
+# the Composition every provision picks (the interface has no class, so
+# default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/bucket-seaweedfs:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
+classes:
+  default: bucket-seaweedfs
+creates:
+  - {group: "", kind: PersistentVolumeClaim}
+  - {group: apps, kind: Deployment}
+  - {group: "", kind: Service}
+  - {group: networking.k8s.io, kind: NetworkPolicy}
+outputs:
+  keys: [AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
+  # The connection Secret the Composition writes, the only Secret it
+  # composes; a consumer's workload reads it (Pacto wires it as a
+  # connection).
+  secret: "{name}-s3"

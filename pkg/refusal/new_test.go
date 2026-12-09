@@ -153,3 +153,21 @@ func TestStalePlanSaysItOnce(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// TestOf: a refusal is itself, a "Code: why" error names its catalog
+// refusal with no path, and anything else, an informational code included,
+// is no refusal.
+func TestOf(t *testing.T) {
+	r := New(NotPublished, "to", "none")
+	if got, ok := Of(fmt.Errorf("wrapped: %w", r)); !ok || got != r {
+		t.Fatalf("a wrapped refusal: %+v %v", got, ok)
+	}
+	if got, ok := Of(errors.New("StageFrozen: a rollback failed")); !ok || got.Code != StageFrozen || got.Path != "" || got.Message != "a rollback failed" {
+		t.Fatalf("a coded message: %+v %v", got, ok)
+	}
+	for _, err := range []error{nil, errors.New("no code here"), errors.New("NoSuchCode: x"), errors.New(string(AllowedListUnchecked) + ": x")} {
+		if got, ok := Of(err); ok || got != nil {
+			t.Errorf("%v: %+v", err, got)
+		}
+	}
+}

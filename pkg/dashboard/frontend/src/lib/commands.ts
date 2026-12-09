@@ -3,7 +3,7 @@ import {
   serviceUrl, ownerUrl, graphUrl, ownersUrl, readinessUrl, compareDiffUrl,
   fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetOwnersUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
   fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl,
-  deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl,
+  deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl, settingsUrl,
 } from './router';
 import { ownerKey, ownerKeyLabel, ownerKeyKind, ownerMatchesFilter } from './owners';
 import { metricsNavItem } from './nav';
@@ -77,6 +77,9 @@ const FLEET_TAIL: Command[] = [
   { kind: 'view', label: 'Needs attention (Overview)', href: fleetAttentionUrl(), keywords: ['attention', 'problems'] },
 ];
 
+// Settings has no sidebar item: the palette reaches it where the host serves the block routes.
+const SETTINGS: Command = { kind: 'view', label: 'Settings', hint: SYSTEM, href: settingsUrl(), keywords: ['installation', 'chart values', 'configuration', 'profile', 'level'] };
+
 const LEGACY_VIEWS: Command[] = [
   { kind: 'view', label: 'Services', href: '#/' },
   { kind: 'view', label: 'Graph', href: graphUrl() },
@@ -96,12 +99,12 @@ const ACTIONS: Command[] = [
  * (a useful default). Non-empty query → every group filtered; empty groups drop.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function buildCommands(query: string, services: any[], fleet = false, delivery = false): CommandGroup[] {
+export function buildCommands(query: string, services: any[], fleet = false, delivery = false, blocks = false): CommandGroup[] {
   const q = query.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
   const groups: CommandGroup[] = [];
 
-  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL] : LEGACY_VIEWS)
+  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL, ...(blocks ? [SETTINGS] : [])] : LEGACY_VIEWS)
     .filter((v) => match(v.label) || match(v.hint || '') || (v.keywords || []).some(match));
   if (views.length) groups.push({ label: 'Views', items: views });
 

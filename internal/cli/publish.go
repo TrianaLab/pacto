@@ -65,6 +65,9 @@ func newPublishCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorde
 			opts.SignKey, _ = cmd.Flags().GetString("sign-key")
 			opts.NoTransparencyLog, _ = cmd.Flags().GetBool("no-transparency-log")
 			opts.Index, _ = cmd.Flags().GetString("index")
+			if propose != "" {
+				opts.FluxVerifies = fluxStage(cmd, d, ns, stage)
+			}
 			res, err := d.publish(svc, cmd.Context(), opts)
 			if err != nil || plan {
 				sp.Stop()
@@ -135,6 +138,19 @@ func publishArgs(cmd *cobra.Command, args []string) (path, propose, ns, stage st
 		}
 	}
 	return path, propose, ns, stage, nil
+}
+
+// fluxStage reports whether the Stage ns/stage reads its candidates from
+// a Flux OCIRepository, which then verifies the deploy artifact. A Stage
+// that cannot be read says no: proposing on it fails after the publish.
+func fluxStage(cmd *cobra.Command, d deps, ns, stage string) bool {
+	dyn, err := d.newDynamic()
+	if err != nil {
+		return false
+	}
+	c := &app.Delivery{Dynamic: dyn, Now: time.Now, ServedVersions: servedVersions(d)}
+	s, err := c.Stage(cmd.Context(), ns, stage)
+	return err == nil && s.Spec.Candidates.OCIRepositoryRef != nil
 }
 
 // publishPoll is how often --propose reads the Stage while it waits.

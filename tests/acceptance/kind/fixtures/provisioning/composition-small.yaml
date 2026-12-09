@@ -6,7 +6,7 @@ kind: Composition
 metadata:
   name: small
 spec:
-  compositeTypeRef: {apiVersion: e2e.pacto.run/v1alpha1, kind: XPostgreSQL}
+  compositeTypeRef: {apiVersion: e2e.pacto.run/v1, kind: XPostgreSQL}
   mode: Pipeline
   pipeline:
   - step: compose

@@ -135,6 +135,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
+	serveRemote(server, m.Transport)
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
@@ -203,6 +204,9 @@ func instructionsFor(a Authoring, m Modes) string {
 	}
 	if m.Delivery != nil {
 		parts = append(parts, deliveryInstructions)
+		if m.Delivery.Writes {
+			parts = append(parts, deliveryWritesInstructions)
+		}
 		if m.Delivery.Reads != nil {
 			parts = append(parts, deliveryReadsInstructions)
 		}

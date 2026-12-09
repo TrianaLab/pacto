@@ -93,6 +93,17 @@ func TestFleetOfferingsInferredListsInferredRows(t *testing.T) {
 	wantLines(t, got, "accepted as ghcr.io/acme/offerings/xbucket; accept again: pacto block plan offering/xbucket --start inferred:"+strings.TrimPrefix(from, "oci://")+
 		" --detected k8s:<namespace>/<configmap> --registry <registry> --version <version>\n")
 
+	// Candidates: the --implements hint; accepted as an adapter: no declared offering.
+	adapter := row(nil)
+	adapter.InferredOffering.Candidates = []string{"postgresql", "mysql"}
+	res.Entities = []fleet.EntityRef{adapter}
+	wantLines(t, offeringsText(t, res, "inferred", ""), "may implement postgresql, mysql: pacto block plan adapter/<name> --start inferred:"+strings.TrimPrefix(from, "oci://")+
+		" --implements <postgresql interface ref>@sha256:<digest>")
+	adapter.InferredOffering.AcceptedAs, adapter.InferredOffering.AcceptedAsAdapter = &fleet.EntityRef{Kind: fleet.KindService, Key: "ghcr.io/acme/adapters/acme-xpostgres"}, true
+	if got := offeringsText(t, res, "inferred", ""); !strings.Contains(got, "accepted as the adapter ghcr.io/acme/adapters/acme-xpostgres: no declared offering exists for it") || strings.Contains(got, "may implement") {
+		t.Errorf("accepted as an adapter:\n%s", got)
+	}
+
 	// JSON: one document with the offerings, asOf and completeness.
 	out, _, err := runRoot(t, defaultDeps(), nil, "fleet", "offerings", "--inferred", "--local", t.TempDir(), "--output-format", "json")
 	doc := decode(t, out)

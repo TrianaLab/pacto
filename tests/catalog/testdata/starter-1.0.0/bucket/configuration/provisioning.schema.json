@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bucket",
+  "description": "The parameters of an S3-compatible bucket for one service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "How the bucket is served: seaweedfs runs an S3-compatible SeaweedFS server in the service's namespace.",
+      "enum": ["seaweedfs"],
+      "x-pacto-tier": "contract"
+    },
+    "quotaGi": {
+      "type": "integer",
+      "description": "The space the bucket may use in GiB.",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 10,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

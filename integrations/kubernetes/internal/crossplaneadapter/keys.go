@@ -9,7 +9,7 @@ package crossplaneadapter
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -18,12 +18,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
 // ProducerID is the producer the adapter signs its reports as.
@@ -38,12 +40,16 @@ const (
 	SignerFile       = "provision-signer.yaml"
 	RecordTrustFile  = "records-trust.yaml"
 	HandoffTrustFile = "member-handoff.yaml"
+	// HandoffPlacementFile is, on a hub, the placement policy its promoter
+	// verified: a member's hand-off creates only what it places on that
+	// member (sec-c p12 F14).
+	HandoffPlacementFile = "member-handoff-placement.yaml"
 )
 
 // LoadKey reads the adapter's signing key from Secret namespace/name and
 // returns it with its key id. The operator creates the Secret; the adapter
 // only reads it, so it never needs to create Secrets.
-func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (ed25519.PrivateKey, string, error) {
+func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (crypto.Signer, string, error) {
 	k, err := installkey.Read(ctx, r, namespace, name)
 	if err != nil {
 		return nil, "", err
@@ -53,8 +59,8 @@ func LoadKey(ctx context.Context, r client.Reader, namespace, name string) (ed25
 
 // KeyID is the key id of the adapter key k in the Evidence Server's trust:
 // crossplane-adapter-<first 8 hex of the sha256 of its DER public key>.
-func KeyID(k ed25519.PrivateKey) string {
-	der, _ := x509.MarshalPKIXPublicKey(k.Public()) // an Ed25519 key always marshals
+func KeyID(k crypto.Signer) string {
+	der, _ := x509.MarshalPKIXPublicKey(k.Public()) // an Ed25519 or ML-DSA key always marshals
 	sum := sha256.Sum256(der)
 	return ProducerID + "-" + hex.EncodeToString(sum[:4])
 }
@@ -83,7 +89,32 @@ func LoadVerifier(dir, cluster string) (delivery.Verifier, []string, error) {
 			return nil, nil, fmt.Errorf("%s: %w", HandoffTrustFile, err)
 		}
 		t.Keys = append(t.Keys, members.HandoffKeys(cluster).Keys...)
+		// Either file's requirePostQuantum rule holds: the hand-off entry
+		// carries the hub's record trust rule.
+		for _, kind := range members.RequirePostQuantum {
+			if !slices.Contains(t.RequirePostQuantum, kind) {
+				t.RequirePostQuantum = append(t.RequirePostQuantum, kind)
+			}
+		}
 	}
 	v, err := signing.TrustVerifier(t)
 	return v, t.HandoffKeys(cluster).HandoffStreams(), err
+}
+
+// LoadHandoffPlacement is the placement policy the hub's promoter verified
+// and wrote as HandoffPlacementFile in dir; nil when the file is absent, so
+// every hand-off create or update is refused.
+func LoadHandoffPlacement(dir string) (*delivery.PlacementPolicy, error) {
+	b, err := os.ReadFile(filepath.Join(dir, HandoffPlacementFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	var p delivery.PlacementPolicy
+	if err := strictjson.Unmarshal(b, &p); err != nil {
+		return nil, fmt.Errorf("%s: %w", HandoffPlacementFile, err)
+	}
+	return &p, nil
 }

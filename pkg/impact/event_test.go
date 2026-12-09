@@ -602,3 +602,31 @@ func TestEventGateInferredNameUnverified(t *testing.T) {
 		t.Errorf("gate %s (%s), want unverified over an inferred name", res.Gate, res.GateReason)
 	}
 }
+
+// The event and diff paths build one consumer record each over the same
+// edges. Required agrees for every consumer: the diff path reads the direct
+// edge's flag, the event path "the worst path is the direct required hop",
+// which is the same fact. Path differs on purpose: the diff path shows the
+// shortest walk, the event path the walk that justifies the effect.
+func TestEventAndDiffConsumerRecordsAgree(t *testing.T) {
+	snap := buildAt(t, &fleet.Collection{Revisions: []fleet.RawRevision{
+		rev("x"), rev("b-opt", dep("x", true)), rev("c-req", dep("x", true)), rev("d", dep("x", false)),
+		rev("a", dep("b-opt", false), dep("c-req", true)),
+	}})
+	diff := Analyze(context.Background(), svcContract("x", "1.0.0", contract.Owner{Team: "x-team"}), svcContract("x", "2.0.0", contract.Owner{Team: "x-team"}),
+		nil, nil, snap, Options{})
+	ev := event(snap, EventUnavailable, "x")
+	for _, name := range []string{"a", "b-opt", "c-req", "d"} {
+		dc, ec := consumerNamed(t, diff, name), consumerNamed(t, ev, name)
+		if dc.Required != ec.Required || dc.Depth != ec.Depth || dc.Direct != ec.Direct || dc.Owner != ec.Owner ||
+			!reflect.DeepEqual(dc.Via, ec.Via) || dc.Provenance != ec.Provenance || dc.Confidence != ec.Confidence {
+			t.Errorf("%s: diff %+v, event %+v", name, dc, ec)
+		}
+	}
+	if a := consumerNamed(t, ev, "a"); !reflect.DeepEqual(a.Path, []string{"a", "c-req", "x"}) {
+		t.Errorf("event path of a = %v, want the required walk", a.Path)
+	}
+	if a := consumerNamed(t, diff, "a"); len(a.Path) != 3 || a.Path[0] != "a" || a.Path[2] != "x" {
+		t.Errorf("diff path of a = %v, want a shortest walk", a.Path)
+	}
+}

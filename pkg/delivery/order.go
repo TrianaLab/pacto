@@ -9,10 +9,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // orderFor works out what must move before a promote that blocked consumers
@@ -172,7 +173,14 @@ func verifiedCandidate(ctx context.Context, in PlanInput, m *MoveFirst, stage St
 		rng, ok, why, err := canMoveFirst(in, c, fleet.NewServiceKeyDomain(m.Domain, m.Service), m.Version, newVersion, running)
 		switch {
 		case err != nil:
-			unreadable = append(unreadable, short(d)+": "+err.Error())
+			// Pacto's own judgment of a contract it read, no call: the
+			// person reads it where it is, a restricted remote caller in
+			// fixed words (sec-c p12 fixI, fixK).
+			why := err.Error()
+			if refusal.IsRemote(ctx) {
+				why = refusal.Cause(ctx, err)
+			}
+			unreadable = append(unreadable, short(d)+": "+why)
 		case why != "":
 			rejected = append(rejected, why)
 		case ok:
@@ -246,11 +254,11 @@ func newerThan(c *contract.Contract, running string) (string, error) {
 	}
 	// Versions compared directly, not through a range: a range never lets a
 	// pre-release through, but 1.9.0-rc.1 is newer than 1.8.0.
-	cur, err := semver.NewVersion(running)
+	cur, err := semver.Parse(running, semver.Lenient)
 	if err != nil {
 		return "", fmt.Errorf("the %s running here has no usable version: %w", c.Service.Name, err)
 	}
-	cand, err := semver.NewVersion(c.Service.Version)
+	cand, err := semver.Parse(c.Service.Version, semver.Lenient)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("its version cannot be read: %w", err)
@@ -331,9 +339,9 @@ func readFrom(rev *fleet.ContractRevision, ref string) bool {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return false
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	for _, r := range []string{rev.RequestedRef, rev.ResolvedRef} {
-		if got, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(r)); got == repo {
+		if got := contract.OCIRepository(r); got == repo {
 			return true
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
@@ -82,7 +83,29 @@ func newContributionE2E(t *testing.T) *contributionE2E {
 			t.Errorf("evidence server: %v", err)
 		}
 	})
+	waitEvidenceReady(t, e.evidenceURL)
 	return e
+}
+
+// waitEvidenceReady waits for the Evidence Server's readiness probe, as a
+// load balancer would before routing a write: until its store answers, an
+// envelope is refused with store_not_ready.
+func waitEvidenceReady(t *testing.T, base string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		resp, err := http.Get(base + "/api/evidence/v1/ready") //nolint:gosec,noctx // a test-local URL
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the evidence server at %s never read ready: %v", base, err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // run runs the pacto CLI and fails the test on an error.

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
 // The refusal battery is planned from the cross-layer conformance table
@@ -27,8 +28,8 @@ const (
 )
 
 // The tools the agent reaches the MCP layer with on the dashboard's /mcp,
-// which plans no change from a block (pacto_block_plan with a block answers
-// ExecuteNeedsStdio there): the values check and the offering's own suite.
+// where pacto_block_plan answers a draft that waits for a person: the
+// values check and the offering's own suite.
 const (
 	toolBlockCheck = "pacto_block_check"
 	toolBlockTest  = "pacto_block_test"
@@ -49,6 +50,10 @@ const (
 	revisionEnvironment = "0.4.0"
 	revisionRaw         = "0.5.0"
 	revisionUnpinned    = "0.6.0"
+	// revisionSpace holds the environment values outside an offering's
+	// parameter space: the promote's pacto.environment refuses them
+	// (delivery.PromoteRefuses), so they never land for the provision gate.
+	revisionSpace = "0.7.0"
 	// atProvision: the promote lands and the provision the promoter raises
 	// refuses; atPromote: the promote itself refuses.
 	atProvision = "provision"
@@ -121,7 +126,7 @@ type battery struct {
 // unreachable are the layers a row's table cell names a code for that the
 // cluster cannot reach, by row name and layer, with why.
 var unreachable = map[string]map[string]string{
-	"unknown environment":  {layerMCP: "a golden path's planner answers it, and the dashboard's /mcp plans from a golden path only over stdio (ExecuteNeedsStdio)"},
+	"unknown environment":  {layerMCP: "a golden path's planner answers it, and the battery's MCP layer reads with the values check and the suite, which run no golden path's planner"},
 	"default out of range": {layerGate: "the provision gate judges a consumer's values, never an offering's own defaults; pacto_block_test answers it"},
 	"offering not accepted": {layerMCP: "the dashboard's block kernel reads no installation facts, so pacto_block_check cannot tell who accepted an offering; " +
 		"the consumable read leaves it out (checked before the battery)"},
@@ -131,8 +136,25 @@ var unreachable = map[string]map[string]string{
 // workload's render is compared after it is provisioned, which the wrap
 // phase does on its own Stage; an offering is in use only once the happy
 // path provisioned invoices on it, and agent-infra.sh's phase_happy then
-// deletes it as a person (over HTTP pacto_block_plan drafts only).
-var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy"}
+// deletes it as a person (over HTTP pacto_block_plan drafts only). The
+// producer, restore, environment offering, source and cluster-member rows
+// are not the offering path's: the kind suite each value names runs them.
+var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
+	"producer package not digest pinned":     "producer-install.sh",
+	"producer resource not allowed":          "producer-install.sh",
+	"producer change on a production member": "producer-install.sh",
+	"producer publisher not trusted":         "producer-install.sh",
+	"producer not installed on a member":     "producer-member.sh",
+	"restore over a non-empty namespace":     "idp-starter.sh",
+	"restore into another namespace":         "idp-starter.sh",
+	"golden path upgrade conflict":           "idp-starter.sh",
+	"adapter not conformant":                 "brownfield-crossplane.sh",
+	"provider config missing":                "environment-offerings.sh",
+	"static credentials refused":             "environment-offerings.sh",
+	"environment delete needs a person":      "environment-offerings.sh",
+	"applier overlap":                        "idp-share-blocks.sh",
+	"member in use":                          "producer-member.sh",
+}
 
 // offeringInUseRow is the conformance row phase_happy runs.
 const offeringInUseRow = "offering in use"
@@ -222,6 +244,7 @@ func planBattery(path string) (battery, error) {
 		revisionEnvironment: {Version: revisionEnvironment, At: atProvision, Environment: "production"},
 		revisionRaw:         {Version: revisionRaw, At: atPromote, Environment: "staging", RawXR: true},
 		revisionUnpinned:    {Version: revisionUnpinned, At: atProvision, Environment: "staging"},
+		revisionSpace:       {Version: revisionSpace, At: atPromote, Environment: "staging", EnvValues: map[string]any{}},
 	}
 	var errs []error
 	for _, row := range rows {
@@ -243,7 +266,7 @@ func planBattery(path string) (battery, error) {
 		}
 		b.Cases = append(b.Cases, kc)
 	}
-	for _, v := range []string{revisionParameters, revisionEnvironment, revisionRaw, revisionUnpinned} {
+	for _, v := range []string{revisionParameters, revisionEnvironment, revisionRaw, revisionSpace, revisionUnpinned} {
 		if rev := revs[v]; len(rev.Configs) > 0 || rev.RawXR && b.reaches(v) {
 			b.Revisions = append(b.Revisions, rev)
 		}
@@ -283,7 +306,14 @@ func (b *battery) plan(row conformanceRow, dir string, revs map[string]*revision
 			envs = map[string]map[string]any{"production": f.Production}
 		}
 		kc.add(layerMCP, reach{Layer: layerMCP, Tool: toolBlockCheck, Ref: "@ref:" + offeringPG + "@", Values: f.Values, Envs: envs})
-		kc.addConfig(layerGate, revs[revisionParameters], consumerConfig{Name: row.Fixture, Ref: "@ref:" + offeringPG + "@", Values: f.Values}, f.Production)
+		// The promote's pacto.environment judges only the values an
+		// environment gives: a row whose fixture sets none lands for the
+		// provision gate.
+		rev := revs[revisionParameters]
+		if delivery.PromoteRefuses(row.Kind) && f.Production != nil {
+			rev = revs[revisionSpace]
+		}
+		kc.addConfig(layerGate, rev, consumerConfig{Name: row.Fixture, Ref: "@ref:" + offeringPG + "@", Values: f.Values}, f.Production)
 	}
 	return kc, nil
 }

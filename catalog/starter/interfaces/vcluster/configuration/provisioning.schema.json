@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Virtual cluster",
+  "description": "The common core of a virtual Kubernetes cluster for one environment: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class", "kubernetesVersion"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The named size: vcluster-small caps the control plane at 1 CPU and 1Gi with a 5Gi volume, vcluster-standard at 2 CPU and 4Gi with a 20Gi volume.",
+      "enum": ["vcluster-small", "vcluster-standard"],
+      "x-pacto-tier": "contract"
+    },
+    "kubernetesVersion": {
+      "type": "string",
+      "description": "The Kubernetes minor version the virtual cluster runs, set once.",
+      "enum": ["1.35", "1.36"],
+      "default": "1.36",
+      "x-pacto-tier": "contract"
+    },
+    "ttlHours": {
+      "type": "integer",
+      "description": "How many hours after its creation the virtual cluster expires. 0, the default, never expires.",
+      "minimum": 0,
+      "maximum": 720,
+      "default": 0,
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

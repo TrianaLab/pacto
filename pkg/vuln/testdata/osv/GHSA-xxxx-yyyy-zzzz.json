@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.6.0",
+  "id": "GHSA-xxxx-yyyy-zzzz",
+  "modified": "2026-11-01T00:00:00Z",
+  "aliases": ["CVE-2026-0002"],
+  "summary": "Prototype pollution in lodash",
+  "affected": [
+    {
+      "package": {"ecosystem": "npm", "name": "lodash", "purl": "pkg:npm/lodash"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "4.17.21"}]}]
+    }
+  ],
+  "database_specific": {"severity": "CRITICAL", "github_reviewed": true}
+}

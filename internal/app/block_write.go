@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +49,7 @@ func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *de
 				err = sameSigner(c.Identity, got)
 			}
 			if err != nil {
-				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+				return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 			}
 			return nil
 		}}
@@ -127,7 +128,7 @@ func (s *Service) writeAcceptanceDraft(ctx context.Context, open func(string) (*
 			return tag, err
 		}
 	}
-	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo+": "+err.Error())
+	return "", refusal.New(refusal.VersionConflict, repo, "another run took "+acceptanceDraftPrefix+strconv.Itoa(n)+" and the next draft number in "+repo).WithCause(err)
 }
 
 // signAcceptance signs r as the person c logged in as, checks the bundle is
@@ -140,19 +141,19 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 	if err != nil {
 		return err
 	}
-	got, _, err := signing.VerifyKeyless(bundle, c.Signer.Root)
+	got, signedAt, err := signing.VerifyKeyless(bundle, c.Signer.Root)
 	if err == nil {
 		err = sameSigner(c.Identity, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written: "+err.Error())
+		return refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was written").WithCause(err)
 	}
 	_, dgst, _ := strings.Cut(p.Subject, "@")
 	if res.Record, err = s.writeAcceptance(ctx, open, p.repo, dgst, bundle); err != nil {
 		return err
 	}
 	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now())
+	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, signedAt, s.env().now()) // judged as readers judge it: from the signer's timestamp
 	return nil
 }
 
@@ -219,10 +220,92 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 		err = sameSigner(c.Identity, got)
 	}
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged").WithCause(err)
 	}
 	if err := reg.Tag(ctx, repo, digest, version); err != nil {
 		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)
 	}
 	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
+}
+
+// writeDeclaration signs d with signer and pushes it to st under the next
+// free <prefix><n> tag, returning the tag and the manifest digest. A newest
+// declaration that is no longer base, or a number another publish took
+// meanwhile, is VersionConflict: the plan it diffed against moved.
+func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, st declStore, base string, d delivery.SettingsDeclaration) (string, string, error) {
+	d.Kind = st.kind
+	r, err := s.writeRepo(BlockCallerOf(ctx).Declare.Open, st.repo)
+	var tags []string
+	if err == nil {
+		tags, err = declarationTags(ctx, r, st.prefix)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("listing the %s declarations in %s: %w", st.what(), st.repo, err)
+	}
+	newest, n := delivery.NewestTag(tags, st.prefix)
+	now := ""
+	if newest != "" {
+		desc, err := r.Resolve(ctx, newest)
+		if err != nil {
+			return "", "", fmt.Errorf("reading %s:%s: %w", st.repo, newest, err)
+		}
+		now = desc.Digest.String()
+	}
+	if now != base {
+		return "", "", refusal.New(refusal.VersionConflict, st.repo, "the newest "+st.what()+" declaration in "+st.repo+" is no longer the one the plan read: plan the change again")
+	}
+	// The tag is signed with the values, so the declaration reads under no
+	// other tag (delivery.CheckDeclarationTag).
+	tag := st.prefix + strconv.Itoa(n+1)
+	d.Tag = tag
+	bundle, err := delivery.SignSettings(ctx, signer, d)
+	if err != nil {
+		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
+	}
+	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
+	err = ocireferrer.PushWriteOnce(ctx, r, art, tag)
+	if errors.Is(err, ocireferrer.ErrTagTaken) {
+		return "", "", refusal.New(refusal.VersionConflict, st.repo, "another publish took "+tag+" in "+st.repo+": plan the change again")
+	}
+	return tag, art.ManifestDesc.Digest.String(), err
+}
+
+// WriteRepo is the one repository publishing p writes to, as the caller's
+// seen recorded its plan: the bundle repository a declaration writes, the
+// service an acceptance is attached to, a producer's repository or an
+// installation document's; "" for a change that writes no repository (an
+// environment or an adoption proposes an operation on the hub with the
+// caller's own credentials). A server scopes its push credential to it.
+func WriteRepo(p block.Plan, seen *BlockSeen) string {
+	c := p.Change
+	switch {
+	case seen != nil && seen.DeclarePlan != nil:
+		return seen.DeclarePlan.BundleRepo
+	case c.Kind == block.KindService && c.Start == nil && accepts(c):
+		if name, ok := strings.CutPrefix(c.Name, contract.OCIScheme); ok {
+			return block.ParseRef(name).Repo
+		}
+		return path.Join(c.Registry, c.Name)
+	case c.Kind == block.KindProducer:
+		return producer.Repository(c.Registry, p.Name)
+	}
+	return documentRepo(c)
+}
+
+// documentRepo is the repository of the installation document change c
+// publishes, "" for any other change.
+func documentRepo(c block.Change) string {
+	switch c.Kind {
+	case block.KindLadder:
+		return ladderStore(c.Registry).repo
+	case block.KindPolicy:
+		return gateStore(c.Registry, c.Name).repo
+	case block.KindPlacement:
+		return placementStore(c.Registry, c.Name).repo
+	case block.KindAgentAccess:
+		return agentAccessStore(c.Registry).repo
+	case block.KindSettings:
+		return settingsStore(c.Registry).repo
+	}
+	return ""
 }

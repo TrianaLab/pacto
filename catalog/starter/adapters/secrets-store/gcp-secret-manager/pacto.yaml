@@ -1,0 +1,49 @@
+# The gcpSecretManager adapter of the secrets-store interface: secrets from
+# Google Secret Manager, synced by External Secrets Operator. It honours
+# every core field and guarantee of the interface. Its extensions: region
+# (platform-owned).
+pactoVersion: "2.6"
+service:
+  name: secrets-store-gcp-secret-manager
+  version: 1.0.0
+  summary: Secrets from Google Secret Manager, synced by External Secrets Operator
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+    adapter: gcpSecretManager
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-external-secrets readiness claim checks it.
+  - name: external-secrets
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-external-secrets
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: External Secrets Operator runs and the backend is reachable through workload identity; the check at the end of the setup steps passes

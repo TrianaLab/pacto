@@ -341,3 +341,57 @@ func TestFlattenCDXLicenses(t *testing.T) {
 		})
 	}
 }
+
+func TestSBOMPurl(t *testing.T) {
+	spdx := []byte(`{"spdxVersion":"SPDX-2.3","packages":[{"name":"openssl","versionInfo":"3.0.7",
+		"externalRefs":[{"referenceCategory":"SECURITY","referenceType":"cpe23Type","referenceLocator":"cpe:2.3:a:openssl"},
+		{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:deb/debian/openssl@3.0.7"}]}]}`)
+	cdx := []byte(`{"bomFormat":"CycloneDX","components":[{"name":"lodash","version":"4.17.20","purl":"pkg:npm/lodash@4.17.20"}]}`)
+	for name, tc := range map[string]struct {
+		data   []byte
+		format string
+		purl   string
+	}{
+		"spdx":      {spdx, "spdx", "pkg:deb/debian/openssl@3.0.7"},
+		"cyclonedx": {cdx, "cyclonedx", "pkg:npm/lodash@4.17.20"},
+	} {
+		doc, err := Parse("", tc.data)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if doc.Format != tc.format || doc.Packages[0].PURL != tc.purl {
+			t.Errorf("%s: got %+v", name, doc)
+		}
+	}
+}
+
+func TestSBOMParseUnrecognized(t *testing.T) {
+	for _, data := range []string{`{"foo":1}`, `not json`} {
+		if _, err := Parse("layer", []byte(data)); err == nil {
+			t.Errorf("Parse(%q) = nil error", data)
+		}
+	}
+}
+
+// TestSBOMParseKeepsFSBehaviour pins that ParseFromFS and Parse agree on
+// every bundle file name: the suffix decides the format, never the content.
+func TestSBOMParseKeepsFSBehaviour(t *testing.T) {
+	cdx := []byte(`{"bomFormat":"CycloneDX","components":[{"name":"a","version":"1"}]}`)
+	fsys := fstest.MapFS{"sbom/bom.cdx.json": &fstest.MapFile{Data: cdx}}
+	fromFS, err := ParseFromFS(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := Parse("bom.cdx.json", cdx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(fromFS) != fmt.Sprint(direct) {
+		t.Errorf("ParseFromFS %+v != Parse %+v", fromFS, direct)
+	}
+	// A .spdx.json name is parsed as SPDX even when the content says otherwise.
+	doc, err := Parse("x.spdx.json", cdx)
+	if err != nil || doc.Format != "spdx" || len(doc.Packages) != 0 {
+		t.Errorf("suffix must decide: %+v %v", doc, err)
+	}
+}

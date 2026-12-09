@@ -461,24 +461,29 @@ func TestCIStatsFilePerService(t *testing.T) {
 	}
 }
 
+// TestCIRedactsSourceURLs: an Evidence Server URL with a user, a password
+// or a query is refused before any request (sec-c SEC-C-063), and neither
+// the refusal nor the outputs repeat the credentials.
 func TestCIRedactsSourceURLs(t *testing.T) {
 	e := newCIEnv(t)
 	e.additive(t, "reports")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1) }))
 	t.Cleanup(srv.Close)
 	url := "http://u:tok@" + strings.TrimPrefix(srv.URL, "http://") + "/?token=s"
-	dir := t.TempDir()
-	t.Setenv("GITHUB_ACTIONS", "true")
-	t.Setenv("GITHUB_STEP_SUMMARY", filepath.Join(dir, "summary.md"))
-	text, _, _ := e.run(t, "--evidence-url", url, "--stats-file", filepath.Join(dir, "run.json"))
-	js, _, _ := e.run(t, "--evidence-url", url, "--output-format", "json")
-	for name, s := range map[string]string{"stdout": text, "json": js, "summary": readFile(t, filepath.Join(dir, "summary.md")), "record": readFile(t, filepath.Join(dir, "run.reports.json"))} {
-		if strings.Contains(s, "tok") || strings.Contains(s, "token=s") {
-			t.Errorf("%s leaks the source credentials:\n%s", name, s)
+	for _, args := range [][]string{{"--evidence-url", url}, {"--evidence-url", url, "--output-format", "json"}} {
+		stdout, stderr, err := e.run(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "credentials in the URL are not allowed") {
+			t.Fatalf("%v: err %v", args, err)
+		}
+		for name, s := range map[string]string{"stdout": stdout, "stderr": stderr, "error": err.Error()} {
+			if strings.Contains(s, "tok") || strings.Contains(s, "token=s") {
+				t.Errorf("%s leaks the source credentials:\n%s", name, s)
+			}
 		}
 	}
-	if !strings.Contains(js, "(redacted)") {
-		t.Fatalf("no redacted source in:\n%s", js)
+	if n.Load() != 0 {
+		t.Fatalf("the Evidence Server got %d requests", n.Load())
 	}
 }
 

@@ -10,12 +10,17 @@
 # uiCallsOnlyMappedOperations read it.
 agent-prompt: {tool: fix_problem} # with fix_all_in_scope and prepare_decision: the MCP prompts give the same text
 block-check: {tool: pacto_block_check}
+block-draft-plan: {person-only: AgentsMayNotApprove} # a person plans an agent's draft again before signing it
+block-draft-publish: {person-only: AgentsMayNotApprove} # a person publishes an agent's draft with their own signature
+block-draft-withdraw: {tool: pacto_block_withdraw}
+block-drafts: {tool: pacto_block_drafts}
 block-get: {tool: pacto_block_get}
 block-list: {tool: pacto_block_list}
 block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
+delivery-adoptions: {tool: pacto_block_plan}
 delivery-autonomy: {tool: pacto_delivery_autonomy}
 delivery-blame: {tool: pacto_delivery_blame}
 delivery-caller: {tool: pacto_delivery_caller}
@@ -36,6 +41,7 @@ delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
+fleet-affected: {tool: pacto_fleet_affected}
 fleet-attention: {tool: pacto_fleet_attention}
 fleet-create-service: {tool: pacto_block_plan}
 fleet-create-service-accept: {tool: pacto_block_publish}

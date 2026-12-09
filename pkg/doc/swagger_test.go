@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -326,8 +328,7 @@ func TestServeSwaggerOnListener_JSONSpec(t *testing.T) {
 		t.Error("expected JSON spec content")
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
@@ -360,8 +361,7 @@ func TestServeSwaggerOnListener_SpecNotFound(t *testing.T) {
 		t.Errorf("expected 404 for missing spec, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_MultiSpec(t *testing.T) {
@@ -437,8 +437,7 @@ paths: {}
 		t.Error("expected spec data-url for api")
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {
@@ -468,8 +467,7 @@ func TestServeSwaggerOnListener_404ForUnknownPaths(t *testing.T) {
 		t.Errorf("expected 404, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
@@ -504,8 +502,7 @@ func TestServeSwaggerOnListener_InvalidSpec(t *testing.T) {
 		t.Errorf("expected 500 for invalid spec, got %d", resp.StatusCode)
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_TargetProxy(t *testing.T) {
@@ -615,8 +612,7 @@ paths: {}
 		t.Errorf("expected proxied query, got %q", bodyStr)
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestServeSwaggerOnListener_PerInterfaceTargets(t *testing.T) {
@@ -739,8 +735,7 @@ paths: {}
 		t.Error("expected data-proxy-url attribute in multi-spec page with targets")
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestProxyHandler_MissingScalarURL(t *testing.T) {
@@ -776,6 +771,27 @@ func TestProxyHandler_UpstreamUnreachable(t *testing.T) {
 
 	if rr.Code != http.StatusBadGateway {
 		t.Errorf("expected 502, got %d", rr.Code)
+	}
+}
+
+// TestProxyHandler_RedirectIsNotFollowed: an allowed target that redirects to
+// another address gets its 3xx handed back to the browser, and the proxy never
+// requests the address the redirect names.
+func TestProxyHandler_RedirectIsNotFollowed(t *testing.T) {
+	var reached atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer other.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/latest/meta-data/", http.StatusFound)
+	}))
+	defer upstream.Close()
+
+	handler := newProxyHandler([]string{upstream.URL})
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/proxy?scalar_url="+url.QueryEscape(upstream.URL+"/x"), nil))
+
+	if rr.Code != http.StatusFound || reached.Load() {
+		t.Fatalf("got %d, redirect target reached %v: want the 302 handed back and the target never requested", rr.Code, reached.Load())
 	}
 }
 
@@ -946,8 +962,7 @@ paths: {}
 		t.Error("expected title in multi-spec page")
 	}
 
-	cancel()
-	<-errCh
+	stopServe(t, cancel, errCh)
 }
 
 func TestProxyHandler_InvalidTargetURL(t *testing.T) {
@@ -1053,5 +1068,14 @@ func TestOverrideServers_InvalidJSON(t *testing.T) {
 	_, err := overrideServers([]byte(`{invalid`), "http://localhost:8080")
 	if err == nil {
 		t.Error("expected error for invalid JSON")
+	}
+}
+
+// stopServe cancels a server's context and checks the error it stopped with.
+func stopServe(t *testing.T, cancel context.CancelFunc, errCh <-chan error) {
+	t.Helper()
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Errorf("serve: %v", err)
 	}
 }

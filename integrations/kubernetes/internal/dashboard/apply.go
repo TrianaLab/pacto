@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	corev1 "k8s.io/api/core/v1"
@@ -163,6 +165,7 @@ func authEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
 	// only when the install chose anonymous access.
 	if a.AllowAnonymous && a.IssuerURL == "" && !a.TokenLogin {
 		add("PACTO_DASHBOARD_ALLOW_ANONYMOUS", "true")
+		add("PACTO_DASHBOARD_ALLOWED_HOSTS", a.AllowedHosts)
 	}
 	if a.mcpServed() {
 		add("PACTO_DASHBOARD_MCP", "true")
@@ -194,6 +197,9 @@ func declareEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
 		if kv[1] != "" {
 			env = append(env, corev1ac.EnvVar().WithName(kv[0]).WithValue(kv[1]))
 		}
+	}
+	if cfg.DraftsTTL > 0 {
+		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_DRAFTS_TTL").WithValue(cfg.DraftsTTL.String()))
 	}
 	if a.SignClientSecretName != "" {
 		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_SIGN_CLIENT_SECRET").WithValueFrom(corev1ac.EnvVarSource().
@@ -363,11 +369,16 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 		env = append(env, corev1ac.EnvVar().WithName(ObservationEnvVar).WithValue(obs))
 	}
 
+	// The root filesystem is read-only: /tmp is the scratch folder a plan
+	// packs its bundle in (pacto block plan of a workload or a claim) and
+	// removes, bounded so a plan cannot fill the node.
 	volumeMounts := []*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName("cache").WithMountPath("/home/pacto/.cache/pacto"),
+		corev1ac.VolumeMount().WithName("tmp").WithMountPath("/tmp"),
 	}
 	volumes := []*corev1ac.VolumeApplyConfiguration{
 		corev1ac.Volume().WithName("cache").WithEmptyDir(corev1ac.EmptyDirVolumeSource()),
+		corev1ac.Volume().WithName("tmp").WithEmptyDir(corev1ac.EmptyDirVolumeSource().WithSizeLimit(resource.MustParse("256Mi"))),
 	}
 
 	// Observation sources mount read-only: the dashboard is a reader of someone
@@ -445,6 +456,7 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 				WithLabels(Labels()).
 				WithSpec(corev1ac.PodSpec().
 					WithServiceAccountName(Name).
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(
 						corev1ac.PodSecurityContext().
 							WithRunAsNonRoot(true).

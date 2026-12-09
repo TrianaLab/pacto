@@ -141,7 +141,7 @@ func TestFleetSearchHandler_InvalidFilter(t *testing.T) {
 
 func TestFleetGetHandler_Service(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "orders"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "orders"})
 	var out fleet.ServiceView
 	decode(t, res, &out)
 	if out.Service == nil || out.Service.Name != "orders" {
@@ -161,7 +161,7 @@ func TestFleetGetHandler_Service(t *testing.T) {
 
 func TestFleetGetHandler_Target(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"target": "prod/k8s/orders"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "prod/k8s/orders"})
 	var out fleet.TargetView
 	decode(t, res, &out)
 	if out.Target == nil || out.Target.Name != "orders" {
@@ -174,7 +174,7 @@ func TestFleetGetHandler_Target(t *testing.T) {
 
 func TestFleetGetHandler_Neither(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{})
 	if !res.IsError {
 		t.Error("expected error when neither service nor target is provided")
 	}
@@ -182,7 +182,7 @@ func TestFleetGetHandler_Neither(t *testing.T) {
 
 func TestFleetGetHandler_TargetNotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"target": "ghost"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown target")
 	}
@@ -190,7 +190,7 @@ func TestFleetGetHandler_TargetNotFound(t *testing.T) {
 
 func TestFleetGetHandler_ServiceNotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "ghost"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown service")
 	}
@@ -407,8 +407,8 @@ func TestSafety_ReadOnly(t *testing.T) {
 	}
 	// Exercise every handler, including read paths that build derived views.
 	_ = callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{})
-	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "orders"})
-	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"target": "prod/k8s/orders"})
+	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "orders"})
+	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "prod/k8s/orders"})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "orders", "transitive": true})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "payments", "direction": "dependents"})
 	_ = callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{"needs_attention": true})
@@ -1006,7 +1006,7 @@ func TestMCPFleetGetCarriesLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap)), map[string]any{"target": string(fleet.NewTargetKey("shop", fleet.SourceKindKubernetes, "Deployment/payments"))})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"target": string(fleet.NewTargetKey("shop", fleet.SourceKindKubernetes, "Deployment/payments"))})
 	var out struct {
 		Target struct {
 			Link *struct {
@@ -1035,7 +1035,7 @@ func TestMCPFleetGetCarriesContribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap)), map[string]any{"service": "checkout"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"service": "checkout"})
 	var out struct {
 		Service struct {
 			Declaration  string `json:"declaration"`

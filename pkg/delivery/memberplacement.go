@@ -133,12 +133,14 @@ func newestConfirmation(requests []VerifiedRequest, service ServiceRef, env stri
 // does not host env.
 func memberHosts(s ClusterJoinState, env string, rule *PlacementRule) (evidence, why string) {
 	switch {
+	case rule == nil && producedFor(s, env):
+		// Placed even before it takes requests: its environment's
+		// readiness holds it until it does (EnvironmentReadiness).
+		return "produced for environment " + s.Provision.Environment + " by " + cmp.Or(s.Provision.Offering, "an offering"), ""
 	case s.Requests == nil:
 		return "", "does not take requests: set delivery.remote.enabled, a registry and delivery there"
 	case rule != nil:
 		return "placement rule " + rule.Name, ""
-	case producedFor(s, env):
-		return "produced for environment " + s.Provision.Environment + " by " + cmp.Or(s.Provision.Offering, "an offering"), ""
 	case len(s.Requests.Environments) == 0:
 		return "", "advertises no environment: name it in a placement rule"
 	case slices.ContainsFunc(s.Requests.Environments, func(e string) bool { return SameEnvironment(e, env) }):

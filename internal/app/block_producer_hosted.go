@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -22,6 +24,32 @@ const (
 	starterProvider = "provider"
 	starterKinds    = "kinds"
 )
+
+// hostedOutputs is the value only the hosted check reads: the outputs of
+// the offering the producer makes (as its producers file spells them),
+// whose one connection Secret the producer may compose.
+const hostedOutputs = "offeringOutputs"
+
+// offeringOutputs is c without the hostedOutputs value, and the outputs it
+// names; a value that is not an outputs block is ArgumentInvalid.
+func offeringOutputs(c block.Change) (block.Change, producer.Outputs, error) {
+	var out producer.Outputs
+	v, ok := valuesOf(c)[hostedOutputs]
+	if !ok {
+		return c, out, nil
+	}
+	raw, _ := json.Marshal(v) // decoded JSON values always marshal
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		return c, out, refusal.New(refusal.ArgumentInvalid, hostedOutputs, "the outputs of the offering the producer makes, as its producers file spells them: "+err.Error())
+	}
+	edit := *c.Edit
+	edit.Values = maps.Clone(edit.Values)
+	delete(edit.Values, hostedOutputs)
+	c.Edit = &edit
+	return c, out, nil
+}
 
 // hosted is c with the files of the hosted producer it plans: a scratch
 // start's folder (a chart when it holds Chart.yaml, else the person's own

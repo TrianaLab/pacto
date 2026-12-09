@@ -1,0 +1,104 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "crossplane-adapter",
+      "app.kubernetes.io/managed-by": "pacto",
+      "app.kubernetes.io/name": "pacto-crossplane-adapter"
+    },
+    "annotations": {
+      "pacto.trianalab.io/checksum-records-trust": "sum"
+    }
+  },
+  "spec": {
+    "volumes": [
+      {
+        "name": "records-trust",
+        "configMap": {
+          "name": "pacto-crossplane-adapter-trust"
+        }
+      },
+      {
+        "name": "registry-credentials",
+        "secret": {
+          "secretName": "creds",
+          "items": [
+            {
+              "key": ".dockerconfigjson",
+              "path": "config.json"
+            }
+          ]
+        }
+      }
+    ],
+    "containers": [
+      {
+        "name": "crossplane-adapter",
+        "image": "img:v1",
+        "command": [
+          "/crossplane-adapter"
+        ],
+        "args": [
+          "--records-repository=r.io/records",
+          "--records-trust=/etc/pacto/records-trust",
+          "--evidence-url=http://pacto-evidence.ns.svc:8686",
+          "--key-secret=pacto-crossplane-adapter-key",
+          "--state-configmap=pacto-crossplane-adapter-state",
+          "--namespace=ns"
+        ],
+        "env": [
+          {
+            "name": "PACTO_INSECURE_REGISTRIES",
+            "value": "registry.local:5000"
+          },
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/etc/pacto/registry"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "memory": "256Mi"
+          },
+          "requests": {
+            "cpu": "10m",
+            "memory": "64Mi"
+          }
+        },
+        "volumeMounts": [
+          {
+            "name": "records-trust",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/records-trust"
+          },
+          {
+            "name": "registry-credentials",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/registry"
+          }
+        ],
+        "securityContext": {
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "readOnlyRootFilesystem": true,
+          "allowPrivilegeEscalation": false
+        }
+      }
+    ],
+    "serviceAccountName": "pacto-crossplane-adapter",
+    "securityContext": {
+      "runAsUser": 65532,
+      "runAsNonRoot": true,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "imagePullSecrets": [
+      {
+        "name": "regcred"
+      }
+    ]
+  }
+}

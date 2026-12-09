@@ -17,6 +17,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/memberlink"
@@ -223,11 +224,13 @@ func TestViewerBoundsAndFailures(t *testing.T) {
 	if _, err := v.Query(context.Background(), Person{User: "x"}, q); err != nil || len(v.views) != 1 {
 		t.Errorf("a full view cache did not start over: %d views, %v", len(v.views), err)
 	}
+	v.answers = boundedmap.Map[string, verdict]{}
 	for i := range maxAnswers {
-		v.answers[string(rune(i))] = verdict{}
+		v.answers.Put(string(rune(i)), verdict{}, maxAnswers)
 	}
-	if _, err := v.Query(context.Background(), Person{User: "y"}, q); err != nil || len(v.answers) != 2 {
-		t.Errorf("a full answer cache did not start over: %d answers, %v", len(v.answers), err)
+	_, err = v.Query(context.Background(), Person{User: "y"}, q)
+	if _, kept := v.answers.Get(string(rune(0))); err != nil || kept {
+		t.Errorf("a full answer cache did not start over: %v", err)
 	}
 }
 
@@ -880,5 +883,29 @@ func TestAuthnResourcesAreReviewable(t *testing.T) {
 		if !seen[r] {
 			t.Errorf("%s (%s/%s) is reviewable by a member but never reviewed by the hub", kind, r.Group, r.Resource)
 		}
+	}
+}
+
+// TestScopedViewerShowsStageTiedRegistryService: a registry-only service a
+// Stage in a namespace alice reads delivers shows to her; an untied one, and
+// one a Stage in a namespace she may not read delivers, stay hidden.
+func TestScopedViewerShowsStageTiedRegistryService(t *testing.T) {
+	v, _ := scopedViewer(t)
+	rev := func(name string) fleet.RawRevision {
+		c := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "0.1.0", Owner: contract.Owner{Team: "t"}}}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "acme", Digest: "sha256:" + name}
+	}
+	col := &fleet.Collection{
+		Targets:   []fleet.RawTarget{{Scope: "payments", Kind: fleet.SourceKindKubernetes, Name: "svc-payments", Service: "svc-payments"}},
+		Revisions: []fleet.RawRevision{rev("invoices"), rev("unrelated"), rev("books")},
+		StageTies: []fleet.StageTie{{Namespace: "payments", Service: "invoices"}, {Namespace: "ledger", Service: "books"}},
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("k8s", "kubernetes", col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.Query(context.Background(), alice, fleet.NewQuery(snap))
+	if err != nil || !slices.Equal(services(got), []string{"invoices", "svc-payments"}) {
+		t.Errorf("alice sees %v, %v", services(got), err)
 	}
 }

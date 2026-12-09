@@ -148,11 +148,11 @@ func duration(d time.Duration) string {
 
 // IntentDiffers names what makes spec's intent digest differ from want when
 // leaving it out gives want: a propose that passes a reason or an
-// on-behalf-of person or a cause the plan did not have. "" when that does not
+// on-behalf-of person, a cause or a source switch the plan did not have. "" when that does not
 // explain it.
 func IntentDiffers(spec OperationSpec, stage StageSpec, want string) string {
-	noReason, noBehalf, neither, noCause := spec, spec, spec, spec
-	noReason.Reason, noBehalf.OnBehalfOf, noCause.Cause = "", nil, nil
+	noReason, noBehalf, neither, noCause, noSource := spec, spec, spec, spec, spec
+	noReason.Reason, noBehalf.OnBehalfOf, noCause.Cause, noSource.Source = "", nil, nil, nil
 	neither.Reason, neither.OnBehalfOf = "", nil
 	switch {
 	case spec.Reason != "" && IntentDigest(noReason, stage) == want:
@@ -163,6 +163,8 @@ func IntentDiffers(spec OperationSpec, stage StageSpec, want string) string {
 		return "reason and on-behalf-of person"
 	case spec.Cause != nil && IntentDigest(noCause, stage) == want:
 		return "cause"
+	case spec.Source != nil && IntentDigest(noSource, stage) == want:
+		return "source switch"
 	}
 	return ""
 }

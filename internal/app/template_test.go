@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"errors"
 	"io/fs"
@@ -20,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -247,12 +250,12 @@ type signedRegistry struct {
 	svc          *Service
 }
 
-func pushGoldenPath(t *testing.T, key ed25519.PrivateKey) *signedRegistry {
+func pushGoldenPath(t *testing.T, key crypto.Signer) *signedRegistry {
 	t.Helper()
 	return pushGoldenPathTo(t, provenanceTestRegistry(t), key)
 }
 
-func pushGoldenPathTo(t *testing.T, reg *provRegistry, key ed25519.PrivateKey) *signedRegistry {
+func pushGoldenPathTo(t *testing.T, reg *provRegistry, key crypto.Signer) *signedRegistry {
 	t.Helper()
 	client := oci.NewClient(anonymous, oci.WithInsecureRegistries(reg.host))
 	c, err := contract.Parse(strings.NewReader(goldenPathYAML))
@@ -328,6 +331,32 @@ func TestVerifyTemplateSignature(t *testing.T) {
 	signed.failWhen(func(r *http.Request) bool { return strings.Contains(r.URL.Path, "/referrers/") })
 	if _, err := signed.svc.verifyTemplate(t.Context(), signed.repo, signed.digest, &delivery.TrustConfig{Keys: []delivery.TrustedKey{templateKey(t, "platform", pub)}}); err == nil {
 		t.Error("a referrers error verified")
+	}
+}
+
+// TestVerifyTemplateRequiresPostQuantum: under requirePostQuantum: [template]
+// an ML-DSA template key verifies a golden path it signed, and a classical
+// signature is refused with PostQuantumSignatureRequired, whether a
+// classical key the config lists made it or no listed key verifies it.
+func TestVerifyTemplateRequiresPostQuantum(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	edPub, ed, _ := ed25519.GenerateKey(rand.Reader)
+	pq, classical := pushGoldenPath(t, ml), pushGoldenPath(t, ed)
+	rule := func(keys ...delivery.TrustedKey) *delivery.TrustConfig {
+		return &delivery.TrustConfig{Keys: keys, RequirePostQuantum: []string{delivery.RoleTemplate}}
+	}
+	if step, err := pq.svc.verifyTemplate(t.Context(), pq.repo, pq.digest, rule(templateKey(t, "pq", ml.Public()))); err != nil || step.Status != fleet.StepStatusDone {
+		t.Fatalf("an ML-DSA golden path: %+v %v", step, err)
+	}
+	for name, trust := range map[string]*delivery.TrustConfig{
+		"classical key listed": rule(templateKey(t, "ed", edPub)),
+		"only an ML-DSA key":   rule(templateKey(t, "pq", ml.Public())),
+	} {
+		_, err := classical.svc.verifyTemplate(t.Context(), classical.repo, classical.digest, trust)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.PostQuantumSignatureRequired {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

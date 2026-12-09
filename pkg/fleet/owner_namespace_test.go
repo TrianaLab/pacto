@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -263,7 +264,7 @@ func TestOwnerNamespace_KeysRoundTripAwkwardOwnerNames(t *testing.T) {
 			{(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: n}).String(), fmt.Sprintf("t%d", i)},
 			{(contract.OwnerKey{Kind: contract.OwnerKindDRI, Value: n}).String(), fmt.Sprintf("d%d", i)},
 		} {
-			if !containsStr(roster, tc.key) {
+			if !slices.Contains(roster, tc.key) {
 				t.Errorf("the roster is missing %q", tc.key)
 			}
 			if got := serviceKeys(t, q, EntityFilter{Kinds: []EntityKind{KindService}, OwnerKey: tc.key}); fmt.Sprint(got) != "["+tc.svc+"]" {

@@ -110,3 +110,21 @@ func TestPrincipalErrorIsRefusal(t *testing.T) {
 		t.Fatalf("text changed: %q", err.Error())
 	}
 }
+
+// TestProposeAgentTypeItMayNotRaise: an agent's propose of a type only a
+// person raises is refused NotPermitted, as its plan predicts, before an
+// Operation is created.
+func TestProposeAgentTypeItMayNotRaise(t *testing.T) {
+	t.Parallel()
+	d, c, _ := deliveryFixture(t, agentUser, nil, nil)
+	_, plan, err := d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeFreeze, OnBehalfOf: "dana"})
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.NotPermitted || !strings.Contains(r.Message, "an agent may not raise") || plan.IntentDigest == "" {
+		t.Fatalf("an agent's freeze: %v %+v", err, plan)
+	}
+	for _, a := range c.Actions() {
+		if a.GetVerb() == "create" && a.GetResource().Resource == "operations" {
+			t.Fatal("an Operation was created")
+		}
+	}
+}

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -78,6 +80,15 @@ func TestRowOfReadyFix(t *testing.T) {
 	}
 	if row := RowOf(rowStage(LevelAdvise, StageStatus{Conditions: []Condition{{Type: ConditionReady, Status: "Unknown", Reason: ReadyReasonApplierNotOCI}}}), RowInput{}); row.ReadyFix != "" {
 		t.Errorf("only a False Ready has a fix: %q", row.ReadyFix)
+	}
+}
+
+// TestRowOfUnplannedChange: a row carries the Stage's newest change
+// without a plan, so every surface shows the finding.
+func TestRowOfUnplannedChange(t *testing.T) {
+	u := &UnplannedChange{Manager: "kubectl-edit", Workload: "Deployment payments", At: "2027-01-01T00:00:00Z", Operation: "unplanned-1"}
+	if got := RowOf(rowStage(LevelAdvise, StageStatus{Pointer: rowRun, UnplannedChange: u}), RowInput{}).UnplannedChange; got != u {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -177,7 +188,7 @@ func TestPromoteOffer(t *testing.T) {
 	read := map[string]Described{rowNext: {Version: "1.1.0"}}
 	checkOffer(t, "promote", false, []offerCase{
 		{name: "person", status: cand, caller: rowCaller(ClassHuman), read: read, available: true, reason: "promotes 1.1.0"},
-		{name: "agent, unread version", status: cand, caller: rowCaller(ClassAgent), available: true, reason: "promotes sha256:222222222222"},
+		{name: "agent, unread version", status: cand, caller: rowCaller(ClassAgent), available: true, reason: "promotes sha256:222222222222…"},
 		{name: "break-glass", status: cand, caller: rowCaller(ClassBreakGlass), available: false, reason: "a break-glass caller may not raise a promote"},
 		{name: "controller", status: cand, caller: rowCaller(ClassController), read: read, available: true, reason: "promotes 1.1.0"},
 		{name: "frozen", status: frozen, caller: rowCaller(ClassHuman), read: read, available: true,
@@ -244,9 +255,9 @@ func TestFreezeOffer(t *testing.T) {
 	read := map[string]Described{rowRun: {Version: "1.0.0"}}
 	checkOffer(t, "freeze", true, []offerCase{
 		{name: "person", status: running, caller: rowCaller(ClassHuman), read: read, available: true, reason: "freezes the Stage on 1.0.0"},
-		{name: "unread version", status: running, caller: rowCaller(ClassBreakGlass), available: true, reason: "freezes the Stage on sha256:111111111111"},
+		{name: "unread version", status: running, caller: rowCaller(ClassBreakGlass), available: true, reason: "freezes the Stage on sha256:111111111111…"},
 		{name: "agent", status: running, caller: rowCaller(ClassAgent), available: false, reason: "an agent may not raise a freeze"},
-		{name: "controller", status: running, caller: rowCaller(ClassController), available: true, reason: "freezes the Stage on sha256:111111111111"},
+		{name: "controller", status: running, caller: rowCaller(ClassController), available: true, reason: "freezes the Stage on sha256:111111111111…"},
 	})
 	for name, st := range map[string]StageStatus{"frozen": {Pointer: rowRun, Frozen: true}, "empty": {}} {
 		if o := offerOf(RowOf(rowStage(LevelAdvise, st), RowInput{Caller: rowCaller(ClassHuman), WithService: true}), "freeze"); o != nil {
@@ -365,7 +376,7 @@ func TestStageStateMatchesBoard(t *testing.T) {
 func TestClassPhrase(t *testing.T) {
 	for c, want := range map[ActorClass]string{ClassHuman: "a person", ClassAgent: "an agent", ClassBreakGlass: "a break-glass caller",
 		ClassController: "a controller", "robot": "a robot caller"} {
-		if got := classPhrase(c); got != want {
+		if got := ClassPhrase(c); got != want {
 			t.Errorf("%s: %q", c, got)
 		}
 	}
@@ -484,6 +495,9 @@ func TestUndoOfferForBlame(t *testing.T) {
 	if o := UndoOfferFor(running, nil, errors.New("forbidden"), human); o == nil || o.Available || o.Reason != "could not read its history: forbidden" {
 		t.Fatalf("error %+v", o)
 	}
+	if o := UndoOfferFor(running, nil, refusal.CauseErr(refusal.Remote(context.Background()), errors.New("dial tcp 10.0.0.1:443")), human); o.Reason != "could not read its history: "+refusal.CauseHidden {
+		t.Fatalf("remote error %+v", o)
+	}
 	if o := UndoOfferFor(running, nil, nil, human); o != nil {
 		t.Fatalf("nil blame %+v", o)
 	}
@@ -540,6 +554,9 @@ func TestNarrowOffersFailsClosed(t *testing.T) {
 	}
 	expectNarrowed(t, rows[2], "your Kubernetes RBAC does not let you create Operations in denied")
 	expectNarrowed(t, rows[3], "Pacto could not ask the apiserver whether you may create Operations in broken (timeout), so nothing is offered")
+	remote := []*StageRow{row("broken", true)}
+	NarrowOffers(refusal.Remote(context.Background()), remote, can)
+	expectNarrowed(t, remote[0], "Pacto could not ask the apiserver whether you may create Operations in broken ("+refusal.CauseHidden+"), so nothing is offered")
 }
 
 // expectNarrowed: r offers nothing, every offer that was available says

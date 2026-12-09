@@ -63,6 +63,8 @@ func newInstallSurfaces(t *testing.T) *installSurfaces {
 	t.Helper()
 	k := block.NewKernel(block.Options{Registry: installParityBlocks{}, Facts: func(context.Context) block.Facts {
 		return block.Facts{Producers: map[string][]block.InstalledProducer{"eu-prod": {}}}
+	}, Uses: func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "orders", Environment: "production"}, {Hidden: true}}, nil
 	}})
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel { return k }
@@ -155,6 +157,25 @@ func TestBlockGetSchemaDetailParity(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(cli); !strings.Contains(string(raw), `"description":"The disk."`) {
 		t.Fatalf("%s", raw)
+	}
+}
+
+// TestBlockGetConsumersHistoryParity (A39): pacto block get --detail
+// consumers and history -o json, pacto_block_get and GET /api/block/get
+// answer the same page for one offering: who uses it, the hidden use
+// counted, and its published versions.
+func TestBlockGetConsumersHistoryParity(t *testing.T) {
+	s := newInstallSurfaces(t)
+	ref := "oci://reg.io/acme/offerings/pg:1.0.0@sha256:pg"
+	for detail, want := range map[string]string{"consumers": `"consumers":[{"environment":"production","service":"orders"}],"hidden":1`,
+		"history": `"versions":[{"digest":"sha256:pg","ref":"reg.io/acme/offerings/pg:1.0.0@sha256:pg","version":"1.0.0"}]`} {
+		cli, mcp, route := s.answers(t, ref, detail, detail, nil)
+		if !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli, route) {
+			t.Fatalf("%s:\n cli   %v\n mcp   %v\n route %v", detail, cli, mcp, route)
+		}
+		if raw, _ := json.Marshal(cli); !strings.Contains(string(raw), want) {
+			t.Fatalf("%s: %s", detail, raw)
+		}
 	}
 }
 

@@ -27,7 +27,7 @@ import (
 func (re *recEnv) envConcluded(name string, seq int64, outcome delivery.Outcome, edit ...func(*dv1.Operation)) *dv1.Operation {
 	re.t.Helper()
 	c := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Configuration: "environment", Produces: envoffering.ProducesCluster,
-		Namespace: delivery.EnvironmentNamespace, Name: "pr-482"}
+		Namespace: delivery.EnvironmentNamespaceOf("pr-482"), Name: "pr-482"}
 	o := envOp(name, "pr-482", promoterSA)
 	o.Spec.Params = delivery.Params{To: contractRef(c1), PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c})}
 	o.Spec.RequestedBy = &delivery.PublisherIdentity{Subject: "agent@acme", Class: delivery.ClassAgent}
@@ -178,11 +178,11 @@ func TestEnvironmentRecorderFailures(t *testing.T) {
 func TestEnvironmentRecorderStreamAndIntentFailures(t *testing.T) {
 	re := newRecEnv(t)
 	re.envConcluded("e1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Name = "moved" })
-	re.fails["patch/Operation"] = true
+	re.fails["update/Operation"] = true
 	if res := re.recordEnv("e1"); res.RequeueAfter != re.rec.Poll || re.getOp("e1").Status.Record != nil {
 		t.Fatalf("an unmarked intent: %+v", res)
 	}
-	re.fails["patch/Operation"] = false
+	re.fails["update/Operation"] = false
 	re.recordEnv("e1")
 	re.envConcluded("e2", 2, delivery.Rejected)
 	re.reg.fault = func(req *http.Request) bool {

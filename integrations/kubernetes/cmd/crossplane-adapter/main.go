@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
@@ -30,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -60,6 +60,9 @@ func run(args []string) error {
 		"The namespace of the key Secret and the state ConfigMap.")
 	interval := fs.Duration("interval", crossplaneadapter.DefaultInterval, "How often the adapter reads new intents.")
 	insecure := fs.String("insecure-registries", "", "Comma-separated registry hosts reached over plain HTTP.")
+	registry := fs.String("registry", "",
+		"The installation's registry (host/path): a member's hand-off change pulls offerings and adapters only under it. "+
+			"Empty refuses every hand-off change.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -92,12 +95,16 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	placement, err := crossplaneadapter.LoadHandoffPlacement(*trust)
+	if err != nil {
+		return err
+	}
 	key, keyID, err := crossplaneadapter.LoadKey(ctx, kube, *namespace, *keySecret)
 	if err != nil {
 		return err
 	}
 	// The registry credentials are the mounted Docker config (DOCKER_CONFIG).
-	extra := strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' })
+	extra := flagx.SplitList(*insecure)
 	hosts := slices.Concat(oci.EnvInsecureRegistries(), extra)
 	repo, err := ocireferrer.Open(*records, ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: hosts})
 	if err != nil {
@@ -107,7 +114,8 @@ func run(args []string) error {
 	log := ctrl.Log.WithName("crossplane-adapter")
 	log.Info("starting the Pacto Crossplane adapter", "version", version, "cluster", cluster, "keyId", keyID,
 		"evidence", *evidenceURL != "", "handoffs", len(handoffs))
-	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Dynamic: dyn,
+	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Placement: placement,
+		Registry: *registry, Dynamic: dyn,
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
 		Interval: *interval, Log: log}

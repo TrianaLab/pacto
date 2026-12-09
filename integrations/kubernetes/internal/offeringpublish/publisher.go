@@ -15,7 +15,7 @@ package offeringpublish
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -46,6 +46,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // OfferingInterval is how often the operator maps the XRDs.
@@ -73,7 +74,7 @@ type Config struct {
 	// registry never write one repository.
 	ClusterID string
 	// Key is the installation key.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes.
 	Keychain authn.Keychain
 	Insecure []string
@@ -94,7 +95,7 @@ func ForOperator(cfg Config) (*Publisher, error) {
 	if cfg.Registry == "" || len(cfg.Watched) > 0 {
 		return nil, nil
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the inferred offerings need the installation key")
 	}
 	if cfg.ClusterID == "" {
@@ -113,7 +114,7 @@ type Publisher struct {
 	cfg Config
 	// now, tick and log replace the clock, the ticker and the logger (tests).
 	now  func() time.Time
-	tick func(time.Duration) <-chan time.Time
+	tick tick.Ticker
 	log  logr.Logger
 	// reg, when set, replaces the scoped registry client (tests).
 	reg publish.Registry
@@ -143,21 +144,9 @@ func (p *Publisher) Start(ctx context.Context) error {
 	if p.log.GetSink() == nil {
 		p.log = ctrl.Log.WithName("offerings")
 	}
-	tick := p.tick
-	if tick == nil {
-		t := time.NewTicker(OfferingInterval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(OfferingInterval)
-	for {
-		p.run(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.run(ctx)
+	tick.Every(ctx, OfferingInterval, p.tick, nil, p.run)
+	return nil
 }
 
 // run maps every XRD and publishes what changed. A tick with no Crossplane
@@ -188,7 +177,7 @@ func (p *Publisher) run(ctx context.Context) {
 	}
 	observed, skipped, collided, failed := []string{}, 0, 0, 0
 	for _, x := range xrds {
-		o, err := xrdoffering.Map(&x, comps, p.cfg.Pacto)
+		o, err := xrdoffering.Map(&x, xrds, comps, p.cfg.Pacto)
 		if err == nil && slices.Contains(observed, o.Slug) {
 			// An XRD that maps to an offering but loses its slug is left out
 			// of a run that would otherwise read complete: say so. One that
@@ -433,7 +422,7 @@ func (p *Publisher) push(ctx context.Context, reg publish.Registry, repo string,
 	if err := reg.Tag(ctx, repo, h.String(), tag); err != nil {
 		return fmt.Errorf("tagging %s: %w", tag, err)
 	}
-	kp, _ := signing.FromPrivateKey(p.cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(p.cfg.Key) // an Ed25519 or ML-DSA key always loads
 	if err := publish.SignDigest(ctx, reg, signing.Keyed(kp, ""), repo, h.String()); err != nil {
 		return fmt.Errorf("signing %s: %w", tag, err)
 	}

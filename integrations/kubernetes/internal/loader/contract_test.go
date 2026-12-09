@@ -28,6 +28,7 @@ func TestTagCacheKey(t *testing.T) {
 		{"ghcr.io/org/svc:1.0.0@sha256:abc123", "tags:ghcr.io/org/svc"},
 		{"registry:5000/org/svc", "tags:registry:5000/org/svc"},
 		{"registry:5000/org/svc:2.0.0", "tags:registry:5000/org/svc"},
+		{"oci://ghcr.io/org/svc:1.0.0", "tags:ghcr.io/org/svc"}, // one entry with or without the scheme
 	}
 
 	for _, tt := range tests {

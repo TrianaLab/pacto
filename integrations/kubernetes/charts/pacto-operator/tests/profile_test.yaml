@@ -17,6 +17,9 @@ templates:
   - templates/delivery/rbac.yaml
   - templates/delivery/recorder.yaml
   - templates/delivery/deployment.yaml
+  - templates/delivery/admission.yaml
+  - templates/nodeagent-admission.yaml
+  - templates/dashboard-observe-rbac.yaml
   - templates/crds.yaml
 release:
   name: pacto-operator
@@ -30,31 +33,45 @@ capabilities:
 tests:
   - it: profile accepts default
     template: templates/deployment.yaml
-    set: {profile: default}
+    set: {profile: govern}
     asserts: [{hasDocuments: {count: 1}}]
   - it: profile accepts hardened
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments]}
+    set: {scope: namespace, controller.watchNamespaces: [payments]}
     asserts: [{hasDocuments: {count: 1}}]
-  - it: profile accepts idp
+  - it: profile accepts platform
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts: [{hasDocuments: {count: 1}}]
   - it: profile accepts a list
     template: templates/deployment.yaml
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts: [{hasDocuments: {count: 1}}]
-  - it: profile accepts a comma string
+  - it: profile is one level, so two fail (comma string)
     template: templates/deployment.yaml
-    set: {profile: "hardened,idp", controller.watchNamespaces: [payments]}
-    asserts: [{hasDocuments: {count: 1}}]
+    set: {profile: "govern,platform"}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile is one level, observe, govern or platform: got govern,platform"
+  - it: profile hardened is refused with the new spelling, scope namespace
+    template: templates/deployment.yaml
+    set: {profile: hardened}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile hardened is now scope: namespace: set scope: namespace and profile to one level, observe, govern or platform (MIGRATION.md)"
+  - it: scope takes cluster or namespace only
+    template: templates/deployment.yaml
+    set: {scope: tenant}
+    asserts:
+      - failedTemplate:
+          errorPattern: "scope"
 
   - it: hardened refuses delivery.environments.createNamespaces
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], delivery.environments.createNamespaces: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], delivery.environments.createNamespaces: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened creates no namespace: leave delivery.environments.createNamespaces false"
+          errorMessage: "scope namespace creates no namespace: leave delivery.environments.createNamespaces false"
 
   - it: an unknown profile fails the schema
     template: templates/deployment.yaml
@@ -63,18 +80,31 @@ tests:
       - failedTemplate:
           # Helm 3 and Helm 4 word the schema refusal differently.
           errorPattern: "(?i)profile"
-  - it: default beside another profile fails (list)
+  - it: profile idp, the old name of platform, is refused naming platform
     template: templates/deployment.yaml
-    set: {profile: [default, idp]}
+    set: {profile: idp} # the old name of platform
     asserts:
       - failedTemplate:
-          errorMessage: profile default stands alone
-  - it: default beside another profile fails (comma string)
+          errorMessage: "profile idp is now platform: set profile: platform (MIGRATION.md)"
+  - it: the top-level idp key, the old name of platform, fails the schema
     template: templates/deployment.yaml
-    set: {profile: "default,idp"}
+    set: {profile: platform, idp.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: profile default stands alone
+          # The closed schema names the key; the template's own fail names platform under --skip-schema-validation.
+          errorPattern: "idp"
+  - it: profile default is refused with the new spelling, govern
+    template: templates/deployment.yaml
+    set: {profile: [default, platform]}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile default is now govern: set profile: govern (MIGRATION.md)"
+  - it: profile is one level, so two fail (list)
+    template: templates/deployment.yaml
+    set: {profile: [observe, platform]}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile is one level, observe, govern or platform: got observe,platform"
   - it: another selector key fails the schema
     template: templates/deployment.yaml
     set: {mode: hardened}
@@ -85,17 +115,17 @@ tests:
   - it: hardened refuses dex with cluster-scoped RBAC
     template: templates/deployment.yaml
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       dex.enabled: true
       dashboard.auth.oidc.clientSecretRef.name: dex-client
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false"
+          errorMessage: "scope namespace renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false"
   - it: hardened accepts dex without cluster RBAC
     template: templates/deployment.yaml
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       dex.enabled: true
       dex.rbac.createClusterScoped: false
@@ -104,35 +134,35 @@ tests:
 
   - it: hardened without watchNamespaces fails
     template: templates/deployment.yaml
-    set: {profile: hardened}
+    set: {scope: namespace}
     asserts:
       - failedTemplate:
-          errorMessage: profile hardened needs controller.watchNamespaces
+          errorMessage: scope namespace needs controller.watchNamespaces
   - it: hardened accepts the deprecated controller.watchNamespace
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespace: payments}
+    set: {scope: namespace, controller.watchNamespace: payments}
     asserts: [{hasDocuments: {count: 1}}]
   - it: hardened refuses the node agent
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], nodeAgent.enabled: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], nodeAgent.enabled: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false"
+          errorMessage: "scope namespace runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false"
   - it: hardened refuses allowAnonymous
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], dashboard.auth.allowAnonymous: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], dashboard.auth.allowAnonymous: true}
     asserts:
       - failedTemplate:
-          errorMessage: profile hardened refuses dashboard.auth.allowAnonymous
+          errorMessage: scope namespace refuses dashboard.auth.allowAnonymous
   - it: hardened refuses Pacto delivery
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], delivery.enabled: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], delivery.enabled: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened"
+          errorMessage: "scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace"
 
   - it: hardened renders no ClusterRole or ClusterRoleBinding
-    set: &hardened {profile: hardened, controller.watchNamespaces: [payments, ledger]}
+    set: &hardened {scope: namespace, controller.watchNamespaces: [payments, ledger]}
     asserts:
       - hasDocuments: {count: 0}
         template: templates/clusterrole.yaml
@@ -147,7 +177,7 @@ tests:
       - hasDocuments: {count: 0}
         template: templates/cluster-identity-role.yaml
   - it: hardened with registry renders no ClusterRole or ClusterRoleBinding
-    set: {profile: hardened, controller.watchNamespaces: [payments, ledger], registry: ghcr.io/acme}
+    set: {scope: namespace, controller.watchNamespaces: [payments, ledger], registry: ghcr.io/acme}
     asserts:
       - hasDocuments: {count: 0}
         template: templates/clusterrole.yaml
@@ -165,7 +195,7 @@ tests:
         template: templates/cluster-identity-role.yaml
   - it: hardened with evidence renders no ClusterRole or ClusterRoleBinding
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments, ledger]
       evidence.enabled: true
       evidence.trust.existingSecret: my-keys
@@ -185,8 +215,8 @@ tests:
         template: templates/delivery/namespace.yaml
       - hasDocuments: {count: 0}
         template: templates/nodeagent-namespace.yaml
-  - it: hardened and idp render no delivery
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: hardened and platform render no delivery
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - hasDocuments: {count: 0}
         template: templates/delivery/namespace.yaml
@@ -324,45 +354,46 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].args
           content: --profile=default
-  - it: a hardened and idp list renders --profile with the sorted names
+  - it: platform with scope namespace renders --profile=platform and --scope=namespace
     template: templates/deployment.yaml
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
-      - contains: {path: "spec.template.spec.containers[0].args", content: "--profile=hardened,idp"}
-  - it: idp renders --profile=idp
+      - contains: {path: "spec.template.spec.containers[0].args", content: "--profile=platform"}
+      - contains: {path: "spec.template.spec.containers[0].args", content: "--scope=namespace"}
+  - it: platform renders --profile=platform
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
-      - contains: {path: "spec.template.spec.containers[0].args", content: --profile=idp}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --profile=platform}
 
-  # idp (510-S7 P2): probing and metrics observation go from auto to on, OIDC
+  # platform (510-S7 P2): probing and metrics observation go from auto to on, OIDC
   # stays and Pacto delivery turns on. Under hardened only the observation half
   # holds (D7).
-  - it: idp turns probing and metrics observation on
+  - it: platform turns probing and metrics observation on
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp keeps an explicit off
+  - it: platform keeps an explicit off
     template: templates/deployment.yaml
-    set: {profile: idp, controller.probing: "off"}
+    set: {profile: platform, controller.probing: "off"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=off}
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp turns an explicit auto on
+  - it: platform turns an explicit auto on
     template: templates/deployment.yaml
-    set: {profile: idp, controller.metricsObservation: auto}
+    set: {profile: platform, controller.metricsObservation: auto}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp keeps legacy-on
+  - it: platform keeps legacy-on
     template: templates/deployment.yaml
-    set: {profile: idp, controller.probing: null, controller.enableProbing: true}
+    set: {profile: platform, controller.probing: null, controller.enableProbing: true}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing}
       - notContains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
-  - it: idp turns Pacto delivery on
-    set: {profile: idp}
+  - it: platform turns Pacto delivery on
+    set: {profile: platform}
     asserts:
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: pacto-operator-delivery, any: true}
         template: templates/delivery/deployment.yaml
@@ -378,10 +409,10 @@ tests:
         template: templates/delivery/deployment.yaml
       - hasDocuments: {count: 3}
         template: templates/crds.yaml
-  - it: idp keeps OIDC
+  - it: platform keeps OIDC
     template: templates/deployment.yaml
     set:
-      profile: idp
+      profile: platform
       dashboard.auth.oidc.issuerURL: https://idp.example.com
       dashboard.auth.oidc.clientID: pacto
       dashboard.auth.oidc.redirectURL: https://pacto.example.com/auth/callback
@@ -389,8 +420,8 @@ tests:
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-issuer-url=https://idp.example.com}
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-client-id=pacto}
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-redirect-url=https://pacto.example.com/auth/callback}
-  - it: "hardened and idp: observation on, no delivery, no ClusterRole"
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: "hardened and platform: observation on, no delivery, no ClusterRole"
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
         template: templates/deployment.yaml
@@ -408,15 +439,15 @@ tests:
         template: templates/clusterrole.yaml
       - hasDocuments: {count: 0}
         template: templates/clusterrolebinding.yaml
-  - it: hardened and idp with delivery.enabled fails
+  - it: hardened and platform with delivery.enabled fails
     template: templates/deployment.yaml
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], delivery.enabled: true}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], delivery.enabled: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened"
-  - it: idp with watchNamespaces grants monitors in each watch Role and no namespace get
+          errorMessage: "scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace"
+  - it: platform with watchNamespaces grants monitors in each watch Role and no namespace get
     template: templates/watch-namespaces.yaml
-    set: {profile: idp, controller.watchNamespaces: [payments, ledger]}
+    set: {profile: platform, controller.watchNamespaces: [payments, ledger]}
     asserts:
       - contains:
           path: rules
@@ -432,9 +463,9 @@ tests:
             resources: [namespaces]
             verbs: [get]
         documentSelector: {path: "rules[0].resources[0]", value: events, matchMany: true}
-  - it: idp grants the cluster-wide monitor read in the ClusterRole
+  - it: platform grants the cluster-wide monitor read in the ClusterRole
     template: templates/clusterrole.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains:
           path: rules
@@ -443,3 +474,151 @@ tests:
             resources: [servicemonitors, podmonitors]
             verbs: [get, list, watch]
         documentSelector: {path: kind, value: ClusterRole}
+
+  # Profile observe (511-S9): reads the cluster and writes nothing outside
+  # the release namespace. Every verb outside it is get, list or watch,
+  # except create on the review resources, which persist nothing.
+  - it: observe renders no write verb in any ClusterRole or Role outside the release namespace
+    set: &observe {profile: observe, controller.watchNamespaces: [], dashboard.auth.tokenSignIn.enabled: true}
+    asserts:
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/clusterrole.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/dashboard-observe-rbac.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/dashboard-observe-rbac.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/dashboard-signin.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/cluster-identity-role.yaml
+  - it: observe with watched namespaces renders no write verb in their Roles
+    set: {profile: observe, controller.watchNamespaces: [payments, ledger]}
+    asserts:
+      - hasDocuments: {count: 8}
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.resources[0] == "subjectaccessreviews" || @.resources[0] == "localsubjectaccessreviews" || @.resources[0] == "selfsubjectaccessreviews" || @.resources[0] == "selfsubjectreviews" || @.resources[0] == "tokenreviews") && (@.verbs[0] != "create" || @.verbs[1] =~ /./ || @.resources[1] =~ /./))]'
+        template: templates/watch-namespaces.yaml
+      - notExists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+  - it: the write-verb check sees the default profile's writes
+    set: {profile: govern}
+    asserts:
+      - exists:
+          path: 'rules[?((@.verbs[0] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[1] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[2] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[3] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[4] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[5] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/ || @.verbs[6] =~ /^(create|update|patch|delete|deletecollection|escalate|bind|impersonate|\\*)$/) && @.resources[0] != "subjectaccessreviews" && @.resources[0] != "localsubjectaccessreviews" && @.resources[0] != "selfsubjectaccessreviews" && @.resources[0] != "selfsubjectreviews" && @.resources[0] != "tokenreviews")]'
+        template: templates/clusterrole.yaml
+  - it: observe renders no admission policy, no node agent, no Namespace, no delivery templates
+    set: *observe
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/delivery/namespace.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/rbac.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/recorder.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/delivery/admission.yaml
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-namespace.yaml
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-admission.yaml
+  - it: observe renders the dashboard ClusterRole statically
+    set: *observe
+    template: templates/dashboard-observe-rbac.yaml
+    asserts:
+      - hasDocuments: {count: 2}
+      - equal: {path: kind, value: ClusterRole}
+        documentIndex: 0
+      - equal: {path: metadata.name, value: pacto-dashboard}
+        documentIndex: 0
+      - equal: {path: kind, value: ClusterRoleBinding}
+        documentIndex: 1
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: pacto-dashboard, namespace: pacto-operator-system}]
+        documentIndex: 1
+  - it: observe drops the operator's rule that applies the dashboard ClusterRole at run time
+    set: *observe
+    template: templates/clusterrole.yaml
+    asserts:
+      - notExists:
+          path: 'rules[?(@.resources[0] == "clusterroles")]'
+  - it: the other profiles render no static dashboard ClusterRole
+    set: {profile: govern}
+    template: templates/dashboard-observe-rbac.yaml
+    asserts: [{hasDocuments: {count: 0}}]
+  - it: observe refuses delivery.enabled
+    template: templates/deployment.yaml
+    set: {profile: observe, delivery.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set delivery.enabled=false"
+  - it: observe refuses nodeAgent.enabled
+    template: templates/deployment.yaml
+    set: {profile: observe, nodeAgent.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set nodeAgent.enabled=false"
+  - it: observe refuses delivery.environments.createNamespaces
+    template: templates/deployment.yaml
+    set: {profile: observe, delivery.environments.createNamespaces: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set delivery.environments.createNamespaces=false"
+  - it: observe refuses platform.flux.install
+    template: templates/deployment.yaml
+    set: {profile: observe, platform.flux.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set platform.flux.install=false"
+  - it: observe refuses platform.crossplane.install
+    template: templates/deployment.yaml
+    set: {profile: observe, platform.crossplane.install: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set platform.crossplane.install=false"
+  - it: observe refuses dex.rbac.createClusterScoped
+    template: templates/deployment.yaml
+    set: {profile: observe, dex.enabled: true, dashboard.auth.oidc.clientSecretRef.name: dex-client}
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set dex.rbac.createClusterScoped=false"
+  - it: observe accepts dex without cluster RBAC
+    template: templates/deployment.yaml
+    set: {profile: observe, dex.enabled: true, dex.rbac.createClusterScoped: false, dashboard.auth.oidc.clientSecretRef.name: dex-client}
+    asserts: [{hasDocuments: {count: 1}}]
+  - it: observe with hardened renders no ClusterRole
+    set: {profile: observe, scope: namespace, controller.watchNamespaces: [payments]}
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/clusterrole.yaml
+      - hasDocuments: {count: 0}
+        template: templates/clusterrolebinding.yaml
+      - hasDocuments: {count: 0}
+        template: templates/dashboard-observe-rbac.yaml
+      - hasDocuments: {count: 0}
+        template: templates/dashboard-signin.yaml
+  - it: govern renders no --profile flag and cluster scope no --scope flag
+    template: templates/deployment.yaml
+    set: {profile: govern}
+    asserts:
+      - notContains: {path: "spec.template.spec.containers[0].args", content: "--profile=govern"}
+      - notContains: {path: "spec.template.spec.containers[0].args", content: "--scope=namespace"}
+  - it: profile accepts observe
+    template: templates/deployment.yaml
+    set: {profile: observe}
+    asserts: [{hasDocuments: {count: 1}}]

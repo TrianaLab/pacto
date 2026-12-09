@@ -295,7 +295,7 @@ func (s *Service) signPushed(ctx context.Context, opts PushOptions, ref, digest 
 	if opts.SignKeyPath == "" {
 		return nil
 	}
-	reg, repo := s.env().publishRegistry(), refRepo(ref)
+	reg, repo := s.env().publishRegistry(), contract.OCIRepository(ref)
 	if publish.VerifyDigest(ctx, reg, opts.Verify, repo, digest) == nil {
 		return nil
 	}
@@ -317,7 +317,7 @@ func (s *Service) signPushed(ctx context.Context, opts PushOptions, ref, digest 
 // digest without annotations. For a contribution only the same files count:
 // its record's fields are the producer's content, not a by-product.
 func (s *Service) onlyRecordDiffers(ctx context.Context, ref, remote, localDigest string, local *contract.Bundle, contribution bool) bool {
-	prev, err := s.BundleStore.Pull(ctx, refRepo(ref)+"@"+remote)
+	prev, err := s.BundleStore.Pull(ctx, contract.OCIRepository(ref)+"@"+remote)
 	if err != nil {
 		return false
 	}
@@ -329,17 +329,6 @@ func (s *Service) onlyRecordDiffers(ctx context.Context, ref, remote, localDiges
 	}
 	unchanged, _ := contract.InferredUnchanged(prev, local, oci.BundleDigest)
 	return unchanged
-}
-
-// refRepo is ref without its tag or digest.
-func refRepo(ref string) string {
-	if i := strings.Index(ref, "@"); i >= 0 {
-		return ref[:i]
-	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		return ref[:i]
-	}
-	return ref
 }
 
 // isNotFound reports whether err indicates the artifact was not found.

@@ -870,7 +870,7 @@ export function cyStylesheet(pal: Palette, layout: 'force' | 'layered', edgeStyl
     { selector: 'node.pacto-hot', style: { 'border-width': 2.5 } },
     { selector: 'node[group = 1].pacto-hot', style: { 'border-width': 4 } },
     // Directional highlight: a service's DEPENDENCIES (what it needs) light up in
-    // accent with arrows pointing away; its DEPENDENTS (blast radius) light up warm
+    // accent with arrows pointing away; its DEPENDENTS (the consumers it affects) light up warm
     // with arrows pointing in. Only one node's edges show at once → no overlap.
     {
       selector: 'edge.pacto-dep',

@@ -26,7 +26,7 @@ The canonical JSON Schemas, one per `pactoVersion`:
 | [`pacto-v2.3.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.3.schema.json) | `environments` | [window](../support-policy.md#contract-versions) |
 | [`pacto-v2.4.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.4.schema.json) | `service.domain`, `service.offering`, `service.summary`, `service.lifecycle`, `service.template` and `service.origin`, and `values` and a `configuration` selector beside a configuration `ref` | [window](../support-policy.md#contract-versions) |
 | [`pacto-v2.5.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.5.schema.json) | makes `pactoVersion`, `service`, `service.name` and `service.version` optional and adds an interface `port` and `breaks` | [window](../support-policy.md#contract-versions) |
-| [`pacto-v2.6.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.6.schema.json) | the newest; makes `environments[].file` optional | [window](../support-policy.md#contract-versions) |
+| [`pacto-v2.6.schema.json`](https://github.com/TrianaLab/pacto/blob/main/pkg/validation/schema/pacto-v2.6.schema.json) | the newest; makes `environments[].file` optional and adds [`interface`](interface.md) and `service.implements` | [window](../support-policy.md#contract-versions) |
 
 A contract is validated against the schema of its [`pactoVersion`](#pactoversion), or of the newest version when it declares none.
 
@@ -2042,6 +2042,124 @@ values equal the values Pacto checked. A missing file waits for a person.
 
 Any other selection sets `Mediated` `False` with `OtherEnvironmentValues`; see
 the [operator reference](../integrations/kubernetes/delivery-setup.md#values-per-environment).
+
+## Interface
+
+`interface` marks a contract as a canonical interface: the common core every
+implementation of one kind of infrastructure honours. An adapter implements
+the interface for one technology, and an organization's offering binds an
+adapter per environment. Consumers keep naming the offering. The other
+sections are in [Contract sections](#sections) and
+[Configuration and policy](#configuration-and-policy).
+
+### `interface` { #interface_1 }
+
+Optional. Needs `pactoVersion: "2.6"`: an older contract with it, or with
+[`service.implements`](#implements), fails validation with `NEEDS_PACTO_2_6`.
+
+```yaml
+pactoVersion: "2.6"
+service: {name: postgresql, version: 1.0.0, owner: {team: platform}}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PostgreSQL
+  xrd: crossplane/xrd.yaml
+  category: database
+  family: relational
+  outputs:
+    keys: [host, port, dbname, user, password, uri]
+    status:
+      - {path: secretName, required: true}
+      - {path: restored, required: true, echoes: restore}
+  conditions: [Ready]
+  creates: [{group: postgresql.cnpg.io}]
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
+```
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `apiVersion` | string | Yes | The group and version of the embedded XRD. A new major publishes a new XRD under group `v<N>.catalog.pacto.trianalab.io` |
+| `kind` | string | Yes | The composite kind the XRD defines |
+| `category` | string | Yes | The interface's category: `database`, `cache`, `messaging`, `storage`, `network`, `identity`, `security`, `observability`, `compute`, `ai` or `platform` |
+| `family` | string | Yes | The interface's family, from the list its category allows |
+| `xrd` | string | Yes | The path of the embedded XRD in the bundle |
+| `outputs.keys` | string list | No | The keys of the connection Secret every adapter writes |
+| `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
+| `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
+| `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+
+#### Category and family { #interface-category }
+
+`category` and `family` classify the interface for catalog navigation,
+fleet filters and policy selectors. Portability comes from the interface
+itself. Each category allows a closed list of families:
+
+| Category | Families |
+|---|---|
+| `database` | `relational`, `document`, `keyValue`, `wideColumn`, `graph`, `timeSeries` |
+| `cache` | `keyValue` |
+| `messaging` | `queue`, `stream` |
+| `storage` | `object`, `block`, `file`, `backup` |
+| `network` | `route`, `dns`, `gateway` |
+| `identity` | `authentication`, `oidc`, `workloadIdentity` |
+| `security` | `certificate`, `secrets`, `policy` |
+| `observability` | `telemetry` |
+| `compute` | `cluster`, `sandbox` |
+| `ai` | `model`, `agent` |
+| `platform` | `controlPlane` |
+
+A category or family outside this table fails validation with
+`InterfaceTaxonomyUnknown`.
+
+#### The core { #interface-core }
+
+The configuration named `provisioning` is the core: the inputs a consumer
+sets on every adapter. `pacto check` refuses a core with `InterfaceInvalid`
+when it breaks one of these rules:
+
+- It is closed (`additionalProperties: false` everywhere).
+- It reserves one property, `extensions: {"type": "object"}`, whose keys are
+  adapter keys. The core never describes their content.
+- Every property carries `x-pacto-tier` and is listed in `required` or
+  carries a `default`. A property that names another configuration
+  (`x-pacto-dependency`) needs neither: absent, it names none.
+- No property carries `x-pacto-owner`.
+- Every property but `class` and `extensions` is declared with the same type
+  in the `v<major>` spec of the embedded XRD.
+- Every `outputs.status` path is in the XRD's status, and each `echoes` names
+  a core property, or `restore` on a core that declares `x-pacto-restore`.
+
+The interface also carries the guarantees every adapter owes: `state`,
+`readiness` claims, `x-pacto-restore` in the core and `interfaces[].guarantees`.
+
+#### Implements { #implements }
+
+`service.implements` names the interface a contract implements.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `ref` | string | Yes | The `oci://` reference of the interface; [`pacto lock`](#lockfile) pins it |
+| `adapter` | string | No | The adapter key, lowerCamelCase such as `awsRds`. Only an adapter carries it |
+
+An adapter declares its extensions in the configuration named `extensions`;
+see [Extensions](#adapter-extensions). An offering that
+implements the interface names no `adapter` and keeps a byte-identical copy
+of the core at the pinned digest as its parameter schema; a copy that
+differs is `AdapterInterfaceMismatch`.
+
+The schema refuses a contract that carries both `interface` and
+`service.implements`, and `service.offering` beside `interface` or beside
+`service.implements.adapter`.
+
+#### Changes { #interface-changes }
+
+[`pacto diff`](#diff) classifies these changes as breaking: an output key,
+a required status path, a condition or a `creates` entry removed, a required
+status path added, the kind or group changed and the adapter key renamed. An
+optional status path added is a minor change. Between two revisions of an
+interface, a readiness claim removed and a lower `dataCriticality` are
+breaking too, and so is a restore the core no longer offers in any schema.
 
 ## Validation layers { #validation }
 
@@ -6075,6 +6193,7 @@ open.
 | `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
 | `x-pacto-below` | The name of a sibling parameter | The value must stay below that parameter's, each read with its default when unset; otherwise `ParameterNotBelow`. The `certificate` offering keeps `renewBeforeDays` below `durationDays` with it |
+| `x-pacto-owner` | `consumer` or `platform` | On an adapter's extensions field (pactoVersion 2.6): who sets it. See [Extensions](#adapter-extensions) |
 | `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
 
 The `http-route` offering of the starter catalog uses four of them:
@@ -6110,6 +6229,28 @@ created outside Pacto reads the same chart values from the ConfigMap
 [reference compositions](#the-compositions-check-the-lists-too)
 do.
 
+### Extensions { #adapter-extensions }
+
+An adapter of a [canonical interface](#interface)
+declares the fields only it understands, such as an RDS instance class, in
+its configuration named `extensions`. A consumer sets them under
+`values.extensions.<adapter key>`, beside the core values. `pacto check` and
+the plan apply these rules:
+
+- The extensions schema is closed (`OfferingSchemaOpen`).
+- Each field keeps `x-pacto-tier` and declares its owner with
+  `x-pacto-owner`: `consumer` (the default) or `platform`, which only the
+  offering's binding sets.
+- A consumer-owned field is optional: listing one in `required` is
+  `ExtensionRequired`. An absent field leaves the adapter's own default.
+- A field named like a core field is `ExtensionShadowsCore`.
+- A value set by the other owner is `ExtensionOwnerMismatch`.
+- A `writeOnly` or `format: password` field is sensitive: a literal is
+  `ParameterSensitive` and no message carries its value.
+- A consumer that sets an extension gets the warning
+  `EXTENSION_NOT_PORTABLE`: its configuration works only where that adapter
+  is bound.
+
 ### Pin by digest
 
 A consumer names an offering by version and digest, such as
@@ -6117,7 +6258,7 @@ A consumer names an offering by version and digest, such as
 asked for never changes under it. The consume snippet writes that form, and
 [`pacto lock`](#lockfile) pins a reference that lacks it. An offering
 reference without a digest is `OfferingRefNotPinned`: an error with
-`pacto validate --profile idp` and a warning without it. The provision gate
+`pacto validate --profile platform` and a warning without it. The provision gate
 holds such a change for a person with the same code.
 
 ### Name the offering an XRD backs

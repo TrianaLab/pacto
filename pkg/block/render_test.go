@@ -237,6 +237,18 @@ func TestRenderScrubsSecretsAndWriteOnly(t *testing.T) {
 	if secret["data"].(map[string]any)["password"] != "aHVudGVyMg==" {
 		t.Fatal("the renderer's object changed")
 	}
+	// A Secret wrapped in a provider-kubernetes Object or a List is a Secret
+	// too (sec-c S-20).
+	wrapped := scrubRender(b, []Object{
+		{"kind": "Object", "spec": map[string]any{"forProvider": map[string]any{"manifest": secret}}},
+		{"kind": "List", "items": []any{secret}},
+	})
+	if got, _ := valueAt(wrapped[0], Segments("spec.forProvider.manifest.data.password")); got != redacted {
+		t.Fatalf("wrapped secret: %v", got)
+	}
+	if got, _ := valueAt(wrapped[1], Segments("items[0].stringData.url")); got != redacted {
+		t.Fatalf("listed secret: %v", got)
+	}
 	// An index segment is read and redacted inside a list.
 	redact(out[2], []string{"items", "1"})
 	if v, ok := valueAt(out[2], []string{"items", "1"}); !ok || v != redacted {

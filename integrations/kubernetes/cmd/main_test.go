@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -21,9 +22,10 @@ import (
 // chartlessFlags are the operator flags the chart deliberately never renders, each with the reason.
 // An entry ending in "*" matches every flag with that prefix.
 var chartlessFlags = map[string]string{
-	"version":         "prints version information and exits",
-	"enable-http2":    "kept off on purpose: HTTP/2 rapid-reset hardening",
-	"watch-namespace": "deprecated alias of --watch-namespaces",
+	"version":                      "prints version information and exits",
+	"enable-http2":                 "kept off on purpose: HTTP/2 rapid-reset hardening",
+	"watch-namespace":              "deprecated alias of --watch-namespaces",
+	"node-agent-image-pull-secret": "deprecated alias of --image-pull-secret",
 	"metrics-cert-path": "the chart serves controller-runtime's self-signed metrics certificate; " +
 		"mounting one needs a Secret volume the chart does not render",
 	"metrics-cert-name": "only meaningful with --metrics-cert-path, which the chart does not render",
@@ -247,6 +249,22 @@ func TestDashboardBackstageFlags(t *testing.T) {
 	}
 }
 
+// TestDashboardDraftsTTLFlag: the chart's dashboard.declare.draftsTTL
+// reaches the dashboard config as a duration; unset leaves zero, the
+// dashboard's own default.
+func TestDashboardDraftsTTLFlag(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if o.dashboardDeclare.DraftsTTL != 0 {
+		t.Fatalf("default = %v", o.dashboardDeclare.DraftsTTL)
+	}
+	err := fs.Parse([]string{"--dashboard-drafts-ttl=72h"})
+	if err != nil || o.dashboardDeclare.DraftsTTL != 72*time.Hour {
+		t.Fatalf("drafts ttl = %v %v", o.dashboardDeclare.DraftsTTL, err)
+	}
+}
+
 // TestDashboardRepositoriesDeprecationNamesDiscoveryFlag: the deprecated
 // flag points at --dashboard-registry, which turns discovery on; the
 // operator's --registry does not reach the dashboard.
@@ -344,5 +362,51 @@ func TestBlocksFileFlag(t *testing.T) {
 		if _, err := parse("--blocks-file=" + p); err == nil {
 			t.Fatalf("%s accepted", p)
 		}
+	}
+}
+
+// TestEveryCommaFlagSplitsTheSameWay (452-R1, operator-04): every
+// comma-separated operator flag trims its items and drops blanks, so "a, b,"
+// is a and b wherever it is given.
+func TestEveryCommaFlagSplitsTheSameWay(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	lists := map[string]*[]string{
+		"dashboard-repositories":                   &o.dashboardRepositories,
+		"dashboard-oidc-extra-scopes":              &o.dashboardExtraScopes,
+		"dashboard-badges":                         &o.dashboardBadges,
+		"allow-static-credentials":                 &o.allowStaticCredentials,
+		"member-allow-services":                    &o.memberAllowServices,
+		"member-allow-namespaces":                  &o.memberAllowNamespaces,
+		"member-allow-environments":                &o.memberAllowEnvironments,
+		"crossplane-adapter-provider-repositories": &o.adapter.providerRepos,
+		"cluster-inventory-namespaces":             &o.inventory.SecretNamespaces,
+	}
+	for name := range lists {
+		if err := fs.Set(name, "a, b,"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, got := range lists {
+		if !slices.Equal(*got, []string{"a", "b"}) {
+			t.Errorf("--%s=\"a, b,\" is %q", name, *got)
+		}
+	}
+	if err := fs.Set("provider-config-resources", "g/r, h/s,"); err != nil || len(o.providerConfigResources) != 2 ||
+		o.providerConfigResources[1] != (schema.GroupResource{Group: "h", Resource: "s"}) {
+		t.Errorf("provider-config-resources %v %v", err, o.providerConfigResources)
+	}
+}
+
+// TestManagerSettings (452-R1, operator-05) pins what the operator asks of
+// its manager.
+func TestManagerSettings(t *testing.T) {
+	o := &options{probeAddr: ":8081", enableLeaderElection: true, namespaces: []string{"a", "b"}}
+	o.metrics.Addr = ":8443"
+	s := managerSettings(o)
+	if s.Scheme != scheme || s.Metrics.Addr != ":8443" || s.ProbeAddr != ":8081" || !s.LeaderElect ||
+		s.LeaderElectionID != "a4917283.pacto.io" || len(s.Cache.DefaultNamespaces) == 0 || s.QPS != 0 {
+		t.Fatalf("settings %+v", s)
 	}
 }

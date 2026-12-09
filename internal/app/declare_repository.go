@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/google/go-containerregistry/pkg/name"
@@ -185,8 +186,8 @@ func readRepoMap(path, service string) (*repoMapEntry, string, error) {
 		return nil, "", fmt.Errorf("reading the repository map: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, maxRepoMap+1))
-	if err == nil && len(raw) > maxRepoMap {
+	raw, err := boundio.ReadAll(f, maxRepoMap)
+	if errors.Is(err, boundio.ErrTooLarge) {
 		err = fmt.Errorf("it is larger than %d bytes", maxRepoMap)
 	}
 	var m map[string]repoMapEntry

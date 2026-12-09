@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -34,7 +35,7 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.`,
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
-		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d))
+		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d))
 	return cmd
 }
 
@@ -158,7 +159,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path or source for the data source instances of --registry)")
 	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
 	f.StringVar(&source, "source", "", "list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)")
 	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")
@@ -226,9 +227,43 @@ func getInstallDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d de
 	return printInstallDetail(cmd, v, output, in)
 }
 
+// blockGetFlags are the flags of pacto block get that pick and page a
+// detail.
+type blockGetFlags struct {
+	output, detail, field, cursor, cluster string
+	limit                                  int
+}
+
+// readDetail prints the detail g names of the block ref pins, or refuses
+// a flag that narrows another detail; done is false for the block itself.
+func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, ref string) (done bool, err error) {
+	switch {
+	case g.cluster != "" && g.detail != blockDetailInstall:
+		return true, refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
+	case g.detail == blockDetailInstall:
+		return true, getInstallDetail(cmd, v, svc, d, g.output, ref, g.cluster)
+	case g.field != "" && g.detail != blockDetailSchema && g.detail != blockDetailBlock:
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path narrows --detail "+blockDetailSchema)
+	case g.detail == blockDetailConsumers || g.detail == blockDetailHistory:
+		return true, getPagedDetail(cmd, v, d.blockKernel(svc), g.output, ref, g.detail, block.Page{Cursor: g.cursor, Limit: g.limit})
+	case g.detail == blockDetailSchema:
+		page, err := d.blockSchema(svc, cmd.Context(), ref, g.field, g.cursor, g.limit)
+		if err != nil {
+			return true, err
+		}
+		return true, printBlockSchema(cmd, v, g.output, page, "--cursor ")
+	case g.detail != blockDetailBlock:
+		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
+			blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
+	case g.field != "" || g.cursor != "" || g.limit != 0:
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
+	}
+	return false, nil
+}
+
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output, detail, field, cursor, cluster, provider, registry string
-	var limit int
+	var provider, registry string
+	var g blockGetFlags
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
 		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
@@ -240,7 +275,11 @@ a parameter binds to and the reference page its schema source declares
 the fields under it. --detail install, for a producer, answers per member it
 installs on (--cluster narrows to one) whether the member holds it, the
 manifests the installer applies there and the cloud identity it runs under,
-never a credential.`,
+never a credential. --detail consumers pages who uses any revision of the
+block, each with the revision it was made from; --detail history pages its
+published versions with their digests, newest first. The bare name of a
+whole-document kind (settings, policy, agent-access or ladder) reads that
+kind's own document, with no registry.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
@@ -248,24 +287,14 @@ never a credential.`,
   pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
 
   # Read what installing a producer takes on one member
-  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml`,
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml
+
+  # Every installation setting, its type and its tier
+  pacto block get settings --detail schema`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			switch {
-			case cluster != "" && detail != blockDetailInstall:
-				return refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
-			case detail == blockDetailInstall:
-				return getInstallDetail(cmd, v, svc, d, output, args[0], cluster)
-			case detail == blockDetailSchema:
-				page, err := d.blockSchema(svc, cmd.Context(), args[0], field, cursor, limit)
-				if err != nil {
-					return err
-				}
-				return printBlockSchema(cmd, v, output, page, "--cursor ")
-			case detail != blockDetailBlock:
-				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+", "+blockDetailSchema+" or "+blockDetailInstall)
-			case field != "" || cursor != "" || limit != 0:
-				return refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page the fields of --detail "+blockDetailSchema)
+			if done, err := g.readDetail(cmd, v, svc, d, args[0]); done || err != nil {
+				return err
 			}
 			k := d.blockKernel(svc)
 			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
@@ -277,14 +306,14 @@ never a credential.`,
 				return err
 			}
 			if provider != "" {
-				return printSetup(cmd, v, output, b, provider)
+				return printSetup(cmd, v, g.output, b, provider)
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
 			if len(b.Params) > 0 {
 				view.InputSchema = block.InputSchema(b)
 			}
-			if blockJSON(v, output) {
+			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}
 			printBlock(cmd.OutOrStdout(), view)
@@ -292,13 +321,14 @@ never a credential.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
-	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained) or "+
-		blockDetailInstall+" (for a producer, what installing it takes per member)")
-	f.StringVar(&cluster, "cluster", "", "with --detail install, the one member to read")
-	f.StringVar(&field, "path", "", "with --detail schema, the field to explain and the fields under it")
-	f.StringVar(&cursor, "cursor", "", "with --detail schema, the cursor the previous page printed")
-	f.IntVar(&limit, "limit", 0, fmt.Sprintf("with --detail schema, the most fields on one page (at most %d)", block.MaxListPage))
+	f.StringVarP(&g.output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
+	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+
+		blockDetailInstall+" (for a producer, what installing it takes per member), "+blockDetailConsumers+" (who uses any revision of it) or "+
+		blockDetailHistory+" (its published versions)")
+	f.StringVar(&g.cluster, "cluster", "", "with --detail install, the one member to read")
+	f.StringVar(&g.field, "path", "", "with --detail schema, the field to explain and the fields under it")
+	f.StringVar(&g.cursor, "cursor", "", "with --detail schema, consumers or history, the cursor the previous page printed")
+	f.IntVar(&g.limit, "limit", 0, fmt.Sprintf("with --detail schema, consumers or history, the most entries on one page (at most %d)", block.MaxListPage))
 	f.StringVar(&provider, "setup", "", "print the block's setup steps for this provider ("+strings.Join(block.SetupProviders, ", ")+")")
 	f.StringVar(&registry, "registry", "", "the registry whose organization index a kind/name is looked up in, as host/path")
 	return cmd
@@ -306,10 +336,60 @@ never a credential.`,
 
 // The values of pacto block get --detail.
 const (
-	blockDetailBlock   = "block"
-	blockDetailSchema  = "schema"
-	blockDetailInstall = "install"
+	blockDetailBlock     = "block"
+	blockDetailSchema    = "schema"
+	blockDetailInstall   = "install"
+	blockDetailConsumers = "consumers"
+	blockDetailHistory   = "history"
 )
+
+// getPagedDetail prints one page of the consumers or the history of the
+// block ref pins.
+func getPagedDetail(cmd *cobra.Command, v *viper.Viper, k *block.Kernel, output, ref, detail string, p block.Page) error {
+	var page any
+	var rows []string
+	var partial, next string
+	if detail == blockDetailHistory {
+		h, err := k.History(cmd.Context(), block.ParseRef(ref), p, time.Now())
+		if err != nil {
+			return err
+		}
+		for _, x := range h.Versions {
+			rows = append(rows, x.Version+"\t"+x.Digest)
+		}
+		page, partial, next = h, h.Partial, h.Next
+	} else {
+		c, err := k.Consumers(cmd.Context(), block.ParseRef(ref), p, nil, time.Now())
+		if err != nil {
+			return err
+		}
+		for _, x := range c.Consumers {
+			row := cmp.Or(x.Service, x.Place) + "\t" + x.Environment + "\t" + x.Revision
+			if x.Behind {
+				row += "\tbehind"
+			}
+			rows = append(rows, row)
+		}
+		if c.Hidden > 0 {
+			rows = append(rows, fmt.Sprintf("%d you cannot see", c.Hidden))
+		}
+		page, partial, next = c, c.Partial, c.Next
+	}
+	if blockJSON(v, output) {
+		return printJSON(cmd, page)
+	}
+	w := cmd.OutOrStdout()
+	for _, r := range rows {
+		_, _ = fmt.Fprintln(w, r)
+	}
+	if partial != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", partial)
+	}
+	if next != "" {
+		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", next)
+	}
+	return nil
+}
 
 // printInstallDetail prints a producer's install detail: as JSON, as YAML
 // or, per member, its state and the manifests to apply.
@@ -480,8 +560,8 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var a blockArgs
 	var planFile, stage, class string
 	var opts block.TestOptions
-	var attached, cluster string
-	var attach bool
+	var attached, cluster, binding string
+	var attach, live bool
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
@@ -514,7 +594,19 @@ exits 1.
 
 --attach signs the report of a published block with your signer and attaches
 it to the block's digest as a referrer. An installation that imports the
-block shows that verdict beside its own and never uses it.`,
+block shows that verdict beside its own and never uses it.
+
+--live runs a published adapter's live leg with your own kube credentials:
+for each class it serves it creates the target composite with the
+interface's core values and the platform values of --binding
+<offering>@<environment> (or --values <file>), in --namespace, waits for it
+to read Ready, checks the connection Secret's key names (never its values),
+the status paths and the composed kinds, and deletes it. For a brownfield
+adapter it records the hashes of the target XRD and of each class
+Composition and the cluster's identity. With --attach the conformance proof
+is signed with your signer and attached to the adapter's digest. The
+dashboard and the shared HTTP /mcp never run it
+(LiveTestNeedsLocalCredentials).`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
@@ -527,6 +619,9 @@ block shows that verdict beside its own and never uses it.`,
   # Check the policy attached to provider-aws's identity on eu-prod
   pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 
+
+  # Test a brownfield adapter on your cluster with the staging platform values and attach its conformance proof
+  pacto block test oci://ghcr.io/acme/adapters/acme-xpostgres:0.1.0@sha256:... --live --binding postgresql@staging --registry ghcr.io/acme/offerings --namespace team-shop --attach --sign-key cosign.key
 
   # Test it and publish the signed verdict for the installations that import it
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key`,
@@ -546,6 +641,9 @@ block shows that verdict beside its own and never uses it.`,
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
 				var err error
+				if opts.Live, err = a.liveTest(live, binding); err != nil {
+					return err
+				}
 				if rep, err = a.testRef(cmd, svc, d, block.ParseRef(args[0]), opts, attach, sb); err != nil {
 					return err
 				}
@@ -578,7 +676,29 @@ block shows that verdict beside its own and never uses it.`,
 	f.StringVar(&attached, "attached-policy", "", "a producer's cloud policy you exported from its identity, to check against the generated one")
 	f.StringVar(&cluster, "cluster", "", "with --attached-policy, the member whose identity the policy is attached to")
 	f.BoolVar(&attach, "attach", false, "sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict")
+	f.BoolVar(&live, "live", false, "run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof")
+	f.StringVar(&binding, "binding", "", "with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)")
 	return cmd
+}
+
+// liveTest is the live leg --live asks for: the platform values of
+// binding, or of --values, in --namespace; nil without --live.
+func (a *blockArgs) liveTest(live bool, binding string) (*block.LiveTest, error) {
+	switch {
+	case !live && binding != "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "--binding names the platform values of a live leg: add --live")
+	case !live:
+		return nil, nil
+	case binding != "" && a.values != "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "a live leg takes its platform values from --binding or --values, not both")
+	}
+	t := &block.LiveTest{Binding: binding, Namespace: a.req.Namespace}
+	if a.values != "" {
+		if err := readValues(a.values, &t.Values); err != nil {
+			return nil, refusal.New(refusal.ArgumentInvalid, "--values", "reading "+a.values+": "+err.Error())
+		}
+	}
+	return t, nil
 }
 
 // testAttachedPolicy checks the cloud policy in file, exported from the
@@ -633,10 +753,25 @@ func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r bloc
 	if err != nil {
 		return block.Report{}, err
 	}
-	ctx := app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d), Sandbox: sb})
+	bc := app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d), Sandbox: sb}
+	if opts.Live != nil {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return block.Report{}, fmt.Errorf("the live leg reads your cluster: %w", err)
+		}
+		bc.LiveCluster = app.NewKubeLive(dyn)
+	}
+	// One login signs both the conformance proof and the verdict.
+	ctx := app.WithLoginMemo(app.WithBlockCaller(cmd.Context(), bc))
 	rep := d.blockKernel(svc).Test(ctx, r, opts)
 	if !attach {
 		return rep, nil
+	}
+	if opts.Live != nil && rep.Live != nil && rep.Live.Result == adapterkit.ResultPassed {
+		if err := d.attachConformance(svc, ctx, rep); err != nil {
+			return rep, err
+		}
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "attached the signed conformance proof to %s\n", rep.Ref.String())
 	}
 	digest, err := d.attachBlockTest(svc, ctx, rep)
 	if err != nil {
@@ -649,16 +784,7 @@ func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r bloc
 // printBlockTest prints a test report: a failed check, or a refused
 // sandbox, exits 1 with its first refusal.
 func printBlockTest(cmd *cobra.Command, v *viper.Viper, output string, rep block.Report) error {
-	var failed error
-	for _, c := range rep.Checks {
-		if c.Verdict == block.VerdictFailed {
-			failed = &c.Refusals[0] // a failed check carries its refusals
-			break
-		}
-	}
-	if sb := rep.Sandbox; failed == nil && sb != nil && len(sb.Refusals) > 0 {
-		failed = &sb.Refusals[0]
-	}
+	failed := testFailure(rep)
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, rep, failed)
 	}
@@ -684,5 +810,41 @@ func printBlockTest(cmd *cobra.Command, v *viper.Viper, output string, rep block
 			_, _ = fmt.Fprintf(w, "sandbox: %s: %s\n", r.Code, r.Message)
 		}
 	}
+	printLive(w, rep.Live)
 	return failed
+}
+
+// testFailure is the first refusal of rep's failed check, refused sandbox
+// or failed live leg; nil when none failed.
+func testFailure(rep block.Report) error {
+	for _, c := range rep.Checks {
+		if c.Verdict == block.VerdictFailed {
+			return &c.Refusals[0] // a failed check carries its refusals
+		}
+	}
+	if sb := rep.Sandbox; sb != nil && len(sb.Refusals) > 0 {
+		return &sb.Refusals[0]
+	}
+	if lv := rep.Live; lv != nil && len(lv.Refusals) > 0 {
+		return &lv.Refusals[0]
+	}
+	return nil
+}
+
+// printLive prints an adapter's live leg: its result and what it verified,
+// a brownfield target's hashes, and each refusal.
+func printLive(w io.Writer, lv *adapterkit.LiveReport) {
+	if lv == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "live: %s\n", lv.Result)
+	if len(lv.Verified) > 0 {
+		_, _ = fmt.Fprintf(w, "  verified: %s\n", strings.Join(lv.Verified, ", "))
+	}
+	if bf := lv.Brownfield; bf != nil {
+		_, _ = fmt.Fprintf(w, "  brownfield: XRD %s, %d Compositions, cluster %s\n", bf.XRD, len(bf.Compositions), bf.Cluster)
+	}
+	for _, r := range lv.Refusals {
+		_, _ = fmt.Fprintf(w, "  %s %s: %s\n", r.Code, r.Path, r.Message)
+	}
 }

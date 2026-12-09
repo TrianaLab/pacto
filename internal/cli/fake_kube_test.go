@@ -20,6 +20,7 @@ func fakeKubeAPI(t *testing.T, pactos string, workloads map[string]string) {
 		"/api/v1":                            `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"v1","resources":[]}`,
 		"/apis/pacto.trianalab.io/v1":        `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"pacto.trianalab.io/v1","resources":[{"name":"pactos","singularName":"pacto","namespaced":true,"kind":"Pacto","verbs":["list"]}]}`,
 		"/apis/pacto.trianalab.io/v1/pactos": `{"apiVersion":"pacto.trianalab.io/v1","kind":"PactoList","metadata":{},"items":[` + pactos + `]}`,
+		"/api/v1/configmaps":                 `{"apiVersion":"v1","kind":"ConfigMapList","metadata":{},"items":[]}`,
 	}
 	for _, r := range []struct{ gv, resource string }{{"apps/v1", "deployments"}, {"apps/v1", "statefulsets"}, {"apps/v1", "daemonsets"}, {"batch/v1", "cronjobs"}} {
 		body["/apis/"+r.gv+"/"+r.resource] = `{"apiVersion":"` + r.gv + `","kind":"List","metadata":{},"items":[` + workloads[r.resource] + `]}`

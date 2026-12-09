@@ -67,7 +67,7 @@ func compositions(t *testing.T) []unstructured.Unstructured {
 
 func mapped(t *testing.T, xrd string) Offering {
 	t.Helper()
-	o, err := Map(object(t, xrd), compositions(t), "6.5.0")
+	o, err := Map(object(t, xrd), nil, compositions(t), "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSlugAnnotationWins(t *testing.T) {
 	x := object(t, "xrd-v2.yaml")
 	_ = unstructured.SetNestedField(x.Object, "Route", "spec", "names", "kind")
 	x.SetAnnotations(map[string]string{SlugAnnotation: "http-route"})
-	o, err := Map(x, compositions(t), "6.5.0")
+	o, err := Map(x, nil, compositions(t), "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestSlugAnnotationInvalidFallsBack(t *testing.T) {
 	for _, annotation := range []string{"Http_Route", ""} {
 		x := object(t, "xrd-v2.yaml")
 		x.SetAnnotations(map[string]string{SlugAnnotation: annotation})
-		o, err := Map(x, compositions(t), "6.5.0")
+		o, err := Map(x, nil, compositions(t), "6.5.0")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +150,7 @@ func TestSlugWithoutAnnotationUnchanged(t *testing.T) {
 		plain := mapped(t, name)
 		x := object(t, name)
 		x.SetAnnotations(map[string]string{"other.example/key": "v"})
-		o, err := Map(x, compositions(t), "6.5.0")
+		o, err := Map(x, nil, compositions(t), "6.5.0")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +177,7 @@ func TestMapperPicksReferenceableVersion(t *testing.T) {
 	vs, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
 	vs[1].(map[string]any)["served"] = false
 	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
-	if _, err := Map(x, nil, "6.5.0"); err == nil || !strings.Contains(err.Error(), "served and referenceable") {
+	if _, err := Map(x, nil, nil, "6.5.0"); err == nil || !strings.Contains(err.Error(), "served and referenceable") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -279,7 +279,7 @@ func TestMapperClassEnumFromSelectingCompositions(t *testing.T) {
 	_ = unstructured.SetNestedField(vs[0].(map[string]any), map[string]any{"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object"}}},
 		"schema", "openAPIV3Schema")
 	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
-	o, err := Map(x, compositions(t), "6.5.0")
+	o, err := Map(x, nil, compositions(t), "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestMapperClassEnumFromSelectingCompositions(t *testing.T) {
 }
 
 func TestMapperNoCompositionFinding(t *testing.T) {
-	o, err := Map(object(t, "xrd-v1.yaml"), nil, "6.5.0")
+	o, err := Map(object(t, "xrd-v1.yaml"), nil, nil, "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestMapperNoSpecSchemaIsAClosedObject(t *testing.T) {
 	vs, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
 	_ = unstructured.SetNestedField(vs[0].(map[string]any), map[string]any{"type": "object"}, "schema", "openAPIV3Schema")
 	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
-	o, err := Map(x, nil, "6.5.0")
+	o, err := Map(x, nil, nil, "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestMapperSummary(t *testing.T) {
 	vs, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
 	_ = unstructured.SetNestedField(vs[0].(map[string]any), "a\tb"+strings.Repeat("x", 300), "schema", "openAPIV3Schema", "description")
 	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
-	o, _ := Map(x, nil, "6.5.0")
+	o, _ := Map(x, nil, nil, "6.5.0")
 	_ = yaml.Unmarshal(o.Files["pacto.yaml"], &pf)
 	if len([]rune(pf.Service.Summary)) != maxSummary || !strings.HasPrefix(pf.Service.Summary, "a b") {
 		t.Errorf("summary = %q", pf.Service.Summary)
@@ -360,7 +360,7 @@ func bundle(t *testing.T, o Offering) *contract.Bundle {
 // an offering contribution whose record verifies and cites its sources.
 func assertContribution(t *testing.T, comps []unstructured.Unstructured) {
 	t.Helper()
-	o, err := Map(object(t, "xrd-v1.yaml"), comps, "6.5.0")
+	o, err := Map(object(t, "xrd-v1.yaml"), nil, comps, "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestMapperBundleIsAContribution(t *testing.T) {
 func TestMapperSkipsNonDNSSlug(t *testing.T) {
 	x := object(t, "xrd-v2.yaml")
 	_ = unstructured.SetNestedField(x.Object, "X_Queue", "spec", "names", "kind")
-	if _, err := Map(x, nil, "6.5.0"); err == nil || !strings.Contains(err.Error(), "no DNS label") {
+	if _, err := Map(x, nil, nil, "6.5.0"); err == nil || !strings.Contains(err.Error(), "no DNS label") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -447,7 +447,7 @@ func clusterXRD(t *testing.T) *unstructured.Unstructured {
 }
 
 func TestMapProducesClusterAnnotation(t *testing.T) {
-	o, err := Map(clusterXRD(t), compositions(t), "6.5.0")
+	o, err := Map(clusterXRD(t), nil, compositions(t), "6.5.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,14 +471,14 @@ func TestMapProducesClusterAnnotation(t *testing.T) {
 }
 
 func TestMapCopiesStatusSchemaForClusterOffering(t *testing.T) {
-	o, _ := Map(clusterXRD(t), compositions(t), "6.5.0")
+	o, _ := Map(clusterXRD(t), nil, compositions(t), "6.5.0")
 	fsys := bundle(t, o).FS
 	if missing := envoffering.CheckBundle(fsys); len(missing) != 0 {
 		t.Fatalf("missing %v:\n%s\n%s", missing, o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
 	}
 	x := object(t, "xrd-v2.yaml") // no status, no connection keys
 	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster})
-	o, _ = Map(x, compositions(t), "6.5.0")
+	o, _ = Map(x, nil, compositions(t), "6.5.0")
 	if string(o.Files[envoffering.StatusSchemaFile]) != "{}\n" || string(o.Files[envoffering.ConnectionKeysFile]) != "[]\n" ||
 		len(envoffering.CheckBundle(bundle(t, o).FS)) != 4 {
 		t.Fatalf("%s %s", o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
@@ -494,7 +494,7 @@ func TestMapReadsConnectionKeysAnnotation(t *testing.T) {
 	unstructured.RemoveNestedField(x.Object, "spec", "connectionSecretKeys")
 	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster,
 		envoffering.AnnotationConnectionKeys: "config, kubeconfig"})
-	o, _ := Map(x, compositions(t), "6.5.0")
+	o, _ := Map(x, nil, compositions(t), "6.5.0")
 	if string(o.Files[envoffering.ConnectionKeysFile]) != `["config","kubeconfig"]`+"\n" || len(envoffering.CheckBundle(bundle(t, o).FS)) != 0 {
 		t.Fatalf("keys %s", o.Files[envoffering.ConnectionKeysFile])
 	}

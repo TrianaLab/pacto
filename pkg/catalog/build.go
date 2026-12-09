@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -513,8 +514,8 @@ func (b *builder) buildRevisions() []Revision {
 	for _, id := range b.revOrder {
 		st := b.revs[id]
 		r := st.rev
-		r.RequestedRefs = sortedStrings(st.reqRefs)
-		r.ResolvedRefs = sortedStrings(st.resRefs)
+		r.RequestedRefs = slices.Sorted(maps.Keys(st.reqRefs))
+		r.ResolvedRefs = slices.Sorted(maps.Keys(st.resRefs))
 		r.Roots = sortedRoots(st.roots)
 		r.Rank = rankForDepth(r.MinDepth)
 		slices.SortFunc(r.Paths, comparePath)
@@ -576,7 +577,7 @@ func (b *builder) detectConflicts(revs []Revision, edges []Edge) []Conflict {
 	var out []Conflict
 	for svc, versions := range byService {
 		if len(versions) > 1 {
-			out = append(out, Conflict{Kind: ConflictVersion, Service: svc, Versions: sortedStrings(versions)})
+			out = append(out, Conflict{Kind: ConflictVersion, Service: svc, Versions: slices.Sorted(maps.Keys(versions))})
 		}
 	}
 	for sv, ids := range byVersion {
@@ -602,18 +603,6 @@ func addTo[K comparable, V comparable](m map[K]map[V]bool, k K, v V) {
 		m[k] = map[V]bool{}
 	}
 	m[k][v] = true
-}
-
-func sortedStrings(set map[string]bool) []string {
-	if len(set) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(set))
-	for s := range set {
-		out = append(out, s)
-	}
-	slices.Sort(out)
-	return out
 }
 
 func sortedRevisions(set map[RevisionID]bool) []RevisionID {

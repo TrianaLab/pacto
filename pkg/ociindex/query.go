@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -130,7 +131,7 @@ func (ix *Index) each(q Query, fn func(path string, r *repo)) Coverage {
 		c.Complete = false
 		c.Unknown = append(c.Unknown, q.Registry+"/"+q.Repository+": not indexed")
 	}
-	for _, path := range sortedKeys(ix.repos) {
+	for _, path := range slices.Sorted(maps.Keys(ix.repos)) {
 		host, repository, _ := strings.Cut(path, "/")
 		if !match(q.Registry, host) || !match(q.Repository, repository) {
 			continue
@@ -198,10 +199,4 @@ func decodeCursor(s string) (*cursor, error) {
 		return nil, ErrBadCursor
 	}
 	return &c, nil
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := mapKeys(m)
-	slices.Sort(out)
-	return out
 }

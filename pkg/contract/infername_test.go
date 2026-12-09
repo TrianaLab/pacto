@@ -245,3 +245,18 @@ func TestValidServiceName(t *testing.T) {
 		}
 	}
 }
+
+// TestInferNameBoundsTheSlug pins D9: a name inference offers is a valid
+// service name, so a 64-character directory or chart name is no candidate.
+func TestInferNameBoundsTheSlug(t *testing.T) {
+	long := strings.Repeat("a", 64)
+	if got, ok := InferName(fstest.MapFS{}, long); ok {
+		t.Errorf("directory %d chars inferred %q", len(long), got.Value)
+	}
+	if got, ok := InferName(fstest.MapFS{"Chart.yaml": file("name: " + long + "\n")}, "x"); !ok || got.Value != "x" {
+		t.Errorf("chart name %d chars: %+v %v, want the directory", len(long), got, ok)
+	}
+	if got, ok := InferName(fstest.MapFS{}, long[:63]); !ok || got.Value != long[:63] {
+		t.Errorf("63 chars: %+v %v", got, ok)
+	}
+}

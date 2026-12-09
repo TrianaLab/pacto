@@ -28,6 +28,7 @@ import (
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 func (r *PactoReconciler) ensureRevision(ctx context.Context, pacto *pactov1.Pacto, loadResult *loader.LoadResult) (string, error) {
@@ -240,11 +241,7 @@ func (r *PactoReconciler) syncAllRevisions(ctx context.Context, pacto *pactov1.P
 
 	var failures []error
 	for _, tag := range tags {
-		taggedRef := strings.TrimPrefix(baseRef, "oci://")
-		if idx := strings.LastIndex(taggedRef, ":"); idx > strings.LastIndex(taggedRef, "/") {
-			taggedRef = taggedRef[:idx]
-		}
-		taggedRef = taggedRef + ":" + tag
+		taggedRef := contract.OCIRepository(baseRef) + ":" + tag
 
 		// If a revision exists for this tag, check whether the digest still matches.
 		// A mismatch means the tag was force-pushed (overwritten) on the registry.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -342,6 +343,7 @@ func TestHelmFetch(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	helmFetch := helmFetcher(srv.Client())
 	if b, err := helmFetch(t.Context(), srv.URL+"/ok", 5); err != nil || string(b) != "12345" {
 		t.Fatal(b, err)
 	}
@@ -368,5 +370,70 @@ func TestSignerNameFallsBackToKeyID(t *testing.T) {
 	key.Identities = nil
 	if got := signerName(key); got != key.PrimaryKey.KeyIdString() {
 		t.Fatal(got)
+	}
+}
+
+// TestHelmFetchRefusesInternalAddresses: the chart fetch a producer plan
+// runs refuses a repository that resolves to a loopback address, and a
+// redirect to one, at dial time (sec-c p12 F19).
+func TestHelmFetchRefusesInternalAddresses(t *testing.T) {
+	t.Parallel()
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("secret")) }))
+	defer internal.Close()
+	if _, err := helmFetch(t.Context(), internal.URL+"/index.yaml", 1<<10); !errors.Is(err, errInternalHelmRepo) {
+		t.Fatalf("loopback repository: err = %v, want the internal-address refusal", err)
+	}
+	// The transport is guarded, so a redirect from a public repository is
+	// dialed through the same check.
+	if helmClient.Transport == nil || helmClient.Transport == http.DefaultTransport {
+		t.Fatal("helmClient dials unguarded")
+	}
+}
+
+// TestHelmFetchDialsAListedPrivateRepository: an internal Helm repository
+// is dialed only when the installation's blocks.helmRepositories lists its
+// host and port with allowPrivate; an entry without it, or another port,
+// keeps the refusal (sec-c p12 F19).
+func TestHelmFetchDialsAListedPrivateRepository(t *testing.T) {
+	t.Parallel()
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("index")) }))
+	defer internal.Close()
+	u, _ := url.Parse(internal.URL)
+	with := func(repos ...block.HelmRepository) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Trust: &block.Trust{HelmRepositories: repos}}})
+	}
+	for name, ctx := range map[string]context.Context{
+		"listed without allowPrivate":      with(block.HelmRepository{URL: internal.URL}),
+		"another port listed":              with(block.HelmRepository{URL: "https://127.0.0.1:1", AllowPrivate: true}),
+		"listed by a caller with no trust": t.Context(),
+	} {
+		if _, err := helmFetch(ctx, internal.URL+"/index.yaml", 1<<10); !errors.Is(err, errInternalHelmRepo) {
+			t.Errorf("%s: err = %v, want the internal-address refusal", name, err)
+		}
+	}
+	// Listed with allowPrivate, the dial goes through: the default
+	// transport then stops at the test server's certificate, not the guard.
+	if _, err := helmFetch(with(block.HelmRepository{URL: "https://" + u.Host + "/charts", AllowPrivate: true}), internal.URL+"/index.yaml", 1<<10); err == nil || errors.Is(err, errInternalHelmRepo) {
+		t.Fatalf("listed with allowPrivate: err = %v, want the dial to pass the guard", err)
+	}
+	client := helmClientFor(internal.Client().Transport.(*http.Transport), (&block.Trust{HelmRepositories: []block.HelmRepository{{URL: internal.URL, AllowPrivate: true}}}).PrivateHelmAddrs())
+	if b, err := helmFetcher(client)(t.Context(), internal.URL+"/index.yaml", 1<<10); err != nil || string(b) != "index" {
+		t.Fatalf("listed with allowPrivate over the server's transport: %q, %v", b, err)
+	}
+}
+
+// TestHelmClientRedirectPolicy: a chart import that starts on https follows
+// a redirect only to another https address.
+func TestHelmClientRedirectPolicy(t *testing.T) {
+	t.Parallel()
+	to := func(u string) *http.Request { r, _ := http.NewRequest(http.MethodGet, u, nil); return r }
+	if err := helmClient.CheckRedirect(to("http://example.invalid/c.tgz"), nil); err == nil || !strings.Contains(err.Error(), "https only") {
+		t.Fatalf("plain http redirect: err = %v, want the https-only refusal", err)
+	}
+	if err := helmClient.CheckRedirect(to("https://example.invalid/c.tgz"), nil); err != nil {
+		t.Fatalf("https redirect refused: %v", err)
+	}
+	if err := helmClientFor(nil, nil).CheckRedirect(to("https://example.invalid/c.tgz"), make([]*http.Request, 10)); err == nil || !strings.Contains(err.Error(), "10 redirects") {
+		t.Fatalf("eleventh hop: err = %v, want the redirect bound", err)
 	}
 }

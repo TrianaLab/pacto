@@ -312,7 +312,7 @@ func TestVerifyInferredRecordFlagSource(t *testing.T) {
 	}
 }
 
-var updateInferredGolden = flag.Bool("update", false, "rewrite testdata/inferred/*.golden.yaml")
+var updateInferredGolden = flag.Bool("update", false, "rewrite testdata/inferred/*.golden.yaml and testdata/ocirefs.golden.tsv")
 
 // migratedRecord is a fields-empty record holding one migration from the
 // previous supported version to the current one.
@@ -1371,5 +1371,27 @@ func TestDerivedDeploy(t *testing.T) {
 	a, ok := rec.DerivedDeploy()
 	if !ok || a.Name != ArtifactChart || a.Type != ArtifactChart || a.Ref != "oci://r.io/acme/deploy/payments" {
 		t.Fatalf("%+v %v", a, ok)
+	}
+}
+
+// TestPinnedRef pins a baseline or draft ref's grammar: ParseOCIReference's,
+// digest-pinned by sha256 and with no tag beside the digest. The regex it
+// replaced also let a tag, a single-segment repository and malformed
+// repository text through.
+func TestPinnedRef(t *testing.T) {
+	sha := "@sha256:" + strings.Repeat("a", 64)
+	for ref, ok := range map[string]bool{
+		"ghcr.io/acme/invoices" + sha:                              true,
+		"127.0.0.1:41234/acme/invoices" + sha:                      true,
+		"ghcr.io/acme/invoices:1.0.0" + sha:                        false, // a tag beside the digest
+		"invoices" + sha:                                           false, // no registry
+		"ghcr.io/acme/in..voices" + sha:                            false,
+		"ghcr.io/acme/invoices":                                    false,
+		"ghcr.io/acme/invoices@sha512:" + strings.Repeat("a", 128): false,
+		"oci://ghcr.io/acme/invoices" + sha:                        false,
+	} {
+		if got := pinnedRef(ref); got != ok {
+			t.Errorf("pinnedRef(%q) = %v, want %v", ref, got, ok)
+		}
 	}
 }

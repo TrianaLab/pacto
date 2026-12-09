@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // PredicateEnvironmentLadder is the predicate of a person's signed
@@ -52,9 +54,6 @@ type LadderRecord struct {
 	At string `json:"at"`
 }
 
-// proposalDigestPattern is a ProposalDigest.
-var proposalDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // Check refuses a record a promoter could not use: no cluster, signer or
 // rung, a name that is not a DNS label or is named twice, a declared chain
 // that is not a chain or does not come first, a kept rung with an upstream
@@ -72,9 +71,9 @@ func (l LadderRecord) Check(signedAt time.Time) error {
 		return errors.New("no signer")
 	case len(l.Rungs) == 0:
 		return errors.New("no rung")
-	case !proposalDigestPattern.MatchString(l.ProposalDigest) && (l.ProposalDigest != "" || l.NamespacesDigest == ""):
+	case !digest.Valid(l.ProposalDigest) && (l.ProposalDigest != "" || l.NamespacesDigest == ""):
 		return fmt.Errorf("proposal digest %q is not sha256:<64 hex>", l.ProposalDigest)
-	case l.NamespacesDigest != "" && !proposalDigestPattern.MatchString(l.NamespacesDigest):
+	case l.NamespacesDigest != "" && !digest.Valid(l.NamespacesDigest):
 		return fmt.Errorf("namespaces digest %q is not sha256:<64 hex>", l.NamespacesDigest)
 	}
 	if err := checkRungs(l.Rungs); err != nil {
@@ -100,7 +99,7 @@ func checkRungs(rungs []LadderRung) error {
 	seen := map[string]bool{}
 	chain, kept := 0, 0
 	for i, r := range rungs {
-		if !dnsLabel(r.Name) || seen[r.Name] {
+		if !k8sname.Label(r.Name) || seen[r.Name] {
 			return fmt.Errorf("rung %q is not a DNS label or is named twice", r.Name)
 		}
 		seen[r.Name] = true
@@ -149,7 +148,7 @@ func checkDropped(dropped []string, rungs []LadderRung) error {
 		return fmt.Errorf("%d dropped rungs, over the %d bound", len(dropped), MaxLadderRungs)
 	}
 	for _, d := range dropped {
-		if !dnsLabel(d) || slices.ContainsFunc(rungs, func(r LadderRung) bool { return r.Name == d }) {
+		if !k8sname.Label(d) || slices.ContainsFunc(rungs, func(r LadderRung) bool { return r.Name == d }) {
 			return fmt.Errorf("dropped rung %q is not a DNS label or is also kept", d)
 		}
 	}
@@ -158,12 +157,7 @@ func checkDropped(dropped []string, rungs []LadderRung) error {
 
 // LadderStatement is an in-toto Statement v1 carrying a ladder record. Its
 // subject is the sha256 of the cluster's ladder stream id.
-type LadderStatement struct {
-	Type          string       `json:"_type"`
-	Subject       []Subject    `json:"subject"`
-	PredicateType string       `json:"predicateType"`
-	Predicate     LadderRecord `json:"predicate"`
-}
+type LadderStatement = PredicateStatement[LadderRecord]
 
 // NewLadderStatement builds the statement of l: its subject is the ladder
 // stream of the cluster it names.

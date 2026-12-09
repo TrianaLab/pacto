@@ -203,7 +203,7 @@ func TestPlanSourcesNamespace(t *testing.T) {
 	}
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
 		obj("v1", "Namespace", "", "restored", nil), obj("apps/v1", "Deployment", "restored", "api", nil))
-	src := planSources{&Delivery{Dynamic: c}}
+	src := planSources{d: &Delivery{Dynamic: c}}
 	if v := src.Namespace(t.Context(), "gone"); v.Exists || v.Why != "" || v.Objects != nil {
 		t.Errorf("missing: %+v", v)
 	}

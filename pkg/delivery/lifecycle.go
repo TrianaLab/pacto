@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -82,16 +83,75 @@ func ApprovalRefusalAsking(spec OperationSpec, st OperationStatus, uid string, a
 	return code, why, access
 }
 
-// AnsweredTeams is approved plus every team of owners an approver in groups
-// belongs to: what one approval answers of a question asked of several teams.
-func AnsweredTeams(p ClassPolicy, owners, groups, approved []string) []string {
+// AnsweredTeams is approved plus every team of plan's owners approval a
+// answers: what one approval answers of a question asked of several teams.
+// An approver a declared approval gate lists is answered only by that person
+// or a member of that team, whatever TeamNarrowing says, and one approval
+// answers at most one of them, so its count needs as many people.
+func AnsweredTeams(p ClassPolicy, plan *Plan, a ApprovalSpec, approved []string) []string {
 	out := slices.Clone(approved)
-	for _, t := range owners {
-		if p.InTeams(groups, []string{t}) && !slices.Contains(out, t) {
-			out = append(out, t)
+	declared, one := DeclaredApprovers(plan), false
+	for _, t := range planOwners(plan) {
+		switch {
+		case slices.Contains(out, t):
+		case !slices.Contains(declared, t):
+			if p.InTeams(a.Groups, []string{t}) {
+				out = append(out, t)
+			}
+		case !one && p.namesApprover(a, t):
+			out, one = append(out, t), true
 		}
 	}
 	return out
+}
+
+// planOwners are the teams plan's question is asked of, nil for none.
+func planOwners(plan *Plan) []string {
+	if plan == nil {
+		return nil
+	}
+	return plan.Floor.Owners
+}
+
+// DeclaredApprovers are the approvers plan's declared approval gates list
+// (teams, people or roles), nil for none.
+func DeclaredApprovers(plan *Plan) []string {
+	if plan == nil {
+		return nil
+	}
+	var out []string
+	for _, v := range plan.Verdicts {
+		if v.Citation["type"] == "approval" {
+			out = append(out, slices.DeleteFunc(strings.Split(v.Citation["approvers"], "\n"), func(s string) bool { return s == "" })...)
+		}
+	}
+	return out
+}
+
+// namesApprover reports whether a's author is the approver t a declared
+// approval gate lists: the person t, or a member of the group t (a
+// team:<name> is the team name, with TeamGroupPrefix when set). A system:
+// group names no one.
+func (p ClassPolicy) namesApprover(a ApprovalSpec, t string) bool {
+	if samePerson(a.By, t) {
+		return true
+	}
+	team := strings.TrimPrefix(t, "team:")
+	return slices.ContainsFunc(a.Groups, func(g string) bool {
+		return !strings.HasPrefix(g, "system:") && (g == team || p.TeamGroupPrefix != "" && g == p.TeamGroupPrefix+team)
+	})
+}
+
+// mayAnswer reports whether a's author may answer the question plan asks of
+// owners: an approver a declared approval gate lists, or a member of one of
+// the other owner teams (InTeams).
+func (p ClassPolicy) mayAnswer(plan *Plan, owners []string, a ApprovalSpec) bool {
+	declared := DeclaredApprovers(plan)
+	if slices.ContainsFunc(declared, func(t string) bool { return p.namesApprover(a, t) }) {
+		return true
+	}
+	rest := slices.DeleteFunc(slices.Clone(owners), func(t string) bool { return slices.Contains(declared, t) })
+	return (len(declared) == 0 || len(rest) > 0) && p.InTeams(a.Groups, rest)
 }
 
 // TeamsWaiting are the teams of owners that approved does not name: a change
@@ -149,11 +209,23 @@ func named(spec OperationSpec) bool {
 
 // samePerson compares two user names the way a person reads them. The
 // on-behalf-of name is asserted text, so " Dana@Example.com" still names
-// dana@example.com: the rules that keep the asker from deciding fail closed.
-// An empty name is nobody, so it matches no one.
+// dana@example.com, and an authenticator's username prefix does not tell
+// one person from another: "oidc:dana@example.com" is dana@example.com
+// signed in through another client. The rules that keep the asker from
+// deciding fail closed. An empty name is nobody, so it matches no one.
 func samePerson(a, b string) bool {
-	a = strings.TrimSpace(a)
-	return a != "" && strings.EqualFold(a, strings.TrimSpace(b))
+	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
+	return a != "" && (a == b || unprefixed(a) == unprefixed(b) && unprefixed(a) != "")
+}
+
+// unprefixed is name without the "<prefix>:" an authenticator puts before
+// the claim it reads (oidc:, github:), when there is one.
+func unprefixed(name string) string {
+	prefix, rest, ok := strings.Cut(name, ":")
+	if !ok || prefix == "" || strings.ContainsAny(prefix, "@/") {
+		return name
+	}
+	return rest
 }
 
 // AskedBy reports whether user asked for the change spec describes: its
@@ -194,7 +266,7 @@ func approverMay(spec OperationSpec, st OperationStatus, a ApprovalSpec, created
 	switch {
 	case len(owners) == 0 && p.RequireOwnerTeam:
 		return refusal.NoOwnerTeam, "no team is declared for this service, so nobody may answer and only break-glass can override; declare service.owner"
-	case !p.InTeams(a.Groups, owners):
+	case !p.mayAnswer(st.Plan, owners, a):
 		return refusal.NotYourTeam, fmt.Sprintf("%s is not in a team this question is asked of (%s)", a.By, strings.Join(owners, ", "))
 	case created.Before(held):
 		return refusal.AskedAgain, "it was given before the question was last asked"
@@ -412,6 +484,9 @@ type Conclusion struct {
 	Reason string
 	// Freeze says the conclusion itself freezes the Stage, for Reason.
 	Freeze bool
+	// At is when the operation concluded: a verified one stamps
+	// StageStatus.VerifiedAt with it.
+	At time.Time
 }
 
 // ApplyEffects updates a Stage's memories for the operation name (uid, spec,
@@ -450,6 +525,9 @@ func ApplyEffects(s *StageStatus, name, uid string, spec OperationSpec, st Opera
 func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStatus, c Conclusion) {
 	if c.Verification == Verified {
 		s.Verified = AddDigest(s.Verified, spec.Params.To, MaxVerified)
+		if !c.At.IsZero() {
+			s.VerifiedAt = c.At.UTC().Format(time.RFC3339)
+		}
 		if spec.Type == TypePromote && passedPublished(st.Verdicts) {
 			s.Offered = AddDigest(s.Offered, spec.Params.To, MaxOffered)
 		}
@@ -459,6 +537,10 @@ func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStat
 		changeLevel(s, spec)
 	case spec.Type == TypeUnfreeze:
 		s.Frozen, s.FrozenReason, s.AutoHold = false, "", false
+	case spec.Type == TypePause:
+		s.PausedReason = name + ": " + cmp.Or(spec.Reason, "paused")
+	case spec.Type == TypeResume:
+		s.PausedReason = ""
 	case spec.Type == TypeAcknowledge:
 		s.UpstreamAcknowledged = AddDigest(s.UpstreamAcknowledged, spec.Params.Record, MaxAcknowledged)
 	case spec.Type == TypeFreeze && !s.Frozen:

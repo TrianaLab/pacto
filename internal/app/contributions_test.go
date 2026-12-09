@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -105,9 +107,10 @@ func newCtbEnv(t *testing.T) *ctbEnv {
 
 // contributor is my-idp as the Evidence Server advertises it.
 func (e *ctbEnv) contributor() evidenceingest.ProducerContributor {
-	pub := e.mine.GetPublicKey().(ed25519.PublicKey)
+	pub := evidenceenvelope.PublicKeyBytes(e.mine.GetPublicKey())
 	return evidenceingest.ProducerContributor{Producer: "my-idp", Repository: e.repo,
-		Keys: []evidenceingest.ContributorKey{{KeyID: "bad", PublicKey: "not base64"}, {KeyID: "k1", PublicKey: base64.StdEncoding.EncodeToString(pub)}}}
+		Keys: []evidenceingest.ContributorKey{{KeyID: "bad", PublicKey: "not base64"}, {KeyID: "rsa", PublicKey: base64.StdEncoding.EncodeToString([]byte("not a key"))},
+			{KeyID: "k1", PublicKey: base64.StdEncoding.EncodeToString(pub)}}}
 }
 
 // streamedOnce is an image whose streamed layer was read for its digest.
@@ -199,6 +202,22 @@ func TestContributionReaderReadsNewestPerService(t *testing.T) {
 	}
 	if f.Read != 2 || f.Ignored != 3 || !hasProblem(f, "2 tags name another service or version") || f.Repository != e.repo {
 		t.Errorf("facts = %+v", f)
+	}
+}
+
+// TestContributionReaderTakesMLDSAKey: a contributor whose advertised key is
+// ML-DSA (its PKIX DER) has its signed contributions read (sec-c SEC-C-095).
+func TestContributionReaderTakesMLDSAKey(t *testing.T) {
+	t.Parallel()
+	e := newCtbEnv(t)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	e.mine, _ = signing.FromPrivateKey(ml)
+	created := readNow().Add(-time.Hour).Format(time.RFC3339)
+	e.push(t, "ledger-sync_0.1.0", "ledger-sync", "0.1.0", created, e.mine)
+	e.push(t, "billing-sync_1.0.0", "billing-sync", "1.0.0", created, e.other)
+	revs, f, lims := e.read(e.contributor())
+	if len(lims) != 0 || len(revs) != 1 || e.versions(t, revs)["ledger-sync"] != "0.1.0" || f.Read != 1 {
+		t.Fatalf("revs = %+v facts = %+v lims = %+v", revs, f, lims)
 	}
 }
 

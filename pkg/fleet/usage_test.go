@@ -206,13 +206,16 @@ func TestUsageInvalidRecordsDropped(t *testing.T) {
 		usageReport(func(r *RawUsage) {
 			r.Outcome, r.Metrics, r.Cost, r.Provider, r.ExternalRef, r.Environment = "Insufficient", nil, nil, "", "", "Bad Env"
 		}),
+		// D3: fleet joins on sha256 only; evidenceingest refuses sha512, so a
+		// sha512-keyed report would orphan its revision.
+		usageReport(func(r *RawUsage) { r.Digest = "sha512:" + strings.Repeat("a", 128) }),
 	}
 	snap := usageSnap(t, 0, ordersFleet(), append(bad, usageReport()))
 	if len(snap.Usage) != 1 {
 		t.Errorf("usage = %+v", snap.Usage)
 	}
 	for _, l := range snap.Limitations {
-		if l.Code == LimitationSourceRecordInvalid && l.Message == "6 usage records were invalid and dropped" {
+		if l.Code == LimitationSourceRecordInvalid && l.Message == "7 usage records were invalid and dropped" {
 			return
 		}
 	}
@@ -457,4 +460,16 @@ func buildSnap(t *testing.T, base *Collection, evidence ...*Collection) *FleetSn
 		t.Fatal(err)
 	}
 	return snap
+}
+
+// TestUsageRefusesUnprintableProducer: a usage report whose producer carries
+// a control or format (bidi, zero-width) character is dropped as invalid, as
+// provisioning and extension reports are (452-R1, go-pkg-02).
+func TestUsageRefusesUnprintableProducer(t *testing.T) {
+	for _, producer := range []string{"adapter\x1b[2J", "adap\u202eter", "adapter\u200b"} {
+		snap := usageSnap(t, 0, ordersFleet(), []RawUsage{usageReport(func(r *RawUsage) { r.Producer = producer })})
+		if len(snap.Usage) != 0 || !slices.ContainsFunc(snap.Limitations, func(l Limitation) bool { return l.Code == LimitationSourceRecordInvalid }) {
+			t.Errorf("producer %q: usage %+v, limitations %+v", producer, snap.Usage, snap.Limitations)
+		}
+	}
 }

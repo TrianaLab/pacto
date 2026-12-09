@@ -36,7 +36,7 @@ func (c Cluster) linked(ctx context.Context, now time.Time) []delivery.PactoView
 	}
 	cm := &unstructured.Unstructured{}
 	cm.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"})
-	if err := c.Client.Get(ctx, c.Linked, cm); err != nil || !linkerOwned(cm) {
+	if err := c.Client.Get(ctx, c.Linked, cm); err != nil || !ownedKey(cm, delivery.LinkerFieldManager, delivery.LinkedConfigMapKey) {
 		return nil
 	}
 	data, _, _ := unstructured.NestedString(cm.Object, "data", delivery.LinkedConfigMapKey)
@@ -53,9 +53,9 @@ func (c Cluster) linked(ctx context.Context, now time.Time) []delivery.PactoView
 	})
 }
 
-// linkerOwned reports whether cm is labelled as the operator's and the
-// linker's field manager owns its linked.json key.
-func linkerOwned(cm *unstructured.Unstructured) bool {
+// ownedKey reports whether cm is labelled as the operator's and manager,
+// the field manager of the operator component that writes key, owns it.
+func ownedKey(cm *unstructured.Unstructured, manager, key string) bool {
 	if !detect.IsManagedBy(cm.GetLabels()[detect.ManagedByLabel]) {
 		return false
 	}
@@ -63,7 +63,7 @@ func linkerOwned(cm *unstructured.Unstructured) bool {
 		var fields struct {
 			Data map[string]json.RawMessage `json:"f:data"`
 		}
-		return mf.Manager == delivery.LinkerFieldManager && mf.FieldsV1 != nil &&
-			json.Unmarshal(mf.FieldsV1.GetRawBytes(), &fields) == nil && fields.Data["f:"+delivery.LinkedConfigMapKey] != nil
+		return mf.Manager == manager && mf.FieldsV1 != nil &&
+			json.Unmarshal(mf.FieldsV1.GetRawBytes(), &fields) == nil && fields.Data["f:"+key] != nil
 	})
 }

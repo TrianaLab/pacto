@@ -1,15 +1,19 @@
-# The oidc-auth offering: an OpenID Connect login in front of one of the
-# service's routes, from one of the installation's identity providers,
-# provisioned from the Composition its class names (the oidc-auth package
-# in the same catalog).
+# The oidc-auth offering: the organization's oidc-auth, one per service. It
+# implements the oidc-auth interface: its parameter schema is a
+# byte-identical copy of the interface's core, and producers.yaml binds the
+# adapter each environment provisions through (envoyGateway by default). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
 pactoVersion: "2.6"
 service:
   name: oidc-auth
-  version: 1.0.0
+  version: 2.0.0
   offering: oidc-auth
   summary: OpenID Connect login in front of a route, from the installation's identity providers
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.0.0
 workload: service
 state:
   type: stateless
@@ -21,28 +25,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/<provider>.md, then the
-  # setup-identity-provider readiness claim checks it.
-  - name: identity-provider
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 100
-      description: What a consumer gets, which identity providers and namespaces it may use and how claims admit users
-    - id: setup-identity-provider
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: The allowed identity providers are set up and the check at the end of the setup steps passes

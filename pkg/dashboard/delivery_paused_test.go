@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestCountByEnvironmentPaused: a Stage the promoter reported paused is
@@ -44,7 +45,7 @@ func TestBoardLeaseUnreadableNeverRunning(t *testing.T) {
 	f.heartbeatErr = errors.New("leases is forbidden")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, envs := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
-	expect(t, envs["completeness"] == "partial" && strings.Contains(strings.Join(toStrings(envs["unreadable"]), ";"), "leases is forbidden"),
+	expect(t, envs["completeness"] == "partial" && strings.Contains(strings.Join(toStrings(envs["unreadable"]), ";"), refusal.CauseHidden),
 		"the unread heartbeat is named: %v", envs)
 	for _, r := range envs["environments"].([]any) {
 		m := r.(map[string]any)

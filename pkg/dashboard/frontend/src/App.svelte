@@ -41,6 +41,7 @@
   const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
@@ -356,6 +357,7 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
+  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />
@@ -378,6 +380,13 @@
     <span>{loadError} Showing the last known data and retrying…</span>
     <button type="button" class="banner-retry" onclick={() => loadGlobal(true)}>Retry now</button>
   </div>
+{/if}
+
+{#if session?.mode === 'local' && !session.signedIn}
+  <!-- A local dashboard opened without its launch URL: the server refuses refresh, delivery and every action. -->
+  <p class="permissions-note" role="status" data-testid="local-launch-hint">
+    Opened without its launch link, so refresh, delivery and actions are off. Open the URL <code>pacto dashboard</code> printed when it started.
+  </p>
 {/if}
 
 {#if capabilities?.auth?.hidden && !nothingVisible && !route.view.startsWith('delivery-')}
@@ -469,7 +478,7 @@
       {@render migrating()}
     {/if}
   {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} />
+    <FleetOverview params={route.params} {refreshTick} profile={capabilities?.installation?.profile?.value ?? []} />
   {:else if route.view === 'fleet-services' && route.params.tab === 'repos'}
     <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
       declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
@@ -519,6 +528,8 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
       portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
       metric={route.params.metric || ''} environment={route.params.environment || ''}

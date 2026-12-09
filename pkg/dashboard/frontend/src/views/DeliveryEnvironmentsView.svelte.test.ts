@@ -9,7 +9,7 @@ const fns = vi.hoisted(() => ({ session: vi.fn(), environments: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   const { sessionApi } = await import('../testkit.svelte.ts');
-  return { ...actual, api: { ...sessionApi(() => fns.session(), actual.ApiError), deliveryEnvironments: (...a: unknown[]) => fns.environments(...a) } };
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), ...sessionApi(() => fns.session(), actual.ApiError), deliveryEnvironments: (...a: unknown[]) => fns.environments(...a) } };
 });
 
 import { loadSession } from '../lib/session.svelte.ts';

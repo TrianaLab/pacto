@@ -1,0 +1,21 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresqls.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PostgreSQL, plural: postgresqls}
+  versions:
+    - name: v1
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                storageGi: {type: integer}
+            status:
+              type: object
+              properties:
+                secretName: {type: string}

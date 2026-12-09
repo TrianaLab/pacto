@@ -20,6 +20,7 @@
   import ProductEmptyState from '../components/ProductEmptyState.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PageToc from '../components/PageToc.svelte';
+  import FirstValueCard from '../components/FirstValueCard.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -43,7 +44,9 @@
   // Under the answer, the fleet's two figures and the whole fleet on one map, with what
   // needs attention listed beside it (509-S12): a #/fleet/attention link opens this page
   // with that list open and filtered. `params` is the map's state from the hash query.
-  let { refreshTick = 0, params = {} } = $props();
+  // profile: the installation's profile names (capabilities.installation), for the
+  // First value card a read-only observe install shows.
+  let { refreshTick = 0, params = {}, profile = [] } = $props();
 
   let overview = $state(null);
   // The "How does Pacto know?" explainer opens on request: it explains, it reports nothing.
@@ -274,6 +277,9 @@
     {/if}
     <KnowledgeBanner {knowledge} noun="overview" sources={overview.meta?.sources || []} tone={knowledge.level === 'unavailable' ? 'warn' : ''} />
   </div>
+  {#if overview.firstRisks && ((profile ?? []).includes('observe') || (totalServices === 0 && inferred > 0))}
+    <FirstValueCard summary={s} risks={overview.firstRisks} />
+  {/if}
   <!-- The fleet's two figures, then the whole fleet on one map with what needs attention beside it. -->
   <section class="ov-map" id="sec-map" aria-label="Every service on one map" data-testid="overview-map">
     <div class="ov-kpis">

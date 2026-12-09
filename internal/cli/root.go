@@ -26,11 +26,13 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/doc"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 const outputFormatKey = "output-format"
@@ -63,6 +65,9 @@ type deps struct {
 	freshLogin func(context.Context, authn.FreshConfig) (string, error)
 	// newDeliveryRegistry is the read-only registry `pacto delivery` resolves artifacts through.
 	newDeliveryRegistry func(insecureHosts ...string) app.DeliveryRegistry
+	// revisionEvidence, when set, is what a client plan reads as a promote's
+	// vulnerability evidence in place of the registry (app.Delivery.Vulnerabilities).
+	revisionEvidence func(context.Context, delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// newRecordRepo opens a repository delivery records are read from.
 	newRecordRepo app.RecordRepo
 	runAgent      func(context.Context, runtimewatch.Config)
@@ -87,6 +92,9 @@ type deps struct {
 	producerInstall func(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error)
 	// attachBlockTest signs a test report and attaches it to the block's digest: `pacto block test --attach`.
 	attachBlockTest func(svc *app.Service, ctx context.Context, rep block.Report) (string, error)
+	// attachConformance signs an adapter's conformance proof after its live
+	// leg passed and attaches it: `pacto block test --live --attach`.
+	attachConformance func(svc *app.Service, ctx context.Context, rep block.Report) error
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -131,6 +139,7 @@ func defaultDeps() deps {
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
 		attachBlockTest:     (*app.Service).AttachBlockTest,
+		attachConformance:   (*app.Service).AttachConformance,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,
@@ -288,7 +297,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newBlockCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
-	root.AddCommand(newExportCommand(svc))
+	root.AddCommand(newExportCommand(svc, v, d))
 	root.AddCommand(newFleetCommand(svc, v, d, rec))
 	root.AddCommand(newEvidenceCommand(svc, v))
 	root.AddCommand(newAgentCommand(svc, v, info.Version, d))
@@ -301,6 +310,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDocCommand(svc, v, d))
 	root.AddCommand(newGenerateCommand(svc, v))
 	root.AddCommand(newLockCommand(svc, v))
+	root.AddCommand(newKeyCommand())
 	root.AddCommand(newMigrateCommand(svc, v))
 	root.AddCommand(newLoginCommand(d))
 	root.AddCommand(newLogoutCommand())

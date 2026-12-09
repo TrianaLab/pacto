@@ -76,7 +76,7 @@ func TestApprovalsRefreshFailureEmptiesAfterTwoIntervals(t *testing.T) {
 	expect(t, !ok && a.mapping("u1", "https://a") == nil, "nothing read: nobody approved")
 	a.update(joinOf(true, "u1", pub, delivery.JoinApproved))
 	got, keyID, ok := a.lookup(context.Background(), "u1")
-	expect(t, ok && got.Equal(pub) && keyID == signing.Hint(pub), "approved: %v", ok)
+	expect(t, ok && pub.Equal(got) && keyID == signing.Hint(pub), "approved: %v", ok)
 	expect(t, a.mapping("u1", "https://a").Record == "sha256:1" && a.mapping("u1", "https://b") == nil, "mapping per issuer")
 	unread := delivery.ClusterJoinList{Completeness: fleet.CompletenessPartial}
 	at = at.Add(59 * time.Second)

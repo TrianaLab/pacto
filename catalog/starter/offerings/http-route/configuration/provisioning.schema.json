@@ -1,17 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HTTP route",
-  "description": "The parameters of a route that exposes one service at a host under the installation's allowed domains.",
+  "description": "The common core of a route that exposes one service at a host under the installation's allowed domains: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["class", "host", "visibility"],
+  "required": ["host", "visibility"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the route is served: gateway composes a Gateway API Gateway and HTTPRoute.",
-      "enum": ["gateway"],
-      "x-pacto-tier": "contract"
-    },
     "host": {
       "type": "string",
       "description": "The host the route serves, under one of the installation's allowed domains.",
@@ -69,8 +63,9 @@
     "rewrite": {
       "type": "string",
       "description": "The prefix the matched path prefix is replaced with before the request reaches the service.",
-      "pattern": "^/[-a-zA-Z0-9._~/]*$",
+      "pattern": "^(/[-a-zA-Z0-9._~/]*)?$",
       "maxLength": 256,
+      "default": "",
       "x-pacto-tier": "tunable"
     },
     "timeoutSeconds": {
@@ -88,9 +83,19 @@
       "maximum": 65535,
       "default": 8080,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   },
-  "if": {"properties": {"visibility": {"const": "public"}}, "required": ["visibility"]},
+  "if": {
+    "properties": {
+      "visibility": {
+        "const": "public"
+      }
+    },
+    "required": ["visibility"]
+  },
   "then": {
     "required": ["tls"],
     "x-pacto-refusal": "PublicRouteWithoutTLS",

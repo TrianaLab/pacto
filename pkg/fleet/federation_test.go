@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -184,5 +185,166 @@ func TestFederationParentViewOfGrandchildren(t *testing.T) {
 	res, _ := q.Installations(InstallationQuery{})
 	if kids := res.Items[0].Children; len(kids) != 2 || kids[0].Services != nil || kids[0].Installation != "key-leaf" {
 		t.Fatalf("the parent shows grandchildren without services: %+v", kids)
+	}
+}
+
+// TestInstallationsFindsChildServices (A5, E77): one child's services by
+// text or by name, the way search, get, graph and explain read a child; a
+// name the child does not hold is not found, a lookup with no child named
+// is refused, and a graph or an explain of a child service is partial.
+func TestInstallationsFindsChildServices(t *testing.T) {
+	q := federated(t, NewQuery(childSnapshot()).Federation("key-eu", "5.0.0", nil))
+	byText, err := q.Installations(InstallationQuery{Installation: "eu", Text: "PAY"})
+	if err != nil || len(byText.Items[0].Domains) != 1 || len(byText.Items[0].Domains[0].Services) != 2 {
+		t.Fatalf("text over domain %+v %v", byText, err)
+	}
+	one, err := q.Installations(InstallationQuery{Installation: "eu", Service: "pay/db"})
+	if err != nil || one.Items[0].Domains[0].Services[0].Name != "db" || len(one.Items[0].Domains[0].Services) != 1 {
+		t.Fatalf("by domain/name %+v %v", one, err)
+	}
+	if _, err := q.Installations(InstallationQuery{Installation: "eu", Service: "nope"}); !errors.As(err, new(*NotFoundError)) {
+		t.Fatalf("an absent child service is not found: %v", err)
+	}
+	if _, err := q.Installations(InstallationQuery{Text: "pay"}); !errors.As(err, new(*InvalidQueryError)) {
+		t.Fatalf("a lookup names its child: %v", err)
+	}
+	if unread, err := q.Installations(InstallationQuery{Installation: "us", Service: "api"}); err != nil || unread.Items[0].Error.Code != InstallationUnread {
+		t.Fatalf("an unread child's service is unknown, never not found: %+v %v", unread, err)
+	}
+	d, err := q.InstallationDetail(InstallationQuery{Installation: "eu", Service: "orders"})
+	if err != nil || d.Completeness != CompletenessPartial || d.Meta.Limitations[len(d.Meta.Limitations)-1].Code != LimitationInstallationSummary {
+		t.Fatalf("detail %+v %v", d, err)
+	}
+	if _, err := q.InstallationDetail(InstallationQuery{Installation: "eu", Service: "nope"}); err == nil {
+		t.Fatal("detail of an absent service")
+	}
+}
+
+// fedServices is n services named s0 to s<n-1>.
+func fedServices(n int) []FederatedService {
+	out := make([]FederatedService, n)
+	for i := range out {
+		out[i] = FederatedService{Name: fmt.Sprintf("s%d", i), Status: "Compliant"}
+	}
+	return out
+}
+
+// fedTally is what an answer tree holds: its services, answers and depth,
+// failing t on an answer with too many children or a too long string.
+type fedTally struct{ services, nodes, depth int }
+
+func tallyFederation(t *testing.T, a FederationAnswer, d int, out *fedTally) {
+	t.Helper()
+	out.nodes++
+	out.services += len(a.Services)
+	out.depth = max(out.depth, d)
+	if len(a.Children) > maxFederationChildren {
+		t.Errorf("%s has %d children", a.Installation, len(a.Children))
+	}
+	for _, s := range a.Services {
+		if max(len(s.Name), len(s.Domain), len(s.Status)) > maxFederationString {
+			t.Errorf("a long string survived: %q", s.Name)
+		}
+	}
+	for _, c := range a.Children {
+		tallyFederation(t, c, d+1, out)
+	}
+}
+
+// hostileChild is a child answer past every bound: a chain deeper than the
+// depth bound, more children than an answer keeps, services past the total
+// and strings past the length bound.
+func hostileChild() FederationAnswer {
+	long := strings.Repeat("x", maxFederationString+1)
+	deep := FederationAnswer{Installation: "d9", Services: fedServices(1)}
+	for i := 8; i >= 1; i-- {
+		deep = FederationAnswer{Installation: fmt.Sprintf("d%d", i), Services: fedServices(1), Children: []FederationAnswer{deep}}
+	}
+	wide := make([]FederationAnswer, maxFederationChildren+10)
+	for i := range wide {
+		wide[i] = FederationAnswer{Installation: fmt.Sprintf("w%d", i), Completeness: CompletenessComplete, Services: fedServices(MaxFederatedServices / 50)}
+	}
+	return FederationAnswer{Installation: long, Version: long, Completeness: "hostile", Refused: "Whatever",
+		Services: append(fedServices(3), FederatedService{Name: long}, FederatedService{Domain: long, Name: "d"}, FederatedService{Name: "st", Status: long}),
+		Children: append([]FederationAnswer{deep}, wide...)}
+}
+
+// wantBoundedRoot fails t unless the hostile child's root lost its long
+// strings and unknown codes, kept its four short services and turned the
+// chain past the depth bound into a FederationDepthExceeded stub.
+func wantBoundedRoot(t *testing.T, got FederationAnswer) {
+	t.Helper()
+	if got.Installation+got.Version+string(got.Refused) != "" || got.Completeness != CompletenessPartial || !got.Truncated {
+		t.Fatalf("%+v", got)
+	}
+	if len(got.Services) != 4 || got.Services[3].Status != "" {
+		t.Fatalf("%+v", got.Services)
+	}
+	stub := got.Children[0]
+	for range MaxFederationDepth - 1 {
+		stub = stub.Children[0]
+	}
+	if stub.Refused != refusal.FederationDepthExceeded || stub.Services != nil || stub.Children != nil {
+		t.Fatalf("past the depth bound: %+v", stub)
+	}
+}
+
+// TestFederationAnswerBoundedAtIngest: a compromised child's answer is
+// bounded across its whole subtree when it is read: services together at
+// MaxFederatedServices, children per answer, answers per subtree, depth, and
+// every string, and the re-served answer stays within the same bounds
+// (sec-c p12 F3).
+func TestFederationAnswerBoundedAtIngest(t *testing.T) {
+	child := hostileChild()
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:c", SourceKindInstallation, &Collection{Installation: &child})))
+	got := q.snap.Installations[0].FederationAnswer
+	var n fedTally
+	tallyFederation(t, got, 1, &n)
+	if n.services > MaxFederatedServices || n.nodes > maxFederationNodes || n.depth > MaxFederationDepth+1 {
+		t.Fatalf("%+v", n)
+	}
+	wantBoundedRoot(t, got)
+	// The answer this installation re-serves to its own parent is bounded too.
+	a := q.Federation("self", "5.0.0", nil)
+	n = fedTally{}
+	tallyFederation(t, FederationAnswer{Services: a.Services, Children: a.Children}, 0, &n)
+	if n.services > MaxFederatedServices || n.nodes > maxFederationNodes+1 {
+		t.Fatalf("re-served: %+v", n)
+	}
+}
+
+// TestFederationReservedChildrenShareOneBudget: many children, each at the
+// bound, still share one budget when re-served (sec-c p12 F3).
+func TestFederationReservedChildrenShareOneBudget(t *testing.T) {
+	many := make([]Source, 3)
+	for i := range many {
+		c := FederationAnswer{Installation: fmt.Sprintf("c%d", i), Completeness: CompletenessComplete, Services: fedServices(MaxFederatedServices)}
+		many[i] = NewMemorySource(fmt.Sprintf("pacto-installation:c%d", i), SourceKindInstallation, &Collection{Installation: &c})
+	}
+	a := NewQuery(buildProviders(t, many...)).Federation("self", "5.0.0", nil)
+	services := 0
+	for _, c := range a.Children {
+		services += len(c.Services)
+	}
+	if services > MaxFederatedServices {
+		t.Fatalf("re-served children carry %d services", services)
+	}
+}
+
+// TestUncataloguedChildCodeMarksPartial pins S-27: a descendant a newer
+// child left out with a code this Pacto does not catalogue reads partial,
+// never complete, and the unknown code is not re-served.
+func TestUncataloguedChildCodeMarksPartial(t *testing.T) {
+	child := FederationAnswer{Installation: "key-eu", Completeness: CompletenessComplete, Children: []FederationAnswer{
+		{Installation: "key-eu-1", Completeness: CompletenessComplete, Refused: "SomethingNew2099"},
+		{Installation: "key-eu-2", Completeness: CompletenessComplete, Refused: refusal.FederationCycle},
+	}}
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:c", SourceKindInstallation, &Collection{Installation: &child})))
+	got := q.snap.Installations[0].Children
+	if len(got) != 2 || got[0].Completeness != CompletenessPartial || got[0].Refused != "" {
+		t.Fatalf("an uncatalogued code reads complete: %+v", got)
+	}
+	if got[1].Refused != refusal.FederationCycle || got[1].Completeness != CompletenessComplete {
+		t.Fatalf("a catalogued code is kept as answered: %+v", got[1])
 	}
 }

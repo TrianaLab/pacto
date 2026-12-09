@@ -540,7 +540,8 @@ func TestCatalogSkipsPactoOwnedRepositories(t *testing.T) {
 	if len(coll.Revisions) != 0 || coll.State.Status != fleet.SourceAvailable {
 		t.Fatalf("%v %+v", discoveredNames(coll), coll.Limitations)
 	}
-	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list"); n != 0 {
+	// The platform map is the one installation repository a discovery reads.
+	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list") - e.ir.count("GET", "/pacto-ladder/tags/list"); n != 0 {
 		t.Fatalf("%d tag listings of installation repositories", n)
 	}
 }
@@ -938,26 +939,16 @@ func TestPublishInferredIgnoresDiscover(t *testing.T) {
 	}
 }
 
-func TestNewestTag(t *testing.T) {
-	t.Parallel()
-	for want, tags := range map[string][]string{
-		"1.2.0":      {"latest", "1.0.0", "1.2.0", "2.0.0-rc.1"},
-		"2.0.0-rc.2": {"2.0.0-rc.1", "2.0.0-rc.2", "main"},
-		"":           {"latest"},
-	} {
-		if got := newestTag(tags); got != want {
-			t.Errorf("%v: %q", tags, got)
-		}
-	}
-}
-
 func TestKindsBounded(t *testing.T) {
 	t.Parallel()
 	svc := &Service{}
 	for i := range maxKinds + 1 {
-		svc.keepKind(fmt.Sprint(i), oci.KindTemplate)
+		svc.registryListings.kinds.Put(fmt.Sprint(i), oci.KindTemplate, maxKinds)
 	}
-	if k, ok := svc.cachedKind(fmt.Sprint(maxKinds)); len(svc.registryListings.kinds) != 1 || !ok || k != oci.KindTemplate {
-		t.Fatalf("%d kinds", len(svc.registryListings.kinds))
+	if _, ok := svc.registryListings.kinds.Get("0"); ok {
+		t.Fatal("a full kind cache kept its entries")
+	}
+	if k, ok := svc.registryListings.kinds.Get(fmt.Sprint(maxKinds)); !ok || k != oci.KindTemplate {
+		t.Fatalf("kind = %q %v", k, ok)
 	}
 }

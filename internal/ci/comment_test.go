@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 var updateComment = flag.Bool("update", false, "rewrite testdata/comment/*.md")
@@ -381,7 +382,7 @@ func TestCommentCountsMatchPlan(t *testing.T) {
 			}
 			refusals += r.RefusalsTotal
 		}
-		if !strings.Contains(body, "## ✕ Breaks "+count(len(broken), "consumer")) || strings.Count(body, "- ✕ **Breaking:** ") != changes ||
+		if !strings.Contains(body, "## ✕ Breaks "+words.Count(len(broken), "consumer", "consumers")) || strings.Count(body, "- ✕ **Breaking:** ") != changes ||
 			!strings.Contains(body, "<summary><b>Refusals</b> · "+strconv.Itoa(refusals)+"</summary>") {
 			t.Errorf("%s: counts differ from the plan:\n%s", name, body)
 		}
@@ -420,11 +421,6 @@ func TestCommentRowRefusedAndNoDashboard(t *testing.T) {
 }
 
 func TestCommentTextHelpers(t *testing.T) {
-	for in, want := range map[string]string{"": "—", "a": "`a`", "a`b": "``a`b``", "`x": "`` `x ``", "a\nb": "`a b`"} {
-		if got := mdCode(in); got != want {
-			t.Errorf("mdCode(%q) = %q, want %q", in, got, want)
-		}
-	}
 	if got := truncate("ab\ncd\nef", 6); got != "ab\ncd\n" {
 		t.Errorf("truncate %q", got)
 	}

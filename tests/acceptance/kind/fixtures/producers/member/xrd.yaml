@@ -5,6 +5,10 @@ apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xkubesecrets.e2e.pacto.run
+  # The offering the adapter maps a claim of kube-secret to: the kind alone
+  # would read xkubesecret.
+  annotations:
+    pacto.trianalab.io/offering: kube-secret
 spec:
   scope: Namespaced
   group: e2e.pacto.run

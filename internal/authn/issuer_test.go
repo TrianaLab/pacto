@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -42,6 +43,11 @@ func TestIssuerClientTrustsTheCABundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
+	// The identity provider's connection carries the ID tokens and client
+	// secret: it negotiates the hybrid post-quantum key exchange.
+	if resp.TLS.CurveID != tls.X25519MLKEM768 {
+		t.Errorf("the issuer handshake negotiated %s, want X25519MLKEM768", resp.TLS.CurveID)
+	}
 }
 
 func TestIssuerClientRefusesABadCABundle(t *testing.T) {

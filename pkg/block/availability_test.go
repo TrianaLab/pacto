@@ -80,3 +80,31 @@ func TestProducersKeyedByEnvironment(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+// TestPlatformMapAvailability: the platform map's ladders answer their
+// environments in path order with what each offers; an environment that
+// lists no offerings, or that the map does not hold, is unlisted, which a
+// golden path's bundles read as a note and an offering's producers as a
+// map not read, never as "offers none".
+func TestPlatformMapAvailability(t *testing.T) {
+	m := platformMap
+	m.Ladders = append(m.Ladders, MapLadder{Name: "ghost", Path: []string{"nowhere"}})
+	av := m.Availability()
+	web := av["web"]
+	if len(web) != 3 || !web[0].Unlisted || web[1].Name != "staging" || !slices.Equal(web[2].Offerings, []string{"postgresql", "redis"}) || !av["ghost"][0].Unlisted {
+		t.Fatalf("%+v", av)
+	}
+	refused, notes := LadderBundles("web", []string{"postgresql"}, av, nil)
+	if len(refused) != 1 || refused[0].Path != "environments.staging" || len(notes) != 1 || notes[0].Code != refusal.AvailabilityUnchecked || notes[0].Path != "environments.dev" {
+		t.Fatalf("%+v %+v", refused, notes)
+	}
+	k := NewKernel(Options{Availability: func(context.Context) (Availability, error) { return av, nil }})
+	if _, err := k.availability(t.Context(), "postgresql"); err == nil || !strings.Contains(err.Error(), "lists no offerings for nowhere") {
+		t.Fatal(err)
+	}
+	listed := PlatformMap{Environments: []MapEnvironment{{Name: "dev", Offerings: []string{"postgresql"}}}, Ladders: []MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	k = NewKernel(Options{Availability: func(context.Context) (Availability, error) { return listed.Availability(), nil }})
+	if envs, err := k.availability(t.Context(), "postgresql"); err != nil || !slices.Equal(envs, []string{"dev"}) {
+		t.Fatal(envs, err)
+	}
+}

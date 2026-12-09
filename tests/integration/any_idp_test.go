@@ -29,10 +29,10 @@ import (
 )
 
 // acmeReader is the only token the fake cluster review accepts: the private
-// IDP's ServiceAccount, as a cluster TokenReview would name it.
+// platform's ServiceAccount, as a cluster TokenReview would name it.
 const acmeReader = "acme-portal-reader"
 
-// TestFakePrivateIDPEndToEnd runs tests/anyidp/acme-portal.sh, a private IDP
+// TestFakePrivateIDPEndToEnd runs tests/anyidp/acme-portal.sh, a private platform
 // that is neither Backstage nor any public portal, as written, with the
 // shipped binary, against a real registry, a real Evidence Server and an
 // in-process dashboard that reads Bearer tokens through the same authn

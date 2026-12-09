@@ -115,15 +115,7 @@ func TestDetectorReadsListedState(t *testing.T) {
 	if len(res.ManagedResources) == 0 || res.ManagedResourcesTotal != len(res.ManagedResources) {
 		t.Fatalf("resources = %+v", res.ManagedResources)
 	}
-	b, _ := json.Marshal(res.ManagedResources)
-	for _, r := range res.ManagedResources {
-		if r.Cluster != "cluster-uid" || r.ClusterName != "kind-pacto" || r.Location != "s3://acme-tf/app.tfstate?region=eu-west-1" || r.Source != "terraform" {
-			t.Errorf("provenance %+v", r)
-		}
-	}
-	if !strings.Contains(string(b), "aws/rds/123456789012/eu-west-1/orders-db") || strings.Contains(string(b), "hunter2") {
-		t.Errorf("resources = %s", b)
-	}
+	assertListedStateResources(t, res.ManagedResources)
 	// Within an Interval the state is not fetched again.
 	_ = detectOnce(d)
 	if n := calls["/app.tfstate"].Load(); n != 1 {
@@ -138,6 +130,21 @@ func TestDetectorReadsListedState(t *testing.T) {
 	t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "")
 	if res := detectOnce(remoteDetector(t, hc, Readers{})); hasKind(res, "terraform") || hasKind(res, "cloud-inventory") {
 		t.Errorf("entries = %+v", res.Entries)
+	}
+}
+
+// assertListedStateResources checks the provenance of each resource read from the listed state and that
+// the state's secrets never reach them.
+func assertListedStateResources(t *testing.T, resources []fleet.RawManagedResource) {
+	t.Helper()
+	b, _ := json.Marshal(resources)
+	for _, r := range resources {
+		if r.Cluster != "cluster-uid" || r.ClusterName != "kind-pacto" || r.Location != "s3://acme-tf/app.tfstate?region=eu-west-1" || r.Source != "terraform" {
+			t.Errorf("provenance %+v", r)
+		}
+	}
+	if !strings.Contains(string(b), "aws/rds/123456789012/eu-west-1/orders-db") || strings.Contains(string(b), "hunter2") {
+		t.Errorf("resources = %s", b)
 	}
 }
 

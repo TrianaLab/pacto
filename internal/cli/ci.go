@@ -45,7 +45,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 			"--publish publishes every changed service on the merged commit, through the engine pacto publish runs, providers before " +
 			"the services that depend on them. A service that fails blocks only the services of the run that depend on it; a version " +
 			"lost to a concurrent run is planned again, up to 3 times. A pull or merge request pipeline is refused before any token is " +
-			"asked for or anything is built. Each service leaves a run record. With --publish the exit status is 0 when every changed " +
+			"asked for or anything is built, unless --environment names an environment a contract of the run declares. Each service leaves a run record. With --publish the exit status is 0 when every changed " +
 			"service is published, else 1.",
 		Example: `  # Plan every service of this repository against a registry
   pacto ci --registry ghcr.io/acme
@@ -137,7 +137,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand())
+	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand(), newCIScanCommand(svc, v))
 	return cmd
 }
 
@@ -194,8 +194,8 @@ const ciEnvironmentKey = "publish.environment"
 
 // ciEnvironment is the declared environment a publish run publishes into,
 // nil when none is named. Its hub is the current kubeconfig context, read
-// with the run's own credentials, the produced members judged with the
-// operator's detection at detected.
+// with the run's own credentials; a produced member's automatic join is
+// judged with the hub's publisher trust config, so it needs no detection.
 func ciEnvironment(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, detected string) *app.CIEnvironment {
 	_ = v.BindPFlag(ciEnvironmentKey, cmd.Flags().Lookup("environment"))
 	name := v.GetString(ciEnvironmentKey)

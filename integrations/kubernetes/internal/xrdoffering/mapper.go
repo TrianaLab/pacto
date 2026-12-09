@@ -30,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -77,6 +78,8 @@ type Offering struct {
 	// capabilities; acceptance declares it) and the bundle holds the
 	// interface files.
 	cluster bool
+	// candidates are the interfaces the XRD may implement, best first.
+	candidates []string
 }
 
 // Version is the version an inferred offering carries: the generation and a
@@ -88,9 +91,10 @@ func Version(generation, k int64) string {
 }
 
 // Map maps xrd and the compositions that select it, recording pacto as the
-// Pacto that mapped it. An XRD whose slug is no DNS label or that serves no
+// Pacto that mapped it and the interfaces among xrds it may implement
+// (Candidates). An XRD whose slug is no DNS label or that serves no
 // referenceable version is an error: it is skipped and counted.
-func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructured, pacto string) (Offering, error) {
+func Map(xrd *unstructured.Unstructured, xrds, compositions []unstructured.Unstructured, pacto string) (Offering, error) {
 	slug := Slug(xrd)
 	if !contract.ValidServiceName(slug) {
 		return Offering{}, fmt.Errorf("XRD %s: slug %q is no DNS label", xrd.GetName(), slug)
@@ -102,9 +106,12 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 	spec, _ := root["properties"].(map[string]any)
 	params := mapSchema(spec["spec"])
 	// spec.restore is written by the provider adapter when a governed
-	// restore operation runs, never chosen by a consumer: no parameter.
+	// restore operation runs, and spec.extensions holds what each adapter
+	// of a canonical interface reads under its own key, validated by Pacto
+	// against that adapter: neither is a parameter.
 	if props, ok := params["properties"].(map[string]any); ok {
 		delete(props, adapterRestoreKey)
+		delete(props, schemax.ExtensionsProperty)
 	}
 	cls := classes(xrd, compositions)
 	if len(cls) > 0 {
@@ -126,7 +133,8 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 		}
 	}
 	o := Offering{Slug: slug, Generation: xrd.GetGeneration(), summary: summaryOf(xrd, root),
-		cluster: xrd.GetAnnotations()[envoffering.AnnotationProduces] == envoffering.ProducesCluster}
+		cluster:    xrd.GetAnnotations()[envoffering.AnnotationProduces] == envoffering.ProducesCluster,
+		candidates: Candidates(xrd, xrds)}
 	o.Files = bundleFiles(o, xrd, params, cls, pacto)
 	if o.cluster {
 		clusterFiles(o.Files, xrd, root)
@@ -311,6 +319,9 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	if annotated {
 		annotations[SlugAnnotation] = annotation
 	}
+	if impl, ok := xrd.GetAnnotations()[adapterkit.AnnotationImplements]; ok {
+		annotations[adapterkit.AnnotationImplements] = impl
+	}
 	if o.cluster {
 		annotations[envoffering.AnnotationProduces] = envoffering.ProducesCluster
 		if keys, ok := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; ok {
@@ -332,6 +343,14 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	if o.cluster {
 		rec.Fields = append(rec.Fields, contract.Inferred{Field: envoffering.InferredField, Value: envoffering.ProducesCluster,
 			Source: ObjectFile, Confidence: contract.ConfidenceLikely})
+	}
+	if len(o.candidates) > 0 {
+		confidence := contract.ConfidencePossible
+		if xrd.GetAnnotations()[adapterkit.AnnotationImplements] == o.candidates[0] {
+			confidence = contract.ConfidenceLikely
+		}
+		rec.Fields = append(rec.Fields, contract.Inferred{Field: contract.InferredImplementsField, Value: strings.Join(o.candidates, ", "),
+			Source: ObjectFile, Confidence: confidence})
 	}
 	if len(cls) == 0 {
 		rec.Findings = []contract.InferredFinding{{Code: CodeNoClass, Source: ClassesFile, Message: "no Composition selects this XRD"}}
@@ -378,6 +397,94 @@ func clusterFiles(files map[string][]byte, xrd *unstructured.Unstructured, root 
 	keysJSON, _ := json.Marshal(keys)
 	files[envoffering.StatusSchemaFile] = append(statusJSON, '\n')
 	files[envoffering.ConnectionKeysFile] = append(keysJSON, '\n')
+}
+
+// interfaceGroup is the API group of the canonical interfaces' XRDs; a
+// major beyond the first is published at v<N>.interfaceGroup.
+const interfaceGroup = "catalog.pacto.trianalab.io"
+
+// Candidates are the slugs of the canonical interfaces xrd may implement,
+// best first: the one its adapterkit.AnnotationImplements names, then each
+// interface XRD among xrds (of interfaceGroup) whose required spec fields
+// xrd declares by name, at the top of its spec or under spec.parameters,
+// ranked by how many of the interface's fields it declares, then by slug.
+// An interface XRD implements none. The class, restore and extensions
+// fields are no core input to match.
+func Candidates(xrd *unstructured.Unstructured, xrds []unstructured.Unstructured) []string {
+	group, _, _ := unstructured.NestedString(xrd.Object, "spec", "group")
+	if isInterfaceGroup(group) {
+		return nil
+	}
+	var out []string
+	if a := xrd.GetAnnotations()[adapterkit.AnnotationImplements]; contract.ValidServiceName(a) {
+		out = append(out, a)
+	}
+	have, _ := specFields(xrd)
+	type ranked struct {
+		slug    string
+		overlap int
+	}
+	var found []ranked
+	for i := range xrds {
+		g, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "group")
+		fields, required := specFields(&xrds[i])
+		if !isInterfaceGroup(g) || len(fields) == 0 || slices.Contains(out, Slug(&xrds[i])) {
+			continue
+		}
+		if slices.ContainsFunc(required, func(f string) bool { return !slices.Contains(have, f) }) {
+			continue
+		}
+		overlap := len(slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return !slices.Contains(have, f) }))
+		if overlap > 0 {
+			found = append(found, ranked{Slug(&xrds[i]), overlap})
+		}
+	}
+	slices.SortFunc(found, func(a, b ranked) int {
+		if a.overlap != b.overlap {
+			return b.overlap - a.overlap
+		}
+		return strings.Compare(a.slug, b.slug)
+	})
+	for _, f := range found {
+		out = append(out, f.slug)
+	}
+	return slices.Compact(out)
+}
+
+// isInterfaceGroup reports whether g is the group of a canonical
+// interface's XRD at any major.
+func isInterfaceGroup(g string) bool {
+	return g == interfaceGroup || strings.HasSuffix(g, "."+interfaceGroup)
+}
+
+// specFields are the field names xrd's served and referenceable spec
+// declares, at its top and under spec.parameters, and the required ones,
+// leaving out the class, restore and extensions fields; none when xrd
+// serves no such version.
+func specFields(xrd *unstructured.Unstructured) (fields, required []string) {
+	root, err := pickVersion(xrd)
+	if err != nil {
+		return nil, nil
+	}
+	spec, _, _ := unstructured.NestedMap(root, "properties", "spec")
+	params, _, _ := unstructured.NestedMap(spec, "properties", "parameters")
+	skip := []string{"class", adapterRestoreKey, schemax.ExtensionsProperty, "parameters"}
+	for _, node := range []map[string]any{spec, params} {
+		props, _ := node["properties"].(map[string]any)
+		for k := range props {
+			if !slices.Contains(skip, k) {
+				fields = append(fields, k)
+			}
+		}
+		req, _ := node["required"].([]any)
+		for _, r := range req {
+			if s, ok := r.(string); ok && !slices.Contains(skip, s) {
+				required = append(required, s)
+			}
+		}
+	}
+	slices.Sort(fields)
+	return slices.Compact(fields), required
 }
 
 // digest is data's sha256 as a record source digest.

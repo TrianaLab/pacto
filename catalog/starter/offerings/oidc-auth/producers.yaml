@@ -1,0 +1,3 @@
+# The adapters the oidc-auth offering binds: envoyGateway in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/oidc-auth/envoy-gateway:1.0.0

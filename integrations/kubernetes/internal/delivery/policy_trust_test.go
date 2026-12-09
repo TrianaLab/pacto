@@ -186,7 +186,9 @@ func TestWatchPolicyNarrowingRejudges(t *testing.T) {
 }
 
 func TestPolicyRepo(t *testing.T) {
-	for ref, want := range map[string]string{"r.io:5000/p:v1": "r.io:5000/p", "r.io/p@sha256:1": "r.io/p", "r.io:5000/p": "r.io:5000/p"} {
+	for ref, want := range map[string]string{"r.io:5000/p:v1": "r.io:5000/p", "r.io/p@sha256:1": "r.io/p", "r.io:5000/p": "r.io:5000/p",
+		// a tag beside the digest used to stay on the repository
+		"r.io/p:v1@sha256:1": "r.io/p"} {
 		if got := policyRepo(ref); got != want {
 			t.Errorf("%s: %s", ref, got)
 		}
@@ -367,12 +369,43 @@ func TestNewestAccepted(t *testing.T) {
 	w.p.listings = nil
 	w.reg.tagsErr = errors.New("503")
 	// A read that fails is an error, never an untrusted publisher.
-	if v, why, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || why != "" || err == nil || !strings.Contains(err.Error(), "cannot be listed") {
+	if v, why, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || why != "" || !errContains(err, "cannot be listed") {
 		t.Fatalf("listing %+v %q %v", v, why, err)
 	}
 	w.p.Root = func() (root.TrustedMaterial, error) { return nil, errors.New("tuf") }
 	w.p.tm, w.p.rootNext = nil, time.Time{}
-	if v, _, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || err == nil || !strings.Contains(err.Error(), "trusted root") {
+	if v, _, err := w.p.NewestAccepted(t.Context(), svc, repo); v != nil || !errContains(err, "trusted root") {
 		t.Fatalf("root %+v %v", v, err)
+	}
+}
+
+// TestAdoptPassReadsCandidateByExactVersion: the switch reads the signed
+// deploy artifact of the version that runs, never the newest one.
+func TestAdoptPassReadsCandidateByExactVersion(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	svc := delivery.ServiceRef{Name: "payments"}
+	repo := w.host + "/payments"
+	ours := w.push("1.0.0", acmeRepo, w.ci(acmeSubject, acmeRepo))
+	w.push("1.1.0", acmeRepo, w.ci(acmeSubject, acmeRepo))
+	w.push("1.2.0", otherRepo, w.ci(otherSub, otherRepo))
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c == nil || why != "" || err != nil ||
+		*c != (delivery.AdoptionCandidate{URL: repo, Digest: ours, Version: "1.0.0", Publisher: acmeSubject, Signed: true}) {
+		t.Fatalf("1.0.0 %+v %q %v", c, why, err)
+	}
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.2.0"); c != nil || !strings.Contains(why, "version 1.2.0 of") || err != nil {
+		t.Fatalf("refused signer %+v %q %v", c, why, err)
+	}
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "0.9.0"); c != nil || !strings.Contains(why, "not among the newest tags") || err != nil {
+		t.Fatalf("absent %+v %q %v", c, why, err)
+	}
+	w.p.listings = nil
+	w.reg.tagsErr = errors.New("503")
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || !errContains(err, "cannot be listed") {
+		t.Fatalf("listing %+v %v", c, err)
+	}
+	w.p.Root = func() (root.TrustedMaterial, error) { return nil, errors.New("tuf") }
+	w.p.tm, w.p.rootNext = nil, time.Time{}
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || !errContains(err, "trusted root") {
+		t.Fatalf("root %+v %v", c, err)
 	}
 }

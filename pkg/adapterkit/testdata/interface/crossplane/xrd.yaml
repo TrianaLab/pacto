@@ -1,0 +1,27 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresqls.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PostgreSQL, plural: postgresqls}
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                class: {type: string, enum: [small, medium, large]}
+                storageGi: {type: integer, minimum: 1, maximum: 1000}
+                version: {type: string, enum: ["16", "17"]}
+                extensions: {type: object, x-kubernetes-preserve-unknown-fields: true}
+            status:
+              type: object
+              properties:
+                secretName: {type: string}
+                restored: {type: boolean}

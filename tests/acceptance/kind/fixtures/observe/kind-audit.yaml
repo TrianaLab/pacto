@@ -1,0 +1,57 @@
+# A kind cluster whose API server writes an audit log with audit-policy.yaml.
+# AUDIT_POLICY_PATH is replaced with the policy's absolute path by
+# lib.sh audit_kind_config: kind reads a relative hostPath from the directory
+# it runs in, not from this file's.
+#
+# The patch is spelled for both kubeadm config versions, each with its
+# apiVersion, so kind applies the one its node image generates: v1beta3
+# takes extraArgs as a map, v1beta4 (Kubernetes 1.31 and later) as a list.
+# A merge patch replaces a list whole, so the v1beta4 list drops kind's own
+# runtime-config entry, which is empty unless the config sets runtimeConfig.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta3
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            audit-log-path: /var/log/kubernetes/kube-apiserver-audit.log
+            audit-policy-file: /etc/kubernetes/policies/audit-policy.yaml
+          extraVolumes:
+            - name: audit-policies
+              hostPath: /etc/kubernetes/policies
+              mountPath: /etc/kubernetes/policies
+              readOnly: true
+              pathType: DirectoryOrCreate
+            - name: audit-logs
+              hostPath: /var/log/kubernetes
+              mountPath: /var/log/kubernetes
+              readOnly: false
+              pathType: DirectoryOrCreate
+      - |
+        apiVersion: kubeadm.k8s.io/v1beta4
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            - name: audit-log-path
+              value: /var/log/kubernetes/kube-apiserver-audit.log
+            - name: audit-policy-file
+              value: /etc/kubernetes/policies/audit-policy.yaml
+          extraVolumes:
+            - name: audit-policies
+              hostPath: /etc/kubernetes/policies
+              mountPath: /etc/kubernetes/policies
+              readOnly: true
+              pathType: DirectoryOrCreate
+            - name: audit-logs
+              hostPath: /var/log/kubernetes
+              mountPath: /var/log/kubernetes
+              readOnly: false
+              pathType: DirectoryOrCreate
+    extraMounts:
+      - hostPath: AUDIT_POLICY_PATH
+        containerPath: /etc/kubernetes/policies/audit-policy.yaml
+        readOnly: true

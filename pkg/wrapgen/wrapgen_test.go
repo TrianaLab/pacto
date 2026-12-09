@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -191,8 +192,8 @@ func eq(t *testing.T, what string, got, want any) {
 func TestWrapProducersFileListsCreates(t *testing.T) {
 	d, _ := Generate(objectsSource(t), []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}})
 	b, err := producer.ParseBinding(d.Files[producersFile])
-	if err != nil || !slices.Contains(b.Creates, producer.GVK{Group: "kubernetes.m.crossplane.io", Kind: "Object"}) || !slices.Contains(b.Creates, producer.GVK{Group: "apps", Kind: "Deployment"}) ||
-		slices.Contains(b.Creates, producer.GVK{Kind: "Secret"}) || len(producer.CheckBinding(b, nil)) != 0 {
+	if err != nil || !b.Adopts || !slices.Contains(b.Creates, producer.GVK{Group: "kubernetes.m.crossplane.io", Kind: "Object"}) || !slices.Contains(b.Creates, producer.GVK{Group: "apps", Kind: "Deployment"}) ||
+		slices.Contains(b.Creates, producer.GVK{Kind: "Secret"}) || len(producer.CheckBinding(b, nil, nil)) != 0 {
 		t.Errorf("%+v %v", b, err)
 	}
 }
@@ -381,15 +382,71 @@ func TestWrapNeverCopiesSecretValues(t *testing.T) {
 	eq(t, "docs name the path", strings.Contains(string(helm.Files[docsFile]), "database.password"), true)
 }
 
+// TestRedactedDraftsTheSame: the redacted source holds no secret, and
+// drafting from it gives the same files; a refused source keeps no values.
+func TestRedactedDraftsTheSame(t *testing.T) {
+	literals := []string{"s3cr3t-helm-pass", "tok-helm-literal", "c3VwZXItc2VjcmV0", "super-secret-objects",
+		"env-literal-password", "cm-literal-password", "db.internal"}
+	for _, tc := range []struct {
+		src     Source
+		choices []Choice
+	}{
+		{helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}, {Path: "database.password"}}},
+		{objectsSource(t), []Choice{{Path: "secret-web-creds.data"}}},
+	} {
+		want, _ := Generate(tc.src, tc.choices)
+		r := Redacted(tc.src, tc.choices)
+		for _, lit := range literals {
+			eq(t, r.Kind+" redacted leaks "+lit, strings.Contains(fmt.Sprintf("%#v", r), lit), false)
+		}
+		got, _ := Generate(r, tc.choices)
+		eq(t, r.Kind+" files", got.Files, want.Files)
+	}
+	bad := Redacted(Source{Kind: "kustomize", Values: map[string]any{"password": "x"}}, nil)
+	eq(t, "refused values", bad.Values, map[string]any(nil))
+	list := []any{"a"}
+	setLeaf(list, []string{"[0]"})
+	eq(t, "list leaf", list[0], RedactedValue)
+	setLeaf([]any{"a"}, []string{"[x]"})
+	setLeaf([]any{"a"}, []string{"[0]", "b"})
+	setLeaf("leaf", []string{"a"})
+}
+
 func TestWrapHelmSecretReferences(t *testing.T) {
 	d, f := Generate(helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}})
 	noFindings(t, f)
 	eq(t, "SecretRefs", d.SecretRefs, []string{"database.host", "database.password", "extraEnv[0].value"})
 	set := at(resources(t, d), 0, "base", "spec", "forProvider", "set")
 	eq(t, "set name", at(set, 1, "name"), "database.password")
-	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"), map[string]any{"name": "web-wrap-secrets", "namespace": "shop", "key": "database-password"})
+	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"),
+		map[string]any{"name": "web-wrap-secrets", "key": "database-password"})
 	eq(t, "set env", at(set, 2, "name"), "extraEnv[0].value")
 	eq(t, "database default", at(schemaOf(t, d), "properties", "database", "default"), map[string]any{"pool": map[string]any{"max": float64(10)}})
+	// The offering's schema stays closed; the XRD's, which a CRD refuses with
+	// additionalProperties beside properties, leaves it out.
+	eq(t, "schema secrets closed", at(schemaOf(t, d), "properties", "secrets", "additionalProperties"), false)
+	crdStructural(t, "xrd", yamlOf(t, d, xrdFile))
+}
+
+// crdStructural fails when a schema node under v holds additionalProperties
+// beside properties, which a CRD refuses.
+func crdStructural(t *testing.T, path string, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		if _, p := x["properties"]; p {
+			if _, a := x["additionalProperties"]; a {
+				t.Errorf("%s holds additionalProperties beside properties", path)
+			}
+		}
+		for k, e := range x {
+			crdStructural(t, path+"."+k, e)
+		}
+	case []any:
+		for i, e := range x {
+			crdStructural(t, fmt.Sprintf("%s[%d]", path, i), e)
+		}
+	}
 }
 
 func TestWrapObjectSecretReferences(t *testing.T) {
@@ -547,5 +604,81 @@ func TestCredentialURLNeverCopied(t *testing.T) {
 	}
 	if !slices.Equal(d.SecretRefs, []string{"database.url", "mirrors[0]"}) || !strings.Contains(string(d.Files[compositionFile]), "https://git.acme.io/public.git") {
 		t.Fatalf("%v\n%s", d.SecretRefs, d.Files[compositionFile])
+	}
+}
+
+// providerCRD compiles the openAPIV3Schema of a vendored provider CRD
+// (testdata/crds, the pinned provider versions) closed the way the API
+// server prunes: an object node declares every field it keeps, unless it
+// keeps unknown fields; metadata is the server's own.
+func providerCRD(t *testing.T, file string) *jsonschema.Schema {
+	t.Helper()
+	b, err := os.ReadFile("testdata/crds/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd map[string]any
+	if err := yaml.Unmarshal(b, &crd); err != nil {
+		t.Fatal(err)
+	}
+	doc := at(crd, "spec", "versions", 0, "schema", "openAPIV3Schema").(map[string]any)
+	schemax.Walk(doc, func(m map[string]any) {
+		if m["x-kubernetes-preserve-unknown-fields"] == true {
+			m["additionalProperties"] = true
+		}
+	})
+	at(doc, "properties", "metadata").(map[string]any)["additionalProperties"] = true
+	schemax.Close(doc)
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(file, jsonDoc(t, doc)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.Compile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// jsonDoc is v as the JSON values the validator reads.
+func jsonDoc(t *testing.T, v any) any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// TestWrapOutputMatchesProviderCRDs: every Release and Object a wrap
+// composes, its Secret references included, holds only fields the pinned
+// provider CRDs declare. Only kind caught the namespace a namespaced
+// Release's secretKeyRef does not declare; this reads it offline.
+func TestWrapOutputMatchesProviderCRDs(t *testing.T) {
+	crds := map[string]*jsonschema.Schema{
+		"Release": providerCRD(t, "helm.m.crossplane.io_releases.yaml"),
+		"Object":  providerCRD(t, "kubernetes.m.crossplane.io_objects.yaml"),
+	}
+	helm, f := Generate(helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}})
+	noFindings(t, f)
+	objects, f := Generate(objectsSource(t), nil)
+	noFindings(t, f)
+	for name, d := range map[string]Draft{"helm": helm, "objects": objects} {
+		eq(t, name+" secret references", len(d.SecretRefs) > 0, true)
+		for i, r := range resources(t, d) {
+			base := at(r, "base")
+			kind, _ := at(base, "kind").(string)
+			s := crds[kind]
+			if s == nil {
+				t.Fatalf("%s resource %d: no vendored CRD for kind %q", name, i, kind)
+			}
+			if err := s.Validate(jsonDoc(t, base)); err != nil {
+				t.Errorf("%s resource %d (%s) does not match its provider CRD: %v", name, i, kind, err)
+			}
+		}
 	}
 }

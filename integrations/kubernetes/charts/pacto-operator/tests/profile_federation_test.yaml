@@ -1,0 +1,104 @@
+# Coherence C6, profiles x federation: no story owned a member at every
+# level. hub.url makes a joined cluster a member at observe, govern and
+# platform alike (the review channel is a SubjectAccessReview, which writes
+# nothing); only scope namespace drops it. What a member delivers follows its
+# level: no promoter at observe, member requests where delivery runs, and a
+# member's promoter never takes a hub's hand-off keys.
+suite: profiles x federation
+templates:
+  - templates/deployment.yaml
+  - templates/clusterrole.yaml
+  - templates/delivery/deployment.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+set:
+  registry: ghcr.io/acme
+  hub.url: https://hub.acme.dev
+tests:
+  - it: an observe member dials the hub and answers its reviews
+    set: {profile: observe}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-url=https://hub.acme.dev
+        template: templates/deployment.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
+        template: templates/clusterrole.yaml
+        documentIndex: 0
+      - hasDocuments: {count: 0}
+        template: templates/delivery/deployment.yaml
+
+  - it: an observe member refuses delivery with the level's own reason
+    set: {profile: observe, delivery.enabled: true}
+    template: templates/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set delivery.enabled=false"
+
+  - it: a govern member dials the hub and answers its reviews
+    set: {profile: govern}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-url=https://hub.acme.dev
+        template: templates/deployment.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
+        template: templates/clusterrole.yaml
+        documentIndex: 0
+
+  - it: a govern member with delivery takes its hub's member requests and reads no joins
+    set: {profile: govern, delivery.enabled: true}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --member}
+        template: templates/delivery/deployment.yaml
+        documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --member-requests}
+        template: templates/deployment.yaml
+
+  - it: a platform member dials the hub, reads no joins and takes no hand-off keys
+    set: {profile: platform, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-url=https://hub.acme.dev
+        template: templates/deployment.yaml
+      - contains: {path: "spec.template.spec.containers[0].args", content: --member}
+        template: templates/delivery/deployment.yaml
+        documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --member-requests}
+        template: templates/deployment.yaml
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--handoff-configmap=}
+        template: templates/delivery/deployment.yaml
+        documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+
+  - it: a platform hub hands its adapter the members' keys
+    set: {profile: platform, hub.url: "", delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --handoff-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity}
+      - notContains: {path: "spec.template.spec.containers[0].args", content: --member}
+
+  - it: scope namespace drops the review channel at every level
+    set: {profile: govern, scope: namespace, controller.watchNamespaces: [payments]}
+    asserts:
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--hub-}
+        template: templates/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/clusterrole.yaml
+
+  - it: scope namespace drops it under observe too
+    set: {profile: observe, scope: namespace, controller.watchNamespaces: [payments]}
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--hub-}

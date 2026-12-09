@@ -212,7 +212,7 @@ func ownerReference(prev *pactov1.PactoStatus, digest, fp string) (string, bool)
 	case t.bundle == ran && c.Status != metav1.ConditionTrue:
 		return t.ref, true // the claim before did not count: its own reference stays
 	}
-	return repoOf(prev.Contract.ResolvedRef) + "@" + ran, true
+	return contract.OCIRepository(prev.Contract.ResolvedRef) + "@" + ran, true
 }
 
 // ownerTail is what the OwnerVerified message's tail records: the bundle
@@ -285,7 +285,7 @@ func (r *PactoReconciler) referenceClaim(ctx context.Context, oc *OwnerCheck, re
 	if err != nil {
 		return core.OwnerClaim{}, err
 	}
-	_, digest, _ := strings.Cut(ref, "@")
+	_, digest := contract.SplitOCIDigest(ref)
 	b := *lr // the loader caches lr: a copy names the digest
 	b.ResolvedRef, b.ResolvedDigest = ref, digest
 	c, _ := oc.bundle(ctx, reg, tm, &b).claim()
@@ -303,7 +303,7 @@ type ownerBundle struct {
 // bundle reads lr's record and signature. An unreadable record holds no
 // declaration and no attested owner.
 func (oc *OwnerCheck) bundle(ctx context.Context, reg publish.Registry, tm root.TrustedMaterial, lr *loader.LoadResult) ownerBundle {
-	repo := repoOf(lr.ResolvedRef)
+	repo := contract.OCIRepository(lr.ResolvedRef)
 	rec, _ := contract.ReadInferredRecord(lr.BundleFS)
 	ruleSource := cmp.Or(oc.source, core.PublisherSourceRule)
 	if len(oc.Rules) == 0 {
@@ -311,13 +311,9 @@ func (oc *OwnerCheck) bundle(ctx context.Context, reg publish.Registry, tm root.
 	}
 	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, hasTLog(tm), repo, lr.ResolvedDigest,
 		core.ServiceRef{Name: lr.Contract.Service.Name}, "", oc.Rules, ruleSource, nil, nil)
-	ids := make([]fleet.VerifiedSigner, 0, len(signers))
-	for _, s := range signers {
-		s = core.Classified(s, oc.classes)
-		ids = append(ids, fleet.VerifiedSigner{Subject: s.Subject, Issuer: s.Issuer, Class: string(s.Class)})
-	}
 	return ownerBundle{repo: repo, digest: lr.ResolvedDigest, rev: fleet.ContractRevision{Service: lr.Contract.Service.Name, Owner: lr.Contract.Service.Owner, Record: rec,
-		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit), Signers: ids}}}
+		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit),
+			Signers: core.VerifiedSigners(signers, oc.classes)}}}
 }
 
 // claim is the owner b claims: its pacto.yaml owner (declared), else its
@@ -364,16 +360,4 @@ func ownerChange(current, proposed core.OwnerClaim, claims, declaration bool) bo
 // hasTLog reports whether tm names a transparency log to check.
 func hasTLog(tm root.TrustedMaterial) bool {
 	return tm != nil && len(tm.RekorLogs()) > 0
-}
-
-// repoOf is ref without its tag or digest.
-func repoOf(ref string) string {
-	ref = contract.TrimOCIScheme(ref)
-	if i := strings.Index(ref, "@"); i >= 0 {
-		ref = ref[:i]
-	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref = ref[:i]
-	}
-	return ref
 }

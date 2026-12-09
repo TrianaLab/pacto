@@ -1,17 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Queue",
-  "description": "The parameters of a durable message queue for one service.",
+  "description": "The common core of a durable message queue for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["class"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the queue is served: jetstream runs a NATS server with JetStream in the service's namespace.",
-      "enum": ["jetstream"],
-      "x-pacto-tier": "contract"
-    },
     "retentionHours": {
       "type": "integer",
       "description": "How long the queue keeps a message, in hours, set once. At least 168, the retention the queue guarantees.",
@@ -27,6 +20,9 @@
       "maximum": 8192,
       "default": 1024,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

@@ -442,3 +442,23 @@ func TestPushContributionRefusesDeclaredFields(t *testing.T) {
 		t.Errorf("tags = %v", tags)
 	}
 }
+
+// TestPushSignsRepositoryOfTagAndDigestRef: a push ref that carries a tag and
+// a digest signs the repository, never repo:tag (452-R1, go-internal-02).
+func TestPushSignsRepositoryOfTagAndDigestRef(t *testing.T) {
+	t.Parallel()
+	e := newPushEnv(t, plainRegistry())
+	ctx := context.Background()
+	opts := PushOptions{Ref: "oci://" + e.host + "/acme/svc", Path: writeTestBundle(t), Index: IndexNone}
+	res, err := e.svc.Push(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := e.signed(opts, filepath.Join(t.TempDir(), "k.key"))
+	if err := e.svc.signPushed(ctx, signed, e.host+"/acme/svc:1.0.0@"+res.Digest, res.Digest); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.verify(t, "acme/svc", res.Digest); err != nil {
+		t.Fatalf("the repository of a tag-and-digest ref was not signed: %v", err)
+	}
+}

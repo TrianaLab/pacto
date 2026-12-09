@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -28,6 +30,22 @@ const (
 	// listing, so a reader fetches the newest refusals and no others.
 	AnnAt = "dev.pacto.at"
 )
+
+// annAtSkew is how far in the reader's future an AnnAt may be and still
+// order a listing.
+const annAtSkew = 5 * time.Minute
+
+// orderAt is the AnnAt value s as the time a listing orders by: zero, which
+// orders as no time, when s is no RFC 3339 time or claims a time more than
+// annAtSkew after now. AnnAt is unsigned: compared as a string, or trusted in
+// the future, a registry writer could push genuine records past a bound.
+func orderAt(s string, now time.Time) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil || t.After(now.Add(annAtSkew)) {
+		return time.Time{}
+	}
+	return t
+}
 
 // MaxRefusals bounds how many refusals ListRefusals fetches.
 var MaxRefusals = 20
@@ -62,6 +80,8 @@ func PushRefusal(ctx context.Context, repo *remote.Repository, bundle []byte) er
 		return err
 	}
 	ann := map[string]string{AnnBundleContent: "dsse-envelope", AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: st.Predicate.At}
+	ann[ociindex.AnnObject] = service
+	indexFields(ann, "publish-refusal")
 	art := ocireferrer.Build(delivery.BundleMediaType, delivery.BundleMediaType, bundle, &anchor.ManifestDesc, ann)
 	if err := ocireferrer.Push(ctx, repo, art); err != nil {
 		return err
@@ -93,8 +113,10 @@ type RefusalListing struct {
 // service is unreadable. A listing or fetch failure is an error: the registry
 // could not be read, which is never the same as no refusal.
 // ponytail: the newest are picked by the unsigned AnnAt annotation before
-// anything is fetched; a registry that drops descriptor annotations gives an
-// arbitrary MaxRefusals of them. Page through by time if that ever matters.
+// anything is fetched (a future or unreadable one orders as none, orderAt); a
+// registry that drops descriptor annotations gives an arbitrary MaxRefusals of
+// them, and a registry writer claiming recent times can push genuine ones past
+// the bound, as deleting them could. Page through by time if that ever matters.
 func ListRefusals(ctx context.Context, repo *remote.Repository, service string, verify func([]byte) error) (RefusalListing, error) {
 	var descs []ocispec.Descriptor
 	if err := repo.Referrers(ctx, RefusalAnchor(service).ManifestDesc, "", func(page []ocispec.Descriptor) error {
@@ -103,7 +125,10 @@ func ListRefusals(ctx context.Context, repo *remote.Repository, service string, 
 	}); err != nil {
 		return RefusalListing{}, err
 	}
-	slices.SortStableFunc(descs, func(a, b ocispec.Descriptor) int { return cmp.Compare(b.Annotations[AnnAt], a.Annotations[AnnAt]) })
+	now := time.Now()
+	slices.SortStableFunc(descs, func(a, b ocispec.Descriptor) int {
+		return orderAt(b.Annotations[AnnAt], now).Compare(orderAt(a.Annotations[AnnAt], now))
+	})
 	out := RefusalListing{Refusals: []Refusal{}}
 	seen := map[string]bool{}
 	for _, d := range descs[:min(len(descs), MaxRefusals)] {

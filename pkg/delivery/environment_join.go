@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
@@ -55,7 +56,7 @@ func reportAt(r fleet.RawProvisioning) time.Time {
 // EnvironmentReadiness judges whether the environment member s was
 // produced for is ready for deliveries at now: the recorder joined it (its
 // join counts only while the newest report says Ready and names its key),
-// its snapshot is fresh and, when offering declares a readiness, that
+// its snapshot is fresh, it takes requests and, when offering declares a readiness, that
 // readiness passes (ReadinessVerdict). Anything not known is Unknown, which
 // never passes.
 func EnvironmentReadiness(s ClusterJoinState, offering *contract.Contract, offeringErr string, now time.Time) Verdict {
@@ -68,10 +69,30 @@ func EnvironmentReadiness(s ClusterJoinState, offering *contract.Contract, offer
 		return unknown("the cluster has not joined as the member of an environment")
 	case s.Status != fleet.SourceAvailable:
 		return unknown("the snapshot of environment " + s.Provision.Environment + " is not fresh")
+	case s.Requests == nil:
+		return unknown("the member of environment " + s.Provision.Environment + " does not take requests yet")
 	case offering == nil:
 		return unknown("the offering of environment " + s.Provision.Environment + " could not be read: " + offeringErr)
 	case offering.Readiness == nil:
 		return Verdict{Gate: GateReadiness, Phase: "pre", Result: Pass, Message: "environment " + s.Provision.Environment + " is ready"}
 	}
 	return ReadinessVerdict(offering, now)
+}
+
+// AutomaticJoinTrust is the trust an automatic join of hub is verified with:
+// the hub recorder's key, as the installation's pin signer names it
+// (PublisherConfig.PinSigner), scoped to hub's environment streams only.
+// why says why there is none: no pin signer, or one that does not parse.
+func AutomaticJoinTrust(pinSigner []byte, hub string) (*TrustConfig, string) {
+	if len(pinSigner) == 0 {
+		return nil, "the installation names no recorder key (delivery.recorder.signing.publicKey or keyless recorder signing)"
+	}
+	t, err := ParseTrust(pinSigner)
+	if err != nil {
+		return nil, "the installation's recorder key does not parse: " + err.Error()
+	}
+	for i := range t.Keys {
+		t.Keys[i].Name, t.Keys[i].Role, t.Keys[i].Streams = "hub-recorder", "", []string{"environments/" + url.PathEscape(hub) + "/*"}
+	}
+	return &t, ""
 }

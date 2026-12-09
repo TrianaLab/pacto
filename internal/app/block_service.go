@@ -8,6 +8,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -42,8 +43,8 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Start.Name() == "scratch" {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+	if err := FolderOnly(p.Change.Start); err != nil {
+		return block.Ref{}, err
 	}
 	if !accepts(p.Change) {
 		req, _ := serviceRequest(ctx, p.Change) // Plan refused any other start
@@ -59,17 +60,35 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
 }
 
+// FolderOnly refuses a service start whose plan only a folder publishes:
+// a new contract from scratch, whose files a person writes, reviews and
+// publishes with pacto publish. A draft server answers it at plan time in
+// place of a draft, so it never stores one no person can publish.
+func FolderOnly(s *block.Start) error {
+	if s.Name() != "scratch" {
+		return nil
+	}
+	return refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: "+
+		"write the plan's files, review them, then run pacto publish in that folder")
+}
+
 // accepts says c is an accept edit: its ranges are set, even empty when
-// the caller's options name what is accepted (a break or a draft).
-func accepts(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil }
+// the caller's options name what is accepted (a break or a draft), or it
+// accepts a vulnerability.
+func accepts(c block.Change) bool {
+	return c.Edit != nil && (c.Edit.Accept != nil || c.Edit.Vulnerability != nil)
+}
 
 // acceptOptions is the caller's accept options for c: the accepting
-// service is c's name (its bundle repository) and each range a field
+// service is c's name (its bundle repository), each range a field
 // (dependency or dependency=range), an empty field accepting every
-// proposed range.
+// proposed range, and the vulnerability it accepts.
 func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
+	if v := c.Edit.Vulnerability; v != nil {
+		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+	}
 	for _, r := range c.Edit.Accept {
 		switch {
 		case r.Field == "":

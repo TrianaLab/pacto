@@ -8,10 +8,14 @@ import (
 )
 
 // ociTagRe matches the OCI tag grammar; ociDigestRe matches sha256/sha512
-// digests with the correct hex length.
+// digests with the correct hex length. ociRepoRe is the OCI distribution
+// repository grammar and ociRegistryRe a host[:port], case-insensitive as
+// host names are.
 var (
-	ociTagRe    = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
-	ociDigestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$|^sha512:[0-9a-f]{128}$`)
+	ociRepoRe     = regexp.MustCompile(`^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$`)
+	ociRegistryRe = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?$`)
+	ociTagRe      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
+	ociDigestRe   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$|^sha512:[0-9a-f]{128}$`)
 )
 
 // InferredRepository is the installation repository that holds the inferred
@@ -25,7 +29,7 @@ const InferredRepository = "pacto-inferred"
 // organization of that name on a shared registry) or when the path below it
 // is no external identity. Only the location marks a contract inferred.
 func InferredRef(ref string) (identity string, ok bool) {
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	for i := 2; i < len(segs)-1; i++ { // segs[0] is the registry host
 		if segs[i] == InferredRepository {
@@ -54,7 +58,7 @@ func ContributionRepository(registryPath, producer string) string {
 // false for any other ref, including one where pacto-inferred is the first
 // path segment, as for [InferredRef], which still reports such a ref inferred.
 func ContributionRef(ref string) (producer string, ok bool) {
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	for i := 2; i < len(segs)-1; i++ { // segs[0] is the registry host
 		if segs[i] == InferredRepository {
@@ -114,8 +118,10 @@ const (
 // renewal as the same record. Part of the public contribution format.
 const AnnotationRenews = "run.pacto.contribution.renews"
 
-// ValidOCIDigest reports whether d is a complete sha256 or sha512 digest.
-func ValidOCIDigest(d string) bool { return ociDigestRe.MatchString(d) }
+// ValidOCIRefDigest reports whether d is a complete sha256 or sha512 digest:
+// the digest of a third-party OCI ref. Pacto joins its own records on
+// digest.Valid, sha256 only.
+func ValidOCIRefDigest(d string) bool { return ociDigestRe.MatchString(d) }
 
 // OCIReference represents a parsed OCI artifact reference.
 type OCIReference struct {
@@ -136,6 +142,15 @@ func (r OCIReference) String() string {
 	return s
 }
 
+// RequireDigest is nil when r is pinned by a sha256 digest, the only pin
+// Pacto trusts to name one artifact.
+func (r OCIReference) RequireDigest() error {
+	if !strings.HasPrefix(r.Digest, "sha256:") {
+		return fmt.Errorf("%s names no sha256 digest", r)
+	}
+	return nil
+}
+
 // ParseOCIReference parses an OCI reference string into its components.
 // Accepted formats:
 //
@@ -144,8 +159,9 @@ func (r OCIReference) String() string {
 //	registry/repo@sha256:<64 hex>
 //	registry/repo:tag@sha256:<64 hex>
 //
-// Tags must match the OCI tag grammar and digests must be a well-formed
-// sha256/sha512 digest; malformed tags or digests are rejected.
+// The registry must be a host[:port], the repository must match the OCI
+// distribution grammar, tags the OCI tag grammar and digests a well-formed
+// sha256/sha512 digest; anything else is rejected.
 func ParseOCIReference(s string) (OCIReference, error) {
 	if s == "" {
 		return OCIReference{}, fmt.Errorf("empty OCI reference")
@@ -170,10 +186,16 @@ func ParseOCIReference(s string) (OCIReference, error) {
 	if ref.Repository == "" {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: empty repository")
 	}
+	if !ociRegistryRe.MatchString(ref.Registry) {
+		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed registry %q", ref.Registry)
+	}
+	if !ociRepoRe.MatchString(ref.Repository) {
+		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed repository %q (lowercase letters, digits and '.', '_', '-' separators)", ref.Repository)
+	}
 	if ref.Tag != "" && !ociTagRe.MatchString(ref.Tag) {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed tag %q", ref.Tag)
 	}
-	if ref.Digest != "" && !ValidOCIDigest(ref.Digest) {
+	if ref.Digest != "" && !ValidOCIRefDigest(ref.Digest) {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed digest %q (want sha256:<64 hex> or sha512:<128 hex>)", ref.Digest)
 	}
 	return ref, nil
@@ -214,6 +236,13 @@ func SplitOCIRef(ref string) (repo, tag, digest string) {
 	return repo, tag, digest
 }
 
+// OCIRepository is ref's repository: its scheme, tag and digest dropped, so
+// host/acme/svc:1.0.0@sha256:x is host/acme/svc.
+func OCIRepository(ref string) string {
+	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	return repo
+}
+
 // OCIDomain returns the domain a reference's service lives under: the
 // repository with its final segment (the service name) removed, scheme, tag and
 // digest dropped. A single-segment reference has the default (empty) domain, and
@@ -227,7 +256,7 @@ func OCIDomain(ref string) string {
 	if strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "~") {
 		return ""
 	}
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	if slash := strings.LastIndex(repo, "/"); slash >= 0 {
 		return repo[:slash]
 	}

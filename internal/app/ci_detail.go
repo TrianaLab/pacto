@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // rowDetail fills a row's detail from its impact answer: who the change
@@ -21,7 +22,47 @@ func rowDetail(r *ci.Row, res *impact.Result, oldB, newB *contract.Bundle, snap 
 	r.Consumers, r.ConsumersTotal = rowConsumers(res.Consumers, snap)
 	r.Changes = rowChanges(res)
 	r.Readiness = readinessDelta(bundleReadiness(oldB), bundleReadiness(newB), now)
-	r.Compliance = rowCompliance(snap, fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repository), res.Service))
+	key := fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repository), res.Service)
+	r.Compliance, r.Vulnerabilities = rowCompliance(snap, key), rowVulnerabilities(snap, key, r.BaselineDigest)
+}
+
+// rowVulnerabilities is the vulnerability verdict snap reads for the
+// published revision of key at digest, the change's baseline: nil when no
+// snapshot was read; unknown with notPublished when the snapshot holds no
+// such revision, notRead when no evidence was read for it and vuln's reason
+// when it is unknown; affected with its open vulnerabilities; else
+// notAffected as of its last scan. Unknown is never read as notAffected.
+func rowVulnerabilities(snap *fleet.FleetSnapshot, key fleet.ServiceKey, digest string) *ci.Vulnerabilities {
+	if snap == nil {
+		return nil
+	}
+	var rev *fleet.ContractRevision
+	if s := snap.Services[key]; s != nil && digest != "" {
+		for _, k := range s.Revisions {
+			if r := snap.Revisions[k]; r != nil && r.Digest == digest {
+				rev = r
+			}
+		}
+	}
+	if rev == nil {
+		return &ci.Vulnerabilities{Status: ci.VulnUnknown, Reason: ci.VulnNotPublished}
+	}
+	v := &ci.Vulnerabilities{Status: ci.VulnUnknown, Reason: ci.VulnNotRead, Revision: rev.Version}
+	sec := rev.Security
+	if sec == nil {
+		return v
+	}
+	v.LastScan = sec.LastScan
+	open := sec.Open.Critical + sec.Open.High + sec.Open.Medium + sec.Open.Low + sec.Open.Unknown
+	switch {
+	case open > 0:
+		v.Status, v.Reason, v.Open = ci.VulnAffected, "", open
+	case sec.Status == vuln.SecurityScanned:
+		v.Status, v.Reason = ci.VulnNotAffected, ""
+	default:
+		v.Reason = sec.Reason
+	}
+	return v
 }
 
 // rowConsumers maps the affected consumers, one per service (the strongest

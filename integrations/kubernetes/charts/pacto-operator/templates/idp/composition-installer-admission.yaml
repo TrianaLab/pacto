@@ -1,0 +1,277 @@
+{{- /*
+Who makes the composition installer act (S-18). pacto-composition-installer
+owns each cluster a starter composition installs in its namespace: it reads
+the admin kubeconfig there, as it must to install the vcluster chart. So the
+boundary is who can make that account act. In every namespace this policy
+refuses, from anyone but Crossplane core (which composes the compositions'
+HelmReleases) and Pacto's own identities (the Crossplane adapter and the
+promoter): a Flux HelmRelease or Kustomization that runs as it, a Pod or the
+pod template of a workload that runs as it, a token Secret for it and a token
+request for it. An update that keeps the spec (Flux's finalizer, a label)
+is not checked, so a person cannot change the chart or values of a release
+Crossplane composed, nor move another release onto the account. Crossplane
+core is the ServiceAccount crossplane of the Crossplane namespace: the
+release namespace with platform.crossplane.install, else
+platform.namespaceGuard.crossplaneNamespace, else crossplane-system.
+
+The second policy decides who writes where the installer is bound (sec-c
+p12 fixK), one writer rule in place of a guard per reference. In an
+environment's own namespace (pacto-env-<environment>), which Pacto owns,
+only Crossplane core, Pacto's own identities, the composition installer of
+that namespace, the vcluster it installs and the root CA publisher write a
+Flux source of any kind (HelmChart and ExternalArtifact included), a
+HelmRelease, a Kustomization, a ConfigMap or a Secret, and only they create
+or delete a ServiceAccount or mint its token (sec-c p12 fixM), besides the
+kubelet for the Pods it runs and the ServiceAccount controller for the
+default account. Nobody else writes there, so no object another
+writer created ahead of a composition, and no reference a release reads
+(chartRef, sourceRef, valuesFrom, kubeConfig, substituteFrom), exists to win
+a race with it. The vcluster writer is what the CEL checks, by name only:
+any ServiceAccount of the same namespace whose name starts with vc- (the
+vcluster chart names its account vc-<release>), except vc-workload-*, may
+write a Secret or ConfigMap that neither the new nor the old object marks
+composed (crossplane.io/composite), whatever the object is named. vcluster
+syncs a Secret the composition composes into the member (fromHost) and,
+once a member pod mounts it, back out as a host copy that keeps its labels,
+composed included: the vcluster account writes a composed object only when
+it, and the old object, carry that account's own release as
+vcluster.loft.sh/managed-by, and nobody else, Crossplane core included,
+updates such a copy, so a composition never adopts one. The policy
+reads no other object, so it does not check that a release the installer
+installed created that account; nobody but the writers above creates a
+vc-* ServiceAccount, or a token for one, in pacto-env-<environment>, so
+only an account the installer's charts created writes as one. The root CA publisher writes kube-root-ca.crt. The namespace
+controller and garbage collector delete, and a metadata-only update (a
+controller's finalizer, a reconcile request) is not checked; an owner
+reference or the composed label is a change, except the garbage collector
+dropping owner references and nothing else, which orphans what a composite
+deleted with propagation Orphan composed (a stateful environment's).
+Nobody, Crossplane core included, turns an object another writer created
+(before this policy, or the installer or vcluster under a name a composition
+uses) into a composed one:
+the composition stays unready until it is removed. The break-glass groups
+(delivery.identities.breakGlassGroups) are exempt from this rule (sec-c p12
+fixL): an emergency path is the point of break-glass, and its writes stay
+in the audit log.
+
+In a namespace platform.compositionInstaller.namespaces lists, teams deploy
+with their own Flux sources, HelmReleases, Kustomizations, Secrets and
+ConfigMaps (sec-c p12 fixM), so the rule guards only what the installer runs
+or reads: a HelmRelease or Kustomization that runs as it, an object that
+carries crossplane.io/composite and a Flux source whose name starts with
+pacto-installer-. The same writers alone write those; a team's own objects
+are admitted as before. A release that runs as the installer, Crossplane's
+included, reads its values from its own spec, never from valuesFrom or
+postBuild.substituteFrom, and its chart or manifests from a pacto-installer-
+source of its own namespace, never through chart.spec: nobody but the
+writers creates such a source, so none a team created ahead of a composition
+wins a race with it. Its kubeConfig names the person's own target cluster,
+where helm-controller acts as that kubeconfig's identity, not as the
+installer. In an environment's namespace, where nobody else writes a
+Secret, valuesFrom stays.
+
+Neither policy reads a param, so a cluster without the Flux CRDs keeps
+every write outside these namespaces: a policy whose paramKind is not
+served would deny every write it matches.
+*/}}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
+{{- $name := printf "%s-composition-installer" (include "pacto-operator.fullname" .) }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $installer := "pacto-composition-installer" }}
+{{- $reserved := "pacto-installer-" }}
+{{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
+{{- $allowed := list (printf "'system:serviceaccount:%s:crossplane'" $crossplane) (printf "'system:serviceaccount:%s:%s'" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (printf "'%s'" (include "pacto-operator.delivery.controllerUser" .)) }}
+{{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
+{{- $namespaces := uniq (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) }}
+{{- $quoted := list }}
+{{- range $namespaces }}{{ $quoted = append $quoted (printf "'%s'" .) }}{{ end }}
+{{- $composed := "(has(%[1]s.metadata.labels) && 'crossplane.io/composite' in %[1]s.metadata.labels ? %[1]s.metadata.labels['crossplane.io/composite'] : '')" }}
+{{- $vcCopy := "(has(%[1]s.metadata.labels) && 'vcluster.loft.sh/managed-by' in %[1]s.metadata.labels && request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':vc-' + %[1]s.metadata.labels['vcluster.loft.sh/managed-by'])" }}
+{{- $reapers := "['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector', 'system:kube-controller-manager']" }}
+{{- $keeps := printf "request.operation == 'UPDATE' &&\n        %s == %s &&\n        (has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []) == (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : []) &&\n        (has(object.spec) ? object.spec : {}) == (has(oldObject.spec) ? oldObject.spec : {}) &&\n        (has(object.data) ? object.data : {}) == (has(oldObject.data) ? oldObject.data : {}) &&\n        (has(object.binaryData) ? object.binaryData : {}) == (has(oldObject.binaryData) ? oldObject.binaryData : {})" (printf $composed "object") (printf $composed "oldObject") }}
+{{- $orphans := printf "request.operation == 'UPDATE' && request.userInfo.username in %s &&\n        %s == %s &&\n        (has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []).all(r, r in (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : [])) &&\n        (has(object.spec) ? object.spec : {}) == (has(oldObject.spec) ? oldObject.spec : {}) &&\n        (has(object.data) ? object.data : {}) == (has(oldObject.data) ? oldObject.data : {}) &&\n        (has(object.binaryData) ? object.binaryData : {}) == (has(oldObject.binaryData) ? oldObject.binaryData : {})" $reapers (printf $composed "object") (printf $composed "oldObject") }}
+{{- $sa := printf "(has(%%[1]s.serviceAccountName) && %%[1]s.serviceAccountName == '%s' || has(%%[1]s.serviceAccount) && %%[1]s.serviceAccount == '%s')" $installer $installer }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [secrets, pods, serviceaccounts/token]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [helmreleases]
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [kustomizations]
+  matchConditions:
+    - name: not-crossplane-or-pacto
+      expression: "!(request.userInfo.username in [{{ join ", " $allowed }}])"
+    - name: changes-spec
+      expression: >-
+        request.operation == 'CREATE' || request.resource.resource == 'secrets' ||
+        (has(object.spec) ? object.spec : {}) != (has(oldObject.spec) ? oldObject.spec : {})
+  validations:
+    - expression: >-
+        !(request.resource.resource in ['helmreleases', 'kustomizations']) ||
+        !(has(object.spec.serviceAccountName) && object.spec.serviceAccountName == '{{ $installer }}')
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' runs as the composition installer, which only the compositions of accepted offerings use" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'pods' || !{{ printf $sa "object.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a Pod that runs as the composition installer holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: >-
+        !(request.resource.resource in ['deployments', 'statefulsets', 'daemonsets', 'replicasets', 'jobs']) ||
+        !{{ printf $sa "object.spec.template.spec" }}
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' runs Pods as the composition installer, which holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'cronjobs' || !{{ printf $sa "object.spec.jobTemplate.spec.template.spec" }}"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a CronJob that runs as the composition installer holds the owner of every cluster it installs" | printf "'%s'" | quote }}
+    - expression: >-
+        request.resource.resource != 'secrets' || !(has(object.type) && object.type == 'kubernetes.io/service-account-token' &&
+        has(object.metadata.annotations) && 'kubernetes.io/service-account.name' in object.metadata.annotations &&
+        object.metadata.annotations['kubernetes.io/service-account.name'] == '{{ $installer }}')
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a token Secret for the composition installer never expires" | printf "'%s'" | quote }}
+    - expression: "request.resource.resource != 'serviceaccounts' || request.name != '{{ $installer }}'"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "a token for the composition installer acts as the owner of every cluster it installs" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-writers
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [ocirepositories, helmrepositories, gitrepositories, buckets, helmcharts, externalartifacts]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [helmreleases]
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [kustomizations]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [configmaps, secrets]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, DELETE]
+        resources: [serviceaccounts, serviceaccounts/token]
+  matchConditions:
+    - name: installer-namespace
+      expression: {{ printf "request.namespace.startsWith('pacto-env-') || request.namespace in [%s] && request.resource.resource != 'serviceaccounts'" (join ", " $quoted) | quote }}
+  variables:
+    - name: composed
+      expression: {{ printf "request.operation != 'DELETE' && %s != '' || oldObject != null && %s != ''" (printf $composed "object") (printf $composed "oldObject") | quote }}
+    - name: writer
+      expression: >-
+        request.userInfo.username in [{{ join ", " $allowed }}] ||
+        request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':{{ $installer }}' ||
+        request.operation == 'DELETE' && request.userInfo.username in {{ $reapers }}
+    - name: hostCopy
+      expression: >-
+        (request.operation == 'DELETE' || {{ printf $vcCopy "object" }}) &&
+        (oldObject == null || {{ printf $vcCopy "oldObject" }})
+    - name: vcluster
+      expression: >-
+        request.namespace.startsWith('pacto-env-') && request.resource.resource in ['configmaps', 'secrets'] &&
+        request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-') &&
+        !request.userInfo.username.startsWith('system:serviceaccount:' + request.namespace + ':vc-workload-') &&
+        (!variables.composed || variables.hostCopy)
+    - name: rootCA
+      expression: "request.resource.resource == 'configmaps' && request.userInfo.username == 'system:serviceaccount:kube-system:root-ca-cert-publisher'"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
+    - name: keeps
+      expression: >-
+        {{ $keeps }}
+    - name: orphans
+      expression: >-
+        {{ $orphans }}
+    - name: installs
+      expression: >-
+        request.operation != 'DELETE' && request.resource.resource in ['helmreleases', 'kustomizations'] &&
+        has(object.spec.serviceAccountName) && object.spec.serviceAccountName == '{{ $installer }}'
+    - name: reserved
+      expression: >-
+        !(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) &&
+        (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('{{ $reserved }}')
+    - name: guarded
+      expression: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+    - name: kube
+      expression: >-
+        request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ?
+        request.userInfo.username.startsWith('system:node:') && 'system:nodes' in request.userInfo.groups :
+        request.userInfo.username == 'system:serviceaccount:kube-system:service-account-controller')
+  validations:
+    - expression: "!variables.guarded || variables.writer || variables.vcluster || variables.rootCA || variables.kube || variables.breakGlass || variables.keeps || variables.orphans"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' is in a namespace where the composition installer is bound, where only Crossplane core, Pacto, the installer and the vcluster it installs write it" | printf "'%s'" | quote }}
+    - expression: >-
+        request.namespace.startsWith('pacto-env-') || !variables.installs ||
+        (!has(object.spec.valuesFrom) || size(object.spec.valuesFrom) == 0) &&
+        !(has(object.spec.postBuild) && has(object.spec.postBuild.substituteFrom) && size(object.spec.postBuild.substituteFrom) > 0) &&
+        !has(object.spec.chart) &&
+        (request.resource.resource == 'helmreleases' ?
+        has(object.spec.chartRef) && object.spec.chartRef.name.startsWith('{{ $reserved }}') && (!has(object.spec.chartRef.namespace) || object.spec.chartRef.namespace == request.namespace) :
+        has(object.spec.sourceRef) && object.spec.sourceRef.name.startsWith('{{ $reserved }}') && (!has(object.spec.sourceRef.namespace) || object.spec.sourceRef.namespace == request.namespace))
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' runs as the composition installer in ' + request.namespace + ', where people write Flux objects, Secrets and ConfigMaps; set its values in its own spec and name a source of its own namespace whose name starts with pacto-installer-, which only the composition writes" | printf "'%s'" | quote }}
+    - expression: {{ printf "request.operation != 'UPDATE' || %s != '' || %s == ''" (printf $composed "oldObject") (printf $composed "object") | quote }}
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' was created by another writer, so it never becomes one a release that runs as the composition installer installs from; remove it and the composition creates its own" | printf "'%s'" | quote }}
+    - expression: >-
+        request.operation != 'UPDATE' || {{ printf $composed "oldObject" }} == '' ||
+        !(has(oldObject.metadata.labels) && 'vcluster.loft.sh/managed-by' in oldObject.metadata.labels) ||
+        variables.hostCopy || variables.breakGlass || variables.orphans
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.InstallerAccountRefused" "' + request.kind.kind + ' ' + request.name + ' is a vcluster host copy of a Secret or ConfigMap in the member, which only that vcluster writes" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-writers
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}-writers
+  validationActions: [Deny]
+{{- end }}

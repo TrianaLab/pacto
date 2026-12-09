@@ -150,7 +150,7 @@ tests:
 
   - it: renders no MCP flag under profile hardened
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [a]
     asserts:
       - notContains:
@@ -159,7 +159,7 @@ tests:
 
   - it: renders no MCP flag under profile hardened with dashboard.mcp.enabled true
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [a]
       dashboard.mcp.enabled: true
     asserts:

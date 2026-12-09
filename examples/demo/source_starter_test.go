@@ -56,7 +56,7 @@ func checkStarterPublishers(t *testing.T, q *fleet.Query) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(l.Entities, func(e fleet.EntityRef) bool { return e.Key == "postgresql" })
-	if want := []string{"key:" + demoOrgKeyHint[:12], "trianalab"}; i < 0 || !slices.Equal(l.Entities[i].Publishers, want) || l.Entities[i].Signature != fleet.SignatureUnverified {
+	if want := []string{"claims key:" + demoOrgKeyHint[:12] + ", not verified", "trianalab"}; i < 0 || !slices.Equal(l.Entities[i].Publishers, want) || l.Entities[i].Signature != fleet.SignatureUnverified {
 		t.Errorf("postgresql row = %+v, want publishers %v, unverified", l.Entities, want)
 	}
 }

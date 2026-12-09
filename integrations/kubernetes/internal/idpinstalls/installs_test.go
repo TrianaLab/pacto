@@ -285,7 +285,7 @@ func TestIdpInstallsStartRunsUntilCancelled(t *testing.T) {
 	c := newClient()
 	i := installer(c, func(string) (bool, error) { return false, errors.New("down") })
 	tick := make(chan time.Time)
-	i.tick = tick
+	i.tick = func(time.Duration) <-chan time.Time { return tick }
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error)
 	go func() { done <- i.Start(ctx) }()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // IndexText says where an impact answer's consumers came from in the
@@ -30,7 +31,7 @@ func IndexText(res *impact.Result) string {
 	how := "complete"
 	switch {
 	case !ix.Checked:
-		how = strconv.Itoa(ix.Services) + " " + plural(ix.Services, "service", "services") + " listed, unchecked"
+		how = words.Count(ix.Services, "service", "services") + " listed, unchecked"
 	case ix.Completeness != fleet.CompletenessComplete:
 		how = "partial: " + indexReason(res.Limitations)
 	}
@@ -65,13 +66,6 @@ func indexReason(ls []fleet.Limitation) string {
 		}
 	}
 	return "see the limitations"
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
 
 // RangesLines is the "Ranges:" line of a coverage and one "unknown:" line

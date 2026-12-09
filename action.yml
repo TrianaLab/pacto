@@ -9,12 +9,13 @@ branding:
 # The caller pacto ci init writes runs this action in two jobs: plan on pull
 # requests (contents: read, packages: read, pull-requests: write,
 # checks: write) and publish on the default branch (contents: read,
-# packages: write, id-token: write). A composite action cannot split
-# permissions, so the jobs do. Every input reaches a shell through env: only.
+# packages: write, id-token: write). A scheduled job runs command scan with
+# the publish permissions. A composite action cannot split permissions, so
+# the jobs do. Every input reaches a shell through env: only.
 
 inputs:
   command:
-    description: 'What to run: auto (plan on pull requests, publish on a push to the default branch), plan, publish or setup (install pacto only)'
+    description: 'What to run: auto (plan on pull requests, publish on a push to the default branch, scan on a schedule), plan, publish, scan (pacto ci scan: rescan the published images from their signed SBOMs; needs packages: write and id-token: write) or setup (install pacto only)'
     required: false
     default: auto
   path:
@@ -81,6 +82,10 @@ inputs:
     description: Token for the GitHub API (comment, check run, provenance check) and GitHub Container Registry
     required: false
     default: ${{ github.token }}
+  scan:
+    description: 'auto installs pinned, checksum-verified syft and grype when the runner lacks them, so publish and scan can make an SBOM and scan it; off installs none. Each contract still decides with publish.artifacts[].scan'
+    required: false
+    default: auto
   cache:
     description: Keep the OCI bundle cache (~/.cache/pacto/oci/) across runs
     required: false
@@ -111,18 +116,21 @@ runs:
         IN_COMMENT: ${{ inputs.comment }}
         IN_FAIL_ON: ${{ inputs.fail-on }}
         IN_PUBLISH: ${{ inputs.publish }}
+        IN_SCAN: ${{ inputs.scan }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         set -euo pipefail
-        case "$IN_COMMAND" in auto|plan|publish|setup) ;; *) echo "::error::command is auto, plan, publish or setup, got $IN_COMMAND"; exit 1 ;; esac
+        case "$IN_COMMAND" in auto|plan|publish|scan|setup) ;; *) echo "::error::command is auto, plan, publish, scan or setup, got $IN_COMMAND"; exit 1 ;; esac
         case "$IN_COMMENT" in auto|always|off) ;; *) echo "::error::comment is auto, always or off, got $IN_COMMENT"; exit 1 ;; esac
         case "$IN_FAIL_ON" in blocked|unverified) ;; *) echo "::error::fail-on is blocked or unverified, got $IN_FAIL_ON"; exit 1 ;; esac
+        case "$IN_SCAN" in auto|off) ;; *) echo "::error::scan is auto or off, got $IN_SCAN"; exit 1 ;; esac
         command=$IN_COMMAND
         if [ "$command" = auto ]; then
           command=plan
           if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$DEFAULT_BRANCH" ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] && [ "$IN_PUBLISH" = true ]; then
             command=publish
           fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then command=scan; fi
         fi
         checkout=false
         if [ "$command" != setup ] && ! git -C "$GITHUB_WORKSPACE" rev-parse --git-dir >/dev/null 2>&1; then checkout=true; fi
@@ -152,6 +160,7 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         PACTO_VERSION_INPUT: ${{ inputs.pacto-version }}
         PACTO_ARTIFACT_DIR: ${{ inputs.pacto-artifact != '' && format('{0}/pacto-artifact', runner.temp) || '' }}
+        PACTO_INSTALL_SCANNERS: ${{ inputs.scan == 'auto' && (steps.mode.outputs.command == 'publish' || steps.mode.outputs.command == 'scan') && '1' || '0' }}
       run: bash "$GITHUB_ACTION_PATH/integrations/github-action/install.sh"
 
     - name: Restore the OCI bundle cache
@@ -261,3 +270,18 @@ runs:
         fi
         unset SIGN_KEY
         pacto ci --publish "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} ${IN_ENVIRONMENT:+--environment "$IN_ENVIRONMENT"} "$@"
+
+    # A schedule keeps the scans of what runs younger than the Stage gate's
+    # maxScanAge; with dashboard-url it also rescans the versions running
+    # anywhere. Keyless signing needs id-token: write on this job.
+    - name: Scan
+      if: steps.mode.outputs.command == 'scan'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        IN_PATH: ${{ inputs.path }}
+        IN_DASHBOARD: ${{ inputs.dashboard-url }}
+        PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+        PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
+      run: pacto ci scan "$IN_PATH" ${IN_DASHBOARD:+--running-from "$IN_DASHBOARD"}

@@ -65,7 +65,7 @@ func conformEvidence(t *testing.T, host string, native bool) {
 	client := oci.NewClient(authn.NewMultiKeychain())
 	svc := &app.Service{BundleStore: client}
 	dir := t.TempDir()
-	kp, err := svc.GenerateKey(dir, "db-adapter", "db-adapter-key", false)
+	kp, err := svc.GenerateKey(dir, "db-adapter", "db-adapter-key", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

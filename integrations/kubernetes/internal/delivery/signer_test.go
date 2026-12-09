@@ -13,6 +13,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -20,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sigstore/sigstore/pkg/signature"
@@ -94,6 +97,17 @@ func TestRecorderTrust(t *testing.T) {
 	}
 	if _, err := RecorderTrust(delivery.TrustedKey{}, ""); err == nil {
 		t.Fatal("trusted an empty key")
+	}
+	// requirePostQuantum: [record] stops a classical recorder at startup and
+	// carries the rule into the verifier of an ML-DSA recorder.
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	rule := writeFile(t, "pq.yaml", []byte("requirePostQuantum: [record]\nkeys:\n  - name: old\n    publicKey: "+strconv.Quote(pemKey)+"\n"))
+	if _, err := RecorderTrust(own, rule); err == nil || !strings.Contains(err.Error(), "classical key") {
+		t.Fatalf("a keyless recorder under the rule: %v", err)
+	}
+	if tr, err := RecorderTrust(delivery.TrustedKey{Name: "recorder", PublicKey: mlPEM}, rule); err != nil || !slices.Equal(tr.RequirePostQuantum, []string{delivery.KindRecord}) {
+		t.Fatalf("an ML-DSA recorder under the rule: %+v %v", tr, err)
 	}
 }
 
@@ -275,11 +289,11 @@ func TestMemberRecorderKeyNamesHubStream(t *testing.T) {
 	pemKey, _ := delivery.PublicKeyPEM(pub)
 	keys := delivery.MemberHandoffKeys("hub", []delivery.ClusterJoinState{
 		{UID: "m1", Name: "eu-prod", State: delivery.JoinApproved, RecorderKey: &delivery.TrustedKey{PublicKey: pemKey}}})
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys)) // absent: nothing to do
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys, nil)) // absent: nothing to do
 	own := delivery.TrustedKey{Name: "recorder", PublicKey: "pem"}
 	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", own, ""))
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys))
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys)) // unchanged
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys, nil))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys, nil)) // unchanged
 	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", own, ""))
 	cm := &corev1.ConfigMap{}
 	must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
@@ -287,19 +301,26 @@ func TestMemberRecorderKeyNamesHubStream(t *testing.T) {
 	if err != nil || len(tc.Keys) != 1 || !slices.Equal(tc.Keys[0].Streams, []string{"provisions/hub/m1"}) || cm.Data[ProvisionSignerFile] == "" {
 		t.Fatalf("published %v (%v)", cm.Data, err)
 	}
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil))
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil)) // already gone
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil, nil))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil, nil)) // already gone
 	must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
 	if _, ok := cm.Data[ProvisionHandoffTrustFile]; ok {
 		t.Fatal("no member, still a hand-off entry")
 	}
 	cm.Data = nil
 	must(t, c.Update(ctx, cm))
-	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys, nil))
 	failing := interceptor.NewClient(c, interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
 		return errors.New("down")
 	}})
-	if err := PublishMemberHandoff(ctx, failing, "pacto-delivery", "identity", keys); err == nil {
+	if err := PublishMemberHandoff(ctx, failing, "pacto-delivery", "identity", keys, nil); err == nil {
 		t.Fatal("an unreadable ConfigMap was no error")
+	}
+	// The record trust's rule travels with the keys, so the adapter reading
+	// the entry alone refuses a classical member signature.
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys, []string{delivery.KindRecord}))
+	must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	if tc, err := delivery.ParseTrust([]byte(cm.Data[ProvisionHandoffTrustFile])); err != nil || !slices.Equal(tc.RequirePostQuantum, []string{delivery.KindRecord}) {
+		t.Fatalf("the hand-off entry dropped the requirePostQuantum rule: %v (%v)", cm.Data[ProvisionHandoffTrustFile], err)
 	}
 }

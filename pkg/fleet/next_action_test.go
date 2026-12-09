@@ -151,6 +151,7 @@ var preAdoptionCodes = map[string]string{
 	codeProvisioningNotReady:                    "the provider or its composition makes the resource ready; no contract edit answers it",
 	codeProvisioningNonconformant:               "the provider's adapter reconciles the resource to the request; no contract edit answers it",
 	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
+	string(finding.CodeWrapValuesUnobservable):  "a person re-captures the draft or edits the wrap's values; the planner then offers the switch",
 	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",
 	codeCrossEnvironmentPreviewCall:             "a person finds out why the workload calls a preview; no contract edit stops the call",
 	CodeClusterIssuerDiffers:                    "a person approves a group mapping with pacto cluster map-groups; no contract edit answers it",
@@ -174,6 +175,7 @@ var selectorCodes = map[string]string{
 	"finding.CodeDependencyUndeclared":    string(finding.CodeDependencyUndeclared),
 	"finding.CodeCapabilityAbsent":        string(finding.CodeCapabilityAbsent),
 	"finding.CodeWrapWouldChangeWorkload": string(finding.CodeWrapWouldChangeWorkload),
+	"finding.CodeWrapValuesUnobservable":  string(finding.CodeWrapValuesUnobservable),
 }
 
 // attentionCodes walks the production files of dir and returns every code

@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // suiteDigest is the sha256 of the suite agentRevision ships (contract.SuiteDigest).
@@ -172,6 +173,18 @@ func TestEvalUnknown(t *testing.T) {
 	if v := (Eval{URL: "http://127.0.0.1:1", Client: g.Client, Revision: agentRevision, Verify: trustRunner}).Check(context.Background(), gateIn(), nil); v.Result != Unknown {
 		t.Errorf("unreachable: %+v", v)
 	}
+	// A restricted remote caller reads the failed call and the untrusted
+	// answer's error in fixed words (sec-c p12 fixI).
+	remote := refusal.Remote(context.Background())
+	if v := (Eval{URL: "http://127.0.0.1:1", Client: g.Client, Revision: agentRevision, Verify: trustRunner}).Check(remote, gateIn(), nil); v.Message != refusal.CauseHidden {
+		t.Errorf("remote unreachable: %+v", v)
+	}
+	*answer = unknown["untrusted"]
+	untrusted := g
+	untrusted.Verify = func([]byte) (string, error) { return "", errors.New("dial tcp 10.0.0.1:443: connection refused") }
+	if v := untrusted.Check(remote, gateIn(), nil); strings.Contains(v.Message, "10.0.0.1") || !strings.HasSuffix(v.Message, refusal.CauseHidden) {
+		t.Errorf("remote untrusted: %+v", v)
+	}
 	in := gateIn()
 	in.Challenge = ""
 	if v := g.Check(context.Background(), in, nil); v.Result != Unknown || !strings.Contains(v.Message, "no challenge") {
@@ -195,7 +208,7 @@ func TestEvalThroughRunChecks(t *testing.T) {
 	open := func(TrustedKey) (func([]byte) error, error) {
 		return func(b []byte) error { _, err := trustRunner(b); return err }, nil
 	}
-	gates, err := NewGates([]ProviderConfig{{Name: "evals", Type: ProviderEval, URL: srv.URL, Signers: []TrustedKey{{Name: "ci"}}}}, srv.Client(), open)
+	gates, err := NewGates([]ProviderConfig{{Name: "evals", Type: ProviderEval, URL: srv.URL, AllowPrivate: true, Signers: []TrustedKey{{Name: "ci"}}}}, srv.Client(), open)
 	if err != nil {
 		t.Fatal(err)
 	}

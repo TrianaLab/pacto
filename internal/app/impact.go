@@ -301,8 +301,7 @@ func ociRepo(ref string) string {
 	if !parsed.IsOCI() {
 		return ""
 	}
-	repo, _, _ := contract.SplitOCIRef(parsed.Location)
-	return repo
+	return contract.OCIRepository(parsed.Location)
 }
 
 // domain is the changed service's fleet domain: Domain when set, else the

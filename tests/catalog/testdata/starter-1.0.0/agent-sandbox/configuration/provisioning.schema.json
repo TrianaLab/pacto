@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent sandbox",
+  "description": "Isolated sandboxes one agent runs code in, with a warm pool and an egress allowlist.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "class"
+  ],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The RuntimeClass the sandboxes run under: gvisor (the default) or kata.",
+      "enum": [
+        "gvisor",
+        "kata"
+      ],
+      "x-pacto-tier": "contract"
+    },
+    "warmPoolSize": {
+      "type": "integer",
+      "description": "How many sandboxes stay ready to claim.",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1,
+      "x-pacto-tier": "tunable"
+    },
+    "cpuMillis": {
+      "type": "integer",
+      "description": "The CPU of one sandbox, in millicores.",
+      "minimum": 100,
+      "maximum": 4000,
+      "default": 500,
+      "x-pacto-tier": "tunable"
+    },
+    "memoryMiB": {
+      "type": "integer",
+      "description": "The memory of one sandbox, in MiB.",
+      "minimum": 128,
+      "maximum": 8192,
+      "default": 512,
+      "x-pacto-tier": "tunable"
+    },
+    "egressCIDRs": {
+      "type": "array",
+      "description": "The only destinations a sandbox may reach, as CIDRs; empty denies all egress.",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f.:]+/[0-9]{1,3}$",
+        "maxLength": 43,
+        "x-pacto-tier": "contract"
+      },
+      "x-pacto-tier": "contract"
+    },
+    "idleTimeoutMinutes": {
+      "type": "integer",
+      "description": "How long an idle sandbox lives before it is deleted, in minutes.",
+      "minimum": 5,
+      "maximum": 1440,
+      "default": 30,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

@@ -11,7 +11,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const { sessionApi } = await import('../testkit.svelte.ts');
   return {
     ...actual,
-    api: {
+    api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }),
       ...sessionApi(() => fns.session(), actual.ApiError), deliveryAutonomy: (...a: unknown[]) => fns.autonomy(...a), deliveryEnvironments: () => fns.environments(),
       deliveryOperation: (...a: unknown[]) => fns.operation(...a), deliveryPlan: (...a: unknown[]) => fns.plan(...a),
       deliveryPropose: (...a: unknown[]) => fns.propose(...a),

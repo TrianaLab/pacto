@@ -14,6 +14,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -41,6 +42,10 @@ func (f *fakeBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error
 	}
 	return block.Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
 }
+
+func (f *fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
+
+func (f *fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 func (f *fakeBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	if f.err != nil {
@@ -436,25 +441,42 @@ func TestBlockPlansAreBounded(t *testing.T) {
 	}
 }
 
-// TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
-// the blocks a revision in the caller's view comes from; the rest are
-// counted on a list page and read as missing, and a view that cannot be
-// read fails the call.
-func TestViewedBlocksHideOutsideTheView(t *testing.T) {
+// viewedBlocksSession serves one block in the caller's view and one hidden
+// block over HTTP; viewErr makes the view review fail.
+func viewedBlocksSession(t *testing.T, viewErr *error) (*FleetMode, *mcpsdk.ClientSession) {
+	t.Helper()
 	seen := pgBlock(t)
 	hidden := pgBlock(t)
 	hidden.Ref.Repo = "reg.io/acme/hidden"
 	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{seen, hidden}}})
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
-	var viewErr error
 	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
-		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, viewErr }}}
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, *viewErr }}}
 	b := ViewedBlocks(k, f)
 	if b.Writes || b.Caller != nil {
 		t.Fatal("ViewedBlocks plans and publishes nothing")
 	}
-	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	return f, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+}
+
+// TestViewedBlockListStaysInTheView: a caller never makes the server read an
+// index outside its view (sec-c SEC-C-071).
+func TestViewedBlockListStaysInTheView(t *testing.T) {
+	var viewErr error
+	_, s := viewedBlocksSession(t, &viewErr)
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
+		t.Fatalf("list outside the view: %s", contentText(res))
+	}
+}
+
+// TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
+// the blocks a revision in the caller's view comes from; the rest are
+// counted on a list page and read as missing, and a view that cannot be
+// read fails the call.
+func TestViewedBlocksHideOutsideTheView(t *testing.T) {
+	var viewErr error
+	f, s := viewedBlocksSession(t, &viewErr)
 	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))
 	if blocks := page["blocks"].([]any); len(blocks) != 1 || page["hidden"] != float64(1) {
 		t.Fatalf("list: %v", page)
@@ -473,7 +495,8 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 		}
 	}
 	viewErr = errors.New("review failed")
-	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
+	// Over HTTP the failed review reads fixed words (sec-c p12 fixD).
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
 		t.Errorf("list with an unreadable view: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
@@ -486,10 +509,65 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	}
 }
 
-// Head and Previous read no history: no version precedes another here.
-func (*fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
+// TestBlockGetConsumersOverHTTPHideOutsideTheView (A39): over HTTP a
+// consumer outside the caller's view, and a place, is counted in hidden,
+// never named; over stdio every use is named. The consumers page by a
+// cursor no other detail takes, and history answers the block's version.
+func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
+	uses := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "postgresql"}, {Service: "payroll"}, {Place: "ladder main"}}, nil
+	}
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}, Uses: uses})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	http := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: ViewedBlocks(k, &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})}))
+	got := blockAnswer(t, blockCall(t, http, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers"}))["consumers"].(map[string]any)
+	if c := got["consumers"].([]any); len(c) != 1 || c[0].(map[string]any)["service"] != "postgresql" || got["hidden"] != float64(2) {
+		t.Fatalf("http consumers: %v", got)
+	}
+	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+	first := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "page_size": 2}))["consumers"].(map[string]any)
+	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != nil || first["next"] == nil {
+		t.Fatalf("stdio consumers: %v", first)
+	}
+	next := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "cursor": first["next"]}))["consumers"].(map[string]any)
+	if c := next["consumers"].([]any); len(c) != 1 || c[0].(map[string]any)["place"] != "ladder main" {
+		t.Fatalf("stdio consumers page 2: %v", next)
+	}
+	for _, args := range []map[string]any{{"detail": "history", "cursor": first["next"]}, {"detail": "schema", "cursor": first["next"]}, {"detail": "consumers", "path": "x"}} {
+		args["ref"] = pgRef
+		if res := blockCall(t, stdio, "pacto_block_get", args); !res.IsError {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+}
 
-func (*fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+// TestBlockGetConsumersViewLostAndHistory: a view read for the block and
+// lost before its consumers is refused; history pages by a cursor too and
+// answers the block's version.
+func TestBlockGetConsumersViewLostAndHistory(t *testing.T) {
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}})
+	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+	reads := 0
+	once := &BlockMode{Kernel: k, scope: func(context.Context, *mcpsdk.CallToolRequest) (map[string]bool, error) {
+		if reads++; reads > 1 {
+			return nil, errors.New("review failed")
+		}
+		return map[string]bool{block.ParseRef(pgRef).Repo: true}, nil
+	}}
+	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: once})), "pacto_block_get",
+		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
+		t.Errorf("consumers with a view lost: %s", contentText(res))
+	}
+	older := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{Registry: olderBlocks{&fakeBlocks{blocks: []block.Block{pgBlock(t)}}}})}}))
+	if h := blockAnswer(t, blockCall(t, older, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history", "page_size": 1}))["history"].(map[string]any); h["next"] == nil {
+		t.Fatalf("history page 1: %v", h)
+	}
+	h := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history"}))["history"].(map[string]any)
+	if v := h["versions"].([]any); len(v) != 1 || v[0].(map[string]any)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
+		t.Fatalf("history: %v", h)
+	}
+}
 
 // renderOne renders one ConfigMap for every block, labelled as the kernel
 // labels what it writes.
@@ -783,5 +861,90 @@ func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
 	if len(blocks) != 1 || blocks[0].(map[string]any)["catalog"] != "seen" || blocks[0].(map[string]any)["trust"] != block.TrustTrusted ||
 		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
 		t.Fatalf("%v", page)
+	}
+}
+
+// olderBlocks publishes 0.9.0 below every version but itself.
+type olderBlocks struct{ *fakeBlocks }
+
+func (olderBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) {
+	if r.Version == "0.9.0" {
+		return block.Ref{}, nil
+	}
+	return block.Ref{Repo: r.Repo, Version: "0.9.0", Digest: "sha256:old"}, nil
+}
+
+// TestDraftsPlanInTheCallersView: a draft server plans every change in the
+// caller's view, which the caller's planners read (ViewSnapshot), answers
+// it as a draft that names its author and waits for a person, and refuses
+// a pinned block or a published subject outside that view as a missing
+// one; a view that cannot be read fails the call.
+func TestDraftsPlanInTheCallersView(t *testing.T) {
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"orders@1": {ResolvedRef: "oci://reg.io/acme/orders:1.0.0@sha256:o"}, "pg@1": {ResolvedRef: pgRef}}})
+	var viewErr error
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, viewErr }}}
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}, Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}})
+	b := ViewedBlocks(k, f)
+	var seen *fleet.FleetSnapshot
+	b.Plans, b.Drafts, b.Caller = true, true, func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		seen = ViewSnapshot(ctx)
+		return ctx, nil
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	for _, args := range []map[string]any{
+		{"kind": "service", "name": "orders", "registry": "reg.io/acme"},
+		{"kind": "service", "name": "oci://reg.io/acme/orders"},
+		{"kind": "service", "name": "new", "start": map[string]any{"golden_path": pgRef}},
+	} {
+		if got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", args)); !isDraft(got) || seen == nil {
+			t.Errorf("%v: %v", args, got)
+		}
+	}
+	for _, args := range []map[string]any{
+		{"kind": "service", "name": "hidden", "registry": "reg.io/acme"},
+		{"kind": "service", "name": "orders", "registry": "reg.io/acme", "block": "oci://reg.io/hidden/pg:1.0.0@sha256:h"},
+	} {
+		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", args)); r == nil || r.Code != refusal.NotFound {
+			t.Errorf("%v: %+v", args, r)
+		}
+	}
+	viewErr = errors.New("review failed")
+	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"}); !res.IsError {
+		t.Errorf("a view that cannot be read: %s", contentText(res))
+	}
+	if blockdraft.Outside(block.Change{Kind: block.KindLadder, Name: "web"}, nil) != "" || blockdraft.Outside(block.Change{Kind: block.KindService}, nil) != "" {
+		t.Error("an installation's document or a change pinning nothing names a block")
+	}
+	tools, _ := s.ListTools(t.Context(), nil)
+	for _, tool := range tools.Tools {
+		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") || tool.Name == "pacto_block_publish" {
+			t.Errorf("%s: %s", tool.Name, tool.Description)
+		}
+	}
+}
+
+// isDraft is whether a plan answer is a draft of its change, by the local
+// caller, that waits for a person and names how they accept it.
+func isDraft(got map[string]any) bool {
+	d, _ := got["draft"].(map[string]any)
+	accept, _ := d["accept"].(string)
+	return d["actorClass"] == ActorAgent && d["waitsFor"] == "person" && d["author"] == "local" && got["change"] != nil &&
+		strings.Contains(accept, "pacto block publish --plan")
+}
+
+// TestDraftsOffWithoutAView: a draft server whose blocks carry no view
+// plans with no view snapshot, and a server that answers no drafts says
+// nothing of them.
+func TestDraftsOffWithoutAView(t *testing.T) {
+	b := &BlockMode{Kernel: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}}), Plans: true, Drafts: true}
+	got := blockAnswer(t, blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: b})), "pacto_block_plan", map[string]any{"kind": "service", "name": "x"}))
+	if got["draft"] == nil {
+		t.Errorf("%v", got)
+	}
+	if draftsNote(&BlockMode{}) != "" {
+		t.Error("a server that answers no drafts names them")
 	}
 }

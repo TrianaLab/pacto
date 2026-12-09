@@ -3,7 +3,6 @@ package catalog
 import (
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,11 +20,7 @@ var contractLabels = block.Labels(block.Block{Name: "route", Version: "1.0.0"}, 
 // back to that block as the XR does.
 func TestCompositionsCopyTheLabellingContract(t *testing.T) {
 	t.Parallel()
-	paths, _ := filepath.Glob(filepath.Join(tree, "crossplane", "*", "composition-*.yaml"))
-	if len(paths) == 0 {
-		t.Fatal("no starter composition found")
-	}
-	for _, p := range paths {
+	for _, p := range compositionFiles(t) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)

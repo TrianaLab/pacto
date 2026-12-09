@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // MaxConsumerEvidence bounds [AffectedConsumer.Evidence].
@@ -107,7 +108,7 @@ func targetEvidence(snap *fleet.FleetSnapshot, t *fleet.TargetRecord, key fleet.
 func observedEvidence(e resolvedObservedEdge) Evidence {
 	msg := "calls seen"
 	if e.count > 0 {
-		msg = strconv.Itoa(e.count) + " " + plural(e.count, "call", "calls") + " seen"
+		msg = strconv.Itoa(e.count) + " " + words.Plural(e.count, "call", "calls") + " seen"
 	}
 	switch {
 	case e.lastSeen == nil:

@@ -1,6 +1,7 @@
 package evidenceoci
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -1199,5 +1200,112 @@ func TestStoreReadyFailsOnUnreadableLedgerSubject(t *testing.T) {
 	broken.Store(true)
 	if err := prefixStore(t, host).Ready(t.Context()); err == nil {
 		t.Fatal("Ready with an unreadable ledger subject succeeded")
+	}
+}
+
+// countingRegistry counts every request the store sends.
+type countingRegistry struct {
+	inner http.Handler
+	n     atomic.Int64
+}
+
+func (c *countingRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	c.n.Add(1)
+	c.inner.ServeHTTP(w, req)
+}
+
+// TestStoreReadsAreSharedUntilACommit: unauthenticated reads of the Evidence
+// Server share one registry scan for readTTL, concurrent readers included,
+// and a Commit drops it so the next read sees the record (sec-c p12 F26).
+func TestStoreReadsAreSharedUntilACommit(t *testing.T) {
+	reg := &countingRegistry{inner: testutil.NewReferrersRegistry(testutil.ReferrersOptions{})}
+	host := serve(t, reg)
+	subj, _ := seedContract(t, host, RepositoryOptions{})
+	s := newTestStore(t, RepositoryOptions{}, subj)
+	if err := s.Ready(t.Context()); err != nil || len(s.List(t.Context()).Records) != 0 {
+		t.Fatal(err)
+	}
+	before := reg.n.Load()
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() { _ = s.List(t.Context()); _ = s.Ready(t.Context()) })
+	}
+	wg.Wait()
+	if n := reg.n.Load(); n != before {
+		t.Fatalf("cached reads sent %d registry requests", n-before)
+	}
+	mustCommit(t, s, storeRecord(subj, "remote-eu", "env-1", 1, "orders", acceptedAt))
+	if got := s.List(t.Context()).Records; len(got) != 1 {
+		t.Fatalf("after a commit List = %d records, want the new one", len(got))
+	}
+	// A failed readiness drops the list read before it.
+	s.reads.drop()
+	_ = s.List(t.Context())
+	s.reads.mu.Lock()
+	s.reads.at["ready"], s.reads.val["ready"] = time.Now(), readyAnswer{errors.New("outage")}
+	s.reads.mu.Unlock()
+	if err := s.Ready(t.Context()); err == nil {
+		t.Fatal("the cached outage was not served")
+	}
+	if _, ok := s.reads.at["list"]; ok {
+		t.Fatal("a failed readiness kept the list")
+	}
+	// An answer read under a cancelled context is kept for nobody.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s.reads.drop()
+	_ = s.List(ctx)
+	if _, ok := s.reads.at["list"]; ok {
+		t.Fatal("a cancelled read was cached")
+	}
+	old := readTTL
+	readTTL = 0
+	t.Cleanup(func() { readTTL = old })
+	before = reg.n.Load()
+	_ = s.List(t.Context())
+	if reg.n.Load() == before {
+		t.Fatal("an expired answer served a read")
+	}
+}
+
+// TestStoreReadsOnlyAdmittedHistory: records read back are history only when
+// the trust store admits them now and no server dated them in the future, a
+// target is kept apart per contract repository, and a malformed artifact in
+// one ledger-named subject blocks commits to that subject alone, so a writer
+// to one repository under a prefix controls no other's evidence
+// (sec-c p12 F25).
+func TestStoreReadsOnlyAdmittedHistory(t *testing.T) {
+	host := startRegistry(t, testutil.ReferrersOptions{})
+	a, aDesc := seedContractIn(t, host, "acme/invoices", "invoices", RepositoryOptions{})
+	b, _ := seedContractIn(t, host, "acme/orders", "orders", RepositoryOptions{})
+	s := prefixStore(t, host).WithAdmit(func(r evidenceingest.Record) bool { return !strings.HasPrefix(r.Envelope.ID, "forged") })
+	mustCommit(t, s, storeRecord(a, "p", "env-1", 1, "db", acceptedAt))
+	mustCommit(t, s, storeRecord(b, "p", "env-2", 2, "db", acceptedAt))
+	if got := s.List(t.Context()).Records; len(got) != 2 {
+		t.Fatalf("one target name in two repositories folded into %d records", len(got))
+	}
+	// A planted record the trust store does not admit, with a high sequence,
+	// is no history: it neither shows nor blocks the producer's next report.
+	mustCommit(t, s, storeRecord(a, "p", "forged-1", 99, "db", acceptedAt.Add(time.Hour)))
+	mustCommit(t, s, storeRecord(b, "p", "env-3", 3, "db", acceptedAt.Add(time.Minute)))
+	// One dated in the future never wins its target.
+	mustCommit(t, s, storeRecord(a, "p", "env-4", 4, "db", time.Now().Add(24*time.Hour)))
+	res := s.List(t.Context())
+	for _, r := range res.Records {
+		if strings.HasPrefix(r.Envelope.ID, "forged") || r.Envelope.ID == "env-4" {
+			t.Fatalf("a record that is no history was read: %s", r.Envelope.ID)
+		}
+	}
+	if len(res.Records) != 2 {
+		t.Fatalf("%+v", res.Records)
+	}
+	// A malformed artifact planted on a holds commits to a only.
+	pushMalformed(t, openRepoAt(t, host, "acme/invoices", RepositoryOptions{}), aDesc, []byte("not a record"))
+	mustCommit(t, s, storeRecord(b, "p", "env-5", 5, "db", acceptedAt.Add(2*time.Minute)))
+	if err := s.Commit(t.Context(), storeRecord(a, "p", "env-6", 6, "db", acceptedAt.Add(3*time.Minute))); !errors.Is(err, evidenceingest.ErrRegistryIncomplete) {
+		t.Fatalf("commit to the subject holding the malformed artifact = %v", err)
+	}
+	if h := s.List(t.Context()).Health; h.Status != evidenceingest.HealthPartial || h.InvalidArtifacts != 1 {
+		t.Fatalf("health = %+v", h)
 	}
 }

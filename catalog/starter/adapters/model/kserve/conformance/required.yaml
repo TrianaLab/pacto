@@ -1,0 +1,9 @@
+# The installation object the Compositions read, as the render leg renders
+# with it: the allowed lists, which allow the models the adapter serves.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  models: |
+    - gpt-oss-20b
+    - granite-3-1-8b

@@ -199,11 +199,5 @@ func (d *Delivery) WriteLadder(ctx context.Context, rec delivery.LadderRecord, s
 	if err != nil {
 		return "", "", err
 	}
-	stream := delivery.LadderStream(rec.ClusterID)
-	caps, err := deliveryrecord.EnsureAnchor(ctx, r, stream)
-	if err != nil {
-		return "", "", err
-	}
-	ref, err := deliveryrecord.Push(ctx, r, stream, caps.Referrers, delivery.PredicateEnvironmentLadder, signed, nil)
-	return ref, caps.Referrers, err
+	return deliveryrecord.PushAnchored(ctx, r, delivery.LadderStream(rec.ClusterID), delivery.PredicateEnvironmentLadder, signed, nil)
 }

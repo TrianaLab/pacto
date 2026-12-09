@@ -1,0 +1,59 @@
+# The queue interface: the common core every queue adapter honours. A
+# consumer sets the core (configuration/provisioning.schema.json) and reads
+# the outputs below on every adapter; the adapters (natsJetstream) live
+# under adapters/queue. crossplane/xrd.yaml is the XRD the queue package
+# installs.
+pactoVersion: "2.6"
+service:
+  name: queue
+  version: 1.0.0
+  summary: A durable message queue per service with at-least-once delivery, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: Queue
+  xrd: crossplane/xrd.yaml
+  category: messaging
+  family: queue
+  outputs:
+    status:
+      - {path: configMapName, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: PersistentVolumeClaim}
+    - {group: apps}
+    - {group: "", kind: Service}
+    - {group: networking.k8s.io}
+    - {group: batch}
+interfaces:
+  - name: messages
+    type: asyncapi
+    ref: interfaces/messages.yaml
+    visibility: internal
+    guarantees:
+      delivery: at-least-once
+      ordering: per-key
+      retention: 168h
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets and the ConfigMap it reads the server, stream and subjects from

@@ -1,21 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Cache",
-  "description": "A Valkey cache for one service, served from its namespace.",
+  "description": "The common core of a Redis-protocol cache for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "class"
-  ],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the cache is served: valkey runs Valkey from its image in the service's namespace.",
-      "enum": [
-        "valkey"
-      ],
-      "x-pacto-tier": "contract"
-    },
     "memoryMiB": {
       "type": "integer",
       "description": "The memory the cache keeps, in MiB.",
@@ -41,15 +30,12 @@
     "evictionPolicy": {
       "type": "string",
       "description": "What the cache evicts when it is full.",
-      "enum": [
-        "allkeys-lru",
-        "allkeys-lfu",
-        "volatile-lru",
-        "volatile-ttl",
-        "noeviction"
-      ],
+      "enum": ["allkeys-lru", "allkeys-lfu", "volatile-lru", "volatile-ttl", "noeviction"],
       "default": "allkeys-lru",
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

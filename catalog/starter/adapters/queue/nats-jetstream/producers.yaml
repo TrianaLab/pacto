@@ -1,0 +1,15 @@
+# How the natsJetstream adapter implements the queue interface: the package
+# that installs its Composition, the interface's composite kind it writes,
+# the Composition every provision picks (the interface has no class, so
+# default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/queue-nats-jetstream:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Queue}
+classes:
+  default: queue-nats-jetstream
+creates:
+  - {group: "", kind: ConfigMap}
+  - {group: "", kind: PersistentVolumeClaim}
+  - {group: apps, kind: Deployment}
+  - {group: "", kind: Service}
+  - {group: networking.k8s.io, kind: NetworkPolicy}
+  - {group: batch, kind: Job}

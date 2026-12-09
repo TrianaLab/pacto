@@ -1,0 +1,53 @@
+{{- $scoped := not (empty (include "pacto-operator.watchNamespaces" . | fromYamlArray)) }}
+{{- if and (not $scoped) .Values.registry (not (include "pacto-operator.profileObserve" .)) }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
+{{- $keep := "k == 'argocd.argoproj.io/refresh' || k == 'pacto.trianalab.io/gate-refreshed'" }}
+{{- /* The operator patches an Argo CD Application only to ask for one hard
+refresh when its gate annotation changes (the ClusterRole's patch on
+applications). This policy keeps its account to exactly the refresh
+annotation and its own mark of the gate value it refreshed for: no spec,
+operation, label, finalizer or other annotation changes. */}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-adoption-argo-refresh
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [applications]
+  matchConditions:
+    - name: operator
+      expression: "request.userInfo.username == '{{ $operator }}'"
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: >-
+        variables.annotations.all(k, {{ $keep }} || (k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])) &&
+        variables.oldAnnotations.all(k, {{ $keep }} || k in variables.annotations) &&
+        (has(object.metadata.labels) ? object.metadata.labels : {}) == (has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}) &&
+        (has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : []) &&
+        has(object.spec) == has(oldObject.spec) && (!has(object.spec) || object.spec == oldObject.spec) &&
+        has(object.operation) == has(oldObject.operation) && (!has(object.operation) || object.operation == oldObject.operation)
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the operator may change only the argocd.argoproj.io/refresh and pacto.trianalab.io/gate-refreshed annotations of an Application" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-adoption-argo-refresh
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-adoption-argo-refresh
+  validationActions: [Deny]
+{{- end }}

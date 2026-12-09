@@ -275,26 +275,16 @@ func (h *agentRun) intentSeq(ctx context.Context) (string, error) {
 // completeness and never lists the offering nobody accepted: inferred never
 // clears a gate, and unknown is never positive.
 func (h *agentRun) unacceptedNotConsumable(ctx context.Context) error {
-	var list struct {
-		Meta struct {
-			AsOf         time.Time `json:"asOf"`
-			Completeness any       `json:"completeness"`
-		} `json:"meta"`
-		Entities []struct {
-			Label string `json:"label"`
-		} `json:"entities"`
-	}
-	if err := h.call(ctx, "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true}, &list); err != nil {
+	listed := false
+	if err := h.consumablePages(ctx, map[string]any{"kind": "offering", "consumable": true}, func(list consumableList) bool {
+		for _, e := range list.Entities {
+			listed = listed || e.Label == offeringUnaccepted
+		}
+		return listed
+	}); err != nil {
 		return err
 	}
-	if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
-		return errors.New("the consumable list carries no asOf or completeness")
-	}
-	if slices.ContainsFunc(list.Entities, func(e struct {
-		Label string `json:"label"`
-	}) bool {
-		return e.Label == offeringUnaccepted
-	}) {
+	if listed {
 		return fmt.Errorf("the consumable list holds %s, which nobody accepted", offeringUnaccepted)
 	}
 	return nil

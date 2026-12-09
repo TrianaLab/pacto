@@ -47,7 +47,7 @@ func TestFleetGetExternalText(t *testing.T) {
 		"  owner    unclaimed, routed to the default approvers (routing only)\n" +
 		"  sources  checkout pacto.yaml dependencies[0] (name: Stripe)\n" +
 		"           pay-agent pacto.yaml dependencies[1] (name: stripe-api)\n" +
-		"  catalog  default " + d[:19] + "... entry stripe\n"
+		"  catalog  default " + d[:19] + "… entry stripe\n"
 	if out != want {
 		t.Errorf("get external text:\n%s\nwant:\n%s", out, want)
 	}
@@ -211,5 +211,23 @@ func TestFleetSearchOutsideContract(t *testing.T) {
 	if !strings.Contains(out, "  resources  local terraform state-v4.json aws_db_instance aws_db_instance.orders  postgres 16.3  outside contract\n") ||
 		!strings.Contains(out, "into a contract: pacto block plan service --start external:aws/rds/123456789012/eu-west-1/orders-db --owner <team> --offering <offering>") {
 		t.Errorf("get:\n%s", out)
+	}
+}
+
+// TestFleetCommandsInstallationFlag: each fleet command routes
+// --installation to the child read, which refuses a child this
+// installation does not read; fleet get names the service it needs.
+func TestFleetCommandsInstallationFlag(t *testing.T) {
+	root := writeExternalFixture(t)
+	for _, args := range [][]string{
+		{"fleet", "search", "pay", "--installation", "eu"}, {"fleet", "get", "api", "--installation", "eu"},
+		{"fleet", "graph", "api", "--installation", "eu"}, {"fleet", "explain", "api", "--installation", "eu"},
+	} {
+		if _, _, err := execFleet(t, append(args, "--local", root)...); err == nil || !strings.Contains(err.Error(), "no child installation") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, _, err := execFleet(t, "fleet", "get", "--installation", "eu", "--local", root); err == nil || !strings.Contains(err.Error(), "child service name") {
+		t.Errorf("get without a service: %v", err)
 	}
 }

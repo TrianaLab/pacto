@@ -54,6 +54,8 @@ const (
 	managedBy  = "delivery.pacto.trianalab.io/managed-by"
 	iPromoter  = "system:serviceaccount:pacto-delivery:i-pacto-operator-delivery"
 	rootName   = "pacto-trusted-root"
+	// memberRootName is adapterworkload.MemberTrustedRootSecretName.
+	memberRootName = "member-trusted-root"
 )
 
 var (
@@ -114,6 +116,46 @@ spec:
   scope: Namespaced
   versions:
   - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: helmreleases.helm.toolkit.fluxcd.io}
+spec:
+  group: helm.toolkit.fluxcd.io
+  names: {kind: HelmRelease, plural: helmreleases, singular: helmrelease, listKind: HelmReleaseList}
+  scope: Namespaced
+  versions:
+  - {name: v2, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: ocirepositories.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: OCIRepository, plural: ocirepositories, singular: ocirepository, listKind: OCIRepositoryList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: buckets.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: Bucket, plural: buckets, singular: bucket, listKind: BucketList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: helmcharts.source.toolkit.fluxcd.io}
+spec:
+  group: source.toolkit.fluxcd.io
+  names: {kind: HelmChart, plural: helmcharts, singular: helmchart, listKind: HelmChartList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
 `
 
 // cluster holds the namespaces, the writers' grant and the adapter's. The
@@ -135,6 +177,34 @@ metadata: {name: team-free}
 apiVersion: v1
 kind: Namespace
 metadata: {name: crossplane-system}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pacto-break-glass-edit, namespace: team-break}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: worker, namespace: team-break}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: pacto-env-sec}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-cache}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pacto-composition-installer, namespace: pacto-env-sec}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: worker, namespace: pacto-env-sec}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -211,7 +281,7 @@ func newestAssets() string {
 	return dirs[len(dirs)-1]
 }
 
-// setup applies the cluster, renders the guard under profile idp with
+// setup applies the cluster, renders the guard under profile platform with
 // Crossplane installed elsewhere and waits until a hand-written claim is
 // refused: then the policy is loaded and the adapter's grant is visible.
 func setup() error {
@@ -222,9 +292,9 @@ func setup() error {
 	}
 	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/namespace-guard.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
-		"--set", "idp.namespaceGuard.crossplaneNamespace=crossplane-system",
+		"--set", "platform.namespaceGuard.crossplaneNamespace=crossplane-system",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -238,6 +308,12 @@ func setup() error {
 	if err := applyTrustedRootPolicies(ctx); err != nil {
 		return err
 	}
+	if err := applyBreakGlassPolicy(ctx); err != nil {
+		return err
+	}
+	if err := applyInstallerPolicy(ctx); err != nil {
+		return err
+	}
 	probes := map[string]func() error{
 		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
 		"the trusted root policy": func() error {
@@ -246,6 +322,15 @@ func setup() error {
 		"the promoter-managed policy": func() error {
 			return as(iPromoter).Create(ctx, rootSecret(free, uniq("probe"), map[string]string{managedBy: "pacto"}, nil))
 		},
+	}
+	probes["the break-glass credentials policy"] = func() error {
+		return as("alice").Create(ctx, bgPod(uniq("probe"), "pacto-break-glass-edit"))
+	}
+	probes["the composition installer policy"] = func() error {
+		return as("alice").Create(ctx, installerPod(installer))
+	}
+	probes["the composition installer writers policy"] = func() error {
+		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {
@@ -272,13 +357,13 @@ func waitRefusing(ctx context.Context, what string, probe func() error) error {
 }
 
 // applyTrustedRootPolicies renders the delivery admission policies under
-// release i, with profile idp, Flux and a trusted root, and applies only the
+// release i, with profile platform, Flux and a trusted root, and applies only the
 // two that bound the trusted root Secret: any other i policy would treat
 // the d promoter the namespace guard names as a stranger.
 func applyTrustedRootPolicies(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "helm", "template", "i", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/admission.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
 		"--set-string", "delivery.publishers.trustedRoot=trusted-root-json",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
@@ -598,6 +683,13 @@ func TestTrustedRootSecretOnlyPromoter(t *testing.T) {
 	refusedWith(t, as("alice").Delete(ctx, rootSecret(ns, rootName, nil, nil)), code)
 	allowed(t, update(as("root", breakGlass), s, swap))
 	allowed(t, as("alice").Create(ctx, rootSecret(ns, uniq("other"), nil, nil)))
+	// The organization provisions a joining member's root under its own
+	// name in a namespace Pacto manages, while pacto-trusted-root stays the
+	// promoter's.
+	member := rootSecret(ns, memberRootName, nil, nil)
+	allowed(t, as("alice").Create(ctx, member))
+	allowed(t, as("alice").Delete(ctx, member))
+	refusedWith(t, as("alice").Create(ctx, rootSecret(newNamespace(t, true), rootName, nil, nil)), code)
 	// Deleting the namespace deletes it: the namespace controller and the
 	// garbage collector may, though neither may write it.
 	allowed(t, as(iPromoter).Delete(ctx, rootSecret(ns, rootName, nil, nil)))

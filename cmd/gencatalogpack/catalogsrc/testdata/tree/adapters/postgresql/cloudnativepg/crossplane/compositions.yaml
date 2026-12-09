@@ -1,0 +1,24 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-cloudnativepg-small}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-cloudnativepg-medium}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: postgresql-cloudnativepg-large}
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline: []

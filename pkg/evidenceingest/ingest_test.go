@@ -394,6 +394,16 @@ func TestHandler_Ready(t *testing.T) {
 	expectGET(t, srv.URL+"/api/evidence/v1/health", http.StatusOK)
 	expectGET(t, srv.URL+"/api/evidence/v1/ready", http.StatusServiceUnavailable)
 	post(t, srv.URL+"/api/evidence/v1/envelopes", signedEnvelopeBytes(t, priv, 1, "e1", testEvidenceSet()), http.StatusServiceUnavailable)
+	// A body no trusted key signed is refused before the store is asked, so an
+	// anonymous POST never makes the server read the registry (sec-c p12 F26).
+	probes := 0
+	h.ready = func(context.Context) bool { probes++; return ready }
+	_, other := testKeypair2()
+	post(t, srv.URL+"/api/evidence/v1/envelopes", signedEnvelopeBytes(t, other, 1, "e1", testEvidenceSet()), http.StatusUnauthorized)
+	post(t, srv.URL+"/api/evidence/v1/envelopes", []byte("not an envelope"), http.StatusBadRequest)
+	if probes != 0 {
+		t.Fatalf("an unverified POST probed the store %d times", probes)
+	}
 
 	// Once ready: readiness and ingestion both succeed.
 	ready = true
@@ -781,7 +791,8 @@ func ordersContract() contract.Contract {
 			{Name: "app", Schema: "configuration/schema.json"},
 		},
 		Dependencies: []contract.Dependency{{Name: "postgresql", Ref: "oci://ghcr.io/platform/postgresql"}},
-		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"}},
+		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"},
+			{Name: "pr-482", Offering: &contract.EnvironmentOffering{Ref: "oci://ghcr.io/platform/environment-vcluster:1.0.0@sha256:" + strings.Repeat("d", 64)}}},
 	}
 }
 
@@ -850,6 +861,8 @@ func TestAcceptProvisioning(t *testing.T) {
 		{"unknown configuration", grant, provisionedSet("ghcr.io/a/orders/production/cache", before, provisioned("configuration", "cache", "production")), ErrInvalidEvidence},
 		{"local-schema configuration", grant, provisionedSet("ghcr.io/a/orders/production/app", before, provisioned("configuration", "app", "production")), ErrInvalidEvidence},
 		{"unknown dependency", grant, provisionedSet("ghcr.io/a/orders/default/redis", before, provisioned("dependency", "redis", "")), ErrInvalidEvidence},
+		{"environment declared on an offering", grant, provisionedSet("ghcr.io/a/orders/pr-482/configuration/environment", before, provisioned("configuration", "environment", "pr-482")), nil},
+		{"environment declared on no offering", grant, provisionedSet("ghcr.io/a/orders/production/configuration/environment", before, provisioned("configuration", "environment", "production")), ErrInvalidEvidence},
 		{"unknown environment", grant, provisionedSet("ghcr.io/a/orders/staging/db", before, provisioned("configuration", "db", "staging")), ErrInvalidEvidence},
 		{"mixed with WorkloadObserved", nil, provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), evidenceenvelope.ErrKindNotAllowed},
 		{"mixed, both kinds granted", append([]string{string(evidence.WorkloadObserved)}, grant...), provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), ErrInvalidEvidence},
@@ -1143,5 +1156,41 @@ func TestClassifyAcceptErrorExtensionNotAllowed(t *testing.T) {
 	status, code, _ := classifyAcceptError(fmt.Errorf("verify: %w", evidenceenvelope.ErrExtensionNotAllowed))
 	if status != http.StatusUnauthorized || code != "unauthorized_producer" {
 		t.Errorf("classify = %d %s, want 401 unauthorized_producer", status, code)
+	}
+}
+
+// TestAdmittedRecordsOnRead: a record read back is used only when its key
+// is trusted now, names its producer and may report on its contract
+// repository, and it is no contribution; its target is kept apart per
+// contract repository (sec-c p12 F25).
+func TestAdmittedRecordsOnRead(t *testing.T) {
+	ref := "oci://ghcr.io/acme/team-a/orders@sha256:" + strings.Repeat("a", 64)
+	rec := func(keyID, producer, contractRef string) Record {
+		return Record{Envelope: evidenceenvelope.Envelope{Producer: evidenceenvelope.Producer{ID: producer, KeyID: keyID},
+			EvidenceSet: evidence.EvidenceSet{ContractRef: contractRef, Subject: evidence.SubjectRef{Name: "orders"}}}}
+	}
+	trust := evidenceenvelope.MapTrustStore{
+		"k-a":   {ProducerID: "ci-a", ContractRepos: []string{"ghcr.io/acme/team-a"}},
+		"k-b":   {ProducerID: "ci-b", ContractRepos: []string{"ghcr.io/acme/team-b"}},
+		"k-any": {},
+	}
+	for name, c := range map[string]struct {
+		r  Record
+		ok bool
+	}{
+		"in scope":         {rec("k-a", "ci-a", ref), true},
+		"unbound key":      {rec("k-any", "whoever", ref), true},
+		"another repo":     {rec("k-b", "ci-b", ref), false},
+		"another producer": {rec("k-a", "ci-b", ref), false},
+		"untrusted key":    {rec("k-gone", "ci-a", ref), false},
+		"a contribution":   {rec("k-any", "x", "oci://ghcr.io/acme/"+contract.InferredRepository+"/orders@sha256:"+strings.Repeat("a", 64)), false},
+	} {
+		if Admitted(trust, c.r) != c.ok {
+			t.Errorf("%s: admitted %v", name, !c.ok)
+		}
+	}
+	other := rec("k-a", "ci-a", "oci://ghcr.io/acme/team-b/orders@sha256:"+strings.Repeat("a", 64))
+	if TargetKey(rec("k-a", "ci-a", ref)) == TargetKey(other) {
+		t.Fatal("one target name in two repositories shares a key")
 	}
 }

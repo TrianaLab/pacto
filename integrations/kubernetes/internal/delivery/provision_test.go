@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -211,6 +212,30 @@ func TestRaiseProvisionNotAfterPersonRejected(t *testing.T) {
 	wantOutcome(t, e.drive(op.Name), delivery.Rejected, "RejectedByHuman")
 	e.raiseProvision()
 	e.onlyProvision()
+}
+
+// TestRaiseProvisionAgainOnceProducerLands: a provision refused because its
+// render cluster lacked the producer is raised again once the plan no longer
+// says so; a refusal for any other reason stands.
+func TestRaiseProvisionAgainOnceProducerLands(t *testing.T) {
+	e := provisionEnv(t, delivery.LevelAutonomous)
+	e.raiseProvision()
+	op := e.onlyProvision()
+	refuse := func(name string, code string) {
+		o := e.getOp(name)
+		o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Rejected
+		o.Status.Plan = &delivery.Plan{Verdicts: []delivery.Verdict{{Gate: "pacto.offering", Phase: "pre", Result: delivery.Fail, Citation: map[string]string{"code": code}}}}
+		must(t, e.c.Status().Update(context.Background(), o))
+		e.setStage(func(s *delivery.StageStatus) { s.Stream.Seq++ })
+	}
+	refuse(op.Name, "OfferingWithoutProducer")
+	e.raiseProvision()
+	op = e.onlyProvision()
+	refuse(op.Name, string(refusal.ProducerNotInstalled))
+	e.raiseProvision()
+	if got := e.provisions(); len(got) != 2 {
+		t.Fatalf("want the refused provision raised again once the producer landed, got %d", len(got))
+	}
 }
 
 func TestRaiseProvisionSupersedesOpenOnNewDigest(t *testing.T) {

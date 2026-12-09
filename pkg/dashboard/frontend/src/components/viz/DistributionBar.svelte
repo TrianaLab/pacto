@@ -37,7 +37,7 @@
   // The denominator still does not move — 0 is an authoritative answer, and the
   // contradiction is the point — but a SHARE of an empty population does not exist.
   // Printing "3 (0% of 0)" states a measurement: it says three of nothing is nought
-  // percent, which is not a smaller version of the truth but a different claim. So
+  // percent, a different claim from the truth rather than a smaller version of it. So
   // the counts stay, the over-count stays, and the percentage is withdrawn and said
   // to be unavailable rather than rendered as a plausible zero.
   //

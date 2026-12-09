@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // linkPactoTarget links a replaced inferred service to the declared service
@@ -180,7 +182,7 @@ func ambiguousReplacement(snap *FleetSnapshot, message string) {
 func (r Replacement) Line(asOf time.Time) string {
 	_, from := ParseServiceKey(r.From)
 	if r.Link == linkObserved {
-		how := "its running image digest " + shortDigestOf(r.Value)
+		how := "its running image digest " + digest.Short(r.Value)
 		if r.Signal == LinkSignalAnnotation {
 			how = "its " + contractAnnotation + " annotation"
 		}

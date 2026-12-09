@@ -14,12 +14,13 @@ package linker
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
@@ -174,8 +175,6 @@ func prerelease(version string) bool {
 
 func caller(w Workload) string { return fleet.K8sCaller("", w.Namespace, w.Kind, w.Name) }
 
-var sha256RE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // validAnnotation accepts only oci://host/repo:tag or
 // oci://host/repo@sha256:<64 hex>, with no userinfo and within
 // maxAnnotationLen.
@@ -189,9 +188,9 @@ func validAnnotation(v string) bool {
 	if err != nil || ref.Context().RegistryStr() != host {
 		return false
 	}
-	repo, digest, pinned := strings.Cut(rest, "@")
-	if pinned {
-		return sha256RE.MatchString(digest) && !strings.Contains(repo[len(host):], ":")
+	if !strings.Contains(rest, "@") {
+		return true
 	}
-	return true
+	repo, d := contract.SplitOCIDigest(rest)
+	return digest.Valid(d) && !strings.Contains(repo[len(host):], ":")
 }

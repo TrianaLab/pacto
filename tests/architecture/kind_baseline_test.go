@@ -197,3 +197,21 @@ func TestEveryKindHasOneInUseCode(t *testing.T) {
 		}
 	}
 }
+
+// TestMigrationNamesTheManagedByWindow (KB-S7-7, sec-c S-17): the upgrade
+// guide names every legacy managed-by value the readers still match, the
+// core major that drops it and the Event the relabel records, so an operator
+// reads the window before upgrading.
+func TestMigrationNamesTheManagedByWindow(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "MIGRATION.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(data), "### The managed-by label")
+	section, _, _ = strings.Cut(section, "\n#")
+	for _, want := range append(slices.Clone(block.LegacyManagedBy), block.ManagedBy, "core 6", "PactoRelabeled") {
+		if !strings.Contains(section, want) {
+			t.Errorf("MIGRATION.md's managed-by section does not name %q", want)
+		}
+	}
+}

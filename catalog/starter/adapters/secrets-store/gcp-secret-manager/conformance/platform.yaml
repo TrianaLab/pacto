@@ -1,0 +1,3 @@
+# The platform values the render leg renders with, as an offering's binding
+# sets them (adapterValues or adapters.<environment>.values).
+region: conformance-project

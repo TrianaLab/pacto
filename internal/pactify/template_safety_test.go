@@ -31,7 +31,7 @@ func TestTemplateRefusesGitFiles(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "gift-cards")
 	_, err := createWithPlugins(t, dir, &Template{RunPlugins: []string{"dockerfile"}, Run: runFunc(plugin.GeneratedFile{Path: ".git/config", Content: "x"})}, false)
-	if err == nil || !strings.Contains(err.Error(), "the plugin dockerfile gives .git/config") {
+	if err == nil || !strings.Contains(err.Error(), "the plugin dockerfile gives a file the creation cannot write: .git/config is a file under .git") {
 		t.Errorf("plugin: %v", err)
 	}
 	if _, err := os.Stat(dir); err == nil {

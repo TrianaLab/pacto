@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // CheckResult holds the outcome of a version check.
@@ -83,7 +83,7 @@ func (u *Updater) CheckForUpdate(currentVersion string) *CheckResult {
 		return nil
 	}
 
-	cur, err := semver.NewVersion(currentVersion)
+	cur, err := semver.Parse(currentVersion, semver.Lenient)
 	if err != nil {
 		return nil
 	}
@@ -93,7 +93,7 @@ func (u *Updater) CheckForUpdate(currentVersion string) *CheckResult {
 		return nil
 	}
 
-	latest, err := semver.NewVersion(latestStr)
+	latest, err := semver.Parse(latestStr, semver.Lenient)
 	if err != nil {
 		return nil
 	}

@@ -203,7 +203,7 @@ spec:
                     type: string
                   workloadRef:
                     description: |-
-                      WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob).
+                      WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob).
                       If omitted, defaults to name=serviceName, kind=Deployment.
                     properties:
                       kind:
@@ -396,7 +396,7 @@ spec:
                   owner:
                     description: |-
                       Owner contains the structured ownership metadata from the contract
-                      (team, DRI, and contacts).
+                      (team, DRI and contacts).
                     minProperties: 1
                     properties:
                       contacts:
@@ -432,7 +432,7 @@ spec:
                     description: |-
                       OwnerDisplay is the canonical display string derived from owner metadata.
                       Precedence: team > DRI.
-                      Useful for printer columns, dashboards, and backward-compatible consumers.
+                      Useful for printer columns, dashboards and backward-compatible consumers.
                     type: string
                   resolvedRef:
                     description: |-
@@ -789,7 +789,7 @@ spec:
                       description: Message is a human-readable description.
                       type: string
                     severity:
-                      description: Severity is error, warning, info, or unknown.
+                      description: Severity is error, warning, info or unknown.
                       enum:
                       - error
                       - warning
@@ -1695,7 +1695,7 @@ spec:
                     type: string
                   workloadRef:
                     description: |-
-                      WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob).
+                      WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob).
                       If omitted, defaults to name=serviceName, kind=Deployment.
                     properties:
                       kind:
@@ -1888,7 +1888,7 @@ spec:
                   owner:
                     description: |-
                       Owner contains the structured ownership metadata from the contract
-                      (team, DRI, and contacts).
+                      (team, DRI and contacts).
                     minProperties: 1
                     properties:
                       contacts:
@@ -1924,7 +1924,7 @@ spec:
                     description: |-
                       OwnerDisplay is the canonical display string derived from owner metadata.
                       Precedence: team > DRI.
-                      Useful for printer columns, dashboards, and backward-compatible consumers.
+                      Useful for printer columns, dashboards and backward-compatible consumers.
                     type: string
                   resolvedRef:
                     description: |-
@@ -2281,7 +2281,7 @@ spec:
                       description: Message is a human-readable description.
                       type: string
                     severity:
-                      description: Severity is error, warning, info, or unknown.
+                      description: Severity is error, warning, info or unknown.
                       enum:
                       - error
                       - warning

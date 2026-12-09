@@ -102,10 +102,12 @@ func managedResourceUses(snap *FleetSnapshot, resources []sourcedResource, refs 
 	bySecret := map[secretKey][]sourcedSecretRef{}
 	seen := map[RawSecretRef]bool{}
 	for _, sr := range refs {
-		if seen[sr.ref] {
+		whole := sr.ref
+		whole.Key = "" // a join reads the Secret, whichever keys a workload reads
+		if seen[whole] {
 			continue
 		}
-		seen[sr.ref] = true
+		seen[whole] = true
 		k := secretKey{sr.ref.Cluster, sr.ref.Namespace, sr.ref.Secret}
 		bySecret[k] = append(bySecret[k], sr)
 	}
@@ -213,7 +215,11 @@ const (
 // at least one of its workloads, so an absent name means none references it.
 type secretReading struct {
 	secrets map[string]bool
-	read    bool
+	keys    map[string]bool
+	// wholeConnection are the connection Secrets of managed resources,
+	// <namespace>/<name>, a workload reads every key of.
+	wholeConnection []string
+	read            bool
 }
 
 // indexSecretReaders keeps, per service, the Secret names its workloads
@@ -221,12 +227,20 @@ type secretReading struct {
 // runs on a cluster a reader reported Secret refs for. A reader that kept
 // only some refs (SECRET_REFS_CAPPED) makes every absent name unknown. It
 // runs once the targets and the inferred services exist.
-func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef) {
+func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef, resources []sourcedResource) {
 	services := workloadServices(snap)
+	connection := map[secretKey]bool{}
+	for _, sr := range resources {
+		for _, cs := range sr.res.ConnectionSecrets {
+			if ns, name, ok := strings.Cut(cs, "/"); ok {
+				connection[secretKey{sr.res.Cluster, ns, name}] = true
+			}
+		}
+	}
 	readers := map[ServiceKey]*secretReading{}
 	reading := func(svc ServiceKey) *secretReading {
 		if readers[svc] == nil {
-			readers[svc] = &secretReading{secrets: map[string]bool{}}
+			readers[svc] = &secretReading{secrets: map[string]bool{}, keys: map[string]bool{}}
 		}
 		return readers[svc]
 	}
@@ -236,6 +250,13 @@ func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef) {
 		refClusters[ref.Cluster] = true
 		if svc := services[workloadKey{ref.Cluster, ref.Namespace, ref.Kind, ref.Name}]; svc != "" {
 			reading(svc).secrets[ref.Secret] = true
+			r := reading(svc)
+			switch {
+			case ref.Key == wholeSecret && connection[secretKey{ref.Cluster, ref.Namespace, ref.Secret}]:
+				r.wholeConnection = append(r.wholeConnection, ref.Namespace+"/"+ref.Secret)
+			case ref.Key != "" && ref.Key != wholeSecret:
+				r.keys[ref.Key] = true
+			}
 		}
 	}
 	for wk, svc := range services {
@@ -259,4 +280,39 @@ func (snap *FleetSnapshot) wired(svc ServiceKey, secret string) string {
 		return wiredNo
 	}
 	return wiredUnknown
+}
+
+// wholeSecret is the RawSecretRef key of a Secret a workload reads every
+// key of (workloadshape.WholeSecret).
+const wholeSecret = "*"
+
+// wholeConnectionReads are the connection Secrets of managed resources a
+// workload of svc reads every key of, sorted and once each: Pacto reads no
+// Secret data, so which adapter-prefixed keys it uses there is unknown.
+func (snap *FleetSnapshot) wholeConnectionReads(svc ServiceKey) []string {
+	r := snap.secretReaders[svc]
+	if r == nil {
+		return nil
+	}
+	out := slices.Clone(r.wholeConnection)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// prefixedKeys are the Secret keys a workload of svc reads by name that
+// carry the adapter prefix key (<key>.<name>): output keys only that
+// adapter writes. Sorted; none when its workloads were not read.
+func (snap *FleetSnapshot) prefixedKeys(svc ServiceKey, key string) []string {
+	r := snap.secretReaders[svc]
+	if r == nil {
+		return nil
+	}
+	var out []string
+	for k := range r.keys {
+		if strings.HasPrefix(k, key+".") {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

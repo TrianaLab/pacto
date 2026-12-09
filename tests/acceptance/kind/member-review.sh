@@ -220,18 +220,6 @@ M_UID="$(kubectl --context "$CTX_M" get ns kube-system -o jsonpath='{.metadata.u
 [ -n "$H_UID" ] && [ -n "$M_UID" ] && [ "$H_UID" != "$M_UID" ] || fail "the two clusters do not report two kube-system UIDs: '$H_UID' '$M_UID'"
 pass "hub $H_UID ($HUB_IP) and member $M_UID run"
 
-# coredns_hosts CONTEXT LINE... — pods of that cluster resolve each "IP NAME".
-coredns_hosts() {
-  local ctx="$1" cf; shift
-  cf="$(kubectl --context "$ctx" -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')"
-  cf="$(awk -v h="$(printf '%s;' "$@")" '/^ *ready/ && !done {
-      print "    hosts {"; n = split(h, a, ";"); for (i = 1; i < n; i++) print "       " a[i]
-      print "       fallthrough"; print "    }"; done = 1 } { print }' <<<"$cf")"
-  kubectl --context "$ctx" -n kube-system create configmap coredns --from-literal=Corefile="$cf" --dry-run=client -o yaml |
-    kubectl --context "$ctx" apply -f - >/dev/null
-  kubectl --context "$ctx" -n kube-system rollout restart deploy/coredns >/dev/null
-  kubectl --context "$ctx" -n kube-system rollout status deploy/coredns --timeout=120s >/dev/null || fail "CoreDNS of $ctx did not restart"
-}
 coredns_hosts "$CTX_H" "$KC_IP $KC" "$DEXB_IP $DEXB"
 coredns_hosts "$CTX_M" "$HUB_IP $HUB_HOST"
 

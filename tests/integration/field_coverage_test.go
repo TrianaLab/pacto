@@ -91,17 +91,20 @@ const (
 	needs24         = "NEEDS_PACTO_2_4" // a 2.4-only part in an older contract
 	needs25         = "NEEDS_PACTO_2_5" // a 2.5-only part in an older contract
 	unmet           = "GUARANTEE_UNMET" // a requirement the provider bundle does not meet
+	needs26         = "NEEDS_PACTO_2_6" // a 2.6-only part in an older contract
+	invalidIface    = "InterfaceInvalid"
+	taxonomy        = "InterfaceTaxonomyUnknown"
 )
 
 var fieldCoverageCases = []fcCase{
 	valid("pactoVersion/valid"),
 	invalid("pactoVersion/invalid", parseError, set("pactoVersion", "1.0"), del("service.template"), del("service.origin")),
-	valid("pactoVersion=2.5", set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton")),
-	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton")),
+	valid("pactoVersion=2.5", set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.4", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("publish.artifacts.3.scan")),
 	valid("pactoVersion/absent-is-current", del("pactoVersion")),
-	valid("pactoVersion=2.3", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary")),
-	valid("pactoVersion=2.2", set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments")),
-	valid("pactoVersion=2.1", set("pactoVersion", "2.1"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("environments"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires")),
+	valid("pactoVersion=2.3", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.2", set("pactoVersion", "2.2"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("publish.artifacts.3.scan")),
+	valid("pactoVersion=2.1", set("pactoVersion", "2.1"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("environments"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires"), del("publish.artifacts.3.scan")),
 	valid("pactoVersion=2.0", set("pactoVersion", "2.0"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("publish"), del("checks"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("interfaces.0.compatibilityEpoch"), del("dependencies.1.requires")),
 
 	valid("service/valid"),
@@ -266,7 +269,7 @@ var fieldCoverageCases = []fcCase{
 	valid("configurations[].schema/valid", del("configurations.0.values")),
 	invalid("configurations[].schema/invalid", "FILE_NOT_FOUND", set("configurations.0.schema", "configuration/missing.json")),
 	// Before 2.4 a ref nothing depends on stays valid when it cannot be resolved; from 2.4 it fails closed.
-	warns("configurations[].ref/valid", "CONFIG_REF_UNVERIFIED", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0")),
+	warns("configurations[].ref/valid", "CONFIG_REF_UNVERIFIED", set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0"), del("publish.artifacts.3.scan")),
 	invalid("configurations[].ref/unresolved", "CONFIG_REF_UNRESOLVED", del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://ghcr.io/acme/shared-config-pacto:1.0.0")),
 	invalid("configurations[].ref/invalid", "INVALID_CONFIG_REF", del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "oci://")),
 	invalid("configurations[].configuration/invalid", schemaViolation, set("configurations.0.configuration", "provisioning")),
@@ -367,7 +370,7 @@ var fieldCoverageCases = []fcCase{
 	invalid("dependencies[].ref/invalid", "INVALID_OCI_REF", set("dependencies.0.ref", "oci://")),
 	valid("dependencies[].ref/by-name", del("dependencies.0.ref")), // 2.5: resolved by name in the consumer's domain
 	invalid("dependencies[].ref/by-name-with-version", "VERSION_WITHOUT_REF", del("dependencies.0.ref"), set("dependencies.0.version", "1")),
-	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref")),
+	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), del("publish.artifacts.3.scan")),
 	valid("dependencies[].required/valid", set("dependencies.0.required", false)),
 	valid("dependencies[].required/absent-is-true", del("dependencies.0.required")),
 	invalid("dependencies[].required/invalid", parseError, set("dependencies.0.required", "maybe")),
@@ -378,7 +381,7 @@ var fieldCoverageCases = []fcCase{
 	valid("dependencies[].compatibility/by-name", del("dependencies.0.ref"), del("dependencies.0.compatibility")), // reads unknown
 	invalid("dependencies[].compatibility/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), set("dependencies.0.compatibility", "unknown")),
 	valid("dependencies[].external/valid", set("dependencies.0.external", true)),
-	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1")),
+	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1"), del("publish.artifacts.3.scan")),
 	invalid("dependencies[].external/invalid-2.0", needs21, set("pactoVersion", "2.0"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("publish"), del("checks"), set("dependencies.0.external", true)),
 	valid("dependencies[].requires/valid", del("dependencies.1.requires")),
 	invalid("dependencies[].requires/invalid", unmet, set("dependencies.1.requires.0.dedupeWindow", "1h")),
@@ -586,6 +589,9 @@ var fieldCoverageCases = []fcCase{
 	valid("publish.artifacts[].sbom/valid", del("publish.artifacts.3.sbom")),
 	invalid("publish.artifacts[].sbom/invalid", "PUBLISH_SBOM_NOT_IMAGE", set("publish.artifacts.1.sbom", "sbom/chart.spdx.json")),
 	invalid("publish.artifacts[].sbom/dockerfile", "PUBLISH_SBOM_DOCKERFILE", set("publish.artifacts.0.sbom", "sbom/api.spdx.json")),
+	valid("publish.artifacts[].scan/valid", set("publish.artifacts.0.scan", "none")),
+	invalid("publish.artifacts[].scan/invalid", schemaViolation, set("publish.artifacts.3.scan", "scan/worker.txt")),
+	invalid("publish.artifacts[].scan/before-2.6", schemaViolation, set("pactoVersion", "2.5")),
 	valid("publish.sign/valid", del("publish.sign")),
 	invalid("publish.sign/invalid", schemaViolation, set("publish.sign", map[string]any{})),
 	valid("publish.sign.keyless/valid", set("publish.sign", map[string]any{"keyless": true, "identity": "ci@acme.com", "issuer": "https://accounts.google.com"})),
@@ -615,6 +621,90 @@ var fieldCoverageCases = []fcCase{
 	invalid("metadata/invalid", parseError, set("metadata", "gold")),
 	valid("extensions/valid", set("extensions.acme", map[string]any{"nested": []any{1, "two"}})),
 	invalid("extensions/invalid", parseError, set("extensions", "acme")),
+
+	valid("interface/valid", iface()...),
+	invalid("interface/invalid", invalidIface, iface(set("configurations.1.schema", "interface/open-core.json"))...),
+	invalid("interface/offering-beside", schemaViolation, iface(set("service.offering", "postgresql"))...),
+	invalid("interface/needs-2.6", needs26, iface(v25()...)...),
+	valid("interface.apiVersion/valid", iface(set("interface.apiVersion", "catalog.pacto.trianalab.io/v1"))...),
+	invalid("interface.apiVersion/invalid", schemaViolation, iface(set("interface.apiVersion", "v1"))...),
+	valid("interface.kind/valid", iface(set("interface.kind", "PostgreSQL"))...),
+	invalid("interface.kind/invalid", schemaViolation, iface(set("interface.kind", "postgres"))...),
+	valid("interface.xrd/valid", iface(set("interface.xrd", "interface/xrd.yaml"))...),
+	invalid("interface.xrd/invalid", invalidIface, iface(set("interface.xrd", "interface/missing.yaml"))...),
+	valid("interface.category/valid", iface(set("interface.category", "database"))...),
+	invalid("interface.category/invalid", taxonomy, iface(set("interface.category", "datastore"))...),
+	valid("interface.category=database", iface(set("interface.category", "database"), set("interface.family", "relational"))...),
+	valid("interface.category=cache", iface(set("interface.category", "cache"), set("interface.family", "keyValue"))...),
+	valid("interface.category=messaging", iface(set("interface.category", "messaging"), set("interface.family", "queue"))...),
+	valid("interface.category=storage", iface(set("interface.category", "storage"), set("interface.family", "object"))...),
+	valid("interface.category=network", iface(set("interface.category", "network"), set("interface.family", "route"))...),
+	valid("interface.category=identity", iface(set("interface.category", "identity"), set("interface.family", "authentication"))...),
+	valid("interface.category=security", iface(set("interface.category", "security"), set("interface.family", "secrets"))...),
+	valid("interface.category=observability", iface(set("interface.category", "observability"), set("interface.family", "telemetry"))...),
+	valid("interface.category=compute", iface(set("interface.category", "compute"), set("interface.family", "cluster"))...),
+	valid("interface.category=ai", iface(set("interface.category", "ai"), set("interface.family", "model"))...),
+	valid("interface.category=platform", iface(set("interface.category", "platform"), set("interface.family", "controlPlane"))...),
+	valid("interface.family/valid", iface(set("interface.family", "document"))...),
+	invalid("interface.family/invalid", taxonomy, iface(set("interface.family", "stream"))...),
+	valid("interface.outputs/valid", iface(del("interface.outputs.keys"))...),
+	invalid("interface.outputs/invalid", schemaViolation, iface(set("interface.outputs", map[string]any{}))...),
+	valid("interface.outputs.keys/valid", iface(set("interface.outputs.keys", []any{"uri", "tls.crt"}))...),
+	invalid("interface.outputs.keys/invalid", schemaViolation, iface(set("interface.outputs.keys", []any{"uri", "uri"}))...),
+	valid("interface.outputs.keys[]/valid", iface(set("interface.outputs.keys.0", "host"))...),
+	invalid("interface.outputs.keys[]/invalid", schemaViolation, iface(set("interface.outputs.keys.0", "a b"))...),
+	valid("interface.outputs.status/valid", iface(del("interface.outputs.status"))...),
+	invalid("interface.outputs.status/invalid", invalidIface, iface(set("interface.outputs.status.1", map[string]any{"path": "restored", "required": false}))...),
+	valid("interface.outputs.status[]/valid", iface(set("interface.outputs.status.0", map[string]any{"path": "secretName", "required": false}))...),
+	invalid("interface.outputs.status[]/invalid", schemaViolation, iface(set("interface.outputs.status.0", map[string]any{"path": "secretName"}))...),
+	valid("interface.outputs.status[].path/valid", iface(set("interface.outputs.status.0.path", "secretName"))...),
+	invalid("interface.outputs.status[].path/invalid", schemaViolation, iface(set("interface.outputs.status.0.path", "secret name"))...),
+	valid("interface.outputs.status[].required/valid", iface(set("interface.outputs.status.0.required", false))...),
+	invalid("interface.outputs.status[].required/invalid", parseError, iface(set("interface.outputs.status.0.required", "always"))...),
+	valid("interface.outputs.status[].echoes/valid", iface(set("interface.outputs.status.0.echoes", "storageGi"))...),
+	invalid("interface.outputs.status[].echoes/invalid", invalidIface, iface(set("interface.outputs.status.0.echoes", "restore"))...),
+	valid("interface.conditions/valid", iface(set("interface.conditions", []any{"Ready", "Synced"}))...),
+	invalid("interface.conditions/invalid", schemaViolation, iface(set("interface.conditions", []any{"Synced"}))...),
+	valid("interface.conditions[]/valid", iface(set("interface.conditions.0", "Ready"))...),
+	invalid("interface.conditions[]/invalid", schemaViolation, iface(set("interface.conditions", []any{"Ready", "synced"}))...),
+	valid("interface.creates/valid", iface(set("interface.creates", []any{map[string]any{"group": "rds.aws.upbound.io"}}))...),
+	invalid("interface.creates/invalid", schemaViolation, iface(set("interface.creates", []any{}))...),
+	valid("interface.creates[]/valid", iface(set("interface.creates.0", map[string]any{"group": "postgresql.cnpg.io", "kind": "Cluster"}))...),
+	invalid("interface.creates[]/invalid", schemaViolation, iface(set("interface.creates.0", map[string]any{"kind": "Cluster"}))...),
+	invalid("interface.creates[]/core-secret", "ProducerResourceNotAllowed", iface(set("interface.creates.0", map[string]any{"group": "", "kind": "Secret"}))...),
+	valid("interface.creates[].group/valid", iface(set("interface.creates.0.group", ""))...),
+	invalid("interface.creates[].group/invalid", schemaViolation, iface(set("interface.creates.0.group", "Bad_Group"))...),
+	valid("interface.creates[].kind/valid", iface(set("interface.creates.0.kind", "Cluster"))...),
+	invalid("interface.creates[].kind/invalid", schemaViolation, iface(set("interface.creates.0.kind", "cluster"))...),
+	valid("service.implements/valid", set("service.implements", map[string]any{"ref": interfaceRef})),
+	invalid("service.implements/invalid", schemaViolation, iface(set("service.implements", map[string]any{"ref": interfaceRef}))...),
+	invalid("service.implements/needs-2.6", needs26, append(v25(), set("service.implements", map[string]any{"ref": interfaceRef}))...),
+	valid("service.implements.ref/valid", set("service.implements", map[string]any{"ref": "oci://registry.acme.io/catalog/interfaces/postgresql:1.0.0"})),
+	invalid("service.implements.ref/invalid", schemaViolation, set("service.implements", map[string]any{"ref": ""})),
+	valid("service.implements.adapter/valid", del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
+	invalid("service.implements.adapter/invalid", schemaViolation, del("service.offering"), set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "aws-rds"})),
+	invalid("service.implements.adapter/offering-beside", schemaViolation, set("service.implements", map[string]any{"ref": interfaceRef, "adapter": "awsRds"})),
+}
+
+// interfaceRef is a canonical interface pinned by digest.
+const interfaceRef = "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// iface turns the base contract into a canonical interface: no offering, a
+// provisioning core and the interface block over the embedded XRD, then
+// applies more.
+func iface(more ...fcOp) []fcOp {
+	return append([]fcOp{del("service.offering"),
+		set("configurations.1", map[string]any{"name": "provisioning", "schema": "interface/core.json", "required": false}),
+		set("interface", map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL", "xrd": "interface/xrd.yaml",
+			"category": "database", "family": "relational",
+			"outputs":    map[string]any{"keys": []any{"uri"}, "status": []any{map[string]any{"path": "secretName", "required": true}}},
+			"conditions": []any{"Ready"}, "creates": []any{map[string]any{"group": "postgresql.cnpg.io"}}})}, more...)
+}
+
+// v25 turns the base contract into 2.5, removing the 2.6-only fields it
+// declares.
+func v25() []fcOp {
+	return []fcOp{set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("publish.artifacts.3.scan")}
 }
 
 // envOffering is an environment offering the bundle's env-offering folder
@@ -808,6 +898,7 @@ publish:
       build:
         command: [./build-worker.sh]
       sbom: sbom/worker.spdx.json
+      scan: scan/worker.sarif
   sign:
     key: cosign.key
     transparencyLog: false
@@ -843,6 +934,15 @@ var fieldCoverageFiles = map[string]string{
 	"plain-offering/configuration/schema.json": `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string"},"size":{"type":"integer"}}}`,
 	"ledger/pacto.yaml": "pactoVersion: \"2.2\"\nservice:\n  name: ledger\n  version: 1.0.0\ninterfaces:\n  - name: events\n    type: asyncapi\n    ref: events.yaml\n" +
 		"    guarantees: {delivery: at-least-once, ordering: per-key, dedupeWindow: 10m, retention: 168h, idempotent: true, timeout: 2s}\n",
+	"interface/core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
+		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},` +
+		`"storageGi":{"type":"integer","default":10,"x-pacto-tier":"tunable"},"extensions":{"type":"object"}}}`,
+	"interface/open-core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
+		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"}}}`,
+	"interface/xrd.yaml": "apiVersion: apiextensions.crossplane.io/v2\nkind: CompositeResourceDefinition\nmetadata: {name: postgresqls.catalog.pacto.trianalab.io}\n" +
+		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: PostgreSQL, plural: postgresqls}\n  versions:\n    - name: v1\n      schema:\n        openAPIV3Schema:\n" +
+		"          type: object\n          properties:\n            spec: {type: object, properties: {storageGi: {type: integer}}}\n" +
+		"            status: {type: object, properties: {secretName: {type: string}}}\n",
 	"policy/strict.json": `{"type":"object","required":["service"],"properties":{"service":{"required":["owner"],"properties":{"owner":{"required":["oncall"]}}}}}`,
 }
 

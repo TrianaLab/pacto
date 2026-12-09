@@ -92,6 +92,15 @@ describe('App — the sign-in gate', () => {
     app = mount(App, { target });
     await vi.waitFor(() => expect(target.querySelector('.navbar')).not.toBeNull());
     expect(target.querySelector('[data-testid="sign-in"]')).toBeNull();
+    // Opened without the launch URL: the server refuses refresh and actions, so the page says how to get them.
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="local-launch-hint"]')?.textContent).toContain('Open the URL pacto dashboard printed'));
+    unmount(app);
+
+    auth.data = null; auth.loaded = false;
+    fns.session.mockResolvedValue({ mode: 'local', login: false, signedIn: true });
+    app = mount(App, { target });
+    await vi.waitFor(() => expect(target.querySelector('.navbar')).not.toBeNull());
+    expect(target.querySelector('[data-testid="local-launch-hint"]')).toBeNull();
     unmount(app);
 
     auth.data = null; auth.loaded = false;

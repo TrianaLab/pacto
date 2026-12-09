@@ -29,6 +29,10 @@ type Config struct {
 	// Not user-configurable.
 	Image string
 
+	// ImagePullSecrets names the Secrets the dashboard pulls Image with: the
+	// operator's own, in the operator namespace.
+	ImagePullSecrets []string
+
 	// Namespace is the Kubernetes namespace where the dashboard resources are deployed.
 	// Always set to the operator's own namespace.
 	Namespace string
@@ -36,6 +40,11 @@ type Config struct {
 	// WatchNamespaces restricts the dashboard's observation scope to these namespaces.
 	// Empty means cluster-wide (all namespaces). Inherited from the controller's --watch-namespaces flag.
 	WatchNamespaces []string
+
+	// ChartOwnsClusterRole says Helm rendered the pacto-dashboard ClusterRole and
+	// binding (profile observe): the reconciler then applies, prunes and deletes
+	// no cluster-scoped object.
+	ChartOwnsClusterRole bool
 
 	// OCISecrets is an optional list of Secret names (in the operator namespace) containing
 	// OCI registry credentials. Supports Opaque and kubernetes.io/dockerconfigjson secrets.
@@ -54,7 +63,7 @@ type Config struct {
 
 	// EvidenceSourceURL, read on every apply, returns the internal URL of the
 	// operator-managed Evidence Server while it runs: always with the evidence
-	// component enabled, and while the evidence gate is on under profile idp.
+	// component enabled, and while the evidence gate is on under profile platform.
 	// The dashboard consumes the evidence Operational Graph contribution
 	// read-only over HTTP (never mounting its bucket). Nil or empty means no
 	// evidence source is configured (the dashboard reports it as unconfigured,
@@ -162,6 +171,9 @@ type Config struct {
 	// dashboard's Declare writer reads it, from its own mount; OCISecrets stay
 	// read-only. Empty: the dashboard plans declarations only.
 	DeclareRegistrySecret string
+	// DraftsTTL is how long a draft an agent plans over the dashboard's /mcp
+	// stays pending; zero leaves the dashboard's default.
+	DraftsTTL time.Duration
 }
 
 // KeyRef names one key of a ConfigMap or a Secret in the operator namespace.
@@ -215,6 +227,9 @@ type AuthConfig struct {
 	// AllowAnonymous serves the dashboard without sign-in; everyone who
 	// reaches it reads what its ServiceAccount reads. Ignored with sign-in.
 	AllowAnonymous bool
+	// AllowedHosts are the comma-separated names an anonymous dashboard is
+	// reached on beyond loopback, IP addresses and cluster-internal names.
+	AllowedHosts string
 	// SignClientID is a second client at IssuerURL whose audience Fulcio
 	// trusts and the API server does not: a signed-in person logs in again
 	// with it to sign a declaration as themselves. Empty: the dashboard saves

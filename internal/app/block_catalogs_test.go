@@ -121,6 +121,11 @@ func TestCatalogSourceRefusals(t *testing.T) {
 	if page := e.listCatalogs(t, WithBlockCaller(ctx, c)); !strings.Contains(page.Limitations[0], string(refusal.ArgumentInvalid)) {
 		t.Errorf("%+v", page)
 	}
+	c = BlockCallerOf(ctx)
+	c.Declare.RequirePostQuantum = true
+	if page := e.listCatalogs(t, WithBlockCaller(ctx, c)); !strings.Contains(page.Limitations[0], string(refusal.PostQuantumSignatureRequired)) {
+		t.Errorf("%+v", page)
+	}
 }
 
 // TestImportByCatalogEntryName: import:<catalog>/<entry> imports the entry

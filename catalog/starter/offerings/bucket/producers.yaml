@@ -1,0 +1,3 @@
+# The adapters the bucket offering binds: seaweedfs in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/bucket/seaweedfs:1.0.0

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -112,7 +114,6 @@ func leaves(node map[string]any, path []string, fn func(path []string, prop map[
 
 func TestStarterOfferingsClosedAndTiered(t *testing.T) {
 	s := source(t)
-	seen := map[string]string{}
 	for _, e := range entries(s, catalogpack.KindOffering) {
 		doc := offeringSchema(t, e)
 		if open := schemax.OpenPaths(doc); len(open) > 0 {
@@ -120,6 +121,9 @@ func TestStarterOfferingsClosedAndTiered(t *testing.T) {
 		}
 		leaves(doc, nil, func(path []string, prop map[string]any) {
 			at := e.Name + "." + strings.Join(path, ".")
+			if len(path) == 1 && path[0] == schemax.ExtensionsProperty && schemax.ReservedExtensions(prop) {
+				return // each adapter's extensions schema closes and tiers it
+			}
 			if _, declared := schemax.TierAt(doc, path); !declared {
 				t.Errorf("%s: no %s", at, schemax.TierKeyword)
 			}
@@ -137,21 +141,98 @@ func TestStarterOfferingsClosedAndTiered(t *testing.T) {
 		props, _ := doc["properties"].(map[string]any)
 		class, _ := props[schemax.ClassProperty].(map[string]any)
 		var enum []string
-		for _, v := range class["enum"].([]any) {
+		for _, v := range anyList(class["enum"]) {
 			enum = append(enum, v.(string))
 		}
-		pkg := filepath.Join(tree, "crossplane", e.Name)
-		if names := compositionNames(t, pkg); !slices.Equal(enum, names) {
+		if served, ok := servedClasses(t, s, e); ok {
+			// An implementing offering serves every class of its core through
+			// the adapters it binds; a core with no class enum (a model name)
+			// serves the classes its adapters map.
+			if names := slices.Sorted(maps.Keys(served)); enum != nil && !slices.Equal(enum, names) || len(names) == 0 {
+				t.Errorf("%s: class enum %v, classes its adapters serve %v", e.Name, enum, names)
+			}
+			continue
+		}
+		if names := compositionNames(t, filepath.Join(tree, "crossplane", e.Name)); !slices.Equal(enum, names) {
 			t.Errorf("%s: class enum %v, Compositions %v", e.Name, enum, names)
 		}
-		// Compositions are cluster-scoped: a class name is the catalog's.
-		for _, c := range enum {
-			if other, ok := seen[c]; ok {
-				t.Errorf("class %s of %s is also a class of %s", c, e.Name, other)
-			}
-			seen[c] = e.Name
+	}
+}
+
+// TestCompositionNamesUnique: Compositions are cluster-scoped, so no two
+// starter Compositions, legacy or adapter, share a name.
+func TestCompositionNamesUnique(t *testing.T) {
+	seen := map[string]string{}
+	for _, f := range compositionFiles(t) {
+		n, _ := yamlDoc(t, f)["metadata"].(map[string]any)["name"].(string)
+		if other, ok := seen[n]; ok {
+			t.Errorf("Composition %s is in %s and %s", n, f, other)
+		}
+		seen[n] = f
+	}
+}
+
+// compositionFiles are the tree's Composition files: the interface and
+// standalone packages' (crossplane/<x>) and the adapters'
+// (adapters/<x>/<adapter>/crossplane).
+func compositionFiles(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, glob := range []string{"crossplane/*/composition-*.yaml", "adapters/*/*/crossplane/composition-*.yaml"} {
+		files, _ := filepath.Glob(filepath.Join(tree, glob))
+		out = append(out, files...)
+	}
+	if len(out) == 0 {
+		t.Fatal("no starter composition found")
+	}
+	return out
+}
+
+// servedClasses is, for the implementing offering e, each class an adapter
+// it binds serves, with the Composition that adapter picks for it, read
+// from the bound adapters' producers files; false for a standalone
+// offering.
+func servedClasses(t *testing.T, s *catalogsrc.Source, e catalogsrc.Entry) (map[string]string, bool) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(tree, e.Path, producer.OfferingFile))
+	if err != nil {
+		return nil, false
+	}
+	b, err := producer.ParseBinding(raw)
+	if err != nil || !b.Implementing() {
+		return nil, false
+	}
+	out := map[string]string{}
+	for _, ref := range b.AdapterRefs() {
+		ad := adapterBinding(t, s, ref)
+		for class, comp := range ad.Classes {
+			out[class] = comp
 		}
 	}
+	return out, true
+}
+
+// adapterBinding is the producers file of the tree's adapter ref names.
+func adapterBinding(t *testing.T, s *catalogsrc.Source, ref string) producer.Binding {
+	t.Helper()
+	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	for _, a := range entries(s, catalogpack.KindAdapter) {
+		if strings.HasSuffix(repo, "/catalog/"+a.PackPath()) {
+			raw, err := os.ReadFile(filepath.Join(tree, a.Path, producer.OfferingFile))
+			b, perr := producer.ParseBinding(raw)
+			if err != nil || perr != nil {
+				t.Fatalf("%s: %v %v", a.Name, err, perr)
+			}
+			return b
+		}
+	}
+	t.Fatalf("%s names no adapter of the tree", ref)
+	return producer.Binding{}
+}
+
+func anyList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }
 
 // walkFiles calls fn on every file under the tree.
@@ -218,6 +299,9 @@ func TestCatalogPinsByDigest(t *testing.T) {
 		deps, _ := spec["dependsOn"].([]any)
 		for _, d := range deps {
 			dep, _ := d.(map[string]any)
+			if c, _ := dep["configuration"].(string); strings.HasPrefix(c, catalogsrc.SourceBase+"/catalog/crossplane/") {
+				continue // a package of the tree: the build pins it to the digest it built
+			}
 			if v, _ := dep["version"].(string); !digestPin.MatchString(v) {
 				t.Errorf("%s: dependency %v is not pinned by digest", e.Name, dep)
 			}
@@ -230,12 +314,20 @@ var (
 	cloudProvider = regexp.MustCompile(`(?i)providerConfigRef|provider-(aws|gcp|azure|upjet|family)|^\s*-\s*provider:`)
 )
 
+// adapterProvider is the one cloud provider line the tree holds: an
+// adapter package declaring the Crossplane provider it composes through,
+// pinned by digest on the next line (TestCatalogPinsByDigest).
+var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+$`)
+
 func TestCatalogHasNoCredentials(t *testing.T) {
 	walkFiles(t, func(p string, b []byte) {
 		if !strings.HasSuffix(p, ".yaml") && !strings.HasSuffix(p, ".json") {
 			return
 		}
 		for _, line := range strings.Split(string(b), "\n") {
+			if adapterProvider.MatchString(line) && strings.Contains(p, "/adapters/") && filepath.Base(p) == "crossplane.yaml" {
+				continue
+			}
 			if literalSecret.MatchString(line) || cloudProvider.MatchString(line) {
 				t.Errorf("%s: %s", p, strings.TrimSpace(line))
 			}
@@ -290,14 +382,19 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 	for _, e := range s.Entries {
 		listed[e.Path] = true
 	}
-	for _, kind := range []string{"offerings", "templates", "crossplane"} {
-		dirs, _ := os.ReadDir(filepath.Join(tree, kind))
-		for _, d := range dirs {
-			if !listed[kind+"/"+d.Name()] {
-				t.Errorf("%s/%s is not in catalog.yaml", kind, d.Name())
-			}
-			delete(listed, kind+"/"+d.Name())
+	var dirs []string
+	for _, glob := range []string{"offerings/*", "templates/*", "crossplane/*", "interfaces/*", "adapters/*/*", "adapters/*/*/crossplane"} {
+		found, _ := filepath.Glob(filepath.Join(tree, glob))
+		for _, d := range found {
+			rel, _ := filepath.Rel(tree, d)
+			dirs = append(dirs, filepath.ToSlash(rel))
 		}
+	}
+	for _, d := range dirs {
+		if !listed[d] {
+			t.Errorf("%s is not in catalog.yaml", d)
+		}
+		delete(listed, d)
 	}
 	for p := range listed {
 		t.Errorf("catalog.yaml lists %s, which does not exist", p)
@@ -322,20 +419,21 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 15 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 36 ||
+		kinds[catalogpack.KindInterface] != 15 || kinds[catalogpack.KindAdapter] != 21 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
-	// A golden path names each offering it consumes at the digest the pack
-	// lists, and says so in its references.
+	// A golden path names each canonical interface it consumes (MQ1) at
+	// the digest the pack lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
 	for _, ref := range []string{"postgresql", "bucket"} {
-		want := "oci://" + base + "/catalog/" + ref + ":1.0.0@" + digests["offering/"+ref]
+		want := "oci://" + base + "/catalog/interfaces/" + ref + ":1.0.0@" + digests["interface/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)
 		}
 	}
 	for _, e := range p.Entries {
-		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
+		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"interfaces/postgresql", "interfaces/bucket"}) {
 			t.Errorf("http-postgres references %v", e.References)
 		}
 	}

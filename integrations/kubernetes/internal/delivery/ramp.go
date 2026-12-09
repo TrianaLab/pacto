@@ -33,7 +33,7 @@ func ownedBy(ctx context.Context, envs *EnvironmentReconciler) (func(types.UID) 
 	if envs == nil || envs.Off {
 		return func(types.UID) bool { return false }, nil
 	}
-	s, err := envs.readState(ctx)
+	s, err := envs.store().readState(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("which Stages Pacto created could not be read: %w", err)
 	}
@@ -88,7 +88,7 @@ func (r *StageReconciler) earnedRamp(ctx context.Context, stage *dv1.Stage, item
 	for i := range items {
 		stages[i] = stageObject(&items[i])
 	}
-	svc, production, now := stage.Spec.Service, r.Policy.ProductionEnvironments, r.Now()
+	svc, production, now := stage.Spec.Service, r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments, r.Now()
 	if a := delivery.ProposeRamp(svc, stages, nil, production, nil, now).Anchor; a.Name != stage.Name || a.Namespace != stage.Namespace {
 		return nil, nil
 	}

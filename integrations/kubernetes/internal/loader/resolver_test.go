@@ -21,6 +21,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
@@ -374,8 +375,8 @@ func TestResolver_RefusesAnInternalTokenRealm(t *testing.T) {
 
 func TestRefuseInternalIP(t *testing.T) {
 	for addr, refused := range map[string]bool{"127.0.0.1:443": true, "[::1]:443": true, "169.254.169.254:80": true, "8.8.8.8:443": false, "garbage": true} {
-		if err := refuseInternalIP("tcp", addr, nil); (err != nil) != refused {
-			t.Errorf("refuseInternalIP(%q) = %v, want refused %v", addr, err, refused)
+		if err := netguard.Control(errInternalConfigRef)("tcp", addr, nil); (err != nil) != refused {
+			t.Errorf("Control(%q) = %v, want refused %v", addr, err, refused)
 		}
 	}
 }

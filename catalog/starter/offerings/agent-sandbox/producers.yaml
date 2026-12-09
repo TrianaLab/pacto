@@ -1,0 +1,7 @@
+# The adapters the agent-sandbox offering binds: gvisor in every environment
+# unless one overrides it under adapters.<environment>, as an environment
+# on kata does:
+#   adapters:
+#     production:
+#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/kata:1.0.0
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/gvisor:1.0.0

@@ -142,13 +142,17 @@ func TestWrapComposedDiffReleaseAndOtherKinds(t *testing.T) {
 	if _, ok := ComposedDiff(rel, nil); ok {
 		t.Error("a Release its provider has not observed was compared")
 	}
+	// Observe-only, provider-helm reads synced whatever the values: synced is
+	// never read, so it never stands for them.
 	_ = unstructured.SetNestedMap(rel.Object, map[string]any{"state": "deployed", "version": "1.2.3"}, "status", "atProvider")
-	_ = unstructured.SetNestedField(rel.Object, true, "status", "synced")
-	if got, ok := ComposedDiff(rel, nil); !ok || len(got) != 0 {
-		t.Errorf("synced: %v %v", got, ok)
+	for _, synced := range []bool{true, false} {
+		_ = unstructured.SetNestedField(rel.Object, synced, "status", "synced")
+		if got, ok := ComposedDiff(rel, nil); !ok || len(got) != 0 {
+			t.Errorf("synced %v: %v %v", synced, got, ok)
+		}
 	}
 	_ = unstructured.SetNestedField(rel.Object, "1.2.2", "status", "atProvider", "version")
-	_ = unstructured.SetNestedField(rel.Object, false, "status", "synced")
+	_ = unstructured.SetNestedField(rel.Object, "failed", "status", "atProvider", "state")
 	if got, _ := ComposedDiff(rel, nil); !slices.Equal(got, []string{"chart.version", "values"}) {
 		t.Errorf("differs: %v", got)
 	}
@@ -159,6 +163,99 @@ func TestWrapComposedDiffReleaseAndOtherKinds(t *testing.T) {
 	other.SetKind("Bucket")
 	if _, ok := ComposedDiff(other, nil); ok {
 		t.Error("an unknown kind was compared")
+	}
+}
+
+// webSchema is a wrapped Helm release's offering schema: the values the
+// draft captured as the choices' defaults.
+func webSchema() map[string]any {
+	return map[string]any{"type": "object", "properties": map[string]any{
+		"class":        map[string]any{"type": "string", "default": "web-wrap"},
+		"replicaCount": map[string]any{"type": "integer", "default": float64(2)},
+		"image":        map[string]any{"type": "object", "properties": map[string]any{"tag": map[string]any{"type": "string", "default": "1.0"}}},
+		"auth":         map[string]any{"type": "object", "properties": map[string]any{"token": map[string]any{"type": "string", "default": "x"}}},
+		"secrets":      map[string]any{"type": "object", "properties": map[string]any{"password": map[string]any{"type": "object"}}},
+	}}
+}
+
+func TestWrapDraftEvidence(t *testing.T) {
+	sensitive := map[string]bool{"auth.token": true}
+	same := map[string]any{"replicaCount": int64(2), "image": map[string]any{"tag": "1.0"}, "auth": map[string]any{"token": "y"}}
+	if got := DraftEvidence(same, webSchema(), sensitive); len(got) != 0 {
+		t.Errorf("captured values: %v", got)
+	}
+	changed := map[string]any{"replicaCount": int64(3)}
+	if got := DraftEvidence(changed, webSchema(), sensitive); !slices.Equal(got, []string{"image.tag", "replicaCount"}) {
+		t.Errorf("changed: %v", got)
+	}
+	if got := DraftEvidence(changed, nil, nil); len(got) != 0 {
+		t.Errorf("no schema: %v", got)
+	}
+}
+
+// composedRelease is the provider-helm Release a Helm wrap composes,
+// observe-only, rendering values; deployed and reading synced, as an
+// observe-only release always does.
+func composedRelease(values map[string]any) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"managementPolicies": []any{"Observe"},
+		"forProvider": map[string]any{"chart": map[string]any{"version": "1.2.3"}, "values": values}},
+		"status": map[string]any{"synced": true, "atProvider": map[string]any{"state": "deployed", "version": "1.2.3"}}}}
+	u.SetAPIVersion("helm.m.crossplane.io/v1beta1")
+	u.SetKind("Release")
+	u.SetNamespace("team-billing")
+	u.SetName("web-release")
+	u.SetAnnotations(map[string]string{AnnotationWrapPhase: WrapObserve, compositionResourceName: "release"})
+	return u
+}
+
+// releaseEnv is a wrapEnv composing rel, whose offering is the web schema.
+func releaseEnv(t *testing.T, rel *unstructured.Unstructured) *adapterEnv {
+	t.Helper()
+	e := wrapEnv(t, rel)
+	e.runner.offerings = map[string]offeringSchema{offeringRepo + "@" + offeringDig: {classes: []string{"small"}, version: "1.0.0", doc: webSchema(),
+		sensitive: map[string]bool{"auth.token": true}}}
+	return e
+}
+
+// TestWrapHelmValuesNeverReadReady: an observe-only Helm release reads
+// synced whatever its values, so it never reads ready-to-manage: it reads
+// values-unobservable, with where it differs from the values captured at
+// draft as evidence.
+func TestWrapHelmValuesNeverReadReady(t *testing.T) {
+	e := releaseEnv(t, composedRelease(map[string]any{"replicaCount": int64(2), "image": map[string]any{"tag": "1.0"}}))
+	for range wrapMatches + 2 {
+		e.tick()
+	}
+	r := e.wrapReports()
+	if len(r) != 1 || r[0].Wrap != evidence.WrapValuesUnobservable || len(r[0].Mismatches) != 0 {
+		t.Fatalf("captured values: %+v", r)
+	}
+	changed := releaseEnv(t, composedRelease(map[string]any{"replicaCount": int64(3), "image": map[string]any{"tag": "1.0"}}))
+	changed.tick()
+	if r := changed.wrapReports(); len(r) != 1 || r[0].Wrap != evidence.WrapValuesUnobservable || !slices.Equal(r[0].Mismatches, []string{"replicaCount"}) {
+		t.Fatalf("changed: %+v", r)
+	}
+	if changed.logged("WrapWouldChangeWorkload") {
+		t.Error("evidence was logged as a verdict")
+	}
+}
+
+// TestWrapHelmSwitch: a person confirmed a release whose render matches the
+// values captured at draft, so it moves to managed; one whose render
+// differs from them stays observe-only.
+func TestWrapHelmSwitch(t *testing.T) {
+	e := releaseEnv(t, composedRelease(map[string]any{"replicaCount": int64(2), "image": map[string]any{"tag": "1.0"}}))
+	e.push(e.key, manage(2))
+	e.tick()
+	if a := e.object().GetAnnotations(); a[AnnotationWrapPhase] != WrapManaged {
+		t.Fatalf("not switched: %v %v", a, e.logs)
+	}
+	changed := releaseEnv(t, composedRelease(map[string]any{"replicaCount": int64(3), "image": map[string]any{"tag": "1.0"}}))
+	changed.push(changed.key, manage(2))
+	changed.tick()
+	if changed.object().GetAnnotations()[AnnotationWrapPhase] != "" ||
+		!changed.logged("WrapValuesUnobservable: the values it renders differ from the ones captured at draft at replicaCount") {
+		t.Fatalf("switched: %v %v", changed.object().GetAnnotations(), changed.logs)
 	}
 }
 
@@ -226,7 +323,7 @@ func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
 	if r := e.wrapReports(); len(r) != 0 {
 		t.Fatalf("reports %+v", r)
 	}
-	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
+	st, err := e.runner.wrapState(t.Context(), e.object(), offeringSchema{})
 	if err != nil || st.observed || !st.wrapped {
 		t.Fatalf("state %+v, %v", st, err)
 	}
@@ -242,7 +339,7 @@ func TestWrapReadsOnlyWhatAWrapComposes(t *testing.T) {
 	e.dyn.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("configmaps is forbidden")
 	})
-	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
+	st, err := e.runner.wrapState(t.Context(), e.object(), offeringSchema{})
 	if err != nil || !st.wrapped || !st.observed {
 		t.Fatalf("state %+v, %v", st, err)
 	}

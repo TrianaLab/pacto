@@ -1,0 +1,13 @@
+# Scanner binaries install.sh puts on PATH with PACTO_INSTALL_SCANNERS=1,
+# when the runner lacks them. One line per tool and platform:
+#   <tool> <version> <os>_<arch> <sha256 of <tool>_<version>_<os>_<arch>.tar.gz>
+# The sums come from each release's <tool>_<version>_checksums.txt. A version
+# is always pinned: latest is refused.
+syft 1.57.2 linux_amd64 ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+syft 1.57.2 linux_arm64 8efe605309c98798e1ee0cffdcf8c05ca26819b4cd44c0b03650f1e963e9bdb6
+syft 1.57.2 darwin_amd64 73c6100bc43fbcc1c99aed3428d859c6289c4076be7e296dde7e427324c15908
+syft 1.57.2 darwin_arm64 38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224
+grype 0.122.1 linux_amd64 f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+grype 0.122.1 linux_arm64 819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da
+grype 0.122.1 darwin_amd64 8063aef11b52e6da342068aa6980e92f40b28849eff990c8375a0a8e6b6dfbc5
+grype 0.122.1 darwin_arm64 8bbb3c01695d1e954875cf9f7403c5d3cdb652caf763867955fad520e3cd6c00

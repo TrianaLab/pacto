@@ -250,7 +250,7 @@ type inventory struct {
 // TestRBACInventoryListsEveryRBACTemplate keeps tests/rbac_inventory_test.yaml complete: every template
 // that renders a Role, a ClusterRole or a binding is in its templates, and in each render every binding's
 // roleRef names a role the chart renders in that render (never a built-in role such as edit or admin).
-// The one exception is upstream Flux's own cluster-admin binding, vendored under idp.flux.install
+// The exceptions are break-glass's bindings to view and edit (breakGlassElevation) and upstream Flux's own cluster-admin binding, vendored under platform.flux.install
 // (upstreamFluxAdmin): it is upstream's, and the inventory pins its two subjects.
 func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 	data, err := os.ReadFile("../../charts/pacto-operator/tests/rbac_inventory_test.yaml")
@@ -282,21 +282,32 @@ func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) {
+			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) && !breakGlassElevation(render, d) {
 				t.Errorf("%s: %s %v binds %s %v, which the chart does not render", render, d["kind"], d["metadata.name"], ref["kind"], ref["name"])
 			}
 		}
 	}
 }
 
-// upstreamFluxAdmin is upstream Flux's cluster-reconciler binding in the idp flux install render: cluster-admin
+// breakGlassElevation is a break-glass binding in the break-glass render: the built-in ClusterRole view or edit,
+// bound in the namespace to the pacto-break-glass-<role> ServiceAccount of that namespace, and to nobody else.
+func breakGlassElevation(render string, d map[string]any) bool {
+	ref, _ := d["roleRef"].(map[string]any)
+	role, _ := ref["name"].(string)
+	name := "pacto-break-glass-" + role
+	want := []any{map[string]any{"kind": "ServiceAccount", "name": name, "namespace": d["metadata.namespace"]}}
+	return render == "break-glass" && d["kind"] == "RoleBinding" && (role == "view" || role == "edit") && d["metadata.name"] == name &&
+		ref["kind"] == "ClusterRole" && fmt.Sprint(d["subjects"]) == fmt.Sprint(want)
+}
+
+// upstreamFluxAdmin is upstream Flux's cluster-reconciler binding in the platform flux install render: cluster-admin
 // for the kustomize-controller and helm-controller ServiceAccounts in flux-system, and nobody else.
 func upstreamFluxAdmin(render string, d map[string]any) bool {
 	want := []any{
 		map[string]any{"kind": "ServiceAccount", "name": "kustomize-controller", "namespace": "flux-system"},
 		map[string]any{"kind": "ServiceAccount", "name": "helm-controller", "namespace": "flux-system"},
 	}
-	return render == "idp flux install" && d["kind"] == "ClusterRoleBinding" && d["metadata.name"] == "cluster-reconciler" &&
+	return render == "platform flux install" && d["kind"] == "ClusterRoleBinding" && d["metadata.name"] == "cluster-reconciler" &&
 		fmt.Sprint(d["roleRef"]) == fmt.Sprint(map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"}) &&
 		fmt.Sprint(d["subjects"]) == fmt.Sprint(want)
 }
@@ -344,7 +355,11 @@ func TestNoClusterRoleGrantsSecrets(t *testing.T) {
 			for _, d := range parseRoles(t, tpl, chartDirective.ReplaceAll([]byte(doc), nil)) {
 				checked++
 				for _, r := range d.Rules {
-					if slices.Contains(r.Resources, "secrets") {
+					// A core wildcard grants Secrets too: only the composition installer's rule, which
+					// the chart and the promoter bind namespace by namespace and never cluster-wide
+					// (TestCompositionInstallerNeverBoundClusterWide), may hold one.
+					wildcard := slices.Contains(r.Resources, "*") && slices.Contains(r.APIGroups, "")
+					if slices.Contains(r.Resources, "secrets") || wildcard && !compositionInstallerRule(tpl, "ClusterRole", r) {
 						t.Errorf("%s: a ClusterRole grants %v on secrets", tpl, r.Verbs)
 					}
 					for _, g := range r.APIGroups {
@@ -448,12 +463,73 @@ var verbList = regexp.MustCompile(`verbs:\s*\[([^\]]*)\]`)
 // impersonates nobody. It reads every RBAC template with template lines stripped, so every gated rule
 // counts, and every verb list in the helpers, whose rules templates include.
 // deployerBind reports whether r is the one bind the chart grants: under
-// profile idp the promoter binds each service's deployer account to the
+// profile platform the promoter binds each service's deployer account to the
 // <fullname>-deployer ClusterRole, and to no other role (helm-unittest pins
 // the resourceName; its line is a directive, so it is dropped here).
 func deployerBind(tpl string, r rbacRule) bool {
 	return tpl == "delivery/rbac.yaml" && slices.Equal(r.Verbs, []string{"bind"}) &&
 		slices.Equal(r.Resources, []string{"clusterroles"}) && slices.Equal(r.APIGroups, []string{"rbac.authorization.k8s.io"})
+}
+
+// compositionInstallerRule reports whether r is the one wildcard rule the chart grants: the ClusterRole
+// <fullname>-composition-installer, bound only by RoleBindings to pacto-composition-installer, the account
+// the starter compositions install a chart as (KB-S13-1, a maintainer decision), in the namespaces
+// platform.compositionInstaller lists and in each environment's own namespace (S-18), never in
+// pacto-environments and in none under scope namespace (helm-unittest pins them;
+// TestCompositionInstallerNeverBoundClusterWide pins the bindings). Its groups, verbs and kind are
+// exact: one more group or one more verb is refused.
+func compositionInstallerRule(tpl, kind string, r rbacRule) bool {
+	return tpl == "idp/composition-installer.yaml" && kind == "ClusterRole" && len(r.ResourceNames) == 0 &&
+		slices.Equal(r.Resources, []string{"*"}) &&
+		slices.Equal(r.APIGroups, []string{"", "apps", "rbac.authorization.k8s.io", "policy", "networking.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "snapshot.storage.k8s.io"}) &&
+		slices.Equal(r.Verbs, []string{"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"})
+}
+
+func TestCompositionInstallerRuleIsExact(t *testing.T) {
+	exact := rbacRule{
+		APIGroups: []string{"", "apps", "rbac.authorization.k8s.io", "policy", "networking.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "snapshot.storage.k8s.io"},
+		Resources: []string{"*"},
+		Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"},
+	}
+	moreGroups, moreVerbs := exact, exact
+	moreGroups.APIGroups = append(slices.Clone(exact.APIGroups), "apiextensions.k8s.io")
+	moreVerbs.Verbs = append(slices.Clone(exact.Verbs), "escalate")
+	for name, c := range map[string]struct {
+		tpl, kind string
+		r         rbacRule
+		want      bool
+	}{
+		"the composition installer's ClusterRole": {"idp/composition-installer.yaml", "ClusterRole", exact, true},
+		"the same rule as a Role":                 {"idp/composition-installer.yaml", "Role", exact, false},
+		"the same rule in another template":       {"clusterrole.yaml", "ClusterRole", exact, false},
+		"one more group":                          {"idp/composition-installer.yaml", "ClusterRole", moreGroups, false},
+		"one more verb":                           {"idp/composition-installer.yaml", "ClusterRole", moreVerbs, false},
+	} {
+		if got := compositionInstallerRule(c.tpl, c.kind, c.r); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// TestCompositionInstallerNeverBoundClusterWide (S-18): no chart template binds the
+// composition installer's ClusterRole by a ClusterRoleBinding, and the chart binds it in no
+// namespace but those platform.compositionInstaller lists, never pacto-environments (helm-unittest
+// pins that), where the organization provisions the Secrets every produced cluster shares. The
+// promoter binds it in each
+// environment's own namespace (delivery.InstallerObjects), so an environment's installer reads no
+// other environment's admin kubeconfig.
+func TestCompositionInstallerNeverBoundClusterWide(t *testing.T) {
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for doc := range strings.SplitSeq(string(data), "\n---") {
+			if strings.Contains(doc, "kind: ClusterRoleBinding") && strings.Contains(doc, "composition-installer") {
+				t.Errorf("templates/%s binds the composition installer cluster-wide", tpl)
+			}
+		}
+	}
 }
 
 func TestNoRenderGrantsImpersonate(t *testing.T) {
@@ -466,25 +542,7 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		}
 	}
 	for _, tpl := range rbacTemplates(t) {
-		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
-		if err != nil {
-			t.Fatal(err)
-		}
-		dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
-		for {
-			var d rbacDoc
-			if err := dec.Decode(&d); errors.Is(err, io.EOF) {
-				break
-			} else if err != nil {
-				t.Fatalf("parse templates/%s: %v", tpl, err)
-			}
-			for _, r := range d.Rules {
-				if deployerBind(tpl, r) {
-					continue
-				}
-				check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
-			}
-		}
+		checkTemplateGrants(t, tpl, check)
 	}
 	helpers, _ := filepath.Glob(filepath.Join(chartTemplates, "_*.tpl"))
 	if len(helpers) == 0 {
@@ -497,6 +555,37 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		}
 		for _, m := range verbList.FindAllSubmatch(data, -1) {
 			check(filepath.Base(h), strings.Split(string(m[1]), ","))
+		}
+	}
+}
+
+// checkTemplateGrants runs check on the verbs of every rule in templates/tpl and fails on a
+// wildcard group or resource outside the composition installer's rule.
+func checkTemplateGrants(t *testing.T, tpl string, check func(where string, verbs []string)) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
+	for {
+		var d rbacDoc
+		if err := dec.Decode(&d); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("parse templates/%s: %v", tpl, err)
+		}
+		for _, r := range d.Rules {
+			if deployerBind(tpl, r) {
+				continue
+			}
+			check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
+			// A wildcard group or resource grants every kind there is and
+			// every one installed later, Secrets and RBAC included (sec-c A9),
+			// except the composition installer's one namespaced rule.
+			if (slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*")) && !compositionInstallerRule(tpl, d.Kind, r) {
+				t.Errorf("templates/%s %s grants %v on groups %v resources %v", tpl, d.Kind, r.Verbs, r.APIGroups, r.Resources)
+			}
 		}
 	}
 }
@@ -521,5 +610,175 @@ func TestAdapterAggregatesOnlyPerXRDEditRoles(t *testing.T) {
 	}
 	if strings.Contains(string(vendored), nsEdit) {
 		t.Errorf("a vendored Crossplane role carries %s: the adapter would aggregate it", nsEdit)
+	}
+}
+
+// installGroups are the Crossplane API groups whose writes install code into the cluster: a provider,
+// function or configuration package, or an XRD and the Composition that composes it.
+var installGroups = []string{"pkg.crossplane.io", "apiextensions.crossplane.io"}
+
+// helperInstallRule is one flow-style rule in a chart helper that names an install group, with its verbs.
+var helperInstallRule = regexp.MustCompile(`apiGroups:\s*\[[^\]]*(?:pkg|apiextensions)\.crossplane\.io[^\]]*\][^}\n]*verbs:\s*\[([^\]]*)\]`)
+
+// installs says r names something whose write installs code: any pkg.crossplane.io resource, an XRD or
+// a Composition, or a wildcard. An EnvironmentConfig carries data, never code. A rule read from a
+// helper names no resources and counts as installing.
+func installs(r rbacRule) bool {
+	return slices.ContainsFunc(r.APIGroups, func(g string) bool {
+		switch g {
+		case "*", "pkg.crossplane.io":
+			return true
+		case "apiextensions.crossplane.io":
+			return len(r.Resources) == 0 || slices.ContainsFunc(r.Resources, func(res string) bool {
+				return res == "*" || res == "compositeresourcedefinitions" || res == "compositions"
+			})
+		}
+		return false
+	})
+}
+
+// chartInstaller is the one identity the chart provisions to install Crossplane code (KB-S5-2, a
+// maintainer decision): the producer installer's own ClusterRole, bound only to its own
+// ServiceAccount, with exactly these rules. Any other rule, or one more verb or resource here, fails.
+var chartInstaller = map[string][]rbacRule{
+	"templates/idp/producer-installer.yaml ClusterRole": {
+		{APIGroups: []string{"pkg.crossplane.io"}, Resources: []string{"providers", "functions", "configurations", "deploymentruntimeconfigs"}, Verbs: []string{"get", "list", "watch", "create", "update", "patch", "delete"}},
+		{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"compositeresourcedefinitions", "compositions"}, Verbs: []string{"get", "list", "watch", "create", "update", "patch", "delete"}},
+	},
+}
+
+// installGrants returns the verbs beyond get, list and watch that r grants on an install resource,
+// unless r is exactly one of the chart installer's rules at where.
+func installGrants(where string, r rbacRule) []string {
+	if !installs(r) || slices.ContainsFunc(chartInstaller[where], func(a rbacRule) bool {
+		return slices.Equal(a.APIGroups, r.APIGroups) && slices.Equal(a.Resources, r.Resources) && slices.Equal(a.Verbs, r.Verbs) && len(r.ResourceNames) == 0
+	}) {
+		return nil
+	}
+	var out []string
+	for _, v := range r.Verbs {
+		if v = strings.Trim(strings.TrimSpace(v), `"'`); !slices.Contains([]string{"get", "list", "watch"}, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func TestInstallGrantsAllowsOnlyTheChartInstaller(t *testing.T) {
+	installer := "templates/idp/producer-installer.yaml ClusterRole"
+	exact := chartInstaller[installer][0]
+	wider := exact
+	wider.Verbs = append(slices.Clone(exact.Verbs), "deletecollection")
+	for name, c := range map[string]struct {
+		where string
+		r     rbacRule
+		want  int
+	}{
+		"the installer's exact rule":            {installer, exact, 0},
+		"the installer with one more verb":      {installer, wider, 5},
+		"the same rule in another template":     {"templates/clusterrole.yaml ClusterRole", exact, 4},
+		"the same rule as a Role":               {"templates/idp/producer-installer.yaml Role", exact, 4},
+		"a wildcard group":                      {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"*"}, Resources: []string{"*"}, Verbs: []string{"create"}}, 1},
+		"a Composition write":                   {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"compositions"}, Verbs: []string{"patch"}}, 1},
+		"the member baseline EnvironmentConfig": {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"environmentconfigs"}, Verbs: []string{"create"}}, 0},
+	} {
+		if got := installGrants(c.where, c.r); len(got) != c.want {
+			t.Errorf("%s: %v, want %d install verbs", name, got, c.want)
+		}
+	}
+}
+
+// TestCoreHoldsNoInstallRBAC (KB-S5-2, sec-c S-03): no Role or ClusterRole the chart renders for Pacto,
+// read with every feature on, and no rule of the generated manager role grants more than get, list and
+// watch on an install resource, except the chart installer's own rules. The vendored Crossplane chart
+// under files/ is bound only to Crossplane's own ServiceAccounts and is not read here.
+func TestCoreHoldsNoInstallRBAC(t *testing.T) {
+	check := func(where string, r rbacRule) {
+		for _, v := range installGrants(where, r) {
+			t.Errorf("%s grants %q on %v %v", where, v, r.APIGroups, r.Resources)
+		}
+	}
+	if templateRules(t, check) == 0 {
+		t.Fatal("no chart rule was read")
+	}
+	for _, d := range readRoles(t, "../../config/rbac/role.yaml", false) {
+		for _, r := range d.Rules {
+			check("config/rbac/role.yaml", r)
+		}
+	}
+	helpers, _ := filepath.Glob(filepath.Join(chartTemplates, "_*.tpl"))
+	if len(helpers) == 0 {
+		t.Fatal("no chart helper found")
+	}
+	for _, h := range helpers {
+		data, err := os.ReadFile(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range helperInstallRule.FindAllSubmatch(data, -1) {
+			check(filepath.Base(h), rbacRule{APIGroups: installGroups, Verbs: strings.Split(string(m[1]), ",")})
+		}
+	}
+}
+
+// templateRules calls visit on every rule of every RBAC template, read with every feature on, and
+// returns how many it read.
+func templateRules(t *testing.T, visit func(where string, r rbacRule)) int {
+	t.Helper()
+	read := 0
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
+		for {
+			var d rbacDoc
+			if err := dec.Decode(&d); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Fatalf("parse templates/%s: %v", tpl, err)
+			}
+			for _, r := range d.Rules {
+				read++
+				visit("templates/"+tpl+" "+d.Kind, r)
+			}
+		}
+	}
+	return read
+}
+
+// TestBreakGlassIsTheOnlyElevation pins S-07: no render binds a built-in
+// elevated role (edit, admin, cluster-admin) but break-glass's own fixed
+// list, and the only ServiceAccount tokens the chart lets anyone mint are
+// the break-glass accounts' and the read-only pacto-viewer's, each by name.
+// With no bind, escalate or impersonate anywhere (TestNoRenderGrantsImpersonate)
+// a break-glass operation is the one path to more rights.
+func TestBreakGlassIsTheOnlyElevation(t *testing.T) {
+	roleRef := regexp.MustCompile(`roleRef:[ \t]*\n(?:[ \t]+\S.*\n){0,3}?[ \t]+name:[ \t]*(.+)`)
+	token := regexp.MustCompile(`(?m)^.*resources:\s*\[serviceaccounts/token\].*\n(?:.*\n){0,2}`)
+	elevated := regexp.MustCompile(`^(edit|admin|cluster-admin|\{\{ \$role \}\})$`)
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range roleRef.FindAllSubmatch(data, -1) {
+			if name := strings.TrimSpace(string(m[1])); elevated.MatchString(name) && tpl != "delivery/break-glass.yaml" {
+				t.Errorf("templates/%s binds the elevated role %s outside break-glass", tpl, name)
+			}
+		}
+		for _, m := range token.FindAll(data, -1) {
+			if !bytes.Contains(m, []byte("resourceNames: [pacto-viewer]")) && !bytes.Contains(m, []byte("pacto-break-glass-{{ $role }}")) {
+				t.Errorf("templates/%s lets a token be minted for an account it does not name: %s", tpl, m)
+			}
+		}
+	}
+	bg, err := os.ReadFile(filepath.Join(chartTemplates, "delivery/break-glass.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(bg, []byte(`{{- $roles := list "view" "edit" }}`)) {
+		t.Error("break-glass elevates only to the fixed roles view and edit (pkg/delivery BreakGlassRoles)")
 	}
 }

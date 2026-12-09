@@ -241,6 +241,8 @@ rules:
   - update
 - apiGroups:
   - rbac.authorization.k8s.io
+  resourceNames:
+  - pacto-dashboard
   resources:
   - clusterrolebindings
   - clusterroles
@@ -248,10 +250,8 @@ rules:
   - create
   - delete
   - get
-  - list
   - patch
   - update
-  - watch
 - apiGroups:
   - source.toolkit.fluxcd.io
   resources:

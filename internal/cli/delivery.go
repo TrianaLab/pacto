@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -21,9 +23,12 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -60,6 +65,8 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 		"or a YAML file of keys and the streams each may sign (default $"+app.TrustEnv+")")
 	cmd.PersistentFlags().String("detected", "", "what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, "+
 		"or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too")
+	cmd.PersistentFlags().StringArray("evidence-url", nil, "base URL of an Evidence Server a provision's plan reads the provisioning reports of, "+
+		"as the promoter does (repeatable; default $"+evidenceSourceEnv+")")
 	cmd.AddCommand(
 		newDeliveryTypesCommand(v),
 		newDeliveryDescribeCommand(v),
@@ -115,22 +122,55 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings(), ns, nil
+		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
+	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
+		svc := app.NewService(nil, nil)
+		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)
+	}
+	if d.revisionEvidence != nil {
+		c.Vulnerabilities = d.revisionEvidence
+	}
+	detected, _ := cmd.Flags().GetString("detected")
+	c.Interfaces = app.DetectedInterfaces(dyn, detected, d.newDeliveryRegistry(), time.Now)
+	c.AdapterProofs = app.NewService(nil, nil).DetectedAdapterProofs(detected)
+	return c, ns, nil
 }
 
-// promoteMembers reads, for each promote, the approved members of the hub dyn
-// reaches, from the registry what its operator detected (--detected)
-// advertises; nil without --detected.
-func promoteMembers(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) func(context.Context, string, map[string]bool) delivery.Members {
+// evidenceSourceEnv names the Evidence Server a plan reads provisioning
+// reports from when no --evidence-url does: the one the operator wires.
+const evidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+
+// provisionedReader reads the provisioning reports of every Evidence Server
+// --evidence-url names, as the promoter reads them, so a client plans the
+// provision the promoter plans.
+func provisionedReader(cmd *cobra.Command) func(context.Context) ([]fleet.RawProvisioning, string) {
+	urls, _ := cmd.Flags().GetStringArray("evidence-url") //nolint:errcheck // a command without the flag names none
+	return provisionedFrom(urls...)
+}
+
+// provisionedFrom reads the provisioning reports of the Evidence Servers at
+// urls, else of the one $PACTO_EVIDENCE_SOURCE_URL names; nil for none.
+func provisionedFrom(urls ...string) func(context.Context) ([]fleet.RawProvisioning, string) {
+	if u := os.Getenv(evidenceSourceEnv); len(urls) == 0 && u != "" {
+		urls = []string{u}
+	}
+	return evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, urls...)
+}
+
+// promoteJoins resolves, for each promote, the hub dyn reaches from the
+// registry what its operator detected (--detected) advertises: its approved
+// members and the Stages they record are read from it; nil without
+// --detected.
+func promoteJoins(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) *app.JoinOptions {
 	detected, _ := cmd.Flags().GetString("detected")
 	if detected == "" {
 		return nil
 	}
-	return app.NewService(nil, nil).PlanMembers(&app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
 		return joinsOn(ctx, dyn, "", detected, policyNS)
-	}})
+	}}
 }
 
 func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
@@ -171,7 +211,7 @@ func newDeliveryDescribeCommand(v *viper.Viper) *cobra.Command {
 				t, ok = delivery.TypeByID("delivery.pacto.trianalab.io/" + args[0])
 			}
 			if !ok {
-				return fmt.Errorf("unknown operation type %q; see `pacto delivery types`", args[0])
+				return refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", args[0]))
 			}
 			return formatResult(cmd, v.GetString(outputFormatKey), t, func() error {
 				w := cmd.OutOrStdout()
@@ -227,6 +267,28 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
 	cmd.Flags().StringArray("member", nil, "member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)")
 	cmd.Flags().String("registry", "", "member mode: the registry the members publish to, or its pacto-targets repository")
+	cmd.Flags().Int32("replicas", -1, "for scale-override: the temporary replica count (0 to 1000)")
+	cmd.Flags().String("expires-at", "", "for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)")
+	cmd.Flags().String("claim", "", "for rotate-secret: the secrets-store offering claim")
+	cmd.Flags().String("key", "", "for rotate-secret: the key of the claim to rotate; never a value")
+	cmd.Flags().String("role", "", "for break-glass, the only way to elevate (never edit RBAC directly): the fixed role ("+strings.Join(delivery.BreakGlassRoles, ", ")+") in the Stage's namespace")
+	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, at most the installation's window")
+	cmd.Flags().String("idempotency-key", "", "for day-2 types: a retry with the same key on the same Stage does nothing")
+}
+
+// day2Params are the day-2 flags, nil when none is set.
+func day2Params(cmd *cobra.Command) *delivery.Params {
+	get := func(name string) string { s, _ := cmd.Flags().GetString(name); return s }
+	replicas, _ := cmd.Flags().GetInt32("replicas")
+	minutes, _ := cmd.Flags().GetInt32("minutes")
+	p := delivery.Params{ExpiresAt: get("expires-at"), Claim: get("claim"), Key: get("key"), Role: get("role"), Minutes: minutes}
+	if replicas >= 0 {
+		p.Replicas = &replicas
+	}
+	if p.Replicas == nil && p.ExpiresAt == "" && p.Claim == "" && p.Key == "" && p.Role == "" && p.Minutes == 0 {
+		return nil
+	}
+	return &p
 }
 
 func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
@@ -238,7 +300,8 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	members, _ := cmd.Flags().GetStringArray("member")
 	req := delivery.Request{Namespace: ns, Stage: get("stage"), Type: typ, To: get("to"), From: get("from"),
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
-		Service: get("service"), Environment: get("environment"), Members: members}
+		Service: get("service"), Environment: get("environment"), Members: members,
+		Params: day2Params(cmd), IdempotencyKey: get("idempotency-key")}
 	if typ == delivery.TypeRestore {
 		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
 			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
@@ -335,13 +398,17 @@ func printCandidates(out io.Writer, c *delivery.CandidateVersions) {
 
 // printVerdict prints one verdict as a person reads it: an evidence gate's
 // Pass reads Checked, as the dashboard shows it (delivery.VerdictLabel), and
-// the stable code a verdict cites leads its message.
+// the stable code a verdict cites leads its message. The failed call a
+// verdict keeps apart from its message follows as its cause.
 func printVerdict(w io.Writer, indent string, v delivery.Verdict) {
 	msg := v.Message
 	if code := v.Citation["code"]; code != "" {
 		msg = code + ": " + msg
 	}
 	_, _ = fmt.Fprintf(w, "%s%-17s %-8s %s\n", indent, v.Gate, delivery.VerdictLabel(v), msg)
+	if v.Cause != "" {
+		_, _ = fmt.Fprintf(w, "%s    cause: %s\n", indent, v.Cause)
+	}
 }
 
 func printPlan(w io.Writer, p delivery.PlanAnswer) {
@@ -353,7 +420,12 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	for _, v := range p.Verdicts {
 		printVerdict(w, "  ", v)
 	}
+	printPlanWaves(w, p.Waves)
+	if p.ErrorBudget != nil {
+		_, _ = fmt.Fprintln(w, "budget:    "+budgetText(*p.ErrorBudget))
+	}
 	printPlanManifests(w, p)
+	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
@@ -365,6 +437,25 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	printPrecedent(w, p.Precedent)
 	for _, n := range p.Next {
 		_, _ = fmt.Fprintf(w, "next:      %s\n", n)
+	}
+}
+
+// printPlanWaves prints the waves pacto.waves moves the version through,
+// one line each with at most five of its Stages, marking the Stage's own.
+func printPlanWaves(w io.Writer, p *delivery.WavePlan) {
+	if p == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "waves:     this Stage is in wave %d of %d\n", p.Current, len(p.Waves))
+	for _, wave := range p.Waves {
+		names := make([]string, 0, 5)
+		for _, t := range wave.Stages[:min(len(wave.Stages), 5)] {
+			names = append(names, t.Stage+" "+t.State)
+		}
+		if more := len(wave.Stages) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("+%d more", more))
+		}
+		_, _ = fmt.Fprintf(w, "  wave %d %s: %s\n", wave.Number, wave.State, strings.Join(names, ", "))
 	}
 }
 
@@ -409,7 +500,7 @@ func printPlanValues(w io.Writer, p delivery.PlanAnswer) {
 	if m["valuesFile"] == "" {
 		return
 	}
-	line := strings.TrimSpace(m["valuesFile"]+" "+shortDigest(m["valuesDigest"])) + " in " + shortDigest(p.To)
+	line := strings.TrimSpace(m["valuesFile"]+" "+digest.Short(m["valuesDigest"])) + " in " + digest.Short(p.To)
 	if i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GatePublished }); i >= 0 &&
 		p.Verdicts[i].Result == delivery.Pass && p.Verdicts[i].Citation["upstream"] != "" {
 		line += " (the digest " + p.Verdicts[i].Citation["upstream"] + " verified)"
@@ -443,6 +534,28 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 	}
 }
 
+// maxPrintedChanges is how many changed objects a plan prints.
+const maxPrintedChanges = 5
+
+// printObjectsDiff prints the objects diff in one line, then up to
+// maxPrintedChanges changed objects with their paths and what was not
+// compared.
+func printObjectsDiff(w io.Writer, d *delivery.ObjectsDiff) {
+	if d == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "diff:      %s\n", d.Line())
+	for _, c := range d.Changed[:min(len(d.Changed), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  changed  %s: %s\n", c.Object, strings.Join(c.Paths, ", "))
+	}
+	if more := d.ChangedCount - min(len(d.Changed), maxPrintedChanges); more > 0 {
+		_, _ = fmt.Fprintf(w, "  changed  and %d more\n", more)
+	}
+	for _, u := range d.Unknown[:min(len(d.Unknown), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  unknown  %s\n", u)
+	}
+}
+
 // printPlanProvision lists the resource changes the plan asks the provider's
 // adapter for, one line each, then why the list may be incomplete.
 func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
@@ -451,7 +564,7 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	}
 	for _, c := range p.Changes {
 		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
-			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+			"offering " + strings.TrimSuffix(c.Offering+"@"+digest.Short(c.OfferingDigest), "@")}
 		if c.Class != "" {
 			parts = append(parts, "class "+c.Class)
 		}
@@ -470,19 +583,30 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	for _, u := range p.Unknown {
 		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "provision: note: %s: %s. Next: %s\n", n.Code, n.Message, n.Next)
+	}
 }
 
-// printConnectionSnippet prints, for a resource the plan creates on the
-// workload's cluster, what the workload adds to read its connection Secret.
-// Pacto writes that patch itself only on a Kustomization it created in
-// platform mode; anywhere else the plan prints it. An offering that gives an
-// identity output writes no Secret to read.
+// printConnectionSnippet prints, for a resource the plan creates whose
+// offering's outputs declare a connection, what the workload adds to read
+// it: an envFrom entry for the Secret, or an env entry per key its keyMap
+// renames. Pacto writes that patch itself only on a Kustomization it
+// created in platform mode; anywhere else the plan prints it.
 func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
-	if c.Action != delivery.ProvisionCreate || c.RendersOn == producer.RendersOnControlPlane {
+	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s}}] on the workload's container in %s, unless the offering gives an identity output "+
-		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", c.Name, c.Namespace)
+	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
+	if c.Connection.Keys != nil {
+		env := make([]string, len(c.Connection.Keys))
+		for i, k := range c.Connection.Keys {
+			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
+		}
+		wire = "env: [" + strings.Join(env, ", ") + "]"
+	}
+	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened
@@ -776,6 +900,7 @@ func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {
 					printExplainedVerdict(w, x)
 				}
 				printOrder(w, e.Order)
+				printObjectsDiff(w, e.Objects)
 				printStageNow(w, e.Stage)
 				return nil
 			}, nil)
@@ -813,6 +938,9 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 		_, _ = fmt.Fprint(w, ", on auto-hold")
 	}
 	_, _ = fmt.Fprintln(w)
+	if u := s.UnplannedChange; u != nil {
+		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)
 		for _, x := range lc.Verdicts {
@@ -971,7 +1099,9 @@ func historyFilters(cmd *cobra.Command, all bool, now time.Time) (since, until t
 	}
 	if since, err = whenFlag(cmd, "since", now); err == nil {
 		if until, err = whenFlag(cmd, "until", now); err == nil {
-			err = delivery.CheckWindow(since, until)
+			if err = delivery.CheckWindow(since, until); err != nil {
+				err = refusal.New(refusal.ArgumentInvalid, "--until", err.Error())
+			}
 		}
 	}
 	return since, until, of, err
@@ -983,7 +1113,7 @@ func whenFlag(cmd *cobra.Command, name string, now time.Time) (time.Time, error)
 	v, _ := cmd.Flags().GetString(name)
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, fmt.Errorf("--%s %w", name, err)
+		return t, refusal.New(refusal.ArgumentInvalid, "--"+name, "--"+name+" "+err.Error())
 	}
 	return t, nil
 }

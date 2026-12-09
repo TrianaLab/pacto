@@ -157,3 +157,32 @@ func TestSecretNames(t *testing.T) {
 		t.Errorf("no pod template = %v", got)
 	}
 }
+
+// TestAdapterKeyReads: per Secret, the adapter-prefixed keys a pod
+// template reads by name and WholeSecret for one it reads whole; any other
+// key and every value stay out.
+func TestAdapterKeyReads(t *testing.T) {
+	pod := map[string]any{
+		"containers": []any{map[string]any{
+			"env": []any{map[string]any{"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "awsRds.readerHost"}}},
+				map[string]any{"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "awsRds.readerHost"}}},
+				map[string]any{"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "password"}}},
+				map[string]any{"name": "PLAIN", "value": "hunter2"}},
+			"envFrom": []any{map[string]any{"secretRef": map[string]any{"name": "api"}}},
+		}},
+		"volumes": []any{
+			map[string]any{"secret": map[string]any{"secretName": "db", "items": []any{map[string]any{"key": "host", "path": "host"}}}},
+			map[string]any{"projected": map[string]any{"sources": []any{map[string]any{"secret": map[string]any{"name": "proj", "items": []any{map[string]any{"key": "cnpg.uri"}}}},
+				map[string]any{"configMap": map[string]any{"name": "cfg"}}}}},
+			map[string]any{"secret": map[string]any{"secretName": "tls"}},
+		},
+	}
+	got := AdapterKeyReads("Deployment", map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}})
+	want := map[string][]string{"db": {"awsRds.readerHost"}, "api": {WholeSecret}, "proj": {"cnpg.uri"}, "tls": {WholeSecret}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("reads = %v, want %v", got, want)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) || strings.Contains(fmt.Sprint(got), "hunter2") || strings.Contains(fmt.Sprint(got), "password") {
+		t.Errorf("a value or another key left: %v", got)
+	}
+}

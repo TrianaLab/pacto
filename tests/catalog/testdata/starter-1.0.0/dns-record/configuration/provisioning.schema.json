@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DNS record",
+  "description": "The parameters of a DNS record for one name under the installation's allowed domains.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class", "name", "type", "target"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "How the record is published: external-dns publishes it from an external-dns DNSEndpoint.",
+      "enum": ["external-dns"],
+      "x-pacto-tier": "contract"
+    },
+    "name": {
+      "type": "string",
+      "description": "The record's name, under one of the installation's allowed domains.",
+      "pattern": "^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "x-pacto-allowed": "domains",
+      "x-pacto-tier": "contract"
+    },
+    "type": {
+      "type": "string",
+      "description": "The record type.",
+      "enum": ["A", "AAAA", "CNAME", "TXT"],
+      "x-pacto-tier": "contract"
+    },
+    "target": {
+      "type": "string",
+      "description": "The address, host or text the record points to.",
+      "pattern": "^[!-~]+( [!-~]+)*$",
+      "maxLength": 255,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

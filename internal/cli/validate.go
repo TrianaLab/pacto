@@ -38,8 +38,8 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
   # Also check every dependency against this contract's policies
   pacto validate --closure my-service
 
-  # Check for an installation in profile idp: every offering reference must pin a digest
-  pacto validate --profile idp my-service`,
+  # Check for an installation in profile platform: every offering reference must pin a digest
+  pacto validate --profile platform my-service`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := optionalArg(args)
@@ -78,7 +78,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 	cmd.Flags().Bool("readiness", false, "also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic")
 	cmd.Flags().Bool("closure", false, "also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once")
-	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning")
+	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning")
 	addOverrideFlags(cmd)
 
 	return cmd

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -797,5 +798,22 @@ func TestServerOf(t *testing.T) {
 		if h, c := ServerOf(tc.cfg); h != tc.host || c != tc.ca {
 			t.Errorf("ServerOf(%+v) = %q, %q; want %q, %q", tc.cfg, h, c, tc.host, tc.ca)
 		}
+	}
+}
+
+func TestKubeContexts(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "kubeconfig")
+	if err := os.WriteFile(cfg, []byte("apiVersion: v1\nkind: Config\ncontexts:\n- name: hub\n  context: {cluster: c}\n- name: eu\n  context: {cluster: c}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", cfg)
+	if got := KubeContexts(); !slices.Equal(got, []string{"eu", "hub"}) {
+		t.Fatalf("contexts %v", got)
+	}
+	if err := os.WriteFile(cfg, []byte("{not yaml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := KubeContexts(); got != nil {
+		t.Fatalf("an unreadable kubeconfig listed %v", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,23 +14,19 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
-// configRefVerdict judges a consumer that reaches the changed service only
-// through configuration references: each referencing revision's inline and
-// environment values are checked against the schema the new revision gives the
-// configuration they select. The revision that accepts it least speaks for the
-// consumer, as with dependency ranges.
-func configRefVerdict(snap *fleet.FleetSnapshot, refs []fleet.Relationship, provider *contract.Bundle) (verdict, note string) {
+// worstPerRevision judges a consumer that reaches the changed service only
+// through references (configuration or policy): judge checks each referencing
+// revision against provider with the names it references, and the revision
+// that accepts it least speaks for the consumer, as with dependency ranges.
+// Revisions are judged in key order, so a tie keeps the first one's note.
+func worstPerRevision(snap *fleet.FleetSnapshot, refs []fleet.Relationship, provider *contract.Bundle,
+	judge func(*fleet.ContractRevision, []string, *contract.Bundle) (string, string)) (verdict, note string) {
 	byRev := map[fleet.RevisionKey][]string{}
-	var order []fleet.RevisionKey
 	for _, r := range refs {
-		if byRev[r.FromRevision] == nil {
-			order = append(order, r.FromRevision)
-		}
 		byRev[r.FromRevision] = append(byRev[r.FromRevision], r.To)
 	}
-	slices.Sort(order)
-	for i, rk := range order {
-		v, n := revisionConfigRefVerdict(snap.Revisions[rk], byRev[rk], provider)
+	for i, rk := range slices.Sorted(maps.Keys(byRev)) {
+		v, n := judge(snap.Revisions[rk], byRev[rk], provider)
 		if i == 0 || verdictRank(v) > verdictRank(verdict) {
 			verdict, note = v, n
 		}

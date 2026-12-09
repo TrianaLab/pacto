@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"testing/fstest"
+
 	"github.com/google/go-containerregistry/pkg/authn"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
@@ -18,6 +21,19 @@ import (
 // versions published (repo@digest), with the installation observing
 // xbucket a minute ago.
 func (w *offeringWorld) declaredXbucket(t *testing.T, published ...string) *fleet.ServiceRecord {
+	t.Helper()
+	for _, s := range w.xbucketFleet(t, published).Services {
+		if s.Name == "xbucket" && s.Contribution == nil {
+			return s
+		}
+	}
+	t.Fatalf("no declared xbucket")
+	return nil
+}
+
+// xbucketFleet is the fleet declaredXbucket reads, with extra declared
+// revisions beside the published ones.
+func (w *offeringWorld) xbucketFleet(t *testing.T, published []string, extra ...fleet.RawRevision) *fleet.FleetSnapshot {
 	t.Helper()
 	res := offeringDetection(t, w.host+"/acme", w.kp)
 	res.Installation.Offerings.Observed = []string{"xbucket"}
@@ -35,17 +51,38 @@ func (w *offeringWorld) declaredXbucket(t *testing.T, published ...string) *flee
 		declared = append(declared, fleet.RawRevision{Bundle: b, Domain: w.host + "/acme/offerings", ResolvedRef: "oci://" + ref, Digest: digest})
 	}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: readNow, FreshnessWindow: 24 * time.Hour},
-		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: declared}), src)
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: append(declared, extra...)}), src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range snap.Services {
-		if s.Name == "xbucket" && s.Contribution == nil {
-			return s
-		}
+	return snap
+}
+
+// TestAdapterPlanListsTheOfferingItRetires: mapping an inferred offering a
+// person already accepted as an offering to an interface lists, in the
+// adapter plan's impact, each consumer of that offering with where it
+// moves; a source no offering was accepted from lists none.
+func TestAdapterPlanListsTheOfferingItRetires(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	w.withOwnerPolicy(t)
+	first := w.accepted(t, 2, "1.0.0")
+	shop := fleet.RawRevision{Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: "1.0.0"},
+		Configurations: []contract.Configuration{{Name: "bucket", Ref: "oci://" + first.Published}}}, FS: fstest.MapFS{}},
+		Domain: w.host + "/acme", ResolvedRef: "oci://" + w.host + "/acme/shop:1.0.0", Digest: "sha256:" + strings.Repeat("5", 64)}
+	snap := w.xbucketFleet(t, []string{first.Published}, shop)
+	// The world's fleet reads no owner rule; the retire reads a whole one.
+	snap.Completeness, snap.Limitations = fleet.CompletenessComplete, nil
+	pl := adapterPlanner{NewService(nil, nil)}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	from := contract.OfferingInferredFrom(offeringProducer, "xbucket", "sha256:"+strings.Repeat("a", 64))
+	got, gates := pl.retires(ctx, w.host+"/acme/adapters/acme-xbucket", from, nil, nil)
+	if len(gates) > 0 || len(got) != 1 || !strings.Contains(got[0].Service, "shop") || !strings.Contains(got[0].Why, "which this adapter retires") {
+		t.Fatalf("impact = %+v, gates = %+v", got, gates)
 	}
-	t.Fatalf("no declared xbucket in %v", snap.Services)
-	return nil
+	if got, _ := pl.retires(ctx, w.host+"/acme/adapters/acme-xbucket", contract.OfferingInferredFrom(offeringProducer, "xother", "sha256:1"), nil, nil); len(got) > 0 {
+		t.Fatalf("a source no offering was accepted from: %+v", got)
+	}
 }
 
 // TestDeclareOfferingE2E: a person accepts the installation's inferred

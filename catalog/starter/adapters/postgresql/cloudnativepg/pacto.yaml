@@ -1,0 +1,57 @@
+# The cloudnativepg adapter of the postgresql interface: a CloudNativePG
+# Cluster in the service's namespace. It honours every core field and
+# guarantee of the interface; its extensions (instances, cpu, memory)
+# override the size a class gives and make a consumer that sets them
+# non-portable.
+pactoVersion: "2.6"
+service:
+  name: postgresql-cloudnativepg
+  version: 1.0.0
+  summary: PostgreSQL on CloudNativePG in the service's namespace
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+    adapter: cloudnativepg
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-cloudnativepg readiness claim checks it.
+  - name: cloudnativepg
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 30
+      description: What the adapter composes and how to install the operator it needs
+    - id: point-in-time-recovery
+      type: document
+      category: backup-recovery
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 60
+      description: Write-ahead log archive and daily base backups into the backupBucket bucket, kept for backupRetentionDays
+    - id: setup-cloudnativepg
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The CloudNativePG operator runs in the cluster; the check at the end of the setup steps passes

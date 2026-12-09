@@ -529,6 +529,11 @@
     hash: "#/delivery/environments",
     target: '[data-testid="environments-board"]'
   }, {
+    title: "Adopt one application at a time",
+    text: "loyalty-service's Argo CD Application declares pacto.trianalab.io/delivery: oci, so Pacto planned the switch of its source from Git to its signed bundle and waits for a person, while Argo CD keeps applying; pacto block plan adoption/<app> or pacto_block_plan previews a declaration before you commit it.",
+    hash: "#/delivery/environments",
+    target: '[data-testid="adoption-figure"]'
+  }, {
     title: "A contract, written for you",
     text: "pacto init read the files of fraud, a service with no contract yet, and wrote one for it: below is what it found and what is left for its team.",
     hash: "#/delivery/environments",
@@ -772,7 +777,9 @@
     title: "Which repositories run Pacto in CI?",
     text: "The same run records give each repository its last CI plan, and a repository a service names as its source with no verified CI publish shows as a gap with pacto ci init as its next step.",
     hash: "#/fleet/services?tab=repos",
-    target: '[data-testid="repository-lens"]'
+    // The segments, not the whole lens: the lens is taller than a laptop screen, so a
+    // light on it would be cut at the viewport and frame nothing in particular.
+    target: '[data-testid="repository-lens"] [data-testid="repository-segments"]'
   }, {
     title: "Recap",
     text: "You saw pacto init write a contract, safe changes ship and roll back by themselves, a breaking change wait for the teams it breaks and autonomy earned one level at a time, all kept as signed records; the links below explore more.",

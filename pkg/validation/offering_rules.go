@@ -109,12 +109,12 @@ type allowedRule struct {
 }
 
 var allowedRules = map[string]allowedRule{
-	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
-	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
-	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
+	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "platform.allowed.domains", "use a host under "},
+	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "platform.allowed.issuers", "use one of "},
+	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "platform.allowed.identityProviders", "use one of "},
 	// A model the environment's installation does not allow is a class not
 	// offered there: the code table already holds it.
-	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "idp.allowed.models", "use one of "},
+	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "platform.allowed.models", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against

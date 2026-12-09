@@ -6,7 +6,7 @@
 {{- $selector := include "pacto-operator.delivery.selectorLabels" (dict "ctx" . "component" "delivery-recorder") }}
 {{ include "pacto-operator.metricsService" (dict "name" (printf "%s-metrics" $name) "namespace" $ns "labels" $labels "port" 8080 "selector" $selector) }}
 ---
-{{ include "pacto-operator.serviceMonitor" (dict "name" $name "namespace" $ns "labels" $labels "selector" $selector "monitor" dict) }}
+{{ include "pacto-operator.serviceMonitor" (dict "name" $name "namespace" $ns "labels" $labels "selector" $selector "monitor" dict "secure" .Values.delivery.metrics.secure) }}
 ---
 # A Stage with spec.records.required stops moving on its own once more than
 # five operations wait for a record; this alert fires before anyone is asked.

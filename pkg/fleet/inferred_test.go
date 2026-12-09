@@ -374,7 +374,7 @@ func TestInferredServiceNeverSatisfiesDependency(t *testing.T) {
 
 func TestInferredServiceOfReadsShape(t *testing.T) {
 	var obj map[string]any
-	if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"shop","name":"cart","creationTimestamp":"2026-07-29T10:00:00Z"},
+	if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"shop","name":"cart","creationTimestamp":"2026-07-29T10:00:00Z","labels":{"team":"payments"}},
 		"spec":{"template":{"spec":{"containers":[{"name":"cart","image":"cart:1","env":[{"name":"TOKEN","value":"secret"}],
 		"ports":[{"containerPort":8080,"name":"http","protocol":"TCP"}],
 		"readinessProbe":{"httpGet":{"path":"/ready?token=secret","port":8080}}}]}}}}`), &obj); err != nil {
@@ -384,14 +384,14 @@ func TestInferredServiceOfReadsShape(t *testing.T) {
 	in := InferredServiceOf("Deployment", obj, now)
 	c := "Deployment spec.template.spec.containers[name=cart]"
 	created := time.Date(2026, 7, 29, 10, 0, 0, 0, time.UTC)
-	want := RawInferredService{Namespace: "shop", Kind: "Deployment", Name: "cart", ObservedAt: &now, CreatedAt: &created,
+	want := RawInferredService{Namespace: "shop", Kind: "Deployment", Name: "cart", ObservedAt: &now, CreatedAt: &created, Team: "payments",
 		Image:  &InferredValue{Value: "cart:1", From: c + ".image"},
 		Ports:  []InferredPort{{Port: 8080, Name: "http", Protocol: "TCP", From: c + ".ports[0].containerPort"}},
 		Probes: []InferredProbe{{Kind: "readiness", Path: "/ready", Port: "8080", From: c + ".readinessProbe"}}}
 	if !reflect.DeepEqual(in, want) {
 		t.Errorf("got %+v\nwant %+v", in, want)
 	}
-	if b, _ := json.Marshal(in); strings.Contains(string(b), "secret") || strings.Contains(string(b), "TOKEN") {
+	if b, _ := json.Marshal(in); strings.Contains(string(b), "secret") || strings.Contains(string(b), "TOKEN") || strings.Contains(string(b), "payments") {
 		t.Errorf("env or probe query reached the record: %s", b)
 	}
 	bad := InferredServiceOf("Deployment", map[string]any{"metadata": map[string]any{"name": "x", "creationTimestamp": "yesterday"}}, now)

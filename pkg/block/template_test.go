@@ -15,7 +15,18 @@ func TestSensitiveTemplateFile(t *testing.T) {
 	for name, want := range map[string]bool{
 		".github/workflows/ci.yaml": true, ".GitHub/Actions/x/action.yml": true, ".gitlab-ci.yml": true, "CODEOWNERS": true,
 		".github/CODEOWNERS": true, "Dockerfile": true, "build/Dockerfile.prod": true, "app.dockerfile": true, "Containerfile": true,
-		"Jenkinsfile": true, ".circleci/config.yml": true, "README.md": false, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
+		"Jenkinsfile": true, ".circleci/config.yml": true, "README.md": false,
+		// Files a tool runs on clone, open or commit: a dev container (its
+		// commands get the repository's codespace secrets), editor tasks,
+		// git hooks, direnv, pre-commit, submodule URLs, package registries.
+		".devcontainer/devcontainer.json": true, ".devcontainer.json": true, ".vscode/tasks.json": true, ".husky/pre-commit": true,
+		".envrc": true, ".pre-commit-config.yaml": true, ".gitmodules": true, ".npmrc": true, ".yarnrc": true, ".yarnrc.yml": true, "docs/.envrc": true, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
+		// Gitea, Forgejo, Semaphore, AppVeyor, Cirrus and Bitrise run with
+		// repository secrets too (p12-independent F11).
+		".gitea/workflows/ci.yml": true, ".gitea/actions/a/action.yml": true, ".forgejo/workflows/release.yml": true, ".forgejo/actions/a/action.yml": true,
+		".semaphore/semaphore.yml": true, "appveyor.yml": true, ".appveyor.yml": true, ".cirrus.yml": true, "bitrise.yml": true, ".bitrise.yml": true,
+		// A skeleton's file is judged where its skeleton copies it (F10).
+		"skeletons/go/.github/workflows/pr.yml": true, "skeletons/go/.gitlab-ci.yml": true, "skeletons/go/main.go": false, "skeletons/.gitlab-ci.yml": false,
 	} {
 		if got := SensitiveTemplateFile(name, nil); got != want {
 			t.Errorf("%s: %v", name, got)
@@ -29,7 +40,8 @@ func TestSensitiveTemplateFile(t *testing.T) {
 }
 
 func TestCheckTemplatePath(t *testing.T) {
-	for name, ok := range map[string]bool{"a/b.yaml": true, "../x": false, "/etc/passwd": false, "a/../../x": false, `a\b`: false, ".": false, "": false} {
+	for name, ok := range map[string]bool{"a/b.yaml": true, "../x": false, "/etc/passwd": false, "a/../../x": false, `a\b`: false, ".": false, "": false,
+		".git/config": false, "sub/.GIT/HEAD": false, "x/.git": false, ".github/x": true, "a.git/b": true} {
 		if err := CheckTemplatePath(name); (err == nil) != ok {
 			t.Errorf("%q: %v", name, err)
 		}

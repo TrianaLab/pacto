@@ -13,7 +13,6 @@ import (
 	"errors"
 	"flag"
 	"os"
-	"strings"
 	"sync"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -27,6 +26,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -208,17 +208,6 @@ func ServiceAccountUser(namespace, name string) string {
 	return "system:serviceaccount:" + namespace + ":" + name
 }
 
-// SplitList splits a comma-separated flag value, dropping blanks.
-func SplitList(v string) []string {
-	var out []string
-	for s := range strings.SplitSeq(v, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // LoadClassPolicy reads the ClassPolicy the chart's delivery section publishes, mounted
 // from its ConfigMap, and makes controllerUser its own; an empty path keeps
 // the defaults. The promoter runs with exactly what clients read.
@@ -242,7 +231,7 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 // comma-separated list of names written into *lists. *lists stays nil until
 // one is given: no list read, which checks nothing and passes nothing.
 // Given, an empty value allows nothing (the chart passes all four under
-// profile idp).
+// profile platform).
 func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 	for _, f := range []struct {
 		name, what string
@@ -257,13 +246,13 @@ func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 		{"allowed-models", "model classes",
 			func(l *validation.AllowedLists) *[]string { return &l.Models }},
 	} {
-		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (idp.allowed): an offering field "+
+		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (platform.allowed): an offering field "+
 			"closed against it takes only these; empty allows nothing, and leaving all four out checks nothing.",
 			func(v string) error {
 				if *lists == nil {
 					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
 				}
-				*f.field(*lists) = append([]string{}, SplitList(v)...)
+				*f.field(*lists) = append([]string{}, flagx.SplitList(v)...)
 				return nil
 			})
 	}

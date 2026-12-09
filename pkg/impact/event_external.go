@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Limitation codes of an external event.
@@ -236,7 +237,7 @@ func finishExternalConsumer(snap *fleet.FleetSnapshot, key fleet.ExternalKey, c 
 		}
 	}
 	if c.Client == nil {
-		if rev := newestRevision(snap, svc); rev != nil {
+		if rev := fleet.NewestRevision(snap, snap.Services[svc], nil); rev != nil {
 			c.Client = fleet.ExternalClientOf(snap, rev.Key, key)
 		}
 	}
@@ -342,7 +343,7 @@ func (r *Result) externalGateReason() string {
 	}
 	return r.inferredExternal + "'s inferred contract " + strings.TrimSpace(r.inferredVersion+" is") +
 		" no contract this organization controls, so no range against it can be verified: " +
-		strconv.Itoa(k) + " of " + strconv.Itoa(n) + " " + plural(n, "consumer pins", "consumers pin") + " a range on it. " +
+		strconv.Itoa(k) + " of " + strconv.Itoa(n) + " " + words.Plural(n, "consumer pins", "consumers pin") + " a range on it. " +
 		r.inferredRecord.InferredNextStep(r.inferredExternal) + seen
 }
 

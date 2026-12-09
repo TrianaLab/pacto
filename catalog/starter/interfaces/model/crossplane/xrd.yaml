@@ -1,0 +1,63 @@
+# The XRD of the model interface: an OpenAI-compatible model endpoint for
+# one service, behind the in-cluster AI gateway that enforces its quota per
+# calling workload. The core every adapter honours sits at spec, each
+# adapter's extensions at spec.extensions.<adapterKey>; providerAuthRef
+# stays declared for the composites starter 1.0.0 wrote, and the
+# envoyAiGateway adapter maps its own providerAuthRef onto it. Status names
+# the endpoint, the model and the token audience.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: models.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: model
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Model, plural: models}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An OpenAI-compatible model endpoint for one service, with a quota per calling workload.
+          properties:
+            spec:
+              type: object
+              properties:
+                requestsPerMinute:
+                  type: "integer"
+                  description: "The requests per minute each calling workload may send."
+                  minimum: 1
+                  maximum: 600
+                  default: 60
+                maxContextTokens:
+                  type: "integer"
+                  description: "The longest context a request may use, in tokens; a self-hosted model is served with it."
+                  minimum: 1024
+                  maximum: 131072
+                  default: 8192
+                providerAuthRef:
+                  type: "string"
+                  description: "With a provider model, the Secret whose key apiKey holds the provider key (synced by the secrets-store offering); unused by a self-hosted model."
+                  pattern: "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+                  maxLength: 253
+                  default: ""
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  description: The OpenAI-compatible base URL.
+                model:
+                  type: string
+                  description: The model name a request sends.
+                audience:
+                  type: string
+                  description: The audience of the service account token a caller sends.

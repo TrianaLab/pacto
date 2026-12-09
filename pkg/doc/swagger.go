@@ -133,7 +133,7 @@ func ServeSwaggerOnListener(ctx context.Context, opts SwaggerOptions, ln net.Lis
 		_, _ = fmt.Fprint(w, buildSingleSpecPage(opts.Specs[0], opts.Title, hasProxy))
 	})
 
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{Handler: loopbackOnly(mux)}
 
 	errCh := make(chan error, 1)
 	go func() {

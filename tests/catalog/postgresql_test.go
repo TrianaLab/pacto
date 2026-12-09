@@ -1,53 +1,83 @@
 package catalog
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
-// postgresXR is a PostgreSQL XR of class, with backups kept 14 days.
-func postgresXR(class string) string {
+// The adapter packages of the postgresql interface, as render takes them.
+const (
+	cnpgPkg = "adapters/postgresql/cloudnativepg/crossplane"
+	rdsPkg  = "adapters/postgresql/aws-rds/crossplane"
+)
+
+// postgresXR is a PostgreSQL XR rendered through the Composition comp, with
+// backups kept 14 days and the extensions ext (YAML flow, "" for none).
+func postgresXR(comp, ext string) string {
+	if ext != "" {
+		ext = ", extensions: " + ext
+	}
 	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: PostgreSQL\nmetadata: {name: orders-db-prod, namespace: team-a}\n" +
-		"spec: {version: \"17\", storageGi: 20, backupRetentionDays: 14, crossplane: {compositionRef: {name: " + class + "}}}"
+		"spec: {version: \"17\", storageGi: 20, backupRetentionDays: 14" + ext + ", crossplane: {compositionRef: {name: " + comp + "}}}"
 }
 
-// producer is the platform team's producer pick for postgresql in the
-// environment's cluster, with data as its keys.
-func producer(data string) string {
-	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: pacto-producer-postgresql, namespace: crossplane-system}\ndata: {" + data + "}"
-}
+// rdsNetwork is the awsRds platform values an offering's binding sets.
+const rdsNetwork = "{region: eu-west-1, subnetGroup: data, securityGroups: [sg-1, sg-2]}"
 
-// TestPostgreSQLProducerPerEnvironment (27k): one claim shape, two
-// producers. With no pick the class composes a CloudNativePG Cluster; with
-// producer rds it composes an RDS instance with automated snapshots for
-// backupRetentionDays and the same <name>-app Secret, and no Cluster; an
-// rds pick without its network settings, or an unknown producer, composes
-// nothing and says why.
-func TestPostgreSQLProducerPerEnvironment(t *testing.T) {
-	for _, class := range []string{"small", "medium", "large"} {
+// TestPostgreSQLAdapters: one interface, two adapters the offering binds
+// per environment, and no ConfigMap: each class of cloudnativepg composes a
+// CloudNativePG Cluster sized by the class unless the cloudnativepg
+// extensions say otherwise; each class of awsRds composes an RDS instance
+// in the network its platform-owned extensions name, with automated
+// snapshots for backupRetentionDays and the <name>-app Secret, sized by the
+// class unless the consumer's instanceClass and multiAz say otherwise.
+func TestPostgreSQLAdapters(t *testing.T) {
+	for _, f := range compositionFiles(t) {
+		if b, _ := os.ReadFile(f); strings.Contains(f, "/adapters/postgresql/") && (strings.Contains(string(b), "pacto-producer-postgresql") || strings.Contains(string(b), "ProducerNotConfigured")) {
+			t.Errorf("%s still reads the producer ConfigMap", filepath.Base(f))
+		}
+	}
+	size := map[string][]any{"small": {1, "250m", "db.t4g.small", false}, "medium": {2, "1", "db.m7g.large", true}, "large": {3, "2", "db.m7g.xlarge", true}}
+	for class, want := range size {
 		t.Run(class, func(t *testing.T) {
 			t.Parallel()
-			r := render(t, renderCase{pkg: "postgresql", composition: class, xr: postgresXR(class)})
-			if _, ok := r.composed["Cluster"]; !ok || r.composed["Instance"] != nil {
-				t.Errorf("no pick: composed %v", r.composed)
+			comp := "postgresql-cloudnativepg-" + class
+			r := render(t, renderCase{pkg: cnpgPkg, composition: comp, xr: postgresXR(comp, "")})
+			cl, ok := r.composed["Cluster"]
+			if !ok || r.composed["Instance"] != nil || cl["spec"].(map[string]any)["instances"] != want[0] {
+				t.Fatalf("cloudnativepg: composed %v", r.composed)
+			}
+			if cpu := cl["spec"].(map[string]any)["resources"].(map[string]any)["requests"].(map[string]any)["cpu"]; cpu != want[1] {
+				t.Errorf("cloudnativepg cpu %v", cpu)
+			}
+			r = render(t, renderCase{pkg: cnpgPkg, composition: comp, xr: postgresXR(comp, "{cloudnativepg: {instances: 5, cpu: 4, memory: 16Gi}}")})
+			spec := r.composed["Cluster"]["spec"].(map[string]any)
+			if res := spec["resources"].(map[string]any); spec["instances"] != 5 || res["requests"].(map[string]any)["cpu"] != "4" || res["limits"].(map[string]any)["memory"] != "16Gi" {
+				t.Errorf("cloudnativepg extensions: %v", spec)
 			}
 
-			rds := producer(`producer: rds, region: eu-west-1, subnetGroup: data, securityGroups: "sg-1,sg-2"`)
-			r = render(t, renderCase{pkg: "postgresql", composition: class, xr: postgresXR(class), required: []string{rds}})
+			comp = "postgresql-aws-rds-" + class
+			r = render(t, renderCase{pkg: rdsPkg, composition: comp, xr: postgresXR(comp, "{awsRds: "+rdsNetwork+"}")})
 			in, ok := r.composed["Instance"]
 			if !ok || r.composed["Cluster"] != nil || r.composed["Secret"] == nil {
-				t.Fatalf("rds: composed %v", r.composed)
+				t.Fatalf("awsRds: composed %v", r.composed)
 			}
 			fp := in["spec"].(map[string]any)["forProvider"].(map[string]any)
-			if fp["backupRetentionPeriod"] != 14 || fp["region"] != "eu-west-1" || fp["engine"] != "postgres" || fp["deletionProtection"] != true {
-				t.Errorf("rds forProvider %v", fp)
+			if fp["backupRetentionPeriod"] != 14 || fp["region"] != "eu-west-1" || fp["dbSubnetGroupName"] != "data" || fp["instanceClass"] != want[2] || fp["multiAz"] != want[3] || fp["deletionProtection"] != true {
+				t.Errorf("awsRds forProvider %v", fp)
+			}
+			if sg, _ := fp["vpcSecurityGroupIds"].([]any); len(sg) != 2 || sg[1] != "sg-2" {
+				t.Errorf("awsRds security groups %v", fp["vpcSecurityGroupIds"])
 			}
 			if name := r.composed["Secret"]["metadata"].(map[string]any)["name"]; name != "orders-db-prod-app" {
-				t.Errorf("rds Secret %v", name)
+				t.Errorf("awsRds Secret %v", name)
 			}
-
-			for name, data := range map[string]string{"rds without its network": "producer: rds", "unknown producer": "producer: aurora"} {
-				t.Run(name, func(t *testing.T) {
-					render(t, renderCase{pkg: "postgresql", composition: class, xr: postgresXR(class), required: []string{producer(data)}}).
-						refused(t, "ProducerNotConfigured")
-				})
+			r = render(t, renderCase{pkg: rdsPkg, composition: comp, xr: postgresXR(comp, "{awsRds: {region: eu-west-1, subnetGroup: data, securityGroups: [sg-1], instanceClass: db.r7g.2xlarge, multiAz: false}}")})
+			fp = r.composed["Instance"]["spec"].(map[string]any)["forProvider"].(map[string]any)
+			if fp["instanceClass"] != "db.r7g.2xlarge" || fp["multiAz"] != false {
+				t.Errorf("awsRds consumer extensions: %v", fp)
 			}
 		})
 	}

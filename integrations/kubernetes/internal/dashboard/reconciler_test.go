@@ -565,3 +565,45 @@ func managedService(ns string) *corev1.Service {
 		Spec:       corev1.ServiceSpec{Selector: SelectorLabels(), Ports: []corev1.ServicePort{{Port: DashboardPort}}},
 	}
 }
+
+// TestClusterRBACIsOwnedByTheNamespace: the dashboard's ClusterRole and
+// binding carry the operator's Namespace as their owner, so deleting the
+// installation's namespace removes them and a reinstall finds none left; a
+// Namespace the operator cannot read leaves them unowned and still applied.
+func TestClusterRBACIsOwnedByTheNamespace(t *testing.T) {
+	cfg := Config{Enabled: true, Image: "img", Namespace: "pacto"}
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "pacto", UID: "ns-uid"}}
+	other := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "other", UID: "other-uid"}}
+	ctx := context.Background()
+
+	// The API server answers a metadata.name field selector on every kind; the
+	// fake needs it indexed.
+	c := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(ns, other).
+		WithIndex(&corev1.Namespace{}, "metadata.name", func(o client.Object) []string { return []string{o.GetName()} }).Build()
+	r := &Reconciler{Client: c, APIReader: c, Scheme: newScheme(), Config: cfg}
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range []client.Object{&rbacv1.ClusterRole{}, &rbacv1.ClusterRoleBinding{}} {
+		assertResourceExists(t, r.Client, ctx, client.ObjectKey{Name: Name}, obj)
+		refs := obj.GetOwnerReferences()
+		if len(refs) != 1 || refs[0].Kind != "Namespace" || refs[0].APIVersion != "v1" || refs[0].Name != "pacto" || refs[0].UID != "ns-uid" {
+			t.Errorf("%T owners %+v, want the pacto Namespace", obj, refs)
+		}
+	}
+
+	unread := newReconciler(cfg)
+	unread.APIReader = fake.NewClientBuilder().WithScheme(newScheme()).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return fmt.Errorf("forbidden")
+		},
+	}).Build()
+	if err := unread.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	role := &rbacv1.ClusterRole{}
+	assertResourceExists(t, unread.Client, ctx, client.ObjectKey{Name: Name}, role)
+	if len(role.OwnerReferences) != 0 {
+		t.Errorf("an unreadable Namespace leaves the ClusterRole unowned: %+v", role.OwnerReferences)
+	}
+}

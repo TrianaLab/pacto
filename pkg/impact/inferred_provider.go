@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // LimitationInferredProvider marks an answer about an inferred contract (see
@@ -76,5 +77,5 @@ func (r *Result) inferredProvider() string {
 		next = r.inferredRecord.InferredNextStep(r.inferredExternal)
 	}
 	return r.Service + " " + r.NewVersion + " is an inferred contract, so no range against it can be verified: " +
-		strconv.Itoa(k) + " of " + strconv.Itoa(n) + " " + plural(n, "consumer pins", "consumers pin") + " a range on it. " + next
+		strconv.Itoa(k) + " of " + strconv.Itoa(n) + " " + words.Plural(n, "consumer pins", "consumers pin") + " a range on it. " + next
 }

@@ -203,6 +203,14 @@ func TestPlanChainEndIsProduction(t *testing.T) {
 	if _, ok := readinessOf(plan(prd, []StageObject{dev})); ok {
 		t.Fatal("the chain rule needs the Stage in the list")
 	}
+	// A temporary environment never ends a ladder.
+	p := readinessPlan(t, prd.Spec, nil, func(in *PlanInput) {
+		in.Spec.Stage, in.Stages = prd.Metadata.Name, stages
+		in.To.Bundle.Contract.Environments = []contract.Environment{{Name: "prd", Lifetime: contract.EnvironmentTemporary}}
+	})
+	if _, ok := readinessOf(p); ok {
+		t.Fatal("a temporary prd that ends the chain is production")
+	}
 }
 
 // TestPlanStagingChainEndIsNotProduction: a staging Stage whose production

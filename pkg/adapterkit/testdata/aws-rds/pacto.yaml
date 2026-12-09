@@ -1,0 +1,14 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql-aws-rds
+  version: 1.0.0
+  owner: {team: platform}
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:5e1c000000000000000000000000000000000000000000000000000000000000
+    adapter: awsRds
+configurations:
+  - {name: extensions, schema: configuration/extensions.schema.json, required: false}
+state:
+  type: stateful
+  persistence: {scope: shared, durability: persistent}
+  dataCriticality: high

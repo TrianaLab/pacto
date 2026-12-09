@@ -443,24 +443,33 @@ func TestPeersCachesBounded(t *testing.T) {
 // TestUpstreamReaderMergesMemberKeys: the static trust config still
 // verifies its own streams, a member key verifies the one stream it is
 // bound to, and a stream no key covers reads as unverified.
+// writeGap writes a first gap record on stream, signed by key.
+func writeGap(t *testing.T, s *RecordStore, stream string, key ed25519.PrivateKey) {
+	t.Helper()
+	ctx := context.Background()
+	a, err := s.anchor(ctx, stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := delivery.NewGap("c", delivery.ObjectMeta{Name: "st"}, 1, delivery.Chain{Stream: stream, Seq: 1}, a.desc.Digest.String(), "t")
+	bundle, _, _ := delivery.SignRecord(ctx, edSigner(key), st)
+	if err := s.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// unverified reports whether why says a stream's records were not verified.
+func unverified(why string) bool {
+	return strings.Contains(why, "could not be verified") || strings.Contains(why, "no record was found")
+}
+
 func TestUpstreamReaderMergesMemberKeys(t *testing.T) {
 	ctx := context.Background()
 	s, _, keyA := testStore(t)
 	_, keyB, _ := ed25519.GenerateKey(rand.Reader)
-	write := func(stream string, key ed25519.PrivateKey) {
-		a, err := s.anchor(ctx, stream)
-		if err != nil {
-			t.Fatal(err)
-		}
-		st := delivery.NewGap("c", delivery.ObjectMeta{Name: "st"}, 1, delivery.Chain{Stream: stream, Seq: 1}, a.desc.Digest.String(), "t")
-		bundle, _, _ := delivery.SignRecord(ctx, edSigner(key), st)
-		if err := s.write(ctx, bundle, st, locations{anchor: a}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("cid-a/ns/a", keyA)
-	write("m-1/ns/b", keyB)
-	write("m-1/ns/c", keyB)
+	writeGap(t, s, "cid-a/ns/a", keyA)
+	writeGap(t, s, "m-1/ns/b", keyB)
+	writeGap(t, s, "m-1/ns/c", keyB)
 	pa, _ := delivery.PublicKeyPEM(keyA.Public())
 	pb, _ := delivery.PublicKeyPEM(keyB.Public())
 	static := &delivery.TrustConfig{Keys: []delivery.TrustedKey{{Name: "a", PublicKey: pa, Streams: []string{"cid-a/*/*"}}}}
@@ -473,9 +482,6 @@ func TestUpstreamReaderMergesMemberKeys(t *testing.T) {
 	read, err := UpstreamReader(static, member, ocireferrer.Options{})
 	if err != nil {
 		t.Fatal(err)
-	}
-	unverified := func(why string) bool {
-		return strings.Contains(why, "could not be verified") || strings.Contains(why, "no record was found")
 	}
 	for stream, want := range map[string]bool{"cid-a/ns/a": false, "m-1/ns/b": false, "m-1/ns/c": true} {
 		for range 2 { // the second read reuses the reader

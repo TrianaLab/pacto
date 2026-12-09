@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,21 +64,25 @@ func TestParseTrustStrict(t *testing.T) {
 		return "catalogs:\n  - {name: " + name + ", ref: " + ref + ", identity: ana@acme.com, issuer: https://accounts.google.com}\n"
 	}
 	for name, raw := range map[string]string{
-		"unknown key":             "publishers: []\nsigners: [ana]\n",
-		"unknown publisher key":   "publishers:\n  - {identity: a, issuer: b, kind: x}\n",
-		"33 publishers":           pub(MaxPublishers + 1),
-		"bad DNS name":            cat("Platform_1", "ghcr.io/acme/c:1"),
-		"bad ref":                 cat("platform", "not a ref"),
-		"duplicate catalog":       cat("platform", "ghcr.io/acme/c:1") + "  - {name: platform, ref: ghcr.io/acme/d:1, identity: a, issuer: b}\n",
-		"catalog without issuer":  "catalogs:\n  - {name: platform, ref: ghcr.io/acme/c:1, identity: a}\n",
-		"empty identity, no key":  "publishers:\n  - {issuer: https://accounts.google.com}\n",
-		"identity without issuer": "publishers:\n  - {identity: ana@acme.com}\n",
-		"key and identity":        "publishers:\n  - identity: a\n    issuer: b\n    key: |\n      " + indent(key) + "\n",
-		"key not PEM":             "publishers:\n  - {key: abc}\n",
-		"control character":       "publishers:\n  - {identity: \"a\\u0007\", issuer: b}\n",
-		"overlong identity":       "publishers:\n  - {identity: " + strings.Repeat("a", 513) + ", issuer: b}\n",
-		"overlong key":            "publishers:\n  - {key: " + strings.Repeat("a", 8<<10+1) + "}\n",
-		"not YAML":                "publishers: {",
+		"unknown key":                  "publishers: []\nsigners: [ana]\n",
+		"unknown publisher key":        "publishers:\n  - {identity: a, issuer: b, kind: x}\n",
+		"33 publishers":                pub(MaxPublishers + 1),
+		"bad DNS name":                 cat("Platform_1", "ghcr.io/acme/c:1"),
+		"bad ref":                      cat("platform", "not a ref"),
+		"duplicate catalog":            cat("platform", "ghcr.io/acme/c:1") + "  - {name: platform, ref: ghcr.io/acme/d:1, identity: a, issuer: b}\n",
+		"catalog without issuer":       "catalogs:\n  - {name: platform, ref: ghcr.io/acme/c:1, identity: a}\n",
+		"empty identity, no key":       "publishers:\n  - {issuer: https://accounts.google.com}\n",
+		"identity without issuer":      "publishers:\n  - {identity: ana@acme.com}\n",
+		"key and identity":             "publishers:\n  - identity: a\n    issuer: b\n    key: |\n      " + indent(key) + "\n",
+		"key not PEM":                  "publishers:\n  - {key: abc}\n",
+		"control character":            "publishers:\n  - {identity: \"a\\u0007\", issuer: b}\n",
+		"overlong identity":            "publishers:\n  - {identity: " + strings.Repeat("a", 513) + ", issuer: b}\n",
+		"overlong key":                 "publishers:\n  - {key: " + strings.Repeat("a", 8<<10+1) + "}\n",
+		"not YAML":                     "publishers: {",
+		"helm repository over http":    "helmRepositories:\n  - {url: http://charts.internal, allowPrivate: true}\n",
+		"helm repository with a user":  "helmRepositories:\n  - {url: https://u:p@charts.internal}\n",
+		"helm repository with no host": "helmRepositories:\n  - {url: https:///charts}\n",
+		"unknown helm repository key":  "helmRepositories:\n  - {url: https://charts.internal, private: true}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := ParseTrust([]byte(raw)); err == nil {
@@ -108,6 +113,29 @@ func TestTrustBounds(t *testing.T) {
 	}
 }
 
+// TestPrivateHelmAddrs: only a Helm repository listed with allowPrivate is
+// dialed on an internal address, by host and port (443 by default); 17 are
+// over the bound (sec-c p12 F19).
+func TestPrivateHelmAddrs(t *testing.T) {
+	tr := &Trust{HelmRepositories: []HelmRepository{
+		{URL: "https://Charts.Internal/stable", AllowPrivate: true},
+		{URL: "https://charts.internal:8443", AllowPrivate: true},
+		{URL: "https://public.example"},
+	}}
+	if got := tr.PrivateHelmAddrs(); !slices.Equal(got, []string{"charts.internal:443", "charts.internal:8443"}) {
+		t.Fatal(got)
+	}
+	if got := (*Trust)(nil).PrivateHelmAddrs(); got != nil {
+		t.Fatal(got)
+	}
+	for range MaxHelmRepositories {
+		tr.HelmRepositories = append(tr.HelmRepositories, HelmRepository{URL: "https://x.example"})
+	}
+	if err := tr.Validate(); err == nil || !strings.Contains(err.Error(), "helm repositories, more than 16") {
+		t.Fatal(err)
+	}
+}
+
 // TestPublisherKinds: a publisher with no kinds is trusted for every kind
 // but a producer package; one that lists kinds only for those.
 func TestPublisherKinds(t *testing.T) {
@@ -119,6 +147,11 @@ func TestPublisherKinds(t *testing.T) {
 	if !prod.Judges(KindProducer) || prod.Judges(KindOffering) {
 		t.Fatalf("producer only: producer %v offering %v", prod.Judges(KindProducer), prod.Judges(KindOffering))
 	}
+	// An offering signer never makes a producer package trusted (sec-c
+	// SEC-C-046).
+	if offering := (Publisher{Identity: "a", Issuer: "i", Kinds: []Kind{KindOffering}}); offering.Judges(KindProducer) || !offering.Judges(KindOffering) {
+		t.Fatal("an offering publisher judges a producer package")
+	}
 	got, err := ParseTrust([]byte("publishers:\n  - {identity: a, issuer: b, kinds: [producer, offering]}\n"))
 	if err != nil || len(got.Publishers[0].Kinds) != 2 {
 		t.Fatalf("%+v %v", got, err)
@@ -129,6 +162,30 @@ func TestPublisherKinds(t *testing.T) {
 	} {
 		if _, err := ParseTrust([]byte(raw)); err == nil || !strings.Contains(err.Error(), "kinds") {
 			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestTrustedRef pins the catalog refs a trust list holds now that they parse
+// with contract.ParseOCIReference rather than a regex of their own.
+func TestTrustedRef(t *testing.T) {
+	sha := "@sha256:" + strings.Repeat("a", 64)
+	for ref, ok := range map[string]bool{
+		"oci://ghcr.io/acme/catalogs/platform:1.0.0":        true,
+		"localhost:5000/acme/c":                             true,
+		"ghcr.io/acme/c:1.0.0" + sha:                        true,
+		"ghcr.io/acme/c" + sha:                              true,
+		"ghcr.io/acme/c@sha512:" + strings.Repeat("a", 128): false, // sha256 only
+		"GHCR.io/acme/c":                                    false, // a trust list keeps hosts lowercase
+		"ghcr.io/Acme/c":                                    false,
+		"ghcr.io":                                           false,
+		"https://ghcr.io/a/c":                               false,
+		"ghcr.io/acme/-c":                                   false,
+		"ghcr.io/acme/c:bad!":                               false,
+		"ghcr.io/acme/c@sha256":                             false,
+	} {
+		if got := trustedRef(ref); got != ok {
+			t.Errorf("trustedRef(%q) = %v, want %v", ref, got, ok)
 		}
 	}
 }

@@ -42,6 +42,16 @@ const (
 	CrossplaneControllerUnread   = "unread"
 )
 
+// Who installed the Crossplane core Deployment the detector found.
+const (
+	// CrossplaneFound is a Crossplane this Pacto release did not render:
+	// the platform team's own, read as found.
+	CrossplaneFound = "found"
+	// CrossplaneInstalled is the one this release rendered
+	// (platform.crossplane.install).
+	CrossplaneInstalled = "installed"
+)
+
 // CrossplaneFacts is what the detector read of Crossplane: API is the
 // apiextensions.crossplane.io major discovery serves (v2, v1 or empty),
 // APIErr a discovery failure, Version the image tag of the core Deployment
@@ -54,6 +64,9 @@ type CrossplaneFacts struct {
 	// available replica), CrossplaneControllerNotReady (one with none),
 	// CrossplaneControllerNone or CrossplaneControllerUnread.
 	Controller string
+	// Origin is CrossplaneFound or CrossplaneInstalled for a found
+	// controller, empty when it was not told.
+	Origin string
 }
 
 // Crossplane says whether Crossplane runs. CRDs outlive Crossplane, so only
@@ -64,8 +77,8 @@ type CrossplaneFacts struct {
 // controller whose APIs discovery does not serve yet is a
 // Crossplane still starting, partial. No API served otherwise is
 // fleet.CrossplaneNoneFound, complete, with the bootstrap hint under profile
-// idp. The Deployment's namespace never enters the entry.
-func Crossplane(c CrossplaneFacts, idp bool) Entry {
+// platform. The Deployment's namespace never enters the entry.
+func Crossplane(c CrossplaneFacts, platform bool) Entry {
 	const kind = fleet.ProviderCrossplane
 	if c.APIErr != nil {
 		return discoveryFailed(kind, c.APIErr)
@@ -81,13 +94,19 @@ func Crossplane(c CrossplaneFacts, idp bool) Entry {
 		e.Reason, e.Scope = "a Crossplane Deployment runs but discovery does not serve its APIs yet", fleet.ScopeCluster
 	case c.API == "":
 		e.Value, e.Evidence, e.Source = fleet.CrossplaneNoneFound, "apiextensions.crossplane.io is not served", "API discovery"
-		if idp {
-			e.Hint = "helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true"
+		if platform {
+			e.Hint = "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true"
 		}
 	case c.Controller == CrossplaneControllerFound:
 		e.Value, e.Evidence, e.Scope = "Crossplane "+c.API, "runs and "+served, fleet.ScopeCluster
 		if isVersion(c.Version) {
 			e.Value = "Crossplane " + c.Version
+		}
+		switch c.Origin {
+		case CrossplaneFound:
+			e.Evidence += "; found, not installed by Pacto"
+		case CrossplaneInstalled:
+			e.Evidence += "; installed by this Pacto release"
 		}
 	case c.Controller == CrossplaneControllerNone:
 		e.Value, e.Evidence, e.Completeness = "Crossplane APIs served, controller not found", served, Partial

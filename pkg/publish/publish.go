@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	mver "github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -179,6 +178,9 @@ type Input struct {
 	// BaselineDeploy is the deploy artifact a contract-only version reuses,
 	// repo@digest; empty means none.
 	BaselineDeploy string
+	// VEX are the VEX documents of the contract directory's vex/ folder,
+	// attached to every image this publish builds.
+	VEX []VEXFile
 }
 
 // Builtin builds one artifact into out, as Tools.Build does, with what
@@ -495,7 +497,7 @@ func VersionRefusal(p Plan, at time.Time) (delivery.PublishRefusal, bool) {
 
 // prerelease reports whether the semver tag t is a release candidate.
 func prerelease(t string) bool {
-	v, err := mver.NewVersion(t)
+	v, err := semver.Parse(t, semver.Lenient)
 	return err == nil && v.Prerelease() != ""
 }
 

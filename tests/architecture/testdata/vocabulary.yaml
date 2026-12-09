@@ -1,0 +1,129 @@
+# One name per concept across every surface (release C coherence, C3).
+#
+# TestVocabulary reads the text a person or an agent sees: the string
+# literals of the Go sources of both modules (CLI help, MCP descriptions and
+# instructions, the OpenAPI doc tags, refusal and error messages), the tracked
+# Markdown (docs, READMEs, MANIFEST.md, pending changesets), the chart values
+# and schema, the generated CRDs and the dashboard sources. Every rule forbids
+# the other names of one concept and states the one word to write instead.
+#
+# surfaces limits a rule to some of go, docs, chart, crd and dashboard (all
+# when unset). pending names the story still merging that brings the rule's
+# fixes; a pending rule fails only the release's final gate
+# (PACTO_WAVE_FINAL=1). catches and spares are the rule's own examples, held
+# by TestVocabularyRulesCatchTheirExamples.
+#
+# The prose rules for Markdown (marketing register, filler, unsupported
+# claims) live once in .vale/styles/Pacto; TestVocabulary applies their
+# existence tokens to the other surfaces, which Vale never reads.
+
+skip:
+  # History and records: what an older release said stays as it said it.
+  - CHANGELOG.md
+  - MIGRATION.md
+  # Upstream text Pacto copies word for word.
+  - CODE_OF_CONDUCT.md
+  - THIRD_PARTY_NOTICES
+  - integrations/kubernetes/charts/pacto-operator/files/flux/
+  # Published demo bundles are immutable; new wording is a new version.
+  - examples/demo/bundles/
+  # Built or generated from the sources this check already reads.
+  - pkg/dashboard/ui/
+  - pkg/dashboard/frontend/src/lib/generated/
+  - examples/demo/pacto-dashboard/interfaces/
+  # Test fixtures and harnesses, which quote what they check.
+  - tests/
+  - testdata/
+  - pkg/dashboard/frontend/e2e/
+  # A font's licence, shipped as its authors wrote it.
+  - pkg/dashboard/frontend/public/licenses/
+
+# valeExcept are Vale tokens that are also a value Pacto owns, read outside
+# Markdown only where they name that value.
+valeExcept:
+  # The cluster candidate match value (pkg/delivery CandidateUnmatched), not
+  # "without equal".
+  - unmatched
+
+rules:
+  - id: operational-context
+    word: operational context
+    forbid: '(?i)\borgani[sz]ational context\b'
+    why: "positioning amendment 2026-11-28: operational context makes the checks possible; never organizational context"
+    catches: ["Pacto gives agents organizational context", "organisational context"]
+    spares: ["operational context", "an organization's context"]
+
+  - id: platform-not-idp
+    word: platform
+    forbid: '\bIDPs?\b'
+    why: "amendment 2026-11-28: say platform; IdP (an identity provider) stays"
+    catches: ["IDP mode", "any IDP", "IDPs"]
+    spares: ["map IdP groups", "cognito-idp", "IDPVendor"]
+
+  - id: platform-map
+    word: platform map
+    forbid: '(?i)\bladder (block|document)s?\b'
+    why: "domain model D6: a ladder is one path; the document holding environments, ladders, availability and assignment is the platform map"
+    catches: ["the ladder block", "a ladder document"]
+    spares: ["the platform map", "one ladder", "the ladder's path"]
+
+  - id: gate
+    word: gate
+    forbid: '(?i)\b(gate or policy|policy gates?)\b'
+    why: "the user-facing word is gate (KB-S9-1); its type says what it checks"
+    catches: ["add a gate or policy", "a policy gate"]
+    spares: ["a gate", "the approval gate type pacto.approval"]
+
+  - id: golden-path
+    word: golden path
+    # goldenPath and goldenPaths are JSON keys; only the lower-case run is prose.
+    forbid: '\b((?i:paved (road|path)s?|golden roads?|golden-path templates?)|goldenpaths?)\b'
+    why: "one word for a template accepted as a starting point: golden path"
+    catches: ["a paved road", "the goldenpath", "a golden-path template"]
+    spares: ["a golden path", "kind golden-path", "summary.goldenPaths"]
+
+  - id: stage
+    word: Stage
+    forbid: '(?i)\b(promotion|deployment|environment) stages?\b'
+    why: "a Stage is the one name of a promotion target; environments and ladders are other concepts"
+    catches: ["each promotion stage", "deployment stages"]
+    spares: ["each Stage", "the staging environment"]
+
+  - id: offering
+    word: offering
+    forbid: '(?i)\b(catalog items?|service catalog entr(y|ies)|platform products?)\b'
+    why: "what a platform team offers and teams request is an offering"
+    catches: ["a catalog item", "platform products"]
+    spares: ["an offering", "the starter catalog", "a platform offering"]
+
+  - id: producer
+    word: producer
+    forbid: '(?i)\b(offering (backend|implementation)s?)\b'
+    why: "what makes an offering is its producer (Code and CLI) and 'what makes it' in the dashboard; the offering provider is the service that declares it"
+    catches: ["the offering backend", "offering implementations"]
+    spares: ["the producer", "the offering's producer", "the offering provider's service name"]
+
+  - id: block-word
+    word: the kind's own word (offering, golden path, environment, ladder, gate, agent access, data source, settings)
+    forbid: '(?i)\bbuilding[- ]blocks?\b'
+    surfaces: [dashboard]
+    why: "#600 vocabulary 2026-11-27: dashboard copy never says building block; it names the kind"
+    catches: ["Create a building block", "building-block tools"]
+    spares: ["Create an offering", "block"]
+
+  - id: oxford-comma
+    word: "a list with no comma before its last and or or: A, B and C"
+    # ponytail: single-word items (a backticked code span counts as one) and
+    # one-line Go and YAML text only; a list of phrases or one wrapped across
+    # lines outside Markdown slips through. Widen the item shape when one does.
+    forbid: '(^|[^,\w`-] ?)[\w`-]+, [\w`-]+, (and|or) [\w`]'
+    why: "house style: no serial comma in UI copy and prose"
+    catches: ["red, green, and blue", "`plan`, `publish`, or `apply`", "pass, warn, fail, or skip"]
+    spares: ["red, green and blue", "it reads the record, with no restart, and writes", "A, B or C"]
+
+  - id: rhetorical-negative
+    word: "say what it is"
+    forbid: '(?i)(^#+ *what [\w -]+ (is|are) not\b|\bnot (an?|the) [\w -]{1,40},? but (an?|the) )'
+    why: "kubernetes.io voice: no 'What X is not' sections and no 'not X, but Y' contrasts"
+    catches: ["## What Pacto is not", "Pacto is not a catalog, but a layer", "not a deploy engine but a contract"]
+    spares: ["Pacto is a layer over your catalog", "the ledger is not installed, but the release needs it"]

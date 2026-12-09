@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 )
@@ -62,7 +63,7 @@ func acceptOutcome(res *app.AcceptResult) string {
 		what = "break " + provider + " " + b.Version + " for " + name
 	}
 	repo, dgst, _ := strings.Cut(res.Record, "@")
-	record := "record " + repo + "@" + dgst[:min(len(dgst), len("sha256:")+12)] + "..."
+	record := "record " + repo + "@" + digest.Short(dgst)
 	switch res.State {
 	case impact.AcceptRouted:
 		return "routed: " + res.Signer.Subject + " is not the declared owner of " + name + "; the acceptance is kept and " + res.Reason + "\n" + record

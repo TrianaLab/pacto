@@ -101,7 +101,7 @@
   //
   // It is a SECOND request, so it has a second fate: the roster can arrive while the
   // aggregate fails, and vice versa. Both are put through the one product state
-  // machine, so the summary loads, errors, and goes stale in exactly the language the
+  // machine, so the summary loads, errors and goes stale in exactly the language the
   // rest of the product uses -- and a failure here never takes the usable owner roster
   // down with it.
   const ownershipLoader = createProductLoader(() => api.fleetEntities({ kinds: ['service'], template: 'exclude', limit: 1 }));

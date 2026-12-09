@@ -1,7 +1,10 @@
 #!/bin/sh
 # The deploy artifact of payments: its Deployment and its Pacto. pacto ci
 # --publish runs it with PACTO_OUT and PACTO_VERSION; REG_HOST and
-# PAUSE_IMG_REF come from environment-offerings.sh.
+# PAUSE_IMG_REF come from environment-offerings.sh. route and certificate
+# declare no outputs, so no connection patch adds their Secrets; the
+# container is named like the service all the same, as a patch needs once the
+# Deployment has several.
 set -e
 cat > "$PACTO_OUT/deployment.yaml" <<YAML
 apiVersion: apps/v1
@@ -13,7 +16,7 @@ spec:
   template:
     metadata: {labels: {app: payments}, annotations: {version: "$PACTO_VERSION"}}
     spec:
-      containers: [{name: app, image: "$PAUSE_IMG_REF"}]
+      containers: [{name: payments, image: "$PAUSE_IMG_REF"}]
 YAML
 cat > "$PACTO_OUT/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1

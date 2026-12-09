@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -140,6 +141,7 @@ func Push(ctx context.Context, repo *remote.Repository, stream string, mode capa
 		AnnRegistryMode:  string(mode),
 	}
 	maps.Copy(a, ann)
+	indexFields(a, kind)
 	anchor := Anchor(stream).ManifestDesc
 	art := ocireferrer.Build(delivery.BundleMediaType, delivery.BundleMediaType, bundle, &anchor, a)
 	if err := put(ctx, repo, anchor, art, mode, KindTag(stream, kind, art.ManifestDesc.Digest)); err != nil {
@@ -164,7 +166,8 @@ type Fetched struct {
 // read. Nothing is verified: the caller opens each, and [Reader.Reject]s
 // what does not verify so it never takes the bound again. It returns at most
 // max, picked newest first by the manifest's AnnAt (digest breaks a tie;
-// records without one keep listing order after those with one; the time a
+// records without one, or with one orderAt refuses, keep listing order after
+// those with one; the time a
 // statement claims is unverified and never picks) and then sorted newest
 // first by that claimed time, and
 // says when more matched (cut), so a caller says the bound was reached. A
@@ -206,9 +209,14 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 			matched = append(matched, k)
 		}
 	}
-	// ponytail: AnnAt is unsigned, as in ListRefusals: a writer can claim any
-	// time and push older records past the bound. Page by time if that matters.
-	slices.SortStableFunc(matched, func(a, b string) int { return newestAt(heads[a].at, heads[b].at, a, b) })
+	// ponytail: AnnAt is unsigned, as in ListRefusals: a future or unreadable
+	// time orders as none (orderAt), but a writer can still claim a past time
+	// newer than genuine records and push them past the bound, as deleting them
+	// could; cut says so. Order by the signed time if that ever matters.
+	now := time.Now()
+	slices.SortStableFunc(matched, func(a, b string) int {
+		return newestAt(orderAt(heads[a].at, now), orderAt(heads[b].at, now), a, b)
+	})
 	cut := len(matched) > max
 	out := make([]Fetched, 0, min(max, len(matched)))
 	for _, k := range matched[:min(max, len(matched))] {
@@ -222,11 +230,11 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 	return out, cut, nil
 }
 
-// newestAt orders records newest first by their AnnAt values at and bt,
-// breaking a tie by the manifest digests a and b; two records without
-// AnnAt keep their order.
-func newestAt(at, bt, a, b string) int {
-	if c := cmp.Compare(bt, at); c != 0 || at == "" {
+// newestAt orders records newest first by their AnnAt times at and bt
+// (orderAt), breaking a tie by the manifest digests a and b; two records
+// without one keep their order.
+func newestAt(at, bt time.Time, a, b string) int {
+	if c := bt.Compare(at); c != 0 || at.IsZero() {
 		return c
 	}
 	return cmp.Compare(a, b)
@@ -281,6 +289,57 @@ func (r *Reader) Reject(stream, predicate, manifest string) {
 		heads[manifest] = h
 		r.heads[key] = heads
 	}
+}
+
+// verifiedListing is what listVerified read: the records it could use,
+// newest first, every one it could not with why, whether the bound cut the
+// listing and whether an unusable record may be usable on a later read.
+type verifiedListing[S any] struct {
+	items           []S
+	unreadable      []string
+	cut, incomplete bool
+}
+
+// listVerified reads the newest limit records of predicate on stream in repo
+// and opens each with open, which returns the record, or why it cannot be used
+// and whether that will never change (reject). A rejected record never takes
+// the bound again; every unusable one is named as "<manifest>: <why>". The
+// usable ones are sorted newest first by at, ties in listing order. A listing
+// or fetch failure is an error: the registry could not be read, which is never
+// the same as no record.
+func listVerified[S any](ctx context.Context, r *Reader, repo *remote.Repository, stream, predicate string, limit int,
+	open func(Fetched) (s S, why string, reject bool), at func(S) string) (verifiedListing[S], error) {
+	fetched, cut, err := r.ListPredicate(ctx, repo, stream, predicate, "", limit)
+	if err != nil {
+		return verifiedListing[S]{}, err
+	}
+	out := verifiedListing[S]{items: []S{}, cut: cut}
+	for _, f := range fetched {
+		s, why, reject := open(f)
+		if why == "" {
+			out.items = append(out.items, s)
+			continue
+		}
+		if reject {
+			r.Reject(stream, predicate, f.Manifest)
+		}
+		out.incomplete = out.incomplete || !reject
+		out.unreadable = append(out.unreadable, f.Manifest+": "+why)
+	}
+	slices.SortStableFunc(out.items, func(a, b S) int { return cmp.Compare(at(b), at(a)) })
+	return out, nil
+}
+
+// newestPer keeps the first record per key of items, which listVerified
+// sorted newest first.
+func newestPer[S any](items []S, key func(S) [3]string) []S {
+	seen := map[[3]string]bool{}
+	return slices.DeleteFunc(items, func(s S) bool {
+		k := key(s)
+		dup := seen[k]
+		seen[k] = true
+		return dup
+	})
 }
 
 // readHeads says what each manifest in descs and each tag in tags names,

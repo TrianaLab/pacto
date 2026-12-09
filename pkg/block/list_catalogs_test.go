@@ -132,7 +132,7 @@ func TestCatalogEntryJudgedByPublisherList(t *testing.T) {
 func TestCatalogBounds(t *testing.T) {
 	f := &fakeCatalogs{entries: map[string][]Block{"a": catalogBlocks("a", MaxCatalogEntries+1), "b": catalogBlocks("b", MaxCatalogEntries)}}
 	page, err := catalogKernel(f, "a", "b").List(t.Context(), ListQuery{Source: SourceCatalogs, Limit: 1000})
-	if err != nil || len(page.Blocks) != MaxListPage || f.judged != MaxListPage || !strings.Contains(page.Limitations[0], "more than 64") {
+	if err != nil || len(page.Blocks) != MaxListPage || f.judged != MaxListPage || !strings.Contains(page.Limitations[0], "more than 128") {
 		t.Fatalf("%d blocks, %d judged, %+v %v", len(page.Blocks), f.judged, page.Limitations, err)
 	}
 	var names []string
@@ -148,7 +148,7 @@ func TestCatalogBounds(t *testing.T) {
 
 func TestCatalogRestrict(t *testing.T) {
 	f := &fakeCatalogs{entries: map[string][]Block{"a": catalogBlocks("a", 1), "b": catalogBlocks("b", 1)}}
-	visible := func(repo string) bool { return repo == "reg.io/catalogs/a" }
+	visible := map[string]bool{"reg.io/catalogs/a": true}
 	page, err := catalogKernel(f, "a", "b").List(t.Context(), ListQuery{Source: SourceCatalogs, Visible: visible})
 	if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Provenance.Catalog != "a" || page.Partial != "" {
 		t.Fatalf("%+v %v", page, err)

@@ -75,10 +75,46 @@ func OpenRecord(bundle []byte, verify Verifier) (Statement, string, error) {
 	return st, sha256Hex(payload), nil
 }
 
+// openVerified opens bundle as one signed statement of predicateType, checks
+// its signature with verify, which is given the decoded statement so a
+// stream-scoped verifier can read the stream it names, and returns the
+// statement and its id: the sha256 of its signed payload. Nothing the
+// statement says is trusted until verify accepts it.
+func openVerified[P any](bundle []byte, predicateType string, verify func(PredicateStatement[P]) error) (PredicateStatement[P], string, error) {
+	var st PredicateStatement[P]
+	payload, err := openStatement(bundle, predicateType, &st)
+	if err != nil {
+		return PredicateStatement[P]{}, "", err
+	}
+	if err := verify(st); err != nil {
+		return PredicateStatement[P]{}, "", fmt.Errorf("signature: %w", err)
+	}
+	return st, sha256Hex(payload), nil
+}
+
+// bundleVerifier adapts a verifier of the whole bundle to openVerified.
+func bundleVerifier[P any](bundle []byte, verify func([]byte) error) func(PredicateStatement[P]) error {
+	return func(PredicateStatement[P]) error { return verify(bundle) }
+}
+
 // openStatement checks a bundle carries one DSSE-signed in-toto statement and
 // decodes it into st, which must then be of the predicate want. It returns the
 // payload, unverified: the caller checks the signature.
 func openStatement(bundle []byte, want string, st any) ([]byte, error) {
+	return openStatementWith(bundle, want, st, strictjson.Unmarshal)
+}
+
+// openTolerantStatement is openStatement for a statement a newer writer may
+// extend, a target snapshot or adoptions statement: a field this reader does
+// not know is ignored, a field it knows must still decode, and the caller's
+// Check validates what it read. A reader one release behind keeps reading
+// what it knows instead of refusing the whole snapshot.
+func openTolerantStatement(bundle []byte, want string, st any) ([]byte, error) {
+	return openStatementWith(bundle, want, st, json.Unmarshal)
+}
+
+// openStatementWith is openStatement decoding the statement with decode.
+func openStatementWith(bundle []byte, want string, st any, decode func([]byte, any) error) ([]byte, error) {
 	var b envelope
 	if err := json.Unmarshal(bundle, &b); err != nil {
 		return nil, fmt.Errorf("bundle: %w", err)
@@ -102,7 +138,7 @@ func openStatement(bundle []byte, want string, st any) ([]byte, error) {
 	if head.Type != StatementType || head.PredicateType != want {
 		return nil, fmt.Errorf("statement %q with predicate %q", head.Type, head.PredicateType)
 	}
-	if err := strictjson.Unmarshal(env.Payload, st); err != nil {
+	if err := decode(env.Payload, st); err != nil {
 		return nil, fmt.Errorf("statement: %w", err)
 	}
 	return env.Payload, nil

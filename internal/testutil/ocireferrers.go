@@ -88,10 +88,30 @@ func (r *referrersRegistry) serveOverride(w http.ResponseWriter, req *http.Reque
 		ServeCatalog(w, req, CatalogOf(r.inner))
 	case (r.opts.TagsLink || r.opts.TagsUnknownLast) && req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/tags/list"):
 		r.tagsWithLink(w, req)
+	case req.Method == http.MethodDelete && strings.Contains(req.URL.Path, "/manifests/sha256:"):
+		r.untag(req)
+		return false
 	default:
 		return false
 	}
 	return true
+}
+
+// untag removes every tag naming the manifest a DELETE by digest names, as
+// a distribution registry does; go-containerregistry's keeps them.
+func (r *referrersRegistry) untag(req *http.Request) {
+	base, digest, _ := strings.Cut(req.URL.Path, "/manifests/")
+	rec := httptest.NewRecorder()
+	r.inner.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base+"/tags/list", nil))
+	var list struct{ Tags []string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	for _, tag := range list.Tags {
+		head := httptest.NewRecorder()
+		r.inner.ServeHTTP(head, httptest.NewRequest(http.MethodHead, base+"/manifests/"+tag, nil))
+		if head.Header().Get("Docker-Content-Digest") == digest {
+			r.inner.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, base+"/manifests/"+tag, nil))
+		}
+	}
 }
 
 func (r *referrersRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {

@@ -122,7 +122,7 @@ func (x envIndex) names() []string {
 // environmentListRefs is one row per environment of the view.
 func (q *Query) environmentListRefs() []EntityRef {
 	x := q.environmentIndex()
-	out := make([]EntityRef, 0, len(x.decls)+len(x.targets))
+	out := []EntityRef{} // no capacity from a sum: CodeQL go/allocation-size-overflow
 	for _, n := range x.names() {
 		ref := environmentEntityRef(n, x.decls[n])
 		ref.Offering = q.declaredOffering(x.decls[n])

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Backup",
+  "description": "The common core of scheduled backups of one service's namespace and its stateful claims: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-restore": ["namespace", "snapshot"],
+  "required": ["storageLocation"],
+  "properties": {
+    "method": {
+      "type": "string",
+      "description": "csiSnapshot (volume snapshots), fileCopy (file-level copy) or databaseNative (the claimed database's own backup), set once.",
+      "enum": ["csiSnapshot", "fileCopy", "databaseNative"],
+      "default": "csiSnapshot",
+      "x-pacto-tier": "contract"
+    },
+    "schedule": {
+      "type": "string",
+      "description": "When a backup runs, as a five-field cron expression.",
+      "pattern": "^([0-9*/,-]+ ){4}[0-9*/,-]+$",
+      "maxLength": 64,
+      "default": "0 2 * * *",
+      "x-pacto-tier": "tunable"
+    },
+    "retentionDays": {
+      "type": "integer",
+      "description": "How long a backup is kept, in days.",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 30,
+      "x-pacto-tier": "tunable"
+    },
+    "storageLocation": {
+      "type": "string",
+      "description": "The Velero backup storage location, the bucket the platform team names for it.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-tier": "contract"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

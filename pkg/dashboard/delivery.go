@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -96,9 +97,13 @@ type DeliveryError struct {
 	Plan *delivery.PlanAnswer `json:"plan,omitempty"`
 	// Differs is, on PlanStale, the bound field that alone explains the
 	// difference; empty when something else moved.
-	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both, or cause); empty when something else moved"`
+	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both or cause); empty when something else moved"`
 	// Refusals is, on a refused block plan, every refusal the plan holds.
 	Refusals []refusal.Refusal `json:"refusals,omitempty" doc:"On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them"`
+	// BlockPlan is, on a refused block plan, the plan beside its refusals
+	// (the draft's declarations and files, the intent digest, the grade),
+	// as pacto block plan and pacto_block_plan answer it.
+	*BlockPlan
 }
 
 func (e *DeliveryError) Error() string { return string(e.Code) + ": " + e.Detail }
@@ -128,6 +133,53 @@ func FromRefusal(status int, r *refusal.Refusal) *DeliveryError {
 	return &DeliveryError{Status: status, Refusal: *r, Detail: r.Message}
 }
 
+// servedErrors is the API's error answer to a restricted caller (a viewer
+// of a shared dashboard, or an open host's anonymous caller): a refusal
+// says a registry or cluster call's failure in fixed words
+// (refusal.Refusal.Served), and a server error (5xx) keeps its message and
+// drops the errors behind it, so no caller learns what answered at an
+// address the server dialed with its own credentials (sec-c p12 F4). Any
+// other answer reads every gate verdict's cause in fixed words
+// (refusal.HideCauses): the promoter persists it in Stage and Operation
+// status (sec-c p12 fixI). The person running a local dashboard reads the
+// cause, as on the CLI.
+func (s *Server) servedErrors(ctx huma.Context, status string, v any) (any, error) {
+	if !s.remoteCaller(ctx.Context()) {
+		return v, nil
+	}
+	switch e := v.(type) {
+	case *DeliveryError:
+		out := *e
+		out.Refusal = e.Served()
+		out.Detail, out.Refusals = out.Message, servedAll(e.Refusals)
+		return refusal.HideCauses(&out), nil // a PlanStale carries the fresh plan's verdicts
+	case *huma.ErrorModel:
+		if e.Status >= http.StatusInternalServerError {
+			out := *e
+			out.Errors = nil
+			return &out, nil
+		}
+		return v, nil
+	}
+	// ponytail: one extra JSON encoding of a remote caller's answer; walk
+	// the typed answer if it ever shows in a profile.
+	return refusal.HideCauses(v), nil
+}
+
+// remoteCaller reports whether the caller is anyone but the person running a
+// local dashboard: a signed-in viewer of a shared dashboard is remote too, so
+// a call's error reaches them in fixed words only (sec-c p12 fixE). A server
+// with no identity layer (mode none: the in-browser demo, an embedder without
+// Auth) answers the person in front of it, unless the request comes from a
+// remote caller such as an HTTP MCP session (refusal.Remote, sec-c p12 fixF).
+func (s *Server) remoteCaller(ctx context.Context) bool {
+	switch s.authSummary(ctx).Mode {
+	case "local", "none":
+		return refusal.IsRemote(ctx)
+	}
+	return true
+}
+
 func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 	if s.opts.DeliveryInstalled == nil {
 		return true, nil
@@ -140,13 +192,42 @@ func (s *Server) deliveryInstalled(ctx context.Context) (bool, error) {
 func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 	switch installed, err := s.deliveryInstalled(ctx); {
 	case err != nil:
-		return nil, Refuse(http.StatusServiceUnavailable, refusal.ClusterUnreachable,
-			"cannot reach the cluster to tell whether it serves delivery: "+err.Error())
+		r := refusal.New(refusal.ClusterUnreachable, RequestPath, "cannot reach the cluster to tell whether it serves delivery: "+err.Error())
+		if s.remoteCaller(ctx) {
+			*r = r.Served() // it also reads as a reason in fleet answers
+		}
+		return nil, FromRefusal(http.StatusServiceUnavailable, r)
 	case !installed:
 		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
 			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")
 	}
-	return s.opts.Delivery(requestFrom(ctx))
+	api, err := s.opts.Delivery(requestFrom(ctx))
+	if err == nil && refusal.IsRemote(ctx) {
+		api = servedCaller{api}
+	}
+	return api, err
+}
+
+// servedCaller is a restricted caller's delivery API: the published
+// policy's read error and an access review's failure read in fixed words
+// (refusal.Cause), on every route that answers who the caller is or what
+// they may update.
+type servedCaller struct{ DeliveryAPI }
+
+func (a servedCaller) WhoAmI(ctx context.Context) (delivery.Caller, error) {
+	c, err := a.DeliveryAPI.WhoAmI(ctx)
+	if c.PolicyErr != "" {
+		c.PolicyErr = refusal.Cause(ctx, errors.New(c.PolicyErr))
+	}
+	return c, err
+}
+
+func (a servedCaller) WorkloadAccess(ctx context.Context, namespace string, w delivery.WorkloadRef) delivery.WorkloadAccess {
+	got := a.DeliveryAPI.WorkloadAccess(ctx, namespace, w)
+	if got.Unverified != "" {
+		got.Unverified = refusal.Cause(ctx, errors.New(got.Unverified))
+	}
+	return got
 }
 
 // ── caller ─────────────────────────────────────────────────────────────

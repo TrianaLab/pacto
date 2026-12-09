@@ -49,7 +49,7 @@ func TestRefusalsAreLogged(t *testing.T) {
 	expect(t, !strings.Contains(logs.String(), "guess"), "the log carries the token:\n%s", logs)
 	has(t, logs, "local dashboard refused a launch token")
 	serve(h, logged(httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3000/api/delivery/operations", nil), logs))
-	has(t, logs, "local dashboard refused a delivery request", "launch token")
+	has(t, logs, "local dashboard refused a request", "launch token")
 
 	c := cookieNamed(t, login(t, o, f, ""), SessionCookie)
 	s := NewShared(o, nil).Middleware(echo(&State{}))

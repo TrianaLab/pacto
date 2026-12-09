@@ -18,7 +18,8 @@ import (
 const conformanceDir = "../../pkg/block/testdata"
 
 // TestConformanceCheck: pacto check answers each row the check layer sees
-// with the row's code, and only that parameter code; a value set inline
+// with the row's code, and only that parameter code (a warning row: no
+// refusal and the row's code among the warnings); a value set inline
 // and per environment gets the same code at both. A pending row names the
 // story whose emitter it waits for.
 func TestConformanceCheck(t *testing.T) {
@@ -48,6 +49,9 @@ func TestConformanceCheck(t *testing.T) {
 					codes = append(codes, e.Code)
 				}
 			}
+			if len(codes) == 0 && slices.ContainsFunc(res.Warnings, func(w contract.ValidationWarning) bool { return w.Code == row.Check }) {
+				return // a warning row: check refuses nothing and warns with the row's code
+			}
 			if len(codes) == 0 || slices.ContainsFunc(codes, func(c string) bool { return c != row.Check }) {
 				t.Fatalf("pacto check answered %v, the table says %s: %+v", codes, row.Check, res.Errors)
 			}
@@ -63,16 +67,16 @@ func conformanceService() *Service {
 	}}, nil)
 }
 
-// TestUnpinnedRefExitCodes: pacto check --profile idp refuses the
+// TestUnpinnedRefExitCodes: pacto check --profile platform refuses the
 // fixture's tag-only offering reference with OfferingRefNotPinned and
 // Next: pacto lock; with no profile it passes with the warning, which
 // says the profile was not read; under another profile it warns alone.
 func TestUnpinnedRefExitCodes(t *testing.T) {
 	path := filepath.Join(conformanceDir, "conformance", "unpinned")
-	idp, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
-	if err != nil || idp.Valid || len(idp.Errors) != 1 || idp.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
-		!strings.HasSuffix(idp.Errors[0].Message, "Next: pacto lock") || !strings.Contains(idp.Next, "pacto validate --profile idp") {
-		t.Fatalf("%+v %v", idp, err)
+	platform, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
+	if err != nil || platform.Valid || len(platform.Errors) != 1 || platform.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
+		!strings.HasSuffix(platform.Errors[0].Message, "Next: pacto lock") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
+		t.Fatalf("%+v %v", platform, err)
 	}
 	for profile, unread := range map[string]bool{"": true, "hardened": false} {
 		res, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: profile})

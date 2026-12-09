@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: S3 subset
+  version: 1.0.0
+  description: The calls of the S3 API a service of the bucket offering relies on. Requests are signed with AWS Signature Version 4.
+servers:
+  - url: "{endpoint}"
+    variables:
+      endpoint:
+        default: http://bucket:8333
+        description: AWS_ENDPOINT_URL from the bucket's Secret
+paths:
+  /{bucket}:
+    parameters:
+      - {name: bucket, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: listObjectsV2
+      summary: List the objects of the bucket
+      parameters:
+        - {name: list-type, in: query, required: true, schema: {type: string, enum: ["2"]}}
+        - {name: prefix, in: query, schema: {type: string}}
+        - {name: continuation-token, in: query, schema: {type: string}}
+      responses:
+        "200": {description: The objects, as S3 ListBucketResult XML}
+  /{bucket}/{key}:
+    parameters:
+      - {name: bucket, in: path, required: true, schema: {type: string}}
+      - {name: key, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getObject
+      summary: Read an object
+      responses:
+        "200": {description: The object's bytes}
+        "404": {description: No such key}
+    put:
+      operationId: putObject
+      summary: Write an object, replacing any object at the key
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200": {description: Written}
+    delete:
+      operationId: deleteObject
+      summary: Delete an object; deleting a missing key succeeds
+      responses:
+        "204": {description: Deleted}

@@ -67,6 +67,7 @@
         "min": 70
       },
       "compliance": "compliant",
+      "vulnerabilities": {"status": "notAffected", "revision": "1.4.0", "lastScan": "2026-11-20T10:00:00Z"},
       "behind": {
         "goldenPath": "ghcr.io/acme/golden-paths/go-http-postgres",
         "version": "1.2.0",

@@ -1,0 +1,17 @@
+{
+  "certManager / no flux": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.certManager.install installs cert-manager through Flux: set platform.flux.install=true or install Flux first",
+  "certManager / not platform": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.certManager.install needs profile platform",
+  "certManager / scoped": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): scope namespace renders no ClusterRole: leave platform.certManager.install false",
+  "crossplane / no flux": "renders",
+  "crossplane / not platform": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.crossplane.install needs profile platform",
+  "crossplane / scoped": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): scope namespace renders no ClusterRole: leave platform.crossplane.install false",
+  "externalDNS / no flux": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.externalDNS.install installs external-dns through Flux: set platform.flux.install=true or install Flux first",
+  "externalDNS / not platform": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.externalDNS.install needs profile platform",
+  "externalDNS / scoped": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): scope namespace renders no ClusterRole: leave platform.externalDNS.install false",
+  "flux / no flux": "renders",
+  "flux / not platform": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.flux.install needs profile platform",
+  "flux / scoped": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): scope namespace renders no ClusterRole: leave platform.flux.install false",
+  "gateway / no flux": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.gateway.install installs Envoy Gateway through Flux: set platform.flux.install=true or install Flux first",
+  "gateway / not platform": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): platform.gateway.install needs profile platform",
+  "gateway / scoped": "Error: execution error at (pacto-operator/templates/deployment.yaml:1:4): scope namespace renders no ClusterRole: leave platform.gateway.install false"
+}

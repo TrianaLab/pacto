@@ -12,7 +12,6 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -96,6 +95,10 @@ func audited[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.Tool
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
+			if r.Path == "" {
+				c := *r
+				c.Path, r = t.Name, &c
+			}
 			return refusalResult(forTool(r, t.Name), nil), nil, nil
 		case err != nil:
 			return refusalResult(failed(t.Name, err.Error()), nil), nil, nil
@@ -124,28 +127,11 @@ func structuredOf(text string) any {
 	return map[string]any{"result": data}
 }
 
-// asRefusal is the refusal err is, wraps or, for a fleet query error, means:
-// a value the query refused is ArgumentInvalid at its argument and a name
-// the snapshot does not hold is NotFound.
-func asRefusal(err error) (*refusal.Refusal, bool) {
-	var (
-		invalid   *fleet.InvalidQueryError
-		missing   *fleet.NotFoundError
-		ambiguous *fleet.AmbiguousError
-		target    *fleet.TargetKeyAmbiguousError
-	)
-	switch {
-	case errors.As(err, &invalid):
-		return refusal.New(refusal.ArgumentInvalid, invalid.Field, err.Error()), true
-	case errors.As(err, &missing):
-		return refusal.New(refusal.NotFound, missing.Kind, err.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search"), true
-	case errors.As(err, &ambiguous):
-		return refusal.New(refusal.ArgumentInvalid, ambiguous.Kind, err.Error()), true
-	case errors.As(err, &target):
-		return refusal.New(refusal.ArgumentInvalid, "target", err.Error()), true
-	}
-	return refusal.As(err)
-}
+// asRefusal is the refusal err is, wraps or names with a "Code: why"
+// prefix (refusal.Of): a caller's mistake a remote caller reads as that
+// typed refusal, never the hidden cause of a failed call (sec-c p12 fixF).
+// One with no path is about the call, so its path is the tool (as failed).
+func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 
 // forTool is r with its MCP next step naming tool where the catalog says
 // "the same tool" (an argument or cursor refusal), so the agent reads the
@@ -240,6 +226,11 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 			attrs = append(attrs, "snapshotId", note.snapshotID)
 		}
 		logging.LoggerFromContext(ctx).Info("mcp tool call", attrs...)
+		if err != nil && !refused && refusal.IsRemote(ctx) {
+			// A remote caller reads fixed words, never what a registry or
+			// cluster answered (sec-c p12 F4); the cause is logged.
+			err = errors.New(refusal.Cause(ctx, err))
+		}
 		return res, out, err
 	}
 }

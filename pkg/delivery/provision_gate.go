@@ -100,7 +100,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -153,6 +153,16 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 			notes = append(notes, note{Fail, refusal.ProvisionTooLarge, "ask a person to split the contract's configurations", u})
 			continue
 		}
+		if msg, ok := strings.CutPrefix(u, string(refusal.WrapValuesUnobservable)+": "); ok {
+			e, _ := refusal.Lookup(refusal.WrapValuesUnobservable)
+			notes = append(notes, note{Unknown, refusal.WrapValuesUnobservable, e.Next, msg})
+			continue
+		}
+		if code, ok := interfaceRefusal(u); ok {
+			e, _ := refusal.Lookup(code)
+			notes = append(notes, note{Fail, code, e.Next, u})
+			continue
+		}
 		notes = append(notes, note{result: Unknown, msg: u})
 	}
 	return gateVerdict(GateProvisionTarget, short(in.Spec.Params.To)+" runs in "+in.Stage.Environment, notes)
@@ -175,15 +185,22 @@ func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
 // the installation accepts it, its version is inside the dependency's range
 // and it meets what the dependency requires; and, for an offering that names
 // its producers, only once the cluster it renders on holds the producer for
-// the Stage's environment (producerNotes).
+// the Stage's environment (producerNotes). The adapter an implementing
+// offering binds must pass the conformance kit's static leg again here and
+// carry a current, trusted conformance proof (adapterNotes).
 func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, r := range planned(in, plan) {
 		notes = append(notes, offeringNotes(in, r)...)
 	}
 	for _, c := range plan.Changes {
-		if c.Action != ProvisionDelete && c.RendersOn != "" {
-			notes = append(notes, producerNotes(in, c, in.To.ConfigRefs[c.Configuration].OfferingFS)...)
+		if c.Action == ProvisionDelete {
+			continue
+		}
+		r := in.To.ConfigRefs[c.Configuration]
+		notes = append(notes, adapterNotes(in, c, r)...)
+		if c.RendersOn != "" {
+			notes = append(notes, producerNotes(in, c, r)...)
 		}
 	}
 	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
@@ -309,13 +326,16 @@ func parameterNotes(r validation.ResolvedConfigRef, refs validation.ConfigRefs, 
 	if given != nil && !isMap {
 		return []note{{Fail, refusal.TierNotTunable, next, subject + ": environment " + env + " replaces the values whole, and an environment changes only tunable fields"}}
 	}
+	out := adapterValueNotes(r, defaults, values, env, subject, next)
+	if r.Adapters != nil { // the adapters' extensions schemas judge extensions, never the core
+		defaults, values = withoutExtensions(defaults), withoutExtensions(values)
+	}
 	input := block.Input{Block: block.Block{Kind: block.KindOffering, Name: r.Offering.Service.Offering, Params: doc}, Values: defaults,
 		Facts: block.Facts{Allowed: lists}, Refs: refs}
 	if values != nil {
 		input.Environments = map[string]map[string]any{env: values}
 	}
 	refused, unchecked := block.Checked(context.Background(), input)
-	var out []note
 	for _, f := range refused {
 		out = append(out, note{Fail, f.Code, next, subject + ": " + f.Error()})
 	}
@@ -615,7 +635,8 @@ func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
 }
 
 // provisionInProduction reports whether the Stage's environment is
-// production, a rung that ends the ladder, or cannot be told apart from it.
+// production, a rung that ends the ladder (never a temporary one), or cannot
+// be told apart from it.
 func provisionInProduction(in PlanInput) bool {
 	env := in.Stage.Environment
 	lifetime := ""
@@ -623,7 +644,11 @@ func provisionInProduction(in PlanInput) bool {
 		lifetime = environment(in.To, env).Lifetime
 	}
 	onLadder := slices.ContainsFunc(in.Ladder, func(r string) bool { return SameEnvironment(r, env) })
-	return ProductionEnvironment(env, in.Production) || productionUnclear(env, lifetime, onLadder)
+	ends := in.Production
+	if lifetime == contract.EnvironmentTemporary {
+		ends = nil // a temporary environment never ends a ladder: only its name makes it production
+	}
+	return ProductionEnvironment(env, ends) || productionUnclear(env, lifetime, onLadder)
 }
 
 // provisionQuestion asks a person about the changes, destructive ones first,

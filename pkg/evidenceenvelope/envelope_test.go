@@ -1,10 +1,17 @@
 package evidenceenvelope
 
 import (
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +79,7 @@ func badObsEnvelope() Envelope {
 	return e
 }
 
-func mustSign(t *testing.T, e Envelope, key ed25519.PrivateKey) Envelope {
+func mustSign(t *testing.T, e Envelope, key crypto.Signer) Envelope {
 	t.Helper()
 	signed, err := Sign(e, key)
 	if err != nil {
@@ -277,7 +284,7 @@ func TestMapTrustStore(t *testing.T) {
 	ts := MapTrustStore{"key-1": TrustEntry{PublicKey: pub, ProducerID: "prod-1"}}
 
 	got, ok := ts.Entry("key-1")
-	if !ok || !got.PublicKey.Equal(pub) || got.ProducerID != "prod-1" {
+	if !ok || !pub.Equal(got.PublicKey) || got.ProducerID != "prod-1" {
 		t.Fatalf("Entry(hit) = %+v, %v", got, ok)
 	}
 	if _, ok := ts.Entry("missing"); ok {
@@ -520,5 +527,113 @@ func TestAuthorizeExtensionRefTable(t *testing.T) {
 				t.Errorf("Verify = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// failingSigner holds an Ed25519 public key but cannot sign.
+type failingSigner struct{ crypto.Signer }
+
+func (failingSigner) Sign(_ io.Reader, _ []byte, _ crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.New("hsm offline")
+}
+
+// TestSignVerifyMLDSA: an envelope signed with an ML-DSA key verifies under
+// its trusted key, deterministically, and never under a key of another
+// algorithm or parameter set (sec-c SEC-C-095).
+func TestSignVerifyMLDSA(t *testing.T) {
+	edPriv, edPub := keyPair(1)
+	for _, params := range []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()} {
+		t.Run(params.String(), func(t *testing.T) {
+			priv, _ := mldsa.GenerateKey(params)
+			signed := mustSign(t, baseEnvelope(), priv)
+			if signed.Signature.Algorithm != params.String() {
+				t.Fatalf("algorithm = %q, want %q", signed.Signature.Algorithm, params.String())
+			}
+			if again := mustSign(t, baseEnvelope(), priv); again.Signature.Value != signed.Signature.Value {
+				t.Error("re-signing the same envelope with ML-DSA changed the signature")
+			}
+			trusted := MapTrustStore{"key-1": TrustEntry{PublicKey: priv.PublicKey(), ProducerID: "prod-1"}}
+			if err := Verify(signed, trusted, validNow); err != nil {
+				t.Fatalf("Verify = %v", err)
+			}
+			other := mldsa.MLDSA44()
+			if params == other {
+				other = mldsa.MLDSA65()
+			}
+			otherKey, _ := mldsa.GenerateKey(other)
+			edSigned := mustSign(t, baseEnvelope(), edPriv)
+			for name, c := range map[string]struct {
+				e   Envelope
+				pub crypto.PublicKey
+			}{
+				"under an Ed25519 key":           {signed, edPub},
+				"under another parameter set":    {signed, otherKey.PublicKey()},
+				"Ed25519 envelope, ML-DSA key":   {edSigned, priv.PublicKey()},
+				"claimed Ed25519, signed ML-DSA": {withAlgorithm(signed, AlgorithmEd25519), edPub},
+				"mislabelled, its own key":       {withAlgorithm(signed, AlgorithmEd25519), priv.PublicKey()},
+				"claimed ML-DSA, signed Ed25519": {withAlgorithm(edSigned, params.String()), priv.PublicKey()},
+			} {
+				ts := MapTrustStore{"key-1": TrustEntry{PublicKey: c.pub, ProducerID: "prod-1"}}
+				if err := Verify(c.e, ts, validNow); err == nil {
+					t.Errorf("%s: Verify accepted the envelope", name)
+				}
+			}
+		})
+	}
+}
+
+func withAlgorithm(e Envelope, alg string) Envelope {
+	s := *e.Signature
+	s.Algorithm = alg
+	e.Signature = &s
+	return e
+}
+
+func TestSignRefusesOtherKeysAndSignerErrors(t *testing.T) {
+	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if _, err := Sign(baseEnvelope(), ec); !errors.Is(err, ErrBadAlgorithm) {
+		t.Errorf("Sign(ECDSA) = %v, want ErrBadAlgorithm", err)
+	}
+	priv, _ := keyPair(1)
+	if _, err := Sign(baseEnvelope(), failingSigner{priv}); err == nil {
+		t.Error("Sign kept going after the signer failed")
+	}
+	if VerifyMessage(ec.Public(), []byte("m"), []byte("s")) {
+		t.Error("VerifyMessage accepted an ECDSA key")
+	}
+}
+
+func TestPublicKeyBytesRoundTrip(t *testing.T) {
+	_, edPub := keyPair(1)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	edDER, _ := x509.MarshalPKIXPublicKey(edPub)
+	for name, c := range map[string]struct {
+		raw  []byte
+		want crypto.PublicKey
+	}{
+		"raw Ed25519":  {PublicKeyBytes(edPub), edPub},
+		"PKIX Ed25519": {edDER, edPub},
+		"PKIX ML-DSA":  {PublicKeyBytes(ml.PublicKey()), ml.PublicKey()},
+	} {
+		got, err := ParsePublicKeyBytes(c.raw)
+		if err != nil || Algorithm(got) != Algorithm(c.want) || !c.want.(interface{ Equal(crypto.PublicKey) bool }).Equal(got) {
+			t.Errorf("%s: ParsePublicKeyBytes = %v, %v", name, got, err)
+		}
+	}
+	if len(PublicKeyBytes(edPub)) != ed25519.PublicKeySize {
+		t.Error("an Ed25519 key no longer encodes as its raw 32 bytes")
+	}
+	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ecDER, _ := x509.MarshalPKIXPublicKey(ec.Public())
+	if PublicKeyBytes(ec.Public()) != nil {
+		t.Error("PublicKeyBytes encoded an ECDSA key")
+	}
+	for name, raw := range map[string][]byte{"ECDSA": ecDER, "garbage": []byte("nope")} {
+		if _, err := ParsePublicKeyBytes(raw); err == nil {
+			t.Errorf("ParsePublicKeyBytes accepted %s", name)
+		}
+	}
+	if Algorithm(ed25519.PublicKey([]byte("short"))) != "" {
+		t.Error("a short Ed25519 key has an algorithm")
 	}
 }

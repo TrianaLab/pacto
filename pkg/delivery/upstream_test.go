@@ -136,3 +136,18 @@ func TestUpstreamRefusesAnUnrecordableStandIn(t *testing.T) {
 		t.Fatalf("an acknowledged stand-in no longer stops the follower: %+v %q", s, why)
 	}
 }
+
+// The remote view carries when its newest verified record finished, as a
+// local Stage stamps status.verifiedAt: the next wave waits after it.
+func TestUpstreamCarriesVerifiedAt(t *testing.T) {
+	recs := []StoredRecord{
+		upstreamRecord(1, "", TypePromote, dA, Succeeded, Verified, false),
+		upstreamRecord(2, "r1", TypePromote, dB, Succeeded, AcceptedUnknown, false), // not verified: no stamp
+	}
+	recs[0].Statement.Predicate.Time.Finished = "2026-12-04T10:00:00Z"
+	recs[1].Statement.Predicate.Time.Finished = "2026-12-04T11:00:00Z"
+	s, why := UpstreamFromRecords(recs, RecordMark{}, nil)
+	if why != "" || s.VerifiedAt != "2026-12-04T10:00:00Z" {
+		t.Fatalf("got %+v %q", s, why)
+	}
+}

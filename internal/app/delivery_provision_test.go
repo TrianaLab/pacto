@@ -32,18 +32,18 @@ func TestClientPlanSourcesProvision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := (planSources{d}).Contract(ctx, *stage, "oci://reg/pactos/payments@"+dlD); r.Bundle == nil || r.Bundle.Contract.Service.Version != "1.1.0" || r.Digest != dlD {
+	if r := (planSources{d: d}).Contract(ctx, *stage, "oci://reg/pactos/payments@"+dlD); r.Bundle == nil || r.Bundle.Contract.Service.Version != "1.1.0" || r.Digest != dlD {
 		t.Fatalf("contract: %+v", r)
 	}
 	gone := *stage
 	gone.Spec.ApplyRef = delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: "gone"}
-	if r := (planSources{d}).Contract(ctx, gone, "oci://reg/pactos/payments@"+dlD); r.Bundle != nil || !strings.Contains(r.Err, "gone") {
+	if r := (planSources{d: d}).Contract(ctx, gone, "oci://reg/pactos/payments@"+dlD); r.Bundle != nil || !strings.Contains(r.Err, "gone") {
 		t.Fatalf("unreadable applier: %+v", r)
 	}
-	if got := (planSources{d}).Offerings(ctx, *stage, []string{"x"}); got != nil {
+	if got := (planSources{d: d}).Offerings(ctx, *stage, []string{"x"}); got != nil {
 		t.Errorf("no checker: %+v", got)
 	}
-	if raws, why := (planSources{d}).Provisioned(ctx); raws != nil || why != noProvisioningReports {
+	if raws, why := (planSources{d: d}).Provisioned(ctx); raws != nil || why != noProvisioningReports {
 		t.Errorf("no reader: %+v %q", raws, why)
 	}
 	var asked []string
@@ -54,13 +54,13 @@ func TestClientPlanSourcesProvision(t *testing.T) {
 	d.Provisioned = func(context.Context) ([]fleet.RawProvisioning, string) {
 		return []fleet.RawProvisioning{{Service: "orders"}}, ""
 	}
-	if got := (planSources{d}).Offerings(ctx, *stage, []string{"x"}); len(got) != 1 || !slices.Equal(asked, []string{"x"}) {
+	if got := (planSources{d: d}).Offerings(ctx, *stage, []string{"x"}); len(got) != 1 || !slices.Equal(asked, []string{"x"}) {
 		t.Errorf("checker: %+v %v", got, asked)
 	}
-	if got := (planSources{d}).Offerings(ctx, *stage, nil); got != nil {
+	if got := (planSources{d: d}).Offerings(ctx, *stage, nil); got != nil {
 		t.Errorf("no refs: %+v", got)
 	}
-	if raws, why := (planSources{d}).Provisioned(ctx); len(raws) != 1 || why != "" {
+	if raws, why := (planSources{d: d}).Provisioned(ctx); len(raws) != 1 || why != "" {
 		t.Errorf("reader: %+v %q", raws, why)
 	}
 }

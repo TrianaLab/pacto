@@ -323,7 +323,7 @@ func (q *Query) servicesWithoutRepository() int {
 	}
 	n := 0
 	for k, s := range q.snap.Services {
-		n += b2i(!s.Inferred() && !s.Template && !named[k])
+		n += b2i(!s.Inferred() && !s.Template && s.listed() && !named[k])
 	}
 	return n
 }

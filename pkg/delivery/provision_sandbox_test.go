@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -176,15 +177,42 @@ func TestSandboxStalePlanDigestRefused(t *testing.T) {
 	}
 }
 
-// TestPinnedBundleResolvesOnlyItsRef: a sandbox resolves no reference but
-// its offering's.
+// TestPinnedBundleResolvesOnlyItsRef: with no resolver the offering was
+// read with, a sandbox resolves no reference but its offering's.
 func TestPinnedBundleResolvesOnlyItsRef(t *testing.T) {
 	b := sandboxOffering().Bundle
-	p := pinnedBundle{"oci://a", b}
+	p := pinnedBundle{"oci://a", b, nil}
 	if got, err := p.ResolveBundle(context.Background(), "oci://a"); err != nil || got != b {
 		t.Fatalf("pinned: %v %v", got, err)
 	}
 	if _, err := p.ResolveBundle(context.Background(), "oci://b"); err == nil {
 		t.Fatal("another reference resolved")
+	}
+}
+
+// TestSandboxReadsTheAdaptersItsOfferingBinds: a sandbox of an implementing
+// offering reads its interface and the adapters its producers file binds
+// through the registry the offering was read from, so the adapter the
+// sandbox renders through is bound, never "could not be read".
+func TestSandboxReadsTheAdaptersItsOfferingBinds(t *testing.T) {
+	iface, cnpg := kitFixture(t, "interface"), cnpgFixture(t)
+	core := iface.Files["configuration/provisioning.schema.json"]
+	o := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.0.0", Offering: "postgresql",
+		Implements: &contract.Implements{Ref: "oci://" + ifaceAt}}, Configurations: []contract.Configuration{{Name: "default", Schema: "configuration/schema.json"}}}
+	reg := mapRegistry{
+		"reg.example/offerings/postgresql@" + c3: {Contract: o, FS: fstest.MapFS{"configuration/schema.json": {Data: core},
+			producer.OfferingFile: {Data: []byte("adapter: " + cnpgRepo + "@" + cnpgDigest + "\n")}}},
+		ifaceAt:                     {Contract: iface.Contract, FS: filesMap(iface.Files)},
+		cnpgRepo + "@" + cnpgDigest: {Contract: cnpg.Contract, FS: filesMap(cnpg.Files)},
+	}
+	sb := &SandboxParams{Offering: "postgresql", OfferingRepository: "reg.example/offerings/postgresql", OfferingDigest: c3,
+		Configuration: "sandbox-postgresql-x1", Values: sandboxValues(), Expires: now.Add(time.Hour).Format(time.RFC3339)}
+	to := SandboxRevision(t.Context(), sb, ResolveContract(t.Context(), reg, "oci://"+sb.Ref()))
+	r := to.ConfigRefs[sb.Configuration]
+	if r.Interface == nil || r.Adapters == nil || r.Adapters.Partial {
+		t.Fatalf("interface %v, adapters %+v", r.Interface, r.Adapters)
+	}
+	if _, read := r.Adapters.ByRef[cnpgRepo+"@"+cnpgDigest]; !read {
+		t.Fatalf("adapters %+v", r.Adapters.ByRef)
 	}
 }

@@ -12,7 +12,7 @@ import (
 // and any other path is refused at it naming the paths; adopt_live and
 // reset go only with a kind that reads what runs (A36).
 func TestChangeShape(t *testing.T) {
-	ladder := withEditPaths(KindSpec{Kind: KindLadder}, LadderEditPaths)
+	ladder := KindSpec{Kind: KindLadder, EditPaths: LadderEditPaths}
 	for _, key := range []string{"environments.dev.offerings", "ladders.default.gates.dev-production", "assignments"} {
 		if r := shapeOf(ladder, Change{Edit: &Edit{Set: map[string]any{key: true}}}); r != nil {
 			t.Errorf("%s: %v", key, r)

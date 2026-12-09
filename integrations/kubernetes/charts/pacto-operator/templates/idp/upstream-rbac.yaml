@@ -1,6 +1,6 @@
 {{- /*
 The RBAC of Envoy Gateway, cert-manager and external-dns under
-idp.gateway.install, idp.certManager.install and idp.externalDNS.install: the
+platform.gateway.install, platform.certManager.install and platform.externalDNS.install: the
 upstream chart pinned in files/<product>/VERSION, its ClusterRoles, Roles and
 bindings rendered by hack/vendor-idp-rbac.sh with the release name, namespace
 and values the operator gives its HelmRelease. Kubernetes lets an account

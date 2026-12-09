@@ -107,7 +107,7 @@ func jsonExitOf(err error) exitDoc {
 	if errors.As(err, &exit) {
 		return exitDoc{Code: exit.Code, Reason: exit.Reason}
 	}
-	r, _ := refusal.As(err)
+	r, _ := refusal.Of(err)
 	return exitDoc{Code: 1, Reason: err.Error(), Refusal: r}
 }
 

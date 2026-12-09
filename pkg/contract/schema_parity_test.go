@@ -287,8 +287,10 @@ func constVocabulary(g *ast.GenDecl) (names, vals []string) {
 // while reading a bundle rather than values anyone writes in one, so the schema
 // has nothing to constrain.
 var vocabulariesWithoutSchemaEnum = map[string]string{
-	"config,environment-offering,policy": "ReferenceKind*: which section a reference was found in",
-	"dri,team":                           "OwnerKind*: which of owner's mutually exclusive fields was set",
+	"config,environment-offering,implements,policy": "ReferenceKind*: which section a reference was found in",
+	"dependency,interface":                          "DeclarationKind*: which section a repeated name was declared in",
+	"extensions,provisioning":                       "CoreConfiguration and ExtensionsConfiguration: the configuration names Pacto reads an interface core and an adapter's extensions from",
+	"dri,team":                                      "OwnerKind*: which of owner's mutually exclusive fields was set",
 	// Coverage* states live in pacto.inferred.yaml, a non-contract format the
 	// strict decoder checks, never in pacto.yaml.
 	"complete,failed,partial":  "Coverage*: how completely a cluster read saw a source, in the inferred record",

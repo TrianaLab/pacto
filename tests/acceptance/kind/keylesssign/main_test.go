@@ -40,7 +40,7 @@ func TestRunSignsWhatTheDerivedRuleAccepts(t *testing.T) {
 	const repo = "https://github.com/acme/payments"
 	rootFile := filepath.Join(t.TempDir(), "trusted_root.json")
 	if err := run(t.Context(), testutil.New(t), rootFile, host, repo+"/.github/workflows/release.yml@refs/heads/main",
-		"https://token.actions.githubusercontent.com", repo, "refs/heads/main", []string{"apps/payments@" + d}); err != nil {
+		"https://token.actions.githubusercontent.com", repo, "refs/heads/main", false, "", []string{"apps/payments@" + d}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(rootFile)
@@ -54,10 +54,10 @@ func TestRunSignsWhatTheDerivedRuleAccepts(t *testing.T) {
 	if v.Verdict != delivery.VerdictAccepted || v.Source != delivery.PublisherSourceRule {
 		t.Fatalf("verdict %+v", v)
 	}
-	if err := run(t.Context(), testutil.New(t), rootFile, host, "s", "i", repo, "r", []string{"no-digest"}); err == nil {
+	if err := run(t.Context(), testutil.New(t), rootFile, host, "s", "i", repo, "r", false, "", []string{"no-digest"}); err == nil {
 		t.Error("a ref with no digest signed")
 	}
-	if err := run(t.Context(), testutil.New(t), "", host, "s", "i", repo, "r", nil); err == nil {
+	if err := run(t.Context(), testutil.New(t), "", host, "s", "i", repo, "r", false, "", nil); err == nil {
 		t.Error("no root file and no refs ran")
 	}
 }
@@ -137,5 +137,25 @@ func TestServedPersonSignsOnlyAfterALogin(t *testing.T) {
 	}
 	if id := delivery.Classified(delivery.PublisherIdentity{Subject: email, Issuer: idp.URL}, nil); id.Class != delivery.ClassHuman {
 		t.Errorf("the login reads as %s (%s), not a person", id.Class, id.ClassifiedBy)
+	}
+}
+
+// TestServeWithoutAPersonWritesRootAndURLs: -serve without -person names the
+// private Sigstore a person's pacto command signs against with any token.
+func TestServeWithoutAPersonWritesRootAndURLs(t *testing.T) {
+	dir := t.TempDir()
+	rootFile, env := filepath.Join(dir, "root.json"), filepath.Join(dir, "sigstore.env")
+	if err := serve(env, rootFile, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(env)
+	if !strings.HasPrefix(string(got), "FULCIO_URL=http://") || !strings.Contains(string(got), "\nTSA_URL=http://") || strings.Contains(string(got), "OIDC_ISSUER") {
+		t.Fatalf("%q", got)
+	}
+	if raw, _ := os.ReadFile(rootFile); len(raw) == 0 {
+		t.Fatal("the trusted root was not written")
+	}
+	if serve(env, "", "") == nil {
+		t.Fatal("serve without -root wrote nothing and said nothing")
 	}
 }

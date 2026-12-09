@@ -1,0 +1,15 @@
+{
+  "$comment": "Agent access: which agent identities may call which tools, in which namespaces and environments. Any widening needs a person.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-tier": "sensitive-person",
+  "required": ["identities", "tools", "namespaces"],
+  "properties": {
+    "identities": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 253}, "description": "Agent subjects from the OIDC issuers in Settings."},
+    "tools": {"type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": {"type": "string", "pattern": "^pacto_[a-z0-9_]+$", "maxLength": 64}, "description": "Tools from tools/list, narrowing only."},
+    "namespaces": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?|\\*)$"}},
+    "environments": {"type": "array", "maxItems": 50, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}},
+    "operations": {"type": "array", "maxItems": 50, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}, "description": "Operations the agent may prepare; a person approves and runs each."},
+    "maxChangesPerDay": {"type": "integer", "minimum": 0, "maximum": 1000}
+  }
+}

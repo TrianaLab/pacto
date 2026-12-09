@@ -255,6 +255,7 @@ type targetFixture struct {
 	Kind            string            `yaml:"kind" json:"kind"`
 	Name            string            `yaml:"name" json:"name"`
 	Service         string            `yaml:"service" json:"service"`
+	Domain          string            `yaml:"domain,omitempty" json:"domain,omitempty"`
 	Labels          map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 	RequestedRef    string            `yaml:"requestedRef,omitempty" json:"requestedRef,omitempty"`
 	ResolvedRef     string            `yaml:"resolvedRef,omitempty" json:"resolvedRef,omitempty"`
@@ -356,6 +357,7 @@ func (t targetFixture) toRaw() fleet.RawTarget {
 		Name:            t.Name,
 		Labels:          t.Labels,
 		Service:         t.Service,
+		Domain:          t.Domain,
 		RequestedRef:    t.RequestedRef,
 		ResolvedRef:     t.ResolvedRef,
 		Digest:          t.Digest,

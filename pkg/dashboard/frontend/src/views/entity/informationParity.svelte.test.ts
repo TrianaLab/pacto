@@ -23,6 +23,7 @@ vi.mock('../../lib/api.ts', async (importOriginal) => {
   return {
     ...actual,
     api: {
+      deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }),
       fleetEntityDetail: (...a: unknown[]) => detailFn(...a),
       fleetRevisionDocument: (...a: unknown[]) => docFn(...a),
       fleetEntities: (...a: unknown[]) => entitiesFn(...(a as [])),

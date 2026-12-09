@@ -40,6 +40,8 @@ func Entity(kind fleet.EntityKind, key string) string {
 		return routeEntity("repositories", key)
 	case fleet.KindEnvironment:
 		return routeEntity("environments", key)
+	case fleet.KindInterface, fleet.KindAdapter:
+		return routeEntity("services", key) // keyed by the service that publishes it
 	default:
 		return Root
 	}

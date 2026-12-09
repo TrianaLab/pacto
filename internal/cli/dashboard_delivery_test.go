@@ -26,6 +26,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -187,6 +188,32 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	expect(t, isRefusal(err, http.StatusServiceUnavailable), "a timeout says the cluster is unreachable: %v", err)
 	err = deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == refusal.ClusterRefused, "a VAP refusal keeps its status and message: %v", err)
+	// The API server's text is a cause kept apart: served, it reads fixed
+	// words (sec-c p12 fixF item 2).
+	served := err.(*dashboard.DeliveryError).Served()
+	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "Forbidden: "),
+		"the API server's text is the cause: %q served %q", err, served.Message)
+	// Delivery's own words reach a remote caller; an error it wraps (a
+	// registry, cluster or signing call) is a cause kept apart (sec-c p12 fixG).
+	err = deliveryRefusalOf(fmt.Errorf("read the Stage prod/payments: %w", errors.New("dial tcp 10.0.0.1:443: connection refused")))
+	served = err.(*dashboard.DeliveryError).Served()
+	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "10.0.0.1") &&
+		served.Message == "read the Stage prod/payments: "+refusal.CauseHidden, "a wrapped cause is kept apart: %q served %q", err, served.Message)
+	// Several causes (errors.Join, several %w) each stay apart from the
+	// words delivery adds around them (sec-c p12 fixH).
+	dial, sign := errors.New("dial tcp 10.0.0.1:443: connection refused"), errors.New("x509: certificate signed by 10.0.0.2")
+	for in, want := range map[error]string{
+		errors.Join(fmt.Errorf("consumers in member eu are unknown: %w", dial), errors.New("the policy names no signer")): "consumers in member eu are unknown; the policy names no signer: " + refusal.CauseHidden,
+		fmt.Errorf("the Stage prod/payments was not read: %w; its policy: %w", dial, sign):                                "the Stage prod/payments was not read; its policy: " + refusal.CauseHidden,
+		fmt.Errorf("%w; %w", dial, sign): "delivery refused the request: " + refusal.CauseHidden,
+		errors.Join(errors.New("the Stage prod/payments is frozen"), errors.New("the Stage prod/payments has no owner")): "the Stage prod/payments is frozen; the Stage prod/payments has no owner",
+	} {
+		served = deliveryRefusalOf(in).(*dashboard.DeliveryError).Served()
+		expect(t, served.Message == want, "%q served %q, want %q", in, served.Message, want)
+	}
+	err = deliveryRefusalOf(errors.New("the Stage prod/payments holds no such operation"))
+	served = err.(*dashboard.DeliveryError).Served()
+	expect(t, served.Message == "the Stage prod/payments holds no such operation", "delivery's own words stay whole: %q", served.Message)
 	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
 	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
 		"an agent naming no person is a 403 with its code: %v", err)
@@ -198,17 +225,25 @@ func TestDashDeliveryDescribeCache(t *testing.T) {
 	ctx := context.Background()
 	stages, _ := api.Stages(ctx, "prod")
 	r := api.Describe(ctx, &stages[0], cliB)
-	expect(t, r.Bundle != nil && len(id.revisions) == 1, "describe %+v", r)
+	key := func(s delivery.StageObject, d string) string {
+		return s.Spec.ApplyRef.Name + "/" + s.Metadata.Namespace + "@" + d
+	}
+	_, kept := id.revisions.Get(key(stages[0], cliB))
+	expect(t, r.Bundle != nil && kept, "describe %+v", r)
 	expect(t, api.Describe(ctx, &stages[0], cliB).Bundle == r.Bundle, "a second describe is cached")
 	gone := stages[0]
 	gone.Spec.ApplyRef.Name = "missing"
 	api.Describe(ctx, &gone, cliA)
-	expect(t, len(id.revisions) == 1, "a failed read is not cached")
+	_, kept = id.revisions.Get(key(gone, cliA))
+	expect(t, !kept, "a failed read is not cached")
+	id.revisions = boundedmap.Map[string, delivery.Revision]{}
 	for i := 0; i < maxRevisions; i++ {
-		id.revisions[string(rune(i))] = delivery.Revision{}
+		id.revisions.Put(string(rune(i)), delivery.Revision{}, maxRevisions)
 	}
 	api.Describe(ctx, &stages[0], cliA)
-	expect(t, len(id.revisions) == 1, "a full cache resets: %d", len(id.revisions))
+	_, filler := id.revisions.Get(string(rune(0)))
+	_, kept = id.revisions.Get(key(stages[0], cliA))
+	expect(t, !filler && kept, "a full cache resets")
 }
 
 // The published config schema names only variables the dashboard reads: every

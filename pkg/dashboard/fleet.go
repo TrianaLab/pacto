@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // capabilitiesOutput reports which optional capabilities the running host has
@@ -44,6 +45,12 @@ type capabilitiesOutput struct {
 		// PortalCreateURL is where a configured developer portal creates a
 		// service; the Create service panel offers it first.
 		PortalCreateURL string `json:"portalCreateURL,omitempty" doc:"Where the configured developer portal creates a service; empty without one"`
+		// Blocks: the block routes are served; SettingsWrite: this caller
+		// may also plan and publish the installation's settings here (a
+		// local dashboard with block writes; a shared one plans a block
+		// only from a subject, so its Settings page is read-only).
+		Blocks        bool `json:"blocks" doc:"The building-block routes (/api/block/*) are served"`
+		SettingsWrite bool `json:"settingsWrite" doc:"This caller may plan and publish the installation's settings from this dashboard"`
 		// Installation is the one answer pacto_capabilities gives too.
 		Installation fleet.Installation `json:"installation" doc:"How this installation runs: its profile, registry, delivery, provisioning engine, clusters and MCP endpoint, each with where Pacto learned it and when"`
 	}
@@ -106,8 +113,18 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)
 	out.Body.CreateService = s.opts.CreateService != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.PortalCreateURL = s.opts.PortalCreateURL
+	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(a.Mode)
 	out.Body.Installation = q.Installation(in)
 	return out, nil
+}
+
+// blockCapabilities is whether the block routes are served and whether the
+// caller may plan and publish the installation's settings here: a local
+// dashboard with block writes (a shared one plans a block only from a
+// subject in the viewer's view).
+func (s *Server) blockCapabilities(mode string) (blocks, settingsWrite bool) {
+	blocks = s.opts.Blocks != nil
+	return blocks, blocks && s.opts.BlockWrites != nil && mode == "local"
 }
 
 // installationInput is what this dashboard knows for capabilities.installation:
@@ -131,7 +148,7 @@ func (s *Server) installationInput(ctx context.Context, mode string) fleet.Insta
 	}
 	if s.opts.ClusterJoins != nil {
 		l, err := s.opts.ClusterJoins(ctx)
-		productview.InstallationPending(&in, l, err)
+		productview.InstallationPending(ctx, &in, l, err)
 	}
 	return in
 }
@@ -304,6 +321,8 @@ func (s *Server) fleetSearch(ctx context.Context, in *fleetSearchInput) (*fleetS
 
 type fleetServiceDetailInput struct {
 	Key string `query:"key" required:"true" doc:"Domain-qualified ServiceKey (or a unique service name)"`
+	// ErrorBudget reads delivery as the caller; the answer is never cached.
+	ErrorBudget bool `query:"errorBudget" doc:"Also read, as you, the error budget the delivery promoter last read on each Stage of the service (errorBudgets)"`
 }
 
 type fleetServiceDetailOutput struct {
@@ -318,6 +337,10 @@ func (s *Server) fleetServiceDetail(ctx context.Context, in *fleetServiceDetailI
 	view, err := q.GetService(in.Key)
 	if err != nil {
 		return nil, fleetLookupError(err)
+	}
+	if in.ErrorBudget {
+		b := s.stageErrorBudgets(ctx, view.Service.Key)
+		view.ErrorBudgets = &b
 	}
 	return &fleetServiceDetailOutput{Body: view}, nil
 }
@@ -361,6 +384,21 @@ func fleetLookupError(err error) error {
 // reason and one "candidates" detail per target the caller may see (its key
 // and label), and
 // returns nil for any other error. Name ambiguity stays 422 in each caller.
+// fleetRefusal is a fleet query error as the refusal the CLI and MCP answer
+// for it (pkg/fleet errors unwrap to one): NotFound is 404, any other code
+// 400. An error that is no refusal is answered as it is.
+func fleetRefusal(err error) error {
+	r, ok := refusal.As(err)
+	if !ok {
+		return err
+	}
+	status := http.StatusBadRequest
+	if r.Code == refusal.NotFound {
+		status = http.StatusNotFound
+	}
+	return FromRefusal(status, r)
+}
+
 func ambiguousTargetKey(err error) error {
 	var amb *fleet.TargetKeyAmbiguousError
 	if !errors.As(err, &amb) {
@@ -477,6 +515,8 @@ func (s *Server) fleetFederation(ctx context.Context, in *fleetFederationInput) 
 
 type fleetInstallationsInput struct {
 	Installation string `query:"installation" doc:"One child installation: its services by domain, paged"`
+	Text         string `query:"text" doc:"With installation, the child's services whose name or domain holds this text"`
+	Service      string `query:"service" doc:"With installation, the one child service of this name or domain/name; absent from the child answers 404"`
 	Limit        int    `query:"limit"`
 	Offset       int    `query:"offset"`
 }
@@ -490,9 +530,9 @@ func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsI
 	if err != nil {
 		return nil, err
 	}
-	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Limit: in.Limit, Offset: in.Offset})
+	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
 	if err != nil {
-		return nil, huma.Error404NotFound(err.Error())
+		return nil, fleetRefusal(err)
 	}
 	return &fleetInstallationsOutput{Body: res}, nil
 }
@@ -545,7 +585,7 @@ func (s *Server) fleetImpact(ctx context.Context, in *fleetImpactInput) (*fleetI
 	}
 	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), snap, in.Old, in.New, in.IncludeObserved)
 	if err != nil {
-		return nil, impactHTTPError(err)
+		return nil, impactHTTPError(ctx, err)
 	}
 	return &fleetImpactOutput{Body: res}, nil
 }
@@ -554,22 +594,25 @@ func (s *Server) fleetImpact(ctx context.Context, in *fleetImpactInput) (*fleetI
 // reference is the caller's fault (422), a missing artifact is 404, a rejected
 // credential is non-retryable (403), registry network issues and fleet snapshot
 // build failures are transient (503), and anything else falls through to 503.
-func impactHTTPError(err error) error {
+//
+// A restricted caller reads no credential, network or registry answer the
+// server got with its own credentials (refusal.Cause): the 403 and 503 read
+// fixed words for it, and the cause is logged.
+func impactHTTPError(ctx context.Context, err error) error {
 	var invalidRef *oci.InvalidRefError
 	var invalidBundle *oci.InvalidBundleError
 	var noMatch *oci.NoMatchingVersionError
 	var notFound *oci.ArtifactNotFoundError
 	var authErr *oci.AuthenticationError
-	var unreachable *oci.RegistryUnreachableError
 	switch {
 	case errors.As(err, &invalidRef), errors.As(err, &noMatch), errors.As(err, &invalidBundle):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.As(err, &notFound):
 		return huma.Error404NotFound(err.Error())
 	case errors.As(err, &authErr):
-		return huma.Error403Forbidden(err.Error())
-	case errors.As(err, &unreachable):
-		return huma.Error503ServiceUnavailable("impact analysis unavailable", err)
+		return huma.Error403Forbidden(refusal.Cause(ctx, err))
+	case refusal.IsRemote(ctx):
+		return huma.Error503ServiceUnavailable("impact analysis unavailable: " + refusal.Cause(ctx, err))
 	default:
 		return huma.Error503ServiceUnavailable("impact analysis unavailable", err)
 	}

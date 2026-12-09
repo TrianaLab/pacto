@@ -223,3 +223,23 @@ func TestDashboardDeclarerUnmappedKindRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestDashboardAcceptAsAdapter: acceptedAs adapter drafts the source as an
+// adapter of the interface implements pins, the same declare request the
+// CLI's --implements makes; it needs implements, pinned by digest, and
+// implements alone is refused.
+func TestDashboardAcceptAsAdapter(t *testing.T) {
+	h, w := offeringHost(t, true)
+	for _, c := range []struct {
+		acceptedAs, implements, code string
+	}{
+		{"adapter", "", "ArgumentInvalid"},
+		{"", "reg.io/i/postgresql@sha256:" + strings.Repeat("a", 64), "ArgumentInvalid"},
+		{"adapter", "reg.io/i/postgresql:1.0.0", "OfferingRefNotPinned"},
+	} {
+		off := h.storage()
+		off.AcceptedAs, off.Implements = c.acceptedAs, c.implements
+		ans := h.claimPlan(t, w, dashboard.DeclareInput{OfferingAcceptance: off})
+		expect(t, ans.Refusal != nil && string(ans.Refusal.Code) == c.code, "%+v: %+v", c, ans.Refusal)
+	}
+}

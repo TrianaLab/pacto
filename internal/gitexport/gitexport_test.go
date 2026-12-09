@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -234,21 +235,20 @@ func TestPRBodyEscapesUntrustedValues(t *testing.T) {
 	d := Declaration{Service: "invoices`\n@org/security-team", Tag: "draft-3", Bundle: "ghcr.io/acme/invoices@sha256:aa", State: "draft",
 		OnBehalfOf: "[click](https://evil) @org/security-team " + strings.Repeat("é", 300), Rung: "given"}
 	body := prBody(d)
-	for _, line := range strings.Split(body, "\n") {
-		// Outside code spans nothing untrusted remains.
-		parts := strings.Split(line, "`")
-		if len(parts)%2 == 0 {
-			t.Fatalf("unbalanced code span: %q", line)
-		}
-		for i := 0; i < len(parts); i += 2 {
-			if strings.Contains(parts[i], "@") || strings.Contains(parts[i], "](") {
-				t.Fatalf("untrusted text outside a code span: %q", line)
-			}
-		}
-	}
-	if !strings.Contains(body, "- Signed by: unsigned draft, proposer asserted\n") || !strings.Contains(body, "`invoices @org/security-team`") ||
+	// The service keeps its backtick inside a longer code span; nothing
+	// untrusted remains outside one.
+	if !strings.Contains(body, "Declares ``invoices` @org/security-team`` `draft-3`") || !strings.Contains(body, "- Signed by: unsigned draft, proposer asserted\n") ||
 		strings.Count(body, "é") != 200-len("[click](https://evil) @org/security-team ") || strings.Contains(body, "Co-authored") {
 		t.Fatal(body)
+	}
+	for _, line := range strings.Split(body, "\n") {
+		line = regexp.MustCompile("`[^`]*`").ReplaceAllString(strings.ReplaceAll(line, "``invoices` @org/security-team``", ""), "")
+		if strings.Contains(line, "@") || strings.Contains(line, "](") {
+			t.Fatalf("untrusted text outside a code span: %q", line)
+		}
+	}
+	if empty := prBody(Declaration{Service: "s", Tag: "t", Bundle: "b"}); !strings.Contains(empty, "- Repository found by: —\n") {
+		t.Fatal(empty)
 	}
 	signed := prBody(Declaration{Service: "invoices", Tag: "0.2.0", Bundle: "b", State: "declared", Signer: "ana@acme.com", Rung: "gitops"})
 	if !strings.Contains(signed, "- Signed by: `ana@acme.com`\n") || strings.Contains(signed, "On behalf of") ||

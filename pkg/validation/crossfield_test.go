@@ -75,7 +75,7 @@ func TestValidateInterfaceNamesUnique_Duplicate(t *testing.T) {
 		{Name: "api", Type: "asyncapi", Ref: "spec2.yaml"},
 	}
 	var result ValidationResult
-	validateInterfaceNamesUnique(c, &result)
+	validateNamesUnique(c, contract.DeclarationKindInterface, &result)
 	if result.IsValid() {
 		t.Error("expected error for duplicate interface names")
 	}
@@ -104,7 +104,7 @@ func duplicatesOfBothKinds() *contract.Contract {
 
 func TestValidateConfigurationNamesUnique_Duplicate(t *testing.T) {
 	var result ValidationResult
-	validateConfigurationNamesUnique(duplicatesOfBothKinds(), &result)
+	validateNamesUnique(duplicatesOfBothKinds(), contract.ReferenceKindConfig, &result)
 	if result.IsValid() {
 		t.Error("expected error for duplicate config names")
 	}
@@ -118,7 +118,7 @@ func TestValidateConfigurationNamesUnique_Duplicate(t *testing.T) {
 
 func TestValidatePolicyNamesUnique_Duplicate(t *testing.T) {
 	var result ValidationResult
-	validatePolicyNamesUnique(duplicatesOfBothKinds(), &result)
+	validateNamesUnique(duplicatesOfBothKinds(), contract.ReferenceKindPolicy, &result)
 	if result.IsValid() {
 		t.Error("expected error for duplicate policy names")
 	}
@@ -137,12 +137,37 @@ func TestValidateDependencyNamesUnique_Duplicate(t *testing.T) {
 		{Name: "cache", Ref: "oci://ghcr.io/acme/redis:2.0.0", Compatibility: "^2.0.0"},
 	}
 	var result ValidationResult
-	validateDependencyNamesUnique(c, &result)
+	validateNamesUnique(c, contract.DeclarationKindDependency, &result)
 	if result.IsValid() {
 		t.Error("expected error for duplicate dependency names")
 	}
 	if !hasErrorCode(result, "DUPLICATE_DEPENDENCY_NAME") {
 		t.Errorf("expected DUPLICATE_DEPENDENCY_NAME, got %+v", result.Errors)
+	}
+}
+
+// The four duplicate-name codes keep their fields and messages: one table
+// states them all.
+func TestValidateNamesUnique_FourKinds(t *testing.T) {
+	c := duplicatesOfBothKinds()
+	c.Interfaces = []contract.Interface{{Name: "api", Type: "openapi", Ref: "a.yaml"}, {Name: "api", Type: "openapi", Ref: "b.yaml"}}
+	c.Dependencies = []contract.Dependency{{Name: "db"}, {Name: "db"}}
+	var got []string
+	for _, k := range []string{contract.DeclarationKindInterface, contract.ReferenceKindConfig, contract.ReferenceKindPolicy, contract.DeclarationKindDependency} {
+		var result ValidationResult
+		validateNamesUnique(c, k, &result)
+		for _, e := range result.Errors {
+			got = append(got, e.Path+" "+e.Code+" "+e.Message)
+		}
+	}
+	want := []string{
+		`interfaces[1].name DUPLICATE_INTERFACE_NAME interface name "api" is already declared at interfaces[0]`,
+		`configurations[1].name DUPLICATE_CONFIGURATION_NAME configuration name "app" is already declared at configurations[0]`,
+		`policies[1].name DUPLICATE_POLICY_NAME policy name "security" is already declared at policies[0]`,
+		`dependencies[1].name DUPLICATE_DEPENDENCY_NAME dependency name "db" is already declared at dependencies[0]`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
 	}
 }
 

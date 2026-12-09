@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -199,6 +200,30 @@ func TestProductOverviewAndNeighborhoodHrefs(t *testing.T) {
 		t.Errorf("unresolved dependency must carry a navigable source: %+v", pnb.UnresolvedDependencies)
 	}
 	assertNoEmptyHrefs(t, "neighborhood", pnb)
+}
+
+// TestProductOverviewFirstRisksHrefs: every first-risk item opens its entity,
+// and an unknown line stays unknown with no item.
+func TestProductOverviewFirstRisksHrefs(t *testing.T) {
+	svc := fleet.RiskItem{Kind: fleet.KindService, Key: "app", Code: "UNOWNED_SERVICE"}
+	ov := ToOverview(&fleet.Overview{FirstRisks: fleet.FirstRisks{
+		UndeclaredCalls: fleet.RiskLine{Unknown: fleet.RiskNoTraceSource},
+		OutOfRange:      fleet.RiskLine{Count: 1, Items: []fleet.RiskItem{svc}},
+		Unowned:         fleet.RiskLine{Count: 2, Items: []fleet.RiskItem{svc, svc}},
+	}})
+	fr := ov.FirstRisks
+	if fr.UndeclaredCalls.Unknown != fleet.RiskNoTraceSource || fr.UndeclaredCalls.Items != nil {
+		t.Errorf("undeclared calls %+v", fr.UndeclaredCalls)
+	}
+	risks := slices.Concat(fr.OutOfRange.Items, fr.Unowned.Items)
+	if len(risks) != 3 || fr.Unowned.Count != 2 {
+		t.Fatalf("first risks %+v", fr)
+	}
+	for _, r := range risks {
+		if r.Href != Entity(fleet.KindService, "app") {
+			t.Errorf("first risk %q href %q", r.Key, r.Href)
+		}
+	}
 }
 
 // TestProductNeighborhood_ProjectionFocusHref proves the Part-4 wire contract: a target
@@ -596,5 +621,18 @@ func TestProductRevisionDetail_BreakConsumerHrefs(t *testing.T) {
 	}}})
 	if b := d.Breaks.Items; len(b) != 2 || b[0].Service == nil || b[0].Service.Href == "" || b[1].Service != nil || b[1].Consumer != "ghost" {
 		t.Fatalf("breaks = %+v", b)
+	}
+}
+
+// TestProductOfferingResourcesHrefs links each consumer of an offering resource.
+func TestProductOfferingResourcesHrefs(t *testing.T) {
+	svc := fleet.EntityRef{Kind: fleet.KindService, Key: "orders"}
+	od := ToEntityDetail(&fleet.EntityDetail{Entity: fleet.EntityRef{Kind: fleet.KindOffering, Key: "xpostgres"}, Offering: &fleet.OfferingDetailData{
+		Resources: fleet.OfferingResourcesPreview{Total: 1, Count: 1, Items: []fleet.OfferingResource{
+			{Type: "platform.acme.io/XPostgres", Namespace: "shop", Name: "orders-db", Ready: "true", Consumers: []fleet.EntityRef{svc}, Provenance: fleet.ProvenanceObserved}}},
+	}})
+	assertNoEmptyHrefs(t, "offering resources", od)
+	if rs := od.Offering.Resources.Items; len(rs) != 1 || len(rs[0].Consumers) != 1 || rs[0].Consumers[0].Href != "/fleet/services/orders" || rs[0].Name != "orders-db" {
+		t.Errorf("resources = %+v", rs)
 	}
 }

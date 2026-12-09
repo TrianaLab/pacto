@@ -10,6 +10,7 @@
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import InferredFact from '../../components/InferredFact.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
+  import AdoptionLine from '../../components/AdoptionLine.svelte';
   import ServiceDelivery from '../../components/ServiceDelivery.svelte';
   import ServiceEnvironments from '../../components/ServiceEnvironments.svelte';
   import ServiceChanges from '../../components/ServiceChanges.svelte';
@@ -567,6 +568,7 @@
 
   {#if !contributed}
   <div class="se-wrap" data-testid="service-delivery">
+    <AdoptionLine service={self} {deliveryState} {refreshTick} />
     <ServiceDelivery service={self} domain={detail.entity?.domain ?? ''} state={deliveryState} {refreshTick}
       bind:rows={deliveryRows} bind:completeness={deliveryCompleteness} bind:listing={deliveryListing} />
   </div>

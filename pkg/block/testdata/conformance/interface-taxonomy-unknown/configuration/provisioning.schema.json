@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["class"],
+  "properties": {
+    "class": {"type": "string", "enum": ["small", "large"], "x-pacto-tier": "contract"},
+    "storageGi": {"type": "integer", "default": 10, "x-pacto-tier": "tunable"},
+    "extensions": {"type": "object"}
+  }
+}

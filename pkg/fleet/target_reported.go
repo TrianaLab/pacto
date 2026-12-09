@@ -3,6 +3,8 @@ package fleet
 import (
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // Line says who contributed the service, from where and how old the record
@@ -11,8 +13,8 @@ import (
 // prints it.
 func (c *ServiceContribution) Line(asOf time.Time) string {
 	from := c.Ref
-	if repo, digest, ok := strings.Cut(c.Ref, "@"); ok {
-		from = repo + "@" + shortDigestOf(digest)
+	if repo, d, ok := strings.Cut(c.Ref, "@"); ok {
+		from = repo + "@" + digest.Short(d)
 	}
 	line := "Contributed by " + c.Producer + " from " + from + ", "
 	if c.AsOf != nil {

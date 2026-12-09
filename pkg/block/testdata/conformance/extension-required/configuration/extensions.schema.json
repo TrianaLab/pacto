@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["instanceClass"],
+  "properties": {
+    "instanceClass": {"type": "string", "x-pacto-tier": "tunable"},
+    "region": {"type": "string", "x-pacto-owner": "platform"}
+  }
+}

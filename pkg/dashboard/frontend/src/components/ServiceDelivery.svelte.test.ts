@@ -287,6 +287,16 @@ describe('ServiceDelivery', () => {
     v.destroy();
   });
 
+  it('shows a change without a plan as a finding on its Stage', async () => {
+    environments.mockResolvedValue(answer([row({ unplannedChange: { manager: 'kubectl-edit', workload: 'Deployment orders', at: '2026-11-04T09:58:00Z', operation: 'unplanned-1' } })]));
+    const v = render({});
+    await settle();
+    const u = v.target.querySelector('[data-testid="service-delivery-unplanned"]') as HTMLElement;
+    expect(u.textContent).toContain('Change without a plan: kubectl-edit edited Deployment orders');
+    expect(u.getAttribute('title')).toContain('Audit log');
+    v.destroy();
+  });
+
   it('links an observe Stage to what Pacto would have done', async () => {
     environments.mockResolvedValue(answer([row({ level: 'observe', shadow: [{ candidate: D2, predicted: 'Proceeds' }] })]));
     const v = render({});

@@ -315,13 +315,8 @@ func TestAcceptPlanBreakOfDependencyByRef(t *testing.T) {
 	}
 }
 
-func TestRepoOf(t *testing.T) {
+func TestRecordedExpiryOtherBreak(t *testing.T) {
 	t.Parallel()
-	for ref, want := range map[string]string{"oci://h:5000/a/b": "h:5000/a/b", "oci://h/a/b:1.0.0": "h/a/b", "h/a/b@sha256:00": "h/a/b"} {
-		if got := repoOf(ref); got != want {
-			t.Errorf("repoOf(%q) = %q", ref, got)
-		}
-	}
 	if recordedExpiry(acceptRecordOf(contract.Inferred{Field: "breaks[1].expires"}), 0) != "" {
 		t.Error("another break's expiry")
 	}

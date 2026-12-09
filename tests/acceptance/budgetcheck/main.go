@@ -59,10 +59,10 @@ var harnessValues = map[string]string{"delivery.publishers.registry": "ghcr.io/a
 
 // optIn is the consent the amended decision 2 requires, each with its one
 // accepted value. Any other value is configuration.
-var optIn = map[string]string{"profile": "idp", "delivery.enabled": "true", "idp.flux.install": "true"}
+var optIn = map[string]string{"profile": "platform", "delivery.enabled": "true", "platform.flux.install": "true"}
 
 // optInOrder is the order the verdict lists the opt-in in.
-var optInOrder = []string{"profile", "delivery.enabled", "idp.flux.install"}
+var optInOrder = []string{"profile", "delivery.enabled", "platform.flux.install"}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout)) }
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -94,7 +95,7 @@ func code(s string) string {
 	case s == "":
 		return "-"
 	case strings.HasPrefix(s, "pacto") || strings.HasPrefix(s, "kubectl "):
-		return "`" + cell(s) + "`"
+		return mdsafe.Cell(s)
 	}
 	return text(s)
 }

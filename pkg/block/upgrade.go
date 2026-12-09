@@ -64,7 +64,7 @@ func upgradeFile(name string, b, t, o file) ([]byte, string) {
 	case b.ok == t.ok && bytes.Equal(b.data, t.data):
 		return nil, ""
 	case CheckTemplatePath(name) != nil:
-		return nil, "the golden path names a file outside the service folder, which an upgrade never writes"
+		return nil, "an upgrade never writes it: " + CheckTemplatePath(name).Error()
 	case SensitiveTemplateFile(name, t.data) || SensitiveTemplateFile(name, b.data):
 		return nil, "a sensitive file (CI, code owners, a Dockerfile or a secret reference): an upgrade never changes it, so review the golden path's change and apply it by hand"
 	case !t.ok:

@@ -33,6 +33,8 @@ flowchart LR
 
 **Readiness and compliance** · compliance unknown
 
+**Vulnerabilities** · ? unknown in `1.4.0`: `noSbom`
+
 <details>
 <summary><b>Fix it with an agent</b></summary>
 

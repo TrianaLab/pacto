@@ -1,0 +1,13 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "ghcr.io/acme/payments",
+  "creationInfo": {"created": "2026-11-20T10:00:00Z", "creators": ["Tool: syft-1.18.0"]},
+  "packages": [
+    {"name": "openssl", "SPDXID": "SPDXRef-Package-deb-openssl", "versionInfo": "3.0.7", "licenseConcluded": "Apache-2.0",
+     "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:deb/debian/openssl@3.0.7"}]},
+    {"name": "lodash", "SPDXID": "SPDXRef-Package-npm-lodash", "versionInfo": "4.17.20", "licenseConcluded": "MIT",
+     "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:npm/lodash@4.17.20"}]}
+  ]
+}

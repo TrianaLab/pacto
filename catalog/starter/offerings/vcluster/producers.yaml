@@ -1,0 +1,2 @@
+# The adapter the vcluster offering binds in every environment.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/vcluster/vcluster:1.0.0

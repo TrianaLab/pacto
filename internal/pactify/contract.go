@@ -18,7 +18,6 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/discover"
@@ -27,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -678,7 +678,7 @@ func (p *planner) provider(name, bundles string) (ref, version string) {
 	var best *fleet.ContractRevision
 	var bestV *semver.Version
 	for _, rev := range p.snap.Revisions {
-		v, err := semver.NewVersion(rev.Version)
+		v, err := semver.Parse(rev.Version, semver.Lenient)
 		if rev.Service != name || err != nil || (bestV != nil && !v.GreaterThan(bestV)) {
 			continue
 		}
@@ -801,7 +801,7 @@ func declaredBy(snap *fleet.FleetSnapshot, name, bundle string) []Finding {
 		}
 		// The ref matches even when nothing in snap resolves it, where rel.To
 		// is only the dependency's name.
-		if (to == nil || to.Name != name) && (bundle == "" || refRepo(cmp.Or(rel.RequestedRef, rel.To)) != bundle) {
+		if (to == nil || to.Name != name) && (bundle == "" || contract.OCIRepository(cmp.Or(rel.RequestedRef, rel.To)) != bundle) {
 			continue
 		}
 		f := Finding{Name: from.Name, Where: strings.TrimSpace("declares " + name + " " + contract.RangeLabel(rel.Compatibility))}
@@ -812,16 +812,6 @@ func declaredBy(snap *fleet.FleetSnapshot, name, bundle string) []Finding {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
-}
-
-// refRepo is an oci:// reference without its scheme, tag or digest.
-func refRepo(ref string) string {
-	ref = strings.TrimPrefix(ref, "oci://")
-	ref, _, _ = strings.Cut(ref, "@")
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref = ref[:i]
-	}
-	return ref
 }
 
 // ignore keeps the cluster pieces, and a signing key the contract names in

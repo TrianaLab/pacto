@@ -15,6 +15,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -71,6 +72,14 @@ type managedState struct {
 	// AllowedNamespaces are the namespace candidates a person's ladder
 	// record bound by digest: Pacto may create them.
 	AllowedNamespaces []string `json:"allowedNamespaces,omitempty"`
+	// Sources are, by managed Stage UID, the source each declared
+	// application applied from when its adopt was raised.
+	Sources []recordedSource `json:"sources,omitempty"`
+	// DeclarationTags are, by document (ladder, gate/<name>,
+	// placement/<name>), the tag of the newest declaration the promoter
+	// verified: one of a lower sequence is never used, after a restart
+	// either (sec-c p12 F1, F5).
+	DeclarationTags map[string]string `json:"declarationTags,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string
@@ -86,6 +95,18 @@ type placementConfirmation struct {
 	At        string    `json:"at"`
 }
 
+// createdAt is when the managed Stage of svc in environment was created,
+// false when none was reported created with a creation time.
+func (s managedState) createdAt(svc delivery.ServiceRef, environment string) (time.Time, bool) {
+	for _, o := range s.Objects {
+		if o.Kind == kindStage && o.Service == svc.Name && o.Domain == svc.Domain && o.Environment == environment {
+			at, err := time.Parse(time.RFC3339, o.CreatedAt)
+			return at, err == nil && !at.IsZero()
+		}
+	}
+	return time.Time{}, false
+}
+
 func (s managedState) owns(uid types.UID) bool {
 	return uid != "" && slices.ContainsFunc(s.Objects, func(o managedObject) bool { return o.UID == uid })
 }
@@ -95,20 +116,6 @@ func (s managedState) owns(uid types.UID) bool {
 func (s managedState) confirmed(ns, name string) bool {
 	i := slices.IndexFunc(s.Objects, func(o managedObject) bool { return o.Kind == kindStage && o.Namespace == ns && o.Name == name })
 	return i >= 0 && slices.ContainsFunc(s.Confirmations, func(c placementConfirmation) bool { return c.Stage == s.Objects[i].UID })
-}
-
-// readState reads the private state from PlacementsConfigMap; none yet is
-// empty. A state that cannot be read or decoded is an error: Pacto then
-// cannot tell its Stages from hand-written ones and acts on none.
-func (r *EnvironmentReconciler) readState(ctx context.Context) (managedState, error) {
-	s, _, err := r.readPrivate(ctx)
-	return s, err
-}
-
-// readPrivate reads PlacementsConfigMap: the private state, with the
-// namespace candidates the last pass listed, and the rows.
-func (r *EnvironmentReconciler) readPrivate(ctx context.Context) (managedState, []delivery.PlacementRow, error) {
-	return readPlacements(ctx, r.APIReader, r.Namespace)
 }
 
 // readPlacements reads PlacementsConfigMap in namespace through reader: the
@@ -148,6 +155,9 @@ type placedEnv struct {
 	manager  workloadmanager.Manager
 	workload *delivery.WorkloadRef
 	deploy   *delivery.FluxApplierInput
+	// artifact is the deploy artifact reference the accepted contract
+	// publishes, the repository an adopt switches to.
+	artifact string
 }
 
 // manageService creates or updates the managed Stage of each placed
@@ -157,6 +167,7 @@ type placedEnv struct {
 // why in its row. While another tool owns promotion it creates and updates
 // none, and each environment's row names that tool.
 func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placementState, svc delivery.ServiceRef, envs []placedEnv) {
+	st.noteAdoptions(svc, envs)
 	if len(st.gateOnly) > 0 {
 		for _, e := range envs {
 			e.row.Reason = cmp.Or(e.row.Reason, "promotion owned by "+strings.Join(st.gateOnly, ", ")+": Pacto gates and creates no Stage")
@@ -231,16 +242,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		row.Reason = why
 		return nil
 	}
-	applier, why := r.applierOf(ctx, st, ns, svc.Name, e.manager)
-	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
-		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
-	}
-	var upstream *delivery.StageRef
-	if why == "" && e.upstream != "" && e.remote == nil {
-		if upstream = refs[e.upstream]; upstream == nil {
-			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
-		}
-	}
+	applier, upstream, why := r.stageInputs(ctx, st, svc, e, name, refs)
 	if why != "" {
 		row.Reason = why
 		return nil
@@ -273,6 +275,26 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	return ref
 }
 
+// stageInputs are the applier the managed Stage name of e applies through
+// and the in-cluster Stage of its upstream rung, or why it cannot have them.
+func (r *EnvironmentReconciler) stageInputs(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv,
+	name string, refs map[string]*delivery.StageRef) (delivery.ApplyRef, *delivery.StageRef, string) {
+	applier, why := r.applierOf(ctx, st, e.row.Placement.Namespace, svc.Name, e.manager)
+	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
+		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
+	}
+	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
+		applier, why = pointer, ""
+	}
+	var upstream *delivery.StageRef
+	if why == "" && e.upstream != "" && e.remote == nil {
+		if upstream = refs[e.upstream]; upstream == nil {
+			why = "upstream " + e.upstream + " has no Stage of " + svc.Name + " in this cluster yet"
+		}
+	}
+	return applier, upstream, why
+}
+
 // createManaged creates want and records its UID in the private state.
 // ponytail: a Stage created whose state write then fails reads hand-written
 // from the next pass: Pacto stops acting on it, never the other way round.
@@ -288,6 +310,7 @@ func (r *EnvironmentReconciler) createManaged(ctx context.Context, st *placement
 	}
 	st.state.Objects = append(st.state.Objects, managedObject{Kind: kindStage, Namespace: ref.Namespace, Name: ref.Name, UID: want.UID,
 		Service: svc.Name, Domain: svc.Domain, Environment: row.Environment})
+	st.byName[ref.Namespace+"/"+ref.Name] = want
 	row.Stage = ref.Namespace + "/" + ref.Name
 	return ref
 }

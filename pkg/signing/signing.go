@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -54,15 +55,16 @@ type Keypair struct {
 	details signature.AlgorithmDetails
 }
 
-// NewKeypair wraps s, whose public key is pub. Ed25519, ECDSA P-256 and RSA
-// keys sign with SHA-256; other keys are refused.
+// NewKeypair wraps s, whose public key is pub. ECDSA P-256 and RSA keys sign
+// with SHA-256, Ed25519 and ML-DSA (44, 65 and 87, post-quantum) keys sign the
+// message itself; other keys are refused.
 func NewKeypair(s signature.Signer, pub crypto.PublicKey) (*Keypair, error) {
 	d, err := signature.GetDefaultAlgorithmDetails(pub)
 	if err != nil {
 		return nil, err
 	}
-	if d.GetHashType() != crypto.SHA256 && d.GetKeyType() != signature.ED25519 {
-		return nil, fmt.Errorf("unsupported key %s: use Ed25519, ECDSA P-256 or RSA", d.GetSignatureAlgorithm())
+	if d.GetHashType() != crypto.SHA256 && d.GetKeyType() != signature.ED25519 && d.GetKeyType() != signature.MLDSA {
+		return nil, fmt.Errorf("unsupported key %s: use ML-DSA, Ed25519, ECDSA P-256 or RSA", d.GetSignatureAlgorithm())
 	}
 	return &Keypair{signer: s, pub: pub, details: d}, nil
 }
@@ -87,6 +89,8 @@ func (k *Keypair) GetKeyAlgorithm() string {
 		return "ECDSA"
 	case signature.RSA:
 		return "RSA"
+	case signature.MLDSA:
+		return k.pub.(*mldsa.PublicKey).Parameters().String()
 	}
 	return "ED25519"
 }
@@ -357,6 +361,11 @@ func PolicyForToken(token string) (Policy, error) {
 		Repository:     "https://github.com/" + c.Repository, Ref: c.Ref}, nil
 }
 
+// tokenClient asks the GitHub runner for an OIDC token. The runner's token
+// endpoint answers directly, so a redirect is refused rather than followed with
+// the runner's request token on it.
+var tokenClient = &http.Client{Timeout: Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 func githubToken(ctx context.Context, url, bearer string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -365,7 +374,7 @@ func githubToken(ctx context.Context, url, bearer string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := tokenClient.Do(req)
 	if err != nil {
 		return "", err
 	}

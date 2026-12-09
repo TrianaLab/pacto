@@ -1,15 +1,20 @@
-# The secrets-store offering: the keys a service reads from a secret
-# backend, synced into one Secret in its namespace by External Secrets
-# Operator. The class names the backend; outputs are the Secret name and
-# its keys, never a value.
+# The secrets-store offering: the organization's secrets-store, one per
+# service. It implements the secrets-store interface: its parameter schema
+# is a byte-identical copy of the interface's core, and producers.yaml binds
+# the adapter each environment provisions through (openbao by default; bind
+# awsSecretsManager, azureKeyVault, gcpSecretManager per environment). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
 pactoVersion: "2.6"
 service:
   name: secrets-store
-  version: 1.0.0
+  version: 2.0.0
   offering: secrets-store
   summary: Secrets from OpenBao or a cloud secret manager, synced into the service's namespace by External Secrets Operator
   owner:
     team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
 workload: service
 state:
   type: stateless
@@ -21,28 +26,3 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
-dependencies:
-  # Set up once per installation: docs/setup/generic.md, then the
-  # setup-external-secrets readiness claim checks it.
-  - name: external-secrets
-    external: true
-    required: true
-    version: any
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - id: docs
-      type: document
-      category: documentation
-      status: done
-      evidence: docs/overview.md
-      weight: 90
-      description: What a consumer gets, the Secret it reads and how a key reaches it
-    - id: setup-external-secrets
-      type: document
-      category: infrastructure
-      status: not-done
-      evidence: docs/setup/generic.md
-      weight: 10
-      description: External Secrets Operator runs and the backend is reachable through workload identity; the check at the end of the setup steps passes

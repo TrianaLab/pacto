@@ -8,6 +8,9 @@ See LICENSE file in the project root for full license text.
 package producerinstaller
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +23,10 @@ import (
 
 	"github.com/go-logr/logr/funcr"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	ggcrmutate "github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	ggcrtypes "github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -107,12 +114,18 @@ type env struct {
 
 func newEnv(t *testing.T, decl string, objs ...runtime.Object) *env {
 	t.Helper()
-	e := &env{t: t, reg: &fakeRegistry{tags: map[string][]string{repoAWS: {"1.13.0", "1.14.0", "latest"}}, mt: producer.MediaType,
+	// The repository and version tag a declaration is read under are its
+	// own: provider-aws's at 1.14.0, any other producer's at its version.
+	repo, tags := repoAWS, []string{"1.13.0", "1.14.0", "latest"}
+	if d, err := producer.Parse([]byte(decl)); err == nil && d.Name != "provider-aws" {
+		repo, tags = "zot.local/acme/platform/producers/"+d.Name, []string{d.Version, "latest"}
+	}
+	e := &env{t: t, reg: &fakeRegistry{tags: map[string][]string{repo: tags}, mt: producer.MediaType,
 		files: map[string][]byte{producer.File: []byte(decl)}}}
 	e.dyn = fakeCluster(t, objs...)
 	kube := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: accepted},
 		Data: map[string]string{IdentityKey: ourID}}).Build()
-	e.r = &Runner{Registry: e.reg, List: func(context.Context) ([]string, error) { return []string{repoAWS}, nil },
+	e.r = &Runner{Registry: e.reg, List: func(context.Context) ([]string, error) { return []string{repo}, nil },
 		Signers: func(context.Context, string, string) ([]delivery.PublisherIdentity, error) {
 			return []delivery.PublisherIdentity{person}, nil
 		},
@@ -125,7 +138,7 @@ func newEnv(t *testing.T, decl string, objs ...runtime.Object) *env {
 // create and server-side applies as far as the installer needs.
 func fakeCluster(t *testing.T, objs ...runtime.Object) *dynfake.FakeDynamicClient {
 	t.Helper()
-	kinds := map[schema.GroupVersionResource]string{}
+	kinds := map[schema.GroupVersionResource]string{pgComposites: "PostgreSQLList"}
 	for k, gvr := range resources {
 		kinds[gvr] = k + "List"
 	}
@@ -226,6 +239,97 @@ func TestInstallerInstallsDependenciesAsPinnedObjects(t *testing.T) {
 	}
 }
 
+// adapterYAML is an interface adapter's package: a configuration that
+// depends on its interface's package, the provider it composes with and a
+// function.
+const adapterYAML = `kind: Producer
+name: postgresql-aws-rds
+version: 1.0.0
+spec:
+  type: configuration
+  package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-aws-rds@sha256:aa00000000000000000000000000000000000000000000000000000000000000
+  dependencies:
+    - type: configuration
+      package: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql@sha256:bb00000000000000000000000000000000000000000000000000000000000000
+    - type: provider
+      package: xpkg.upbound.io/upbound/provider-aws-rds@sha256:cc00000000000000000000000000000000000000000000000000000000000000
+    - type: function
+      package: ` + pkgFn + `
+  install:
+    - member: hub
+      identity: ` + ourID + `
+`
+
+// pgComposites is the interface postgresql's composite resource.
+var pgComposites = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "postgresqls"}
+
+// TestInstallerHoldsAConfigurationThatDropsACompositionInUse: an update of
+// the postgresql Configuration whose package no longer ships a Composition
+// an XR still names is held with BlockInUse (D21) while the rest installs;
+// a package that keeps it is applied; a package not read is an error, so
+// the update waits.
+func TestInstallerHoldsAConfigurationThatDropsACompositionInUse(t *testing.T) {
+	comp := object("Composition", "postgresql-large", map[string]any{"compositeTypeRef": map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL"}})
+	comp.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "pkg.crossplane.io/v1", Kind: "ConfigurationRevision", Name: "postgresql-0123456789ab", UID: "u"}})
+	xrd := object("CompositeResourceDefinition", "postgresqls.catalog.pacto.trianalab.io",
+		map[string]any{"group": "catalog.pacto.trianalab.io", "names": map[string]any{"kind": "PostgreSQL", "plural": "postgresqls"}})
+	xr := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL",
+		"metadata": map[string]any{"name": "orders-db", "namespace": "team-a"}, "spec": map[string]any{"compositionRef": map[string]any{"name": "postgresql-large"}}}}
+	installed := func(kept func(context.Context, string) ([]string, error)) (*env, error) {
+		e := newEnv(t, adapterYAML, ours("Configuration", "postgresql", "postgresql-aws-rds", repoAWS+"@sha256:old"), comp.DeepCopy(), xrd.DeepCopy(), xr.DeepCopy())
+		e.r.Kept = kept
+		return e, e.r.Tick(t.Context())
+	}
+	pkgOf := func(e *env) string {
+		p, _, _ := unstructured.NestedString(e.get("Configuration", "postgresql").Object, "spec", "package")
+		return p
+	}
+	e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-small"}, nil })
+	if err != nil || pkgOf(e) != "old" || !e.logged(string(refusal.BlockInUse)) || !e.logged("PostgreSQL team-a/orders-db uses Composition postgresql-large") ||
+		e.get("Configuration", "postgresql-aws-rds") == nil {
+		t.Fatalf("a dropped Composition in use: tick %v, package %q, logs %v", err, pkgOf(e), e.logs)
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return []string{"postgresql-large"}, nil }); err != nil || pkgOf(e) == "old" {
+		t.Fatalf("a package that keeps it: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(func(context.Context, string) ([]string, error) { return nil, errors.New("pull down") }); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("a package not read: tick %v, package %q", err, pkgOf(e))
+	}
+	if e, err := installed(nil); err == nil || pkgOf(e) != "old" {
+		t.Fatalf("no registry: tick %v, package %q", err, pkgOf(e))
+	}
+}
+
+// TestInstallerInstallsAdapterDependenciesFirst: an adapter's declared
+// interface package, provider and function install, under producer-kind
+// trust, before the adapter's own package, so nothing waits on dependency
+// resolution, which stays off; an untrusted declaration installs none.
+func TestInstallerInstallsAdapterDependenciesFirst(t *testing.T) {
+	e := newEnv(t, adapterYAML)
+	if err := e.r.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	for _, a := range e.dyn.Actions() {
+		if c, ok := a.(k8stesting.CreateAction); ok {
+			created = append(created, c.GetObject().(*unstructured.Unstructured).GetKind()+"/"+c.GetObject().(*unstructured.Unstructured).GetName())
+		}
+	}
+	want := []string{"Configuration/postgresql", "DeploymentRuntimeConfig/" + producer.RuntimeConfigPrefix + "provider-aws-rds",
+		"Provider/provider-aws-rds", "Function/function-patch-and-transform", "Configuration/postgresql-aws-rds"}
+	if strings.Join(created, " ") != strings.Join(want, " ") {
+		t.Fatalf("created %v", created)
+	}
+	if skip, _, _ := unstructured.NestedBool(e.get("Provider", "provider-aws-rds").Object, "spec", "skipDependencyResolution"); !skip {
+		t.Fatal("the declared provider resolves its dependencies")
+	}
+	e = newEnv(t, adapterYAML)
+	e.r.Publishers = nil
+	if err := e.r.Tick(t.Context()); err != nil || e.writes() != 0 {
+		t.Fatalf("an untrusted adapter declaration: tick %v wrote %d", err, e.writes())
+	}
+}
+
 func TestInstallerSetsRuntimeConfigServiceAccount(t *testing.T) {
 	e := newEnv(t, providerYAML)
 	if err := e.r.Tick(t.Context()); err != nil {
@@ -287,8 +391,13 @@ func TestInstallerHeldDeclarations(t *testing.T) {
 	for name, c := range cases {
 		e := newEnv(t, providerYAML)
 		c.mutate(e)
-		if _, held, err := e.r.Read(t.Context(), repoAWS); err != nil || held == nil || held.Code != c.code {
+		_, held, err := e.r.Read(t.Context(), repoAWS)
+		if err != nil || held == nil || held.Code != c.code {
 			t.Fatalf("%s: held %+v, %v", name, held, err)
+		}
+		// The parse error is a cause the log reads; the refusal's own words are fixed.
+		if c.code == refusal.ContractInvalid && (held.Served().Message == held.Message || !strings.HasSuffix(held.Served().Message, " holds no producer: "+refusal.CauseHidden)) {
+			t.Fatalf("%s: %q served %q", name, held.Message, held.Served().Message)
 		}
 	}
 }
@@ -379,8 +488,14 @@ func TestInstallerWriteErrors(t *testing.T) {
 	}
 }
 
+// removalOf is provider-aws's action published at 1.15.0, the version
+// after the installed 1.14.0, as pacto block publish does, tagged in e.
+func removalOf(e *env, action string) map[string][]byte {
+	e.reg.tags[repoAWS] = append(e.reg.tags[repoAWS], "1.15.0")
+	return map[string][]byte{producer.File: []byte(strings.Replace(providerYAML, "version: 1.14.0", "version: 1.15.0", 1)), producer.RemovalFile: producer.RemovalYAML(action)}
+}
+
 func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
-	removal := map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("delete")}
 	foreign := ours("Provider", "provider-family-aws", "provider-aws", "x")
 	foreign.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl"}})
 	e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"), ours("DeploymentRuntimeConfig", "pacto-provider-aws", "provider-aws", "x"),
@@ -388,7 +503,7 @@ func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
 	if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil {
 		t.Fatalf("a declaration with no removal removed the producer (%v)", err)
 	}
-	e.reg.files = removal
+	e.reg.files = removalOf(e, "delete")
 	if err := e.r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -401,17 +516,16 @@ func TestInstallerUninstallOnlyOwnLabelled(t *testing.T) {
 }
 
 func TestInstallerUninstallErrors(t *testing.T) {
-	removal := map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("retire")}
 	for verb, err := range map[string]error{"list": errors.New("boom"), "delete": errors.New("boom")} {
 		e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"))
-		e.reg.files = removal
+		e.reg.files = removalOf(e, "retire")
 		e.dyn.PrependReactor(verb, "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, err })
 		if got := e.r.Tick(t.Context()); got == nil {
 			t.Fatalf("a failed %s read as removed", verb)
 		}
 	}
 	e := newEnv(t, providerYAML, ours("Provider", "provider-aws", "provider-aws", "x"))
-	e.reg.files = removal
+	e.reg.files = removalOf(e, "retire")
 	e.dyn.PrependReactor("delete", "*", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewNotFound(schema.GroupResource{}, "gone")
 	})
@@ -552,9 +666,38 @@ func TestUseRegistryReadsPublishedProducers(t *testing.T) {
 	if err != nil || held == nil || held.Code != refusal.BlockSignatureUnverified || d.Repo != "" {
 		t.Fatalf("an unsigned published producer read %+v held %+v, %v", d, held, err)
 	}
+	pkg := host + "/acme/configuration@" + pushPackage(t, reg, host+"/acme/configuration",
+		"kind: Composition\nmetadata: {name: xpostgres-dev}\n---\nkind: XRD\nmetadata: {name: xpostgres}\n")
+	if kept, err := r.Kept(t.Context(), pkg); err != nil || len(kept) != 1 || kept[0] != "xpostgres-dev" {
+		t.Fatalf("the package's Compositions read %v, %v", kept, err)
+	}
 	if err := r.UseRegistry("bad registry/acme", nil, nil, root.TrustedMaterialCollection{}); err == nil {
 		t.Fatal("a malformed registry was accepted")
 	}
+}
+
+// pushPackage writes a one-layer Crossplane package whose package.yaml is
+// stream to repo and returns its digest.
+func pushPackage(t *testing.T, reg *publish.Client, repo, stream string) string {
+	t.Helper()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	must(tw.WriteHeader(&tar.Header{Name: "package.yaml", Mode: 0o644, Size: int64(len(stream)), Typeflag: tar.TypeReg}))
+	_, err := tw.Write([]byte(stream))
+	must(err)
+	must(tw.Close())
+	must(gz.Close())
+	img, err := ggcrmutate.AppendLayers(empty.Image, static.NewLayer(buf.Bytes(), ggcrtypes.DockerLayer))
+	must(err)
+	digest, err := reg.Write(t.Context(), repo, img)
+	must(err)
+	return digest
 }
 
 func TestParsePublishers(t *testing.T) {
@@ -576,4 +719,59 @@ func object(kind, name string, spec map[string]any) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": gvr.GroupVersion().String(), "kind": kind,
 		"metadata": map[string]any{"name": name}, "spec": spec}}
+}
+
+// TestInstallerRefusesReplayedDeclarations: the signature covers the digest
+// only, so a signed declaration re-tagged as a higher version, copied from
+// another producer's repository, older than the installed version, or a
+// removal no newer than it, is held with DeclarationReplayed and changes
+// nothing installed (sec-c p12 F6, F17).
+func TestInstallerRefusesReplayedDeclarations(t *testing.T) {
+	// An older signed 1.13.0 declaration re-tagged 9.9.9.
+	e := newEnv(t, strings.Replace(providerYAML, "version: 1.14.0", "version: 1.13.0", 1))
+	e.reg.tags[repoAWS] = []string{"1.14.0", "9.9.9"}
+	if _, held, err := e.r.Read(t.Context(), repoAWS); err != nil || held == nil || held.Code != refusal.DeclarationReplayed {
+		t.Fatalf("a re-tagged declaration: %v %+v", err, held)
+	}
+	if pkgs, err := e.r.Packages(t.Context(), ourID); err != nil || len(pkgs) != 0 {
+		t.Fatalf("a re-tagged declaration's packages were accepted: %v %v", pkgs, err)
+	}
+	// Another producer's declaration copied into this repository.
+	e = newEnv(t, strings.Replace(providerYAML, "name: provider-aws", "name: provider-gcp", 1))
+	e.reg.tags = map[string][]string{repoAWS: {"1.14.0"}}
+	e.r.List = func(context.Context) ([]string, error) { return []string{repoAWS}, nil }
+	if _, held, _ := e.r.Read(t.Context(), repoAWS); held == nil || held.Code != refusal.DeclarationReplayed {
+		t.Fatalf("a copied declaration: %+v", held)
+	}
+}
+
+// TestInstallerRefusesDowngradesAndStaleRemovals: with 1.14.0 installed, a
+// signed 1.13.0 read as the newest once the newer tags are deleted, and a
+// removal published at 1.14.0, change nothing (sec-c p12 F6, F17).
+func TestInstallerRefusesDowngradesAndStaleRemovals(t *testing.T) {
+	installed := func() *env {
+		e := newEnv(t, providerYAML)
+		if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	e := installed()
+	e.reg.tags[repoAWS] = []string{"1.13.0"}
+	e.reg.files = map[string][]byte{producer.File: []byte(strings.Replace(providerYAML, "version: 1.14.0", "version: 1.13.0", 1))}
+	before := e.writes()
+	if err := e.r.Tick(t.Context()); err != nil || e.writes() != before || !e.logged(string(refusal.DeclarationReplayed)) {
+		t.Fatalf("a downgrade: tick %v, %d writes", err, e.writes()-before)
+	}
+	e = installed()
+	e.reg.files = map[string][]byte{producer.File: []byte(providerYAML), producer.RemovalFile: producer.RemovalYAML("delete")}
+	if err := e.r.Tick(t.Context()); err != nil || e.get("Provider", "provider-aws") == nil || !e.logged(string(refusal.DeclarationReplayed)) {
+		t.Fatalf("a removal at the installed version: %v", err)
+	}
+	// The installed version that cannot be read is an error, read again.
+	e = installed()
+	e.dyn.PrependReactor("list", "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("boom") })
+	if err := e.r.Tick(t.Context()); err == nil {
+		t.Fatal("an unread installation read as none")
+	}
 }

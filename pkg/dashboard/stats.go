@@ -249,7 +249,7 @@ func (s *Server) readStats(ctx context.Context, window string) (*statsRead, erro
 	if s.opts.View != nil && s.opts.OperationAccess != nil {
 		access, err := s.opts.OperationAccess(ctx, stats.OperationNamespaces(r.set))
 		if err != nil {
-			return nil, Refuse(http.StatusServiceUnavailable, refusal.PermissionCheckFailed, "checking your Kubernetes permissions failed: "+err.Error())
+			return nil, Refuse(http.StatusServiceUnavailable, refusal.PermissionCheckFailed, "checking your Kubernetes permissions failed: "+refusal.Cause(ctx, err))
 		}
 		r.scope.OperationVisible, r.scope.Clusters = access.Visible, access.Clusters
 	}

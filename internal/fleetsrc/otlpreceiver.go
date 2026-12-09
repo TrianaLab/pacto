@@ -20,6 +20,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/otelobserver"
 )
 
@@ -89,8 +90,7 @@ func NewReceiver(advertised string, now func() time.Time) (*Receiver, error) {
 		return nil, fmt.Errorf("--otlp-receiver %q is not http://HOST:PORT", advertised)
 	}
 	port, err := strconv.ParseUint(u.Port(), 10, 16)
-	ip := net.ParseIP(u.Hostname())
-	loopback := u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+	loopback := netguard.IsLoopback(u.Hostname())
 	// Port 0 listens on any free port, which Collectors cannot be told:
 	// only a loopback receiver (a test) may take it.
 	if err != nil || port == 0 && !loopback {

@@ -37,7 +37,7 @@ func (r snapshotResolver) ResolveBundleFrom(_ context.Context, base, ref string)
 		return nil, "", errors.New("the revision that declares it is not in this snapshot")
 	}
 	for _, d := range from.Contract.ReferenceRefs() {
-		if d.Kind == contract.ReferenceKindPolicy || d.Ref != ref {
+		if d.Kind == contract.ReferenceKindPolicy || d.Kind == contract.ReferenceKindImplements || d.Ref != ref {
 			continue
 		}
 		locked, note := lockReference(from, d)

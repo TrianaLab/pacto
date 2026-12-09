@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // peerListTTL is how long the promoter reuses a join list and the members
@@ -46,6 +47,14 @@ type PeerOptions struct {
 	Member bool
 	// Policy holds the approver signers join records verify under.
 	Policy delivery.ClassPolicy
+	// PinSigner is this cluster's recorder key (the chart's pin-signer.yaml),
+	// the key an automatic join of a produced cluster verifies under
+	// (delivery.AutomaticJoinTrust). Empty counts no automatic join.
+	PinSigner []byte
+	// RequirePostQuantum is the record trust's rule (--record-trust-config):
+	// an automatic join verified under PinSigner keeps it, so a classical
+	// recorder key counts no join where the rule lists record.
+	RequirePostQuantum []string
 	// Client asks the SubjectAccessReviews.
 	Client client.Client
 	// Registry reaches the repository.
@@ -101,7 +110,7 @@ func (p *peerReader) members(ctx context.Context, environment string, known map[
 		}
 		return deliveryrecord.OpenMember(b, trust, signing.OpenKey, uid)
 	}
-	m := delivery.MembersOf(list, read, environment, known, p.o.Now(), &fleet.Cluster{ID: p.o.ClusterID})
+	m := delivery.MembersOf(ctx, list, read, environment, known, p.o.Now(), &fleet.Cluster{ID: p.o.ClusterID})
 	p.byEnv[key] = m
 	return m
 }
@@ -121,9 +130,21 @@ func (p *peerReader) joinsLocked(ctx context.Context) (delivery.ClusterJoinList,
 	p.list, p.repo = deliveryrecord.ReadJoins(ctx, deliveryrecord.JoinRead{Repository: p.o.Repository, Hub: p.o.ClusterID,
 		Policy: p.o.Policy, PolicyWhy: why, Records: &p.records, Authorize: p.review, Fetch: p.fetch,
 		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey,
-		Open: func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) }, Now: now})
+		Open:        func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) },
+		Provisioned: p.provisioned, Now: now})
 	p.until, p.byEnv = now.Add(peerListTTL), map[string]delivery.Members{}
 	return p.list, p.repo
+}
+
+// provisioned is the trust an automatic join of this hub verifies under:
+// its own recorder key, scoped to its environment streams, under the record
+// trust's requirePostQuantum rule.
+func (p *peerReader) provisioned(context.Context) (*delivery.TrustConfig, string) {
+	trust, why := delivery.AutomaticJoinTrust(p.o.PinSigner, p.o.ClusterID)
+	if trust != nil {
+		trust.RequirePostQuantum = p.o.RequirePostQuantum
+	}
+	return trust, why
 }
 
 // fetch reads the snapshot bundle at reference and the ref it resolved to.
@@ -175,6 +196,13 @@ type MemberHandoff struct {
 	// Client reads and updates the ConfigMap, live.
 	Client          client.Client
 	Namespace, Name string
+	// RequirePostQuantum is the record trust's rule (--record-trust-config),
+	// written with the keys.
+	RequirePostQuantum []string
+	// Placement reads the verified placement policy
+	// (Publishers.VerifiedPlacement), written with the keys so the adapter
+	// creates a member's hand-off only where it places it; nil writes none.
+	Placement func(context.Context) (*delivery.PlacementPolicy, string)
 
 	reader peerReader
 }
@@ -182,26 +210,42 @@ type MemberHandoff struct {
 // Start publishes every peerListTTL until ctx ends; a failed publish is
 // logged and retried on the next one.
 func (m *MemberHandoff) Start(ctx context.Context) error {
-	t := time.NewTicker(peerListTTL)
-	defer t.Stop()
-	for {
+	publish := func(ctx context.Context) {
 		if err := m.publish(ctx); err != nil {
 			ctrl.LoggerFrom(ctx).Error(err, "publishing the members' hand-off keys failed; retrying", "configmap", m.Namespace+"/"+m.Name)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	publish(ctx)
+	tick.Every(ctx, peerListTTL, nil, nil, publish)
+	return nil
 }
 
-// publish reads the joins once and writes the approved members' keys. A
-// list read in part leaves the published keys as they are: an unread
+// publish writes the verified placement policy and the approved members'
+// keys; neither failure holds back the other.
+func (m *MemberHandoff) publish(ctx context.Context) error {
+	return errors.Join(m.publishPlacement(ctx), m.publishKeys(ctx))
+}
+
+// publishPlacement writes the verified placement policy, or removes it when
+// none is configured or none sits at its tag. A policy that cannot be read
+// or verified leaves the published one as it is.
+func (m *MemberHandoff) publishPlacement(ctx context.Context) error {
+	var pol *delivery.PlacementPolicy
+	if m.Placement != nil {
+		var why string
+		if pol, why = m.Placement(ctx); why != "" {
+			return errors.New("the published hand-off placement stays as it is: " + why)
+		}
+	}
+	return PublishMemberPlacement(ctx, m.Client, m.Namespace, m.Name, pol)
+}
+
+// publishKeys reads the joins once and writes the approved members' keys.
+// A list read in part leaves the published keys as they are: an unread
 // member is never taken for a removed one.
 // ponytail: one unread member holds every other change too; merge per
 // member if hubs with many members see that.
-func (m *MemberHandoff) publish(ctx context.Context) error {
+func (m *MemberHandoff) publishKeys(ctx context.Context) error {
 	m.reader.o = m.Peers
 	m.reader.mu.Lock()
 	list, _ := m.reader.joinsLocked(ctx)
@@ -209,5 +253,5 @@ func (m *MemberHandoff) publish(ctx context.Context) error {
 	if list.Completeness != fleet.CompletenessComplete {
 		return errors.New("the joins were read in part, so the published hand-off keys stay as they are")
 	}
-	return PublishMemberHandoff(ctx, m.Client, m.Namespace, m.Name, delivery.MemberHandoffKeys(m.Peers.ClusterID, list.Clusters))
+	return PublishMemberHandoff(ctx, m.Client, m.Namespace, m.Name, delivery.MemberHandoffKeys(m.Peers.ClusterID, list.Clusters), m.RequirePostQuantum)
 }

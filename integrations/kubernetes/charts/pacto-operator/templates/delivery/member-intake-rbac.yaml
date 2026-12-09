@@ -26,10 +26,12 @@ rules:
   - apiGroups: [authorization.k8s.io]
     resources: [subjectaccessreviews]
     verbs: [create]
-  # The approver signers a request must verify under.
+  # The approver signers a request must verify under, and the placement rows
+  # of the Stages the promoter created: a promote raised on one whose
+  # placement waits for a person asks it, so its approval confirms it.
   - apiGroups: [""]
     resources: [configmaps]
-    resourceNames: [pacto-delivery-identities]
+    resourceNames: [pacto-delivery-identities, pacto-delivery-placements]
     verbs: [get]
   {{- end }}
 ---

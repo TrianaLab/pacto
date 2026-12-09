@@ -355,6 +355,9 @@ func TestMain(m *testing.M) {
 		_ = os.Unsetenv(env)
 	}
 	http.DefaultTransport.(*http.Transport).DisableKeepAlives = true
+	// No test runs a real SBOM generator or scanner a workstation has on
+	// PATH; a test that wants one sets sys.scanPath to its stubs.
+	defaultScanPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	os.Exit(m.Run())
 }
 
@@ -762,6 +765,10 @@ func TestSBOMsIgnored(t *testing.T) {
 	inside := &contract.Publish{Artifacts: []contract.PublishArtifact{{Name: "in", SBOM: filepath.Join(dir, "sbom", "api.spdx.json")}}}
 	if err := sbomsIgnored(inside, dir); err == nil || !strings.Contains(err.Error(), "add sbom/api.spdx.json to .pactoignore") {
 		t.Fatalf("an absolute SBOM path in the bundle: %v", err)
+	}
+	scan := &contract.Publish{Artifacts: []contract.PublishArtifact{{Name: "api", Scan: "out/api.sarif"}, {Name: "off", Scan: contract.ScanNone}}}
+	if err := sbomsIgnored(scan, dir); err == nil || !strings.Contains(err.Error(), "add out/api.sarif to .pactoignore") || strings.Contains(err.Error(), "off") {
+		t.Fatalf("a scan in the bundle: %v", err)
 	}
 	for _, ig := range []string{"out/\n", "*.spdx.json\n"} {
 		_ = os.WriteFile(filepath.Join(dir, ".pactoignore"), []byte(ig), 0o644)

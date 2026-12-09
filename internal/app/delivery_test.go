@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 const (
@@ -46,6 +47,10 @@ type fakeDeliveryRegistry struct {
 	// layer is every artifact's deploy layer, of media type layerType.
 	layerType string
 	layer     []byte
+}
+
+func (*fakeDeliveryRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
 }
 
 func (f *fakeDeliveryRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
@@ -584,6 +589,38 @@ func TestDeliveryApproveReadsTheStage(t *testing.T) {
 	}
 }
 
+// TestDeliveryApprovesAnEnvironmentOperation: a Stage-less environment
+// operation reads no Stage: no freshness is published for it, and the
+// caller is asked for update on the environment, as the promoter asks.
+func TestDeliveryApprovesAnEnvironmentOperation(t *testing.T) {
+	t.Parallel()
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "pacto-delivery", "qa-1-provision", map[string]any{
+		"spec":   map[string]any{"intentDigest": "sha256:i", "type": "provision", "environment": "qa-1", "actor": map[string]any{"user": "bot"}},
+		"status": map[string]any{"phase": "Held", "times": map[string]any{"held": "2027-01-15T07:00:00Z"}},
+	})
+	ctx := context.Background()
+	d, c, _ := deliveryFixture(t, "carol", []string{"team-payments"}, nil, op)
+	var asked map[string]any
+	c.PrependReactor("create", "selfsubjectaccessreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		asked, _, _ = unstructured.NestedMap(a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).Object, "spec", "resourceAttributes")
+		return false, nil, nil
+	})
+	c.PrependReactor("create", "approvals", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u := a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		u.SetName("qa-1-x")
+		return true, u, nil
+	})
+	if f, err := d.Freshness(ctx, "pacto-delivery", "qa-1-provision"); err != nil || f != 0 {
+		t.Fatalf("an environment operation's freshness: %s %v", f, err)
+	}
+	if name, err := d.Approve(ctx, "pacto-delivery", "qa-1-provision", delivery.Approve, ""); err != nil || name != "qa-1-x" {
+		t.Fatalf("approve an environment operation: %q %v", name, err)
+	}
+	if asked["group"] != DeliveryGroup || asked["resource"] != "environments" || asked["name"] != "qa-1" || asked["namespace"] != "pacto-delivery" {
+		t.Fatalf("asked %+v, want update on environments/qa-1", asked)
+	}
+}
+
 // TestDeliveryReadsThePublishedPolicy: the caller is classified with the
 // policy the chart's delivery section publishes, and a client without it falls back to
 // the one it was given.
@@ -716,7 +753,7 @@ func TestDeliveryUpstreamStage(t *testing.T) {
 
 // upstreamOf is the upstream a plan reads for stage.
 func upstreamOf(ctx context.Context, d *Delivery, stage *delivery.StageObject) (*delivery.StageStatus, string) {
-	s, why, _ := planSources{d}.Upstream(ctx, *stage)
+	s, why, _ := planSources{d: d}.Upstream(ctx, *stage)
 	return s, why
 }
 
@@ -962,10 +999,98 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 // producer inventory, and with no cluster client it tells nothing.
 func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
 	d, _, _ := deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
-	if got := (planSources{d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
 		t.Fatalf("got %+v", got)
 	}
-	if got := (planSources{&Delivery{}}).Place(t.Context()); got.Cluster != "" {
+	if got := (planSources{d: &Delivery{}}).Place(t.Context()); got.Cluster != "" {
 		t.Fatalf("no cluster client: got %+v", got)
+	}
+}
+
+// TestDeliveryPlanPlaceReadsTheServersClusterID: a caller whose token may
+// not read kube-system (an agent bound in one namespace) plans on the uid
+// the server reads, the one the promoter binds into the plan digest; a
+// server that cannot read it leaves the caller's read.
+func TestDeliveryPlanPlaceReadsTheServersClusterID(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "agent", nil, nil)
+	d.ClusterID = func(context.Context) (string, bool) { return "uid-server", true }
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-server" {
+		t.Fatalf("got %+v", got)
+	}
+	d, _, _ = deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	d.ClusterID = func(context.Context) (string, bool) { return "", false }
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" {
+		t.Fatalf("server read none: got %+v", got)
+	}
+}
+
+// TestDeliveryPlanPlaceReadsTheStagesCluster: the cluster the Stage's
+// promoter publishes in its status comes first, before the server's read
+// and the caller's; a Stage whose status names none leaves them.
+func TestDeliveryPlanPlaceReadsTheStagesCluster(t *testing.T) {
+	d, _, _ := deliveryFixture(t, "agent", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
+	d.ClusterID = func(context.Context) (string, bool) { return "uid-server", true }
+	var stage delivery.StageObject
+	stage.Status.Cluster.ID = "uid-promoter"
+	if got := (planSources{d: d, stage: &stage}).Place(t.Context()); got.Cluster != "uid-promoter" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := (planSources{d: d, stage: &delivery.StageObject{}}).Place(t.Context()); got.Cluster != "uid-server" {
+		t.Fatalf("no status cluster: got %+v", got)
+	}
+}
+
+// TestDeliveryDay2ParamsAreTheRequests: a day-2 operation takes the
+// parameters its request names, and break-glass elevates only in the
+// Stage's namespace unless the request names one.
+func TestDeliveryDay2ParamsAreTheRequests(t *testing.T) {
+	t.Parallel()
+	d, _, _ := deliveryFixture(t, "alice", nil, nil)
+	stage := &delivery.StageObject{}
+	stage.Metadata.Namespace = "prod"
+	p, err := d.params(context.Background(), delivery.Request{}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "prod" {
+		t.Fatalf("break-glass with no params: %+v %v", p, err)
+	}
+	p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Namespace: "shop"}}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "shop" {
+		t.Fatalf("break-glass naming a namespace: %+v %v", p, err)
+	}
+	if p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Key: "stuck"}}, stage, delivery.OperationType{ID: delivery.TypeRestart}); err != nil || p.Key != "stuck" {
+		t.Fatalf("restart: %+v %v", p, err)
+	}
+}
+
+// TestDeliveryWritesTheClusterRefusesAreTyped (sec-c p12 fixL): a create or
+// delete of an Operation, or a list, the API server refuses (RBAC, admission) is a
+// definite ClusterRefused naming the reason, never CallFailed, and the
+// server's message, which names the identity it judged, is its cause, so a
+// remote caller reads the reason and fixed words for the rest.
+func TestDeliveryWritesTheClusterRefusesAreTyped(t *testing.T) {
+	t.Parallel()
+	d, _ := proposeFixture(t)
+	gr := schema.GroupResource{Group: DeliveryGroup, Resource: "operations"}
+	denied := apierrors.NewForbidden(gr, "x", errors.New(`User "system:serviceaccount:agents:a" cannot create resource "operations"`))
+	cl := d.Dynamic.(*dynamicfake.FakeDynamicClient)
+	cl.PrependReactor("create", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	cl.PrependReactor("delete", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	cl.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, denied })
+	_, err := d.createOperation(context.Background(), "prod", "x", "", nil, delivery.OperationSpec{Type: delivery.TypePromote})
+	_, lerr := d.Stages(context.Background(), "finance")
+	for name, err := range map[string]error{"create": err, "cancel": d.Cancel(context.Background(), "prod", "x"), "list": lerr} {
+		r, ok := refusal.Of(err)
+		if !ok || r.Code != refusal.ClusterRefused || !strings.Contains(r.Message, "forbidden") {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if s := r.Served().Message; strings.Contains(s, "agents:a") || !strings.Contains(s, "forbidden") {
+			t.Errorf("%s: a remote caller reads %q", name, s)
+		}
+		if !strings.Contains(err.Error(), "agents:a") {
+			t.Errorf("%s: the person running Pacto reads no cause: %v", name, err)
+		}
+		if api := apierrors.APIStatus(nil); !errors.As(err, &api) || api.Status().Code != 403 {
+			t.Errorf("%s: a server answers no 403: %v", name, err)
+		}
 	}
 }

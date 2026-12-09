@@ -235,9 +235,9 @@ func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([
 		cl := clusterRow(r, l.AsOf)
 		switch got := read[i]; {
 		case r.Err != nil:
-			cl.Completeness, cl.Why = "partial", r.Err.Error()
+			cl.Completeness, cl.Why = "partial", refusal.Cause(ctx, r.Err)
 		case got.err != nil:
-			cl.Completeness, cl.Why = "partial", got.err.Error()
+			cl.Completeness, cl.Why = "partial", refusal.Cause(ctx, got.err)
 		default:
 			stages, ops = append(stages, got.stages...), append(ops, got.ops...)
 			f.by[r.Cluster.ID], f.next[r.Cluster.ID] = readOnly{r.API}, r.next

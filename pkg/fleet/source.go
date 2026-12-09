@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Source is a fleet-owned ingestion seam. A source produces raw revision and
@@ -170,6 +172,13 @@ type Collection struct {
 	// Installation is what a child installation answered a federated read
 	// (a pacto-installation source), nil when it was not read.
 	Installation *FederationAnswer
+	// PlatformMap is the platform map the installation publishes, nil when
+	// the source read none: fleet resolves interface references through it.
+	PlatformMap *block.PlatformMap
+	// Brownfield are the composite kinds the cluster defines, each with the
+	// hashes of its XRD and Compositions as the cluster holds them now: what
+	// a brownfield conformance proof is judged against for drift.
+	Brownfield []BrownfieldTarget
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external
@@ -185,6 +194,11 @@ type Collection struct {
 	// workloads reference, names only, never a value. [Build] joins a
 	// managed resource's connection Secret to the workloads that use it.
 	SecretRefs []RawSecretRef
+	// OfferingResources are the instances of a platform API a source read
+	// (a Crossplane XR or claim), names only. [Build] lists each under the
+	// offering its API backs and joins its connection Secrets to the
+	// workloads that reference them.
+	OfferingResources []RawOfferingResource
 	// InferredServices are workloads no contract describes. [Build] makes each
 	// an inferred service and never a target, so it never counts in
 	// compliance, link or target tallies. Their cluster is [Collection.Cluster].
@@ -228,9 +242,18 @@ type Collection struct {
 	// repository and are not members, read only from a
 	// [SourceKindClusterJoins] source.
 	UnreadClusters int
+	// StageTies are the Stages a source read in its cluster; never a target.
+	StageTies []StageTie
 }
 
-// RawServiceFact is what a source outside every contract (an IDP's catalog)
+// StageTie is a Stage in Namespace delivering the service (Domain, Service):
+// a caller who reads Namespace sees that service before it runs anywhere.
+// The Stage's applyRef sits in the same namespace, so it ties nothing else.
+type StageTie struct {
+	Namespace, Domain, Service string
+}
+
+// RawServiceFact is what a source outside every contract (a platform's catalog)
 // reports for one service it names. [Build] matches it to a service by
 // ServiceKey when set, else by Name, and never guesses: a name that matches
 // more than one service gives no value.
@@ -326,6 +349,9 @@ type RawInferredService struct {
 	// to a viewer allowed to list every one of them, and an empty namespace to
 	// none. Empty when the reason names no object.
 	RepositoryUnknownFrom []WorkloadScope `json:"-"`
+	// Team is the workload's metadata.labels.team, the owner a person
+	// labelled it with: an inferred owner, never an owner claim.
+	Team string `json:"-"`
 }
 
 // WorkloadRef names the workload a Kubernetes target runs as.
@@ -386,7 +412,8 @@ type RawManagedResource struct {
 }
 
 // RawSecretRef is one Secret name the pod template of a workload (Kind,
-// Name) in Namespace references, read on Cluster: a name only, never a value.
+// Name) in Namespace references, read on Cluster, and the key it reads
+// when it reads one by name: names only, never a value.
 type RawSecretRef struct {
 	Cluster     string `json:"cluster,omitempty"`
 	ClusterName string `json:"clusterName,omitempty"`
@@ -394,6 +421,28 @@ type RawSecretRef struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Secret      string `json:"secret"`
+	// Key is one adapter-prefixed key of Secret the workload reads by name
+	// (an env secretKeyRef or a volume item), or "*" when it reads every key
+	// (envFrom, or a volume with no items): a name only, never a value. Empty
+	// on the ref that says the workload references the Secret at all.
+	Key string `json:"key,omitempty"`
+}
+
+// RawOfferingResource is one instance of a platform API a source read: a
+// Crossplane XR or claim of the XRD that backs Offering (its slug), names
+// only. Type is its <group>/<Kind>; Ready the status of its Ready
+// condition, True or False, empty when it reports none; ConnectionSecrets
+// the <namespace>/<name> of the Secrets it writes its connection to.
+type RawOfferingResource struct {
+	Offering          string     `json:"offering"`
+	Type              string     `json:"type"`
+	Cluster           string     `json:"cluster,omitempty"`
+	ClusterName       string     `json:"clusterName,omitempty"`
+	Namespace         string     `json:"namespace,omitempty"`
+	Name              string     `json:"name"`
+	Ready             string     `json:"ready,omitempty"`
+	ConnectionSecrets []string   `json:"connectionSecrets,omitempty"`
+	ObservedAt        *time.Time `json:"observedAt,omitempty"`
 }
 
 // RawProvisioning is one provider report about the resource a consumer
@@ -511,6 +560,13 @@ type RawRevision struct {
 	// producer's contribution repository and verified its signature. Build
 	// reads such a revision as a contributed, inferred service.
 	Contributor *Contributor
+	// Evidence is the vulnerability evidence a source read for the
+	// revision's images (SBOMs, scans and VEX statements attached to each
+	// image digest, each with its signature verdict), or nil when the source
+	// reads none. Exceptions are the person-signed acceptances of single
+	// vulnerabilities attached to the revision.
+	Evidence   *vuln.Evidence
+	Exceptions []vuln.Exception
 }
 
 // Contributor is the producer whose contribution repository a revision was
@@ -546,16 +602,16 @@ type OfferingObservation struct {
 
 // ProviderConfigObservation is what one installation advertised of the
 // ProviderConfigs environment targets map to: the cluster it runs in, when
-// it read them, whether it runs profile idp, the kinds it listed in full
+// it read them, whether it runs profile platform, the kinds it listed in full
 // (envoffering.KindOf) and the rows it read. Stale says its detection is
 // older than the freshness window, so nothing it read is current.
 type ProviderConfigObservation struct {
-	Cluster string
-	AsOf    time.Time
-	IDP     bool
-	Stale   bool
-	Kinds   []string
-	Rows    []envoffering.ProviderConfigRow
+	Cluster  string
+	AsOf     time.Time
+	Platform bool
+	Stale    bool
+	Kinds    []string
+	Rows     []envoffering.ProviderConfigRow
 }
 
 // OwnerView is raw as the owner rule reads it, before Build: its service,

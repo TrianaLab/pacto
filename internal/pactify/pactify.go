@@ -19,7 +19,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -28,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/plugin"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -226,8 +226,6 @@ const (
 	modeTemplate = "template"
 )
 
-var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
 // Init plans the folder and, unless opts.Plan, applies the plan with
 // writeFile.
 func Init(ctx context.Context, opts Options, writeFile func(string, []byte, os.FileMode) error) (*Result, error) {
@@ -329,7 +327,7 @@ func checkDeliveryOptions(opts Options) error {
 	if opts.RegistrySecret != "" && !opts.Delivery {
 		return fmt.Errorf("a registry Secret is named only in the Pacto resource that delivery writes, so it needs delivery")
 	}
-	if opts.RegistrySecret != "" && !nameRE.MatchString(opts.RegistrySecret) {
+	if opts.RegistrySecret != "" && !k8sname.Label(opts.RegistrySecret) {
 		return fmt.Errorf("registry Secret %q is not a valid Secret name (lowercase letters, digits and hyphens)", opts.RegistrySecret)
 	}
 	return nil
@@ -345,7 +343,7 @@ func serviceName(name string, sc *discover.Scan, dir string) (string, error) {
 		abs, _ := filepath.Abs(dir) // ponytail: Abs fails only without a working directory
 		name = contract.SanitizeName(filepath.Base(abs))
 	}
-	if !nameRE.MatchString(name) {
+	if !k8sname.Label(name) {
 		return "", fmt.Errorf("%q is not a valid service name (lowercase letters, digits and hyphens); pass one with --name", name)
 	}
 	return name, nil

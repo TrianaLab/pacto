@@ -1,0 +1,26 @@
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.0.0
+  owner: {team: platform}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: PostgreSQL
+  xrd: crossplane/xrd.yaml
+  category: database
+  family: relational
+  outputs:
+    keys: [host, port, user, password]
+    status:
+      - {path: secretName, required: true}
+      - {path: restored, required: false}
+  conditions: [Ready]
+  creates:
+    - {group: rds.aws.upbound.io}
+    - {group: postgresql.cnpg.io}
+configurations:
+  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}
+state:
+  type: stateful
+  persistence: {scope: shared, durability: persistent}
+  dataCriticality: high

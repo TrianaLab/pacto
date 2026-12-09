@@ -15,7 +15,7 @@ import (
 )
 
 // TestCheckProfileRefusesUnpinnedOffering: pacto block check --profile
-// idp exits 1 on a tag-only offering reference with OfferingRefNotPinned
+// platform exits 1 on a tag-only offering reference with OfferingRefNotPinned
 // and Next: pacto lock; with no profile it exits 0 with the warning.
 func TestCheckProfileRefusesUnpinnedOffering(t *testing.T) {
 	conformance := filepath.Join("..", "..", "pkg", "block", "testdata", "conformance")
@@ -38,16 +38,16 @@ func TestCheckProfileRefusesUnpinnedOffering(t *testing.T) {
 		err := Execute(context.Background(), root, append(args, filepath.Join(conformance, "unpinned")))
 		return out.String(), err
 	}
-	out, err := run("block", "check", "--profile", "idp")
+	out, err := run("block", "check", "--profile", "platform")
 	if err == nil || !strings.Contains(out, "OfferingRefNotPinned") || !strings.Contains(out, "Next: pacto lock") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	// A list naming idp refuses too; a name no installation has is refused,
+	// A list naming platform refuses too; a name no installation has is refused,
 	// never read as a profile that only warns.
-	if out, err := run("block", "check", "--profile", "hardened,idp"); err == nil || !strings.Contains(out, "OfferingRefNotPinned") {
+	if out, err := run("block", "check", "--profile", "platform,namespace"); err == nil || !strings.Contains(out, "OfferingRefNotPinned") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, bad := range []string{"IDP", "platform", "idp,ipd"} {
+	for _, bad := range []string{"Platform", "idp", "platform,ipd"} {
 		if _, err := run("validate", "--profile", bad); !isCode(err, refusal.ArgumentInvalid) {
 			t.Fatalf("%s: %v", bad, err)
 		}

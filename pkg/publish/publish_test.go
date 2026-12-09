@@ -52,6 +52,10 @@ type fakeTools struct {
 	nothing   bool         // write nothing
 	index     bool         // build images as multi-platform indexes
 	envs      [][]string
+	files     map[string][]byte // other build-written files by path; a nil value was written before the build
+	scanOut   ScanOutput        // what Scan returns
+	scanErr   error
+	scans     [][]byte // the sbom of every Scan call
 }
 
 func newTools() *fakeTools { return &fakeTools{builds: map[string]int{}, signed: map[string]bool{}} }
@@ -108,7 +112,18 @@ func (f *fakeTools) Sign(_ context.Context, _ contract.PublishSign, ref string) 
 	return !was, nil
 }
 
-func (f *fakeTools) SBOM(string) ([]byte, error) {
+func (f *fakeTools) Scan(_ context.Context, _ string, sbom []byte) (ScanOutput, error) {
+	f.scans = append(f.scans, sbom)
+	return f.scanOut, f.scanErr
+}
+
+func (f *fakeTools) SBOM(path string) ([]byte, error) {
+	if b, ok := f.files[path]; ok {
+		if b == nil {
+			return nil, fmt.Errorf("%s: %w", path, ErrWrittenBeforeBuild)
+		}
+		return b, nil
+	}
 	if f.failSBOM {
 		return nil, errTest
 	}
@@ -780,10 +795,10 @@ func TestApplyNeverSignsForeignContent(t *testing.T) {
 	forgedSBOM, _ := referrerArtifact(SPDXType, []byte(`{"forged":true}`), subject, nil)
 	foreign, err := reg.Write(ctx, host+"/payments", forgedSBOM)
 	expect(t, err == nil, "foreign SBOM: %v", err)
-	ours, err := attachSBOM(ctx, reg, tools, contract.PublishSign{Key: "k"}, "sbom/api.spdx.json", host+"/payments", d, "1.0.0", "abc123", &Result{})
+	ours, err := attachSBOM(ctx, reg, tools, contract.PublishSign{Key: "k"}, "sbom/api.spdx.json", host+"/payments", d, "1.0.0", "abc123", &Result{}, nil)
 	expect(t, err == nil && ours != foreign, "the foreign SBOM was reused: %s %v", ours, err)
 	tools.signed[host+"/payments@"+ours] = true
-	again, err := attachSBOM(ctx, reg, tools, contract.PublishSign{Key: "k"}, "sbom/api.spdx.json", host+"/payments", d, "1.0.0", "abc123", &Result{})
+	again, err := attachSBOM(ctx, reg, tools, contract.PublishSign{Key: "k"}, "sbom/api.spdx.json", host+"/payments", d, "1.0.0", "abc123", &Result{}, nil)
 	expect(t, err == nil && again == ours, "our signed SBOM is reused: %s %v", again, err)
 }
 

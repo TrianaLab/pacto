@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -22,11 +23,23 @@ import (
 func composedModes(t *testing.T, writes bool) Modes {
 	t.Helper()
 	return Modes{
-		Fleet:    &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil), Stats: noStats, Clusters: noClusters}},
+		Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil), Stats: noStats, Clusters: noClusters,
+			Export: func(context.Context, ExportArgs) (any, error) { return map[string]any{}, nil }}},
 		Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: writes, Reads: (&stubReads{}).reads},
 		Bundle:   &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard},
 		Blocks:   &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true},
 	}
+}
+
+// unreachableDrafts is a drafts store no call reaches: opening one dials
+// nothing, so a server registers its tools.
+func unreachableDrafts(t *testing.T) *draftstore.Store {
+	t.Helper()
+	s, err := draftstore.Open("reg.invalid/acme", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // noClusters is a cluster list provider that answers an empty list.

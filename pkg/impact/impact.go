@@ -17,6 +17,7 @@ import (
 	"cmp"
 	"context"
 	"io/fs"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -27,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // SchemaVersion identifies the impact wire model.
@@ -322,6 +324,10 @@ type Result struct {
 	Policy *Policy `json:"policy,omitempty" doc:"The range policy the answer was held to; absent on an event answer"`
 	// Notes are informational lines, never a limitation.
 	Notes []string `json:"notes,omitempty" doc:"Informational notes, such as a range policy set to warn; never a limitation"`
+	// Portability is what the change does to the portability of the
+	// consumers of a canonical interface; nil for a contract that is no
+	// implementing offering or adapter.
+	Portability *PortabilityImpact `json:"portability,omitempty" doc:"What the change does to consumer portability: the adapters an implementing offering rebinds with the live resources they hold, the consumers it leaves non-portable or reaches, the consumers that set an extension field an adapter narrows, or the canonical offering a retired offering's consumers move to"`
 	// Advisories are the possible breaks on inferred interfaces.
 	Advisories []InferredAdvisory `json:"advisories,omitempty" doc:"Possible breaks on interfaces only pacto.inferred.yaml names: advisory, never part of the classification. A non-BREAKING answer with one reads unverified; it never blocks or clears"`
 	// unknownRanges names every direct consumer whose range is unknown and
@@ -506,7 +512,7 @@ func (r *Result) gate() (string, string) {
 	default:
 		return GateClear, "the change is " + r.Classification
 	}
-	if hasCode(r.Limitations, "SERVICE_NOT_IN_FLEET") {
+	if hasCode(r.Limitations, LimitationServiceNotInFleet) {
 		return GateUnverified, "the change is BREAKING, but " + r.Service + " is not in the fleet snapshot, so its consumers are unknown. " +
 			"Add the directory or registry that holds the services depending on it as a fleet source and run the analysis again"
 	}
@@ -610,7 +616,7 @@ func (r *Result) blockingGate() (string, string) {
 		if r.anyStale(running) {
 			why = append(why, r.referrersFail(running)+": "+r.whereRun(running))
 		} else {
-			why = append(why, r.referrersFail(running)+" and "+plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
+			why = append(why, r.referrersFail(running)+" and "+words.Plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
 		}
 	}
 	switch {
@@ -636,14 +642,14 @@ func (r *Result) policyUnchecked() string {
 		}
 	}
 	if n > 0 {
-		why = append(why, strconv.Itoa(n)+" "+plural(n, "service that references", "services that reference")+" "+r.Service+
+		why = append(why, strconv.Itoa(n)+" "+words.Plural(n, "service that references", "services that reference")+" "+r.Service+
 			" could not be checked against its new policy")
 	}
 	if h := r.hiddenReferrers; h > 0 {
-		why = append(why, strconv.Itoa(h)+" "+plural(h, "service you may not see", "services you may not see")+" may reference "+r.Service+
-			", so "+plural(h, "it", "they")+" could not be checked against its new policy")
+		why = append(why, strconv.Itoa(h)+" "+words.Plural(h, "service you may not see", "services you may not see")+" may reference "+r.Service+
+			", so "+words.Plural(h, "it", "they")+" could not be checked against its new policy")
 	}
-	if hasCode(r.Limitations, "POLICY_REF_CONSUMERS_UNRESOLVED") {
+	if hasCode(r.Limitations, LimitationPolicyRefConsumersUnresolved) {
 		why = append(why, "policy references that name "+r.Service+" are not digest-pinned or locked, so Pacto cannot tell which revision they check against")
 	}
 	if len(why) == 0 {
@@ -687,14 +693,14 @@ func (r *Result) whereRun(names []string) string {
 	fresh, stale := r.splitStale(names)
 	var parts []string
 	if len(fresh) > 0 {
-		parts = append(parts, strings.Join(fresh, ", ")+" "+plural(len(fresh), "runs on a known target", "run on known targets"))
+		parts = append(parts, strings.Join(fresh, ", ")+" "+words.Plural(len(fresh), "runs on a known target", "run on known targets"))
 	}
 	old, untimed := r.splitStaleCause(stale)
 	if len(old) > 0 {
-		parts = append(parts, strings.Join(old, ", ")+" "+plural(len(old), "was", "were")+" last seen on a target more than 24h before asOf")
+		parts = append(parts, strings.Join(old, ", ")+" "+words.Plural(len(old), "was", "were")+" last seen on a target more than 24h before asOf")
 	}
 	if len(untimed) > 0 {
-		parts = append(parts, strings.Join(untimed, ", ")+" "+plural(len(untimed), "has", "have")+" "+noCurrentTarget)
+		parts = append(parts, strings.Join(untimed, ", ")+" "+words.Plural(len(untimed), "has", "have")+" "+noCurrentTarget)
 	}
 	return strings.Join(parts, "; ")
 }
@@ -728,16 +734,8 @@ func (r *Result) splitStaleCause(names []string) (old, untimed []string) {
 // new policy.
 func (r *Result) referrersFail(names []string) string {
 	n := len(names)
-	return strconv.Itoa(n) + " " + plural(n, "service that references", "services that reference") + " " + r.Service + " " +
-		plural(n, "fails", "fail") + " its new policy"
-}
-
-// plural picks one or many by n.
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
+	return strconv.Itoa(n) + " " + words.Plural(n, "service that references", "services that reference") + " " + r.Service + " " +
+		words.Plural(n, "fails", "fail") + " its new policy"
 }
 
 // unmetNote names the consumers the new revision refuses a guarantee they
@@ -758,6 +756,30 @@ func (r *Result) unmetNote() string {
 // LimitationServiceNameInferred marks an answer about a service whose name was
 // inferred (see [Options.NameInferredFrom]).
 const LimitationServiceNameInferred = "SERVICE_NAME_INFERRED"
+
+// Limitation codes of a contract change answer.
+const (
+	// LimitationServiceNotInFleet: no fleet source holds the changed service, so
+	// its consumers may be missed.
+	LimitationServiceNotInFleet = "SERVICE_NOT_IN_FLEET"
+	// LimitationObservedEvidenceAbsent: an observed view was asked for and no
+	// source observes runtime traffic.
+	LimitationObservedEvidenceAbsent = "OBSERVED_EVIDENCE_ABSENT"
+	// LimitationGraphTruncated: the consumer walk hit its bound.
+	LimitationGraphTruncated = "GRAPH_TRUNCATED"
+	// LimitationConsumerEvidenceStale: a consumer's evidence is older than the
+	// freshness window.
+	LimitationConsumerEvidenceStale = "CONSUMER_EVIDENCE_STALE"
+	// LimitationConfigRefConsumersUnresolved, LimitationPolicyRefConsumersUnresolved
+	// and LimitationDerivedNameConsumersUnresolved: references or dependency names
+	// that are not pinned to a revision may consume the changed service too.
+	LimitationConfigRefConsumersUnresolved   = "CONFIG_REF_CONSUMERS_UNRESOLVED"
+	LimitationPolicyRefConsumersUnresolved   = "POLICY_REF_CONSUMERS_UNRESOLVED"
+	LimitationDerivedNameConsumersUnresolved = "DERIVED_NAME_CONSUMERS_UNRESOLVED"
+	// LimitationPolicyReferrersUnchecked: services that reference the changed
+	// service's policy could not be checked against the new one.
+	LimitationPolicyReferrersUnchecked = "POLICY_REFERRERS_UNCHECKED"
+)
 
 // LimitationConsumerNotIndexed marks an answer with a declared direct consumer
 // the fleet holds but the organization index lists no entry for: a consumer
@@ -794,8 +816,8 @@ func (r *Result) noteUnindexed(indexed func(fleet.ServiceKey) bool) {
 		listed = names[:maxUnindexedNames]
 		more = " (and " + strconv.Itoa(n-maxUnindexedNames) + " more)"
 	}
-	r.markIndexPartial(LimitationConsumerNotIndexed, strconv.Itoa(n)+" "+plural(n, "consumer", "consumers")+
-		" the fleet holds "+plural(n, "has", "have")+" no usable organization index entry: "+joinAnd(listed)+more+
+	r.markIndexPartial(LimitationConsumerNotIndexed, strconv.Itoa(n)+" "+words.Plural(n, "consumer", "consumers")+
+		" the fleet holds "+words.Plural(n, "has", "have")+" no usable organization index entry: "+joinAnd(listed)+more+
 		"; a consumer missing from the index may hide others like it, so the answer is partial")
 }
 
@@ -827,7 +849,7 @@ func (r *Result) noteUnchecked(snap *fleet.FleetSnapshot) {
 			}
 		}
 	}
-	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+plural(n, "service", "services")+
+	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+words.Plural(n, "service", "services")+
 		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it")
 }
 
@@ -895,7 +917,7 @@ func (r *Result) noteRangeOnlyMatches() {
 	for i := range r.Consumers {
 		c := &r.Consumers[i]
 		// With no range the verdict came from checking configuration values,
-		// and configRefVerdict already wrote its note.
+		// and worstPerRevision already wrote its note.
 		if c.CompatibilityVerdict != CompatibilityCompatible || c.Compatibility == "" {
 			continue
 		}
@@ -920,13 +942,14 @@ func Analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		res = analyzeEvent(snap, opts)
 	} else {
 		res = analyze(ctx, old, new, oldFS, newFS, snap, opts)
+		res.Portability = portabilityOf(fleet.NewQuery(snap), new, oldFS, newFS, res)
 		res.adviseConsumers()
 		res.noteRangeOnlyMatches()
 		res.firstVersion, res.unreadBaselines, res.running = opts.FirstVersion, opts.UnreadBaselines, opts.Running
 		res.newRevisionRuns = opts.NewRevisionRuns
 		if opts.NotInFleet {
 			res.Limitations = append(res.Limitations, fleet.Limitation{
-				Code: "SERVICE_NOT_IN_FLEET", Source: limitationSource,
+				Code: LimitationServiceNotInFleet, Source: limitationSource,
 				Message: res.Service + " is in no fleet domain, so consumers that depend on it by registry ref cannot be found",
 			})
 		}
@@ -1038,7 +1061,7 @@ func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		// Only when no edge was supplied at all: unresolved trace edges already
 		// carry their own limitation, and traces did see calls.
 		if len(opts.ObservedEdges) == 0 && len(resolvedObserved) == 0 {
-			res.Limitations = append(res.Limitations, fleet.Limitation{Code: "OBSERVED_EVIDENCE_ABSENT", Source: limitationSource,
+			res.Limitations = append(res.Limitations, fleet.Limitation{Code: LimitationObservedEvidenceAbsent, Source: limitationSource,
 				Message: "observed evidence was asked for, but no observation source and no traces file saw any call, so consumers that call " +
 					string(changed) + " without declaring it cannot be found"})
 		}
@@ -1159,7 +1182,7 @@ func (r *Result) dependents(snap *fleet.FleetSnapshot, q *fleet.Query, key fleet
 		// as "nothing breaks" when it means "I could not tell".
 		r.Completeness = fleet.CompletenessPartial
 		r.Limitations = append(r.Limitations, fleet.Limitation{
-			Code: "SERVICE_NOT_IN_FLEET", Source: limitationSource,
+			Code: LimitationServiceNotInFleet, Source: limitationSource,
 			Message: "the service is not present in the operational graph; consumers cannot be determined",
 		})
 		return nil
@@ -1171,9 +1194,9 @@ func (r *Result) dependents(snap *fleet.FleetSnapshot, q *fleet.Query, key fleet
 		// whichever consumers happened to sort first.
 		r.Completeness = fleet.CompletenessPartial
 		r.Limitations = append(r.Limitations, fleet.Limitation{
-			Code: "GRAPH_TRUNCATED", Source: limitationSource,
+			Code: LimitationGraphTruncated, Source: limitationSource,
 			Message: "the dependents traversal hit the " + strconv.Itoa(fleet.MaxGraphNodes) +
-				"-node cap; the consumer list is a prefix of the blast radius, not the whole of it",
+				"-node cap; the consumer list is a prefix of the affected consumers, not all of them",
 		})
 	}
 	if rp := graph.ReplacedFrom; rp != nil {
@@ -1199,9 +1222,9 @@ func (r *Result) noteStaleConsumers() {
 	if n == 0 {
 		return
 	}
-	r.Limitations = append(r.Limitations, fleet.Limitation{Code: "CONSUMER_EVIDENCE_STALE", Source: limitationSource,
-		Message: strconv.Itoa(n) + " " + plural(n, "consumer has", "consumers have") +
-			" target or traffic evidence older than 24h before asOf, so " + plural(n, "its", "their") + " confidence is unknown"})
+	r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationConsumerEvidenceStale, Source: limitationSource,
+		Message: strconv.Itoa(n) + " " + words.Plural(n, "consumer has", "consumers have") +
+			" target or traffic evidence older than 24h before asOf, so " + words.Plural(n, "its", "their") + " confidence is unknown"})
 }
 
 // collectOwnersAndTargets sets Owners to the consumers' owners and
@@ -1226,8 +1249,8 @@ func (r *Result) collectOwnersAndTargets(snap *fleet.FleetSnapshot, changed ...f
 			targets[tk] = true
 		}
 	}
-	r.Owners = sortedKeys(owners)
-	r.ActiveTargets = sortedKeys(targets)
+	r.Owners = slices.Sorted(maps.Keys(owners))
+	r.ActiveTargets = slices.Sorted(maps.Keys(targets))
 }
 
 // noteUnresolvedRefs makes the answer partial when configuration references,
@@ -1246,15 +1269,15 @@ func (r *Result) noteUnresolvedRefs(snap *fleet.FleetSnapshot, changed fleet.Ser
 			Message: strconv.Itoa(n) + " " + what + " name " + string(changed) +
 				" but are not digest-pinned or locked, so Pacto cannot tell which revision they " + verb})
 	}
-	note("CONFIG_REF_CONSUMERS_UNRESOLVED", fleet.RelationshipConfigRef, "configuration references", "consume")
+	note(LimitationConfigRefConsumersUnresolved, fleet.RelationshipConfigRef, "configuration references", "consume")
 	if n := fleet.UnresolvedRefCount(snap, []fleet.ServiceKey{changed}, fleet.RelationshipDependency); n > 0 {
 		r.Completeness = fleet.CompletenessPartial
-		r.Limitations = append(r.Limitations, fleet.Limitation{Code: "DERIVED_NAME_CONSUMERS_UNRESOLVED", Source: limitationSource,
-			Message: strconv.Itoa(n) + " " + plural(n, "dependency names", "dependencies name") + " " + string(changed) +
-				" only by a ref that did not resolve, so Pacto cannot tell whether " + plural(n, "it consumes", "they consume") + " it"})
+		r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationDerivedNameConsumersUnresolved, Source: limitationSource,
+			Message: strconv.Itoa(n) + " " + words.Plural(n, "dependency names", "dependencies name") + " " + string(changed) +
+				" only by a ref that did not resolve, so Pacto cannot tell whether " + words.Plural(n, "it consumes", "they consume") + " it"})
 	}
 	if withPolicy {
-		note("POLICY_REF_CONSUMERS_UNRESOLVED", fleet.RelationshipPolicyRef, "policy references", "check against")
+		note(LimitationPolicyRefConsumersUnresolved, fleet.RelationshipPolicyRef, "policy references", "check against")
 	}
 }
 
@@ -1437,46 +1460,67 @@ func unionConsumers(graph *fleet.GraphResult, changed fleet.ServiceKey, observed
 }
 
 // consumerImpact builds the affected-consumer record for one consumer of the
-// changed service's new revision.
+// changed service's new revision. Its path is the shortest walk to changed.
 func consumerImpact(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newBundle *contract.Bundle, observedEdges []resolvedObservedEdge) AffectedConsumer {
 	newVersion := newBundle.Contract.Service.Version
-	c, stale := consumerBase(snap, node.key, changed, observedEdges)
-	c.Service, c.Depth, c.Direct, c.Path = node.name, node.depth, node.depth == 1, pathConsumerFirst(node.path)
+	c, _, _ := consumerEdges(snap, changed, node, newVersion, observedEdges, func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (string, string) {
+		verdict := compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared)
+		if len(refs) == 0 {
+			return verdict, ""
+		}
+		// Pacto judges the consumer's configuration-reference values against
+		// the new revision's schema itself; with a dependency too, the check
+		// that accepts the change least speaks, so a range match never masks
+		// values the new schema rejects.
+		v, note := worstPerRevision(snap, refs, newBundle, revisionConfigRefVerdict)
+		if !hasDeclared || verdictRank(v) > verdictRank(verdict) {
+			verdict = v
+		}
+		return verdict, note
+	})
+	c.Path = pathConsumerFirst(node.path)
+	return c
+}
 
-	rel, hasDeclared, observed, seen, refs := edgeEvidence(snap, node.key, changed, newVersion, observedEdges)
+// consumerEdges is the part of a consumer's record the contract change and
+// the event answers share: who the consumer is ([consumerBase]), the edges
+// that make it one (Via, Compatibility, Required), and how much they say
+// (Provenance, Confidence). judge grades the declared edges into the verdict
+// and note before inferred evidence is weighed, so an inferred-only consumer
+// still reads unknown. declared and seen report a declared edge (dependency or
+// configuration reference) and a runtime call. Required is the direct declared edge's flag; Path is
+// left to the caller, because the two answers justify it differently.
+func consumerEdges(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newVersion string, observedEdges []resolvedObservedEdge,
+	judge func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (verdict, note string)) (c AffectedConsumer, declared, seen bool) {
+	c, stale := consumerBase(snap, node.key, changed, observedEdges)
+	c.Service, c.Depth, c.Direct = node.name, node.depth, node.depth == 1
+	var hasDeclared, observedFresh bool
+	var rel fleet.Relationship
+	var refs []fleet.Relationship
 	// The observedEdges slice is empty unless the caller opted in and the endpoints
 	// resolved to unique domain-qualified keys, so `observed` is already gated.
 	// Only a fresh observed call corroborates; a stale one still makes the
 	// caller a consumer (seen) and lowers its confidence below.
-	observedCounted := observed
-	c.Required = rel.Required
-	c.Compatibility = rel.Compatibility
-	c.CompatibilityVerdict = compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared)
+	rel, hasDeclared, observedFresh, seen, refs = edgeEvidence(snap, node.key, changed, newVersion, observedEdges)
+	c.Required, c.Compatibility = rel.Required, rel.Compatibility
+	c.CompatibilityVerdict, c.Note = judge(rel, hasDeclared, refs)
 	if hasDeclared {
 		c.Via = append(c.Via, fleet.RelationshipDependency)
 	}
 	if len(refs) > 0 {
 		c.Via = append(c.Via, fleet.RelationshipConfigRef)
-		// Pacto judges the consumer's configuration-reference values against
-		// the new revision's schema itself; with a dependency too, the check
-		// that accepts the change least speaks, so a range match never masks
-		// values the new schema rejects.
-		v, note := configRefVerdict(snap, refs, newBundle)
-		if !hasDeclared || verdictRank(v) > verdictRank(c.CompatibilityVerdict) {
-			c.CompatibilityVerdict = v
-		}
-		c.Note, hasDeclared = note, true
 	}
 	if seen {
 		c.Via = append(c.Via, fleet.ProvenanceObserved)
 	}
-	c.Provenance = provenance(hasDeclared, seen)
-	c.Confidence = confidence(node.depth, hasDeclared, contract.IsRange(rel.Compatibility), observedCounted)
-	inferredOnly(snap, &c, node, hasDeclared || seen)
+	declared = hasDeclared || len(refs) > 0
+	c.Provenance = provenance(declared, seen)
+	c.Confidence = confidence(node.depth, declared, contract.IsRange(rel.Compatibility), observedFresh)
+	inferredOnly(snap, &c, node, declared || seen)
 	if stale {
 		c.Confidence = ConfidenceUnknown
 	}
-	return c
+	return c, declared, seen
 }
 
 // inferredOnly adds the inferred evidence of node to c: it is listed in Via,
@@ -1708,17 +1752,5 @@ func pathConsumerFirst(ks []fleet.ServiceKey) []string {
 	for i, k := range ks {
 		out[len(ks)-1-i] = string(k)
 	}
-	return out
-}
-
-func sortedKeys(m map[string]bool) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }

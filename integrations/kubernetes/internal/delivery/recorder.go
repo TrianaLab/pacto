@@ -773,6 +773,9 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 		if to.Err != "" {
 			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
 		}
+		if op.Status.Plan != nil {
+			to = delivery.PlannedInterfaces(ctx, to, op.Status.Plan.Provision, planSources{w.Cluster}.Interfaces(ctx, stageObject(w.stage)).Resolve)
+		}
 	}
 	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to, workloadServiceAccount(ctx, w.Cluster.Client, w.stage))
 	if err != nil {
@@ -812,15 +815,36 @@ func (w *writer) pushBuiltIntent(ctx context.Context, live *dv1.Operation, rec *
 	}
 	if why != nil {
 		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", live.Name, "why", why.Error())
-		if live.Annotations[delivery.NoIntentAnnotation] == "" {
-			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
-				"annotations": map[string]any{delivery.NoIntentAnnotation: why.Error()}}}); err != nil {
-				return err
-			}
+		if err := w.markNoIntent(ctx, live, why.Error()); err != nil {
+			return err
 		}
 		return noIntent(why)
 	}
 	return w.pushIntent(ctx, p, at, rec)
+}
+
+// markNoIntent sets NoIntentAnnotation to why on the operation live unless
+// it carries one. The recorder's Role grants update on operations, not
+// patch, so it writes a fresh read back, retrying a conflict with the
+// promoter.
+func (w *writer) markNoIntent(ctx context.Context, live *dv1.Operation, why string) error {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh := &dv1.Operation{}
+		if err := w.APIReader.Get(ctx, client.ObjectKeyFromObject(live), fresh); err != nil {
+			return err
+		}
+		if fresh.Annotations[delivery.NoIntentAnnotation] == "" {
+			if fresh.Annotations == nil {
+				fresh.Annotations = map[string]string{}
+			}
+			fresh.Annotations[delivery.NoIntentAnnotation] = why
+			if err := w.Update(ctx, fresh); err != nil {
+				return err
+			}
+		}
+		*live = *fresh
+		return nil
+	})
 }
 
 // workloadServiceAccount is the ServiceAccount the pod template of the
@@ -889,11 +913,8 @@ func (w *writer) pushIntent(ctx context.Context, p delivery.ProvisionIntent, at 
 // pushed, and pushes the signed refusal that says it.
 func (w *writer) noIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored, err error) error {
 	ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
-	if live.Annotations[delivery.NoIntentAnnotation] == "" {
-		if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
-			"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
-			return err
-		}
+	if err := w.markNoIntent(ctx, live, err.Error()); err != nil {
+		return err
 	}
 	r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
 		Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},

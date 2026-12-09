@@ -1,6 +1,8 @@
-# A TLS certificate for one host under the installation's allowed domains,
-# from one of its allowed ClusterIssuers. Status names the Secret holding
-# the certificate (<name>-tls) and when it expires.
+# The XRD of the certificate interface: a TLS certificate for one host under
+# the installation's allowed domains. The core every adapter honours sits at
+# spec, each adapter's extensions at spec.extensions.<adapterKey>, which
+# Pacto validates against that adapter's schema; the adapter picks the
+# Composition. Status carries the outputs the interface declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -50,6 +52,10 @@ spec:
                   minimum: 1
                   maximum: 60
                   default: 30
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

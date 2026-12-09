@@ -1,5 +1,5 @@
 # The producer installer (KB-S5-2, KB-S5-3): only at the platform level
-# (profile idp), exactly six resources, bounded by two admission policies.
+# (profile platform), exactly six resources, bounded by two admission policies.
 suite: producer installer
 templates:
   - templates/idp/producer-installer.yaml
@@ -15,31 +15,32 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 set:
-  profile: idp
+  profile: platform
   registry: ghcr.io/acme
 tests:
   - it: installer only at platform
     template: templates/idp/producer-installer.yaml
     asserts:
       - hasDocuments:
-          count: 6
+          count: 8
       - equal:
           path: metadata.name
           value: pacto-operator-producer-installer
         documentIndex: 0
 
-  - it: no installer under hardened or default
+  - it: no installer under govern
     template: templates/idp/producer-installer.yaml
     set:
-      profile: default
+      profile: govern
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: no installer under hardened even with idp
+  - it: no installer under scope namespace even with platform
     template: templates/idp/producer-installer-admission.yaml
     set:
-      profile: [hardened, idp]
+      profile: platform
+      scope: namespace
       controller.watchNamespaces: [team-a]
     asserts:
       - hasDocuments:
@@ -67,9 +68,20 @@ tests:
               resources: [compositeresourcedefinitions, compositions]
               verbs: [get, list, watch, create, update, patch, delete]
 
-  - it: the installer only reads the accepted ConfigMap
+  - it: the installer reads composite resources through Crossplane's browse roles only
     template: templates/idp/producer-installer.yaml
     documentIndex: 3
+    asserts:
+      - equal:
+          path: aggregationRule.clusterRoleSelectors
+          value:
+            - matchLabels: {rbac.crossplane.io/aggregate-to-browse: "true"}
+      - notExists:
+          path: rules
+
+  - it: the installer only reads the accepted ConfigMap
+    template: templates/idp/producer-installer.yaml
+    documentIndex: 5
     asserts:
       - equal:
           path: rules
@@ -81,7 +93,7 @@ tests:
 
   - it: the trusted publishers render for the installer to mount
     template: templates/idp/producer-installer.yaml
-    documentIndex: 5
+    documentIndex: 7
     set:
       producers.installer.publishers:
         - {issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
@@ -95,7 +107,7 @@ tests:
 
   - it: the publishers' trusted root is the chart's, for an organization's own Sigstore
     template: templates/idp/producer-installer.yaml
-    documentIndex: 5
+    documentIndex: 7
     set:
       delivery.publishers.trustedRoot: '{"mediaType": "root"}'
     asserts:
@@ -121,6 +133,9 @@ tests:
       - equal:
           path: spec.matchConditions[0].expression
           value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer'"
+      - equal:
+          path: spec.validations[0].expression
+          value: "has(object.metadata.labels) && 'pacto.trianalab.io/block' in object.metadata.labels"
       - matchRegex:
           path: spec.validations[1].expression
           pattern: skipDependencyResolution == true
@@ -148,7 +163,7 @@ tests:
     template: templates/idp/producer-installer-admission.yaml
     documentIndex: 2
     set:
-      idp.crossplane.install: true
+      platform.crossplane.install: true
     asserts:
       - contains:
           path: spec.matchConstraints.resourceRules[0].apiGroups
@@ -158,7 +173,16 @@ tests:
           pattern: "crossplane.io/composite.*system:serviceaccount:pacto-operator-system:pacto-"
       - matchRegex:
           path: spec.matchConditions[0].expression
-          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator'\\)"
+          pattern: "!\\(request.userInfo.username in \\['system:serviceaccount:pacto-operator-system:pacto-operator', 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-operator-system:pacto-operator-idp-installer'\\]\\)"
+      # The idp installer installs Envoy Gateway and cert-manager, whose CRDs
+      # and namespaces are access kinds, so it is one of the release's own
+      # (sec-c p12 fixL).
+      # A provider named after the release (pacto-operator-x, SA
+      # pacto-pacto-operator-x or pacto-operator-x) stays guarded: the
+      # exemption is by exact name, never by prefix (sec-c p12 F20).
+      - notMatchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "startsWith\\('system:serviceaccount:pacto-operator-system:pacto-operator"
 
   - it: the operator runs the installer
     template: templates/deployment.yaml

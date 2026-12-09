@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func pactoIn(ns, name string) PactoView {
@@ -160,6 +161,12 @@ func paymentsDep(rng string) contract.Dependency {
 
 func orderPlan(t *testing.T, in PlanInput, pactos []PactoView, from, to Revision) Plan {
 	t.Helper()
+	return orderPlanIn(t, context.Background(), in, pactos, from, to)
+}
+
+// orderPlanIn is orderPlan for the caller of ctx.
+func orderPlanIn(t *testing.T, ctx context.Context, in PlanInput, pactos []PactoView, from, to Revision) Plan {
+	t.Helper()
 	pactos = keep(EnvironmentPactos(pactos, in.Stages, appliedHere(in.Stages), in.StagesErr, "prod"))
 	snap, err := Snapshot(context.Background(), pactos, nil, []Revision{from, to}, now, Members{})
 	if err != nil {
@@ -167,7 +174,8 @@ func orderPlan(t *testing.T, in PlanInput, pactos []PactoView, from, to Revision
 	}
 	in.Spec, in.Stage, in.From, in.To, in.Snapshot, in.Class = promote(from.Digest, to.Digest), stageSpec(), from, to, snap, ClassAgent
 	in.Status = StageStatus{Pointer: from.Digest, Verified: []string{from.Digest}, Published: []string{to.Digest}}
-	return autonomousPlan(in)
+	in.Status.Level, in.Now = LevelAutonomous, now
+	return PlanFor(ctx, in)
 }
 
 func onlyMove(t *testing.T, p Plan) MoveFirst {
@@ -205,7 +213,7 @@ func TestOrderShipOrdersFirst(t *testing.T) {
 	if m.Candidate == nil || *m.Candidate != *want {
 		t.Fatalf("candidate: %+v", m.Candidate)
 	}
-	msg := "orders 1.8.0 runs in prod and accepts payments ^2.0.0, not 3.0.0. orders 1.9.0 (sha256:020202020202) accepts it (>=2.0.0 <4.0.0) " +
+	msg := "orders 1.8.0 runs in prod and accepts payments ^2.0.0, not 3.0.0. orders 1.9.0 (sha256:020202020202…) accepts it (>=2.0.0 <4.0.0) " +
 		"and was verified on test/orders. Ship orders first: promote " + o2 + " on Stage orders-prod/orders."
 	if m.Message != msg {
 		t.Fatalf("message:\n%s\nwant\n%s", m.Message, msg)
@@ -244,10 +252,17 @@ func TestOrderSaysWhatItCannotRead(t *testing.T) {
 	// o2 unreadable, o1 carries a range Pacto cannot parse: unknown, not "none".
 	in, pactos := ordersWorld(map[string]*contract.Bundle{o1: bundle("orders", "1.8.5", paymentsDep("whatever"))})
 	m := onlyMove(t, orderPlan(t, in, pactos, payments2, payments3))
-	if m.Candidate != nil || !strings.Contains(m.Unknown, "sha256:020202020202: registry down") ||
+	if m.Candidate != nil || !strings.Contains(m.Unknown, "sha256:020202020202…: registry down") ||
 		!strings.Contains(m.Unknown, `its range "whatever" on payments cannot be read`) ||
 		!strings.Contains(m.Message, "Pacto cannot tell what would move it first: Pacto could not read every version test/orders verified") {
 		t.Fatalf("unreadable: %+v", m)
+	}
+	// A restricted remote caller reads why a verified version could not be
+	// judged in fixed words (sec-c p12 fixI).
+	remote := orderPlanIn(t, refusal.Remote(context.Background()), in, pactos, payments2, payments3)
+	if m := onlyMove(t, remote); strings.Contains(m.Unknown, "whatever") || !strings.Contains(m.Unknown, refusal.CauseInVerdict) ||
+		verdict(t, remote, GateImpact).Cause != refusal.CauseHidden {
+		t.Fatalf("remote: %+v %+v", m, verdict(t, remote, GateImpact))
 	}
 	in.Candidates = nil
 	if m := onlyMove(t, orderPlan(t, in, pactos, payments2, payments3)); !strings.Contains(m.Unknown, "no registry access was given") {
@@ -496,8 +511,8 @@ func TestOrderSharesOneRegistryBound(t *testing.T) {
 	if took := time.Since(start); took > 10*registryTimeout || reads != 1 {
 		t.Fatalf("one bound for the whole order: took %s, %d reads", took, reads)
 	}
-	if !strings.Contains(m.Unknown, "sha256:020202020202: the registry did not answer within 50ms") ||
-		!strings.Contains(m.Unknown, "sha256:010101010101: not read, the registry did not answer within 50ms") {
+	if !strings.Contains(m.Unknown, "sha256:020202020202…: the registry did not answer within 50ms") ||
+		!strings.Contains(m.Unknown, "sha256:010101010101…: not read, the registry did not answer within 50ms") {
 		t.Fatalf("the rest is said unread: %+v", m)
 	}
 }
@@ -582,7 +597,7 @@ func TestMoveFirstMessageNoVersion(t *testing.T) {
 	m := MoveFirst{Service: "orders", Version: "1.8.0", Accepts: "^2.0.0", Stage: &StageRef{Namespace: "prod", Name: "orders"},
 		Candidate: &Candidate{Digest: o1, Accepts: ">=2.0.0 <4.0.0", VerifiedOn: StageRef{Namespace: "test", Name: "orders"}}}
 	got := moveFirstMessage(m, stageSpec(), "3.0.0", "")
-	want := "orders 1.8.0 runs in prod and accepts payments ^2.0.0, not 3.0.0. orders (sha256:010101010101) accepts it (>=2.0.0 <4.0.0) " +
+	want := "orders 1.8.0 runs in prod and accepts payments ^2.0.0, not 3.0.0. orders (sha256:010101010101…) accepts it (>=2.0.0 <4.0.0) " +
 		"and was verified on test/orders. Ship orders first: promote " + o1 + " on Stage prod/orders."
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -90,6 +91,39 @@ func TestVClusterExposesIdentity(t *testing.T) {
 		if pvc["retentionPolicy"] != "Retain" {
 			t.Errorf("%s: the volume is not kept: %v", c, pvc)
 		}
+		vclusterSurvivesLoad(t, c, values["controlPlane"])
+	}
+}
+
+// vclusterSurvivesLoad: on a loaded node the control plane of class c keeps
+// a share of CPU and memory and is restarted only after it stops answering
+// for 3 minutes, each probe waiting 10s (the chart's default restarts it
+// after 2 minutes of 3s timeouts).
+func vclusterSurvivesLoad(t *testing.T, c string, controlPlane any) {
+	t.Helper()
+	cp, _ := controlPlane.(map[string]any)
+	sts, ok := cp["statefulSet"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: no controlPlane.statefulSet in the vcluster values: %v", c, controlPlane)
+	}
+	probes, _ := sts["probes"].(map[string]any)
+	live, _ := probes["livenessProbe"].(map[string]any)
+	if live["timeoutSeconds"] != 10 || live["periodSeconds"] != 10 || live["failureThreshold"] != 18 {
+		t.Errorf("%s: liveness probe %v", c, live)
+	}
+	for _, p := range []string{"readinessProbe", "startupProbe"} {
+		if pr, _ := probes[p].(map[string]any); pr["timeoutSeconds"] != 10 {
+			t.Errorf("%s: %s %v", c, p, pr)
+		}
+	}
+	want := map[string]map[string]any{"vcluster-small": {"cpu": "500m", "memory": "512Mi"}, "vcluster-standard": {"cpu": "1", "memory": "2Gi"}}[c]
+	res, _ := sts["resources"].(map[string]any)
+	req, ok := res["requests"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: no controlPlane.statefulSet.resources.requests: %v", c, sts["resources"])
+	}
+	if want == nil || req["cpu"] != want["cpu"] || req["memory"] != want["memory"] {
+		t.Errorf("%s: control plane requests %v, want %v", c, req, want)
 	}
 }
 
@@ -105,7 +139,7 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	const c = "vcluster-small"
 	extra := "  insecure: \"true\"\n  values: |\n    image: {pullPolicy: Never}\n    profile: default\n"
 	r := render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ""), required: []string{member(extra)}})
-	src := r.byName("OCIRepository", "preview-env-member")
+	src := r.byName("OCIRepository", "pacto-installer-preview-env-member")
 	if src == nil {
 		t.Fatalf("no member OCIRepository in %v", r.all)
 	}
@@ -121,26 +155,21 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Errorf("member release depends on %v", deps)
 	}
 	values := hr["values"].(map[string]any)
-	idp := values["idp"].(map[string]any)
-	if values["profile"] != "idp" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
+	platform := values["platform"].(map[string]any)
+	if values["profile"] != "platform" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
 		t.Errorf("member values %v", values)
 	}
 	for _, k := range []string{"flux", "gateway", "certManager"} {
-		if idp[k].(map[string]any)["install"] != true {
-			t.Errorf("member values do not install %s: %v", k, idp)
+		if platform[k].(map[string]any)["install"] != true {
+			t.Errorf("member values do not install %s: %v", k, platform)
 		}
 	}
-	chartSrc := r.byName("OCIRepository", "preview-env-vcluster")["spec"].(map[string]any)
+	chartSrc := r.byName("OCIRepository", "pacto-installer-preview-env-vcluster")["spec"].(map[string]any)
 	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(chartSrc["ref"].(map[string]any)["digest"].(string)) {
 		t.Errorf("the vcluster chart is not pinned by OCI digest: %v", chartSrc["ref"])
 	}
 	if u := r.byName("Usage", "preview-env-member-uses-vcluster"); u == nil {
 		t.Error("no Usage keeps the vcluster until the member release is gone")
-	}
-	for _, part := range []string{"installer", "installer-role", "installer-binding"} {
-		if u := r.byName("Usage", "preview-env-vcluster-uses-"+part); u == nil {
-			t.Errorf("no Usage keeps the %s until the vcluster release, which uninstalls as it, is gone", part)
-		}
 	}
 
 	for _, digest := range []string{"", "sha256:abc"} {
@@ -154,24 +183,28 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 // chart: the hub's member baseline, the member's detection ConfigMap as
 // vcluster syncs it to the host namespace, and vcluster's kubeconfig export.
 const (
-	envXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: VCluster\nmetadata: {name: env-pr-482, namespace: pacto-environments, labels: {pacto.trianalab.io/environment: pr-482}}\n" +
+	envXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: VCluster\nmetadata: {name: env-pr-482, namespace: pacto-env-pr-482, labels: {pacto.trianalab.io/environment: pr-482}}\n" +
 		"spec: {kubernetesVersion: '1.36', crossplane: {compositionRef: {name: vcluster-small}}}"
 	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
 		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
 		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: 'ghcr.io/acme/policy:current', policySigners: 'keys: []'}, " +
-		"trustedRootRef: {secret: pacto-trusted-root}}"
+		"trustedRootRef: {secret: member-trusted-root}}"
 	// trustedRootSecret is the Secret the baseline names, as the organization
-	// provisions it in the XR's namespace: trusted_root.json is {"mediaType":"root"}.
-	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: pacto-trusted-root, namespace: pacto-environments}\n" +
+	// provisions it in pacto-environments: trusted_root.json is {"mediaType":"root"}.
+	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-trusted-root, namespace: pacto-environments}\n" +
 		"data: {trusted_root.json: eyJtZWRpYVR5cGUiOiJyb290In0=}"
-	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
+	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-env-pr-482}\ndata: {config: a3ViZWNvbmZpZw==}"
 	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
+	// recorderKeySecret and evidenceTrustSecret are the member Secrets the
+	// organization provisions in pacto-environments.
+	recorderKeySecret   = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-recorder-key, namespace: pacto-environments}\ndata: {key.pem: a2V5}"
+	evidenceTrustSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-evidence-trust, namespace: pacto-environments}\ndata: {acme.pub: cHVi}"
 )
 
 // syncedConfigMap is the member's ConfigMap name in pacto-operator-system as
 // vcluster env-pr-482 syncs it to the host, holding detected.json.
 func syncedConfigMap(name, detected string) string {
-	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "-x-pacto-operator-system-x-env-pr-482\n  namespace: pacto-environments\n" +
+	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "-x-pacto-operator-system-x-env-pr-482\n  namespace: pacto-env-pr-482\n" +
 		"  labels: {vcluster.loft.sh/managed-by: env-pr-482, vcluster.loft.sh/namespace: pacto-operator-system}\n" +
 		"  annotations: {vcluster.loft.sh/object-name: " + name + ", vcluster.loft.sh/object-namespace: pacto-operator-system}\n" +
 		"data:\n  detected.json: '" + detected + "'"
@@ -216,7 +249,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 	s := r.xr["status"].(map[string]any)
 	cluster := s["cluster"].(map[string]any)
 	if s["kubeconfigSecret"] != "pr-482-kubeconfig" || cluster["uid"] != memberUID || cluster["memberKeyID"] != "sha256:abc" ||
-		cluster["oidcIssuer"] != "https://env-pr-482.pacto-environments.svc" {
+		cluster["oidcIssuer"] != "https://env-pr-482.pacto-env-pr-482.svc" {
 		t.Errorf("status %v", s)
 	}
 	if sec := r.byName("Secret", "pr-482-kubeconfig"); sec == nil || sec["data"].(map[string]any)["kubeconfig"] != "a3ViZWNvbmZpZw==" {
@@ -228,7 +261,8 @@ func TestVClusterProducesCluster(t *testing.T) {
 	if hub["url"] != "https://hub.acme.io" || hub["caConfigMap"] != "hub-ca" || values["registry"] != "reg.acme.io/pacto" || values["registryPullSecret"] != "pull" ||
 		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || pubs["policy"] != "ghcr.io/acme/policy:current" ||
 		pubs["policySigners"] != "keys: []" || pubs["trustedRoot"] != `{"mediaType":"root"}` || !slices.Equal(envs, []any{"pr-482"}) ||
-		values["idp"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
+		values["delivery"].(map[string]any)["environments"].(map[string]any)["provision"] != false ||
+		values["platform"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
 		t.Errorf("member values %v", values)
 	}
 	vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
@@ -254,26 +288,37 @@ func TestVClusterProducesCluster(t *testing.T) {
 		required: []string{member(""), memberBaseline, adminKubeconfig}}).refused(t, "TrustedRootUnread")
 }
 
+// recorderPublicKey is a member recorder public key as the hub publishes it.
+const recorderPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAIB61oRkdVcAcjyNvklnhbwhVbFKItTGR30HL+TLqXFI=\n-----END PUBLIC KEY-----\n"
+
 // TestVClusterProvisionsWithOrganizationSecrets: when the baseline names
 // the recorder key and Evidence Server trust Secrets the organization
-// provisions in the XR's namespace, vcluster syncs both into the member by
-// name (the composition never reads them) and the member's recorder and
-// Evidence Server use them, so its own provider adapter runs; the delivery
-// namespace is created with the vcluster, so the synced key and the member
-// chart never race for it. Without either, the member gets neither.
+// provisions in pacto-environments, the composition copies both into the
+// XR's namespace, the environment's own, and vcluster syncs the copies into
+// the member by name, so the member's recorder and Evidence Server use them
+// and its own provider adapter runs; the delivery namespace is created with
+// the vcluster, so the synced key and the member chart never race for it.
+// Without either named, the member gets neither; with one unreadable,
+// nothing is composed (S-18: no environment's vcluster reads the shared
+// namespace).
 func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
-	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
+	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key, publicKey: "+strconv.Quote(recorderPublicKey)+"}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
 	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
 		xr := strings.Replace(envXR, "vcluster-small", c, 1)
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
-			required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig}})
+			required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig, recorderKeySecret, evidenceTrustSecret}})
 		vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
 		secrets, _ := vc["sync"].(map[string]any)["fromHost"].(map[string]any)["secrets"].(map[string]any)
 		byName, _ := secrets["mappings"].(map[string]any)["byName"].(map[string]any)
-		if secrets["enabled"] != true || byName["/member-recorder-key"] != "pacto-delivery/pacto-recorder-key" ||
-			byName["/member-evidence-trust"] != "pacto-operator-system/pacto-operator-evidence-trust" || len(byName) != 2 {
+		if secrets["enabled"] != true || byName["/env-pr-482-member-recorder-key"] != "pacto-delivery/pacto-recorder-key" ||
+			byName["/env-pr-482-member-evidence-trust"] != "pacto-operator-system/pacto-operator-evidence-trust" || len(byName) != 2 {
 			t.Errorf("%s: vcluster syncs %v", c, secrets)
+		}
+		for name, key := range map[string]string{"env-pr-482-member-recorder-key": "key.pem", "env-pr-482-member-evidence-trust": "acme.pub"} {
+			if sec := r.byName("Secret", name); sec == nil || sec["data"].(map[string]any)[key] == nil {
+				t.Errorf("%s: no copy %s holding %s in %v", c, name, key, r.all)
+			}
 		}
 		manifests := vc["experimental"].(map[string]any)["deploy"].(map[string]any)["vcluster"].(map[string]any)["manifests"].(string)
 		if !strings.Contains(manifests, "metadata: {name: pacto-delivery}") {
@@ -283,14 +328,22 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 		d := values["delivery"].(map[string]any)
 		ed := d["recorder"].(map[string]any)["signing"].(map[string]any)["ed25519"].(map[string]any)
 		trust := values["evidence"].(map[string]any)["trust"].(map[string]any)
+		// The public half the hub derived becomes the member recorder's
+		// publicKey, so the member advertises the key its records verify under.
+		if pub := d["recorder"].(map[string]any)["signing"].(map[string]any)["publicKey"]; pub != recorderPublicKey {
+			t.Errorf("%s: member recorder publicKey %q, want the baseline's", c, pub)
+		}
 		if d["namespace"] != "pacto-delivery" || d["createNamespace"] != false || ed["secretName"] != "pacto-recorder-key" ||
 			trust["existingSecret"] != "pacto-operator-evidence-trust" || d["publishers"] == nil || d["remote"] == nil {
 			t.Errorf("%s: member values %v", c, values)
 		}
 	}
+	// Both named, one not readable in pacto-environments: nothing is composed.
+	render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig, recorderKeySecret}}).refused(t, "MemberSecretsUnread")
 	// Only one of the two named: nothing is synced and the member gets neither.
-	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
+	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
 	for _, b := range []string{memberBaseline, half} {
 		r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
 			required: []string{member(""), b, trustedRootSecret, adminKubeconfig}})
@@ -302,13 +355,15 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 	}
 }
 
-// TestVClusterKubeconfigReaders (KB-S13-1): the admin kubeconfig vcluster
-// exports and its copy <environment>-kubeconfig stay in the XR's namespace,
-// and the only subject any composed binding grants is the installer
-// ServiceAccount there, which installs the vcluster and member charts: the
+// TestVClusterKubeconfigReaders (KB-S13-1, S-18): the admin kubeconfig
+// vcluster exports and its copy <environment>-kubeconfig stay in the XR's
+// namespace, the environment's own, and the composition composes no
+// binding: the installer ServiceAccount the promoter binds there installs
+// the vcluster and member charts, and the
 // composition grants no Pacto ServiceAccount and no service namespace a
-// read of either Secret. The chart side (Pacto reads no Secret cluster-wide
-// nor in pacto-environments) is rbac_inventory_test.yaml's.
+// read of either Secret. The chart side (Pacto reads no Secret cluster-wide,
+// and in pacto-environments only the member recorder key it is named) is
+// rbac_inventory_test.yaml's.
 func TestVClusterKubeconfigReaders(t *testing.T) {
 	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
 		required: []string{member(""), memberBaseline, trustedRootSecret, adminKubeconfig}})
@@ -316,70 +371,51 @@ func TestVClusterKubeconfigReaders(t *testing.T) {
 		md := m["metadata"].(map[string]any)
 		switch m["kind"] {
 		case "Secret":
-			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-environments") {
+			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-env-pr-482") {
 				t.Errorf("composed Secret %v", md)
 			}
-		case "ClusterRoleBinding", "ClusterRole":
+		case "ClusterRoleBinding", "ClusterRole", "RoleBinding", "Role":
 			t.Errorf("composed %s %v on the host", m["kind"], md["name"])
-		case "RoleBinding":
-			for _, s := range m["subjects"].([]any) {
-				sub := s.(map[string]any)
-				if sub["kind"] != "ServiceAccount" || sub["name"] != "env-pr-482-installer" || sub["namespace"] != "pacto-environments" {
-					t.Errorf("RoleBinding %v grants %v", md["name"], sub)
-				}
-			}
 		}
 	}
 }
 
 var (
 	serviceAccountName = regexp.MustCompile(`(?m)serviceAccountName:[ \t]*(.+?)[ \t]*$`)
-	metadataName       = regexp.MustCompile(`(?m)^\s*name:[ \t]*(.+?)[ \t]*$`)
-	subjectName        = regexp.MustCompile(`kind:\s*ServiceAccount,\s*name:\s*([^,]+?)\s*,`)
 )
 
 // TestComposedHelmReleasesNameServiceAccount: every HelmRelease a starter
-// Composition composes runs as a ServiceAccount it names (the chart's Flux
-// runs helm-controller with --default-service-account=default), and the
-// same Composition composes that ServiceAccount, a Role and a RoleBinding
-// granting it the Role.
+// Composition composes runs as pacto-composition-installer (the chart's Flux
+// runs helm-controller with --default-service-account=default), the account
+// the Pacto chart renders with its Role and RoleBinding
+// (templates/idp/composition-installer.yaml), and no starter Composition
+// composes a ServiceAccount, Role or binding: the producer installer's
+// composed-access policy refuses them.
 func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join(tree, "crossplane", "*", "composition-*.yaml"))
+	const installer = "pacto-composition-installer"
+	chart, err := os.ReadFile(filepath.Join("..", "..", "integrations", "kubernetes", "charts", "pacto-operator", "templates", "idp", "composition-installer.yaml"))
+	if err != nil || !strings.Contains(string(chart), `$name := "`+installer+`"`) {
+		t.Fatalf("the chart renders no %s: %v", installer, err)
+	}
 	releases := 0
-	for _, f := range files {
+	for _, f := range compositionFiles(t) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		docs := strings.Split(string(b), "\n            ---\n")
-		of := func(kind string) []string {
-			var out []string
-			for _, d := range docs {
-				if regexp.MustCompile(`(?m)^\s*kind:\s*` + kind + `\s*$`).MatchString(d) {
-					out = append(out, d)
-				}
-			}
-			return out
-		}
-		for _, hr := range of("HelmRelease") {
-			releases++
-			m := serviceAccountName.FindStringSubmatch(hr)
-			if m == nil {
-				t.Errorf("%s: a HelmRelease names no serviceAccountName", f)
+		for _, d := range strings.Split(string(b), "\n            ---\n") {
+			kind := composedKind.FindStringSubmatch(d)
+			if kind == nil {
 				continue
 			}
-			sa := m[1]
-			if !slices.ContainsFunc(of("ServiceAccount"), func(d string) bool { return metadataName.FindStringSubmatch(d)[1] == sa }) {
-				t.Errorf("%s: no ServiceAccount %s", f, sa)
-			}
-			if len(of("Role")) == 0 {
-				t.Errorf("%s: no Role for %s", f, sa)
-			}
-			if !slices.ContainsFunc(of("RoleBinding"), func(d string) bool {
-				s := subjectName.FindStringSubmatch(d)
-				return s != nil && s[1] == sa
-			}) {
-				t.Errorf("%s: no RoleBinding grants %s", f, sa)
+			switch kind[1] {
+			case "ServiceAccount", "Role", "RoleBinding", "ClusterRole", "ClusterRoleBinding":
+				t.Errorf("%s composes a %s", f, kind[1])
+			case "HelmRelease":
+				releases++
+				if m := serviceAccountName.FindStringSubmatch(d); m == nil || m[1] != "{{ $installer }}" || !strings.Contains(string(b), `$installer := "`+installer+`"`) {
+					t.Errorf("%s: a HelmRelease runs as %v, not %s", f, m, installer)
+				}
 			}
 		}
 	}
@@ -387,3 +423,7 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 		t.Fatal("no starter Composition composes a HelmRelease")
 	}
 }
+
+// composedKind is the kind of a document a Composition's inline template
+// composes, at the template's own indentation.
+var composedKind = regexp.MustCompile(`(?m)^            kind:\s*(\S+)\s*$`)

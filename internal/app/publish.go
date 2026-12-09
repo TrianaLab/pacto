@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/mldsa"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -71,11 +72,21 @@ type PublishOptions struct {
 	// planTag and planDigest are the baseline pacto ci's plan read and
 	// carried from, checked before a bundle citing a declaration publishes.
 	planTag, planDigest string
+	// FluxVerifies says a Flux OCIRepository verifies the deploy artifact:
+	// the Stage --propose names reads its candidates from one. An ML-DSA
+	// signing key is then refused (FluxSignatureUnsupported); otherwise it
+	// is a note.
+	FluxVerifies bool
 }
 
-// flagErr refuses flag values that cannot work whatever the contract says.
+// flagErr refuses a pull request run outside pacto ci and flag values that
+// cannot work whatever the contract says.
 func (o PublishOptions) flagErr() error {
 	switch {
+	// pacto ci gates a pull request itself: it publishes one only into an
+	// environment a contract of the run declares.
+	case !o.fromCI && ci.Detect(o.Getenv).Base.Value != "":
+		return errors.New("refused: " + RefusedPullRequest)
 	case o.Image != "" && !strings.Contains(o.Image, "@sha256:"):
 		return errors.New("--image needs a digest: a tag can move")
 	case o.Image != "":
@@ -126,9 +137,6 @@ func tail(s string) string {
 // runs no tests.
 func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Result, error) {
 	path := defaultPath(opts.Path)
-	if ci.Detect(opts.Getenv).Base.Value != "" {
-		return nil, errors.New("refused: " + RefusedPullRequest)
-	}
 	if err := opts.flagErr(); err != nil {
 		return nil, err
 	}
@@ -149,7 +157,8 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	}
 	inputs := s.localInputs(path, revision)
 	c, raw, fsys, err := publishedBundle(ctx, path, opts, s.BundleStore, inputs, cat)
-	if err != nil {
+	vex, vexErr := readVEX(path)
+	if err = errors.Join(err, vexErr); err != nil {
 		return nil, err
 	}
 	env := s.env()
@@ -157,7 +166,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	if err != nil {
 		return nil, err
 	}
-	in := publish.Input{Bundle: b, Revision: revision, Source: ciSource(os.Getenv)}
+	in := publish.Input{Bundle: b, Revision: revision, Source: ciSource(os.Getenv), VEX: vex}
 	pub := c.Publish
 	if d != nil {
 		pub, in.Publish, in.Builtin, in.Created, in.Images = d.pub, d.pub, d.builtins, d.created, d.images
@@ -166,6 +175,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	}
 	reg := env.publishRegistry()
 	tools := newExecTools(path, env.run, reg)
+	tools.scanPath = env.scanPath
 	tools.decl, tools.fromCI, tools.planTag, tools.planDigest = opts.declTrust, opts.fromCI, opts.planTag, opts.planDigest
 	vb, done, dv, err := versioned(ctx, env.run, reg, tools, path, b, pub, d, revision, inputs, opts.unchanged)
 	if err != nil || done != nil {
@@ -178,6 +188,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 		checkOf("references", "dependencies", refusal.LocalReference, rejectLocalDeps(c), rejectLocalRefs(c)),
 		checkOf("lock", "pacto.lock", refusal.LockMismatch, s.verifyLockIfPresent(ctx, path, b)),
 		checkOf("build outputs", ".pactoignore", refusal.BuildOutputNotIgnored, sbomsIgnored(pub, path)))
+	in.Checks, notes = fluxSignature(ctx, tools, pub, opts.FluxVerifies, in.Checks, notes)
 	in.Preflight = preflight(ctx, env, tools, path, pub, d.programs, fsys, opts.Revision == "" && in.Revision != "", in.Revision)
 	if opts.Plan {
 		return &publish.Result{Plan: derivedFrom(publish.MakePlan(ctx, reg, in), dv), Notes: notes}, nil
@@ -191,7 +202,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 		res.Signer = tools.signer(publish.SignOf(pub))
 		err = s.readBackAndIndex(ctx, reg, tools, b, pub, res, opts.Index)
 	}
-	res.Notes = notes
+	res.Notes = append(notes, res.Notes...)
 	return res, err
 }
 
@@ -293,8 +304,9 @@ func derivedFrom(p publish.Plan, dv publish.Derived) publish.Plan {
 	return p
 }
 
-// RefusedPullRequest is why a pull or merge request pipeline never publishes.
-const RefusedPullRequest = "pull request pipelines do not publish; publish runs on the merged commit"
+// RefusedPullRequest is why a pull or merge request pipeline does not
+// publish, unless pacto ci publishes it into a declared environment.
+const RefusedPullRequest = "pull request pipelines do not publish; publish runs on the merged commit, or pass --environment naming an environment the contract declares"
 
 // readBack reads every tag of res again once the deploy tag, the commit
 // point, is written: a registry has no conditional tag write, so a write
@@ -320,6 +332,30 @@ func publishChecks(d *derived) []publish.Check {
 		return nil
 	}
 	return []publish.Check{{Name: "build", Passed: true, Message: d.build}}
+}
+
+// fluxSignature judges the key pub signs the deploy artifact with, adding
+// to checks or notes: Flux and cosign verify ML-DSA only experimentally,
+// so an ML-DSA key is a note, and a refused check when flux says a Flux
+// OCIRepository verifies the artifact. A keyless or classical signer, an
+// unreadable key (the signer check refuses it) or no deploy artifact adds
+// nothing.
+func fluxSignature(ctx context.Context, tools execTools, pub *contract.Publish, flux bool, checks []publish.Check, notes []string) ([]publish.Check, []string) {
+	sign := publish.SignOf(pub)
+	if pub == nil || pub.Deploy == "" || sign.Key == "" {
+		return checks, notes
+	}
+	_, p, err := tools.signing(ctx, sign)
+	if _, ml := p.Key.(*mldsa.PublicKey); err != nil || !ml {
+		return checks, notes
+	}
+	msg := "the deploy artifact is signed with the ML-DSA key " + sign.Key + ", which Flux and cosign verify only experimentally: " +
+		"sign what a Flux OCIRepository verifies with an ecdsa-p256 key (pacto key generate --algorithm ecdsa-p256)"
+	if flux {
+		return append(checks, publish.Failed("flux signature", "publish.sign.key", refusal.FluxSignatureUnsupported,
+			msg+"; the Stage --propose names reads its candidates from one")), notes
+	}
+	return checks, append(notes, upperFirst(msg))
 }
 
 // ciSource is the URL of the repository CI builds from: GitHub Actions, else
@@ -484,7 +520,7 @@ func keyOutsideBundle(key, dir string, fsys fs.FS) error {
 	return nil
 }
 
-// sbomsIgnored refuses an SBOM path inside the contract directory that
+// sbomsIgnored refuses an SBOM or scan path inside the contract directory that
 // .pactoignore does not leave out: the build writes it after the plan packed
 // the bundle, so the bundle would change under the publish after every image
 // was pushed.
@@ -499,15 +535,17 @@ func sbomsIgnored(pub *contract.Publish, path string) error {
 	}
 	var errs []error
 	for _, a := range pub.Artifacts {
-		rel := a.SBOM
-		if filepath.IsAbs(rel) {
-			base, _ := filepath.Abs(dir) // ponytail: fails only without a working directory, then Rel fails and rel is skipped
-			rel, _ = filepath.Rel(base, rel)
+		for _, out := range []string{a.SBOM, a.Scan} {
+			rel := out
+			if filepath.IsAbs(rel) {
+				base, _ := filepath.Abs(dir) // ponytail: fails only without a working directory, then Rel fails and rel is skipped
+				rel, _ = filepath.Rel(base, rel)
+			}
+			if out == "" || out == contract.ScanNone || !filepath.IsLocal(rel) || ignoredIn(m, filepath.ToSlash(filepath.Clean(rel))) {
+				continue
+			}
+			errs = append(errs, fmt.Errorf("the build of %s writes %s inside the contract directory, which changes the bundle after the plan packed it; add %s to .pactoignore", a.Name, out, filepath.ToSlash(filepath.Clean(rel))))
 		}
-		if a.SBOM == "" || !filepath.IsLocal(rel) || ignoredIn(m, filepath.ToSlash(filepath.Clean(rel))) {
-			continue
-		}
-		errs = append(errs, fmt.Errorf("the build of %s writes %s inside the contract directory, which changes the bundle after the plan packed it; add %s to .pactoignore", a.Name, a.SBOM, filepath.ToSlash(filepath.Clean(rel))))
 	}
 	return errors.Join(errs...)
 }
@@ -539,8 +577,12 @@ type execTools struct {
 	// signers holds each sign config's loaded signer, so a run loads a key,
 	// signs a KMS probe or fetches the trusted root once, not per reference.
 	signers map[contract.PublishSign]loadedSigner
-	// built holds, per SBOM path, when the build that must write it started.
+	// built holds, per SBOM or scan path, when the build that must write it
+	// started.
 	built map[string]time.Time
+	// scanPath finds the SBOM generators and scanners Scan runs; nil finds
+	// none.
+	scanPath func(file string) (string, error)
 	// decl judges registry declarations as baselines; nil builds one.
 	decl *declarationTrust
 	// fromCI is PublishOptions.fromCI: no note on uncarried declarations.
@@ -570,12 +612,14 @@ func signerTools(reg publish.Registry, s signing.Signer, p signing.Policy) execT
 
 // Build implements publish.Tools.
 func (t execTools) Build(ctx context.Context, a contract.PublishArtifact, out string, env []string) error {
-	if a.SBOM != "" {
-		// ponytail: second precision less one second, as some file systems
-		// keep no finer mtime and the kernel stamps files from a coarse clock
-		// that can trail time.Now across a second boundary; a stale file
-		// written in the second before the build still passes.
-		t.built[t.abs(a.SBOM)] = time.Now().Truncate(time.Second).Add(-time.Second)
+	// ponytail: second precision less one second, as some file systems keep
+	// no finer mtime and the kernel stamps files from a coarse clock that can
+	// trail time.Now across a second boundary; a stale file written in the
+	// second before the build still passes.
+	for _, p := range []string{a.SBOM, a.Scan} {
+		if p != "" && p != contract.ScanNone {
+			t.built[t.abs(p)] = time.Now().Truncate(time.Second).Add(-time.Second)
+		}
 	}
 	if d := a.Build.Dockerfile; d != nil {
 		_, err := t.run(ctx, t.dir, env, "docker", buildxArgs(d, out, env, false)...)
@@ -762,9 +806,10 @@ func (t execTools) Sign(ctx context.Context, sign contract.PublishSign, ref stri
 	return true, nil
 }
 
-// SBOM implements publish.Tools. It reads the file only when this publish
-// built the image and the build wrote the file since it started: anything
-// older is not this build's SBOM and is never attached or signed as one.
+// SBOM implements publish.Tools. It reads the file (an SBOM or a scan
+// result) only when this publish built the image and the build wrote the
+// file since it started: anything older is not this build's output and is
+// never attached or signed as it.
 func (t execTools) SBOM(path string) ([]byte, error) {
 	abs := t.abs(path)
 	start, ok := t.built[abs]
@@ -776,7 +821,7 @@ func (t execTools) SBOM(path string) ([]byte, error) {
 		return nil, err
 	}
 	if st.ModTime().Before(start) {
-		return nil, fmt.Errorf("%s was last written at %s, before the build started at %s: the build must write its SBOM", path, st.ModTime().Format(time.RFC3339), start.Format(time.RFC3339))
+		return nil, fmt.Errorf("%s was last written at %s, before the build started at %s, %w: the build must write it", path, st.ModTime().Format(time.RFC3339), start.Format(time.RFC3339), publish.ErrWrittenBeforeBuild)
 	}
 	return os.ReadFile(abs)
 }

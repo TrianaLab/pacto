@@ -1,0 +1,10 @@
+# How the externalDns adapter implements the dns-record interface: the
+# package that installs its Composition, the interface's composite kind it
+# writes, the Composition every provision picks (the interface has no class,
+# so default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/dns-record-external-dns:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord}
+classes:
+  default: dns-record-external-dns
+creates:
+  - {group: externaldns.k8s.io, kind: DNSEndpoint}

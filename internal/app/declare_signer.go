@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
@@ -180,6 +181,9 @@ func (s *Service) loginDeclareSigner(ctx context.Context, o declareSigning) (sig
 			return s.env().login(ctx, declareLogin{Issuer: cmp.Or(o.OIDCIssuer, sigstoreIssuer),
 				ClientID: cmp.Or(o.OIDCClient, sigstoreClient), Device: o.Device, Prompt: o.Prompt, Fresh: o.FreshLogin})
 		}
+	}
+	if m, ok := ctx.Value(loginMemoKey{}).(*loginMemo); ok {
+		login = m.once(login)
 	}
 	tok, err := login(ctx)
 	if err != nil {
@@ -369,4 +373,36 @@ func rekorNotice(id delivery.PublisherIdentity, rekorURL string) string {
 		return ""
 	}
 	return strings.Join(strings.Fields("your email "+id.Subject+" is recorded in the public Rekor transparency log"), " ")
+}
+
+// loginMemo is the one Sigstore login a command that signs more than once
+// asks the person for (WithLoginMemo).
+type loginMemo struct {
+	mu  sync.Mutex
+	tok string
+}
+
+type loginMemoKey struct{}
+
+// WithLoginMemo is ctx whose Sigstore logins share the first that
+// succeeds: pacto block test --live --attach signs the conformance proof and
+// then the verdict with one login, never asking the person twice.
+func WithLoginMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, loginMemoKey{}, &loginMemo{})
+}
+
+// once is login, run until it first succeeds and its token kept after.
+func (m *loginMemo) once(login func(context.Context) (string, error)) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.tok != "" {
+			return m.tok, nil
+		}
+		tok, err := login(ctx)
+		if err == nil {
+			m.tok = tok
+		}
+		return tok, err
+	}
 }

@@ -1,0 +1,3 @@
+# The adapters the pacto offering binds: helm in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/pacto/helm:1.0.0
