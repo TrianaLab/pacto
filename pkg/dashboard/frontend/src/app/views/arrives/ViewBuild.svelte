@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { refusalOf } from '../../data/errors.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // The mockup's viewBuild() and cvInner() (#600, M10b): Your platform, the metro builder. Stations are environments and
   // lines are ladders, drawn from the environments read with the gates on each step; the palette holds the gate types the
@@ -17,14 +16,14 @@
   import { fcSize } from './arrives.ts';
   import SelfBanner from './SelfBanner.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
+  import EnvPanel from '../delivery/EnvPanel.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { toast } from '../../ui.svelte.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp, ladRule } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, ladderChange, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readClusterNames, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, cfHref, STARTER, STARTER_SRC, gateWords, edLoad, edSave, edNewLadder, edAddGate, edDropGate, edTryPath, edGraph, edDiff, slugName, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -175,21 +174,15 @@
   const planOf = (fn: (x: EdDraft) => void) => { if (!map) return undefined; const x = $state.snapshot(d) as EdDraft; fn(x); const g = edGraph(map, x); const c = ladderChange(g, x, mapYaml(g, x)); return 'code' in c ? undefined : c; };
   // the same, for a change to what the read gives the graph (a gate the Stages hold): the graph is edited, not the draft
   const planG = (fn: (g: NonNullable<typeof M>) => void) => { if (!map) return undefined; const x = $state.snapshot(d) as EdDraft; const g = structuredClone($state.snapshot(edGraph(map, x))) as NonNullable<typeof M>; fn(g); const c = ladderChange(g, x, mapYaml(g, x)); return 'code' in c ? undefined : c; };
-  const offLadders = (x: EdDraft, id: string) => x.ladders.forEach((l) => (l.path = l.path.filter((p) => p !== id)));
-  const ladsOf = (id: string) => M?.ladders.filter((l) => l.path.includes(id)) ?? [];
-  const envDel = (r: Rung, retire: boolean): DelItem => retire
-    ? { key: 'retire-station:' + r.id, label: 'Retire environment', verb: 'Retire', kind: 'environment', name: r.name, uses: ['nothing new promotes into it', 'what already runs there keeps running'], usesLabel: 'Impact', change: planOf((x) => offLadders(x, r.id)) }
-    : { key: 'station:' + r.id, label: 'Delete environment', verb: 'Delete', kind: 'environment', name: r.name, uses: [...ladsOf(r.id).map((l) => `ladder ${l.name}`), ...((availIn(r) ?? []).length ? [`${plural(availIn(r)!.length, 'offering')} available here`] : [])], usesLabel: 'What uses it',
-      change: planOf((x) => { offLadders(x, r.id); x.envs = x.envs.filter((e) => e.id !== r.id); }) };
-  // Delete on a focused station, a zoomed environment or the offering zoomed in it opens that deletion (the mockup's
-  // levels 0, 1 and 2); a key typed in a field or a dialog is the field's own
+  // Delete on a focused station or a zoomed environment opens its environment panel at Delete; on the offering zoomed in
+  // it, that offering's removal. A key typed in a field or a dialog is the field's own
   const delKey = (e: KeyboardEvent) => {
     const t = e.target as Element;
     if (e.key !== 'Delete' || code || t.closest?.('input, textarea, select, [contenteditable], [role=dialog]')) return;
     const onSt = t.closest?.<HTMLElement>('#cvb [data-mst]')?.dataset.mst;
     const r = M?.rungs.find((x) => x.id === (onSt ?? F?.env)); if (!r) return;
     const off = !onSt && F?.b?.startsWith('offering:') ? F.b.slice(9) : '';
-    e.preventDefault(); dm?.open(off ? availDel(r, off) : envDel(r, false));
+    e.preventDefault(); if (off) dm?.open(availDel(r, off)); else openAt('env:' + r.id, '[data-env-del]');
   };
   const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: 'Impact',
     change: planOf((x) => { x.avail = { ...(x.avail ?? {}), [r.id]: (availIn(r) ?? []).filter((o) => o !== n) }; }) });
@@ -210,26 +203,6 @@
   // ladder step of the platform map holds it
   const gateDel = (type: string): DelItem => ({ key: 'gateblock:' + type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: type, uses: gateUses(type).map((u) => `on the way into ${nmOf(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used',
     change: { kind: 'policy', name: type, action: 'delete' } });
-  // Placements (the mockup's placementPanel): where an environment runs, one placement per cluster. Add plans the
-  // placement through the kernel (pacto block plan placement/<env>-<cluster>) and publishes it, a person signing where
-  // the kind needs one; Remove plans its delete through the shared dialog
-  let clusters = $state<string[] | null>(null);
-  $effect(() => { if (F?.env && clusters === null) void readClusterNames().then((c) => (clusters = c)); });
-  let plcIn = $state('');
-  let plcMsg = $state('');
-  const plcName = (env: string, c: string) => slugName(`${env}-${c.split('/')[0]}`);
-  const plcDel = (env: string, t: string): DelItem => ({ key: `plc:${env}:${t}`, label: 'Remove this placement', verb: 'Remove', kind: 'placement', name: t, uses: [`services in ${env} keep running on its other targets`], usesLabel: 'Impact', change: { kind: 'placement', name: plcName(env, t), action: 'delete' } });
-  async function plcAdd(env: string, c: string) {
-    if (!c) return;
-    try {
-      const ch = { kind: 'placement', name: plcName(env, c), values: { environment: slugName(env), target: { cluster: c, namespace: slugName(env) } } };
-      const p = await api.blockPlan(ch);
-      const r = p.refusals?.[0];
-      if (r || !p.intentDigest) { plcMsg = r ? `${r.code} ${r.message}` : 'Not planned: Pacto answered no intent to publish.'; return; }
-      const out = await api.blockPublish({ ...ch, intentDigest: p.intentDigest });
-      plcMsg = ''; toast(`Placement added: ${out.draft ? 'requested, waits for a person to sign' : 'the definition stays the same'} · ${out.ref}`);
-    } catch (e) { const r = refusalOf(e); plcMsg = `${r.code} ${r.message}`; }
-  }
   // what each declared golden path bundles (the mockup's d.gp), read once per path; Remove plans its next version
   // without that dependency (the mockup's bundle:<path>:<offering>)
   let bundles = $state<Record<string, Bundle[] | null | undefined>>({});
@@ -243,18 +216,24 @@
   const SLUG = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
   // Rename (the mockup's data-mren-open) puts the cursor in the card's Name field; the new name enters the draft on change
   const focusName = (id: string) => { const i = document.querySelector<HTMLInputElement>(`.mt-card [data-mren="${CSS.escape(id)}"]`); i?.focus(); i?.select(); };
-  const renameOpen = (focus: string) => { location.hash = mFHref(focus); setTimeout(() => document.querySelector<HTMLInputElement>('.mt-card [data-mren]')?.focus(), 400); };
-  const rename = (what: 'env' | 'ladder', id: string) => {
+  // a station's ⋯ item zooms into what it acts on and puts the cursor on that control (an environment's lives in its panel)
+  const openAt = (focus: string, sel: string) => { location.hash = mFHref(focus); setTimeout(() => { const el = document.querySelector<HTMLElement>(`.mt-card ${sel}`); el?.closest('details')?.setAttribute('open', ''); el?.focus(); }, 400); };
+  // the environment panel edits the draft this page draws
+  const onedit = (x: EdDraft) => { d = x; flow.reset(); };
+  const rename = (id: string) => {
     const v = (document.querySelector<HTMLInputElement>(`.mt-card [data-mren="${CSS.escape(id)}"]`)?.value ?? '').trim();
-    const x = $state.snapshot(d) as EdDraft; const list: { id: string; name: string }[] = what === 'env' ? x.envs : x.ladders;
+    const x = $state.snapshot(d) as EdDraft; const list = x.ladders;
     if (!SLUG.test(v)) { renErr = `NameInvalid ${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`; return; }
-    if (list.some((e) => e.id !== id && e.name === v)) { renErr = `NameTaken ${v} is already the name of another ${what === 'env' ? 'environment' : 'ladder'}.`; return; }
+    if (list.some((e) => e.id !== id && e.name === v)) { renErr = `NameTaken ${v} is already the name of another ladder.`; return; }
     const it = list.find((e) => e.id === id); if (!it) return;
     it.name = v; d = x; edSave(x); renErr = ''; flow.reset();
   };
   const NEW: [string, string][] = [['environment', '#/build/new?goal=environment&step=1'], ['ladder', '#/build/environments?step=2'], ['offering', '#/build/new?goal=offer&step=1'], ['golden path', '#/build/new?goal=golden-path&step=1'], ['gate', '#/build/new?goal=gate&step=1']];
 </script>
 
+<!-- what the catalog makes available in an environment, inside its panel on this page (drag an offering onto a station) -->
+{#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><button type="button" aria-label="Remove {n2} from {r.name}" onclick={() => dm?.open(availDel(r, n2))}>×</button></li>{:else}<li class="more">{av ? 'Nothing yet: drag an offering onto the station.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
+            {@const P = [...offered.map((o) => ({ n: o.n, role: 'offering' })), ...starters.map((x) => ({ n: x.name, role: 'starter catalog' }))].filter((o) => !av?.includes(o.n))}<details class="mp-addto"><summary>Add…</summary><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? addTo(r, o.n) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button><span class="more">{o.role}</span></li>{:else}<li class="more">Every accepted offering is already here.</li>{/each}</ul><p class="more" role="status">{addMsg}</p></details>{/snippet}
 <PageHeader title="Your platform" {n}>
   {#snippet actions()}<CreateMenu /><span class="seg vc-switch" role="group" aria-label="Builder view, Alt+C switches" title="Alt+C switches"><button type="button" data-vc="visual" aria-pressed={!code} onclick={() => go({ mode: '' })}>Visual</button><button type="button" data-vc="code" aria-pressed={code} onclick={() => go({ mode: 'code' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><AgentPrompt {spec} />{/snippet}
 </PageHeader>
@@ -282,7 +261,7 @@
         <div class="mt-listv"><label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p><ul class="rows">{#each listed as b, i (i)}<li><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="tag dash">found</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/each}</ul></div>
       {:else if !map.rungs.length}<p class="more">No environment declares a Stage yet: create one with New environment.</p>
       {:else}
-        {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{offIn(r)} · {plural(ls.length, 'ladder')}</span>{#if refusedAt(r)}<span class="mt-rw"><span class="g g-err" aria-hidden="true">✕</span> refusal</span>{/if}</button><details class="ovm mt-ovm"><summary class="icon-btn" aria-label="More for {r.name}">⋯</summary><div class="ovm-l"><button type="button" class="ovm-i" onclick={(e) => { shut(e); renameOpen('env:' + r.id); }}>Rename</button><button type="button" class="ovm-i" onclick={(e) => { shut(e); dm?.open(envDel(r, true)); }}>Retire</button><button type="button" class="ovm-i" onclick={(e) => { shut(e); dm?.open(envDel(r, false)); }}>Delete</button></div></details>{/snippet}
+        {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{offIn(r)} · {plural(ls.length, 'ladder')}</span>{#if refusedAt(r)}<span class="mt-rw"><span class="g g-err" aria-hidden="true">✕</span> refusal</span>{/if}</button><details class="ovm mt-ovm"><summary class="icon-btn" aria-label="More for {r.name}">⋯</summary><div class="ovm-l"><button type="button" class="ovm-i" onclick={(e) => { shut(e); openAt('env:' + r.id, '[data-mren]'); }}>Rename</button><button type="button" class="ovm-i" onclick={(e) => { shut(e); openAt('env:' + r.id, '[data-env-retire]'); }}>Retire</button><button type="button" class="ovm-i" onclick={(e) => { shut(e); openAt('env:' + r.id, '[data-env-del]'); }}>Delete</button></div></details>{/snippet}
         {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const txt = `${gs.map((g) => g.type).join(', ')} · would hold ${heldAt(l, a, b)}`}{@const said = `${gs.map((g) => g.label).join(', ')} · would hold ${heldAt(l, a, b)}`}{#if gs.length}<button type="button" class="mt-gate l{k % 6}" data-mgate="{l.id}:{a}>{b}" data-mseg={mseg} data-edge="{a}>{b}" style={pos} onclick={(e) => { e.stopPropagation(); location.hash = mFHref(`env:${b}/gate:${l.id}:${a}>${b}`); }} title="{l.name}: {txt}"><span aria-hidden="true">◆{gs.length > 1 ? gs.length : ''}</span><span class="visually-hidden">Gates on {l.name}, {a} to {b}: {said}</span></button>{/if}<!-- the step chip, one per step: when the ladders' gates on a step do not fit beside the stations, mtPlace folds them into it (chunking) and it opens the step's environment, which lists each ladder's gates. hidden stays a static attribute, so only mtPlace shows it -->{#if first}{@const own = M!.ladders.filter((x) => gatesAt(x, a, b).length)}{@const tg = own.reduce((n, x) => n + gatesAt(x, a, b).length, 0)}{#if tg}<button type="button" hidden class="mt-gate mt-sfold" data-sfold="{a}>{b}" data-mseg={mseg} data-edge="{a}>{b}" style={pos} onclick={(e) => { e.stopPropagation(); location.hash = mFHref(`env:${b}`); }} title="{plural(own.length, 'ladder')}: {plural(tg, 'gate')} from {a} to {b}"><span aria-hidden="true">◆{tg}</span><span class="visually-hidden">{plural(tg, 'gate')} on {plural(own.length, 'ladder')}, {a} to {b}</span></button>{/if}{/if}{/snippet}
         {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) ?? map!.gates.find((x) => x.type === map!.blocks?.[f.a.slice(3)]) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
@@ -293,18 +272,11 @@
           {:else if gb}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">◆ {gb.type} <span class="more">gate · {gb.label}</span></h3><p>{gateWords(gb)}</p>
             {@const gh = gbHeld(gb.type)}<p class="more">Would hold {gh === 'unknown' ? 'an unknown number of changes' : plural(gh, 'change')} now.</p>
             <h4 class="h4">Where it is used <span class="more">{gateUses(gb.type).length} · the environments whose way in it guards</span></h4><ul class="rows">{#each gateUses(gb.type) as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.lid}:${u.a}>${u.b}`)}>on the way into {nmOf(u.b)} in ladder {u.name}</a></li>{:else}<li class="more">Not on any ladder yet: drag it onto a line.</li>{/each}</ul><div class="actions"><button type="button" class="btn" onclick={() => dm?.open(gateDel(gb.type))}>Delete</button></div>{@render agent()}<AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
-          {:else if r}{@const av = availIn(r)}{@const dr = M!.rungs.find((x) => x.id === r.id) ?? r}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{dr.name} <span class="more">Environment</span></h3><label class="fld"><span>Name</span><input data-mren={r.id} value={dr.name} autocomplete="off" spellcheck="false" aria-describedby="mren-e" onchange={() => rename('env', r.id)}><small>Lowercase, digits and dashes</small><p class="ferr" id="mren-e" hidden={!renErr}>{#if renErr}<b class="mono">{renErr.split(' ')[0]}</b> {renErr.slice(renErr.indexOf(' ') + 1)}{/if}</p></label>
-            <h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><button type="button" aria-label="Remove {n2} from {dr.name}" onclick={() => dm?.open(availDel(r, n2))}>×</button></li>{:else}<li class="more">{av ? 'Nothing yet: drag an offering onto the station.' : `Which offerings ${dr.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
-            {@const P = [...offered.map((o) => ({ n: o.n, role: 'offering' })), ...starters.map((x) => ({ n: x.name, role: 'starter catalog' }))].filter((o) => !av?.includes(o.n))}<details class="mp-addto"><summary>Add…</summary><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? addTo(r, o.n) : (addMsg = `Not added: which offerings ${dr.name} has is unknown.`))}>{o.n}</button><span class="more">{o.role}</span></li>{:else}<li class="more">Every accepted offering is already here.</li>{/each}</ul><p class="more" role="status">{addMsg}</p></details>
-            <h3 class="h4">Ladders through it</h3><p>{#each ladsOf(r.id) as x, i (x.id)}{#if i}, {/if}<a class="apv" href={mFHref('ladder:' + x.id)}>{x.name}</a>{:else}<span class="more">None: add it to a ladder from the ladder's steps.</span>{/each}</p>
-            <h3 class="h4">Gates on the way in</h3>{@const inc = (M?.ladders ?? []).flatMap((x) => x.path.slice(1).map((to, i) => [x, x.path[i], to] as const)).filter(([, , to]) => to === r.id)}{#if inc.length}<ul class="rows">{#each inc as [x, from] (x.id + from)}<li><span class="t1"><a href={mFHref(`env:${r.id}/gate:${x.id}:${from}>${r.id}`)}>{x.name}: from {nmOf(from)}</a></span><span class="s">{gatesAt(x, from, r.id).map((g) => g.type).join(', ') || 'no gate'} · holds {heldAt(x, from, r.id)}</span></li>{/each}</ul>{:else}<p class="more">None.</p>{/if}
-            <section class="plc" aria-labelledby="plc-env-{r.id}"><h3 class="h4" id="plc-env-{r.id}">Placements <span class="more">{(r.places ?? []).length}</span></h3><ul class="rows plc-l">{#each r.places ?? [] as t (t)}<li><span class="t1 mono">{t}</span><span class="r"><button type="button" class="btn sm" aria-label="Remove this placement: {t}" onclick={() => dm?.open(plcDel(dr.name, t))}>Remove this placement</button></span></li>{:else}<li class="more">Not placed anywhere yet.</li>{/each}</ul>
-              <div class="mt-add plc-add"><label class="fld"><span>Add placement</span><select bind:value={plcIn}>{#each clusters ?? [] as c (c)}<option value={c}>cluster {c}, namespace {dr.name}</option>{/each}</select><small>{clusters ? 'Joined members only.' : 'Pacto could not read the joined clusters: unknown, not none.'} Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label><button type="button" class="btn sm" disabled={!clusters?.length} onclick={() => plcAdd(dr.name, plcIn || clusters?.[0] || '')}>Add placement</button></div><p class="mp-ref" role="status" hidden={!plcMsg}>{plcMsg}</p></section>
-            <div class="actions"><button type="button" class="btn" onclick={() => focusName(r.id)}>Rename</button><button type="button" class="btn" onclick={() => dm?.open(envDel(r, true))}>Retire</button><button type="button" class="btn" onclick={() => dm?.open(envDel(r, false))}>Delete</button></div>{@render agent()}<AuditSection read objs={[]} ref="environment/{dr.name}" label={dr.name} env={dr.name} fold />
+          {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />{@render agent()}
           {:else if l}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{l.name} <span class="more">Ladder</span></h3><p class="more">{ladRule(l)}</p><h4 class="h4">Steps, in order</h4><ol class="mt-steps">{#each l.path as id, i (id)}<li><span class="t1">{nmOf(id)}</span>{#if i}<span class="mt-gw"><span class="more">Gates on the way in:</span> {#each gatesAt(l, l.path[i - 1], id) as g (g.type)}<a class="tag" href={mFHref('gb:' + g.type)}>◆ {g.type}</a> {:else}<span class="more">none</span>{/each} <a class="btn sm" href={mFHref(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}>+ Add gate</a></span>{/if}<span class="mt-sa"><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:-1" disabled={!i} aria-label="Move {nmOf(id)} earlier" onclick={() => ladPath(l.id, (p) => { [p[i - 1], p[i]] = [p[i], p[i - 1]]; return p; })}>↑</button><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:1" disabled={i >= l.path.length - 1} aria-label="Move {nmOf(id)} later" onclick={() => ladPath(l.id, (p) => { [p[i], p[i + 1]] = [p[i + 1], p[i]]; return p; })}>↓</button><button type="button" class="icon-btn" data-mlrm="{l.id}:{i}" aria-label="Take {nmOf(id)} off {l.name}" onclick={() => ladPath(l.id, (p) => p.filter((_, k) => k !== i))}>×</button></span></li>{:else}<li class="more">No steps yet.</li>{/each}</ol>
             {@const rest = M!.rungs.filter((r) => !l.path.includes(r.id))}<div class="mt-add"><label class="fld"><span>Add a step</span><select data-mlsel={l.id} value={addSel || rest[0]?.id || ''} onchange={(e) => (addSel = e.currentTarget.value)}>{#each M!.rungs as r (r.id)}<option value={r.id}>{r.name}{l.path.includes(r.id) ? ' (already a step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-mladd={l.id} onclick={() => { const id = addSel || rest[0]?.id; if (id) ladPath(l.id, (p) => [...p, id]); addSel = ''; }}>Add a step</button></div><p class="mp-ref" id="mlref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
             <h4 class="h4">Who follows it</h4><p>{l.services ? plural(l.services, 'service') : 'No services yet.'}</p>
-            <label class="fld"><span>Name</span><input data-mren={l.id} value={l.name} autocomplete="off" spellcheck="false" aria-describedby="mlren-e" onchange={() => rename('ladder', l.id)}><small>Lowercase, digits and dashes</small><p class="ferr" id="mlren-e" hidden={!renErr}>{#if renErr}<b class="mono">{renErr.split(' ')[0]}</b> {renErr.slice(renErr.indexOf(' ') + 1)}{/if}</p></label>
+            <label class="fld"><span>Name</span><input data-mren={l.id} value={l.name} autocomplete="off" spellcheck="false" aria-describedby="mlren-e" onchange={() => rename(l.id)}><small>Lowercase, digits and dashes</small><p class="ferr" id="mlren-e" hidden={!renErr}>{#if renErr}<b class="mono">{renErr.split(' ')[0]}</b> {renErr.slice(renErr.indexOf(' ') + 1)}{/if}</p></label>
             <div class="actions"><button type="button" class="btn" onclick={() => focusName(l.id)}>Rename</button><button type="button" class="btn" onclick={() => dm?.open(ladRetire(l))}>Retire</button><button type="button" class="btn" onclick={() => dm?.open(ladDel(l))}>Delete</button></div>{@render agent()}
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
         {#snippet agent()}<div class="cv-agent"><p class="agentline"><span class="k">Agent</span> the same action, same result and codes</p><pre class="code cv-call">pacto_block_plan({'{'} kind: "ladder", name: "platform-map" {'}'})</pre><AgentPrompt {spec} /></div>{/snippet}

@@ -11,7 +11,7 @@
   import DlvEntryS from './DlvEntryS.svelte';
   import GateDialog from './GateDialog.svelte';
   import TokDialog from './TokDialog.svelte';
-  import EnvDialog from './EnvDialog.svelte';
+  import EnvPanel from './EnvPanel.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { PV0, lmTick, ladderCode, mFocus, ladSrc, type MapX } from './delivery.ts';
   import { plural, detailHref } from '../../kit/kit.ts';
@@ -60,7 +60,7 @@
   const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };
 </script>
 
-{#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvDialog {X} id={open.id} why={open.why} temp={M.temp} {ongate} />{/if}{/snippet}
+{#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} />{/if}{/snippet}
 
 <!-- Now (no tab): the Showing filter in the header row and the Pacto itself fold; the Stages and autonomy tabs are the map alone, as the mockup's -->
 <DlvHead cur="inbox" purpose="Where every change is, live." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />

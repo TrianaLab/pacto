@@ -384,21 +384,23 @@ crud:
       mcp: pacto_block_list
       cli: block list
       # Build environments names each environment's offering from its published placement (block list --kind placement)
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={off ? e.id : undefined}"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "data-led-off={off ? r.id : undefined}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # a new environment offering on the environment's card plans the placement named after it again with that target
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "target: { offering: e.off }"}
+      # a new environment offering in the environment panel's Runs on goes into the draft; Review and publish plans the
+      # placement named after it again with that target
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRunsOn(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing an environment"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Delete on an environment names the environment offering its placement releases, planned as the placement's delete once the ladders publish
-      dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "releasing the environment offering"}
+      # Delete in the environment panel; Review and publish names the environment offering its placement releases, planned
+      # as the placement's delete once the ladders publish
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering"
 
   environment:
@@ -413,19 +415,19 @@ crud:
       api: delivery-environments
       mcp: pacto_delivery_environments
       cli: delivery environments
-      dashboard: {route: "#/delivery", file: views/delivery/EnvDialog.svelte, marker: "<h2 tabindex=\"-1\""}
+      dashboard: {route: "#/delivery", file: views/delivery/EnvPanel.svelte, marker: "Live state"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: the ladders draw their environments in order"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function addEnv"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRenameEnv(x, r.id"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delEnv"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
 
   ladder:
@@ -672,21 +674,22 @@ crud:
       cli: block list
       # Build environments reads each environment's published placement (block list --kind placement); Delivery's map
       # names a target's placement in its why panel when the read carries one
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "kind: 'placement'"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "kind: 'placement'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      # a placement is kept while the platform map lists its environment (EnvironmentInUse); once the ladders publish
-      # without it, Build environments plans each placement it writes for the environment as a delete
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "action: 'delete' as const"}
+      # Remove this placement in the environment panel; and a placement is kept while the platform map lists its
+      # environment (EnvironmentInUse), so once the ladders publish without it, Review and publish plans each placement
+      # Pacto writes for the environment as a delete
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "action: 'delete'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish"
 
   catalog:
