@@ -236,24 +236,21 @@ Pacto writes only Kubernetes claims, the EnvironmentConfig
 
 ## What retires and what orphans
 
-When a temporary environment's `expires` passes, the promoter plans its
-delete and runs it with no person when every declaration that shares it is
-temporary and expired, it was created temporary and it is not production.
-An expiry deletes the composite and orphans the resources the composition
-created (`deletionPolicy: Orphan`), whatever the offering, so it removes no
-data.
+An expiry runs with no person only when every declaration that shares the
+environment is temporary and expired, it was created temporary and it is not
+production. Every other delete is a retire and waits for a person
+(`EnvironmentDeleteNeedsPerson`).
 
-Every other delete, such as an environment a revision stops declaring, is a
-retire and waits for a person (`EnvironmentDeleteNeedsPerson`). A retire
-deletes the resources the composition created (`deletionPolicy: Delete`,
-propagation Background) when the offering declares no state, or when the
-environment was created with `lifetime: temporary`. For a temporary
-environment whose offering declares `state.type: stateful`, the plan names the
-data the offering declares and says that the offering's own retention policy
-may keep its volume claims, which then stay in `pacto-env-<environment>` until
-someone removes them. The retire of a stateful environment created
-`persistent`, or with no lifetime declared, orphans what the composition
-created, so its data stays. After the composite is gone the produced cluster
+| Delete | What the composition created |
+|---|---|
+| Expiry | Orphaned (`deletionPolicy: Orphan`): no data is removed |
+| Retire, offering declares no state | Deleted (propagation Background) |
+| Retire, created `lifetime: temporary` | Deleted, stateful offerings included |
+| Retire, stateful and `persistent` or no lifetime | Orphaned: its data stays |
+
+For a temporary stateful environment the plan names the declared data and
+warns that the offering's retention policy may keep volume claims in
+`pacto-env-<environment>`. After the composite is gone the produced cluster
 leaves the hub as a member.
 
 Every code above is in the [refusal reference](refusal-reference.md#provision).
