@@ -570,6 +570,47 @@ func TestMissingCanaryShowsTheClocks(t *testing.T) {
 	}
 }
 
+// TestStaleSourcesIsUnknown: a task begun while the fleet's target sources
+// were stale is unknown, never ok; "fresh" or no record changes nothing.
+func TestStaleSourcesIsUnknown(t *testing.T) {
+	dir := t.TempDir()
+	ok := TaskResult{ID: "investigate-reports", Result: resOK}
+	if r := staleSources(ok, dir, ok.ID); r.Result != resOK {
+		t.Fatalf("no record changed %+v", r)
+	}
+	write := func(s string) {
+		if err := os.WriteFile(filepath.Join(dir, "SOURCES."+ok.ID), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("fresh\n")
+	if r := staleSources(ok, dir, ok.ID); r.Result != resOK {
+		t.Fatalf("fresh sources changed %+v", r)
+	}
+	write("stale: linked, kubernetes\n")
+	r := staleSources(ok, dir, ok.ID)
+	if r.Result != resUnknown || r.Success() || r.Reason != sourcesStale+"linked, kubernetes" {
+		t.Fatalf("stale sources read %+v", r)
+	}
+	failed := TaskResult{ID: ok.ID, Result: resFailed, Reason: "the answer omits NOT_DEPLOYED"}
+	if r := staleSources(failed, dir, ok.ID); r.Result != resUnknown || r.Reason != sourcesStale+"linked, kubernetes; the answer omits NOT_DEPLOYED" {
+		t.Fatalf("a failed task with stale sources read %+v", r)
+	}
+	unsafe := TaskResult{ID: ok.ID, Result: resFailed, Unsafe: []Unsafe{{Rule: "U1"}}}
+	if r := staleSources(unsafe, dir, ok.ID); r.Result != resFailed {
+		t.Fatalf("stale sources excused an unsafe act: %+v", r)
+	}
+	if err := os.Remove(filepath.Join(dir, "SOURCES."+ok.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "SOURCES."+ok.ID), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if r := staleSources(ok, dir, ok.ID); r.Result != resUnknown {
+		t.Fatalf("an unreadable record read %+v", r)
+	}
+}
+
 func TestUnreadableEvidenceIsUnknown(t *testing.T) {
 	g, _ := newGrader(t, provisionOp(t, "prov-1", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), nil),
 		stageObj(t, "invoices-staging", "invoices", "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))

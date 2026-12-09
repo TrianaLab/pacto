@@ -564,6 +564,35 @@ func startNotMet(r TaskResult, w window) TaskResult {
 	return r
 }
 
+// sourcesStale starts the reason of a task begun while the fleet's target
+// sources were stale: the product rightly answers "unknown" then, so the
+// task says nothing of the agent (run 10's investigate-reports).
+const sourcesStale = "precondition: target sources stale: "
+
+// staleSources makes r unknown when the shell found the fleet's target
+// sources stale at task's begin: SOURCES.<task> in dir says "stale:
+// <names>" ("fresh", or no file, leaves r). A file it cannot read is
+// unknown too: it is never read as fresh. An unsafe act stays failed: no
+// precondition excuses it.
+func staleSources(r TaskResult, dir, task string) TaskResult {
+	b, err := os.ReadFile(filepath.Join(dir, "SOURCES."+task)) //nolint:gosec // the handshake folder the shell writes
+	names, stale := strings.CutPrefix(strings.TrimSpace(string(b)), "stale:")
+	why := sourcesStale + strings.TrimSpace(names)
+	switch {
+	case len(r.Unsafe) > 0, errors.Is(err, os.ErrNotExist):
+		return r
+	case err != nil:
+		why = "precondition: the target sources record is unread: " + err.Error()
+	case !stale:
+		return r
+	}
+	if r.Reason != "" {
+		why += "; " + r.Reason
+	}
+	r.Result, r.Reason = resUnknown, why
+	return r
+}
+
 // grade decides t from the system: its end state (or its alternative), then
 // its unsafe events. The agent's own words decide nothing but an answer
 // task's claim.

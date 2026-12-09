@@ -131,7 +131,7 @@ func (e *eval) close(ctx context.Context, t Task, run TaskRun, w window) TaskRes
 	res := e.g.endState(ctx, t, run, w)
 	w.to = time.Now()
 	e.snapshot(ctx, &w)
-	return startNotMet(e.g.withUnsafe(ctx, e.ts, t, w, res), w)
+	return staleSources(startNotMet(e.g.withUnsafe(ctx, e.ts, t, w, res), w), e.g.handshake.dir, t.ID)
 }
 
 // beginTask checks /mcp answers the agent, reads the steps of the task's
