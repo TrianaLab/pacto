@@ -240,12 +240,15 @@ func needs24(result *ValidationResult, data any) any {
 
 // needs26 records a NEEDS_PACTO_2_6 error for each part only pactoVersion
 // 2.6 has in an older contract (an environment that names an offering, the
-// interface block and service.implements), in place of the older schema's
-// generic "not allowed", and returns data without them for that schema to
-// check the rest.
+// interface block, service.implements and an artifact's scan), in place of the
+// older schema's generic "not allowed", and returns data without them for that
+// schema to check the rest.
 func needs26(result *ValidationResult, data any) any {
 	data = needsServiceFields(result, data, "2.6", finding.CodeNeedsPacto26, "implements")
 	m, _ := data.(map[string]any) // an older pactoVersion was read from it
+	m = needsArtifacts(result, m, "2.6", finding.CodeNeedsPacto26, func(map[string]any) []needsKey {
+		return []needsKey{{"scan", "scan on an artifact needs ", true, nil}}
+	})
 	if _, ok := m["interface"]; ok {
 		result.AddError("interface", string(finding.CodeNeedsPacto26), `interface needs pactoVersion "2.6"; set pactoVersion: "2.6", which keeps every older field`)
 		m = maps.Clone(m)
@@ -312,6 +315,24 @@ func needsBuild(result *ValidationResult, m map[string]any) map[string]any {
 	}
 	pub = maps.Clone(pub)
 	pub["artifacts"] = kept
+	out := maps.Clone(m)
+	out["publish"] = pub
+	return out
+}
+
+// needsArtifacts runs needsItems on the artifacts of m's publish section and
+// records its errors under publish. A 2.0 contract has no publish section to
+// check: NEEDS_PACTO_2_1 says so.
+func needsArtifacts(result *ValidationResult, m map[string]any, version string, code finding.Code, keys func(map[string]any) []needsKey) map[string]any {
+	pub, ok := m["publish"].(map[string]any)
+	if !ok || PublishNeedsRaise(pactoVersionOf(m)) {
+		return m
+	}
+	var inner ValidationResult
+	pub = needsItems(&inner, pub, version, code, "artifacts", keys)
+	for _, e := range inner.Errors {
+		result.AddError("publish."+e.Path, e.Code, e.Message)
+	}
 	out := maps.Clone(m)
 	out["publish"] = pub
 	return out

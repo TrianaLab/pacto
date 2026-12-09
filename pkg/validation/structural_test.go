@@ -1293,6 +1293,33 @@ func TestBuildOptionalIn25Only(t *testing.T) {
 	}
 }
 
+// TestScanNeeds26: an artifact's scan reads NEEDS_PACTO_2_6 at its index in
+// an older contract, never a generic schema error, a 2.0 contract only
+// NEEDS_PACTO_2_1 for the whole section, and the caller's data is left alone.
+func TestScanNeeds26(t *testing.T) {
+	scanned := func(version string) map[string]any {
+		m := buildless(version)
+		arts := m["publish"].(map[string]any)["artifacts"].([]any)
+		arts[1].(map[string]any)["scan"] = "scan.sarif"
+		return m
+	}
+	if r := ValidateStructural(scanned("2.6")); !r.IsValid() {
+		t.Fatalf("2.6 with scan: %v", r.Errors)
+	}
+	data := scanned("2.5")
+	r := ValidateStructural(data)
+	if len(r.Errors) != 1 || r.Errors[0].Code != "NEEDS_PACTO_2_6" || r.Errors[0].Path != "publish.artifacts.1.scan" ||
+		r.Errors[0].Message != `scan on an artifact needs pactoVersion "2.6"; set pactoVersion: "2.6", which keeps every older field` {
+		t.Fatalf("errors = %+v, want one NEEDS_PACTO_2_6 at publish.artifacts.1.scan", r.Errors)
+	}
+	if !reflect.DeepEqual(data, scanned("2.5")) {
+		t.Fatal("the caller's data was changed")
+	}
+	if r := ValidateStructural(scanned("2.0")); len(r.Errors) != 1 || r.Errors[0].Code != "NEEDS_PACTO_2_1" {
+		t.Fatalf("2.0 errors = %+v, want only NEEDS_PACTO_2_1", r.Errors)
+	}
+}
+
 // TestSchemaPublishWordingIsProviderNeutral: the 2.5 publish section names no
 // deploy or build tool, except the deprecated dockerfile builder.
 func TestSchemaPublishWordingIsProviderNeutral(t *testing.T) {
