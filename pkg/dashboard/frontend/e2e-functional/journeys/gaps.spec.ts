@@ -131,6 +131,7 @@ test.describe('UC-VERSION-HISTORY', () => {
       const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.getAttribute('aria-valuenow'); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveAttribute('aria-valuenow', v ?? ''); await expect.poll(() => page.evaluate(() => location.hash)).toContain('hw=');
       await expect(view(page).getByRole('slider', { name: 'End of the range' }), 'the window has an end grip').toBeVisible();
       await edits(view(page).locator('input[name=j]'), '1.');
+      await page.keyboard.press('Escape'); // the jump's suggestions close, as a person closes them before the next control
       await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
       for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });

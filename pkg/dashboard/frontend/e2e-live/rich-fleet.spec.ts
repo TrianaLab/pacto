@@ -21,6 +21,8 @@ import { checkRichFleet, RICH_TITLE } from './richFleet';
 const SKIP = new Set((process.env.PW_RICH_SKIP ?? '').split(',').map((s) => s.trim()).filter(Boolean));
 
 test.skip(!process.env.PW_RICH, 'set PW_RICH to check a runtime\'s demo fleet');
+// the Kubernetes demo signs in through Dex, which serves the demo's self-signed certificate (as delivery-journeys.spec.ts)
+test.use({ ignoreHTTPSErrors: true });
 
 test(RICH_TITLE, async ({ page }) => {
   test.setTimeout(240_000);

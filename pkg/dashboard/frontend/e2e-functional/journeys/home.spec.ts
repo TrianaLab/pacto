@@ -50,6 +50,7 @@ test.describe('UC-HOME', () => {
       await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
       await expect(crumbs, `${h} the highlight is gone`).not.toContainText(':');
       await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
+      await page.waitForTimeout(800); // the camera glides to the fit; the level names where it lands
       const fitted = await step.innerText();
       await page.getByRole('button', { name: 'Fit the whole fleet' }).click();
       await expect(step, `${h} Whole fleet is the fit`).toHaveText(fitted);

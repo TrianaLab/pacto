@@ -6,7 +6,7 @@ import { dexLogin } from '../e2e-live/richFleet';
 export default async function login(config: FullConfig): Promise<void> {
   const { baseURL, storageState } = config.projects[0].use;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ baseURL });
+  const page = await browser.newPage({ baseURL, ignoreHTTPSErrors: true }); // Dex serves the demo's self-signed certificate
   await dexLogin(page, process.env.PW_LOGIN as string);
   await page.context().storageState({ path: storageState as string });
   await browser.close();
