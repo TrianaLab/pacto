@@ -107,6 +107,15 @@ An agent asks with the `pacto_impact` MCP tool: `event` (`unavailable`,
 `removed` or `regressed`) with `service`, `offering` or `external` in place of
 `old_ref` and `new_ref`.
 
+### Who a vulnerability affects { #who-a-vulnerability-affects }
+
+`pacto fleet affected CVE-2026-0001` lists every revision that carries a
+vulnerability (a CVE or GHSA id) or a package range, with where it runs, its
+owner and the services that depend on it. A revision with no scan, a stale
+scan or unsigned evidence reads `unknown` with its reason, never clear. Agents
+call `pacto_fleet_affected`. See
+[vulnerabilities](operational-graph-reference.md#vulnerabilities).
+
 </section>
 <section data-for="ext" data-kicker="Questions" markdown>
 

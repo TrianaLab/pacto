@@ -158,7 +158,8 @@ What the agent may do follows its token:
 | A token from your issuer, with `dashboard.mcp.exchangeAudience` set | Act as the identity the exchanged token names |
 
 An agent that proposes changes gets its own ServiceAccount bound to
-`pacto-operator-delivery-agent`, with a token minted for both audiences:
+`pacto-operator-delivery-agent` and the read-only
+`pacto-operator-delivery-planner`, with a token minted for both audiences:
 
 ```bash
 kubectl create clusterrolebinding my-agent-delivery \
@@ -195,7 +196,7 @@ nothing at all, use `--root`.
 | Tools | Mode | Read or write |
 |---|---|---|
 | `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
-| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [What pacto init reads](contract-reference/index.md#pactify)) |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` answers every kind as a draft that waits for a person and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [What pacto init reads](contract-reference/index.md#pactify)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
@@ -213,7 +214,10 @@ The contract tools write to the folder the agent names, relative to where the
 server started, so start it in the project the agent should work on. Calls to
 your own service are read-only unless you pass `--allow-writes`.
 Fleet answers carry `asOf` and `completeness`: when a source was unreachable
-the answer says `partial`, and "not found" then means "not known". In delivery
+the answer says `partial`, and "not found" then means "not known".
+`--fleet` rebuilds its snapshot when a call arrives 30 seconds or more after
+the last attempt and cuts a rebuild after 5 minutes. A snapshot over a minute
+old answers `partial` with a `SOURCE_STALE` limitation that gives its age. In delivery
 mode, give the agent a kubeconfig for its own service account, never yours.
 
 </section>

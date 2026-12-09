@@ -62,7 +62,7 @@ cannot read the registry (`DeliveryPaused`), every other field may be stale.
 | `ApplierUnreadable` | Create the object `spec.applyRef` names and let the promoter read it |
 | `ApplierUnlabelled` | Label the applier `delivery.pacto.trianalab.io/apply-ref=<stage>` |
 | `ApplierNotOCI` | Point the Application's `spec.source.repoURL` at an `oci://` repository |
-| `NoApplier` | Install Flux or Argo CD |
+| `NoApplier` | Install Flux or Argo CD; in profile platform, set `platform.flux.install=true` on the Pacto release |
 
 </section>
 <section data-for="cand" data-kicker="Step 1 of 4" markdown>
@@ -126,7 +126,9 @@ operation when a Stage finds a CI signer nothing covers (see
 [confirm a new signer](access-and-security.md#confirm-a-new-signer)), and a
 `provision` operation when a running revision asks an offering for a change
 (see [Create infrastructure](../../provision-infrastructure.md)). Neither moves
-a version.
+a version. An `adopt` or `release` operation switches a declared application
+between Git and its signed bundle
+([From GitOps to OCIOps](delivery-setup.md#from-gitops-to-ociops)).
 
 </section>
 <section data-for="ask" data-kicker="Step 4 of 4" markdown>
@@ -239,8 +241,8 @@ pacto delivery propose -n prod --stage payments --type override --to "$to" --rea
 
 ## Leave Pacto delivery
 
-Set `delivery.enabled=false` and run `helm upgrade`, or `helm uninstall` the
-chart. The delivery CRDs, your Stages and history, the workloads and the
+Set `delivery.enabled=false`, move off `profile: platform` if you use it, and
+run `helm upgrade`, or `helm uninstall` the chart. The delivery CRDs, your Stages and history, the workloads and the
 signed records stay; created namespaces stay unless
 `delivery.uninstall.deleteNamespaces=true`. From then on, set the Flux
 `OCIRepository` `spec.ref` or the Argo CD `targetRevision` yourself, and keep
@@ -310,6 +312,9 @@ window, and move `Warning` to `failed` if warnings should block:
 --8<-- "tests/acceptance/kind/fixtures/gitops/flux-kustomization.yaml"
 ```
 
+To hold the next reconcile on an impact verdict, see
+[Pacto with Flux](delivery-setup.md#pacto-with-flux).
+
 </section>
 <section data-for="argo" data-kicker="Argo CD" markdown>
 
@@ -343,6 +348,8 @@ A Config Management Plugin sidecar on `argocd-repo-server` renders each
 Application folder that holds a `pacto.yaml`, runs `pacto impact --running`
 against what runs on your clusters and hands Argo CD the manifests only after
 a pass. List each cluster's target snapshot in `PACTO_TARGET_SNAPSHOT`.
+To gate declared Applications only, see
+[Pacto with Argo CD](delivery-setup.md#pacto-with-argo-cd).
 
 ```yaml
 --8<-- "tests/acceptance/kind/fixtures/gitops/argocd-cmp-pacto.yaml"

@@ -341,6 +341,10 @@ pacto block plan golden-path/springboot-service --start inferred:default/springb
   --registry ghcr.io/acme/paths --backstage-url https://backstage.acme.internal
 ```
 
+With `ladder: <name>` in `--values`, services created from the golden path
+follow that ladder: the publish first writes the platform map with the origin
+rule. Only a person writes the map.
+
 </section>
 <section data-for="own" data-kicker="Your catalog" markdown>
 
@@ -356,6 +360,35 @@ and you retire any of them on a schedule its consumers see with
 mode works with no catalog at all.
 
 - [Create infrastructure](provision-infrastructure.md)
+
+### Map your XRD to an interface { #map-your-xrd-to-an-interface }
+
+A platform that runs its own Crossplane API keeps it. Pacto drafts an adapter
+that maps the XRD to a canonical interface, and the services that use it read
+the interface's core. `pacto fleet offerings --inferred` names the interfaces
+each XRD may implement and prints the command that drafts the adapter:
+
+```bash
+pacto block plan adapter/<name> --start inferred:<ref> --implements <interface>@sha256:<digest>
+pacto block test <adapter ref> --live --binding <offering>@<environment> --attach
+pacto block plan offering/<name> --set adapters.<env>.ref=<adapter ref>
+```
+
+A core field lands on the XRD field of its name, a camelCase suffix of it
+(`pgVersion`) or, for a size such as `storageGi`, the string field of its stem
+with the format `{}Gi`. A connection key your platform names differently goes
+in `outputs.keyMap`, and each other XRD field becomes a platform-owned
+extension set in the offering's binding. A class no Composition serves reads
+`ADAPTER_PARTIAL_COVERAGE`. A person publishes the adapter with
+`pacto block publish`.
+
+The live test provisions each served class with your kube credentials, checks
+the connection Secret's keys, the status and the composed kinds and attaches a
+signed conformance proof; the dashboard and the shared HTTP `/mcp` answer
+`LiveTestNeedsLocalCredentials`. A later change to the XRD or a class
+Composition makes the provision gate refuse the binding with
+`AdapterNotConformant` until a new live test attaches a fresh proof. See
+[interfaces and adapters](contract-reference/index.md#interfaces-and-adapters).
 
 </section>
 <section data-for="walk" data-kicker="Walkthrough" markdown>

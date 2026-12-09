@@ -151,9 +151,12 @@ CLI of that release.
 | --- | --- | --- | --- |
 | `plan` | a pull request | `pacto ci`, then the comment, the check run, the job summary and the plan artifact | `contents: read`, `packages: read`, `pull-requests: write`, `checks: write` |
 | `publish` | a push to the default branch | `pacto ci --publish` | `contents: read`, `packages: write`, `id-token: write` |
+| `scan` | a `schedule` you add | `pacto ci scan` | `contents: read`, `packages: write`, `id-token: write` |
 
 The workflow grants nothing (`permissions: {}`), so a pull-request run never
-holds `packages: write` or `id-token: write`.
+holds `packages: write` or `id-token: write`. Add a scheduled caller with
+`command: scan` to rescan published versions from their signed SBOMs, so the scans a Stage's
+[vulnerability gate](operational-graph-reference.md#vulnerabilities) reads stay fresh.
 Inputs, outputs and moving from the retired `TrianaLab/pacto-actions` are in
 [the GitHub action reference](integrations/kubernetes/delivery-setup.md#the-github-action).
 
@@ -411,7 +414,7 @@ On a push to the default branch the publish job runs `pacto ci --publish`. It
 derives each changed service's version, builds its image with the tool the
 folder shows and signs it; see [Publish from CI](integrations/kubernetes/delivery-setup.md#publish-from-ci).
 
-- Signing is keyless by default. Only the publish job has
+- Signing is keyless by default. Only the publish and scan jobs have
   `id-token: write`. The CI mints a short-lived token for it, which the Pacto
   CLI in that job exchanges with Sigstore for a certificate; the token never
   leaves the job, and the Pacto installation never holds it.

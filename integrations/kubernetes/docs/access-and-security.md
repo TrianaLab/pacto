@@ -2,13 +2,11 @@
 
 Every person sees only what their Kubernetes RBAC lets them read, and every change passes checks on who made it.
 
-The dashboard and its MCP endpoint sign people and agents in, then answer with
-each caller's own RBAC. Delivery admits a change only from a trusted publisher
-and through admission policies that know who is acting, and only a person may
-set a service owner. This page shows who sees what, who may change what and
-which rights Pacto itself holds.
+The dashboard and its MCP endpoint answer with each caller's own RBAC.
+Delivery admits a change only from a trusted publisher and through admission
+policies that know who acts, and only a person sets a service owner.
 
-The first diagram shows how a person or an agent reaches the fleet:
+How a person or an agent reaches the fleet:
 
 ```mermaid
 flowchart LR
@@ -33,19 +31,17 @@ flowchart LR
 
 ## A person
 
-A person opens the dashboard and sees only its sign-in screen. Every API
-endpoint and `/metrics` answer `401` with the code `LoginRequired` until they
-sign in. A dashboard on your own machine (`pacto dashboard` on loopback, with
-no sign-in configured) acts as your kubeconfig user.
+A shared dashboard shows only its sign-in screen, and every API endpoint and
+`/metrics` answer `401` (`LoginRequired`) until you sign in. `pacto dashboard`
+on loopback without sign-in acts as your kubeconfig user.
 
 ### Sessions {#sessions}
 
-The dashboard keeps tokens in a server-side session behind an `HttpOnly`,
-`Secure` cookie and renews the ID token with the refresh token. A session lasts
+Tokens live in a server-side session behind an `HttpOnly`, `Secure` cookie,
+and the refresh token renews the ID token. A session lasts
 until `idleTimeout` (default `1h`) passes without a request or `maxAge`
-(default `12h`) after sign-in. Add `offline_access` to `extraScopes` where your
-provider needs it for refresh tokens. Sessions live in one replica's memory,
-so a restart signs everyone out.
+(default `12h`) after sign-in. Some providers need `offline_access` in
+`extraScopes` for refresh tokens. A restart signs everyone out.
 
 </section>
 <section data-for="person-to-dash" data-kicker="Sign in" markdown>
@@ -110,12 +106,11 @@ It starts only when you allow that: `pacto dashboard --allow-anonymous`, or
 ## The dashboard asks your RBAC
 
 You see a namespace's services, revisions, targets and evidence only if you
-may list Pactos there. One filter covers counts, search, the graph, change
-analysis and the MCP fleet tools. An inferred service also needs the right to
-list its workload kind. A service known only from a registry shows only to
-people who may list Pactos in every namespace. A removed RoleBinding hides its
-namespace within a minute. If the API server cannot answer, the views show an
-error.
+may list Pactos there, in every view and MCP fleet tool. An inferred service
+also needs the right to list its workload kind. A service known only from a registry shows only to
+people who may list Pactos in every namespace, or in the namespace of a Stage
+that delivers it. A removed RoleBinding hides its
+namespace within a minute.
 
 ### Match the API server's claim mapping {#match-the-api-servers-claim-mapping}
 
@@ -145,7 +140,7 @@ impersonated.
 
 ## MCP at /mcp {#mcp-at-mcp}
 
-`dashboard.mcp.enabled` is on by default. `profile: hardened` has no managed
+`dashboard.mcp.enabled` is on by default. `scope: namespace` has no managed
 dashboard and so no `/mcp`.
 
 | Token | The agent may |
@@ -204,11 +199,12 @@ Every fleet answer is then `partial`. [RBAC](rbac.md) lists every rule.
 
 ### The producer installer {#producer-installer}
 
-Under `profile: idp`, with `registry` set and Crossplane's package API served,
-the chart runs the [producer installer](../../contract-reference/index.md#install-a-producer)
-under the ServiceAccount `<fullname>-producer-installer`. It is the only Pacto
-identity that writes Crossplane packages: providers, functions,
-configurations, runtime configs, XRDs and Compositions. Two admission policies
+Under `profile: platform`, with `registry` set and Crossplane's package API
+served, the chart runs the [producer installer](../../contract-reference/index.md#install-a-producer)
+under the ServiceAccount `<fullname>-producer-installer`. It alone writes
+Crossplane packages, XRDs and Compositions, and it reads composite resources
+to hold a Configuration update that drops a Composition one still names. Two
+admission policies
 bound it. `<fullname>-producer-installer-accepted` admits only labelled
 objects, packages with dependency resolution off and packages the operator
 saw verified for this cluster. `<fullname>-producer-installer-composed-access`
@@ -217,10 +213,30 @@ ServiceAccount object that Crossplane composes or that a provider Pacto
 installed writes. `producers.installer.enabled=false` removes the Deployment
 and keeps every package.
 
+### Environment namespaces { #environment-namespaces }
+
+Each environment Pacto provisions runs its cluster in its own namespace,
+`pacto-env-<environment>`, which the promoter creates. Its admin kubeconfig
+stays there, where Pacto reads no Secret. The composition's releases run as
+`pacto-composition-installer`, which the promoter binds there to the
+`<release>-composition-installer` ClusterRole, so no environment's installer
+or vcluster reaches another's kubeconfig. Only Crossplane core and Pacto make
+that account act; anyone else's release, Pod or token for it is refused with
+`InstallerAccountRefused`, as is any write the one-writer rule below refuses.
+
+| Namespace | Who writes | What only they write |
+|---|---|---|
+| `pacto-env-<environment>` | Crossplane core, Pacto, the installer, the vcluster it installs and `delivery.identities.breakGlassGroups` | Every Flux source, release, ConfigMap and Secret |
+| Each of `platform.compositionInstaller.namespaces` (Cache and PactoInstallation composites) | The same writers; teams keep their own Flux objects | A release that runs as the installer, a composed object and a source named `pacto-installer-*` (the starter compositions use `pacto-installer-<name>-<chart>`). An installer release reads its chart from such a source and no `valuesFrom` or `postBuild.substituteFrom` |
+| `pacto-environments` | The organization | The shared member Secrets. The chart refuses it in `controller.watchNamespaces`, `clusterInventory.secretNamespaces` and `platform.compositionInstaller.namespaces`, and an environment namespace in the first two |
+
+[Troubleshooting](troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)
+covers a composite the rule holds back.
+
 </section>
 </div>
 
-The second diagram shows who may change what:
+Who may change what:
 
 ```mermaid
 flowchart LR
@@ -281,7 +297,10 @@ decides, and confirming a signer marks no digest verified.
 A security owner signs explicit publisher and signer rules with a
 `role: policy` key of `delivery.publishers.policySigners`.
 `delivery.publishers.policy` names it. Every pattern is anchored (`^...$`),
-and a policy that never verified accepts only pinned signers.
+and a policy that never verified accepts only pinned signers. The same key
+signs the placement policy (`delivery.pacto.trianalab.io/placement/v1`, tag
+`placement`), whose first matching rule names a service's namespace in each
+environment, such as `{service}-{environment}`.
 
 </section>
 <section data-for="who" data-kicker="Actors" markdown>
@@ -336,7 +355,10 @@ label. Close the rest with RBAC on workloads, Stages and pointers.
 People declare an inferred service from the dashboard, signed with a second
 OIDC client (`dashboard.auth.oidc.signClientID`) whose audience the API server
 does not accept. Without it they save an unsigned draft that someone accepts
-with `pacto block publish --from-draft`.
+with `pacto block publish --from-draft`. With the push credential, each
+`pacto_block_plan` an agent runs over `/mcp` waits in `<registry>/pacto-drafts`
+(at most 50 per author and 500 in all) until a person signs it or
+`dashboard.declare.draftsTTL` (`168h`, at most `744h`) expires it.
 
 </section>
 <section data-for="signer-to-ownerrule" data-kicker="Owner change" markdown>

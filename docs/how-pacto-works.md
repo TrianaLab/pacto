@@ -79,7 +79,7 @@ Pacto ships a runtime watcher for Linux: `pacto run` wraps one command, `pacto a
 
 ### Evidence from places you cannot watch { #registry-conformance }
 
-Edge sites, air-gapped estates and CI runners sign a report and push it to the Evidence Server (`pacto evidence serve`). Traffic goes one way, every envelope is signed and your registry is the only store, so the registry needs pull and referrer push on every subject repository. [Evidence protocol and storage](integrations/kubernetes/delivery-setup.md#registry-conformance) lists every requirement, the commands and the wire format.
+Edge sites, air-gapped estates and CI runners sign a report and push it to the Evidence Server (`pacto evidence serve`). Traffic goes one way, every envelope is signed with Ed25519 or post-quantum ML-DSA and your registry is the only store, so the registry needs pull and referrer push on every subject repository. [Evidence protocol and storage](integrations/kubernetes/delivery-setup.md#registry-conformance) lists every requirement, the commands and the wire format.
 
 </section>
 <section data-for="compare" data-kicker="Pacto" markdown>
@@ -234,7 +234,7 @@ In the CLI
 
 ## Each consumer
 
-Pacto follows every dependent, direct and transitive, to the places it runs and the owners to tell. [What an affected consumer carries](operational-graph-reference.md#what-an-affected-consumer-carries) lists every field.
+Pacto follows every dependent, direct and transitive, to the places it runs and the owners to tell. [What an affected consumer carries](operational-graph-reference.md#what-an-affected-consumer-carries) lists every field. When an offering moves an interface to another adapter, the `portability` section names the live resources the old adapter holds and the consumers it reaches ([interfaces and adapters](contract-reference/index.md#interfaces-and-adapters)).
 
 ### Confidence model { #confidence-model }
 

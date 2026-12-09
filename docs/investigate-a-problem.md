@@ -80,6 +80,16 @@ installation's publisher rule, a pin or a signed delivery policy, and reads
 `verified`, `unverified`, `unsigned` or `unknown` with the reason. A revision
 read from a local directory reads **Not checked**.
 
+### Vulnerability state { #vulnerability-state }
+
+Once a registry source reads vulnerability evidence for one of the service's
+revisions, the page shows its security state: each running revision, the
+worst first and at most 5, plus the newest revision. Each revision lists its
+open vulnerabilities by severity, trusted VEX statements, accepted exceptions
+and its last scan, and reads `scanned` or `unknown` with the reason. Evidence
+no trusted publisher signed is counted as untrusted and never used. See
+[vulnerabilities](operational-graph-reference.md#vulnerabilities).
+
 ### Declare an inferred service { #declare-an-inferred-service }
 
 A service Pacto only inferred offers **Declare this service**. It plans what

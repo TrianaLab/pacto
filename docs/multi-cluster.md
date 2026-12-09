@@ -48,6 +48,9 @@ cluster are read once; one cluster identity on two servers is a
 `CLUSTER_CONFLICT`, and a context with no readable identity beside others is
 refused with `CLUSTER_UNKNOWN`.
 
+A parent installation also reads the fleets of child installations it names
+([fleet federation](operational-graph-reference.md#fleet-federation)).
+
 </section>
 <section data-for="member" data-kicker="Member" markdown>
 
@@ -56,7 +59,7 @@ refused with `CLUSTER_UNKNOWN`.
 A [member](glossary.md#member) joins a [hub](glossary.md#hub) through the
 registry alone. Install the operator there with `--set registry=ghcr.io/acme`
 and nothing else; it publishes its signed snapshot to
-`ghcr.io/acme/pacto-targets:cluster-<uid>`. A profile `hardened` cluster can be
+`ghcr.io/acme/pacto-targets:cluster-<uid>`. A scope `namespace` cluster can be
 a member but never a hub.
 
 ### Install members {#install-members}
@@ -75,6 +78,12 @@ cluster Secret `pacto.trianalab.io/install=false` so no cluster gets a second
 release. Give each member a push credential without delete as
 `registryPullSecret`. Removal orphans: Pacto keeps running until you
 `helm uninstall` it.
+
+Flux verifies the default member chart's keyless signature, and
+`--chart-digest sha256:<digest>` pins it so that moving its tag changes
+nothing. A mirror passed with `--chart` gets no signature check, so pin it.
+Argo CD checks no chart signature, and the command warns about it: install
+members through Flux to pin and verify the chart.
 
 </section>
 <section data-for="member-to-reg" data-kicker="Snapshot" markdown>
@@ -126,9 +135,13 @@ produced joins with no manual step. Its composition installs the Pacto
 operator as a member, the provisioning adapter reports the cluster's UID and
 key id in its signed evidence, and the promoter records a join signed by the
 recorder key when the member's snapshot names the same UID and key. Its
-approver reads `provision:<namespace>/<operation>`. A snapshot with the right
-UID and another key never joins. When the environment retires, the promoter
-records a removal; a person's own approval or removal wins.
+approver reads `provision:<namespace>/<operation>`. Every reader counts that
+join only when the hub recorder's public key verifies it, read from the
+installation's publisher trust config (`delivery.recorder.signing.publicKey`
+or keyless recorder signing). A snapshot with the right UID and another key
+never joins, and a member whose key changes shows pending until a new join
+names it. When the environment retires, the promoter records a removal; a
+person's own approval or removal wins.
 
 </section>
 <section data-for="hub" data-kicker="Hub" markdown>
@@ -149,9 +162,12 @@ the action against that cluster instead.
 ## Review people through a live channel {#review-people-through-a-live-channel}
 
 Set `hub.url: https://pacto.acme.com` on an approved member. Its operator dials
-the hub, signs in with its approved installation key and answers one question
+the hub, signs in with its approved installation key, already signing its
+upgrade request, and answers one question
 with its own SubjectAccessReview: may this person list this resource here? It
 opens no port. Until then signed-in people see the member hidden and counted.
+Upgrade members with the hub: the hub refuses the link of a member from an
+older release.
 
 ### Identity models {#identity-models}
 

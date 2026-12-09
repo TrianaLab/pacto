@@ -218,15 +218,16 @@ explains the three outcomes.
 ## Run it on a cluster { #run-it-on-a-cluster }
 
 Keep Argo CD or Flux: Pacto stops them shipping a breaking change and moves
-delivery to signed artifacts when you are ready. You turn on three rungs, one
-at a time:
+delivery to signed artifacts when you are ready, one application at a time
+([From GitOps to OCIOps](integrations/kubernetes/delivery-setup.md#from-gitops-to-ociops)).
+You turn on three rungs, one at a time:
 
-- **See:** the chart's `default` [profile](integrations/kubernetes/installation.md#pick-a-profile)
-  watches the cluster and reports each contract's verdict, with delivery off.
-  Installed with no value set, it lists the workloads already running as
-  inferred services within one fleet refresh, on the dashboard and to an
-  agent over MCP, before any team writes a contract.
-- **Gate:** a health check holds an Argo CD Application or a Flux Kustomization
+- **See:** `--set profile=observe` ([profiles](integrations/kubernetes/installation.md#pick-a-profile))
+  writes nothing outside the release namespace. It lists the workloads already
+  running as inferred services, their owners and first risks within one fleet
+  refresh, on the dashboard and to an agent over MCP, before any team writes a
+  contract.
+- **Gate:** under the default profile, `govern`, a health check holds an Argo CD Application or a Flux Kustomization
   while its Pacto is `NonCompliant`
   ([GitOps promotion gates](integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync)).
 - **Deliver:** `delivery.enabled=true` lets Stages move a signed digest onto
@@ -236,8 +237,9 @@ at a time:
 Teams then get databases and other infrastructure only through the offerings
 you publish ([Create infrastructure](provision-infrastructure.md)).
 
-For an evaluation cluster, the operator chart's quickstart profile installs
-an in-cluster registry, sign-in through Dex and [delivery](glossary.md#delivery):
+For an evaluation cluster, the operator chart's quickstart values set
+`profile: platform` and install an in-cluster registry, sign-in through Dex
+and [delivery](glossary.md#delivery):
 
 ```bash
 helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar
@@ -257,7 +259,7 @@ kubectl -n pacto-operator-system get secret pacto-dashboard-oidc \
   -o jsonpath='{.data.admin-password}' | base64 -d
 ```
 
-The profile is for evaluation only: its registry accepts anonymous pushes and
+These values are for evaluation only: their registry accepts anonymous pushes and
 nothing speaks TLS. [Install and upgrade](integrations/kubernetes/installation.md)
 covers a production install.
 

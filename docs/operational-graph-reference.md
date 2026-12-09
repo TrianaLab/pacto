@@ -447,7 +447,7 @@ dashboard labels it Owner unknown and never No declared owner.
 | Field or code | Meaning |
 |---|---|
 | `ownerProvenance` | `declared` (a revision's `pacto.yaml`), `attested`, `declared-via-target` (the running contract the operator read) or `inferred`, in that precedence |
-| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
+| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog) or, for an inferred service, its workload's `team` label (`team:<value>`, where `metadata.labels.team`; a catalog's owner wins), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
 | `SERVICE_FACT_AMBIGUOUS` | A name a source reports matches more than one service, or two of its records give one service different values, so those values are left out |
 | `ownerSource` | For `attested` only: the file and line, the commit and the CI identity that signed it, such as `CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml` |
 | `provenance.signature.signerRepository`, `signerCommit` | On a revision, the repository and commit an accepted CI signer's certificate names |
@@ -1469,12 +1469,12 @@ The **Applier** row (`applier`) appears only when the cluster serves none of
 `kustomize.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2` and
 `argoproj.io/v1alpha1`: it reads
 `none found`, since nothing would apply what Pacto delivery promotes. A failed
-discovery reads `unavailable`, never `none found`. Under profile idp without hardened, its hint
+discovery reads `unavailable`, never `none found`. Under profile platform at cluster scope, its hint
 proposes one value of the Pacto release you run, at the chart version it
 runs, and nothing else:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 Every reader shows this text from Pacto itself, whatever the detected row
@@ -2515,7 +2515,7 @@ any key beyond these eleven:
 | `environment` | Optional. The consumer environment the resource serves, a lowercase slug. |
 | `usageNotReported` | Optional. `true` when this adapter reports no usage for the resource by design. Resources then reads "not reported by" and the producer instead of a gap. |
 | `mismatches` | Optional. At most 20 dot paths where the resource observed after apply differs from the request, such as `spec.storageGi`. Paths only: a value with a colon, an equals sign or a space is rejected. A current signed report with mismatches raises `PROVISIONING_NONCONFORMANT`. |
-| `wrap` | Optional. On a report about a [wrapped workload](provision-infrastructure.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched. A `ready-to-manage` report plans the switch to managed. |
+| `wrap` | Optional. On a report about a [wrapped workload](provision-infrastructure.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched, `values-unobservable` for a Helm release whose values its provider does not report (`mismatches` then lists, as evidence only, where the render differs from the values captured at draft and raises `WrapValuesUnobservable`). A `ready-to-manage` report plans the switch to managed; a `values-unobservable` report with no paths offers it as unknown for a person. |
 | `connectionSecret` | Optional. The name of the Secret, in the consumer's namespace, that holds the resource's connection keys, for an offering that gives its keys to the workload. Resources reads `wired: yes` when a workload of the consumer references it, `no` when the workloads were read and none does (a provisioning attention item) and `unknown` when they could not be read in full. A name, never a value. |
 | `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
 | `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item, and a current `Requested` or `Provisioning` report with a reason raises `PROVISIONING_NOT_READY` naming it. |
@@ -3067,7 +3067,7 @@ detection changes no argument, rule or feature.
 | Managed resources | Crossplane, ACK, Config Connector and ASO objects of the external catalog's kinds; see [Managed resources](#detection-managed-resources) | `14 managed resources` |
 | Terraform state | The states `controller.terraformStates` lists, only when set | `2 listed states read` |
 | Cloud inventory | The cloud `controller.cloudInventory` names, only with a workload identity | `aws` |
-| Namespace guard | Under profile idp, the chart's guard state and, when it renders, the guard's ValidatingAdmissionPolicy and binding by name; see [Namespace guard](integrations/kubernetes/installation.md#namespace-guard). `on` only while the binding denies and the policy fails closed, is current and has no type warnings; `off` with why (a chart value, a binding that only warns or a missing policy); `unknown` when the read fails | `refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned` |
+| Namespace guard | Under profile platform, the chart's guard state and, when it renders, the guard's ValidatingAdmissionPolicy and binding by name; see [Namespace guard](integrations/kubernetes/installation.md#namespace-guard). `on` only while the binding denies and the policy fails closed, is current and has no type warnings; `off` with why (a chart value, a binding that only warns or a missing policy); `unknown` when the read fails | `refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned` |
 | Backstage | A running Backstage image and a Service on port 7007 in its namespace; see [A detected catalog](any-platform.md#a-detected-catalog). With no Backstage image in a watched namespace the row reads `not detected`, partial, because an external Backstage is invisible to the cluster | `Backstage` |
 
 The rows show under Data sources in the dashboard, in `helm upgrade` notes
@@ -3265,3 +3265,214 @@ whenever the operator runs from the chart.
 With no operator, as with `pacto fleet --k8s` from a laptop and no
 `--detected`, nothing observes the running digest, so the workload stays an
 [inferred service](#operational-graph-inferred).
+
+## Read child installations { #fleet-federation }
+
+A parent installation reads the fleet of each child installation, so one
+dashboard, `pacto fleet` command or MCP fleet tool answers for all of them.
+
+### Connect a child { #connect-a-child }
+
+A parent installation reads each child that a `pacto-installation` data
+source names under its registry, with the child's fleet-read token from
+`PACTO_FEDERATION_TOKEN_<NAME>`, sent over plain `http://` only as the
+[OpenCost token](mcp-reference.md#actual-spend) is. Set `PACTO_FEDERATION_HOST_<NAME>` to the host[:port]
+you approved the token for: the token goes to that host only.
+
+A fleet read uses a data source, child or cost, only when `sources.allowedHosts`
+lists its host and the source is signed by a publisher `blocks.publishers`
+lists with kind `source` or by a person the installation signer policy allows.
+It dials an internal address only for a host an entry names exactly, never
+for one a `*.<domain>` entry matches. Anything else is a row with
+`BlockSignatureUnverified` or `HostNotAllowed`. List the catalogs this
+installation reads from the child under the source's `catalogs`: deleting the
+source names them to remove from `blocks.catalogs`.
+
+### Give the parent a token { #give-the-parent-a-token }
+
+The token is a `pacto-viewer` token for the dashboard audience only, so the
+read writes nothing to the child. Set the child's chart value
+`dashboard.auth.tokenSignIn.fleetReadSecret` and its operator mints one into
+that Secret, valid 24 hours and renewed at half its life; sync it to the
+parent as you sync other Secrets. Without the value,
+mint one by hand:
+
+```bash
+kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 24h
+```
+
+### Ask a child { #ask-a-child }
+
+`pacto_fleet_status` lists each child under `installations` with its `asOf`
+and completeness; an unreadable child is listed with its error and makes
+the answer `partial`. With `installation`, it pages one child's services
+by domain, as `GET /api/fleet/installations` does. `pacto_fleet_search`,
+`pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_explain` and
+`--installation` on the matching `pacto fleet` commands take it too. Search
+matches a child service's name or domain. A graph or an explain of a child
+service is `partial`, because the parent reads only its status.
+
+Each read names the installations it went through by installation key. A
+child already on that path answers `FederationCycle`, and a read past four
+installations answers `FederationDepthExceeded`.
+
+## Know who a vulnerability affects { #vulnerabilities }
+
+When a new CVE lands, ask Pacto one question: which revisions carry the
+vulnerable package, where each one runs, who owns it and which services
+depend on it. The answer comes from evidence your CI attached to each image.
+Pacto never scans an image itself and ships no vulnerability database.
+
+### How evidence gets attached { #how-evidence-gets-attached }
+
+[`pacto ci --publish`](ci.md) builds each image a contract declares, then runs
+the tools already on the runner's `PATH`. It makes an SBOM from the pushed
+digest with `syft`, else `trivy`, when the contract declares none, and scans
+that SBOM with `grype`, else `trivy`, else `osv-scanner`. It attaches the SBOM,
+the scan and every VEX document in the contract directory's `vex/` folder to
+the image digest as signed OCI referrers. With no tool on `PATH`, the publish
+still succeeds, attaches nothing and names each image in its notes: those
+images read unknown.
+
+Each image artifact of the contract decides with two keys
+([publish reference](contract-reference/index.md#vulnerability-evidence)):
+
+- `sbom`: the SBOM file your build writes, attached instead of a generated one.
+- `scan`: the scan result your build writes (`.json` or `.sarif`), or `none`
+  to turn off generation and scanning for that artifact.
+
+Pacto reads OSV, Trivy JSON, Grype JSON, SARIF, OpenVEX and CycloneDX VEX
+into one model, whatever tool attached them. A VEX statement applies to the
+image it is attached to; one whose products name another image digest is
+ignored.
+
+New vulnerabilities appear after a release, so run
+[`pacto ci scan`](cli-reference.md#pacto-ci-scan) on a daily schedule. It
+scans the newest and running versions again from their signed SBOMs and
+attaches the checkout's VEX documents an image lacks. The
+[GitHub Action](ci.md#github-actions) runs it on a `schedule`.
+
+### Ask the question { #ask-the-question }
+
+The same question has one name on every surface and returns the same JSON:
+
+| CLI | MCP | Dashboard API |
+| --- | --- | --- |
+| `pacto fleet affected CVE-2026-0001` | `pacto_fleet_affected` with `query: CVE-2026-0001` | `GET /api/fleet/affected?query=CVE-2026-0001` |
+
+A query is a vulnerability id, such as a CVE or GHSA id, matched against signed
+scans, or a package range, matched against signed SBOMs:
+
+```bash
+pacto fleet affected CVE-2026-0001 --running
+pacto fleet affected 'openssl@<3.0.14'
+pacto fleet affected 'pkg:golang/golang.org/x/net@<0.23.0' --status affected,unknown
+```
+
+A range is a semver constraint, or `=<version>` for a version semver cannot
+read. Each item names the revision, the matching packages, the severity, the
+fixed version, the VEX statement or exception that covers it, the targets
+that run it, its owner and the consumers that depend on it. Affected items
+come first, running revisions first, then by severity. A scan older than
+`--max-scan-age`, else the installation's `vulnerabilities.scanMaxAge`, reads
+`scanTooOld`, and the answer names that age in `maxScanAge`. Every answer carries
+`asOf` and `completeness`, and pages 50 items at a time with a cursor.
+
+### Statuses and reasons { #statuses-and-reasons }
+
+| Status | Meaning |
+| --- | --- |
+| `affected` | Trusted evidence shows the vulnerability or the package |
+| `underInvestigation` | A trusted VEX statement says so; it still counts as affected |
+| `notAffected` | A trusted VEX statement says `not_affected` or `fixed` |
+| `notFound` | A trusted, fresh scan or SBOM has no match. The CLI prints "no match in the scan of" its time |
+| `unknown` | Pacto cannot tell, and `reason` says why |
+
+| Reason | When |
+| --- | --- |
+| `noSbom` | No trusted SBOM is attached |
+| `notScanned` | A vulnerability query against an SBOM with no scan |
+| `scanTooOld` | The newest trusted scan is older than `maxScanAge` (default `168h`), or carries no time |
+| `evidenceUnsigned` | Evidence is attached and none is signed by a publisher the installation trusts |
+| `evidenceUnreadable` | Evidence could not be read, or a scan or the revision's evidence is over a bound |
+| `sbomTooLarge` | The SBOM is over a bound, such as 20 000 packages or 4 MiB |
+| `versionUnreadable` | A package query whose version semver cannot read and that is no exact match |
+| `indexIncomplete` | The registry index had not read the repository |
+
+Unknown is never safe. No surface says a query affects nothing while the
+answer holds an unknown item. Only evidence signed by a publisher the
+installation trusts counts: an unsigned clean scan or VEX statement can
+neither clear nor mark a revision, and the summary counts it as `untrusted`.
+
+SARIF from a tool that writes no package lines yields findings with no
+package, so a package query never matches them.
+
+### The service security state { #the-service-security-state }
+
+A service's entity carries `security` for each running revision, the worst
+first, and for its newest revision. Each lists its packages, open
+vulnerabilities by severity, VEX statements, accepted exceptions and the last
+scan with its scanner. Its status is `scanned`, or `unknown` with the reason.
+Read it with
+`pacto fleet entity service <key>`, `pacto_fleet_entity` or the
+[service page](investigate-a-problem.md#vulnerability-state).
+
+### The Stage gate { #the-stage-gate }
+
+The installation sets the gate's limits in the operator chart's values:
+
+```yaml
+vulnerabilities:
+  severityThreshold: critical   # critical, high, medium or low
+  scanMaxAge: 168h              # a Go duration
+```
+
+A Stage opts into the `pacto.vulnerabilities` gate, and may tighten either
+limit. A looser value is ignored and named in the verdict:
+
+```yaml
+spec:
+  gates:
+    vulnerabilities:
+      minSeverity: high
+      maxScanAge: 72h
+```
+
+On a promote, a revision whose contract declares no `image` artifact passes. A finding at or above
+`minSeverity` in trusted evidence, with no trusted VEX statement and no
+unexpired exception covering it, rejects the promote. A finding of unknown
+severity meets every threshold. Otherwise, an image with no SBOM, no trusted
+scan, a stale scan or only unsigned evidence holds the promote for a person,
+who can [accept the unknown](how-pacto-works.md#what-unknown-means).
+A rejection beats a hold, and nobody approves a rejection.
+
+### Exceptions { #exceptions }
+
+The service's owner accepts one vulnerability until a date, at most 30 days
+ahead; an exception signed with a later date covers nothing:
+
+```bash
+pacto block plan service/oci://ghcr.io/acme/reports \
+  --accept-vulnerability CVE-2026-0001 --until YYYY-MM-DD --reason 'not reachable'
+```
+
+On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.
+Only a person who owns the service signs the exception; an agent writes a
+draft a person accepts. The exception is attached to the newest published
+version and covers that version only: a later version needs its own. An
+expired exception covers nothing. The promoter and every client read the same
+exceptions, and only from a person the installation's
+`delivery.identities` signers name. The promoter reads no owner policy, so
+there only the declared owner accepts.
+
+### Refusal codes { #refusal-codes }
+
+The gate and `pacto ci` cite four codes from the
+[refusal reference](refusal-reference.md#delivery):
+
+- `VulnerabilityBlocksPromotion`: a vulnerability at or above the threshold
+  that nothing covers.
+- `VulnerabilityUnknown`: no SBOM, no scan or unread evidence.
+- `ScanTooOld`: a scan older than `maxScanAge`, or a declared scan file older
+  than the build.
+- `EvidenceUnsigned`: only evidence no trusted publisher signed.

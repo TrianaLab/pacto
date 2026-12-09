@@ -56,7 +56,7 @@ installationKeyAlgorithm: ed25519
 # probing, metrics observation and Pacto delivery on). Moving between levels is a
 # signed settings declaration (pacto block plan settings). default and hardened
 # are refused with the new spelling: hardened is now scope: namespace. See
-# https://pacto.run/latest/integrations/kubernetes/profiles/
+# https://pacto.run/latest/integrations/kubernetes/installation/#pick-a-profile
 profile: govern
 
 # -- Where Pacto acts: cluster, or namespace (only controller.watchNamespaces:

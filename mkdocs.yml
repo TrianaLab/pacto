@@ -154,6 +154,18 @@ plugins:
   # checks it against release/docs-inventory.yaml and refuses a redirect chain.
   - redirects:
       redirect_maps:
+        contract-reference/interface.md: contract-reference/index.md#interface
+        connection-secrets.md: contract-reference/index.md#connection-secrets
+        interfaces-and-adapters.md: contract-reference/index.md#interfaces-and-adapters
+        fleet-federation.md: operational-graph-reference.md#fleet-federation
+        vulnerabilities.md: operational-graph-reference.md#vulnerabilities
+        post-quantum.md: support-policy.md#post-quantum
+        gitops-to-ociops.md: integrations/kubernetes/delivery-setup.md#from-gitops-to-ociops
+        pacto-with-argo-cd.md: integrations/kubernetes/delivery-setup.md#pacto-with-argo-cd
+        pacto-with-flux.md: integrations/kubernetes/delivery-setup.md#pacto-with-flux
+        integrations/kubernetes/delivery-waves.md: integrations/kubernetes/delivery-setup.md#delivery-waves
+        integrations/kubernetes/delivery-error-budget.md: integrations/kubernetes/delivery-setup.md#delivery-error-budget
+        integrations/kubernetes/settings.md: integrations/kubernetes/installation.md#change-settings
         autonomy-reference.md: integrations/kubernetes/delivery-setup.md#autonomy-reference
         contract-reference/checks.md: contract-reference/index.md#checks
         contract-reference/configuration-and-policy.md: contract-reference/index.md#configuration-and-policy

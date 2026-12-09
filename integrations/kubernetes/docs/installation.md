@@ -4,9 +4,8 @@ Install the operator with one Helm command, pick how much it may do in your
 cluster and keep it current with `helm upgrade`.
 
 Four steps take an empty cluster to a first verdict on the dashboard the
-operator deploys for you. The same page covers the profiles, upgrades, the
-standalone dashboard container and uninstalling. Chart coordinates are on the
-[published artifacts](artifact-hub.md) page and every value is on the
+operator deploys for you. Chart coordinates are on
+[published artifacts](artifact-hub.md) and every value is on the
 [Helm reference](helm-reference.md).
 
 Select a step for its commands and expected output:
@@ -15,7 +14,7 @@ Select a step for its commands and expected output:
 flowchart LR
     %% caption: From an empty cluster to your first verdict, plus the paths you take later.
     accTitle: Install and upgrade the Kubernetes operator
-    accDescr: Check the prerequisites, choose a profile, install the chart with Helm, verify the install and bind your first contract. Upgrading, running the dashboard as a container and uninstalling are separate paths.
+    accDescr: Check the prerequisites, choose a profile, install the chart with Helm, verify the install and bind your first contract. Upgrading, changing settings, running the dashboard as a container and uninstalling are separate paths.
     pre("Prerequisites"):::service --> profile{{"Pick a profile"}}:::gate
     profile --> helm("helm install"):::core
     helm --> verify{{"Verify"}}:::gate
@@ -23,6 +22,7 @@ flowchart LR
     subgraph other["Later"]
         direction TB
         upgrade[["helm upgrade"]]:::stage
+        settings("Change settings"):::core
         docker("Dashboard container"):::external
         uninstall("Uninstall"):::bad
     end
@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 - One `helm install` installs the operator, its CRDs and a dashboard.
-- The `profile` value decides how much the operator may do: `default`, `hardened` or `idp`.
+- The `profile` value decides how much the operator may write (`observe`, `govern` or `platform`) and `scope` decides where (`cluster` or `namespace`).
 - An upgrade is one `helm upgrade`, which updates the CRDs too.
 - `Unknown` is the expected first verdict: nothing contradicted the contract and some claims could not be observed yet.
 
@@ -58,12 +58,32 @@ flowchart LR
 
 ## Pick a profile
 
-The chart value `profile` selects how much the operator may do. It takes
-`default`, `hardened` or `idp`, or the list `{hardened,idp}`, where hardened
-wins. `default` watches the whole cluster with one ClusterRole and runs the
-managed dashboard with sign-in; delivery and the node agent stay off.
+The chart value `profile` is one ordered level of what Pacto may write:
+`observe` reads only, `govern` (the default) adds contracts, gates and
+approvals over your GitOps tool and `platform` also applies and provisions.
+The value `scope` says where Pacto acts, `cluster` (the default) or
+`namespace`, and `namespace` wins where they disagree. A signed
+[settings declaration](#change-settings) moves between levels. The chart
+refuses `default` (now `govern`) and `hardened` (now `scope: namespace`).
 
-### hardened
+Under `govern` one ClusterRole watches the cluster and the managed dashboard
+runs with sign-in; delivery and the node agent stay off.
+
+### observe { #observe }
+
+A first look with no contract: `--set profile=observe` writes nothing outside
+the release namespace and shows the inferred services, owners and first risks.
+
+| Control | Under observe |
+|---|---|
+| Cluster-wide RBAC | `get`, `list` and `watch`, plus `create` on SubjectAccessReviews and TokenReviews. Writes stay in release-namespace Roles |
+| Managed dashboard | Runs; the chart renders its ClusterRole and the operator applies none |
+| Pacto objects | Read, never reconciled. Their verdict reads `unknown` with the limitation `OBSERVE_PROFILE` |
+| Delivery, node agent, the Flux gate | Refused: `profile observe writes nothing outside its namespace: set delivery.enabled=false`, and likewise for `nodeAgent.enabled`, `adoption.flux.gate`, `delivery.environments.createNamespaces`, `platform.flux.install`, `platform.crossplane.install` and `dex.rbac.createClusterScoped` |
+| A second level beside it | Refused: `profile is one level, observe, govern or platform: got observe,platform` |
+| Adoption declarations | Read and listed; the block plan of an OCI step refuses with `ReadOnlyProfile` |
+
+### Scope namespace { #scope-namespace }
 
 For a reviewer who signs off on namespaced privilege only:
 
@@ -71,51 +91,49 @@ For a reviewer who signs off on namespaced privilege only:
 kubectl create namespace pacto-operator-system
 helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --namespace pacto-operator-system \
-  --set profile=hardened \
+  --set scope=namespace \
   --set 'controller.watchNamespaces={payments,ledger}'
 ```
 
-The chart renders no ClusterRole, no managed dashboard, no node agent and no
-Pacto delivery. Without `controller.watchNamespaces` the install fails with
-`profile hardened needs controller.watchNamespaces`, and a value that adds
-cluster-wide privilege fails it with its own message.
+The chart renders no ClusterRole, managed dashboard, node agent or Pacto
+delivery. Without `controller.watchNamespaces` the install fails with
+`scope namespace needs controller.watchNamespaces`; a value that adds
+cluster-wide privilege fails with its own message.
 
-#### Controls under hardened
+#### Controls under scope namespace { #controls-under-scope-namespace }
 
-| Control | Under hardened | How to turn it back on |
+| Control | Under scope namespace | How to turn it back on |
 |---|---|---|
-| Cluster-wide RBAC | Not rendered; each watched namespace gets a Role | Leave profile hardened and empty `controller.watchNamespaces` |
-| Managed dashboard, its Service, Ingress and HTTPRoute | Off | Leave profile hardened; meanwhile run `pacto dashboard --detected k8s:<ns>/<fullname>-detected` |
-| MCP endpoint at `/mcp` | Off with the managed dashboard | Leave profile hardened |
-| Member review channel (`hub.url`) | Off | Leave profile hardened, then set `hub.url` |
-| Anonymous dashboard | Refused | Leave profile hardened, then set `dashboard.auth.allowAnonymous=true` |
-| Node agent | Refused | Leave profile hardened, then set `nodeAgent.enabled=true` |
-| Pacto delivery and the packaged Flux | Refused | Leave profile hardened, then set `delivery.enabled=true` or `profile: idp` |
+| Cluster-wide RBAC | Not rendered; each watched namespace gets a Role | Set `scope: cluster` and empty `controller.watchNamespaces` |
+| Managed dashboard, its Service, Ingress and HTTPRoute | Off | Set `scope: cluster`; meanwhile run `pacto dashboard --detected k8s:<ns>/<fullname>-detected` |
+| MCP endpoint at `/mcp` | Off with the managed dashboard | Set `scope: cluster` |
+| Member review channel (`hub.url`) | Off | Set `scope: cluster`, then `hub.url` |
+| Anonymous dashboard | Refused | Set `scope: cluster`, then `dashboard.auth.allowAnonymous=true` |
+| Node agent | Refused | Set `scope: cluster`, then `nodeAgent.enabled=true` |
+| Pacto delivery and the packaged Flux | Refused | Set `scope: cluster`, then `delivery.enabled=true` or `profile: platform` |
 | CRDs | Installed | Set `crds.install=false` and apply them yourself |
 | Evidence Server | Off until `evidence.enabled=true` | Set `evidence.enabled=true` |
 
-### idp
+### Platform { #platform }
 
-<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
-
-For a platform team that runs Pacto as its platform layer:
-`--set profile=idp` turns probing and metrics observation `on` in every
-watched namespace and turns Pacto delivery on, with the
+`--set profile=platform` turns probing and metrics observation `on` in every
+watched namespace and turns on Pacto delivery with the
 [manifest inspector](delivery-setup.md#how-a-change-moves). It adds the read of
 ServiceMonitors and PodMonitors, delivery's cluster roles, the promoter's Flux
-grants and the Evidence Server lifecycle in the release namespace. To observe
-only labelled namespaces, use `--set profile=default --set delivery.enabled=true`.
+grants and the Evidence Server lifecycle. To observe only labelled namespaces,
+use `--set profile=govern --set delivery.enabled=true`.
 
 ### The packaged Flux
 
-`idp.flux.install=true` installs upstream Flux 2.10.1 with this release, with
-cross-namespace references, remote bases and the notification-controller
-turned off. The privilege is upstream's, listed in the chart README. The chart
-refuses the value outside `idp` and when another Flux already runs
-(`Flux is already installed: leave idp.flux.install false`); `helm template`
-cannot look, so check first ([platform mode](delivery-setup.md#platform-mode)).
+`platform.flux.install=true` installs upstream Flux 2.10.1, images pinned by
+digest, with cross-namespace references and remote bases off. The chart
+refuses it outside `platform`, under scope namespace and when another Flux
+runs (`Flux is already installed: leave platform.flux.install false`), which
+`helm template` cannot see ([platform mode](delivery-setup.md#platform-mode)).
 
-### What platform mode turns on when the cluster supports it {#what-platform-mode-turns-on}
+<a id="what-platform-turns-on-when-the-cluster-supports-it"></a>
+
+### What platform turns on when the cluster supports it {#what-platform-mode-turns-on}
 
 Each piece runs only where its prerequisite holds. The rows of
 `pacto fleet providers` and Detected providers on Data sources say whether
@@ -123,42 +141,40 @@ each one is on and why.
 
 | Piece | Prerequisite | How to turn it off |
 |---|---|---|
-| Evidence Server | The registry serves OCI Referrers, a subject or subject prefix is set and the trust Secret holds a public key | Remove the public keys from the trust Secret, or leave profile idp |
+| Evidence Server | The registry serves OCI Referrers, a subject or subject prefix is set and the trust Secret holds a public key | Remove the public keys from the trust Secret, or leave profile platform |
 | Recorder | Delivery renders, a streams repository and exactly one complete signing method | `delivery.recorder.enabled=false` |
-| Crossplane | Installed only with `idp.crossplane.install=true` | `idp.crossplane.install=false` |
+| Crossplane | Installed only with `platform.crossplane.install=true` | `platform.crossplane.install=false` |
 | Provider adapter | Crossplane serves its API, the Evidence Server runs and the recorder published its identity | `crossplane.adapter.enabled=false` |
-| Namespace guard | The adapter, the recorder and a known Crossplane namespace | `idp.namespaceGuard.enabled=false` |
+| Namespace guard | The adapter, the recorder and a known Crossplane namespace | `platform.namespaceGuard.enabled=false` |
 
 ### Crossplane
 
-Under idp with no Crossplane, the `Crossplane` row proposes the bootstrap:
+Under platform with no Crossplane, the `Crossplane` row proposes the bootstrap:
 
 ```bash
 helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --namespace pacto-operator-system --reset-then-reuse-values \
-  --set idp.crossplane.install=true
+  --set platform.crossplane.install=true
 ```
 
-It installs upstream Crossplane with its own cluster-wide privilege, and the
-install fails when another Crossplane runs. Turning it off removes the core and
+It fails when another Crossplane runs. Turning it off removes the core and
 keeps its CRDs and claims. The [first-party adapter](../../provision-infrastructure.md#read-the-plan)
-then writes the claims of installed XRDs and never Secrets.
+writes the claims of installed XRDs and never Secrets.
 
 ### Gateway, certificates and DNS
 
-Each install is off by default, runs through Flux from a chart pinned by
-digest and is refused over a running install. See
-[Expose a service over HTTPS](../../contract-reference/index.md#expose-a-service).
+Each install is off by default, runs through Flux from a pinned chart and is
+refused over a running install
+([expose a service](../../contract-reference/index.md#expose-a-service)).
 
 | Value | What it does |
 |---|---|
-| `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service) |
-| `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
-| `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; grant the zone through `idp.externalDNS.serviceAccountAnnotations`, since static keys are refused |
-| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders`, `idp.allowed.models` | The installation's allowed lists, which the provision gate checks. An empty list allows nothing |
+| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service) |
+| `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; grant the zone through `platform.externalDNS.serviceAccountAnnotations`, since static keys are refused |
+| `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models` | The installation's allowed lists, which the provision gate checks. An empty list allows nothing |
 
-These installs run as the ServiceAccount `<fullname>-idp-installer`, which
-holds no RBAC verb; the chart README lists the privilege each product adds.
+They run as `<fullname>-idp-installer`, which holds no RBAC verb.
 
 ### Namespace guard
 
@@ -173,7 +189,8 @@ through offerings:
   collector keep working.
 - The next step: `pacto block list --kind offering --consumable`, add one as a dependency
   and run `pacto block plan service/<name>`.
-- Off: `idp.namespaceGuard.enabled=false` keeps every resource in place.
+- Off: `platform.namespaceGuard.enabled=false`, profile observe or govern and
+  scope namespace remove the policies and keep every resource in place.
 
 ### Inferred offerings
 
@@ -192,8 +209,7 @@ helm install pacto-operator \
   --namespace pacto-operator-system --create-namespace
 ```
 
-Pin a chart version with `--version` for a reproducible install. The currently
-published chart:
+Pin the published chart with `--version`:
 
 --8<-- "integrations/kubernetes/docs/generated/_install-command.md"
 
@@ -201,12 +217,12 @@ To manage the CRDs yourself, set `crds.install=false` and apply them first:
 
 --8<-- "integrations/kubernetes/docs/generated/_crd-apply.md"
 
-!!! warning "At chart defaults the operator can escalate its own privileges"
+!!! note "At chart defaults the operator writes the dashboard's own RBAC"
 
-    Managing the dashboard means creating its RBAC, so the default install
-    grants the operator `create` on `clusterroles` and `clusterrolebindings`.
-    Use `--set dashboard.enabled=false` if that does not fit your threat model,
-    and run the [dashboard container](#kubernetes-deployment) yourself.
+    The operator writes the `pacto-dashboard` ClusterRole and binding by name
+    and holds no `escalate` or `bind`, so it grants only rights it holds. Use
+    `--set dashboard.enabled=false` and run the
+    [dashboard container](#kubernetes-deployment) yourself.
 
 ### Common overrides
 
@@ -219,6 +235,8 @@ helm install pacto-operator \
   --set dashboard.enabled=false
 ```
 
+- `profile` selects `observe`, `govern` or `platform`, and `scope` selects
+  `cluster` or `namespace` ([pick a profile](#pick-a-profile)).
 - `controller.watchNamespaces` watches only the listed namespaces.
 - `registry` names the installation registry; the dashboard lists every
   golden path and offering published under it.
@@ -239,13 +257,11 @@ private (`ClusterIP`, reached with `kubectl port-forward`) until
 ### Turn on the registry-backed features
 
 `--set registry=europe-docker.pkg.dev/acme/pacto` is the one trust decision.
-The operator then publishes the cluster's signed target snapshot to
-`<registry>/pacto-targets`, pushes inferred contracts to `pacto-inferred` and
-signs both with the installation key Secret
-`pacto-operator-installation-key`. Give `pacto-targets` its own read ACL: it
-reads every namespace's Pacto status. Delivery stays off until
-`delivery.enabled=true`, and its namespace (`pacto-delivery`) is for cluster
-admins only.
+The operator then pushes the cluster's signed target snapshot to
+`<registry>/pacto-targets` and inferred contracts to `pacto-inferred`, signed
+with the Secret `pacto-operator-installation-key`. Give `pacto-targets` its own
+read ACL: it reads every namespace's Pacto status. The delivery namespace
+(`pacto-delivery`) is for cluster admins only.
 
 | Registry | Credential |
 |---|---|
@@ -376,11 +392,10 @@ shows how to bind the rest.
 
 --8<-- "integrations/kubernetes/docs/generated/_upgrade-command.md"
 
-`helm upgrade` rebuilds the controller arguments from the chart, so set opt-in
-features through chart values: a hand-patched flag disappears. Within a major,
-`helm rollback pacto-operator` reverts what the chart owns and leaves your
-`Pacto` resources untouched. The [changelog](../../changelog.md) and the
-[migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md)
+`helm upgrade` rebuilds the controller arguments from the chart, so a
+hand-patched flag disappears. Within a major, `helm rollback pacto-operator`
+leaves your `Pacto` resources untouched. The [changelog](../../changelog.md)
+and the [migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md)
 list what each release changes.
 
 ### Upgrading from 6.x
@@ -431,14 +446,37 @@ kubectl get pactos -A \
 --8<-- "integrations/kubernetes/docs/generated/_compatibility.md"
 
 </section>
+<section data-for="settings" data-kicker="Settings" markdown>
+
+## Change settings { #change-settings }
+
+A settings change is a signed declaration of the whole chart values document
+that the operator applies. Plan it, then publish it:
+
+```bash
+pacto block plan settings --values settings.yaml --registry ghcr.io/acme \
+  --detected k8s:pacto-operator-system/pacto-operator-detected
+pacto block publish settings --values settings.yaml --registry ghcr.io/acme \
+  --intent sha256:...
+```
+
+The plan diffs against the newest declaration in `<registry>/pacto-settings`
+and checks the chart's schema. A key marked `x-pacto-tier: sensitive-person`
+reads `SettingNeedsPerson`: only a person publishes it. The publish pushes the
+next `settings-<n>` tag, or refuses a moved plan with `PlanStale`. The
+operator applies the newest verified declaration to the ConfigMap
+`<deployment>-settings` and restarts for a key marked `x-pacto-restart`. When
+Argo CD or Flux applies Pacto, the plan prints the snippets to commit instead.
+To roll back, plan an earlier one with `--start revision:<digest>`.
+
+</section>
 <section data-for="docker" data-kicker="Standalone" markdown>
 
 ## Run the dashboard as a container
 
 The same server as `pacto dashboard`, packaged as
-`ghcr.io/trianalab/pacto/dashboard:<version>`. The tag matches the Pacto
-release, with no `latest`. Without sign-in it refuses to serve beyond loopback
-unless `PACTO_DASHBOARD_ALLOW_ANONYMOUS=true` allows it:
+`ghcr.io/trianalab/pacto/dashboard:<version>` with no `latest` tag. Without
+sign-in it serves beyond loopback only with `PACTO_DASHBOARD_ALLOW_ANONYMOUS=true`:
 
 ```bash
 docker run -p 127.0.0.1:3000:3000 -e PACTO_DASHBOARD_ALLOW_ANONYMOUS=true \
@@ -449,6 +487,8 @@ docker run -p 127.0.0.1:3000:3000 -e PACTO_DASHBOARD_ALLOW_ANONYMOUS=true \
 Most `PACTO_DASHBOARD_*` variables map to the CLI flag of the same name; the
 CLI reference lists [every variable](../../cli-reference.md#environment-variables).
 Mount a kubeconfig at `/home/pacto/.kube/config` for the Kubernetes source.
+A view older than a minute (rebuilt every 30 seconds) answers `partial` with
+`SOURCE_STALE`.
 
 ### Operational endpoints
 
@@ -463,11 +503,12 @@ Mount a kubeconfig at `/home/pacto/.kube/config` for the Kubernetes source.
 
 ### Security
 
-Without sign-in, anyone who reaches the port reads every contract and result.
-Publish it to `127.0.0.1`, put an authenticating proxy in front of it or set
+Without sign-in, anyone who reaches the port reads everything. Publish it to
+`127.0.0.1`, put an authenticating proxy in front or set
 `PACTO_DASHBOARD_OIDC_ISSUER_URL` ([sign-in](access-and-security.md#sign-in)).
-Cross-origin mutating requests get a `403` unless `--cors-origin` allows one
-trusted client.
+Cross-origin writes get a `403` unless `--cors-origin` allows one client. Any
+`Host` beyond loopback, IP addresses, cluster-internal names and
+`PACTO_DASHBOARD_ALLOWED_HOSTS` gets a `403`, which stops DNS rebinding.
 
 ### Kubernetes deployment
 

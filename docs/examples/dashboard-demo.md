@@ -107,8 +107,11 @@ make e2e-delivery-demo-down
 ```
 
 Open <http://127.0.0.1:3300> and sign in through Dex as `carol@example.com`
-(password `password`), the team asked about `payments` 3.0.0. Every step reads
-back as a signed record that `pacto delivery record verify` checks.
+(password `password`), the team asked about `payments` 3.0.0.
+`alice@example.com`, on team payments, accepts what prod's health check cannot
+confirm, before and after each prod release: payments 2.4.0 breaks nobody, and
+the promoter proposes it for her. Every step reads back as a signed record
+that `pacto delivery record verify` checks.
 
 </section>
 </div>

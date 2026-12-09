@@ -292,13 +292,19 @@ The hub operator reads it by digest, never by a tag that can move, and with the
 [recorder](glossary.md#recorder) on records every decision back as a signed
 [referrer](glossary.md#referrer) you check with `oras` and `cosign`. A member
 cluster joins through the registry alone. Teams that keep manifests in Git
-still can.
+still can, and move one application at a time:
+[From GitOps to OCIOps](integrations/kubernetes/delivery-setup.md#from-gitops-to-ociops),
+[Pacto with Argo CD](integrations/kubernetes/delivery-setup.md#pacto-with-argo-cd)
+and [Pacto with Flux](integrations/kubernetes/delivery-setup.md#pacto-with-flux).
 
 Every published object reads back as code:
 `pacto block get oci://<repo>:<version>@<digest> -o json` prints a block and
-`pacto pull <ref>` writes a bundle's files to disk.
+`pacto pull <ref>` writes a bundle's files to disk. `pacto export helm`
+writes what Pacto installed and governs on the hub and its members as one Helm
+chart with no Secret values, and `--push` pushes it to OCI signed, so nothing
+is locked in. Agents call `pacto_export`.
 
-<!-- TODO(494-rebase): once #600 ships the Code button and 511-S9 ships pacto export helm, add: the Code button shows each object's code in the dashboard, `pacto block get -o yaml` prints it, and `pacto export helm` exports the whole installation as a Helm chart in OCI, so nothing is locked in. -->
+<!-- TODO(494-rebase): once #600 ships the Code button, add: the Code button shows each object's code in the dashboard. -->
 
 In the CLI
 :   `pacto publish --plan` shows what a signed publish would push, and writes nothing

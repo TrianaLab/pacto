@@ -203,6 +203,28 @@ Delivery records live only in your registry, with no transparency log as an
 outside witness: anyone who can delete from it can drop the newest records of
 a stream, and only a follower that already read them notices.
 
+### A composition stays unready with `InstallerAccountRefused` { #a-composition-stays-unready-with-installeraccountrefused }
+
+In each `pacto-env-<environment>` namespace and each namespace of
+`platform.compositionInstaller.namespaces` only the writers in
+[environment namespaces](access-and-security.md#environment-namespaces) write
+what a composition uses. Crossplane never adopts an object another writer
+created under a name the composition uses, and in a listed namespace an
+installer release reads no `valuesFrom` or `postBuild.substituteFrom` and its
+chart only from a `pacto-installer-*` source. Either way the composite stays
+unready and its events name the object:
+
+```bash
+kubectl get events -n <namespace> --field-selector involvedObject.name=<composite>
+```
+
+Remove the object and the composition creates its own. In
+`pacto-env-<environment>` a person's delete is refused too: delete the
+composite first, then the object as Crossplane core, which needs impersonation
+rights (`kubectl delete --as system:serviceaccount:<crossplane-namespace>:crossplane`),
+then create the composite again. For a release that reads values from a Secret
+or ConfigMap, set the values in the release's own spec in the composition.
+
 </section>
 <section data-for="optin" data-kicker="Turn it on" markdown>
 
@@ -252,6 +274,16 @@ makes caller coverage partial, so delivery holds breaking changes for review;
 list namespaces you control in `controller.kernelEvidence.callerIgnoreNamespaces`.
 Off Kubernetes, run
 [`pacto agent`](../../runtime-conformance.md#watch-a-host-with-pacto-agent) yourself.
+
+### Adoption gate boundaries
+
+An adoption declaration on an Application outside its workload's namespace
+refuses with `ApplierOutsideStageNamespace`: move it there with Argo CD's
+Applications in any namespace. Whoever edits an object can remove its
+annotation or label gate; only `adoption.gate.namespaceSelector` declares one
+they cannot. The Flux gate holds the next reconcile, so the revision that
+broke the contract is already applied. A plugin image from core 4.6 or earlier
+gates every Application it discovers, whatever `PACTO_GATE_SCOPE` says.
 
 ### Node agent heartbeat and identity
 

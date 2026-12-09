@@ -4,9 +4,8 @@ Write the database your service needs into its contract: Pacto checks the
 request before anything is provisioned and shows what was provisioned.
 
 This page follows the [demo's](examples/dashboard-demo.md) PostgreSQL
-offering from the platform team that builds it to the developer who uses
-it. Infrastructure comes only through offerings, and
-every change is planned and checked before it applies.
+offering from the platform team to the developer. Every change is planned
+and checked before it applies.
 
 An offering has four starts. Select a box for each:
 
@@ -67,8 +66,7 @@ Pacto checks its signature first and never overwrites a tagged repository.
 
 ## From scratch
 
-Write the offering's contract yourself, next to your own XRD and
-Compositions:
+Write the contract next to your own XRD and Compositions:
 
 ```yaml
 pactoVersion: "2.4"
@@ -130,11 +128,12 @@ choices:
 
 `pacto block plan offering/cache --start wrap:cache.yaml -o json` drafts the
 contract, schema, XRD and Composition, with today's values as defaults.
-Review the files and publish them with `pacto publish`. The resources start with
+Publish them with `pacto publish`. The resources start with
 `managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
 is [refused](refusal-reference.md#provision); once the render matches three reads in a
 row, switching to managed is a planned `provision` update, and the workload
-outlives its offering (`deletionPolicy: Orphan`).
+outlives its offering (`deletionPolicy: Orphan`). A Helm release reports no
+values, so a person confirms the switch (`WrapValuesUnobservable`).
 
 </section>
 <section data-for="plan" data-kicker="Check" markdown>
@@ -159,8 +158,7 @@ writes a draft a person accepts.
 </section>
 </div>
 
-Once an offering is published, a developer consumes it. Select a box for each
-step, from asking for a resource to retiring it:
+A developer then consumes the offering. Select a box for each step:
 
 ```mermaid
 flowchart LR
@@ -230,7 +228,8 @@ the outcome on `pacto://changes/delivery`. The agent never approves.
 ## Write an adapter
 
 An adapter is any program that turns a published consumer contract into a
-resource: a CI job, a controller or a script. It maps the offering slug to
+resource: a CI job, a controller or a script. An offering binds an adapter per
+environment ([interfaces and adapters](contract-reference/index.md#interfaces-and-adapters)). It maps the offering slug to
 your implementation, reads each environment's values from
 `pacto explain <consumer> --output-format json` (`environmentValues` in each
 entry of `configurations`), provisions the resource and reports the result:
@@ -274,8 +273,7 @@ On Kubernetes, put that trust config in the operator's trust Secret and set
 
 The Offerings page, `pacto fleet entity offering postgresql` and
 `pacto_fleet_entity` show each consumer's provisioning status per environment,
-with its producer, source and report time. Unknown means Pacto cannot say,
-and is neither failure nor success. The status is Unknown when:
+with its producer, source and report time. The status is Unknown when:
 
 - no provider has reported for that use;
 - the newest report is older than 24 hours or about an older revision;
@@ -310,8 +308,9 @@ A Failed resource leaves the service's compliance unchanged and raises
 Each status shows the provider's external reference, such as
 `databases/orders-production`. The adapter delivers connection details as a
 ConfigMap or Secret, and on Kubernetes the consumer's Pacto binds it with
-`spec.target.configBindings`; the operator checks that the object exists and
-never reads Secret values.
+`spec.target.configBindings`; the operator checks that the object exists,
+never its values. An offering that gives no keys needs no binding: its report
+decides ([connection secrets](contract-reference/index.md#connection-secrets)).
 
 </section>
 <section data-for="retire" data-kicker="Lifecycle" markdown>
@@ -327,7 +326,7 @@ the change blocks where they run.
 </section>
 </div>
 
-With `profile: idp`, Pacto's own Crossplane adapter takes the adapter box,
+With `profile: platform`, Pacto's own Crossplane adapter takes the adapter box,
 and every change it applies is a planned and gated `provision` operation:
 
 ```mermaid
@@ -351,9 +350,9 @@ flowchart LR
 
 ## Read the plan
 
-The adapter runs when the chart sets `profile: idp`, leaves
+The adapter runs when the chart sets `profile: platform`, leaves
 `crossplane.adapter.enabled` on and the cluster serves Crossplane, with the
-[Evidence Server](integrations/kubernetes/delivery-setup.md#under-profile-idp)
+[Evidence Server](integrations/kubernetes/delivery-setup.md#under-profile-platform)
 and the delivery recorder running. The `Provisioner` row of
 `pacto fleet providers` says whether it runs and why. The promoter raises one
 `<stage>-provision-<10 hex>` operation whenever the revision running in an
@@ -455,13 +454,15 @@ environments:
       values: {target: in-cluster}
 ```
 
-Once the platform accepts that revision, plan and publish it:
+Once the platform accepts it, plan and publish it:
 
 ```sh
 pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
 pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
 ```
 
+Each environment gets its own
+[namespace](integrations/kubernetes/access-and-security.md#environment-namespaces).
 Once Ready, the cluster joins as a [member](multi-cluster.md#member-clusters).
 See [Environment compositions](integrations/kubernetes/delivery-setup.md#environment-compositions).
 

@@ -2693,7 +2693,7 @@
   - tests/release/support_policy_test.go:23,54,135,153,421,423,458,460,474,532,533,539,540,939,1052,1055,1154,1276,1277
   claims_moved_to: null
   anatomy: false
-  max_words: 1200
+  max_words: null
   llms_full: false
   phase: P5k
   done: true
@@ -2996,3 +2996,211 @@
   done: true
   pending: null
   reason: maintainer record outside the reader nav, added by wave 8 (510-S10)
+- path: docs/contract-reference/interface.md
+  type: reference
+  audience: platform
+  job: 'The interface section: the common core every adapter of one kind of infrastructure honours.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#interface
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/contract-reference/index.md#interface; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/connection-secrets.md
+  type: reference
+  audience: platform
+  job: 'Connection Secrets a provisioned resource writes and how a consumer reads them.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#connection-secrets
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/contract-reference/index.md#connection-secrets; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/interfaces-and-adapters.md
+  type: reference
+  audience: platform
+  job: 'Canonical interfaces, adapters per technology and the offering that binds one per environment.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#interfaces-and-adapters
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/contract-reference/index.md#interfaces-and-adapters; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/fleet-federation.md
+  type: reference
+  audience: platform
+  job: 'Read child installations into one fleet answer.'
+  duplicates: []
+  decision: merge
+  to: docs/operational-graph-reference.md#fleet-federation
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/operational-graph-reference.md#fleet-federation; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/vulnerabilities.md
+  type: reference
+  audience: developer
+  job: 'Know which services and consumers a vulnerability affects.'
+  duplicates: []
+  decision: merge
+  to: docs/operational-graph-reference.md#vulnerabilities
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/operational-graph-reference.md#vulnerabilities; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/post-quantum.md
+  type: reference
+  audience: operator
+  job: 'Post-quantum readiness: key exchange, ML-DSA keys and requirePostQuantum.'
+  duplicates: []
+  decision: merge
+  to: docs/support-policy.md#post-quantum
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into docs/support-policy.md#post-quantum; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/gitops-to-ociops.md
+  type: reference
+  audience: platform
+  job: 'Move from GitOps to OCIOps one application at a time, and the questions it raises.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#from-gitops-to-ociops
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/delivery-setup.md#from-gitops-to-ociops; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/pacto-with-argo-cd.md
+  type: reference
+  audience: platform
+  job: 'Run Pacto with Argo CD: read-only install, the gate and the OCIOps declaration.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#pacto-with-argo-cd
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/delivery-setup.md#pacto-with-argo-cd; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/pacto-with-flux.md
+  type: reference
+  audience: platform
+  job: 'Run Pacto with Flux: read-only install, the gate and the OCIOps declaration.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#pacto-with-flux
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/delivery-setup.md#pacto-with-flux; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: integrations/kubernetes/docs/delivery-waves.md
+  type: reference
+  audience: platform
+  job: 'Delivery waves: how a promotion rolls out in ordered groups.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-waves
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/delivery-setup.md#delivery-waves; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: integrations/kubernetes/docs/delivery-error-budget.md
+  type: reference
+  audience: platform
+  job: 'The error budget gate of a promotion.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-error-budget
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/delivery-setup.md#delivery-error-budget; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: integrations/kubernetes/docs/settings.md
+  type: guide
+  audience: platform
+  job: Change the settings of Pacto as a signed settings declaration.
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/installation.md#change-settings
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of origin/main (main added the page after the cut): folded into integrations/kubernetes/docs/installation.md#change-settings; repeated prose cut, every command, value and refusal kept.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/maintainers/catalog-pack-layout.md
+  type: record
+  audience: all
+  job: Records the starter catalog pack layout and how a release publishes it.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null

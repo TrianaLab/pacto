@@ -118,10 +118,10 @@ For agents
 
 When you opt in, Pacto promotes the versions the contracts clear through your Stages and holds the rest for a person to decide. Both ways to run it are stable and get the same three rungs:
 
-<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
-
 - **On top of your platform.** Pacto sits on the platform you already run, public such as Port, Humanitec or Backstage or one your organization built in house.
-- **Platform mode.** When you have no platform, platform mode (`profile: idp`) provisions infrastructure through Crossplane and Flux applies every version.
+- **Platform mode.** When you have no platform, platform mode (`profile: platform`) provisions infrastructure through Crossplane and Flux applies every version.
+
+The chart's `profile` is one level: `observe` reads only, `govern` (the default) adds gates and approvals over your GitOps tool and `platform` also applies and provisions.
 
 Either way your registry is the source of truth, a model called OCIOps: signed artifacts and evidence decide what runs where, and Git is optional.
 

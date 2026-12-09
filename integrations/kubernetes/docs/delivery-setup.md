@@ -142,8 +142,6 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 
 ## Platform mode
 
-<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
-
 Under `profile: platform` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
 
@@ -265,12 +263,12 @@ flowchart LR
   No SBOM or scan, a stale scan or only unsigned evidence reads Unknown with
   `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the
   promote for a person. A version that deploys no image passes. See
-  [Know who a vulnerability affects](../../vulnerabilities.md#the-stage-gate).
+  [Know who a vulnerability affects](../../operational-graph-reference.md#vulnerabilities).
   `pacto.waves` moves a promote through waves of the service's Stages in the
-  environment on a Stage that sets `gates.waves`: see [Waves](delivery-waves.md).
+  environment on a Stage that sets `gates.waves`: see [Waves](#delivery-waves).
   `pacto.errorbudget` holds a promote for a person while too little of the
   service's error budget remains, or while it is unknown, on a Stage that
-  sets `gates.errorBudget`: see [Error budget](delivery-error-budget.md).
+  sets `gates.errorBudget`: see [Error budget](#delivery-error-budget).
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`
@@ -462,6 +460,30 @@ A contract changes this only when it declares
   opted out, and an entry outside the ladder, such as a temporary `pr-412`, is
   a leaf that takes its versions from the registry.
 
+### Several ladders
+
+A platform map holds several named ladders over one set of environments and
+the rules for which services follow each. A person publishes it with
+`pacto block plan ladder/<name> --registry <registry>`, signed, as
+`<registry>/pacto-ladder:ladder-<n>`, and gates to `<registry>/pacto-gates`.
+
+The promoter verifies the newest map under the approver signers, and each
+service promotes along the ladder of the first rule that matches, in the order
+origin (the golden path it came from), domain, team, label, then default. With
+no match, a map with one ladder uses it, then the ladder named `default`. The
+chart's `ladder` seeds the installation until a person publishes a map. A map
+that fails verification holds every service, since its path is unknown.
+
+```yaml
+environments: [{name: dev}, {name: staging}, {name: qa}, {name: production}]
+ladders:
+  - {name: web, path: [dev, staging, production]}
+  - {name: data, path: [dev, qa, production]}
+assignments:
+  - {ladder: web, domain: shop}
+  - {ladder: data, default: true}
+```
+
 ### Proposed rungs
 
 The promoter also proposes rungs it finds in the cluster: a suffix `-<x>`
@@ -504,7 +526,7 @@ For each rung, the promoter places the service in the first namespace that
 applies:
 
 1. The namespace of a hand-written Stage of the service for that environment.
-2. A rule of the signed placement policy (declared).
+2. A rule of the signed [placement policy](#the-placement-policy) (declared).
 3. Where a Pacto of the service runs, when its contract comes from the same
    repository and team (inferred, observed once an applier runs it).
 4. The namespace of the workload the published contract was inferred from.
@@ -530,6 +552,15 @@ for a person, and any other starts at `observe`. Pacto never touches a
 hand-written Stage, whatever its labels say: it acts only on the objects its
 private state records it created.
 
+### Adopted applications
+
+An Argo CD Application, Flux Kustomization or Flux HelmRelease that
+declares `pacto.trianalab.io/delivery: oci` gets the same managed Stage once
+the ladder places its service. Its `Adopted` condition says where the switch
+stands, with a refusal code as reason when Pacto cannot plan it. Pacto raises
+one adopt Operation and keeps the source to return to in its private state. See
+[From GitOps to OCIOps](#from-gitops-to-ociops).
+
 ### The service-wide raise
 
 Once every Stage of a service has earned it, the promoter opens one
@@ -549,7 +580,10 @@ A person from the service team who may update the workload of every listed
 Stage approves it once. Before it applies, the promoter checks again: a
 rollback, a freeze, an expired readiness or a ladder change since the
 approval rejects it. Then it sets `spec.approval.always: false` on each
-listed Stage. Production is never listed and keeps asking a person.
+listed Stage. Production is never listed and keeps asking a person: it is the
+rung that ends a ladder of the platform map (or chart seed), or one the policy
+or its name declares production. A confirmed rung beside the ladder, such as
+`preview`, and a temporary environment end no ladder.
 Step-down stays per Stage. A service with a hand-written Stage gets no raise.
 Records of an `autonomy-ramp` need core release C or later to read.
 
@@ -601,13 +635,13 @@ with one of the four
 
 ### Platform mode { #delivery-environments-platform-mode }
 
-Under `profile: idp` with Flux, the promoter also creates the pointers, the
+Under `profile: platform` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
 [Delivery reference: platform mode](#delivery-platform).
 
 ### Rungs built from offerings
 
-Under `profile: idp` a rung can come with its own cluster. List it in
+Under `profile: platform` a rung can come with its own cluster. List it in
 `delivery.environments.offerings`, by rung name, with the same
 `{ref, compatibility, values}` a contract's `environments[].offering` takes:
 
@@ -706,9 +740,13 @@ pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
 The plan is one provision Operation with the offering pinned, its values
 checked against the offering's closed parameters and the impact and
 destructive gates. A temporary, non-production environment on a target in
-`idp.environments.unattendedTargets`, or on one that needs no ProviderConfig,
-proceeds with no person; production, a rung and any other target wait for a
-person. An agent drafts the same request with `pacto_edit add_environments`
+`platform.environments.unattendedTargets`, or on one that needs no ProviderConfig,
+proceeds with no person; production, a rung, any other target, a contract's
+environment that is not temporary and an owner past
+`platform.environments.maxUnattendedPerOwner` wait for a person. The cap
+counts every environment the service's accepted contract declares, under the
+service's own owner. A contract declares at most 32 environments, and Pacto
+provisions at most 32 from one accepted revision. An agent drafts the same request with `pacto_edit add_environments`
 and `pacto_block_plan`. A rung of the installation ladder comes from the chart
 value `delivery.environments.offerings` instead
 ([Delivery reference: environments](#rungs-built-from-offerings)).
@@ -740,8 +778,10 @@ the hub's CA ConfigMap and the registry pull Secret, the publisher rule, the
 signed delivery policy with its signers' public keys and, when the hub
 verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
 The organization provisions what the baseline names: the CA ConfigMap and the
-pull Secret in the produced cluster, and the trusted-root Secret (key
-`trusted_root.json`) in the namespace of the composite. The composition
+pull Secret in the produced cluster, and the trusted-root Secret
+`member-trusted-root` (key `trusted_root.json`) in `pacto-environments`. It is
+a Secret of its own because only the promoter or break-glass writes
+`pacto-trusted-root` in a namespace Pacto manages. The composition
 passes the trusted root and the policy to the member chart
 (`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
 member accepts the same publishers as the hub and the OCIRepositories its
@@ -756,16 +796,19 @@ A produced cluster provisions its own offerings, such as an `http-route` or a
 `hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
 both Secrets in `pacto-environments`: the recorder's Ed25519 key (key
 `key.pem`) and the trusted producer public keys (`*.pub`). The baseline names
-them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`, and the vcluster
-composition has vcluster sync both into the member by name, without reading
-them. Every produced cluster signs with that one recorder key.
+them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`. The vcluster
+composition copies both into the namespace of the composite and has vcluster
+sync the copies into the member by name. It composes nothing while either
+cannot be read (`MemberSecretsUnread`). Every produced cluster signs with that
+one recorder key.
 
 The member chart is pulled from OCI by digest only: set
-`idp.member.chartDigest` on the hub. Without it the vcluster composition
-composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
-`<environment>-kubeconfig` stay in the namespace of the composite, where
-Pacto reads no Secret; the composition binds only its installer
-ServiceAccount there.
+`platform.member.chartDigest` on the hub. Without it the vcluster composition
+composes nothing (`MemberChartUnpinned`). Each composite lives in its own
+namespace, `pacto-env-<environment>`, with the admin kubeconfig and its copy
+`<environment>-kubeconfig`; Pacto reads no Secret there. Who may write in that
+namespace is in
+[Environment namespaces](access-and-security.md#environment-namespaces).
 
 ### The vcluster reference composition
 
@@ -847,11 +890,11 @@ object into `status.cluster`.
 Pacto never holds a cloud credential. The platform admin creates each
 ProviderConfig with a federated credential source, such as `IRSA`,
 `WebIdentity`, `PodIdentity` or `InjectedIdentity`, and lists its resource in
-the chart value `idp.environments.providerConfigResources` so Pacto may read
+the chart value `platform.environments.providerConfigResources` so Pacto may read
 its name and `spec.credentials.source`. A ProviderConfig that is missing
-makes its target unavailable (`ProviderConfigMissing`). Under profile `idp` a
+makes its target unavailable (`ProviderConfigMissing`). Under profile `platform` a
 ProviderConfig with `source: Secret` is refused (`StaticCredentialsRefused`)
-unless `idp.environments.allowStaticCredentials` lists it.
+unless `platform.environments.allowStaticCredentials` lists it.
 
 The provider's identity needs only the permissions the managed cluster
 takes. A minimal AWS policy for the sketch above:
@@ -894,16 +937,18 @@ For the provision Operation itself, see
 
 ## Platform mode: Stages and Flux objects { #delivery-platform }
 
-<!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
-
-This section covers what the promoter creates under `profile: idp`, on top of the
+This section covers what the promoter creates under `profile: platform`, on top of the
 placement and Stages in
 [Delivery reference: environments](#delivery-environments).
 
-Under `profile: idp` with Flux (`idp.flux.install`), a service no applier runs
+Under `profile: platform` with Flux (`platform.flux.install`), a service no applier runs
 yet gets, in each placed environment, an `OCIRepository` and a Kustomization
 or HelmRelease named `<service>-<environment>`. They are created suspended,
 and the pointer has no `spec.ref`, so nothing applies before a person.
+The Kustomization or HelmRelease labels every object it applies, the
+service's Pacto included, with `delivery.pacto.trianalab.io/environment` through
+`spec.commonMetadata`, so the operator matches provisioning reports to that
+environment.
 
 The first promote waits for a person, and its question starts with the
 placement, such as "deploy payments to namespace staging?". Approving it
@@ -954,8 +999,47 @@ other waits until a person runs
 candidates that person may read. Pacto labels the namespaces it creates and
 deletes one only on `helm uninstall` with
 `delivery.uninstall.deleteNamespaces=true`, and only when its private state
-records it ([Leave Pacto delivery](delivery-operations.md#leave-pacto-delivery)). `profile: hardened`
+records it ([Leave Pacto delivery](delivery-operations.md#leave-pacto-delivery)). `scope: namespace`
 refuses the value.
+
+### Environment targets and limits
+
+An environment runs on one or more targets: a cluster member, a namespace on
+one, or an environment offering such as a vcluster, pinned by digest. Each
+target is one placement, planned with `pacto block plan placement/<name>`:
+
+```yaml
+environment: staging
+target: {cluster: team-a, namespace: team-a-staging}
+```
+
+An environment's `limits` in the platform map say what its namespace carries:
+`resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
+`namespaceLabels`. `ingressClassName` names the IngressClass its services
+use, and the plan refuses one the target cluster does not serve with
+`NotFound`. The plan renders those objects, judged against the target
+cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
+Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
+the promoter creates them with each namespace it creates. Under `govern` the
+plan's objects are the code you apply. Through the same context the plan also
+reports each object as `missing`, `differs` or `same` on the cluster, which is
+all it does under `observe`. When the cluster cannot be read, the drift is
+unknown. A system namespace is refused with `NamespaceNotOwned`. On an
+environment offering target, `limits.offering` holds the offering's own
+values, checked against its schema.
+
+#### Publish a placement
+
+`pacto block publish placement/<name>` signs the placement as you and pushes
+it to `<registry>/pacto-placements`. Only a person publishes one. The
+promoter of the cluster named in `target.cluster` reads it and places every
+service of that environment in `target.namespace`, as a declared placement.
+When a placement cannot be read or does not verify, the placement of that
+environment reads unknown until it does.
+
+The platform map's `maxLifetime` (such as `14d`) caps temporary
+environments. The promoter retires one once that time has passed since its
+first Stage was created, even when the contract's `expires` is later.
 
 ## Approvals { #delivery-identity }
 
@@ -1902,6 +1986,11 @@ namespace that `dashboard.delivery.trust` names, as in
 `{configMap: delivery-trust, key: trust.yaml}`. Without it, records are read
 unchecked and every answer says it is partial.
 
+A key can be an ML-DSA public key from `pacto key generate --algorithm
+mlDsa65`. `requirePostQuantum: [record]` at the top of the file makes every
+record need an ML-DSA signature; see
+[Post-quantum readiness](../../support-policy.md#post-quantum).
+
 The recorder also signs a record of each promote the manifest inspector
 refused, on the stream `apply-refusals/<domain or ->/<service>`. A key that
 names `streams` must also match those, for example with `apply-refusals/*/*`,
@@ -2057,13 +2146,22 @@ and only the chart sets the host it calls:
 delivery:
   gates:
     providers:
-      - {name: mira, type: mira, url: "https://mira.observability:4318"}
+      - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
 ```
 
 The URL must be https. A verdict ends up in a signed record, so an answer
 forged on the way could get a Pass signed. Plain http works only on loopback,
 or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
+
+A provider inside the cluster or behind `HTTPS_PROXY` sets
+`allowPrivate: true`. Without it the promoter refuses a private address after
+name resolution, and any proxy, so the checks are Unknown. `NO_PROXY` skips
+the proxy.
+
+A credential is `credential: {secretKeyRef: {name, key}}`, a Secret in
+`delivery.namespace` sent as a bearer token, never a literal. A `mira` or
+`http` verdict is unsigned, so its Pass never clears a production Stage.
 
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name
@@ -2095,7 +2193,7 @@ span per request served. Its params:
 By default the provider counts every span of the service in the window, so
 while a rollout is still replacing pods the old version's spans count too:
 they can hide a breach or fail a clean version. The window starts when Flux or
-Argo CD reports the version applied, not when the rollout finished. Set
+Argo CD reports the version applied, before the rollout finishes. Set
 `matchVersion: "true"` to judge only the version under check, once the service
 sets the `service.version` resource attribute to its contract's
 `service.version` (for example through `OTEL_RESOURCE_ATTRIBUTES`). Without a
@@ -2309,6 +2407,170 @@ check can require the runner to say:
 Then no `observedModel`, or no dependency version to compare it with, is
 Unknown.
 
+## Waves { #delivery-waves }
+
+A Stage that sets `gates.waves` ships a version in waves across the Stages
+that deliver the same service to the same environment, in every namespace
+and in every member cluster. Pacto orders those Stages by cluster,
+namespace and name and splits them into `waves` waves. `sizes` lists how
+many Stages the waves up to each one cover, for every wave but the last: a
+count such as `"1"` or a percentage such as `"25%"`. Without `sizes` the
+Stages split evenly.
+
+```yaml
+gates:
+  waves: {waves: 3, sizes: ["1", "25%"], wait: 30m}
+```
+
+### How a wave moves on
+
+`pacto.waves` runs on a promote into a Stage of a later wave:
+
+- While a Stage of an earlier wave has not verified the version, or `wait`
+  has not passed since the newest of them verified it (`status.verifiedAt`),
+  the promote waits with `WavePending` and moves on its own once they have.
+- A version that failed on a Stage of an earlier wave holds the promote for
+  a person to approve the next wave, with `WaveFailed`.
+- When Pacto cannot list the Stages, cannot read one in another cluster, or
+  a verification time was not recorded, the promote holds for a person to
+  accept the unknown, with `WavesUnknown`.
+
+When another Stage of the service in the environment, in the same cluster,
+declares other waves or none, the `pacto.waves` verdict names it with the
+note `WAVES_MISMATCH`: each Stage splits the rollout by its own
+`gates.waves`, so declare the same waves on all of them, or once with a
+`progressive` gate block (`waves`, `sizes`, `wait`) on the ladder step. The
+verdict still judges the Stage's own waves.
+
+The plan lists every wave, its Stages with what each did with the version
+and the wave the Stage is in, on `pacto delivery plan`,
+`pacto_delivery_operation_plan` and `POST /api/delivery/plan`. The verdict
+travels in each Stage's signed record.
+
+### Waves across member clusters
+
+The promoter reads the Stages of other member clusters from the signed
+records each one writes (`status.stream`), verified with the recorder key
+the member advertises in its join block. On a hub it reads the members it
+approved; on a member, the other members of its hub. A member cannot verify
+the hub's records, so a Stage on the hub for the same service and
+environment holds a member's promote with `WavesUnknown`: put the Stages of
+a multi-cluster rollout on member clusters.
+
+A client plan reads the members' Stages with the same reader when it
+knows the hub's detection: `pacto delivery plan --detected`,
+`pacto mcp --delivery --detected`, a remote `pacto mcp` started with
+`--k8s --detected k8s:<namespace>/<name>`, and a dashboard started with
+`--detected` place the Stage in the same wave as the promoter.
+
+#### Client plan limits
+
+- A client without the hub's detection reads no Stages of other clusters.
+  It plans only the Stages of the cluster it reaches, so it can predict a
+  wave proceeds where the promoter waits. The promoter's plan decides.
+- A client plan on a member cluster cannot check the hub's member list as
+  the member's promoter does, so it answers `WavesUnknown` and holds for a
+  person where the promoter may proceed. The dashboard does the same when a
+  Stage sits in a member cluster the reader may not see.
+
+A client plan only predicts. The promoter judges every promote with its
+own reader, so neither limit lets a promote proceed early.
+
+## Error budget { #delivery-error-budget }
+
+A Stage that sets `gates.errorBudget` holds a promote for a person while
+less than `min` percent of the service's error budget remains in the
+Stage's environment. Pacto reads the budget from the SLO source you
+already run. It never makes up a value.
+
+```yaml
+gates:
+  errorBudget: {min: 20, source: prom}
+```
+
+### Configure a source
+
+Error budget sources are entries of `delivery.gates.providers`, the same
+list as the [health check providers](#providers), with the same
+`credential`:
+
+```yaml
+delivery:
+  gates:
+    providers:
+      - name: prom
+        type: prometheus
+        url: https://prometheus.monitoring:9090
+        query: slo:error_budget_remaining:ratio{service="{{service}}",env="{{environment}}"}
+      - name: grafana
+        type: grafana
+        url: https://grafana.example.com
+        datasource: prometheus-uid
+        query: slo:error_budget_remaining:ratio{service="{{service}}"}
+        credential: {secretKeyRef: {name: grafana-token, key: token}}
+      - name: slos
+        type: openslo
+        url: https://prometheus.monitoring:9090
+        slos: |
+          apiVersion: openslo/v1
+          kind: SLO
+          ...
+```
+
+- `prometheus` runs `query` as an instant query. The query answers the
+  share of the budget left: 1 is untouched, 0 is spent and below 0 is
+  overspent. Pacto fills in `{{service}}` and `{{environment}}`.
+- `grafana` runs the same kind of query through Grafana's data source
+  proxy, on the Prometheus data source `datasource` names.
+- `openslo` reads the SLOs of the OpenSLO YAML in `slos` whose
+  `spec.service` is the service. An SLO whose `environment` label names
+  another environment is skipped. Each SLO is a ratio of good or bad events
+  to total events over Prometheus queries. Each query must answer one
+  number over the SLO's time window, such as `sum(increase(...[28d]))`.
+  When several SLOs match, the one closest to running out counts.
+- When none of these is configured, a `mira` provider with an `objective`
+  (such as `0.999`) answers from the error ratio of the service's server
+  spans in Mira over `window` (default `1h`).
+
+`source` on the gate names the provider to read. Without it, Pacto reads
+the SLO sources in the order they are listed and takes the first that
+answers. Mira counts only when no SLO source is configured, because its
+objective is a different one.
+
+### What the gate does
+
+- At least `min` percent left: the gate passes.
+- Less left: the promote holds for a person to approve, with
+  `ErrorBudgetLow`.
+- No source answered, or none is configured: the promote holds for a person
+  to accept the unknown, with `ErrorBudgetUnknown`. An unknown budget never
+  passes, even with `min: 0`.
+
+A ladder step declares the same check with a `progressive` gate block:
+`budget` is the minimum percent and `budgetSource` the provider. It is
+judged once the block's waves pass.
+
+### Where the budget shows
+
+The promoter reads the budget every recheck interval into the Stage's
+`status.errorBudget`. It does this for a Stage that sets the gate, and for
+every Stage once a source is configured. The value carries its source, the
+query, `asOf`, `completeness` and `provenance: observed`. Without a value,
+`why` says what each source answered. It shows on each Stage row of
+`pacto delivery status`, `pacto_delivery_status` and
+`GET /api/delivery/environments`. The plan carries the budget it judged as
+`errorBudget` on `pacto delivery plan`, `pacto_delivery_operation_plan` and
+`POST /api/delivery/plan`. A client holds no SLO source credentials, so its
+plan judges the budget the promoter last read.
+
+A service's fleet read carries the budget of each of its Stages when you ask
+for it: `pacto fleet get <service> --error-budget`, `pacto_fleet_get` with
+`errorBudget: true` and `GET /api/fleet/service?key=<service>&errorBudget=true`
+answer `errorBudgets`, read with your own cluster credentials. A Stage the
+promoter reads no budget for is `unknown` with `why`. When the Stages could
+not be read, `read` says `hidden`, `partial` or `not-read` with the reason;
+an MCP server over HTTP reads none for its callers.
+
 ## Appliers { #delivery-reach }
 
 [Pacto delivery](../../how-pacto-works.md#stages-and-records) never applies a version itself. It moves the
@@ -2511,6 +2773,383 @@ versions from that Stage, in the same cluster or through its records. An Argo
 CD Stage places no
 consumers, so label the Pactos it runs with
 `delivery.pacto.trianalab.io/environment`.
+
+## From GitOps to OCIOps { #from-gitops-to-ociops }
+
+Keep Argo CD or Flux. Pacto stops them shipping changes that break a
+consumer, and moves delivery to signed artifacts when you are ready. Each
+step is a declaration you commit next to one application, which the operator
+reconciles and which removing reverts. Pacto never writes Git.
+
+OCIOps means Argo CD or Flux still applies the application, but from its
+signed OCI bundle, pinned by digest, instead of a Git branch. Pacto moves the
+digest after a plan, the impact check and, where the Stage asks for one, a
+person's approval.
+
+### The three steps { #ociops-three-steps }
+
+| Step | What you commit | What changes |
+|---|---|---|
+| Observe | Nothing: install with `--set profile=observe` | Pacto reads the cluster and writes nothing outside its namespace |
+| Gate | `pacto.trianalab.io/gate: impact` | A render or a reconcile that breaks a consumer stops |
+| OCI | `pacto.trianalab.io/delivery: oci` | A person approves the switch of the source to the signed bundle |
+
+The annotations go on an Argo CD Application, a Flux Kustomization or a Flux
+HelmRelease:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: payments
+  namespace: payments
+  annotations:
+    pacto.trianalab.io/delivery: oci
+```
+
+The OCI step keeps the gate. Any other value is refused with
+`AdoptionDeclarationInvalid`, and the object stays gated. The chart values
+`adoption.gate.selector` and `adoption.gate.namespaceSelector` declare the
+gate for many objects at once. Only the annotation declares the OCI step,
+because a source switch belongs next to its application. Once the ladder
+places the service, the object gets a managed Stage
+([adopted applications](#adopted-applications)). Start with
+[Pacto with Argo CD](#pacto-with-argo-cd) or [Pacto with Flux](#pacto-with-flux).
+
+### Preview a step { #ociops-preview-a-step }
+
+`pacto block plan` prints the declaration to commit and the plan it produces,
+and changes nothing:
+
+```console
+$ pacto block plan adoption/payments -n payments --step oci
+declaration   add pacto.trianalab.io/delivery: oci to Application payments/payments
+plan          Stage payments-staging
+  source      git https://git.acme.internal/payments.git@main path deploy/
+           -> oci ghcr.io/acme/payments-deploy@sha256:9f2c...
+  project     allowed
+  objects     0 added, 0 removed, 0 changed, 0 unknown (complete)
+  impact      clear
+  approval    1 person (production follows in its own Stage)
+applier       Argo CD (unchanged)
+revert        remove the annotation; Pacto plans the return to the git source
+asOf 2026-11-24T10:07:12Z  completeness complete
+```
+
+`-o patch` prints the patch alone, and `--out` writes it to a file. An agent
+calls `pacto_block_plan` with `{"kind": "adoption", "name": "payments"}` and
+gets the same plan. The dashboard shows every declared application and its
+step in the Adoption block of the Environments view.
+
+### Compare GitOps and OCIOps { #compare-gitops-and-ociops }
+
+| Question | GitOps alone | With Pacto (gate, then OCI) |
+|---|---|---|
+| Where you review | The pull request | The pull request that commits the declaration, then the plan and objects diff on the Operation |
+| How you roll back | Revert the commit | `pacto delivery undo`, a rollback Operation, or remove the declaration |
+| When Pacto is down | Nothing changes | Argo CD or Flux keeps the last approved digest; views read `paused` with `asOf` |
+| How you audit | Git history | Signed records per Stage and `pacto delivery history` |
+| Air-gapped mirrors | A Git mirror | A registry mirror that keeps digests and signatures |
+| How agents stay safe | Repository permissions | Agents draft; a person commits and approves |
+| Git credentials for Pacto | Not applicable | None |
+
+#### Where you review { #ociops-where-you-review }
+
+You review twice. The declaration is a pull request in the repository that
+holds the application, reviewed like any other change. Once it is applied,
+the switch is an Operation of type `delivery.pacto.trianalab.io/adopt` on the
+managed Stage beside the application. Its plan names the source it leaves,
+the signed digest it moves to, the impact verdict and an
+objects diff: what the bundle adds, removes or changes against the objects
+the application runs now. An object Pacto cannot compare, such as a chart
+template, reads `unknown` and makes the diff partial; a person then decides.
+Every later promote and rollback shows the same plan and diff.
+
+#### How you roll back { #ociops-how-you-roll-back }
+
+A version that misbehaves rolls back like any delivered version:
+`pacto delivery undo` or a rollback Operation, see
+[Cancel and roll back](delivery-operations.md#cancel-and-roll-back).
+To leave OCIOps, remove `pacto.trianalab.io/delivery: oci`. Pacto raises a
+`delivery.pacto.trianalab.io/release` Operation that restores the source it
+recorded when the switch was approved, and it waits for a person like the
+switch did. The source to return to lives in the operator's private state,
+so editing the Stage does not change it.
+
+#### When Pacto is down { #ociops-when-pacto-is-down }
+
+Argo CD or Flux keeps applying the last approved digest; nothing in the
+application depends on Pacto running. Nothing promotes while the promoter is
+down. `pacto delivery status`, `pacto_delivery_status` and the dashboard read
+the Stage as `paused` with the `asOf` of the last thing Pacto saw. The Argo
+CD plugin keeps judging renders from the signed snapshots in the registry.
+To stop using Pacto for good, see
+[Leave Pacto delivery](delivery-operations.md#leave-pacto-delivery).
+
+#### How you audit { #ociops-how-you-audit }
+
+With the recorder on, every Operation of a Stage, the switch and its revert
+included, is a signed record in the registry: the source, the digest, the
+gate verdicts, who approved and when. `pacto delivery history --stage
+payments-staging` lists them, and `pacto delivery record verify` checks one.
+The source URL that reaches a record carries no user, query or fragment:
+Pacto refuses one with `SourceURLHasCredentials`. See
+[signed records and history](#delivery-records).
+
+#### Air-gapped mirrors { #ociops-air-gapped-mirrors }
+
+The bundle is addressed by digest, so a copy keeps its identity. Mirror the
+signed bundles with their referrers, such as with `oras copy -r`, into the
+registry the cluster reads, and point the chart's `registry` and
+`delivery.publishers.registry` at it. A private Sigstore needs its trusted
+root in `delivery.publishers.trustedRoot`, and Pacto puts it beside each Flux
+pointer it creates. The CLI and the Argo CD plugin verify snapshots with a
+trust config file you mount.
+
+#### How agents stay safe { #ociops-how-agents-stay-safe }
+
+An agent drafts. `pacto_block_plan` returns the declaration and the plan and
+writes nothing; a person commits the declaration. Only the promoter raises an
+adopt or a release Operation, and each needs one person's approval whatever
+the Stage's autonomy, so an agent's approval never counts toward it. The
+intent digest binds the exact source switch. An admission policy refuses
+anyone else who adds the `apply-ref` label with an `oci://` source.
+
+#### Why Pacto needs no Git write credential { #ociops-no-git-write-credential }
+
+The declaration is the only change in Git, and a person commits it. The
+switch and the revert are writes to the Application, Kustomization or
+HelmRelease in the cluster, made by the promoter's account and narrowed by
+admission policies to the source fields. When a parent in Git applies the
+object, such as an app of apps, the plan refuses with `SourceOwnedByParent`
+and prints the patch to commit in the parent instead. Pacto never takes a Git
+token for delivery.
+
+## Pacto with Argo CD { #pacto-with-argo-cd }
+
+Move one Application at a time through the
+[three steps](#ociops-three-steps): observe, gate and OCI.
+
+### Observe { #argo-cd-observe }
+
+Install the operator read-only. It needs no contract, and writes nothing
+outside its own namespace:
+
+```bash
+helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --create-namespace \
+  --set profile=observe
+```
+
+Within minutes the dashboard's My work shows the services Pacto inferred
+from what Argo CD applies, their owners where a team label names one, and the
+first risks: calls no contract declares, dependencies outside their range and
+services with no owner. Each line names up to three real services, or reads
+unknown with the reason. `pacto fleet overview` and the MCP tool
+`pacto_fleet_overview` answer the same. See
+[profile observe](installation.md#observe).
+
+### Gate { #argo-cd-gate }
+
+The gate stops the render of a declared Application whose change breaks a
+consumer, before Argo CD applies anything. It needs the operator with
+`registry` set, which publishes a signed adoptions statement beside each
+cluster's target snapshot, and the
+[Pacto plugin](delivery-operations.md#gate-every-argo-cd-sync)
+on `argocd-repo-server`. By default the plugin judges every discovered
+Application. Tell it to judge declared Applications only:
+
+```bash
+kubectl -n argocd set env deployment/argocd-repo-server -c pacto \
+  PACTO_GATE_SCOPE=declared
+```
+
+Upgrade the plugin image with the operator. An older plugin cannot read a
+newer operator's target snapshot, so it reads `TARGET_SNAPSHOT_INVALID` and
+answers `unverified` on every change: it fails closed and never lets a change
+through.
+
+Then commit the declaration:
+
+```yaml
+metadata:
+  annotations:
+    pacto.trianalab.io/gate: impact
+```
+
+`pacto block plan adoption/payments -n payments --step gate --out
+payments-gate.yaml` writes that patch for you. To gate many Applications at
+once, set `adoption.gate.selector` to a label selector, or
+`adoption.gate.namespaceSelector` to a namespace label selector. A namespace
+match gates every Application there whatever its annotations say.
+
+#### How the plugin reads declarations { #argo-cd-gate-declarations }
+
+With `PACTO_GATE_SCOPE=declared` the plugin passes
+`--gate-of Application/<namespace>/<name>` to `pacto impact`. Each operator
+with `registry` set publishes the declared objects in a signed adoptions
+statement on tag `cluster-<uid>-adoptions`, beside its target snapshot.
+`pacto impact` skips the render only when every pinned cluster's statement
+verifies with a key scoped to that cluster, reads complete and fresh, and
+declares nothing for the Application. A statement it cannot read, verify or
+trust as current judges the render, so an unreadable channel never removes a
+gate.
+
+When the gate changes, the operator sets `argocd.argoproj.io/refresh: hard`
+on the live Application once, never in Git, so Argo CD drops a render it
+cached before the gate. The declaration takes effect within one snapshot
+interval. The Application's line on the service page and the Adoption block
+read the verdict with its `asOf`: `clear`, `blocked` or `unverified`. Argo
+CD's status alone never reads `clear`: Pacto also needs the render after the
+declaration, by the Pacto plugin, and its own impact read to agree. An
+Application that sets `spec.source.helm`, `kustomize` or `directory` skips
+the plugin and reads `GateNotReachable`; give it the
+[PreSync Job](delivery-operations.md#gate-every-argo-cd-sync) instead.
+
+### Move to OCI { #argo-cd-move-to-oci }
+
+The OCI step switches the Application's source to the signed deploy bundle
+of the version it runs now, and Argo CD keeps applying. It needs
+[Pacto delivery](#install) on, with the installation ladder and an accepted
+publisher. Commit `pacto.trianalab.io/delivery: oci`.
+
+The operator creates the managed Stage beside the Application and raises an
+adopt Operation that waits for one person. The plan names the source switch,
+the objects diff, the impact verdict and who approves. Once a person
+approves, the promoter sets `spec.source` to the `oci://` repository at the
+bundle's digest and labels the Application
+`delivery.pacto.trianalab.io/apply-ref`. Later versions move as promotes
+([how a promote applies](#how-a-promote-applies)).
+
+The AppProject must allow the OCI repository in `sourceRepos`, or the plan
+refuses with `SourceNotAllowedByProject`. A version with no signed bundle
+refuses with `NoSignedBundle`; publish it with `pacto ci --publish`.
+
+To go back, remove the annotation. Pacto raises a release Operation that
+restores the Git source it recorded and waits for a person.
+
+#### Applications in any namespace { #argo-cd-any-namespace }
+
+An Application in the Argo CD namespace, outside the Stage's namespace,
+refuses with `ApplierOutsideStageNamespace`, and the plan prints it moved to
+the workload namespace. Set it up as
+[Apply through Argo CD](#apply-through-argo-cd) says.
+
+#### When a parent applies the Application { #argo-cd-parent }
+
+With an app of apps or an ApplicationSet, the parent would undo Pacto's
+change. The plan refuses with `SourceOwnedByParent` and prints what to commit
+in the parent: the source switch, the `apply-ref` label and, in the parent
+Application, `ignoreDifferences` on `/spec/source/targetRevision` with
+`RespectIgnoreDifferences=true`, so later promotes stay. Once that is applied
+the plan reads the source unchanged, and Pacto only creates the Stage.
+
+### Answers for Argo CD { #argo-cd-answers }
+
+| Question | Answer |
+|---|---|
+| Where you review | The pull request with the annotation, then the adopt Operation's plan and objects diff |
+| How you roll back | `pacto delivery undo`, or remove the annotation to return to Git |
+| When Pacto is down | Argo CD keeps the approved digest and stays Synced; nothing promotes |
+| How you audit | `pacto delivery history --stage <stage>` lists the signed records |
+| Air-gapped mirrors | Mirror the bundles with their signatures; the Application reads the mirror |
+| How agents stay safe | `pacto_block_plan` writes nothing; adopt and release need a person |
+| Git write credential | None: you commit the annotation, Pacto writes only the Application |
+
+### Limits { #argo-cd-limits }
+
+- An annotation or label gate can be removed by whoever edits the
+  Application. Use `adoption.gate.namespaceSelector` for a gate they cannot
+  remove.
+- A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and
+  keeps gating every Application it discovers. `declared` needs the image the
+  current patch pins.
+- The plugin judges at render time: a consumer deployed later counts at the
+  next render or hard refresh.
+- Applications with several sources (`spec.sources`) cannot move to OCI.
+- A declaration takes effect at the next snapshot, and its verdict carries
+  the `asOf` it was read at.
+
+## Pacto with Flux { #pacto-with-flux }
+
+Move one Kustomization or HelmRelease at a time through the
+[three steps](#ociops-three-steps). Observe is the same read-only install as
+[on Argo CD](#argo-cd-observe): the dashboard's My work shows the services
+Pacto inferred from what Flux applies.
+
+### Gate { #flux-gate }
+
+Flux cannot refuse an artifact for what is inside it, so Pacto holds the
+next reconcile instead. Turn the Flux gate on, outside profile observe:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --reset-then-reuse-values \
+  --set profile=govern --set adoption.flux.gate=true
+```
+
+Then commit `pacto.trianalab.io/gate: impact` on the Kustomization or
+HelmRelease. `pacto block plan adoption/payments -n payments --kind
+Kustomization --step gate` prints the patch to commit.
+
+The operator judges the contracts the object applies, as
+`pacto impact --running` does. While the verdict reads `blocked`, or
+`unverified` unless `adoption.flux.allowUnverified` is set, it sets
+`spec.suspend: true` and the annotation `pacto.trianalab.io/held` with the
+verdict. It lifts only a hold it set, never a suspend a person set. An
+admission policy lets the operator change only those two fields, and only on
+declared objects. `adoption.gate.selector` and
+`adoption.gate.namespaceSelector` declare the gate for many objects at once.
+
+### Move to OCI { #flux-move-to-oci }
+
+The OCI step points the object at the signed deploy bundle of the version it
+runs now, and Flux keeps applying. It needs [Pacto delivery](#install) on,
+with the installation ladder and an accepted publisher. Commit
+`pacto.trianalab.io/delivery: oci`.
+
+The operator creates the managed Stage beside the object and raises an adopt
+Operation that waits for one person. Once a person approves, the promoter
+creates the OCIRepository `<service>-<environment>` at the bundle's digest,
+verifying the publisher with the trusted root it puts in the namespace, and
+repoints the Kustomization's `sourceRef` (a HelmRelease's `chartRef`) to it.
+Later versions move as promotes. After the switch the promoter holds a
+blocked version instead of suspending the object.
+
+To go back, remove the annotation. Pacto raises a release Operation that
+waits for a person, repoints the object to its Git source and deletes the
+OCIRepository it created.
+
+#### When a parent applies the object { #flux-parent }
+
+When another Kustomization applies the object from Git, it would undo
+Pacto's change. The plan refuses with `SourceOwnedByParent` and prints what
+to commit in the parent: the `sourceRef` or `chartRef`, the path and the
+`apply-ref` label. Once that is applied the plan reads the source unchanged,
+and Pacto only creates the Stage.
+
+### Answers for Flux { #flux-answers }
+
+| Question | Answer |
+|---|---|
+| Where you review | The pull request with the annotation, then the adopt Operation's plan and objects diff |
+| How you roll back | `pacto delivery undo`, or remove the annotation to return to Git |
+| When Pacto is down | Flux keeps the approved digest; a hold stays until Pacto lifts it or a person resumes the object |
+| How you audit | `pacto delivery history --stage <stage>` lists the signed records |
+| Air-gapped mirrors | Mirror the bundles with their signatures; the OCIRepository reads the mirror |
+| How agents stay safe | `pacto_block_plan` writes nothing; adopt and release need a person |
+| Git write credential | None: you commit the annotation, Pacto writes only the Flux objects |
+
+### Limits { #flux-limits }
+
+- The revision that broke the contract is already applied when the hold
+  lands: the gate stops the next reconcile. Catch a breaking change earlier
+  with [`pacto impact`](../../how-pacto-works.md#check-a-change-before-it-ships)
+  in the pull request.
+- An annotation or label gate can be removed by whoever edits the object.
+  Use `adoption.gate.namespaceSelector` for a gate they cannot remove.
+- A HelmRelease whose chart comes from `spec.chart` (a HelmChart) cannot
+  move to OCI.
 
 ## Ladder reference { #autonomy-reference }
 
@@ -3406,7 +4045,7 @@ still succeeds; publishing the current version again writes a missing entry.
 - **Owner.** The owner is carried only when the
   [owner rule](access-and-security.md#the-owner-rule) accepts the declaration, which needs an owner
   policy CI can read. Otherwise the plan prints
-  `owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b), not carried: no owner policy readable from CI: <why>`.
+  `owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b…), not carried: no owner policy readable from CI: <why>`.
   Only a CI publish or a judged declaration sets the owner the rule starts
   from: a release pushed with registry write alone never does.
 - **Ranges.** A range is carried only when an owner of the service signed the
@@ -3662,9 +4301,9 @@ describes. The plan prints one line per field after the row's notes, and the
 JSON output lists the same records under `carried`:
 
 ```text
-invoices: owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b)
-invoices: dependencies.ledger.compatibility: ^2.3.0, accepted in registry (rev sha256:7c1d2e3f4a5b)
-invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:7c1d2e3f4a5b)
+invoices: owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b…)
+invoices: dependencies.ledger.compatibility: ^2.3.0, accepted in registry (rev sha256:7c1d2e3f4a5b…)
+invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:7c1d2e3f4a5b…)
 ```
 
 | Line | Means |
@@ -3758,8 +4397,10 @@ apply only to a contract that declares no `publish` section, and
 
 ### What it refuses
 
-- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit`,
-  before any token is asked for or anything is built.
+- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit, or pass --environment naming an environment the contract declares`,
+  before any token is asked for or anything is built. With `--environment`
+  naming an environment a contract of the run declares, the pull request
+  publishes into it.
 - A stale checkout: `superseded: <service> <version> was published from <revision>, which this checkout does not contain`.
   In a shallow clone without that commit, Pacto compares the commit times; a
   baseline published before this check says `fetch more history to check` and
@@ -3802,6 +4443,9 @@ run, such as `environment: pr-${{ github.event.number }}` with
   and no ladder rung declares is refused `EnvironmentNotDeclared` before
   anything is built. The run never creates an environment: the promoter does,
   from the accepted declaration.
+- A pull or merge request pipeline publishes only into an environment a
+  contract of the run declares; a ladder rung or a declaration read only from
+  the registry leaves it refused as a pull request.
 - Once published, the run reads the promotion of each deploy artifact into
   the environment from the hub (the current kubeconfig context, read with
   `--detected`), the same plan `pacto delivery plan --service --environment`
@@ -3853,7 +4497,8 @@ Actions ([Check a change in CI](../../ci.md#github-actions)).
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
+| `command` | `auto` | `auto` plans on pull requests, publishes on a push to the default branch and scans on a schedule; `plan`, `publish`, `scan` (`pacto ci scan` rescans the published images from their signed SBOMs; needs `packages: write` and `id-token: write`) or `setup` to install `pacto` only |
+| `scan` | `auto` | `auto` installs pinned, checksum-verified syft and grype when the runner lacks them, so publish and scan can make an SBOM and scan it; `off` installs none. Each contract still decides with `publish.artifacts[].scan` |
 | `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
 | `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
 | `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
@@ -3930,7 +4575,8 @@ the mode it found.
 
 ### Create the trust store
 
-`pacto evidence keygen` mints an Ed25519 pair and
+`pacto evidence keygen` mints an Ed25519 pair (or an ML-DSA one with
+`--algorithm mlDsa65`) and
 names the public key after the trust binding the server reads:
 `<producerId>__<keyId>.pub`, or a bare `<keyId>.pub` when there is a single
 producer:
@@ -4029,9 +4675,9 @@ See the [Helm reference](helm-reference.md) for the full value list and
 [Operator configuration](operator-configuration.md) for the controller flags
 each value maps to.
 
-### Under profile idp
+### Under profile platform
 
-With `profile: idp` and `evidence.enabled` unset, the operator runs the
+With `profile: platform` and `evidence.enabled` unset, the operator runs the
 Evidence Server only while all of these hold:
 
 - the registry serves the OCI Referrers API;
@@ -4253,6 +4899,22 @@ keys:
     allowedObservationKinds: [ResourceProvisioned]
     allowedContractRepos: [ghcr.io/acme/payments]
 ```
+
+### Reading evidence back { #evidence-storage-reading-back }
+
+The Evidence Server reads a stored record only when its trust store admits it
+now: the record's key is listed, names the record's producer and may report on
+the record's contract repository (`allowedContractRepos`). It skips a record
+dated in the future and keeps each target apart per contract repository. A
+writer to one repository under a subject prefix therefore controls only the
+evidence a trusted key may report there. A record of a key you remove from the
+trust store stops being read. A malformed artifact on a revision only a ledger
+names blocks writes to that revision alone.
+
+`/ready` and `/targets` read the registry at most once every 5 seconds and
+share that read between concurrent callers. An accepted envelope starts a new
+read. The server checks a posted envelope's signature before it reads the
+registry, so an unsigned body costs no registry request.
 
 ### CLI commands
 
