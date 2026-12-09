@@ -97,7 +97,7 @@
 <Tabs items={[['Offerings', withQ('#/offerings', { tab: '' }), catalog.offTotal, 'offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' }), catalog.gpTotal, 'golden-paths']]} cur={tab} />
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown.</p>{/if}
 {#if gp}
-  <Fig question="Which golden paths created the services in the fleet?" answer="Each path and how many services were created from it. Inferred paths are never offered by Create service.">
+  <Fig tour="golden-paths" question="Which golden paths created the services in the fleet?" answer="Each path and how many services were created from it. Inferred paths are never offered by Create service.">
     {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard {g.prov === 'inferred' ? 'muted' : ''}"><h3>{g.n} <span class="more">{g.v}</span></h3><p>{#if g.prov === 'inferred'}inferred from {g.pub}{:else}declared{g.pub ? `, owner ${g.pub}` : ''} · {#if g.sig === 'signed'}<span class="g g-ok">✓</span> signed{:else}<span class="g g-unknown">?</span> {g.sig}{/if}{/if}</p>
       <div class="tree"><span class="troot">{g.n}</span><span class="tkids">{#if !g.created}<span class="more">no services yet</span>{/if}</span></div>
       <p class="more">{plural(g.created, 'service')} created</p>

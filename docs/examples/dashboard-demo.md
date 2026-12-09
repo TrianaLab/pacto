@@ -14,8 +14,7 @@ directly. The demo needs no server, and all its data stays in the tab.
 <a href="../../demo/#/" class="md-button md-button--primary">Open the live dashboard demo →</a>
 
 The first visit downloads about 4.7 MB (19.3 MB unpacked). On a slow
-connection give it a moment: the loading strip counts the seconds, and the
-browser keeps a copy afterwards.
+connection give it a moment. The browser keeps a copy afterwards.
 
 ![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
@@ -28,6 +27,27 @@ opens the same list.
 
 ![The dashboard sidebar: Home with its attention count, then Build, Offerings, Delivery and Metrics, and at its foot Data sources with how many answered, Audit log and Settings](../assets/screenshots/dashboard-sidebar-light.png#only-light)
 ![The dashboard sidebar: Home with its attention count, then Build, Offerings, Delivery and Metrics, and at its foot Data sources with how many answered, Audit log and Settings](../assets/screenshots/dashboard-sidebar-dark.png#only-dark)
+
+## Guided tours
+
+Two tours walk the demo for you, and nothing starts until you press a button.
+The buttons sit in the **Start here** strip at the top of the page. Once you
+press **Got it** there, they move to a **Demo** strip in the same place, which
+**Hide** removes for the rest of the tab.
+
+- **Take the guided tour** asks a dozen questions about the fleet and
+  opens the page that answers each one: what needs you, what state `payments-service` is
+  in, who a change to it would break, which workloads have no contract and
+  which clusters report here.
+- **Play the delivery story** walks the simulated delivery screens: the
+  ladders each change climbs, the decisions that wait for a person, the signed
+  record of every step and what Pacto caught.
+
+Most steps point at something to read, so you press **Continue**. One step in
+each tour asks you to act: type `payments-service` in **Check a change**, or
+open a change from **Needs you**. The tour moves on once you do, and
+**Skip step** does it for you. **Back** returns to the previous step, and
+**Escape** leaves the tour on the page you reached.
 
 ## What to look at
 
@@ -49,15 +69,13 @@ opens the same list.
   analysis from 2.1.0 to 3.0.0 lists the consumers it refuses, and the
   operational graph marks the refused edges. `storefront-web` 1.2.0 checks three
   environments: one passes, one fails at a line of its values file and one is
-  not verified. The guided tour stops on `inventory-service` before
-  it hands off to the CLI tour.
-- **Delivery, simulated**: press **Play the delivery story**. First
-  `pacto init` gives a plain service a contract. Then a safe change ships on
-  its own, a bad release is rolled back, a breaking change asks only the
-  teams it would break, and every step reads back as a signed record. Last,
-  the tour opens the **Path to autonomy** page and an eval check signed by the runner
-  that ran it (see below). **Switch person** lets you act as an AI agent
-  (`pay-agent`), Alice or Carol, to see who may decide what.
+  not verified. The guided tour stops on `inventory-service`.
+- **Delivery, simulated**: press **Play the delivery story**. The ladders
+  draw each service's environments in promotion order, **Needs you** lists the
+  decisions that wait for a person and every step reads back as a signed
+  record (see below). The demo signs you in as Alice of team payments. Add
+  `?as=pay-agent` or `?as=carol` to the address to act as the AI agent or as
+  Carol of team orders, to see who may decide what.
 
 The demo includes two oddities on purpose. `platform-app-config` appears
 twice because two different services share that name, and Pacto tells services

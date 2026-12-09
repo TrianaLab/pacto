@@ -120,7 +120,9 @@ func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 			resolved++
 		}
 	}
-	if resolved < 10 {
+	// The tours use the dashboard's own addresses (#/services/<name>), which the app resolves by name and
+	// browser-tour.spec.ts opens, so the published #/fleet keys come from the docs and the transcripts.
+	if resolved < 5 {
 		t.Fatalf("resolved %d entity hrefs of %d collected; the collector lost them", resolved, len(hrefs))
 	}
 }

@@ -1,13 +1,13 @@
 package main
 
 import (
-	"net/url"
+	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // TestTourStepsAreOneSentence keeps every tour step to one plain sentence. The
@@ -84,33 +84,9 @@ func tourSteps(t *testing.T, name string) []tourStep {
 // spotlights the control that action uses. The report: a step said "press
 // Switch person" while the light sat on the decision card.
 func TestTourLightsTheControlEachStepNames(t *testing.T) {
-	promote := regexp.MustCompile(`press Promote on (\w+) ([\d.]+) in prod`)
 	rules := []struct{ says, lights string }{
-		{"open the person menu", "identity-trigger"},
-		{"Press Switch person", `"sign-out"`},
-		{"Pick Carol", "demo-persona-carol"},
-		{"Write in the note", `decision-panel"] textarea`},
-		{"Press Approve", "decide-approve"},
-		{"Press Accept the unknown", "decide-approve"},
-		{"Propose promote", `propose-panel"] button[type=submit]`},
-		{"Propose roll back", `propose-panel"] button[type=submit]`},
-		{"press Propose on fraud", "Propose Advise for fraud in test"},
-		{"press Roll back this change", "change-rollback"},
-		{"press Plan undo", "service-delivery-offer"},
-		{"Press Plan this roll back", "undo-panel"},
-		{"press Compare revisions", "#sec-revisions button[type=submit]"},
-		{"press Ask", "#sec-revisions button[type=submit]"},
-		{"set Earlier revision", "#impact-old-rev"},
-		{"typing orders", "fleet-map-search"},
-		{"Open orders-service", "fleet-map-focus"},
-		{"type payments in the search box", "svc-search"},
-		{"open payments-service from the list", "/fleet/services/payments-service"},
-		{"Press What if it becomes unavailable?", "page-hd-actions"},
-		{"the Changes section lists an owner change", "#sec-changes"},
-		{"each change says when its revision reached a Stage", "service-change-reached"},
-		{"open legacy-billing from the list", "legacy-billing"},
-		{"Open Declare this service", "declare-panel"},
-		{"press Save draft", "declare-save-draft"},
+		{"type payments-service in the box", `[data-tour="change-pick"] input`},
+		{"Open the first change in Needs you", `[data-tour="decision-link"]`},
 	}
 	for _, tour := range []string{"FLEET_TOUR", "DELIVERY_TOUR"} {
 		for i, s := range tourSteps(t, tour) {
@@ -119,9 +95,82 @@ func TestTourLightsTheControlEachStepNames(t *testing.T) {
 					t.Errorf("%s step %d says %q but lights %s, not %s", tour, i+1, r.says, s.target, r.lights)
 				}
 			}
-			if m := promote.FindStringSubmatch(s.text); m != nil && !strings.Contains(s.target, "Promote "+m[1]+" in prod to "+m[2]) {
-				t.Errorf("%s step %d asks to promote %s %s but lights %s", tour, i+1, m[1], m[2], s.target)
+		}
+	}
+}
+
+// TestTourTargetsAreAnchors: every spotlight names a data-tour anchor a dashboard
+// component carries, never a class name or a position, and every anchor it names
+// is in the dashboard's source, so a restyle cannot move the light off its subject.
+func TestTourTargetsAreAnchors(t *testing.T) {
+	var src strings.Builder
+	err := filepath.WalkDir("../../pkg/dashboard/frontend/src/app", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".svelte") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		src.Write(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchor := regexp.MustCompile(`\[data-tour="([^"]+)"\]`)
+	for _, tour := range []string{"FLEET_TOUR", "DELIVERY_TOUR"} {
+		for i, s := range tourSteps(t, tour) {
+			if s.target == "" {
+				continue
 			}
+			names := anchor.FindAllStringSubmatch(s.target, -1)
+			if len(names) == 0 {
+				t.Errorf("%s step %d lights %s, which names no data-tour anchor", tour, i+1, s.target)
+			}
+			for _, n := range names {
+				// sources-{gid} and tour={...} are written with the group in the template
+				name := n[1]
+				if strings.HasPrefix(name, "sources-") {
+					name = "sources-{gid}"
+				}
+				if !strings.Contains(src.String(), `data-tour="`+name+`"`) && !strings.Contains(src.String(), `tour="`+name+`"`) {
+					t.Errorf("%s step %d lights data-tour=%q, which no component carries", tour, i+1, n[1])
+				}
+			}
+		}
+	}
+}
+
+// TestDemoIndexLoadsTheTours: the demo build's inject step puts tour.js, tours.js
+// and boot.js, cache-busted and in that order, before the dashboard's module script
+// of index.html and its 404.html copy. The redesigned dashboard once shipped the
+// two tour files in dist with no script tag, so the demo had no guided tour.
+func TestDemoIndexLoadsTheTours(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("make is not installed")
+	}
+	dist := t.TempDir()
+	page := "<html><head>\n  <meta name=\"viewport\" content=\"width=device-width\" />\n  <script type=\"module\" src=\"./assets/index.js\"></script>\n</head><body>\n</body></html>\n"
+	if err := os.WriteFile(filepath.Join(dist, "index.html"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dist, "app.wasm"), []byte("wasm"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("make", "inject", "DIST="+dist).CombinedOutput(); err != nil {
+		t.Fatalf("make inject: %v\n%s", err, out)
+	}
+	order := regexp.MustCompile(`(?s)<script src="\./tour\.js\?v=\w+"></script>\s*<script src="\./tours\.js\?v=\w+"></script>\s*<script src="\./boot\.js\?v=\w+"></script>\s*<script type="module"`)
+	for _, f := range []string{"index.html", "404.html"} {
+		b, err := os.ReadFile(filepath.Join(dist, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !order.Match(b) {
+			t.Errorf("%s does not load tour.js, tours.js and boot.js before the app:\n%s", f, b)
+		}
+	}
+	for _, f := range []string{"tour.js", "tours.js"} {
+		if _, err := os.Stat(filepath.Join(dist, f)); err != nil {
+			t.Errorf("inject did not copy %s: %v", f, err)
 		}
 	}
 }
@@ -159,111 +208,5 @@ func TestTourStepsHaveTitles(t *testing.T) {
 				t.Errorf("%s step %d needs a title of at most 40 characters, has %q", tour, i+1, s.title)
 			}
 		}
-	}
-}
-
-// TestTourPlansUndoOfTheChangeUnderInvestigation: Plan undo on a target page
-// reverses the change its Stage runs. Played after Carol's rollback it would
-// re-ship the 3.0.0 she rolled back, under the 2.4.0 incident's ticket, so the
-// beat comes while 3.0.0 runs and names its own ticket.
-func TestTourPlansUndoOfTheChangeUnderInvestigation(t *testing.T) {
-	act, undo := -1, -1
-	for i, s := range tourSteps(t, "DELIVERY_TOUR") {
-		if s.title == "Act from what you found" && act < 0 {
-			act = i
-			if strings.Contains(s.text, "CHG-2041") {
-				t.Errorf("step %d plans under the 2.4.0 incident's ticket: %s", i+1, s.text)
-			}
-		}
-		if s.title == "Undo it" && undo < 0 {
-			undo = i
-		}
-	}
-	if act < 0 || undo < 0 || act > undo {
-		t.Fatalf("Act from what you found at %d, Undo it at %d: plan the undo before the rollback", act, undo)
-	}
-}
-
-// TestTourDeclaresLegacyBilling: the fleet tour opens legacy-billing from the
-// inferred services, opens its Declare panel and saves a draft, in that
-// order, and the page it names is the one the services list links.
-func TestTourDeclaresLegacyBilling(t *testing.T) {
-	var order []string
-	for _, s := range tourSteps(t, "FLEET_TOUR") {
-		for _, says := range []string{"open legacy-billing", "Open Declare this service", "press Save draft"} {
-			if strings.Contains(s.text, says) {
-				order = append(order, says)
-			}
-		}
-	}
-	if strings.Join(order, ",") != "open legacy-billing,Open Declare this service,press Save draft" {
-		t.Fatalf("declare steps in order %v", order)
-	}
-	js, err := os.ReadFile("tours.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing"))
-	if want := `var BILLING = "#/fleet/services/` + strings.ReplaceAll(url.QueryEscape(string(key)), "%3A", ":") + `";`; !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
-	}
-}
-
-// TestDemoTourClaimStep: after declaring legacy-billing the fleet tour opens
-// stripe's page and lights its Owner block, where a person claims it; the
-// page it names is the one the external list links.
-func TestDemoTourClaimStep(t *testing.T) {
-	steps := tourSteps(t, "FLEET_TOUR")
-	draft, claim := -1, -1
-	for i, s := range steps {
-		if strings.Contains(s.text, "press Save draft") {
-			draft = i
-		}
-		if strings.Contains(s.text, "stripe") && strings.Contains(s.target, `[data-testid="external-owner"]`) {
-			claim = i
-		}
-	}
-	if claim < 0 || claim < draft || steps[claim].gated {
-		t.Fatalf("claim step at %d after the draft at %d: %+v", claim, draft, steps)
-	}
-	if !strings.Contains(steps[claim].text, "Claim") || !strings.Contains(steps[claim].text, "default approvers") {
-		t.Errorf("the claim step names neither Claim nor the routing: %s", steps[claim].text)
-	}
-	js, err := os.ReadFile("tours.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `var STRIPE = "#/fleet/externals/stripe";`; !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
-	}
-}
-
-// TestDemoTourProvisionStep: the delivery tour reads gift-cards' held
-// provision plan after the agent beat, as a reading step lighting its
-// Provisioning fold, on the page of the operation the demo raises.
-func TestDemoTourProvisionStep(t *testing.T) {
-	steps := tourSteps(t, "DELIVERY_TOUR")
-	agent, at := -1, -1
-	for i, s := range steps {
-		if s.title == "An AI agent ships like a service" {
-			agent = i
-		}
-		if s.title == "What will provisioning do?" {
-			at = i
-		}
-	}
-	if at < 0 || at != agent+1 || steps[at].gated || steps[at].target != `'[data-testid="provision-changes"]'` {
-		t.Fatalf("provision step at %d after the agent beat at %d: %+v", at, agent, steps)
-	}
-	if !strings.Contains(steps[at].text, "gift-cards") || !strings.Contains(steps[at].text, "a person") {
-		t.Errorf("the provision step names neither gift-cards nor who decides: %s", steps[at].text)
-	}
-	_, o := heldProvision(t)
-	js, err := os.ReadFile("tours.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `var PROVISION = "#/delivery/changes/` + demoProvisionEnv + `/` + o.Metadata.Name + `";`; !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
 	}
 }

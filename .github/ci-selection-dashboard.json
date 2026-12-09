@@ -279,7 +279,8 @@
     }
   },
   "anyRoute": [
-    "e2e/rich-fleet.spec.ts"
+    "e2e/rich-fleet.spec.ts",
+    "e2e/tour.spec.ts"
   ],
   "journeys": {
     "arrives": [

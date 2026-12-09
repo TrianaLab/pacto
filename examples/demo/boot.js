@@ -24,6 +24,84 @@
   var resolveReady, rejectReady;
   window.__pactoReady = new Promise(function (resolve, reject) { resolveReady = resolve; rejectReady = reject; });
 
+  // The guided tours (tour.js runs them, tours.js holds them). Their buttons sit where the dashboard puts first-visit help:
+  // inside the Start here strip while it shows, and in a strip of their own just below its place once a reader has
+  // dismissed it, so a returning visitor can still take a tour. Nothing starts until a button is pressed, and the buttons
+  // show only once the engine has landed: a tour of an empty dashboard is a dead tour.
+  (function demoTour() {
+    var T = window.__pactoTour;
+    var tours = window.__pactoTours;
+    if (!T || !tours) { return; }
+    var DOCS_HREF = "../examples/dashboard-demo/";
+    var HIDE_KEY = "pacto-demo-tour-hidden";
+    function make(tag, parent, text, cls) {
+      var n = document.createElement(tag);
+      if (text) { n.textContent = text; }
+      if (cls) { n.className = cls; }
+      if (parent) { parent.appendChild(n); }
+      return n;
+    }
+    // The controls, moved between the two places as the Start here strip shows or hides.
+    var ctl = make("span");
+    ctl.id = "pacto-demo-tour";
+    ctl.hidden = true;
+    var fleet = make("button", ctl, "Take the guided tour", "btn sm primary");
+    fleet.type = "button";
+    fleet.setAttribute("data-testid", "demo-tour-start");
+    var delivery = make("button", ctl, "Play the delivery story", "btn sm");
+    delivery.type = "button";
+    delivery.setAttribute("data-testid", "demo-delivery-start");
+    make("a", ctl, "About this demo").href = DOCS_HREF;
+    // The strip of their own once Start here is dismissed: the fixture notice and the controls, dismissed for the tab only.
+    var band = make("nav", null, "", "hint");
+    band.id = "pacto-demo-band";
+    band.setAttribute("aria-label", "Demo");
+    make("b", band, "Demo");
+    make("span", band, tours.notice);
+    var hide = make("button", null, "Hide", "btn sm");
+    hide.type = "button";
+    hide.addEventListener("click", function () {
+      try { window.sessionStorage.setItem(HIDE_KEY, "1"); } catch (e) { /* hidden until the next render */ }
+      band.remove();
+    });
+
+    var last = null;
+    function bubbleRoom(bubble) {
+      // The bubble floats over the foot of the page, so the page reserves its height while a tour runs.
+      document.body.style.paddingBottom = bubble ? bubble.getBoundingClientRect().height + 24 + "px" : "";
+    }
+    function start(tour, btn) {
+      if (T.running()) { return; }
+      last = btn;
+      T.start(tour, {
+        docsHref: DOCS_HREF,
+        onStart: bubbleRoom,
+        onExit: function () { bubbleRoom(null); if (last && last.isConnected) { last.focus(); } }
+      });
+    }
+    fleet.addEventListener("click", function () { start(tours.fleet, fleet); });
+    delivery.addEventListener("click", function () { start(tours.delivery, delivery); });
+
+    // The dashboard mounts after this script and re-renders around the strip, so the controls are placed (and placed
+    // again) whenever the page changes: inside #hint before its Got it button, else in the band right after #hint.
+    function place() {
+      var hint = document.getElementById("hint");
+      if (!hint) { return; }
+      if (!hint.hidden) {
+        if (ctl.parentNode !== hint) { hint.insertBefore(ctl, document.getElementById("hint-x")); }
+        if (band.isConnected) { band.remove(); }
+        return;
+      }
+      var hidden = false;
+      try { hidden = !!window.sessionStorage.getItem(HIDE_KEY); } catch (e) { /* no storage: show it */ }
+      if (hidden) { return; }
+      if (ctl.parentNode !== band) { band.appendChild(ctl); band.appendChild(hide); }
+      if (band.previousSibling !== hint) { hint.after(band); }
+    }
+    new MutationObserver(place).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    window.__pactoReady.then(function () { ctl.hidden = false; place(); }, function () { /* the engine did not load: no tour */ });
+  })();
+
   // The engine runs in a Web Worker (engine.js), so its boot and its heavier
   // answers never stall the page. Calls go over postMessage and come back as promises; the worker
   // gets this script's own cache-busting query.

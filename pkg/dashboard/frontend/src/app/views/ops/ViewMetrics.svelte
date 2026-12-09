@@ -78,7 +78,7 @@
   {#if !stats}
     <div class="empty" role="status"><b>Metrics are unknown</b>This Pacto reads no run records repository. Set <span class="mono">--stats-registry</span> and every figure here comes from the records your CI signs.</div>
   {:else}
-    <div class="kpis">
+    <div class="kpis" data-tour="metrics-tiles">
       {@render kpi('Breaking changes caught', T ? fmt(T.breakingCaught.distinct) : U, 'before they reached a consumer')}
       {@render kpi('Consumers protected', T ? fmt(T.consumersProtected.count) : U, T?.consumersProtected.unknown ? `${fmt(T.consumersProtected.unknown)} changes no impact run judged` : undefined)}
       {@render kpi('Pacto cannot judge', T ? fmt(T.gates.unverified) : U, 'unverified, never counted as clear')}
