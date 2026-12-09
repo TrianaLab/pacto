@@ -556,8 +556,6 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await d.locator('[data-env-review]').click();
     await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
     await expect(view(page), 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
   });
   test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
     await open(page, '#/');
