@@ -134,7 +134,7 @@
     </g>
   </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>Map</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button></div>
-  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
+  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit" disabled={k === 1 && tx === 0 && ty === 0}>fit</button></div>
   <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>

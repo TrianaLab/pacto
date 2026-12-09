@@ -143,8 +143,11 @@ describe('IsoStage', () => {
   });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);
+    const fit = host.querySelector<HTMLButtonElement>('[data-z="0"]')!;
+    expect(fit.disabled).toBe(true); // the whole scene is in view: Fit has nothing to do
     host.querySelector<HTMLButtonElement>('[data-z="1.25"]')!.click(); flushSync();
     expect(host.querySelector('.vp')!.getAttribute('transform')).toContain('scale(1.250)');
+    expect(fit.disabled).toBe(false);
     const n = host.querySelector<SVGElement>('.iso-n[role=link]')!;
     n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); flushSync();
     expect(location.hash).toBe('#/build');
