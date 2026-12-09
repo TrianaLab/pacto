@@ -30,7 +30,7 @@ async function combo(w, theme) {
     if (LONG && theme === 'light') { await p.evaluate(() => { window.__vqaLong(); titleTruncated(document); markScrollers(); }); await p.waitForTimeout(80); await run(r, 'long'); await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}#/about-mockup`); await p.evaluate(() => window.__settle(100, 1200)); }
   }
   if (!process.env.R && SH === 0) for (const [r, name, js] of OVERLAYS.filter(([o]) => !PICK || PICK.includes(o))) {
-    await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}${r}`); await p.waitForTimeout(800);
+    await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}${r}`); await ENV.loaded(p, 60000).catch(() => {}); await p.waitForTimeout(800); // a loaded runner boots the engine for longer than the opener's retries
     // the real build reads before it draws: the opener retries until its target is there, and an opener that never finds it is a finding
     let opened = ''; for (let k = 0; k < 30; k++) { try { await p.evaluate(js); opened = ''; break; } catch (e) { opened = e.message.split('\n')[0]; await p.waitForTimeout(500); } }
     if (opened) { results.push({ route: r + ' [' + name + ']', w, theme, mode: 'normal', cat: 'overlay', el: name, msg: 'the overlay does not open: ' + opened.slice(0, 120) }); continue; }

@@ -26,7 +26,7 @@ const res = []; const out = (ok, kind, name, detail) => res.push({ ok, line: `${
 const R = (route) => real('#' + route.replace(/^#/, ''));
 async function go(route) {
   await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${R(route)}`, { timeout: 30000 });
-  await ENV.loaded(p, 15000).catch(() => {}); await p.waitForTimeout(300);
+  await ENV.loaded(p, 45000).catch(() => {}); await p.waitForTimeout(300);
 }
 const text = (sel = '#app') => p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.innerText).join('\n'), sel);
 
@@ -67,7 +67,7 @@ let CRAWL = null;
 async function crawl() {
   if (CRAWL) return CRAWL; CRAWL = [];
   for (const r of REAL_ROUTES.filter((x) => !/[?&](org|load|demo)=/.test(x)).filter((_, i) => i % SN === SH)) { // SHARD: this part's routes
-    await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${r}`, { timeout: 30000 }); await ENV.loaded(p, 15000).catch(() => {});
+    await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${r}`, { timeout: 30000 }); await ENV.loaded(p, 45000).catch(() => {});
     const body = await text('body'); const F = await codeFiles().catch(() => null);
     CRAWL.push({ r, body, code: F ? F.map((f) => f.body).join('\n') : null });
   }
@@ -98,7 +98,7 @@ async function at(goal, step, patch = {}) {
   }
   await p.evaluate((h) => { location.hash = h; }, `#/build/new?goal=${goal}&step=${step}`);
   await p.waitForFunction((st) => document.querySelector('.cf-form')?.dataset.cfstep === String(st), step, { timeout: 15000 }).catch(() => {});
-  await ENV.loaded(p, 15000).catch(() => {}); await p.waitForTimeout(250);
+  await ENV.loaded(p, 45000).catch(() => {}); await p.waitForTimeout(250);
   const got = await p.evaluate(() => document.querySelector('.cf-form')?.dataset.cfstep);
   return String(got) === String(step) ? null : `the flow opened step ${got}`;
 }
