@@ -486,6 +486,7 @@ jobs:
     class: data-bound
     checks: 'Settings: guided controls, pending change, impact, apply (second approver when sensitive), Code view, reader and GitOps modes'
     routes: [services, settings]
+    realjob: 'set-test.real.mjs: Ctrl K opens Settings, the search narrows the rows, a default approver chip makes a pending change with Preview the impact and Discard drops it, a number names its range, Code shows the values; detectors and axe at 1440 in both themes and at 390'
   - job: v6-scan
     file: v6.mjs
     class: data-bound

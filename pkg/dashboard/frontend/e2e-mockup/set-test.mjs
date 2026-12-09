@@ -1,5 +1,6 @@
 import * as ENV from './env.mjs';
 import { arrivesGate } from './arrives.mjs'; await arrivesGate('set-test-scan'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
+import { realGate } from './real.mjs'; await realGate('set-test'); // on the real build: the same behaviours read from the real page (set-test.real.mjs)
 // Settings: guided controls, pending change, impact, apply (and approval for sensitive), code view, reader and GitOps modes, agents, Ctrl K.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
