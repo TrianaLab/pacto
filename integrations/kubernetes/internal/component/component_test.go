@@ -78,7 +78,7 @@ func TestRun_DisabledSyncsOnceThenReturns(t *testing.T) {
 
 // runUntil starts Run in a goroutine, waits for the sync to have been called
 // wantCalls times, then cancels and returns what Run returned.
-func runUntil(t *testing.T, interval time.Duration, wantCalls int32, sync func(n int32) error) error {
+func runUntil(t *testing.T, interval time.Duration, wantCalls int32, syncFn func(n int32) error) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -86,7 +86,7 @@ func runUntil(t *testing.T, interval time.Duration, wantCalls int32, sync func(n
 	var calls atomic.Int32
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, "dash", true, interval, func(context.Context) error { return sync(calls.Add(1)) })
+		done <- Run(ctx, "dash", true, interval, func(context.Context) error { return syncFn(calls.Add(1)) })
 	}()
 
 	deadline := time.Now().Add(10 * time.Second)
