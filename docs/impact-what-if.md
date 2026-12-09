@@ -14,11 +14,14 @@ flowchart LR
     %% caption: Every question goes to one graph and comes back as one answer that says how much it saw.
     accTitle: Asking who a change affects
     accDescr: Questions about owners, callers, what-if events, external systems and a service's history go to the operational graph. It answers as text or JSON and draws the fleet map in the dashboard.
-    own(["Who owns what"]):::actor --> opgraph("Operational graph"):::core
-    deps("Who calls whom"):::service --> opgraph
-    whatif{{"What if"}}:::gate --> opgraph
-    ext("External system"):::external --> opgraph
-    hist[["Changes and history"]]:::stage --> opgraph
+    subgraph ask["Questions"]
+        own(["Who owns what"]):::actor
+        deps("Who calls whom"):::service
+        whatif{{"What if"}}:::gate
+        ext("External system"):::external
+        hist[["Changes and history"]]:::stage
+    end
+    ask --> opgraph("Operational graph"):::core
     opgraph --> answer("Answer"):::service
     opgraph --> map("Fleet map"):::core
 ```

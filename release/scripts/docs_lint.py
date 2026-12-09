@@ -663,6 +663,9 @@ def diagram_graph(code: str) -> tuple[set[str], dict[str, str]]:
     """(box ids, {"from-to-to": label}) of one Mermaid flowchart."""
     nodes: set[str] = set()
     edges: dict[str, str] = {}
+    # A subgraph is a frame around boxes, not a box: an arrow may leave it, but
+    # it opens no details of its own.
+    groups = set(re.findall(r"^\s*subgraph\s+([A-Za-z][A-Za-z0-9]*)", code, re.M))
     for line in code.split("\n"):
         if not line.strip() or SKIP_LINE.match(line):
             continue
@@ -675,7 +678,7 @@ def diagram_graph(code: str) -> tuple[set[str], dict[str, str]]:
             nodes.update((a, b))
             edges[f"{a}-to-{b}"] = label.strip()
             pos = m.start(6)
-    return nodes, edges
+    return nodes - groups, edges
 
 
 def interactive_violations(rel: str, raw: str) -> list[str]:
@@ -721,10 +724,11 @@ def selftest_interactive() -> None:
         '    reg[("Registry")]:::registry\n  end\n'
         '  reg -- "contracts" --> g("Graph<br><span class=\'sub\'>x</span>"):::core\n'
         '  g -->|MCP| ag(["Agents"]):::agent --> ppl{{"Gate"}}:::gate\n  g --> st[["dev"]]:::stage\n'
+        '  s --> st\n'
     )
     nodes, edges = diagram_graph(code)
     assert nodes == {"reg", "g", "ag", "ppl", "st"}, nodes
-    assert edges == {"reg-to-g": "contracts", "g-to-ag": "MCP", "ag-to-ppl": "", "g-to-st": ""}, edges
+    assert edges == {"reg-to-g": "contracts", "g-to-ag": "MCP", "ag-to-ppl": "", "g-to-st": "", "s-to-st": ""}, edges
     sec = lambda k: f'<section data-for="{k}" markdown>\n## T\n\nText.\n</section>\n'
     good = ("# T\n\nValue.\n\n```mermaid\n" + code + "```\n\n<div class=\"pd-details\" markdown>\n"
             + "".join(sec(k) for k in ["reg", "g", "ag", "ppl", "st", "reg-to-g", "g-to-ag"]) + "</div>\n")

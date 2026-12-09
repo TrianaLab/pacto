@@ -17,11 +17,15 @@ flowchart LR
     %% caption: Three ways feed one kernel watcher, and every check ends kept, broken or don't know.
     accTitle: Runtime conformance
     accDescr: pacto run wraps one command, pacto agent watches a host and the node agent runs on every Kubernetes node. All three feed the same kernel watcher, which needs a recent Linux kernel. Every check ends kept, broken or don't know, and some fields stay unverified off Kubernetes.
-    run("pacto run"):::core --> watcher("Kernel watcher"):::core
-    agent("pacto agent"):::core --> watcher
-    node("Node agent"):::cluster --> watcher
+    subgraph ways["Three ways in"]
+        run("pacto run"):::core
+        agent("pacto agent"):::core
+        node("Node agent"):::cluster
+    end
+    ways --> watcher("Kernel watcher"):::core
     svc("Your service"):::service --> watcher
     req{{"Requirements"}}:::gate -.-> watcher
+    svc ~~~ req
     watcher --> verdict{{"Verdict"}}:::gate
     verdict -.-> offk8s("Off Kubernetes"):::unknown
 ```

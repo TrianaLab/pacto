@@ -249,6 +249,7 @@ flowchart LR
     admission --> stage
     signer(["Declaration signer"]):::actor -- "sets an owner" --> ownerrule{{"Owner rule"}}:::gate
     ownerrule --> owner("Service owner"):::service
+    stage ~~~ signer
 ```
 
 - A version joins a Stage only when a trusted CI identity signed it.

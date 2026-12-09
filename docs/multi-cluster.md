@@ -21,6 +21,7 @@ flowchart LR
     approver(["Approver"]):::actor -- "approves" --> hub
     member -- "live channel" --> hub
     hub --> sees(["What you see"]):::actor
+    ctx ~~~ member
     sees -.-> hidden("Hidden clusters"):::unknown
 ```
 
@@ -218,6 +219,8 @@ flowchart LR
     checks --> mstage[["Member Stage"]]:::stage
     upstream[["Upstream Stage"]]:::stage -- "signed records" --> follower[["Follower Stage"]]:::stage
     consumers("Consumers elsewhere"):::service --> impact{{"Impact gate"}}:::gate
+    mstage ~~~ upstream
+    follower ~~~ consumers
 ```
 
 - The hub writes nothing into a member and needs no route to one.

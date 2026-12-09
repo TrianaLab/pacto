@@ -22,6 +22,8 @@ flowchart LR
     cond --> delivery[["Delivery problems"]]:::stage
     unknown --> optin("Opt-in features"):::core
     unknown --> limits("Known limits"):::unknown
+    bad ~~~ unknown
+    delivery ~~~ unknown
 ```
 
 - The conditions say which stage produced the verdict, and each `reason` is a fixed identifier you can match on.

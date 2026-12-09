@@ -900,10 +900,13 @@ flowchart LR
     %% caption: Four starts, one plan and one signed publish.
     accTitle: Where an offering comes from
     accDescr: An offering starts from what Pacto found, from the starter catalog, from scratch or from a workload that already runs. Every start goes through the same plan, which a person reviews and publishes to the registry.
-    found("What Pacto found"):::core --> plan{{"Plan"}}:::gate
-    catalog[("Starter catalog")]:::registry --> plan
-    scratch("From scratch"):::actor --> plan
-    wrap("Running workload"):::service --> plan
+    subgraph starts["Four starts"]
+        found("What Pacto found"):::core
+        catalog[("Starter catalog")]:::registry
+        scratch("From scratch"):::actor
+        wrap("Running workload"):::service
+    end
+    starts --> plan{{"Plan"}}:::gate
     plan --> publish[("Publish")]:::registry
 ```
 
@@ -1523,6 +1526,7 @@ flowchart LR
     admission --> stage
     signer(["Declaration signer"]):::actor -- "sets an owner" --> ownerrule{{"Owner rule"}}:::gate
     ownerrule --> owner("Service owner"):::service
+    stage ~~~ signer
 ```
 
 - A version joins a Stage only when a trusted CI identity signed it.
@@ -1677,11 +1681,15 @@ flowchart LR
     %% caption: Three ways feed one kernel watcher, and every check ends kept, broken or don't know.
     accTitle: Runtime conformance
     accDescr: pacto run wraps one command, pacto agent watches a host and the node agent runs on every Kubernetes node. All three feed the same kernel watcher, which needs a recent Linux kernel. Every check ends kept, broken or don't know, and some fields stay unverified off Kubernetes.
-    run("pacto run"):::core --> watcher("Kernel watcher"):::core
-    agent("pacto agent"):::core --> watcher
-    node("Node agent"):::cluster --> watcher
+    subgraph ways["Three ways in"]
+        run("pacto run"):::core
+        agent("pacto agent"):::core
+        node("Node agent"):::cluster
+    end
+    ways --> watcher("Kernel watcher"):::core
     svc("Your service"):::service --> watcher
     req{{"Requirements"}}:::gate -.-> watcher
+    svc ~~~ req
     watcher --> verdict{{"Verdict"}}:::gate
     verdict -.-> offk8s("Off Kubernetes"):::unknown
 ```

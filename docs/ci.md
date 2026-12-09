@@ -13,9 +13,12 @@ flowchart LR
     %% caption: One CI step plans every pull request and publishes on merge.
     accTitle: Pacto in your pipeline
     accDescr: Commit the contract and declare your API, or move an existing pipeline, add the step with pacto ci init, plan every pull request, see who breaks, and publish on merge. A breaking change you need ships through a major version. Exit codes tell the pipeline what happened.
-    commit("What to commit"):::service --> pipeline("pacto ci init"):::core
-    api("Declare your API"):::service --> pipeline
-    old("Existing pipeline"):::service --> pipeline
+    subgraph start["Start"]
+        commit("What to commit"):::service
+        api("Declare your API"):::service
+        old("Existing pipeline"):::service
+    end
+    start --> pipeline("pacto ci init"):::core
     pipeline -- "pull request" --> plan("Plan"):::core
     plan --> who{{"Who breaks"}}:::gate
     who --> publish[("Publish")]:::registry

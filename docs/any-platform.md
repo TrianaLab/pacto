@@ -24,6 +24,7 @@ flowchart LR
     backstage -- "owners" --> pacto
     walk("acme-portal"):::service -.-> tool
     own[("Your catalog")]:::registry --> pacto
+    ev ~~~ own
 ```
 
 - A tool pushes the services and calls it knows as records, signed with its own key.

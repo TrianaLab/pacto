@@ -14,10 +14,13 @@ flowchart LR
     %% caption: Four starts, one plan and one signed publish.
     accTitle: Where an offering comes from
     accDescr: An offering starts from what Pacto found, from the starter catalog, from scratch or from a workload that already runs. Every start goes through the same plan, which a person reviews and publishes to the registry.
-    found("What Pacto found"):::core --> plan{{"Plan"}}:::gate
-    catalog[("Starter catalog")]:::registry --> plan
-    scratch("From scratch"):::actor --> plan
-    wrap("Running workload"):::service --> plan
+    subgraph starts["Four starts"]
+        found("What Pacto found"):::core
+        catalog[("Starter catalog")]:::registry
+        scratch("From scratch"):::actor
+        wrap("Running workload"):::service
+    end
+    starts --> plan{{"Plan"}}:::gate
     plan --> publish[("Publish")]:::registry
 ```
 

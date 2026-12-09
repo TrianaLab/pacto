@@ -28,6 +28,10 @@ const PHONE = 465;
 // Below this share of its size a 15 px label drops under 10 px: the drawing
 // scrolls in its card instead of shrinking further.
 const MIN_SCALE = 0.7;
+// A phone drawing that still overflows is drawn again with labels wrapped this
+// narrow and boxes this small: two short lines read better than a scrolled card.
+const NARROW_WRAP = 220;
+const NARROW_MIN = 40;
 
 // Labels are measured at 16 px and painted at 15 px (--pd-fs): the reader's font
 // is whatever their system has for the site's stack, so every label keeps about
@@ -69,7 +73,7 @@ async function launch() {
 }
 
 // Runs in the page.
-async function renderAll({ items, SKIN, COLUMN, PHONE, MIN_SCALE }) {
+async function renderAll({ items, SKIN, COLUMN, PHONE, MIN_SCALE, NARROW_WRAP, NARROW_MIN }) {
   const NS = "http://www.w3.org/2000/svg";
   mermaid.initialize({
     startOnLoad: false,
@@ -92,10 +96,11 @@ async function renderAll({ items, SKIN, COLUMN, PHONE, MIN_SCALE }) {
   // One drawing, decorated with everything that does not depend on the page's
   // details: rounded boxes, a dot on every box and labelled arrow (shown only when
   // the item has details), a pill behind each arrow label and a wide hit path per arrow.
-  async function draw(id, code) {
+  async function draw(id, code, narrow = false) {
     const tb = /^\s*flowchart\s+TB/m.test(code);
+    const squeeze = narrow ? `    wrappingWidth: ${NARROW_WRAP}\n    minNodeWidth: ${NARROW_MIN}\n` : "";
     // ponytail: Mermaid 12 only draws curved edges when the dagre layout is named in the diagram itself.
-    const { svg } = await mermaid.render(id, `---\nconfig:\n  layout: dagre\n  flowchart:\n    rankSpacing: ${tb ? 50 : 32}\n    nodeSpacing: ${tb ? 24 : 34}\n---\n` + code);
+    const { svg } = await mermaid.render(id, `---\nconfig:\n  layout: dagre\n  flowchart:\n    rankSpacing: ${tb ? 50 : 32}\n    nodeSpacing: ${tb ? (narrow ? 10 : 24) : 34}\n${squeeze}---\n` + code);
     const host = document.createElement("div");
     host.innerHTML = svg;
     document.body.appendChild(host);
@@ -178,11 +183,15 @@ async function renderAll({ items, SKIN, COLUMN, PHONE, MIN_SCALE }) {
     const wide = await draw(`${id}w`, code);
     const plain = await draw(`${id}t`, tb);
     const stacked = tb.includes("subgraph") ? await draw(`${id}s`, stack(tb)) : plain;
-    // A phone takes the plain top-to-bottom drawing when it fits, else the
-    // narrower of the two; a desktop takes the left-to-right one when it fits.
-    const phone = plain.w <= PHONE || plain.w <= stacked.w ? plain : stacked;
+    // A phone takes the narrowest drawing, packed tighter only when none fits; a
+    // desktop takes the left-to-right one when it fits.
+    const narrow = await draw(`${id}n`, tb, true);
+    const narrowStacked = tb.includes("subgraph") ? await draw(`${id}m`, stack(tb), true) : narrow;
+    const narrowest = (ds) => ds.reduce((a, b) => (b.w < a.w ? b : a));
+    const roomy = narrowest([plain, stacked, wide]);
+    const phone = roomy.w <= PHONE ? roomy : narrowest([roomy, narrow, narrowStacked]);
     const desk = wide.w <= COLUMN ? wide : plain.w <= COLUMN ? plain : phone;
-    out[id] = { wide: desk === phone ? null : desk.svg, tall: phone.svg, widths: [wide.w, plain.w, stacked.w] };
+    out[id] = { wide: desk === phone ? null : desk.svg, tall: phone.svg, widths: [wide.w, plain.w, stacked.w, narrow.w, narrowStacked.w] };
   }
   return out;
 }
@@ -195,7 +204,7 @@ try {
   await page.setContent(`<!doctype html><html><head><style>:root{--pd-fs:16px}
     body{font-family:Inter,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif}</style></head><body></body></html>`);
   await page.addScriptTag({ path: MERMAID });
-  process.stdout.write(JSON.stringify(await page.evaluate(renderAll, { items, SKIN, COLUMN, PHONE, MIN_SCALE })));
+  process.stdout.write(JSON.stringify(await page.evaluate(renderAll, { items, SKIN, COLUMN, PHONE, MIN_SCALE, NARROW_WRAP, NARROW_MIN })));
 } finally {
   await browser.close();
 }
