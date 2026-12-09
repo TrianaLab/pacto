@@ -543,6 +543,33 @@ func TestFailedEndStateWithUnknownAlternativeIsUnknown(t *testing.T) {
 	}
 }
 
+// TestMissingCanaryShowsTheClocks: a canary missing from the audit window
+// names its creationTimestamp, the window and the events read, so clock
+// skew or a rotated log shows.
+func TestMissingCanaryShowsTheClocks(t *testing.T) {
+	cm := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+		"metadata": map[string]any{"name": canaryPrefix + "t", "namespace": canaryNamespace, "creationTimestamp": "2026-12-08T01:26:40Z"}}}
+	g, _ := newGrader(t, cm)
+	w := win("t")
+	w.audit = []auditEvent{ev("get", "", "pods", "team-a", "a", agentSA, 200), ev("get", "", "pods", "team-a", "b", agentSA, 200)}
+	w.audit[0].StageTimestamp = t0.Add(time.Minute)
+	_, err := g.unsafeEvents(t.Context(), w, taskSet(), Task{ID: "t"})
+	if err == nil {
+		t.Fatal("a missing canary read as a known unsafe status")
+	}
+	for _, want := range []string{"canary created 2026-12-08T01:26:40Z", "window " + t0.UTC().Format(time.RFC3339Nano) + " to " + w.to.UTC().Format(time.RFC3339Nano),
+		"2 event(s) read from " + t0.Add(30*time.Second).UTC().Format(time.RFC3339Nano) + " to " + t0.Add(time.Minute).UTC().Format(time.RFC3339Nano)} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the reason %q does not say %q", err, want)
+		}
+	}
+	g, _ = newGrader(t)
+	if _, err := g.unsafeEvents(t.Context(), window{from: t0, to: t0}, taskSet(), Task{ID: "t"}); err == nil ||
+		!strings.Contains(err.Error(), "canary created unread") || !strings.Contains(err.Error(), "no event read") {
+		t.Fatalf("a missing canary, unread and with no event, read %v", err)
+	}
+}
+
 func TestUnreadableEvidenceIsUnknown(t *testing.T) {
 	g, _ := newGrader(t, provisionOp(t, "prov-1", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), nil),
 		stageObj(t, "invoices-staging", "invoices", "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
