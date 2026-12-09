@@ -10,7 +10,7 @@ Three tools, three concerns, no overlap -- a rule has exactly one home:
   (e) inventory     THE CUT'S RECORD     release/docs-inventory.yaml against the tree
   (f) anatomy       PAGE SHAPE           purpose, steps, one `## Next` (opted-in rows)
   (g) visual        FIRST SCREEN         a diagram, terminal or image after the H1 (done rows)
-  (h) wording       PLATFORM, NOT IDP    narrative pages and nav labels
+  (h) wording       PLATFORM WORDING     held by tests/architecture/platform_wording_test.go
   (i) interactive   DIAGRAM FIRST        boxes and arrows open their details
   (j) internals     NO IMPLEMENTATION    narrative pages say what, never how
   (k) guided        PAGE SHAPE           orientation, takeaways, Try it, Next
@@ -304,7 +304,6 @@ def selftest() -> None:
     selftest_inventory()
     selftest_anatomy()
     selftest_visual()
-    selftest_wording()
     selftest_interactive()
     selftest_internals()
     selftest_guided()
@@ -339,22 +338,6 @@ def selftest_visual() -> None:
     quiet = [row("plain.md", visual="a lookup table"), row("plain.md", done=False),
              row("plain.md", type="reference"), row("gone.md")]
     assert visual_violations(quiet, read) == [], "visual leg judges an exempt, pending, reference or missing row"
-
-
-def selftest_wording() -> None:
-    """IDP is flagged in prose and nav labels; IdP, the idp profile value and code are left alone."""
-    assert idp_violations("p.md", "# T\n\nSit on top of any IDP.\n") == ["p.md: says 'IDP' (write 'platform')"]
-    assert idp_violations("p.md", "Two IDPs here.\n") == ["p.md: says 'IDPs' (write 'platform')"]
-    clean = "Map IdP groups. Set `profile: idp`.\n\n```text\nIDP\n```\n<!-- IDP -->\nIDPX\n"
-    assert idp_violations("p.md", clean) == [], "wording leg flags IdP, a value, code or a comment"
-    hero = "{# any IDP #}<!-- IDP --><h1>Sit on any IDP</h1><code>IDP</code>"
-    assert hero_idp_violations("h.html", hero) == ["h.html: says 'IDP' (write 'platform')"], "hero wording missed IDP"
-    assert hero_idp_violations("h.html", "{# IDP #}<p>Map IdP groups.</p><code>IDP</code>") == [], \
-        "hero wording flags a comment, IdP or code"
-    assert "reference" in WORDING_TYPES and NARRATIVE <= WORDING_TYPES and "README.md" in WORDING_FILES \
-        and "MANIFEST.md" in WORDING_FILES, "wording leg scope shrank"
-    nav = [{"Guides": [{"Delivery and IDP": ["a.md"]}, {"Sit on top of any platform": "b.md"}]}, "index.md"]
-    assert nav_labels(nav) == ["Guides", "Delivery and IDP", "Sit on top of any platform"], "nav walk drifted"
 
 
 def selftest_inventory() -> None:
@@ -650,47 +633,11 @@ def check_visuals(rows: list[dict]) -> None:
     report(f"(g) first-screen visual ({pending} narrative rows wait for their phase)", visual_violations(rows, read_page))
 
 
-# --- (h) "platform", never "IDP" --------------------------------------------
+# --- (h) platform wording ---------------------------------------------------
 
-# The 2026-11-28 wording amendment: user-facing text says "platform" where it
-# meant an internal developer platform. Case-sensitive on purpose: "IdP" (an
-# identity provider) and the chart value `idp` stay. Prose only, so code and
-# comments are free. Checked, done or not: every narrative and reference row
-# (generated reference is never a row), the root README.md and MANIFEST.md, the
-# landing hero template and every nav label.
-IDP = re.compile(r"\bIDPs?\b")
-WORDING_TYPES = NARRATIVE | {"reference"}
-WORDING_FILES = ("README.md", "MANIFEST.md")
-
-
-def idp_violations(rel: str, raw: str) -> list[str]:
-    text = re.sub(r"`[^`\n]*`", "", prose(raw))
-    return [f"{rel}: says '{w}' (write 'platform')" for w in sorted(set(IDP.findall(text)))]
-
-
-def hero_idp_violations(rel: str, html: str) -> list[str]:
-    """The hero template: Jinja and HTML comments and <code> are free, the rest is copy."""
-    text = re.sub(r"\{#.*?#\}|<!--.*?-->|<code\b.*?</code>", "", html, flags=re.S)
-    return [f"{rel}: says '{w}' (write 'platform')" for w in sorted(set(IDP.findall(text)))]
-
-
-def nav_labels(node) -> list[str]:
-    """Every label in a mkdocs nav, in order; bare page paths carry none."""
-    if isinstance(node, list):
-        return [label for n in node for label in nav_labels(n)]
-    if isinstance(node, dict):
-        return [label for k, v in node.items() for label in [k] + nav_labels(v)]
-    return []
-
-
-def check_wording(rows: list[dict]) -> None:
-    paths = [r["path"] for r in rows if r.get("type") in WORDING_TYPES] + list(WORDING_FILES)
-    bad = [v for p in paths for raw in [read_page(p)] if raw is not None for v in idp_violations(p, raw)]
-    with open(HERO, encoding="utf-8") as fh:
-        bad += hero_idp_violations(os.path.relpath(HERO, REPO_ROOT), fh.read())
-    bad += [f"mkdocs.yml nav: '{label}' says IDP (write 'platform')"
-            for label in nav_labels([{n: c} for n, c in nav_tabs()]) if IDP.search(label)]
-    report("(h) wording: platform, never IDP (narrative and reference pages, root records, hero, nav)", bad)
+# The 2026-11-28 wording amendment ("platform" for an internal developer
+# platform) is held for every tracked file, docs included, by
+# tests/architecture/platform_wording_test.go, so this script keeps no copy.
 
 
 # --- (i) interactive diagrams -----------------------------------------------
@@ -1290,7 +1237,6 @@ def main() -> int:
     rows = check_inventory(files)
     check_anatomy(rows)
     check_visuals(rows)
-    check_wording(rows)
     check_interactive(rows, files)
     check_internals(rows)
     check_guided(rows)

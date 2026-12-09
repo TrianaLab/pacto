@@ -80,7 +80,7 @@ func modelTopLevelFields() map[string]bool {
 // second half of the parity check rejects any field-level heading in these parts
 // that is not a field. The other parts (validation, overrides, diff and the rest)
 // are excluded deliberately: their headings are concepts.
-var sectionCatalogue = []string{"Contract sections", "Configuration and policy", "Dependencies and state", "Readiness", "Publish", "Checks", "Environments"}
+var sectionCatalogue = []string{"Contract sections", "Configuration and policy", "Dependencies and state", "Readiness", "Publish", "Checks", "Environments", "Interface"}
 
 var (
 	partPattern  = regexp.MustCompile(`^## (.+?)(?:\s*\{[^}]*\})?\s*$`)

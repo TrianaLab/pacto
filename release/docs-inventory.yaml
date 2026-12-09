@@ -922,7 +922,7 @@
 - path: docs/first-party-adapter.md
   type: guide
   audience: platform
-  job: Under profile idp, provision through Pacto's own Crossplane adapter, including wrapping a running workload.
+  job: Under profile platform, provision through Pacto's own Crossplane adapter, including wrapping a running workload.
   duplicates:
   - docs/provision-infrastructure.md
   decision: merge
@@ -1125,7 +1125,7 @@
 - path: integrations/kubernetes/docs/delivery-platform.md
   type: reference
   audience: platform
-  job: What the promoter creates under profile idp.
+  job: What the promoter creates under profile platform.
   duplicates:
   - integrations/kubernetes/docs/delivery-setup.md
   - integrations/kubernetes/docs/profiles.md
