@@ -413,7 +413,7 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('.mt-st[data-env="staging"]')!.classList.contains('off')).toBe(true);
     expect(document.querySelector('.mt-st[data-env="data"]')!.classList.contains('off')).toBe(false);
-    expect([...document.querySelectorAll('.mt-card .ladp-live .mt-steps li .t1')].map((e) => e.firstChild!.textContent!.trim())).toEqual(['dev', 'data', 'prod']);
+    expect([...document.querySelectorAll('.mt-card .mt-steps li .t1')].map((e) => e.firstChild!.textContent!.trim())).toEqual(['dev', 'data', 'prod']);
     expect(document.querySelector('.mt-map')!.getAttribute('aria-hidden')).toBe('true');
   });
 

@@ -125,7 +125,7 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=ladder:web'), map: m, cat: null } });
     flushSync();
     // the ladder panel (#600 M15i): the same one Build › Environments and Delivery draw
-    const steps = () => [...document.body.querySelectorAll('.ladp-def .mt-steps > li > .t1')].map((x) => x.textContent);
+    const steps = () => [...document.body.querySelectorAll('.ladp .mt-steps > li > .t1')].map((x) => x.textContent);
     expect(steps()).toEqual(['dev', 'prod']);
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click(); flushSync();
     expect(steps()).toEqual(['prod', 'dev']);
