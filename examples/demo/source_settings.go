@@ -197,6 +197,10 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
 	if p.kind == block.KindLadder {
+		// the map checks the installation's ladder planner runs once the shape is accepted
+		if m, err := block.ParsePlatformMap(c.Edit.Values); err == nil && len(out.Refusals) == 0 {
+			out.Refusals = m.Check()
+		}
 		out.Refusals = append(out.Refusals, demoEnvironmentsUsed(p.was(c.Name), c.Edit.Values)...)
 	}
 	return out, nil

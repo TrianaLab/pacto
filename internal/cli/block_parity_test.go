@@ -796,14 +796,18 @@ func TestLadderRefusalParity(t *testing.T) {
 		"LadderNotLinear":         `{"environments":[{"name":"dev"}],"ladders":[{"name":"web","path":["dev","qa"]}]}`,
 		"LadderCycle":             `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"a","path":["dev","prod"]},{"name":"b","path":["prod","dev"]}]}`,
 		"GateAlreadyOnStep":       `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"web","path":["dev","prod"],"gates":{"dev>prod":["release","cab"]}}]}`,
+		// a step twice in one path is the mistake it makes, never the shape's ParameterOutOfRange
+		"LadderCycle/step twice":                   `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"web","path":["dev","prod","dev"]}]}`,
+		"EnvironmentSelfUpstream/step into itself": `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"web","path":["dev","dev","prod"]}]}`,
 	} {
+		code, _, _ := strings.Cut(name, "/")
 		var values map[string]any
 		_ = json.Unmarshal([]byte(m), &values)
 		args := map[string]any{"kind": "ladder", "name": "acme", "registry": reg, "values": values}
 		cli := s.cli(t, "ladder/acme", "--registry", reg, "--values-json", m)
 		// A refused plan over HTTP (422) answers its draft and intent digest beside its refusals.
 		same(t, name, cli, s.mcp(t, args), s.route(t, args))
-		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
+		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != code {
 			t.Errorf("%s: %+v", name, cli.Refusals)
 		}
 	}

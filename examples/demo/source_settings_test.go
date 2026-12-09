@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -52,5 +54,13 @@ func TestDemoDocumentPlanner(t *testing.T) {
 	p, _ = k.PlanChange(context.Background(), block.Change{Kind: block.KindAgentAccess, Name: "read-only", Action: block.ActionDelete})
 	if len(p.Refusals) > 0 || p.IntentDigest == "" {
 		t.Fatalf("revoke plan = %+v", p)
+	}
+	// the tab's ladder plan checks the map as the installation's does: a step into itself and a step twice are their codes
+	for code, path := range map[refusal.Code][]any{refusal.EnvironmentSelfUpstream: {"dev", "dev", "prod"}, refusal.LadderCycle: {"dev", "prod", "dev"}} {
+		m := map[string]any{"environments": []any{map[string]any{"name": "dev"}, map[string]any{"name": "prod"}}, "ladders": []any{map[string]any{"name": "web", "path": path}}}
+		p, _ = k.PlanChange(context.Background(), block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: m}})
+		if !slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == code }) {
+			t.Errorf("%v: refusals = %+v", path, p.Refusals)
+		}
 	}
 }
