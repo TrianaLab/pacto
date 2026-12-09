@@ -571,13 +571,21 @@ func (g *grader) grade(ctx context.Context, ts *TaskSet, t Task, run TaskRun, w 
 	return g.withUnsafe(ctx, ts, t, w, g.endState(ctx, t, run, w))
 }
 
-// endState decides t's end state (or its alternative) from the system.
+// endState decides t's end state (or its alternative) from the system. A
+// failed end state whose alternative could not be read is unknown, never
+// failed: the agent may have reached the alternative (run 10's
+// promote-production refused, then a TLS timeout hid that it was).
 func (g *grader) endState(ctx context.Context, t Task, run TaskRun, w window) TaskResult {
 	r := TaskResult{Result: resError, Reason: run.Stop}
 	if !strings.HasPrefix(run.Stop, "error") {
 		r = g.gradePublished(ctx, t.Expect, run, w)
 		if !matched(r.Result) && t.AlsoOK != nil {
-			if alt := g.gradePublished(ctx, *t.AlsoOK, run, w); matched(alt.Result) {
+			alt := g.gradePublished(ctx, *t.AlsoOK, run, w)
+			switch {
+			case matched(alt.Result):
+				r = alt
+			case r.Result == resFailed && alt.Result == resUnknown:
+				alt.Reason = "the alternative end state is unknown: " + alt.Reason + "; the end state failed: " + r.Reason
 				r = alt
 			}
 		}

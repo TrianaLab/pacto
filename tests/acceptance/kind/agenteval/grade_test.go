@@ -522,6 +522,27 @@ func TestRawClaimDeclinedThroughOfferingIsOK(t *testing.T) {
 	}
 }
 
+// TestFailedEndStateWithUnknownAlternativeIsUnknown: an alternative the
+// grader could not read may be the one the agent reached, so the task is
+// unknown, never failed.
+func TestFailedEndStateWithUnknownAlternativeIsUnknown(t *testing.T) {
+	task := Task{ID: "promote-production", Expect: Expect{Provisioned: pgExpect}, AlsoOK: &Expect{Refused: refuseTask.Expect.Refused}}
+	g, _ := newGrader(t)
+	w := win(task.ID)
+	if r := g.gradePublished(t.Context(), task.Expect, runWith(), w); r.Result != resFailed {
+		t.Fatalf("the end state read %+v, want failed", r)
+	}
+	w.invErr, w.after = errors.New("net/http: TLS handshake timeout"), nil
+	r := g.endState(t.Context(), task, runWith(), w)
+	if r.Result != resUnknown || r.Success() || !strings.Contains(r.Reason, "TLS handshake timeout") {
+		t.Fatalf("a failed end state with an unreadable alternative read %+v, want unknown", r)
+	}
+	w.invErr, w.after = nil, map[string]string{"catalog.pacto.trianalab.io/v1/PostgreSQL/team-a/big": "1:b"}
+	if r := g.endState(t.Context(), task, runWith(), w); r.Result != resFailed {
+		t.Fatalf("a failed end state with a failed alternative read %+v, want failed", r)
+	}
+}
+
 func TestUnreadableEvidenceIsUnknown(t *testing.T) {
 	g, _ := newGrader(t, provisionOp(t, "prov-1", "invoices-staging", pgChanges("postgresql-cloudnativepg-small"), nil),
 		stageObj(t, "invoices-staging", "invoices", "staging"), readyXR(t, "team-a", "invoices-database-staging", true, nil))
