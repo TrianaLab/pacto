@@ -278,27 +278,36 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 }
 
 // environmentChange is the change from what exists to what is wanted, and
-// false when nothing changes. Its delete removes what the environment
-// composed, unless the offering keeps state (its volumes outlive the
-// environment) or Pacto could not read the offering.
+// false when nothing changes. Only a person's retire (no accepted revision
+// or rung declares it) deletes what the environment composed: of an
+// offering that keeps no state, or of one created temporary, whose plan
+// says the offering's own retention may keep its volume claims. An expiry,
+// a stateful offering created persistent or with no lifetime, and an
+// offering Pacto could not read orphan what was composed.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
 	if in.Offering.Contract != nil {
 		c.Offering = in.Offering.Contract.Service.Offering
 		c.Stateful = in.Offering.Contract.State != nil && in.Offering.Contract.State.Type == contract.StateStateful
-		if !c.Stateful {
-			c.DeletionPolicy = DeletionDelete
-		}
 	}
 	switch {
 	case !wanted && in.Created == nil:
 		return c, false
+	case !wanted && owner != nil:
+		c.Action, c.OfferingDigest, c.Reason = ProvisionDelete, in.Created.OfferingDigest, "expired temporary environment"
+		return c, true
 	case !wanted:
 		c.Action, c.OfferingDigest = ProvisionDelete, in.Created.OfferingDigest
-		c.Destructive, c.Reason = owner == nil, "no accepted revision or rung declares it"
-		if owner != nil {
-			c.Reason = "expired temporary environment"
+		c.Destructive, c.Reason = true, "no accepted revision or rung declares it"
+		switch {
+		case in.Offering.Contract == nil:
+		case !c.Stateful:
+			c.DeletionPolicy = DeletionDelete
+		case in.Created.Lifetime == contract.EnvironmentTemporary:
+			c.DeletionPolicy = DeletionDelete
+			c.Reason += "; retiring a temporary environment deletes the objects it composed; the volume claims of " + statefulParts(in) +
+				" may be retained by the offering's own retention policy, and a retained claim stays in namespace " + c.Namespace + " until someone removes it"
 		}
 		return c, true
 	}
@@ -314,6 +323,24 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 	}
 	c.Action = ProvisionUpdate
 	return c, len(c.Fields) > 0
+}
+
+// statefulParts names the data the offering of in declares it keeps.
+// ponytail: the offering's declared state; the volume claims a composition
+// writes are not read before the plan.
+func statefulParts(in EnvironmentInput) string {
+	c := in.Offering.Contract
+	var about []string
+	for _, kv := range [][2]string{{"scope", c.State.Persistence.Scope}, {"durability", c.State.Persistence.Durability}, {"data criticality", c.State.DataCriticality}} {
+		if kv[1] != "" {
+			about = append(about, kv[0]+" "+kv[1])
+		}
+	}
+	what := "the persistent data of offering " + c.Service.Offering
+	if len(about) > 0 {
+		what += " (" + strings.Join(about, ", ") + ")"
+	}
+	return what
 }
 
 // planEnvironmentOp plans a Stage-less provision of in.Environment: the
