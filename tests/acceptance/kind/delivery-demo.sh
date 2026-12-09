@@ -213,15 +213,13 @@ servers() {
   dns="$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')"
   printf 'search svc.cluster.local cluster.local\nnameserver %s\noptions ndots:5\n' "$dns" > "$IDP_DIR/resolv.conf"
   cp "$KEYS/recorder.pub" "$IDP_DIR/recorder.pub"; chmod 644 "$IDP_DIR/recorder.pub"
-  # the push credential a shared dashboard plans and publishes blocks with: the demo's registry takes anonymous pushes
-  printf '{"auths":{}}\n' > "$IDP_DIR/declare-config.json"; chmod 644 "$IDP_DIR/declare-config.json"
   in_node pacto-e2e-dashboard -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_DASHBOARD_OIDC_CLIENT_SECRET="$DASH_SECRET" -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$dashkc:/kube/config:ro" \
-    -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" -v "$IDP_DIR/declare-config.json:/creds/config.json:ro" \
+    -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
     "$DASH_IMG" dashboard --host 0.0.0.0 --port 3300 --oidc-issuer-url "$DEX_ISSUER" --oidc-client-id pacto-dashboard \
     --oidc-redirect-url "$DASH_URL/auth/callback" --oidc-extra-scopes audience:server:client_id:pacto-cli \
     --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO" --index "$ORG_INDEX" \
-    --audit-repositories "$REG_HOST/story/payments,$REG_HOST/story/orders" --registry "$REG_HOST/story" --declare-registry-config /creds/config.json
+    --audit-repositories "$REG_HOST/story/payments,$REG_HOST/story/orders"
   in_node pacto-e2e-mcp -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_MCP_EXCHANGE_CLIENT_SECRET=mcp-secret -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$mcpkc:/kube/config:ro" \
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
@@ -1202,23 +1200,11 @@ rich_fleet_beat() {
     || fail "the dashboard does not show the organization's fleet"
   pass "the dashboard shows the organization's services and domains, a change moving, its feed and audit events, work to fix and the decisions waiting"
 }
-# crud_beat — the CRUD journeys whose cell is live here
-# (e2e-functional/journeys/crud.spec.ts), signed in as alice: a service's
-# owner and its contact routes plan the service's next version. Each journey
-# plans and closes, so nothing publishes and no later beat sees a change. The
-# journeys name the kind fixture that plays each demo fixture's part (fx in
-# e2e-functional/journeys/lib.ts). The dashboard plans blocks under the story's
-# registry (--registry above) with a push credential of its own
-# (--declare-registry-config): a shared dashboard without one serves no block
-# routes.
-crud_beat() {
-  echo; echo "== in Chromium: a service's owner and contact routes plan its next version"
-  browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && BASE_URL="$DASH_URL/index.html" PW_LOGIN=alice \
-    timeout 600 npx playwright test --config playwright.functional.config.ts crud.spec.ts --grep '\[UC-OWNERS\]' ) \
-    || fail "the CRUD journeys failed on the live dashboard"
-  pass "editing a service's owner and its contact routes plans its next version on the live dashboard"
-}
+# No CRUD beat: this demo's dashboard is a shared one (OIDC), which plans a
+# block only from an inferred subject in the viewer's view, so a declared
+# service's owner is changed in its folder (pacto block plan, then pacto
+# publish), never in this browser. The CRUD journeys (crud.spec.ts) run on the
+# local demo in dashboard-functional.
 # preview_move — a change in flight that no story beat reads: checkout's
 # newest candidate (1.9.0) moves into a preview environment of its own, on
 # autonomous. Its health check asks Mira for preview's spans, which the span
@@ -1489,7 +1475,6 @@ cmd_browser() {
   b9
   history_beat
   metrics_beat
-  crud_beat
   registry_pf
   b10
   b_agent
@@ -1879,7 +1864,7 @@ SHARDS="story browser rollback reach freeze agent"
 shard() {
   case "$1" in
     story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
-    browser) echo "all seed_held b6 rich_fleet_beat b7 b8 b9 history_beat metrics_beat crud_beat" ;;
+    browser) echo "all seed_held b6 rich_fleet_beat b7 b8 b9 history_beat metrics_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
     reach) echo "payments us_bg reach_follow" ;;
     freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;
