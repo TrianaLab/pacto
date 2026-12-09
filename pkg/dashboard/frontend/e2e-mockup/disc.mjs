@@ -5,14 +5,16 @@ const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0';
 const b = await chromium.launch(); const out = []; const isChooser = async (p) => { const h = await p.evaluate(() => location.hash); return (/kind=offering&step=2/.test(h) && /New offering/.test(await p.textContent('#app .ph h1'))) || (/#\/build\/new\?step=1$/.test(h) && /What do you want to create/.test(await p.textContent('#app .ph h1'))) || (/kind=(golden-path|gate)&step=2/.test(h) && /New (golden path|gate)/.test(await p.textContent('#app .ph h1'))); };
-const openCreate = async (p, scope) => { await p.locator(`${scope} [data-createm]`).first().click(); await p.waitForTimeout(200); await p.locator(`.menu-pop a`, { hasText: "Offering" }).first().click(); };
+// what the page shows when Create ▾ cannot be found: the address, the view and whether the engine or a sign-in holds it
+const why = (p) => p.evaluate(() => `${location.hash} view=${document.querySelector('.view.on')?.id || 'none'} h1=${document.querySelector('h1')?.textContent?.trim().slice(0, 30) || 'none'} signin=${!!document.querySelector('#pacto-signin')?.checkVisibility?.()} createm=${document.querySelectorAll('[data-createm]').length}`).catch((e) => e.message);
+const openCreate = async (p, scope) => { await p.locator(`${scope} [data-createm]`).first().click().catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} (${await why(p)})`); }); await p.waitForTimeout(200); await p.locator(`.menu-pop a`, { hasText: "Offering" }).first().click(); };
 const jobs = [];
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
-  await p.goto(BASE + '#/?scope=fleet'); await ENV.loaded(p, 60000).catch(() => {}); await p.waitForTimeout(900); // a loaded runner boots the engine for longer
+  await p.goto(BASE + '#/?scope=fleet'); await ENV.booted(p, 60000); await p.waitForTimeout(900); // a loaded runner boots the engine for longer
   const btn = p.locator('.view.on [data-createm]').first(); out.push(`${w} overview: visible=${await btn.isVisible()}`); await openCreate(p, '.view.on'); await p.waitForTimeout(500); out.push(`${w} overview Create ▾ Offering -> New offering: ${await isChooser(p)}`);
   for (const r of ['#/?scope=me', '#/services/invoices', '#/delivery', '#/metrics', '#/sources']) {
-    await p.goto(BASE + '&n=' + Math.random() + r); await ENV.loaded(p, 60000).catch(() => {}); await p.waitForTimeout(700);
+    await p.goto(BASE + '&n=' + Math.random() + r); await ENV.booted(p, 60000); await p.waitForTimeout(700);
     if (w < 1000) { await p.click('#menu-btn'); await p.waitForTimeout(200); }
     await p.click('.side a[data-route=build]'); await p.waitForTimeout(500);
     await openCreate(p, '#app'); await p.waitForTimeout(500); out.push(`${w} ${r} nav + Create ▾ -> New offering: ${await isChooser(p)}`);
