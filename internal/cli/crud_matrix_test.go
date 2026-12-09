@@ -41,6 +41,7 @@ type crudCell struct {
 
 type crudRow struct {
 	Block  string   `yaml:"block"`
+	Editor string   `yaml:"editor"`
 	Signed string   `yaml:"signed"`
 	Create crudCell `yaml:"create"`
 	Read   crudCell `yaml:"read"`
@@ -260,6 +261,9 @@ func TestCRUDMatrix(t *testing.T) {
 		for _, p := range crudRowProblems(kind, r) {
 			t.Errorf("crud %s %s", kind, p)
 		}
+		for _, p := range crudEditorProblems(t, refs, r) {
+			t.Errorf("crud %s %s", kind, p)
+		}
 		cells := r.cells()
 		for _, op := range crudOps {
 			problems, pending := crudCellProblems(t, refs, cells[op])
@@ -272,6 +276,58 @@ func TestCRUDMatrix(t *testing.T) {
 		}
 	}
 	t.Logf("%d missing CRUD cells:\n%s", len(owed), strings.Join(owed, "\n"))
+}
+
+// crudEditorProblems is what is wrong with a row's one editor (#600 M15i): a kind
+// the dashboard updates names exactly one component that edits it, the one its
+// update control lives in when that control is a component, and nothing else.
+// The frontend's editors.test.ts fails when a second component edits it.
+func crudEditorProblems(t *testing.T, refs *crudRefs, r crudRow) []string {
+	t.Helper()
+	u := r.Update.Dashboard
+	switch {
+	case u == nil && r.Editor == "":
+		return nil
+	case u == nil:
+		return []string{"editor: a kind with no update control in the dashboard names no editor"}
+	case r.Editor == "":
+		return []string{"editor: a kind the dashboard updates names the one component that edits it"}
+	case !strings.HasSuffix(r.Editor, ".svelte"):
+		return []string{"editor: " + r.Editor + " is no component"}
+	case strings.HasSuffix(u.File, ".svelte") && u.File != r.Editor:
+		return []string{fmt.Sprintf("editor: the update control lives in %s, not in the editor %s", u.File, r.Editor)}
+	}
+	if _, ok := refs.file(t, "src/app/"+r.Editor); !ok {
+		return []string{"editor: src/app/" + r.Editor + " is missing"}
+	}
+	return nil
+}
+
+// TestCRUDEditorProblems shows the matrix test fails a kind the dashboard
+// updates with no editor, an editor that is no component or does not exist, and
+// an update control that lives outside the editor.
+func TestCRUDEditorProblems(t *testing.T) {
+	refs := &crudRefs{files: map[string]string{"src/app/views/x.svelte": "x", "src/app/views/y.svelte": "y"}}
+	ctl := func(f string) crudCell { return crudCell{Dashboard: &crudControl{"#/x", f, "x"}} }
+	for _, c := range []struct {
+		name string
+		row  crudRow
+		want string
+	}{
+		{"one editor", crudRow{Editor: "views/x.svelte", Update: ctl("views/x.svelte")}, ""},
+		{"a helper module's control", crudRow{Editor: "views/x.svelte", Update: ctl("data/api/x.ts")}, ""},
+		{"no update, no editor", crudRow{}, ""},
+		{"no editor", crudRow{Update: ctl("views/x.svelte")}, "names the one component"},
+		{"editor without update", crudRow{Editor: "views/x.svelte"}, "names no editor"},
+		{"elsewhere", crudRow{Editor: "views/x.svelte", Update: ctl("views/y.svelte")}, "not in the editor"},
+		{"no component", crudRow{Editor: "data/api/x.ts", Update: ctl("data/api/x.ts")}, "is no component"},
+		{"missing", crudRow{Editor: "views/z.svelte", Update: ctl("data/api/x.ts")}, "is missing"},
+	} {
+		joined := strings.Join(crudEditorProblems(t, refs, c.row), "; ")
+		if c.want == "" && joined != "" || c.want != "" && !strings.Contains(joined, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, joined, c.want)
+		}
+	}
 }
 
 // TestCRUDCellProblems shows the matrix test fails a cell with no control
