@@ -120,6 +120,20 @@ test.describe('UC-SERVICE', () => {
     await st.getByRole('button', { name: 'Models' }).click();
     await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
   });
+  test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Models list', async ({ page }) => {
+    await open(page, '#/build?focus=ladder:test%3Eprod');
+    const st = view(page).locator('.iso-stage').first();
+    await expect(st, 'the ladder stands in isometric').toBeVisible();
+    await expect(st.locator('[aria-label^="Platform map (environments in promotion order) test → prod"]'), 'the ladder model is named as the platform map').toHaveCount(1);
+    const svg = st.locator('svg.iso-svg .vp');
+    const t0 = await svg.getAttribute('transform');
+    await st.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the ladder' }).not.toBe(t0);
+    await st.getByRole('button', { name: 'Fit' }).click();
+    await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole ladder back' }).toBe(t0);
+    await st.getByRole('button', { name: 'Models' }).click();
+    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+  });
   test('[UC-SERVICE] happy: a service shows its claims, what is around it, its audit log and cost', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
     await expect(title(page)).toContainText(SVC);

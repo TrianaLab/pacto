@@ -34,8 +34,8 @@ asymmetry:
   - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
-  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy) extra button:Review and publish( > .+)?$' }
-  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^(delivery|delivery-stages|delivery-autonomy) extra button:Withdraw( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Review and publish( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Withdraw( > .+)?$' }
   - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
@@ -62,7 +62,7 @@ asymmetry:
   # waves gate where the mockup's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
   - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
-  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
   # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)
@@ -70,13 +70,23 @@ asymmetry:
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
   # an interface's and an adapter's CRUD (#600 M15b): Import, Edit, and Retire, Delete and Show in Audit log in the page's
   # menu (crud.spec.ts CRUD: interfaces and adapters)
-  - { spec: UC-INTERFACES, asserts: 'Import an interface plans the copy by digest', match: '^offerings extra button:Import an interface( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'Import an interface plans the copy by digest', match: '^(offerings|x-offerings-cat) extra button:Import an interface( > .+)?$' }
+  # a block's published version rows fold into <published versions> (asym.mjs): the demo's offerings carry revisions where
+  # the mockup's routes draw none, the real settings rows stay named (UC-SETTINGS lists them), and the Crossplane inspector
+  # names each producer by its pinned reference where the mockup lists its versions
+  - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^(offering|offerings|x-offerings-cat) extra button:<published versions>$' }
+  - { spec: UC-SETTINGS, asserts: 'is current', match: '^(settings|x-settings-breakglass) missing button:<published versions>$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'each producer names its pinned reference', match: '^x-sources-crossplane missing button:<published versions>$' }
+  # an entity's Audit log draws its newest object's chain: the demo's mesh source has one, its referrers named by their signer
+  - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^source extra button:<data rows>$' }
+  # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
+  - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) test → prod.*)$' }
   - { spec: UC-INTERFACES, asserts: 'Import an adapter on an interface page plans the copy', match: '^x-interface extra button:Import an adapter( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^x-(adapter|interface) extra button:Edit( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface) extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
   # the List fold's table numbers its pages only past 50 services: the mockup's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
-  - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^home(-[a-z]+)? missing button:<data rows>$' }
+  - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
   # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the mockup's second service is drawn flat
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
   # an agent access row with more than one identity revokes each one from the row's menu; the mockup's rows hold one
