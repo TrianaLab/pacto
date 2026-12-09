@@ -83,7 +83,9 @@ echo "  [$n \$(( \$(date +%s)-s ))s]" >> $D/$k.$n.out; echo "$n \$(( \$(date +%s
 EOF
   i=$((i+1)); done
 # longest first (seconds from the last full run, kept in ART/run-times), so the slowest job never starts last
-for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 bash
+for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; [ "$n" = bench ] && continue; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 bash
+# the bench measures frame times: it runs last and alone, so no other job's browser shares the machine with it
+for f in "$D"/*.bench.sh; do [ -e "$f" ] && bash "$f"; done
 fi
 [ -z "$ONLY$KEEP" ] && cat "$D"/*.meta | cut -d' ' -f1,2 > "$ART/run-times.new" && mv "$ART/run-times.new" "$ART/run-times"
 cat "$D"/*.out
