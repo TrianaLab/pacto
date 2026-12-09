@@ -388,7 +388,7 @@ export async function withEntries(o: Off | null): Promise<Off | null> {
 // The Code view of an offering (the mockup's codeFor offerings): its own declaration and what a service adds to its
 // contract to request it, the snippet the server writes. Either one alone when the other is not read.
 export function offeringCode(o: Off, decl: Off['decl'], cmd: string, mcp: string): CodeSpec | null {
-  const files: CodeFile[] = [...(decl ? [{ name: 'offering.yaml', kind: 'the offering, as its provider publishes it', text: decl.text }] : []), ...(o.snippet ? [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] : [])];
+  const files: CodeFile[] = [...(decl ? [{ name: 'offering.yaml', kind: 'the offering, as its platform team publishes it', text: decl.text }] : []), ...(o.snippet ? [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] : [])];
   return files.length ? { title: o.n, ref: o.snippet?.ref ?? o.ref ?? o.n, digest: o.snippet?.digest ?? decl?.digest, cmd, mcp, files } : null;
 }
 
