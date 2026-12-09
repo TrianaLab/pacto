@@ -198,6 +198,7 @@ jobs:
     names: [go-http-postgres, kafka-topic]
     globals: [mGet, mGraph]
     real: 'the platform map read from the block and delivery reads through the page'
+    realjob: 'cv-test.real.mjs: each environment one station with its counts, each ladder one line with one pattern and its legend chip highlighting it; a station, a gate and a ladder zoom with the focus in the address and every way out (corner button, Esc, breadcrumb, Back, Enter from the keyboard); List searches the blocks; Code marks the focused environment or ladder and refuses a step into itself (EnvironmentSelfUpstream) and a step twice (LadderCycle); axe and detectors at 1440, 1024 and 390 in both themes'
   - job: nav-test
     file: nav-test.mjs
     class: generic
@@ -285,6 +286,7 @@ jobs:
     checks: 'full screen as one surface, Showing listbox, live part in the first screen, one metro component, Data sources as one diagram'
     routes: [build, delivery, graph, sources]
     names: [eu-prod, us-west]
+    realjob: 'r8-test.real.mjs: the fleet map full screen is one surface and Home opens it (Full screen, Esc, f); the Showing listbox orders Everything, your teams, the other teams and narrows as you type; one metro component in Build and Delivery; the live parts in the first screen at 1440 and 390; Data sources one diagram with Pacto in the middle, a kind''s zoom six instances at a time with a search, Fix and Disconnect on each source and its page one click away, Install it only where Crossplane is not seen'
   - job: audit-test
     file: audit-test.mjs
     class: mock-only

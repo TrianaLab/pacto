@@ -1,5 +1,6 @@
 import * as ENV from './env.mjs';
 import { arrivesGate } from './arrives.mjs'; await arrivesGate('r8-test'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
+import { realGate } from './real.mjs'; await realGate('r8-test'); // on the real build: the same behaviours on the demo's data (r8-test.real.mjs)
 // Round 8: full screen is one surface; Home → full screen; Showing listbox search + order; live part in the first screen;
 // one metro component in Build and Delivery; Data sources is one diagram.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */

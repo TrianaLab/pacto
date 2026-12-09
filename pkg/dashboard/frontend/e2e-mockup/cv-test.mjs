@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('cv-test'); // on the real build: the same behaviours read through the page (cv-test.real.mjs)
 // Build: the platform map as a metro map (stations = environments once, lines = ladders), inspector detail, drop refusals in
 // place, ladders as ordered steps, delete through the kernel, Map | List, Visual <-> Code; axe + detectors. Concurrent contexts.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
