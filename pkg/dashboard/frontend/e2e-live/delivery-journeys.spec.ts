@@ -135,9 +135,10 @@ test('History: carol reads the impact verdict prod/payments recorded and the rev
   const h = await api(page, '/api/delivery/history?namespace=prod&stage=payments');
   const body = JSON.stringify(h.body);
   expect(body, 'the history records the impact verdict').toMatch(/"impact":/);
-  // a revision is named by its key (<service>@<digest>), as a fleet reference's key or as a record's revision string, in
-  // whatever order the reference's fields come
-  const key = (body.match(/"(?:key|revision)":"([^"]+@sha256:[0-9a-f]{64})"/) ?? [])[1] ?? '';
+  // a revision is named by its key (<service>@<digest>): a fleet reference's key, a record's revision string or the value
+  // the history's revisions map gives an artifact digest, in whatever order the fields come
+  const m = body.match(/"(?:key|revision)":"([^"]+@sha256:[0-9a-f]{64})"|"sha256:[0-9a-f]{64}":"([^"]+@sha256:[0-9a-f]{64})"/);
+  const key = m?.[1] ?? m?.[2] ?? '';
   paymentsService = key.slice(0, key.lastIndexOf('@'));
   expect(paymentsService).not.toBe('');
 });
