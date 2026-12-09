@@ -9,6 +9,8 @@ describe('refusalOf and whyText (frontend-16)', () => {
   });
   it('says a dashboard with no block routes has no registry, never a bare 404', () => {
     expect(refusalOf(new ApiError(404, 'not found')).code).toBe('NoRegistry');
+    // a subject the kernel does not find answers 404 with its code: that refusal, never NoRegistry
+    expect(refusalOf(new ApiError(404, 'no service payments-reconciler', 'NotFound')).code).toBe('NotFound');
   });
   it('reads a refusal object as it is, and anything else as Unknown', () => {
     expect(refusalOf({ code: 'PlanStale', message: 'replan' })).toEqual({ code: 'PlanStale', message: 'replan' });
