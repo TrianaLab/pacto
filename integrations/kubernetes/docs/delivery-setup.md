@@ -808,7 +808,9 @@ composes nothing (`MemberChartUnpinned`). Each composite lives in its own
 namespace, `pacto-env-<environment>`, with the admin kubeconfig and its copy
 `<environment>-kubeconfig`; Pacto reads no Secret there. Who may write in that
 namespace is in
-[Environment namespaces](access-and-security.md#environment-namespaces).
+[Environment namespaces](access-and-security.md#environment-namespaces). An
+object another writer created under a name the composition uses keeps the composite unready until it is removed
+([troubleshooting](troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)).
 
 ### The vcluster reference composition
 

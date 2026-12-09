@@ -218,12 +218,13 @@ unready and its events name the object:
 kubectl get events -n <namespace> --field-selector involvedObject.name=<composite>
 ```
 
-Remove the object and the composition creates its own. In
-`pacto-env-<environment>` a person's delete is refused too: delete the
-composite first, then the object as Crossplane core, which needs impersonation
-rights (`kubectl delete --as system:serviceaccount:<crossplane-namespace>:crossplane`),
+Remove it and the composition creates its own. In
+`pacto-env-<environment>` a person's delete is refused too: delete the composite
+first, then the object as Crossplane core, which needs impersonation rights
+(`kubectl delete --as system:serviceaccount:<crossplane-namespace>:crossplane`),
 then create the composite again. For a release that reads values from a Secret
-or ConfigMap, set the values in the release's own spec in the composition.
+or ConfigMap, set the values in the release's own
+spec in the composition.
 
 </section>
 <section data-for="optin" data-kicker="Turn it on" markdown>

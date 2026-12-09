@@ -37,7 +37,7 @@ enums:
       api: [Block.InstallDetail.level]
       chart: "n/a: the chart's profile is the settings kind's level (settings-level's chart home); block.LevelOf maps it to the installation level"
       dashboard: "pending: #600"
-      docs: [docs/producers.md]
+      docs: [docs/contract-reference/index.md]
   renders-on:
     model: kinds.offering.relations.renders_on.to
     values: [workload, control-plane]
@@ -48,7 +48,7 @@ enums:
       api: [BlockDetail.rendersOn, BlockView.rendersOn, Delivery.ProvisionChange.rendersOn]
       chart: "n/a: no installation setting picks where an offering renders"
       dashboard: "pending: #600"
-      docs: [docs/producers.md]
+      docs: [docs/contract-reference/index.md]
   source-type:
     model: kinds.source.types
     values: [argocd, backstage, ci, cloud-inventory, cost, crossplane, flux, grafana, kubernetes, pacto-installation, registry, terraform-state]
@@ -59,7 +59,7 @@ enums:
       api: "n/a: the type is the document's type field, closed by its schema (GET /api/block/get?detail=schema)"
       chart: "n/a: sources are source blocks, never chart values"
       dashboard: "pending: #600"
-      docs: [docs/building-blocks.md]
+      docs: [docs/contract-reference/index.md]
   block-kind:
     model: kinds.*.id
     values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception, interface, adapter]
@@ -80,7 +80,7 @@ enums:
       api: "n/a: POST /api/block/plan takes the kind in its block argument and refuses an unknown one with ArgumentInvalid"
       chart: [blocks.publishers.kinds]
       dashboard: "pending: #600"
-      docs: [docs/building-blocks.md]
+      docs: [docs/contract-reference/index.md]
   block-action:
     model: kinds.*.lifecycle
     values: [edit, delete, retire]
@@ -130,7 +130,7 @@ enums:
       api: "n/a: the type is the gate document's type field, closed by its schema (GET /api/block/get?detail=schema)"
       chart: "n/a: gates are policy blocks, never chart values"
       dashboard: "pending: #600"
-      docs: [docs/building-blocks.md]
+      docs: [docs/contract-reference/index.md]
   impact-gate-unknown:
     model: kinds.gate.types.impact.fields.unknown
     values: [hold, holdAndNotify]
@@ -141,7 +141,7 @@ enums:
       api: "n/a: the impact gate's unknown field, closed by the gate document's schema (GET /api/block/get?detail=schema)"
       chart: "n/a: a gate's field, never a chart value"
       dashboard: "pending: #600"
-      docs: [docs/building-blocks.md]
+      docs: [docs/contract-reference/index.md]
   settings-level:
     model: kinds.settings.relations.level.to
     values: [observe, govern, platform]
@@ -156,7 +156,7 @@ enums:
       api: "n/a: the level is the settings document's profile, closed by its schema (GET /api/block/get?detail=schema)"
       chart: [profile]
       dashboard: "pending: #600"
-      docs: [integrations/kubernetes/docs/profiles.md]
+      docs: [integrations/kubernetes/docs/installation.md]
   settings-scope:
     model: kinds.settings.relations.scope.to
     values: [cluster, namespace]
@@ -167,7 +167,7 @@ enums:
       api: "n/a: the scope is the settings document's scope, closed by its schema (GET /api/block/get?detail=schema)"
       chart: [scope]
       dashboard: "pending: #600"
-      docs: [integrations/kubernetes/docs/profiles.md]
+      docs: [integrations/kubernetes/docs/installation.md]
   vulnerability-threshold:
     model: kinds.settings.relations.vulnerability_threshold.to
     values: [critical, high, medium, low]
@@ -178,7 +178,7 @@ enums:
       api: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (POST /api/block/plan); POST /api/delivery/plan cites the one it applied in the pacto.vulnerabilities verdict"
       chart: [vulnerabilities.severityThreshold]
       dashboard: "pending: #600"
-      docs: [docs/vulnerabilities.md]
+      docs: [docs/operational-graph-reference.md]
   vex-status:
     model: kinds.vex-statement.schema_source
     values: [notAffected, affected, fixed, underInvestigation]
@@ -189,7 +189,7 @@ enums:
       api: [Fleet.AffectedVEX.status]
       chart: "n/a: a VEX statement's field, never a chart value"
       dashboard: "pending: #600"
-      docs: [docs/vulnerabilities.md]
+      docs: [docs/operational-graph-reference.md]
 
 # distinct: surface enums that share values with a model enum but name
 # another concept, each with why.
