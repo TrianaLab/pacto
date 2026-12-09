@@ -861,7 +861,9 @@ func TestAgentEvalSeedSourcePublisher(t *testing.T) {
 		t.Errorf("no publisher trusts %s.pub, the key source_publish signs with, for kind source: %+v", signer[1], trust.Publishers)
 	}
 	if !judges("upstream.pub", block.KindInterface) || !judges("upstream.pub", block.KindAdapter) ||
-		!slices.ContainsFunc(trust.Publishers, func(p block.Publisher) bool { return p.Key == byFile["upstream.pub"] && p.AttestsFor(block.KindAdapter) }) {
+		!slices.ContainsFunc(trust.Publishers, func(p block.Publisher) bool {
+			return p.Key == byFile["upstream.pub"] && p.AttestsFor(block.KindAdapter)
+		}) {
 		t.Errorf("the upstream key no longer publishes interfaces and adapters and attests adapters: %+v", trust.Publishers)
 	}
 	if !strings.Contains(body("trust"), `--set-json "blocks.publishers=$(eval_publishers)"`) {
