@@ -30,15 +30,18 @@
   // the steps a Continue was tried on live in the draft, as the mockup's do, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});
 
-  // a later step with nothing picked opens step 1 and says why, as the mockup's gate note does
-  const gated = $derived(builds && step > 1 && !d.pick);
-  const at = $derived(gated ? 1 : step);
-  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
-
   const found = $derived(cfFound(k, cat, where, releases ?? []));
   const starters = $derived(cfStarters(k));
-  // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
-  $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
+  // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
+  // src:id names one source exactly (run:postgres-legacy, a running release)
+  const named = (x: CfPick) => x.id === use || `${x.src}:${x.id}` === use;
+  const useIt = $derived(use && !d.pick ? found.find(named) ?? starters.find(named) : undefined);
+  $effect(() => { const it = useIt; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
+
+  // a later step with nothing picked opens step 1 and says why, as the mockup's gate note does (a ?use= pick lands first)
+  const gated = $derived(builds && step > 1 && !d.pick && !useIt);
+  const at = $derived(gated ? 1 : step);
+  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
   // whether the name is already declared, read for the name alone (never the whole catalog); null until it answers or
   // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
   // says the answer once it lands, so a check that depends on it waits for it)

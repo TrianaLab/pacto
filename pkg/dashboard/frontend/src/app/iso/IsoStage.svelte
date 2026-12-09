@@ -117,7 +117,7 @@
 {#snippet mini(kind: string, st: St)}<svg width="64" height="54" viewBox="{-1.45 * U} {-1.75 * U} {2.9 * U} {2.45 * U}" aria-hidden="true"><g class="iso-n s-{st}{kind === 'external' ? ' ext' : ''}"><use href="#iso-m-{kind}" /></g></svg>{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="iso-stage {cls}" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
-  <svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
+  <div class="iso-vp" inert={leg} data-vqa-overlay={leg ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <defs>{#each defs() as [kk, list] (kk)}<g id="iso-m-{kk}">{@render shapes(list)}</g>{/each}{#each EDGE_CLS as c (c)}<marker id="iso-a-{c}" class="iso-mk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" style="--ec:{EDGE_COL[c]}"><path d="M0,0L10,5L0,10z" /></marker>{/each}</defs>
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
@@ -132,7 +132,7 @@
       {/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
-  </svg>
+  </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>Map</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button></div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>

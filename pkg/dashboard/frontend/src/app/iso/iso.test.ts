@@ -23,9 +23,19 @@ const build = (id: string, c: Case): Scene => {
   ladderStack({ add: (o) => { o.id = nodes.length; nodes.push(o); return o; }, plats, edges, ...structuredClone(c.stack!) });
   return { nodes, plats, edges, label: id };
 };
-// The one deliberate difference from the copy: a model's name says what its plate shows under the name (its version range),
-// so the name a screen reader hears contains the words on screen (axe label-content-name-mismatch); geo.ts names it so.
-const named = (vp: Element) => { for (const g of vp.querySelectorAll('g.iso-n[aria-label]')) { const k = g.querySelector(':scope > .pl > text.k')?.textContent; if (k) g.setAttribute('aria-label', g.getAttribute('aria-label')!.replace(/, ([^,]+)$/, ` ${k}, $1`)); } return vp; };
+// The one deliberate difference from the copy: a model's name holds the words its plate shows (axe
+// label-content-name-mismatch): the name as the plate draws it, its version range, its state, and the whole name after them
+// when the plate shortened it; geo.ts names it so.
+const named = (vp: Element) => {
+  for (const g of vp.querySelectorAll('g.iso-n[aria-label]')) {
+    const [t, k] = [...g.querySelectorAll(':scope > .pl > text')].map((x) => x.textContent ?? '');
+    if (t == null) continue;
+    const a = g.getAttribute('aria-label')!, cut = a.lastIndexOf(', '), at = a.indexOf(t.replace(/…$/, ''));
+    const full = a.slice(at, cut);
+    g.setAttribute('aria-label', `${a.slice(0, at)}${t}${k ? ' ' + k : ''}${a.slice(cut)}${t !== full ? `, full name ${full}` : ''}`);
+  }
+  return vp;
+};
 const svgOf = (html: string) => { const t = document.createElement('template'); t.innerHTML = `<svg><g class="vp">${html}</g></svg>`; return named(t.content.querySelector('.vp')!); };
 
 let app: ReturnType<typeof mount> | undefined;

@@ -143,6 +143,9 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
 
 /* ── Scene: platforms, conduits, then models back to front, in one SVG. Labels go through one collision pass:
    a label that would touch another label, a model or a platform name slides along its conduit or waits for hover. ── */
+// a model's accessible name holds the words its plate shows (axe label-content-name-mismatch): the name as the plate
+// draws it, its second line, its state, and the whole name after them when the plate shortened it
+const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}${shown !== n.name ? `, full name ${n.name}` : ''}`;
 export function scene(sc: Scene): Layout {
   const { plats, nodes, edges } = sc; const labels = sc.plates !== false; const occ = Occ(); const vbq: Q[] = [];
   nodes.forEach((n, i) => { n.id ??= i; if (!M[n.kind]) n.kind = 'service'; });
@@ -198,7 +201,7 @@ export function scene(sc: Scene): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : `${M[n.kind][1]} ${n.name}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}`, sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i]?.text), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
