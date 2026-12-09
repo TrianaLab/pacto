@@ -1709,7 +1709,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .cv-ed .cv-hl { position: absolute; inset: 0; overflow: hidden; color: var(--c-text); pointer-events: none; }
 .cv-ed textarea { position: relative; display: block; inline-size: 100%; min-block-size: 22rem; resize: vertical; background: transparent; color: transparent; caret-color: var(--c-text); overflow-x: hidden; }
 .cv-ed textarea:focus-visible { outline: var(--focus-ring); outline-offset: 0; }
-.cv-hl .yk { color: var(--c-accent); } .cv-hl .c { color: var(--c-text-3); font-style: italic; } .cv-hl .cl.bad { background: var(--c-err-bg); box-shadow: var(--shadow-inset-3px-0-var-c-err); }
+.cv-hl .cl.foc { background: var(--c-accent-bg); } .cv-hl .yk { color: var(--c-accent); } .cv-hl .c { color: var(--c-text-3); font-style: italic; } .cv-hl .cl.bad { background: var(--c-err-bg); box-shadow: var(--shadow-inset-3px-0-var-c-err); }
 .cv-errs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); }
 .pk-q { max-inline-size: 28rem; } .pk-g { margin-top: 14px; } .pk-g .h4 { margin: 0 0 4px; } /* the offering picker: every offering, grouped, with why the others are unavailable */
 .pk-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 8px; }

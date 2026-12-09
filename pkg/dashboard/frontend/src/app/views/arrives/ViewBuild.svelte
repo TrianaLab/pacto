@@ -101,6 +101,9 @@
   const yaml = $derived(M ? mapYaml(M, d) : '');
   let draft = $state<string | null>(null);
   const src = $derived(draft ?? yaml);
+  // Code reflects the focused environment or ladder: its name and the line under it are marked (the mockup's cvInner)
+  const focNm = $derived(!code || !M ? '' : F?.env ? nmOf(F.env) : F?.ladder ? M.ladders.find((l) => l.id === F.ladder)?.name ?? '' : '');
+  const focL = $derived.by(() => { const s = new Set<number>(); if (focNm) src.split('\n').forEach((l, i) => { if (l.trim() === `- name: ${slugName(focNm)}`) { s.add(i); s.add(i + 1); } }); return s; });
   // the plan of the map draft, and the publish of exactly the declarations it planned
   const flow = createBlockFlow(() => { const c = M ? ladderChange(M, d, src) : null; return !c ? { code: 'NotFound', message: 'Pacto could not read the platform map.' } : 'code' in c ? c : [c]; });
   const plan = $derived(flow.plan);
@@ -268,8 +271,8 @@
     {#if !cat}<p class="more">Pacto could not read the catalog: its offerings are unknown, not none.</p>{/if}
   </aside>
   {#if code}
-    <section class="cv-main cv-codem" aria-labelledby="cvc-h"><h2 id="cvc-h" class="h4">Draft declarations <span class="more">edit them here; the map follows</span></h2>
-      <div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => { if (map) void preview(); }, 600); }}></textarea></div>
+    <section class="cv-main cv-codem" aria-labelledby="cvc-h"><h2 id="cvc-h" class="h4">Draft declarations <span class="more">{focNm && focL.size ? `${focNm} is highlighted; edit anything, the map follows` : 'edit them here; the map follows'}</span></h2>
+      <div class="cv-ed"><HlYaml text={src} foc={focL} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => { if (map) void preview(); }, 600); }}></textarea></div>
       <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{e.code}</b> {e.message}</li>{:else}{#if plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{busy ? 'Checking…' : 'Not checked yet: edit the declarations or Preview the impact to check them.'}</li>{/if}{/each}</ul>
     </section>
   {:else}
