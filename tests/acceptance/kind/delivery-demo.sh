@@ -213,13 +213,15 @@ servers() {
   dns="$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')"
   printf 'search svc.cluster.local cluster.local\nnameserver %s\noptions ndots:5\n' "$dns" > "$IDP_DIR/resolv.conf"
   cp "$KEYS/recorder.pub" "$IDP_DIR/recorder.pub"; chmod 644 "$IDP_DIR/recorder.pub"
+  # the push credential a shared dashboard plans and publishes blocks with: the demo's registry takes anonymous pushes
+  printf '{"auths":{}}\n' > "$IDP_DIR/declare-config.json"; chmod 644 "$IDP_DIR/declare-config.json"
   in_node pacto-e2e-dashboard -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_DASHBOARD_OIDC_CLIENT_SECRET="$DASH_SECRET" -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$dashkc:/kube/config:ro" \
-    -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
+    -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" -v "$IDP_DIR/declare-config.json:/creds/config.json:ro" \
     "$DASH_IMG" dashboard --host 0.0.0.0 --port 3300 --oidc-issuer-url "$DEX_ISSUER" --oidc-client-id pacto-dashboard \
     --oidc-redirect-url "$DASH_URL/auth/callback" --oidc-extra-scopes audience:server:client_id:pacto-cli \
     --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO" --index "$ORG_INDEX" \
-    --audit-repositories "$REG_HOST/story/payments,$REG_HOST/story/orders" --registry "$REG_HOST/story"
+    --audit-repositories "$REG_HOST/story/payments,$REG_HOST/story/orders" --registry "$REG_HOST/story" --declare-registry-config /creds/config.json
   in_node pacto-e2e-mcp -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_MCP_EXCHANGE_CLIENT_SECRET=mcp-secret -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$mcpkc:/kube/config:ro" \
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
@@ -1206,7 +1208,9 @@ rich_fleet_beat() {
 # plans and closes, so nothing publishes and no later beat sees a change. The
 # journeys name the kind fixture that plays each demo fixture's part (fx in
 # e2e-functional/journeys/lib.ts). The dashboard plans blocks under the story's
-# registry (--registry above): with none it serves no block routes (NoRegistry).
+# registry (--registry above) with a push credential of its own
+# (--declare-registry-config): a shared dashboard without one serves no block
+# routes.
 crud_beat() {
   echo; echo "== in Chromium: a service's owner and contact routes plan its next version"
   browser_ready
