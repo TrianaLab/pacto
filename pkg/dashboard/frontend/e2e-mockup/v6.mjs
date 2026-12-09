@@ -13,7 +13,7 @@ const crash = (e) => ok(false, 'crashed: ' + e.message.split('\n')[0] + ' ' + ((
 const isPrompt = (t, w) => ok(!/mcpServers|https?:\/\/pacto\.acme\.io\/mcp|pacto mcp --dashboard|"url"/.test(t) && /## Goal/.test(t) && /## Must not/.test(t), 'task prompt, no connect config: ' + w);
 const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP tools/.test(t), 'no task text in connect copy: ' + w);
 const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
-try { await p.goto(BASE + R('#/services/invoices')); await p.waitForTimeout(900);
+try { await p.goto(BASE + R('#/services/invoices')); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
 ok(!(await p.$('.prob-row [data-ap]')), 'no second copy button on a row'); ok((await p.$$('.prob-row .ap button')).length === (await p.$$('.prob-row')).length, 'one prompt button per row');
 await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
 await viaDrawer('.apall', 'fixall');
