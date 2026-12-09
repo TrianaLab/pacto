@@ -6,7 +6,8 @@ import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
 import { scene, ladderStack, sat, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
-import { neighbourhood, deliveryRungs, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { isoDlv } from '../data/api/delivery.ts';
 import { canonAll } from '../kit/canon.ts';
 import { measure } from '../kit/focus.ts';
 
@@ -101,7 +102,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
-    rows: [{ env: 'prod', cluster: 'eu', held: false, unknown: false }, { env: 'dev', cluster: 'this cluster', held: false, unknown: false }, { env: 'staging', cluster: 'eu', held: true, unknown: false }] };
+    rows: [{ env: 'prod', cluster: 'eu', held: false, unknown: false, ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', held: false, unknown: false, ver: '' }, { env: 'staging', cluster: 'eu', held: true, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' };
   it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {
     const t = (env: string, version: string) => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     const d = deliveryRungs(svc({ dlv, targets: [t('staging', '1.2.0'), t('prod', '1.1.0')] }))!;
@@ -112,6 +113,33 @@ describe('the scenes on real data', () => {
     expect(d.rungs[0].clusters![0]).toMatchObject({ name: 'this cluster', state: 'unknown', href: null });
     expect(deliveryRungs(svc())).toBeNull();
     expect(stagesScene(svc({ dlv })).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/stages/checkout/dev', '#/stages/checkout/staging', '#/stages/checkout/prod']);
+  });
+  it('ladderRows: each rung in ladder order opens its Stage, with the gate into it, its versions and its worst compliance', () => {
+    const t = (env: string, version: string, comp = 'Compliant') => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp, env, version, match: 'exact', findings: 0, first: '' });
+    const L = ladderRows(svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] }))!;
+    expect(L.from).toBe('stages');
+    expect(L.rows.map((r) => [r.env, r.href, r.vers, r.comp, r.gate?.tone ?? null])).toEqual([
+      ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'warn']]);
+    expect(L.rows[0].clusters).toEqual([{ name: 'this cluster', href: '' }]);
+  });
+  it('with no Stage read, the rungs are where its targets run: each opens its target, no gate, and the scenes say so', () => {
+    const t = (env: string, cluster: string, comp: string) => ({ key: `u/${env}/Deployment/checkout`, name: 'checkout', cluster, ns: env, state: 'ok', comp, env, version: '1.2.0', match: 'exact', findings: 0, first: '' });
+    const targets = [t('staging', 'production', 'Compliant'), t('production', 'production', 'NonCompliant'), { ...t('', 'production', 'Unknown'), key: 'u/x/Deployment/checkout' }];
+    const env = { environments: [], ladders: [{ id: 'l', name: 'default', stations: ['staging', 'production'], services: 0, provenance: 'declared', source: '', segments: [{ from: 'staging', to: 'production', gates: [{ type: 'approval', state: 'holding', rule: 'one approval' }] }] }] };
+    const d = isoDlv(env as never, 'checkout', targets);
+    expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
+    expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
+    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no promoter here/);
+    const m = svc({ dlv: d, targets });
+    const L = ladderRows(m)!;
+    expect(L.rows.map((r) => [r.env, r.stage, r.href, r.comp, r.gate])).toEqual([['staging', false, '#/targets/u/staging/Deployment/checkout', 'Compliant', null], ['production', false, '#/targets/u/production/Deployment/checkout', 'NonCompliant', null]]);
+    const R = deliveryRungs(m)!;
+    expect(R.rungs.map((r) => [r.env.state, r.env.href, r.stages!.length, r.targets!.length])).toEqual([['ok', '#/targets/u/staging/Deployment/checkout', 0, 1], ['breaking', '#/targets/u/production/Deployment/checkout', 0, 1]]);
+    // the neighbourhood draws them too, and the Stage page scene opens the targets, never a Stage that is not there
+    expect(neighbourhood(m).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.label)).toEqual(['staging', 'production']);
+    const sc = stagesScene(m);
+    expect(sc.plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/targets/u/staging/Deployment/checkout', '#/targets/u/production/Deployment/checkout']);
+    expect(sc.note).toContain('No Stage delivers checkout');
   });
   it('draws a Build ladder with its declared offerings and the services that provide them', () => {
     const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'held' }] }], [{ n: 'redis', v: '7', life: 'active', prov: 'declared', src: 'provided by cache-svc' }, { n: 'seen', v: '', life: 'unknown', prov: 'inferred', src: '' }]);

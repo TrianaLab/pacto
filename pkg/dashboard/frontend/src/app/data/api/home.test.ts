@@ -136,13 +136,14 @@ describe('home data: the palette index', () => {
 
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
     // the palette's commands (the mockup's paletteIndex actions) stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
     vi.useRealTimers();
   });

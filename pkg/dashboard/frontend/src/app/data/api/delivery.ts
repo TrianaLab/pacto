@@ -29,7 +29,8 @@ export type Gate = { type: string; label: string; state: string; rule: string; s
 export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
-export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
+// svcs: the services with a Stage in it, each opening its Stage page (the station's dialog lists them)
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[]; svcs?: string[] };
 // held: the changes waiting at each step's gates now, by <from>><to> (the mockup's "would hold N"); unset when none waits
 // gatesRead: the platform map and its gate blocks were read, so each gate's block is known (a plan of the map keeps them)
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
@@ -44,7 +45,8 @@ export type Tok = {
   g?: 'err';
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
-export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
+// stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
+export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string };
 // a promote asks to confirm where the change lands (the mockup's per-type verb); every other held change asks to approve
 const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
 export type DlvModel = {
@@ -127,19 +129,29 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
       ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
       envs: [...byName.values()], ladders: on.map((l) => l.id),
       places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'this cluster'}/${x.namespace}`))].sort(),
+      svcs: [...new Set(rows.filter((x) => x.environment === id && x.service).map((x) => x.service))].sort(),
     };
   });
   return { rungs, ladders };
 }
 
-// The delivery read the isometric scenes draw (#600 M15e): one service's Stages (the environment each delivers to, the
-// cluster it runs on, whether it holds or Pacto cannot tell) and the ladder they follow with its gates per step. A Stage
-// that names no cluster runs where Pacto runs, as graphOf says.
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean }[] };
-export function isoDlv(env: Env, service: string): IsoDlv {
-  const rows = (env.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown }));
-  const lad = graphOf(env).ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
-  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows };
+// The delivery read a service's ladder draws (#600 M15e, M15h): one service's Stages (the environment each delivers to, the
+// cluster it runs on, the version it runs, whether it holds or Pacto cannot tell) and the ladder they follow with its gates
+// per step. A Stage that names no cluster runs where Pacto runs, as graphOf says. When Pacto reads no Stage of the service
+// (no promoter answers, or none delivers it), the rungs come from where it runs: the environment each target reports, with
+// no gate (no Stage applies one) and why, so the page says so.
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string };
+export type Placed = { env: string; cluster: string; version: string };
+export function isoDlv(env: Env | null, service: string, targets: Placed[] = []): IsoDlv {
+  const ladders = env ? graphOf(env).ladders : [];
+  const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '' }));
+  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, from: 'stages', why: '' }; }
+  const seen = new Set<string>();
+  const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
+  const lad = ladderOf(placed);
+  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, from: 'targets',
+    why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no promoter here, so these are the environments the targets of ${service} report.` };
 }
 
 const TOK_ST: Record<string, Tok['st']> = { moving: 'moving', verifying: 'running', waiting: 'waiting' };
@@ -216,6 +228,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
     key: opKey(h.namespace, h.name),
     title: needTitle(h, envOfHeld(h)),
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
+    stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
     acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Hold'] as [string, string]])],
   }));
 }
@@ -483,6 +496,8 @@ export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
 export type Station = { name: string; sub: string; state: string };
 export type DecisionM = {
   ns: string; name: string; title: string; svc: string; ver: string; env: string; stage: string; asOf: string;
+  // the Stage page of the service in that environment; '' when the read names neither
+  stageHref?: string;
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; where: Station[]; plan: string[]; impact: string;
   facts: [string, string][]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
@@ -571,7 +586,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'held') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'held' ? 'Held' : 'Withdrawn'} by you: signed when the undo window ends.` : status, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'held' ? 'Held' : 'Withdrawn'} by you: signed when the undo window ends.` : status, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : consumers.length ? `${plural(consumers.length, 'consumer')} move with it: ${consumers.join(', ')}.` : 'No consumer is listed as moving with it.',
     facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,

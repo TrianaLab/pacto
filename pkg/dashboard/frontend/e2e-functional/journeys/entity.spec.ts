@@ -2,7 +2,7 @@
 // targets, repositories and advisories (#600 M12b; use-cases.yaml UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER,
 // UC-SERVICE, UC-CONTRACT, UC-EXTERNAL, UC-OWNERS, UC-RUNTIME, UC-EVIDENCE, UC-REPO-BADGE, UC-SECURITY-LENS, UC-AUTHOR).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act, menuItem } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act, menuItem } from './lib';
 
 const SVC = 'payments-service';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
@@ -140,6 +140,32 @@ test.describe('UC-SERVICE', () => {
     await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
     await expect(view(page)).toContainText(/Audit log .*about/);
     await expect(view(page)).toContainText(/Cost last \d+ days/);
+  });
+  test('[UC-SERVICE] happy: from a service page each of its Stage pages opens by a click on its ladder', async ({ page }) => {
+    await open(page, '#/');
+    const env = await api(page, 'GET', '/api/delivery/environments');
+    const rows = ((env.body?.environments ?? []) as { service?: string; environment: string }[]).filter((r) => r.service);
+    // the service with the most Stages, so the walk crosses more than one rung when the fleet has one
+    const by = new Map<string, Set<string>>(); for (const r of rows) (by.get(r.service!) || by.set(r.service!, new Set()).get(r.service!))!.add(r.environment);
+    const [svc, envs] = [...by].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+    expect(svc, 'the demo delivers at least one service through Stages').toBeTruthy();
+    for (const e of envs!) {
+      await open(page, `#/services/${encodeURIComponent(svc!)}`);
+      await view(page).locator(`.svc-lad [data-rung="${e}"] a`).first().click();
+      await settled(page);
+      expect(page.url(), `the ${e} rung opens its Stage`).toContain(`#/stages/${encodeURIComponent(svc!)}/${encodeURIComponent(e)}`);
+      await expect(title(page)).toContainText(`${svc} → ${e}`);
+    }
+  });
+  test('[UC-SERVICE] edge: a service no Stage delivers draws its ladder from where it runs, says so, and never counts 0 environments', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    const lad = view(page).locator('.svc-lad');
+    await expect(lad).toContainText(`No Stage delivers ${SVC}`);
+    await expect(lad.locator('[data-rung] a').first(), 'each rung opens its target').toHaveAttribute('href', /^#\/targets\//);
+    await expect(view(page).locator('#s-envs summary'), 'Environments counts where it runs').toContainText(/\d+ observed/);
+    await expect(view(page).locator('#s-envs summary')).not.toContainText(/^\s*Environments\s*0\b/);
+    // the isometric neighbourhood draws its environment rungs
+    await expect(view(page).locator('.iso-stage [aria-label^="Environment "]').first()).toBeAttached();
   });
   test('[UC-SERVICE] edge: an unknown service is said so; the target page shows conformance', async ({ page }) => {
     await unknownEntity(page, '#/services/no-such-service-e2e');

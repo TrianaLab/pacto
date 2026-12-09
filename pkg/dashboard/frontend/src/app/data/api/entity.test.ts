@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { envCounts, statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -20,6 +20,7 @@ import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
 import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
+import { isoDlv } from './delivery.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -139,6 +140,44 @@ describe('the entity pages', () => {
     expect(text('.plist')).toContain('2.0.0 · matched by tag, not by digest');
     expect(text('.plist')).toContain('no finding');
     expect(text('.lad-line')).toBe("Follows the staging → production ladder (the Stages' upstream links)");
+  });
+
+  it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', () => {
+    const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
+    const qa = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', status: 'NonCompliant', running: { version: '2.0.0', match: 'exact', findings: 1 } };
+    const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [qa, run] } } };
+    const env = { environments: [{ service: 'payments-service', environment: 'production', cluster: 'production', namespace: 'prod', stage: 'payments', version: '2.1.0', held: 0 }], ladders: [] };
+    const targets = serviceModel(d as never, undefined, { list: [], total: 0 }, code).targets;
+    const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], dlv: isoDlv(env as never, 'payments-service', targets) });
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
+    expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
+    expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
+    // the ladder comes before the status strip: near the top
+    expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('.strip, .strip4, .headline')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const where = [...document.querySelectorAll<HTMLAnchorElement>('#s-where a.aggb:is([href^="#/targets"], [href^="#/stages"])')].map((a) => [a.textContent!.replace(/\s+/g, ' ').trim().split(' 1')[0], a.getAttribute('href')]);
+    expect(where).toEqual([['Environment qa on cluster production', `#/targets/${UID}/qa/Deployment/payments-service`], ['Stage production on cluster production', '#/stages/payments-service/production']]);
+    expect(document.querySelector('.plist a[href="#/stages/payments-service/production"]')).not.toBeNull();
+    // Environments is one section: what it runs in, then what the contract declares
+    expect(text('#s-envs summary')).toContain('2 observed · declared unknown');
+    expect([...document.querySelectorAll('#s-envs .chips a')].map((a) => a.getAttribute('href'))).toEqual(['#/stages/payments-service/production', `#/targets/${UID}/qa/Deployment/payments-service`]);
+  });
+  it('service: with no Stage read, the ladder comes from where it runs and says so', () => {
+    const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
+    const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 1, count: 1, items: [run] } } };
+    const pre = serviceModel(d as never, undefined, { list: [], total: 0 }, code);
+    const m = { ...pre, dlv: isoDlv({ environments: [], ladders: [] } as never, 'payments-service', pre.targets) };
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('.svc-lad')).toContain('No Stage delivers payments-service, so these are the environments its targets report.');
+    expect(document.querySelector('.svc-lad [data-rung="production"] a')!.getAttribute('href')).toBe(`#/targets/${UID}/prod/Deployment/payments-service`);
+  });
+  it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {
+    expect(envCounts(0, [{ env: 'production' }, { env: 'staging' }, { env: 'staging' }], 0)).toBe('2 observed · 0 declared');
+    expect(envCounts(3, [{ env: '' }], 1)).toBe('1 target reports no environment · 3 declared · 1 expired');
+    expect(envCounts(null, [], 0)).toBe('declared unknown');
+    for (const ts of [[{ env: 'a' }], [{ env: '' }], [{ env: '' }, { env: 'b' }]]) expect(envCounts(0, ts, 0)).not.toMatch(/^0\b/);
   });
 
   it('target: the header word is the compliance the body reads, the cluster by its name', () => {

@@ -20,27 +20,55 @@ type Builder = () => { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; add: (o: 
 const builder: Builder = () => { const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; return { nodes, plats, edges, add: (o) => { o.id = nodes.length; nodes.push(o); return o; } }; };
 
 export type DlvSvc = Pick<ServiceModel, 'name' | 'version' | 'targets' | 'dlv'>;
-/* ── One service's delivery ladder as ladderStack rungs, shared by the service, contract and revision scenes and the
-   Stage page: its environments in the ladder's promotion order, each with its Stages, the clusters they run on and the
-   targets running there (opt.targets), the gates on the ladder's step into each, and where this revision stands now. ── */
-export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceModel['targets'] } = {}) {
-  const d = m.dlv; if (!d?.rows.length) return null;
+const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Compliant: 3 };
+// the environments of a service's ladder in its promotion order (then any it runs in off the ladder), and the gates on the
+// step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
+function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const path = d.ladder?.path ?? [];
   const envs = [...new Set([...path.filter((e) => d.rows.some((r) => r.env === e)), ...d.rows.map((r) => r.env)])];
+  const gatesInto = (i: number): Gate[] => { if (!i || !d.ladder) return []; const pi = path.indexOf(envs[i]); return d.ladder.gates[`${pi > 0 ? path[pi - 1] : envs[i - 1]}>${envs[i]}`] ?? []; };
+  return { envs, gatesInto };
+}
+/* ── One service's ladder in two dimensions (the service page, #600 M15h): each environment rung in promotion order, the
+   gate on the step into it, the version and compliance of what runs there and its clusters; each rung opens its Stage, or
+   its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; gate: { label: string; tone: string } | null; clusters: { name: string; href: string }[] };
+export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
+  const d = m.dlv; if (!d?.rows.length) return null;
+  const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets';
+  const rows = envs.map((env, i): LadRow => {
+    const rs = d.rows.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), gs = gatesInto(i);
+    // the worst compliance of what runs there; no target read there is unknown, never compliant
+    const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
+    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
+      held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown),
+      gate: gs.length ? { label: gs.map((g) => g.label).join(', '), tone: gs.some((g) => g.state === 'holding') ? 'warn' : gs.every((g) => g.state === 'clear') ? 'ok' : 'unknown' } : null,
+      clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
+  });
+  return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
+}
+/* ── One service's delivery ladder as ladderStack rungs, shared by the service, contract and revision scenes and the
+   Stage page: its environments in the ladder's promotion order, each with its Stages, the clusters they run on and the
+   targets running there (opt.targets), the gates on the ladder's step into each, and where this revision stands now.
+   When no Stage of the service is read, the rungs are where its targets run: no Stage, no gate, each rung its targets. ── */
+export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceModel['targets'] } = {}) {
+  const d = m.dlv; if (!d?.rows.length) return null;
+  const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets';
   // a cluster reads fine only when a target on it reports its state
   const clNode = (c: string): INode => { const seen = m.targets.some((t) => t.cluster === c && t.comp !== 'Unknown'); return { kind: 'cluster-member', name: c, state: seen ? 'ok' : 'unknown', sub: seen ? 'cluster member' : 'cluster member: no target on it reports its state', href: c === 'this cluster' ? null : detailHref('cl', c), kl: 'cluster-member' }; };
+  const L = ladderRows(m)!.rows;
   const rungs: Rung[] = envs.map((env, i) => {
-    const rows = d.rows.filter((r) => r.env === env); const pi = path.indexOf(env);
-    const gs = i && d.ladder ? d.ladder.gates[`${pi > 0 ? path[pi - 1] : envs[i - 1]}>${env}`] ?? [] : [];
-    const st: St = rows.some((r) => r.unknown) ? 'unknown' : rows.some((r) => r.held) ? 'attention' : 'ok';
+    const rows = d.rows.filter((r) => r.env === env); const gs = gatesInto(i); const lr = L[i]; const v = lr.vers.length ? `runs v${lr.vers.join(', v')} · ` : '';
+    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : rows.some((r) => r.unknown) ? 'unknown' : rows.some((r) => r.held) ? 'attention' : 'ok';
     return {
-      env: { kind: 'environment', name: env, state: st, sub: 'environment on the platform map', href: '#/build/environments', kl: 'environment' },
+      env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
+        : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/environments', kl: 'environment' },
       gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), sub: `gate before ${env}`, href: '#/build/environments', act: 'Select to open the gates of this ladder', kl: 'policy' } : null,
-      stages: rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: holds a change' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, kl: 'Stage' } as INode, cluster: r.cluster })),
-      clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: `#/stages/${enc(m.name)}/${enc(env)}`,
+      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: holds a change' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
+      clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: lr.href || undefined,
     };
   });
-  (opt.targets || []).forEach((t) => { const r = rungs.find((x) => x.env.name === t.env); if (!r) return; if (!r.clusters!.some((x) => x.name === t.cluster)) r.clusters!.push(clNode(t.cluster));
+  (opt.targets || (viaT ? m.targets : [])).forEach((t) => { const r = rungs.find((x) => x.env.name === t.env); if (!r) return; if (!r.clusters!.some((x) => x.name === t.cluster)) r.clusters!.push(clNode(t.cluster));
     r.targets!.push({ cluster: t.cluster, n: { kind: 'target', name: t.name, state: TC[t.comp] ?? 'unknown', kl: `target · ${t.env}`, sub: `${t.version || 'a version you cannot see'} on ${t.cluster}`, href: tHref(t.key) } }); });
   // where this revision stands now: the highest rung with a target running it
   const ver = String(opt.ver || m.version).replace(/^v/, '');
@@ -121,9 +149,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
 export function stagesScene(m: DlvSvc & { state: string }): Scene {
   const { nodes, plats, edges, add } = builder();
   const dl = deliveryRungs(m, { targets: m.targets }); if (!dl) return { nodes, plats, edges, label: `${m.name} has no Stages`, note: `${m.name} declares no Stages.` };
-  dl.rungs.forEach((r) => Object.assign(r.env, { href: `#/stages/${enc(m.name)}/${enc(r.env.name)}`, act: 'Select to open this Stage', sub: `Stage ${m.name} → ${r.env.name}` }));
+  const viaT = m.dlv!.from === 'targets';
+  if (!viaT) dl.rungs.forEach((r) => Object.assign(r.env, { href: `#/stages/${enc(m.name)}/${enc(r.env.name)}`, act: 'Select to open this Stage', sub: `Stage ${m.name} → ${r.env.name}` }));
   ladderStack({ add, plats, edges, ...dl, expanded: true, ladder: { kind: 'service', name: m.name, state: toneSt(m.state), sub: `contract v${m.version || '?'}`, href: detailHref('svc', m.name), sel: true } });
-  return { nodes, plats, edges, label: `${m.name} along its Stages`, note: `${m.name}: ${dl.rungs.map((r) => r.env.name).join(', ')}, every cluster and target. Select an environment to open its Stage.` };
+  return { nodes, plats, edges, label: `${m.name} along its Stages`, note: `${m.name}: ${dl.rungs.map((r) => r.env.name).join(', ')}, every cluster and target. ${viaT ? m.dlv!.why + ' Select an environment to open its target.' : 'Select an environment to open its Stage.'}` };
 }
 
 /* ── Build, one ladder (the 2D drill ?focus=ladder:<id>): its environments climb in order, its gates stand on the steps
