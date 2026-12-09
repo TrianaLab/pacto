@@ -76,6 +76,8 @@
     document.body.classList.toggle('ov', overview);
   });
 
+  // a switch of person (the browser demo's Switch person, at the foot of the phone's drawer) closes the drawer it was in
+  $effect(() => { const close = () => { navOpen = false; }; window.addEventListener('pacto:identity', close); return () => window.removeEventListener('pacto:identity', close); });
   function onhash() {
     path = pathOf();
     navOpen = false;

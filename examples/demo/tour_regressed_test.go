@@ -43,6 +43,23 @@ func TestTourRegressedStepCitesEvidence(t *testing.T) {
 		t.Fatalf("%d services are named %s", len(res.Entities), name)
 	}
 	domain, svc := fleet.ParseServiceKey(fleet.ServiceKey(res.Entities[0].Key))
+	stages, hs := demoServiceStages(t, svc, domain)
+	if len(stages) == 0 {
+		t.Fatalf("service %s keeps no Stage", res.Entities[0].Key)
+	}
+	ev, unknown := delivery.RegressionEvidence(stages, hs, rev)
+	kinds := map[string]bool{}
+	for _, e := range ev {
+		kinds[e.Kind] = true
+	}
+	if !kinds[impact.RegressionFailed] || !kinds[impact.RegressionRollback] || len(unknown) > 0 {
+		t.Fatalf("evidence %+v, unknown %v", ev, unknown)
+	}
+}
+
+// demoServiceStages are the demo delivery's Stages of one service, each with its history.
+func demoServiceStages(t *testing.T, svc, domain string) ([]delivery.StageObject, []delivery.StageHistory) {
+	t.Helper()
 	d, err := newDemoDelivery(time.Now, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -63,15 +80,5 @@ func TestTourRegressedStepCitesEvidence(t *testing.T) {
 			hs = append(hs, delivery.StageHistory{Namespace: st.Metadata.Namespace, History: *h})
 		}
 	}
-	if len(stages) == 0 {
-		t.Fatalf("service %s keeps no Stage", res.Entities[0].Key)
-	}
-	ev, unknown := delivery.RegressionEvidence(stages, hs, rev)
-	kinds := map[string]bool{}
-	for _, e := range ev {
-		kinds[e.Kind] = true
-	}
-	if !kinds[impact.RegressionFailed] || !kinds[impact.RegressionRollback] || len(unknown) > 0 {
-		t.Fatalf("evidence %+v, unknown %v", ev, unknown)
-	}
+	return stages, hs
 }

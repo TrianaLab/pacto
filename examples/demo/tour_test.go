@@ -105,7 +105,6 @@ func TestTourLightsTheControlEachStepNames(t *testing.T) {
 		{"type payments-service in the box", `[data-tour="change-pick"] input`},
 		{"set From", `[aria-label="From"]`},
 		{"choose If it becomes unavailable", `[aria-label="Mode"]`},
-		{"type orders in its Search box", `[data-tour="map-find"] input`},
 		{"Press What if it becomes unavailable?", `[data-tour="offering-whatif"]`},
 		{"open legacy-billing", `legacy-billing`},
 		{"Press Declare it", `[data-tour="declare-it"]`},
@@ -164,24 +163,24 @@ func TestTourTargetsAreAnchors(t *testing.T) {
 				t.Errorf("%s step %d lights %s, which names no data-tour anchor", tour, i+1, s.target)
 			}
 			for _, n := range names {
-				// sources-{gid} and tour={...} are written with the group in the template
-				name := n[1]
-				if strings.HasPrefix(name, "sources-") {
-					name = "sources-{gid}"
-				}
-				// boot.js's Switch person dialog marks each person of the demo persona-<name>
-				if who, ok := strings.CutPrefix(name, "persona-"); ok {
-					if !strings.Contains(string(boot), `"data-tour", "persona-"`) || !strings.Contains(string(boot), `["`+who+`", `) {
-						t.Errorf("%s step %d lights %s, which boot.js's Switch person dialog does not draw", tour, i+1, name)
-					}
-					continue
-				}
-				if !strings.Contains(src.String(), `data-tour="`+name+`"`) && !strings.Contains(src.String(), `tour="`+name+`"`) {
-					t.Errorf("%s step %d lights data-tour=%q, which no component carries", tour, i+1, n[1])
+				if !anchorDrawn(src.String(), string(boot), n[1]) {
+					t.Errorf("%s step %d lights data-tour=%q, which nothing draws", tour, i+1, n[1])
 				}
 			}
 		}
 	}
+}
+
+// anchorDrawn: a dashboard component carries the data-tour anchor name (sources-{gid} and tour={...} are written
+// with the group in the template), or boot.js's Switch person dialog draws it (persona-<name> for each person).
+func anchorDrawn(src, boot, name string) bool {
+	if who, ok := strings.CutPrefix(name, "persona-"); ok {
+		return strings.Contains(boot, `"data-tour", "persona-"`) && strings.Contains(boot, `["`+who+`", `)
+	}
+	if strings.HasPrefix(name, "sources-") {
+		name = "sources-{gid}"
+	}
+	return strings.Contains(src, `data-tour="`+name+`"`) || strings.Contains(src, `tour="`+name+`"`)
 }
 
 // TestDemoIndexLoadsTheTours: the demo build's inject step puts tour.js, tours.js

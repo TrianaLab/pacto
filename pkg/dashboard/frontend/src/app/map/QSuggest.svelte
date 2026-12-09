@@ -42,7 +42,7 @@
   const parts = (s: string) => { const i = s.toLowerCase().indexOf(text.trim().toLowerCase()); return i < 0 ? [s, '', ''] : [s.slice(0, i), s.slice(i, i + text.trim().length), s.slice(i + text.trim().length)]; };
 </script>
 
-<form class="find" id="find" data-tour="map-find" role="search" onsubmit={(e) => e.preventDefault()}>
+<form class="find" id="find" role="search" onsubmit={(e) => e.preventDefault()}>
   <label class="k" for="q">Search</label>
   <span class="combo">
     <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
