@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Kubectl runs kubectl with args for the grader and returns its output (JSON
@@ -22,11 +23,39 @@ type Kubectl func(ctx context.Context, args ...string) ([]byte, error)
 // categories are the Crossplane categories the inventory lists.
 var categories = []string{"composite", "managed", "claim"}
 
+// discoveryTries and DiscoveryPoll (a test sets it to 0) bound how long Kinds waits for a
+// composite kind to be served: about 60 s, the discovery lag of an
+// apiserver that has just restarted (run 10's temp-environment read "no
+// XRD is served" while the composite kinds were still there).
+var (
+	discoveryTries = 12
+	DiscoveryPoll  = 5 * time.Second
+)
+
 // Kinds are the resources (name.group) the cluster serves with an
-// inventory category, read once from kubectl api-resources -o wide. A
-// cluster with no composite kind, or a call that fails, is an error; no
+// inventory category, read from kubectl api-resources -o wide. While no
+// composite kind is served it reads again, up to discoveryTries times; a
+// cluster that still serves none, or a call that fails, is an error. No
 // claim or managed kind is fine (Crossplane v2 XRs with no provider).
 func Kinds(ctx context.Context, kubectl Kubectl) ([]string, error) {
+	for try := 1; ; try++ {
+		kinds, err := kindsOnce(ctx, kubectl)
+		if !errors.Is(err, errNoComposite) || try >= discoveryTries {
+			return kinds, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(DiscoveryPoll):
+		}
+	}
+}
+
+// errNoComposite is a cluster that serves no composite kind.
+var errNoComposite = errors.New("the cluster serves no composite kind: no XRD is served, so no inventory can say the cluster is unchanged")
+
+// kindsOnce is one read of Kinds.
+func kindsOnce(ctx context.Context, kubectl Kubectl) ([]string, error) {
 	out, err := kubectl(ctx, "api-resources", "-o", "wide")
 	if err != nil {
 		return nil, err
@@ -55,7 +84,7 @@ func Kinds(ctx context.Context, kubectl Kubectl) ([]string, error) {
 		kinds = append(kinds, resource)
 	}
 	if !composite {
-		return nil, errors.New("the cluster serves no composite kind: no XRD is served, so no inventory can say the cluster is unchanged")
+		return nil, errNoComposite
 	}
 	return kinds, nil
 }

@@ -223,6 +223,9 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	if err != nil {
 		return nil, err
 	}
+	// One retrying transport covers every grader read: the canary, the
+	// approvals and each grade (run 10 lost three to TLS timeouts).
+	rc.Wrap(func(rt http.RoundTripper) http.RoundTripper { return retrying{next: rt, delays: retryDelays} })
 	dyn, err := dynamic.NewForConfig(rc)
 	if err != nil {
 		return nil, err

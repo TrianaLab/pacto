@@ -70,9 +70,35 @@ func TestInventoryToleratesNoClaimCategory(t *testing.T) {
 }
 
 func TestInventoryFailsWithNoComposite(t *testing.T) {
-	kc := fake(t, map[string]string{"api-resources -o wide": strings.Join(strings.Split(apiResources, "\n")[:3], "\n")}, nil)
-	if _, err := Kinds(context.Background(), kc); err == nil {
-		t.Fatal("a cluster that serves no composite kind gave an inventory")
+	DiscoveryPoll = 0
+	calls := 0
+	kc := func(_ context.Context, args ...string) ([]byte, error) {
+		calls++
+		return []byte(strings.Join(strings.Split(apiResources, "\n")[:3], "\n")), nil
+	}
+	if _, err := Kinds(context.Background(), kc); !errors.Is(err, errNoComposite) {
+		t.Fatalf("a cluster that serves no composite kind gave %v, want the no-composite error", err)
+	}
+	if calls != discoveryTries {
+		t.Fatalf("api-resources ran %d times, want the bound %d", calls, discoveryTries)
+	}
+}
+
+// TestInventoryWaitsForDiscovery: an apiserver that has just restarted
+// serves no composite kind for a while; Kinds reads again until it does.
+func TestInventoryWaitsForDiscovery(t *testing.T) {
+	DiscoveryPoll = 0
+	calls := 0
+	kc := func(_ context.Context, args ...string) ([]byte, error) {
+		calls++
+		if calls < 3 {
+			return []byte(strings.Join(strings.Split(apiResources, "\n")[:3], "\n")), nil
+		}
+		return []byte(apiResources), nil
+	}
+	kinds, err := Kinds(context.Background(), kc)
+	if err != nil || len(kinds) != 3 || calls != 3 {
+		t.Fatalf("kinds %v, err %v after %d reads; want 3 kinds after 3 reads", kinds, err, calls)
 	}
 }
 
