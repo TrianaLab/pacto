@@ -15,7 +15,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import TouchedLens from './TouchedLens.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
-  import { memberDel } from './ops.ts';
+  import { memberDel, sourceDel, sourceOf, sourceEditHref } from './ops.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
@@ -34,6 +34,11 @@
   const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');
   const f = $derived((p.get('focus') || '').startsWith('src:') ? p.get('focus')!.slice(4) : '');
   const K = $derived(srcModel(src));
+  // the zoom's instance list: six rows, then a search narrows the rest (the mockup's srcInstList)
+  let iq = $state('');
+  $effect(() => { void f; iq = ''; });
+  const instHits = (k: SrcKind) => { const q = iq.trim().toLowerCase(); return q ? k.I.filter((x) => `${x.n} ${x.ep} ${x.scope.join(' ')}`.toLowerCase().includes(q)) : k.I; };
+  const editOf = (id: string) => { const o = sourceOf(src, id); return o ? sourceEditHref(o.s) : ''; };
   const byId = $derived(Object.fromEntries(K.map((k) => [k.id, k])));
   const conn = $derived(srcConnected(K));
   const CL = $derived(src.clusters);
@@ -57,7 +62,7 @@
   }
   // the joined clusters (the hub too) no Crossplane instance Pacto reads covers: where its inspector offers Install it.
   // With no instance read at all, where Crossplane runs is unknown, so no cluster is named
-  const xpBare = $derived.by(() => { const I = byId.crossplane?.I ?? []; if (!I.length) return []; return [CL?.hub.name, ...members.filter((c) => c.state === 'approved').map(clName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n))); });
+  const xpBare = $derived.by(() => { const I = byId.crossplane?.I ?? []; if (!I.length) return []; return [CL?.hub.name, ...members.filter((c) => c.state === 'approved').map(clName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`))); }); // a detected engine's scope reads 'cluster <name>'
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
   // the touched lens (and its tab) counts what Pacto manages and observes on each cluster the inventory names, by its id (the
@@ -133,7 +138,7 @@
       <p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read}{' · '}newest read {ago(A.read)}{/if}</p>
         {#if k.id === 'oci'}<p class="more">Evidence is stored here as referrers; pacto-evidence receives and verifies it and keeps nothing itself. <a href="#/audit">Open the audit log</a></p>{/if}
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
-        {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
+        {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[sourceDel(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
         {#if k.id === 'crossplane'}<Producers bare={xpBare} />{/if}
     {/if}

@@ -12,7 +12,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
-  import { sourceOf, sourceCode, sourceEditHref } from './ops.ts';
+  import { sourceOf, sourceCode, sourceEditHref, sourceDel } from './ops.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -32,8 +32,7 @@
   // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a
   // source block does not declare (a source the installation reads on its own), with its code
   const editHref = $derived(s ? sourceEditHref(s) : '');
-  const dels = $derived<DelItem[]>(s ? [{ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: id, usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: id, action: 'delete' },
-    uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] }] : []);
+  const dels = $derived<DelItem[]>(s ? [sourceDel(id)] : []);
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 

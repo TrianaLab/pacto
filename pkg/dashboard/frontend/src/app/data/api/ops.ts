@@ -114,7 +114,7 @@ export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-i
 export type SrcData = Awaited<ReturnType<typeof readSources>>;
 type Caps = S['CapabilitiesOutputBody'];
 // One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
-export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string };
+export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string; src?: string };
 // A node of the map is a kind with its instances.
 export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; pc?: boolean };
 // The mockup's SRC_GROUPS: each role and the kinds it holds.
@@ -131,7 +131,7 @@ export function srcModel(d: SrcData): SrcKind[] {
   const add = (id: string, x: SrcInst) => (I[id] ??= []).push(x);
   for (const s of d.providers.meta.sources ?? []) {
     const id = KIND_OF[s.kind];
-    if (id) add(id, { n: s.id, ep: s.ref || s.kind, scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
+    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || s.kind, scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
   }
   // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
   // (catalog-26)

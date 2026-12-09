@@ -598,7 +598,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "label: 'Disconnect'"}
+      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceDel(id)"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown"
 
   producer:

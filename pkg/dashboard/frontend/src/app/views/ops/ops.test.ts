@@ -154,6 +154,7 @@ describe('Data sources model', () => {
     const k8s = K.find((k) => k.id === 'k8s')!;
     expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
     expect(k8s.I[1].miss).toBe('edge cluster unreachable');
+    expect(k8s.I.map((x) => x.src)).toEqual(['k8s-a', 'edge']); // each opens its source page, where Edit and Disconnect are
     expect(srcConnected(K)).toBe(1);
   });
   it('leaves a kind no read answers empty, OpenCost a kind to connect like any other', () => {
@@ -168,6 +169,7 @@ describe('Data sources model', () => {
     const x = K.find((k) => k.id === 'crossplane')!.I[0];
     expect(x.scope).toEqual(['cluster production']);
     expect(x.why).toBe('detected crossplane row: crossplane-system crds=12');
+    expect(x.src).toBeUndefined(); // a detected engine is no source of the snapshot: no source page to open
   });
 });
 
