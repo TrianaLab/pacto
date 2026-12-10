@@ -138,9 +138,10 @@ the plan reads the source unchanged, and Pacto only creates the Stage.
 
 ## Limits
 
-- An annotation or label gate can be removed by whoever edits the
-  Application. Use `adoption.gate.namespaceSelector` for a gate they cannot
-  remove.
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
+  edits the Application. Use `adoption.gate.namespaceSelector` for a gate
+  they cannot remove.
 - A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and
   keeps gating every Application it discovers. `declared` needs the image the
   current patch pins.

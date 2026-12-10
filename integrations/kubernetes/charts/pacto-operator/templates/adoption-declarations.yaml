@@ -89,5 +89,54 @@ metadata:
 spec:
   policyName: {{ $fullname }}-adoption-declarations
   validationActions: [Deny]
+---
+# Only the operator writes the gate and delivery annotations, from the
+# adoption step a person published to OCI: a hand-written or Git-applied
+# change of either is refused, and a revert is a published step too. An
+# object that already carries a value keeps it through any other write.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-adoption-annotations
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [applications]
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [kustomizations]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [helmreleases]
+  matchConditions:
+    - name: not-operator
+      expression: "request.userInfo.username != '{{ $operator }}'"
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "oldObject != null && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: "['pacto.trianalab.io/gate', 'pacto.trianalab.io/delivery'].all(k, variables.annotations[?k] == variables.oldAnnotations[?k])"
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "only the operator writes pacto.trianalab.io/gate and pacto.trianalab.io/delivery, from the adoption step a person published to OCI (pacto block plan adoption/<name>)" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-adoption-annotations
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-adoption-annotations
+  validationActions: [Deny]
 {{- end }}
 {{- end }}

@@ -112,7 +112,9 @@ and Pacto only creates the Stage.
 - The revision that broke the contract is already applied when the hold
   lands: the gate stops the next reconcile. Catch a breaking change earlier
   with [`pacto impact`](impact.md) in the pull request.
-- An annotation or label gate can be removed by whoever edits the object.
-  Use `adoption.gate.namespaceSelector` for a gate they cannot remove.
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
+  edits the object. Use `adoption.gate.namespaceSelector` for a gate they
+  cannot remove.
 - A HelmRelease whose chart comes from `spec.chart` (a HelmChart) cannot
   move to OCI.

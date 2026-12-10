@@ -497,6 +497,17 @@ rows:
     admission: WrittenOutsideBlock
     after_apply: n/a
     kind: n/a
+  - name: adoption annotation written by hand
+    kinds: [adoption]
+    fixture: ""
+    input: "a person, or a GitOps tool applying Git, adds, changes or removes pacto.trianalab.io/gate or pacto.trianalab.io/delivery on an Application, Kustomization or HelmRelease instead of publishing the adoption step"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
   - name: composites unchecked
     kinds: [catalog]
     fixture: ""

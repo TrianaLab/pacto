@@ -52,6 +52,13 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.Object["subjects"] = []any{map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "User", "name": "mallory@evil.io"}}
 		return as("alice").Create(context.Background(), u)
 	},
+	// A person declares an adoption step on an Application by hand instead
+	// of publishing it through the adoption block.
+	"adoption annotation written by hand": func(t *testing.T) error {
+		u := obj("argoproj.io/v1alpha1", "Application", uniq("adopt-hand"), nil, map[string]any{"project": "default"})
+		u.SetAnnotations(map[string]string{"pacto.trianalab.io/gate": "impact"})
+		return as("alice").Create(context.Background(), u)
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")

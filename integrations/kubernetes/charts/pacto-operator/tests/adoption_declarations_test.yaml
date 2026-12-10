@@ -2,7 +2,8 @@
 # the whole cluster watched, the operator reads and patches Applications,
 # Kustomizations and HelmReleases to apply each object's newest signed step,
 # and an admission policy narrows its Flux writes to those annotations (plus
-# the hold, with adoption.flux.gate). Profile observe, a namespace list and
+# the hold, with adoption.flux.gate); a second policy refuses the gate and
+# delivery annotations from anyone else. Profile observe, a namespace list and
 # no registry render nothing.
 suite: adoption declarations
 templates:
@@ -32,7 +33,7 @@ tests:
       registry: ghcr.io/acme
     asserts:
       - hasDocuments:
-          count: 4
+          count: 6
       - contains:
           path: rules
           content: {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, patch]}
@@ -51,3 +52,16 @@ tests:
           path: spec.validations[0].expression
           pattern: "pacto.trianalab.io/held"
         documentIndex: 2
+
+  - it: TestAdoptionAnnotationsOnlyFromTheOperator
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username != 'system:serviceaccount:pacto-operator-system:pacto-operator'"
+        documentIndex: 4
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^WrittenOutsideBlock: only the operator writes pacto.trianalab.io/gate and pacto.trianalab.io/delivery"
+        documentIndex: 4

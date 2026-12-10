@@ -34,7 +34,7 @@ func declaredApp(t *testing.T, declared, labelled bool) *unstructured.Unstructur
 		u.SetLabels(map[string]string{applyRef: "payments-prod"})
 		u.Object["spec"].(map[string]any)["source"] = map[string]any{"repoURL": "oci://reg.example/apps/payments-deploy", "targetRevision": digestA, "path": "."}
 	}
-	return mustCreate(t, admin, u)
+	return declare(t, u)
 }
 
 const (
@@ -101,7 +101,7 @@ func TestFluxSwitchAdmission(t *testing.T) {
 			u.SetLabels(map[string]string{applyRef: "payments-prod"})
 			u.Object["spec"].(map[string]any)["sourceRef"] = map[string]any{"kind": "OCIRepository", "name": "payments-prod"}
 		}
-		return mustCreate(t, admin, u)
+		return declare(t, u)
 	}
 	const adopt = `{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":"payments-prod"}},"spec":{"sourceRef":{"kind":"OCIRepository","name":"payments-prod"},"path":"./"}}`
 	const release = `{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":null}},"spec":{"sourceRef":{"kind":"GitRepository","name":"payments"},"path":"./deploy"}}`

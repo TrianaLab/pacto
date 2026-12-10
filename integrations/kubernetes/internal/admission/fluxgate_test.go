@@ -9,6 +9,7 @@ package admission
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -24,7 +25,29 @@ func fluxObject(t *testing.T, apiVersion, kind string, annotations, labels map[s
 	t.Helper()
 	u := obj(apiVersion, kind, uniq("flux-gate"), labels, map[string]any{"interval": "1m", "path": "./deploy"})
 	u.SetAnnotations(annotations)
-	return mustCreate(t, admin, u)
+	return declare(t, u)
+}
+
+// declare creates u as admin and has the operator set its gate and
+// delivery annotations, as it does from a published adoption step: the
+// adoption-annotations policy refuses them from anyone else.
+func declare(t *testing.T, u *unstructured.Unstructured) *unstructured.Unstructured {
+	t.Helper()
+	anns := u.GetAnnotations()
+	set := map[string]string{}
+	for _, k := range []string{"pacto.trianalab.io/gate", "pacto.trianalab.io/delivery"} {
+		if v, ok := anns[k]; ok {
+			set[k] = v
+			delete(anns, k)
+		}
+	}
+	u.SetAnnotations(anns)
+	u = mustCreate(t, admin, u)
+	if len(set) > 0 {
+		patch, _ := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": set}})
+		allowed(t, mergePatch(as(operatorSA), u, string(patch)))
+	}
+	return u
 }
 
 func mergePatch(c client.Client, u *unstructured.Unstructured, patch string) error {
@@ -78,7 +101,7 @@ func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 func TestArgoRefreshAdmissionNarrowsTheOperator(t *testing.T) {
 	u := obj("argoproj.io/v1alpha1", "Application", uniq("argo-refresh"), nil, map[string]any{"project": "default"})
 	u.SetAnnotations(map[string]string{"pacto.trianalab.io/gate": "impact"})
-	u = mustCreate(t, admin, u)
+	u = declare(t, u)
 	op := as(operatorSA)
 	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":"impact"}}}`))
 	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}`))
@@ -105,5 +128,27 @@ func TestAdoptionDeclarationsAdmissionNarrowsTheOperator(t *testing.T) {
 		allowed(t, mergePatch(op, u, declPatch))
 		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), "the operator may change only the adoption annotations")
 		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"team":"payments"}}}`), "the operator may change only the adoption annotations")
+	}
+}
+
+// TestAdoptionAnnotationsOnlyFromTheOperator: a person, an agent or a
+// GitOps tool applying Git never adds, changes or removes the gate or
+// delivery annotation of an Application, Kustomization or HelmRelease; the
+// operator applies them from the published adoption step. Any other write
+// keeps the values it found.
+func TestAdoptionAnnotationsOnlyFromTheOperator(t *testing.T) {
+	const refused = "WrittenOutsideBlock: only the operator writes pacto.trianalab.io/gate"
+	for _, k := range [][2]string{{"argoproj.io/v1alpha1", "Application"}, {"kustomize.toolkit.fluxcd.io/v1", "Kustomization"}, {"helm.toolkit.fluxcd.io/v2", "HelmRelease"}} {
+		hand := obj(k[0], k[1], uniq("hand"), nil, map[string]any{"interval": "1m", "project": "default"})
+		hand.SetAnnotations(map[string]string{"pacto.trianalab.io/delivery": "oci"})
+		denied(t, as("alice").Create(t.Context(), hand), refused)
+		denied(t, admin.Create(t.Context(), hand), refused)
+
+		u := fluxObject(t, k[0], k[1], map[string]string{"pacto.trianalab.io/gate": "impact"}, nil)
+		denied(t, mergePatch(as("alice"), u, `{"metadata":{"annotations":{"pacto.trianalab.io/delivery":"oci"}}}`), refused)
+		denied(t, mergePatch(as("alice"), u, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`), refused)
+		denied(t, mergePatch(as("kustomize-controller"), u, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":"none"}}}`), refused)
+		allowed(t, mergePatch(as("alice"), u, `{"metadata":{"annotations":{"team":"payments"}}}`))
+		allowed(t, mergePatch(as(operatorSA), u, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`))
 	}
 }

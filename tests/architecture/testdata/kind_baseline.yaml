@@ -84,7 +84,7 @@ kinds:
       check: "n/a: an adoption plan takes no consumer values to check"
       plan: adoption target ambiguous
       publish: "n/a: publish plans the step again, so its refusals are the plan's, then a person signs it into <registry>/pacto-adoptions"
-      admission: "n/a: the operator's writes of the declared annotations are narrowed by the adoption admission policies (internal/admission TestAdoptionDeclarationsAdmissionNarrowsTheOperator)"
+      admission: adoption annotation written by hand
       after_apply: "n/a: the operator applies each object's newest verified declaration to its annotations (internal/adoptdecl TestAdoptionDeclarationsApplied) and reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
     e2e: "pending: 511-S9 P14"
