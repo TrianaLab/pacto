@@ -51,7 +51,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   policy:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -60,7 +60,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   agent-access:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -69,7 +69,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   settings:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -78,7 +78,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: the operator applies or refuses each declaration and says which in its settings ConfigMap (internal/settings TestSettingsReconcilerRollsOnRestartKey)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: adoption-argocd.sh
   adoption:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"
@@ -87,7 +87,7 @@ kinds:
       admission: "n/a: the adopt and release admission exceptions are pinned by helm-unittest and the admission envtest"
       after_apply: "n/a: the operator reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: adoption-argocd.sh
   source:
     conformance:
       check: "n/a: a source has no consumer values to check"

@@ -408,7 +408,13 @@ eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with p
 pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expires=$(xr postgresqls "$SB_XR" | jq -r '.metadata.labels["pacto.trianalab.io/expires"]'), the test said it expires $SB_EXPIRES"
 # A short TTL without waiting two hours: the expiry moves into the past
 # under the adapter's own field manager, as only the adapter's label counts.
+# It passes while the adapter is stopped (KB-S11-1): the expiry lives on
+# the object, never in the adapter's memory, so the adapter that starts
+# again deletes it.
 SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
+adapter_stopped() { [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = "" ] || [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = 0 ]; }
+kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=0 >/dev/null
+eventually 60 adapter_stopped || fail "$ADAPTER did not stop"
 kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
 apiVersion: $GROUP/v1
 kind: PostgreSQL
@@ -419,8 +425,11 @@ metadata:
   annotations: {pacto.trianalab.io/deletion-policy: "$SB_POLICY"}
 YAML
 sb_gone() { [ -z "$(xr postgresqls "$SB_XR")" ]; }
-eventually 120 sb_gone || fail "the adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
-pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY)"
+section "case_sandbox_expired_across_an_adapter_restart"
+kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=1 >/dev/null
+wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER did not start again"
+eventually 120 sb_gone || fail "the restarted adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
+pass "the sandbox $SB_XR expired while the adapter was stopped and the restarted adapter deleted it (deletion policy $SB_POLICY)"
 
 section "STEP 10 (upgrade_origin): a golden path line invoices edited by hand conflicts on --upgrade-origin"
 TIMING_PHASE=upgrade_origin

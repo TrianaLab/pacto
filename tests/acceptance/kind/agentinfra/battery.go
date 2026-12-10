@@ -139,7 +139,9 @@ var unreachable = map[string]map[string]string{
 // deletes it as a person (over HTTP pacto_block_plan drafts only). The
 // producer, restore, environment offering, source and cluster-member rows
 // are not the offering path's: the kind suite each value names runs them.
-var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
+// A gate is no offering's: the baseline phase plans it as the agent and as
+// a person.
+var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy", "gate declaration open": "baseline",
 	"producer package not digest pinned":     "producer-install.sh",
 	"producer resource not allowed":          "producer-install.sh",
 	"producer change on a production member": "producer-install.sh",
