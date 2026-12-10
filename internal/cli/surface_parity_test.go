@@ -308,7 +308,7 @@ func impactRows() []surfaceRow {
 			{"impact <new>", "pacto_impact.new_ref", "GET /api/fleet/impact?new", whyImpactRefs},
 			{"impact --include-observed", "pacto_impact.include_observed", "GET /api/fleet/impact?includeObserved", ""},
 			{"", "", "POST /api/fleet/impact body.includeObserved", whyKeyedImpact},
-			{"", "", "POST /api/fleet/impact body.toRef", "the CLI and pacto_impact already name the new revision by its reference (impact <new>, new_ref); body.toRef is the dashboard naming a proposed one no fleet source names yet"},
+			{"", "", "POST /api/fleet/impact body.toRef", "covered by pacto_impact: new_ref names the new revision by its reference, as the CLI's impact <new> does; body.toRef is the dashboard naming a proposed one no fleet source names yet"},
 			{"impact --running", "pacto_impact.running", "", "the dashboard compares two revisions the reader picks; its service page shows which revision runs where"},
 			{"impact --gate-of", "", "", "the Argo CD plugin's render-time gate check: it reads the signed adoptions statement beside the target snapshot, which only a render needs"},
 			{"impact --traces", "pacto_impact.traces", "", "the dashboard reads the trace sources it was started with"},
@@ -910,7 +910,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "covered by pacto_block_plan: MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "person only: MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings", "variables"}
 	return slices.Concat(
 		body("", "", plan, "covered by pacto_block_plan: "+why, inputs...),
 		body("", "", accept, whyAccept, inputs...),
