@@ -12,10 +12,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// AddGitLabInclude is src, a .gitlab-ci.yml, with the pacto-actions
-// component entry for url: appended as a new include key when there is none,
-// put first in a block include list, or replacing the URL of an entry that
-// already names a pacto-actions commit (how a GitLab pin moves, since
+// AddGitLabInclude is src, a .gitlab-ci.yml, with the Pacto GitLab template
+// entry for url: appended as a new include key when there is none, put first
+// in a block include list, or replacing the URL of an entry that already names
+// the template or the retired pacto-actions one (how a GitLab pin moves, since
 // Dependabot reads no GitLab file). Every byte outside the edit stays: the
 // YAML is parsed only to find where the edit goes. An include written any
 // other way, or in a file of several YAML documents (a spec: header before
@@ -62,14 +62,14 @@ func appendInclude(src []byte, entry string) []byte {
 }
 
 // editInclude puts url into the include list n of src: in place of an
-// existing pacto-actions URL, else as a new first item at its column.
+// existing Pacto template URL, else as a new first item at its column.
 func editInclude(src []byte, n *yaml.Node, url, entry string) ([]byte, error) {
 	refuse := fmt.Errorf(".gitlab-ci.yml: include is not a block list pacto ci init can edit; add this entry to it:\n%s", entry)
 	if n.Kind != yaml.SequenceNode || n.Style&yaml.FlowStyle != 0 || len(n.Content) == 0 {
 		return nil, refuse
 	}
 	for _, item := range n.Content {
-		if v := pactoActionsURL(item); v != nil {
+		if v := templateURL(item); v != nil {
 			off := offset(src, v.Line, v.Column)
 			i := bytes.Index(src[off:], []byte(v.Value))
 			if i < 0 { // an escaped or folded scalar: its text is not its value
@@ -88,9 +88,10 @@ func editInclude(src []byte, n *yaml.Node, url, entry string) ([]byte, error) {
 	return slices.Concat(src[:start+dash], []byte("- remote: "+url+"\n"), src[start:]), nil
 }
 
-// pactoActionsURL is the scalar of an include item that names a pacto-actions
-// commit, as a bare URL or under remote, or nil.
-func pactoActionsURL(item *yaml.Node) *yaml.Node {
+// templateURL is the scalar of an include item that names a Pacto GitLab
+// template, this repository's or the retired pacto-actions one, as a bare URL
+// or under remote, or nil.
+func templateURL(item *yaml.Node) *yaml.Node {
 	if item.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(item.Content); i += 2 {
 			if item.Content[i].Value == "remote" {
@@ -99,7 +100,14 @@ func pactoActionsURL(item *yaml.Node) *yaml.Node {
 			}
 		}
 	}
-	if item.Kind == yaml.ScalarNode && strings.HasPrefix(item.Value, "https://raw.githubusercontent.com/"+GitLabComponentRepo+"/") {
+	if item.Kind != yaml.ScalarNode {
+		return nil
+	}
+	// GitHub folds the owner and repository of a raw URL to lower case.
+	v := strings.ToLower(item.Value)
+	const raw = "https://raw.githubusercontent.com/"
+	if strings.HasPrefix(v, raw+"trianalab/pacto-actions/") ||
+		strings.HasPrefix(v, raw+ActionRepo+"/") && strings.HasSuffix(v, "/"+GitLabTemplate) {
 		return item
 	}
 	return nil

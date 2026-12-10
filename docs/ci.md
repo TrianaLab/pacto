@@ -76,9 +76,9 @@ leaves every other line as it was:
 --8<-- "examples/ci/gitlab/.gitlab-ci.yml"
 ```
 
-The component adds a `pacto-plan` job to the `test` stage and a
-`pacto-publish` job to the `deploy` stage. Run `pacto ci init` again to move
-the pin to a newer commit.
+The template, `integrations/gitlab/pacto.yml`, adds a `pacto-plan` job to
+the `test` stage and a `pacto-publish` job to the `deploy` stage, and
+installs its release of Pacto. Run `pacto ci init` again to move the pin.
 
 ### Other CI systems
 
