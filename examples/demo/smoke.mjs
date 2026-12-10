@@ -421,11 +421,13 @@ check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson
 
 // ── The story's world (source_story.go): a boot with no ?story=k runs all
 // three of the agent's requests, so every link into the dashboard shows them ──
-const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse();
+// The story's own events: the seeded history of the same services reads alongside them.
+const STORY_ACTOR = "agent:refunds-agent on behalf of alice@acme.io";
+const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse().filter((e) => e.actor === STORY_ACTOR);
 check("the default boot runs the story to k=3",
   JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api refused", "payments-api published", "payments-api signed",
-    "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"])
-    && storyEv.every((e) => e.actor === "agent:refunds-agent on behalf of alice@acme.io"), storyEv.map((e) => `${e.object} ${e.action}`).join(","));
+    "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"]),
+  storyEv.map((e) => `${e.object} ${e.action}`).join(","));
 const proposedEv = storyEv.find((e) => e.action === "proposed") || {};
 const proposedRef = `oci://${proposedEv.registry}/${proposedEv.repository}@${proposedEv.digest}`;
 const apiRevs = json(call("GET", "/api/fleet/service?key=payments-api")).revisions || [];
