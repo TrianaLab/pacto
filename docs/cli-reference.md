@@ -1065,7 +1065,7 @@ pacto cluster install [flags]
 
 ```
       --chart string                     the chart reference, for a mirror (default "oci://ghcr.io/trianalab/pacto/charts/pacto-operator")
-      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (--from flux only)
+      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (Argo CD then pulls it as a native OCI source, 3.1 or later)
       --chart-version string             the chart version to install (default the version the hub's operator advertises)
       --context stringArray              kubeconfig context of the hub cluster (default the current context)
       --delivery-namespace string        namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
