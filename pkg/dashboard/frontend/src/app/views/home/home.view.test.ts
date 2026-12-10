@@ -125,7 +125,48 @@ describe('Home', () => {
     const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders show ✕ on Runtime conforms?');
-    expect(document.querySelector('.drill .trace')?.textContent).toMatch(/PORT_NOT_DECLARED: port 8080 is not declared/);
+    expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
+    expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('PORT_NOT_DECLARED');
+  });
+
+  // #600 M15o: the drill answers on open. The service level opens the worst finding's cause in words beside the drawing,
+  // with its next step and command, its fix and Agent prompt; the code is secondary; the drill is a panel, full screen on request
+  it('opens on the worst finding with its cause, next step and actions expanded, no click needed', () => {
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const items = [
+      { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
+      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in orders's contract to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent },
+    ] as never;
+    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
+    const c = document.querySelector('.drill .dcause')!;
+    expect(c.querySelector('.dc-why')?.textContent).toBe('Orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
+    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in orders's contract to accept 17.0.0, then run pacto ci.");
+    expect(c.querySelector('.dc-acts a')?.getAttribute('href')).toBe('#/services/orders/contract');
+    expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
+    // the failing nodes name the cause in words; the code is their second line
+    const labels = [...document.querySelectorAll('.drill .focusd .fn-l')].map((t) => t.textContent?.replace(/\s+/g, ' '));
+    expect(labels).toContain("Its range excludes the provider's successor");
+    expect(labels).not.toContain('SUCCESSOR_OUT_OF_RANGE');
+    expect(document.querySelector('.drill')?.classList.contains('full')).toBe(false);
+    (document.querySelector('.drill [aria-pressed]') as HTMLButtonElement).click(); flushSync();
+    expect(document.querySelector('.drill')?.classList.contains('full')).toBe(true);
+  });
+
+  // every finding family the server sends opens explained: built from the category list of the API
+  it('opens every finding family of the catalog with its cause and next step expanded', async () => {
+    const { default: spec } = await import('../../../lib/generated/openapi.json');
+    const { itemPk } = await import('../../data/api/home.ts');
+    const { FAMILY } = await import('./cause.ts');
+    const cats = (spec as { components: { schemas: { ProductAttentionItem: { properties: { category: { enum: string[] } } } } } }).components.schemas.ProductAttentionItem.properties.category.enum;
+    expect(cats.filter((c) => !(c in FAMILY))).toEqual([]);
+    for (const category of cats) {
+      const it = { severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
+      show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+      const c = document.querySelector('.drill .dcause');
+      expect(c?.querySelector('.dc-why')?.textContent, category).toBe(`The reason of ${category}.`);
+      expect(c?.querySelector('.dc-next')?.textContent, category).toMatch(new RegExp(`^Next step: do ${category}`));
+      unmount(app!); app = undefined; document.body.innerHTML = '';
+    }
   });
 
   it('says it cannot read a drill key it does not know', () => {

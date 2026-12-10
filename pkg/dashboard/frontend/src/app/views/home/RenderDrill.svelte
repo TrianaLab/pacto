@@ -3,10 +3,15 @@
   // are the drill path (dp): the fleet, the service in context (its callers on the left, its failing findings on the
   // right), then Explain cause (each finding's reason, check, code and next step from fleet-attention) or Show impact (who
   // calls it and who owns it, from fleet-neighborhood). A drill key Pacto cannot match says so; it never invents a cause.
+  // The service level answers on open (#600 M15o): the worst finding's cause sits beside the drawing, in words, with its
+  // evidence, next step, fix and Agent prompt; selecting another finding (?df=) opens its cause instead. The drill is a
+  // panel sized to its content; full screen is a choice.
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
-  import { withQ, pathOf, G, plural, asOfText, compact } from '../../kit/kit.ts';
+  import { withQ, pathOf, G, plural, compact } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages, type DrillFinding } from '../../data/api/home.ts';
+  import { drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
+  import DrillCause from './DrillCause.svelte';
+  import { causeOf, worstFirst } from './cause.ts';
   import { nav, ui } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../../lib/api.ts';
@@ -18,11 +23,19 @@
   const key = $derived(p.get('drill') || '');
   // the service's own findings once read; until then (or if the read fails) the page's
   const svc0 = $derived(key.split(':')[1] || '');
-  const own = latest(() => (svc0 ? drillAttention(svc0).then((r) => r.items ?? []) : null), () => svc0);
-  const findsR = latest(() => (own.value ? drillFindings(own.value) : null), () => own.value);
+  const ownL = latest(() => (svc0 ? drillAttention(svc0) : null), () => svc0);
+  const own = $derived(ownL.value ? ownL.value.items ?? [] : null);
+  const findsR = latest(() => (own ? drillFindings(own) : null), () => own);
   const finds = $derived(findsR.value ?? []);
-  const items = $derived(own.value ?? fleet ?? []);
-  const M = $derived(key ? drillItems(key, items) : null);
+  // the service's own read when it names a finding, else the page's list (an external system's findings are not under a service key)
+  const items = $derived(own?.length ? own : (fleet ?? own ?? []));
+  const M0 = $derived(key ? drillItems(key, items) : null);
+  const M = $derived(M0 ? { ...M0, items: worstFirst(M0.items) } : null);
+  const asOf = $derived(ownL.value?.meta?.asOf ?? '');
+  const partial = $derived(ownL.value?.meta?.completeness === 'partial' || !!ownL.value?.truncated);
+  // the finding whose cause is open: ?df=, else the worst
+  const df = $derived(Math.max(0, +(p.get('df') || 0) || 0));
+  let full = $state(false);
   const FT: Record<string, string> = { error: 'err', warning: 'warn' };
   const nbR = latest(() => (M?.svc ? drillNeighborhood(M.svc) : null), () => M?.svc);
   const nb = $derived(nbR.value ?? null);
@@ -49,8 +62,14 @@
   const dp = $derived(((p.get('dp') || 'fleet,svc').split(',').filter((x) => LEVELS[x])));
   const cur = $derived(dp[dp.length - 1] || 'svc');
   const crumbOf = (id: string) => (id === 'svc' ? M?.svc ?? '' : LEVELS[id].crumb);
-  const dpHref = (arr: string[]) => withQ(pathOf(), { dp: arr.join(',') });
-  const close = $derived(withQ(pathOf(), { drill: '', dp: '' }));
+  const dpHref = (arr: string[]) => withQ(pathOf(), { dp: arr.join(','), df: '' });
+  const dfHref = (i: number) => withQ(pathOf(), { df: String(i) });
+  const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '' }));
+  const runtime = $derived(M?.dim === 'runtime' && finds.length > 0);
+  const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
+  // a runtime drill's selected check is the cause the card explains
+  const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);
+  const ev = $derived(sel ? causeOf(sel, nb?.edges ?? []).evidence : null);
   const node = (r: { label: string; href?: string; owner?: string }, edge: FocusNode['edge'], tone = 'none'): FocusNode => ({ label: r.label, sub: r.owner ? `owner ${r.owner}` : undefined, href: svcLink({ name: r.label }), tone, edge });
   const spec = $derived.by((): FocusSpec | null => {
     if (!M) return null;
@@ -59,7 +78,7 @@
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: owner, sub: 'team', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } } : { label: 'no owner', sub: 'nobody is asked to fix it', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: M.dim === 'runtime' && finds.length ? finds.map((f) => ({ label: `${f.code} in ${f.env}`, sub: f.message, tone: FT[f.severity] ?? 'warn', drill: 'finding', mark: true, edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it) => ({ label: it.code || it.check || it.label, sub: it.summary, tone: TONE[it.severity], drill: 'finding', mark: true, edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${f.code} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it, i) => ({ label: it.summary || it.label, sub: it.code || it.check, tone: TONE[it.severity], href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);
@@ -69,17 +88,21 @@
   const onBody = (n: HTMLElement) => { document.body.append(n); return { destroy: () => n.remove() }; };
   let h2 = $state<HTMLElement>();
   $effect(() => { void cur; void key; h2?.focus(); });
+  $effect(() => { if (!key) full = false; });
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key) { e.preventDefault(); location.hash = dp.length > 2 ? dpHref(dp.slice(0, -1)) : close; } };
 </script>
 
 <svelte:window onkeydown={esc} />
-<div id="drill-root" use:onBody>{#if key}<div class="drill" role="dialog" aria-modal="true" aria-label="Drill: {title}">
+<div id="drill-root" use:onBody>{#if key}<div class="drill-scrim" aria-hidden="true"></div><div class="drill" class:full role="dialog" aria-modal="true" aria-label="Drill: {title}">
    <div class="drill-head"><nav class="dcrumb" aria-label="Drill path">{#each dp as id, i (id)}{#if i}<span class="sep" aria-hidden="true">›</span>{/if}{#if i === dp.length - 1}<span aria-current="page">{crumbOf(id)}</span>{:else}<a href={dpHref(dp.slice(0, i + 1))}>{crumbOf(id)}</a>{/if}{/each}</nav>
     <span class="dact">{#if M}<a class="btn {LEVELS[cur].dir === 'out' ? '' : 'on'}" href={dpHref(hub.concat('finding'))} title="The contract field, change, evidence or cluster it comes from">Explain cause</a><a class="btn {LEVELS[cur].dir === 'out' ? 'on' : ''}" href={dpHref(hub.concat('reach'))} title="Consumers, Stages, environments and owners it reaches">Show impact</a>{/if}
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>
+    <button type="button" class="btn" aria-pressed={full} onclick={() => (full = !full)}>Full screen</button>
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
    <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>
-    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${M.items.length} finding${M.items.length === 1 ? '' : 's'}, each with its reason and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p><div class="origin">{#each finds as f, i (i)}<dl class="kvg"><dt>Check</dt><dd><b>{f.code}</b> in {f.env}</dd>{#if f.path}<dt>Contract path</dt><dd class="mono">{f.path}</dd>{/if}<dt>Observed</dt><dd>{f.message}</dd><dt>Observed by</dt><dd>{f.by || 'unknown'}{#if f.at}, as of {asOfText(f.at)}{/if}</dd></dl>{/each}<ol class="trace">{#each M.items as it, i (i)}<li class="cur"><b>{it.code || it.check || it.label}</b>{#if it.entity?.environment} in {it.entity.environment}{/if}: {it.reason || it.summary}{#if it.source} <span class="more">· seen by {it.source}</span>{/if}{#if it.nextStep}<br><span class="more">Next: {it.nextStep}</span>{/if}</li>{/each}</ol></div>
-    {:else}<p class="lede">{cur === 'reach' ? `${plural(callers.length, 'service')} call${callers.length === 1 ? 's' : ''} ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}${stErr ? '; its Stages are unknown' : stages?.length ? `; ${plural(stages.length, 'Stage')} deliver${stages.length === 1 ? 's' : ''} it` : stages ? '; Pacto sees no Stage of it' : ''}.` : cur === 'fleet' ? (domHi ? `The problem sits in the ${doms?.find((d) => d.key === domHi)?.name ?? domHi} domain. Each disc is a domain sized by its services; ✕ counts its errors.` : 'Select the service to zoom in.') : M.dim === 'runtime' && finds.length ? `${plural(finds.length, 'conformance check')} fail${finds.length === 1 ? 's' : ''}. Select a check to see the contract path, the observed value and who observed it.` : M.items.length ? `${plural(M.items.length, 'finding')} fail${M.items.length === 1 ? 's' : ''}. Select ${M.items.length === 1 ? 'it' : 'one'} to see its reason.` : 'No finding is open.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if cur === 'fleet' && doms?.length}<div class="bubs">{#each doms as b (b.key)}{@const hi = b.key === domHi}{#snippet inner()}<span class="disc" style="--s:{(40 + Math.sqrt(b.n / bubMax) * 70).toFixed(0)}px">{compact(b.n)}</span><span class="cn">{b.name}</span>{#if b.err}<span class="pill e">✕ {b.err}</span>{/if}{#if hi}<span class="here">the problem is here</span>{/if}{/snippet}{#if hi}<a class="bub hi" href={dpHref(dp.concat('svc'))}>{@render inner()}</a>{:else}<span class="bub">{@render inner()}</span>{/if}{/each}</div>{/if}{#if spec && !(cur === 'fleet' && doms?.length)}<Focus {spec} {dp} />{/if}{/if}
-    <p class="more dhint">Select a highlighted node to zoom in. + and − move one level; Escape steps back to where you started, then closes.</p></div></div></div>{/if}</div>
+    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${plural(M.items.length, 'finding')}, each with its cause, its evidence and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p>{#if M.items.length}<div class="dcauses">{#if runtime}{#each finds as f, i (i)}<DrillCause it={M.items[0]} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} />{/each}{:else}{#each M.items as it, i (i)}<DrillCause {it} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} />{/each}{/if}</div>{/if}
+    {:else if cur === 'svc'}<p class="lede">{runtime ? `${plural(finds.length, 'conformance check')} fail${finds.length === 1 ? 's' : ''}.${finds.length > 1 ? ' The first is open beside the drawing; select another check to open its cause.' : ''}` : M.items.length ? `${plural(M.items.length, 'finding')} fail${M.items.length === 1 ? 's' : ''}.${M.items.length > 1 ? ' The worst is open beside the drawing; select another to open its cause.' : ''}` : 'No finding is open; a source that does not answer stays unknown.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>
+     <div class="dgrid"><div class="dfig">{#if spec}<Focus {spec} {dp} fit />{/if}{#if ev}<Focus spec={ev} fit />{/if}</div>{#if sel}<DrillCause it={sel} edges={nb?.edges ?? []} {callers} {nbErr} find={selFind} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} drawEvidence={false} />{/if}</div>
+    {:else}<p class="lede">{cur === 'reach' ? `${plural(callers.length, 'service')} call${callers.length === 1 ? 's' : ''} ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}${stErr ? '; its Stages are unknown' : stages?.length ? `; ${plural(stages.length, 'Stage')} deliver${stages.length === 1 ? 's' : ''} it` : stages ? '; Pacto sees no Stage of it' : ''}.` : domHi ? `The problem sits in the ${doms?.find((d) => d.key === domHi)?.name ?? domHi} domain. Each disc is a domain sized by its services; ✕ counts its errors.` : 'Select the service to zoom in.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if cur === 'fleet' && doms?.length}<div class="bubs">{#each doms as b (b.key)}{@const hi = b.key === domHi}{#snippet inner()}<span class="disc" style="--s:{(40 + Math.sqrt(b.n / bubMax) * 70).toFixed(0)}px">{compact(b.n)}</span><span class="cn">{b.name}</span>{#if b.err}<span class="pill e">✕ {b.err}</span>{/if}{#if hi}<span class="here">the problem is here</span>{/if}{/snippet}{#if hi}<a class="bub hi" href={dpHref(dp.concat('svc'))}>{@render inner()}</a>{:else}<span class="bub">{@render inner()}</span>{/if}{/each}</div>{/if}{#if spec && !(cur === 'fleet' && doms?.length)}<Focus {spec} {dp} fit />{/if}{/if}
+    <p class="more dhint">Select a finding to open its cause. + and − move one level; Escape steps back to where you started, then closes.</p></div></div></div>{/if}</div>

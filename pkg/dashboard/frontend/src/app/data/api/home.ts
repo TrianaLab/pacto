@@ -13,6 +13,8 @@ import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ, complianceTone } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
+import { DIM, itemPk, svcOf } from './findings.ts';
+export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 
@@ -223,15 +225,6 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
 
 // ── Problems and the drill ──
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
-// the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>)
-export const DIM: Record<string, [dim: string, label: string]> = {
-  'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'], health: ['health', 'Health'], 'out-of-range': ['deps', 'Dependencies in range'],
-  undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
-  stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
-  lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
-};
-const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
-export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
 // payoffText: why fixing it pays, in payoffOf words for the service, then the server's next step
 const PAYOFF: Record<string, (n: string) => string> = {
