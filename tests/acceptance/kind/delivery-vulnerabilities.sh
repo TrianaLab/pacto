@@ -55,7 +55,7 @@ phase_vulnerabilities() {
   V1="$(publish V1 "$S1" scanner)"; candidate V1 scanner
   apply_env "$N" scanner "$V1"
   eventually 60 reconciled "$N" scanner || fail "$N/scanner was never reconciled"
-  kubectl -n "$N" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$N" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: scanner-candidates}

@@ -491,7 +491,7 @@ reported_ready() {
 
 section "STEP 1 (provision_create): invoices 0.1.0 runs in staging and its database is provisioned with no person"
 kubectl apply -f "$FIX/invoices-flux.yaml" >/dev/null
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: invoices-staging}
@@ -566,7 +566,7 @@ always 10 cm_stays || fail "deleting the XR deleted its composed $CM: the orphan
 pass "after carol approved $P3 the XR is gone and its composed $CM stays"
 
 section "STEP 4 (argo_consumer): ledger, which Argo CD runs and Pacto never promotes, gets its database"
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: ledger, labels: {delivery.pacto.trianalab.io/apply-ref: ledger-staging}}
@@ -617,7 +617,7 @@ always 10 storage_is ledger-database-staging 20 || fail "the adapter changed the
 pass "the approved update $L2 left the Argo CD-tracked XR at 20Gi: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'managed by Argo CD' | tail -1)"
 
 section "STEP 10 (adapter_provision): orders consumes postgres-adapted, which provisions through the adapter e2e"
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: orders, labels: {delivery.pacto.trianalab.io/apply-ref: orders-staging}}

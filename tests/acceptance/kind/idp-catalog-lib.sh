@@ -783,7 +783,7 @@ spec:
   insecure: true
   ref: {tag: unreleased}
 YAML
-  kubectl apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: $1-deployer, namespace: $APP_NS}

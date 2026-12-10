@@ -323,7 +323,7 @@ helm install pacto-operator "$PACTO_CHART" -n "$NS" --kube-context "$CTX_H" "${S
   --wait --timeout 240s >/dev/null || fail "helm install pacto-operator on the hub did not roll out"
 wait_managed_ready pacto-dashboard >/dev/null || fail "the hub dashboard Deployment is not Ready"
 H_UID="$(hk get ns kube-system -o jsonpath='{.metadata.uid}')"
-mk -n "$APP" apply -f - >/dev/null <<YAML
+mk "${HAND[@]}" -n "$APP" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: $APP-deployer}

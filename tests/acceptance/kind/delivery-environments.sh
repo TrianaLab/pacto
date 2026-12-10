@@ -321,7 +321,7 @@ read_contract() { [ -n "$(kubectl -n "$1" get pacto "$2" -o jsonpath='{.status.c
 for p in orders-staging/orders pr-412/checkout ledger-staging/ledger; do
   eventually 60 read_contract "${p%/*}" "${p#*/}" || fail "the Pacto $p never read its contract: $(kubectl -n "${p%/*}" get pacto "${p#*/}" -o jsonpath='{.status}')"
 done
-kubectl -n orders-staging apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n orders-staging apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: orders}
@@ -554,7 +554,7 @@ done
 # leaves spec.autonomy and spec.gates alone; a 20s verify window keeps the run
 # short.
 for p in staging/payments-staging production/payments-production preview/payments-preview; do
-  kubectl -n "${p%/*}" patch stage "${p#*/}" --type merge -p '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}' >/dev/null \
+  kubectl "${HAND[@]}" -n "${p%/*}" patch stage "${p#*/}" --type merge -p '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}' >/dev/null \
     || fail "the run could not set proposeAfter=1 on $p"
 done
 # open_op NS STAGE — the newest promote of STAGE to 1.5.0 still open.
@@ -700,7 +700,7 @@ pass "checkout-pr-412 and its Flux objects retired after $EXPIRES plus 1m; the c
 section "STEP 10: a managed Stage deleted while the promoter is down gives one EnvironmentDeleted"
 kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=0 >/dev/null
 kubectl -n "$DNS" wait --for=delete pod -l app.kubernetes.io/component=delivery-promoter --timeout=120s >/dev/null 2>&1 || true
-kubectl -n production delete stage payments-production --wait --timeout=60s >/dev/null || fail "kubectl could not delete payments-production"
+kubectl "${HAND[@]}" -n production delete stage payments-production --wait --timeout=60s >/dev/null || fail "kubectl could not delete payments-production"
 kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=1 >/dev/null
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter did not come back"
 missed() { [ "$(deleted production/payments-production)" -ge 1 ]; }

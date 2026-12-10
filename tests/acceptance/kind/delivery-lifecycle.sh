@@ -153,7 +153,7 @@ section "SCENARIO 3 paused: the promoter scaled to 0 past its heartbeat"
 GITOPS_USERS='["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
 install_pacto --set delivery.enabled=true --set delivery.uninstall.wait=20s \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" || fail "helm install pacto with delivery did not roll out"
-kubectl -n payments apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n payments apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: payments-candidates}
