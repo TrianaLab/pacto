@@ -190,7 +190,11 @@ func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string
 		return nil
 	}
 	var out []refusal.Refusal
-	seen := map[string]string{}
+	type why struct {
+		code refusal.Code
+		msg  string
+	}
+	seen := map[string]why{}
 	for _, e := range next.Environments {
 		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
 		for _, o := range e.Offerings {
@@ -198,19 +202,19 @@ func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string
 				continue
 			}
 			at := "environments." + e.Name + ".offerings." + o
-			why, ok := seen[o]
+			w, ok := seen[o]
 			if !ok {
 				repo := path.Join(registry, o)
 				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
 				case err != nil:
-					why = string(refusal.RegistryUnreadable) + "\x00" + "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"
+					w = why{refusal.RegistryUnreadable, "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
 				case head == "":
-					why = string(refusal.NotPublished) + "\x00" + repo + " holds no published version of " + o + ": publish the offering first, then make it available"
+					w = why{refusal.NotPublished, repo + " holds no published version of " + o + ": publish the offering first, then make it available"}
 				}
-				seen[o] = why
+				seen[o] = w
 			}
-			if code, msg, ok := strings.Cut(why, "\x00"); ok {
-				out = append(out, *refusal.New(refusal.Code(code), at, msg))
+			if w.code != "" {
+				out = append(out, *refusal.New(w.code, at, w.msg))
 			}
 		}
 	}

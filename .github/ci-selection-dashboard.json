@@ -114,6 +114,7 @@
         "entity"
       ],
       "specs": [
+        "e2e/drill.spec.ts",
         "e2e/iso3d.spec.ts"
       ]
     },
@@ -219,6 +220,7 @@
         "e2e/offline-export.spec.ts",
         "e2e/service-security.spec.ts",
         "e2e/story.spec.ts",
+        "e2e/stress.spec.ts",
         "e2e/webkit.spec.ts"
       ]
     },
