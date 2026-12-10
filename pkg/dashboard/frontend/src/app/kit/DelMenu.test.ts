@@ -7,6 +7,7 @@ import DelMenu from './DelMenu.svelte';
 import { ui } from '../ui.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
+import { draftSaid } from './vocab.ts';
 import { gpDel, offeringDelItems, svcDelItems, removal, cliOf } from './del.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -35,6 +36,17 @@ describe('kit DelMenu', () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.');
     window.removeEventListener('pacto:refresh', read);
+  });
+
+  it('a draft says where it is recorded, in the one wording every page uses (#600 M15l P16)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: true } as never);
+    const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
+    g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2'));
   });
 
   it('a failure that is not an API answer shows its message under the Unknown code', async () => {

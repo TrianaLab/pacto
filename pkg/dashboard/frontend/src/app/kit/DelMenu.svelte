@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { draftSaid } from './vocab.ts';
   // delMenu and delDialog (frontend-06): one lifecycle for everything a person can remove, beside the header
   // actions and never the primary. Opening the dialog plans the change through the kernel (data/blockFlow); its refusals
   // (VersionInUse, a person needed, a change the kind does not take) show with their code, and a plan with no refusal
@@ -47,7 +48,7 @@
     usesFrom(p?.error, p?.plan?.refusals?.length ? p.plan.impact?.map((a) => a.service) : undefined);
     counted = !p?.error && !(r && /InUse$/.test(r.code));
   }
-  const said = (p: BlockPublished) => (p.draft ? `Saved ${p.ref} as a draft: a person accepts it with their own signature.` : `Published ${p.ref}.`);
+  const said = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : `Published ${p.ref}.`);
   async function confirm(i: DelItem) {
     acting = true; actErr = null;
     try {
