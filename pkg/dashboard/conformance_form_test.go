@@ -53,6 +53,7 @@ var formElsewhere = map[string]string{
 	"offering without producer for an environment": offeringForm,
 	"offering binding needs a person":              offeringForm,
 	"extension owner mismatch":                     offeringForm,
+	"extension not portable":                       "the offering's portability lines name the code on each consumer that sets an extension (src/app/views/offerings/Impl.test.ts)",
 }
 
 // offeringForm is where the offering author's rows' form code is answered.

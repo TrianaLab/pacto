@@ -1038,7 +1038,7 @@ rows:
     kinds: [service]
     fixture: extension-not-portable
     input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning of pacto check)"
-    form: "pending: #600"
+    form: EXTENSION_NOT_PORTABLE
     mcp: n/a
     check: EXTENSION_NOT_PORTABLE
     plan: n/a
