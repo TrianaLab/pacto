@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,9 +290,10 @@ func TestStepOf(t *testing.T) {
 }
 
 // TestAdoptionPlannerThroughTheKernel: the adoption kind plans through the
-// kernel with the caller's delivery client: the patch is the declaration,
-// the plan rides as the detail, nothing is publishable, and anything but a
-// name and the closed values is ArgumentInvalid.
+// kernel with the caller's delivery client: the declaration is the object and
+// the step, the annotation patch is its render, the plan rides as the detail
+// and needs a person; without a registry it publishes nothing, and anything
+// but a name and the closed values is ArgumentInvalid.
 func TestAdoptionPlannerThroughTheKernel(t *testing.T) {
 	d, _ := adoptFixture(t, adoptApp(nil))
 	k := (&Service{}).BlockKernel()
@@ -299,14 +301,15 @@ func TestAdoptionPlannerThroughTheKernel(t *testing.T) {
 	c := block.Change{Kind: block.KindAdoption, Name: "payments", Edit: &block.Edit{Values: map[string]any{"namespace": "payments", "step": "gate"}}}
 	p, err := k.PlanChange(ctx, c)
 	ap, ok := p.Detail.(*delivery.AdoptionPlan)
-	if err != nil || !ok || string(p.Declarations) != ap.Patch || p.IntentDigest != "" || p.Name != "payments" {
+	if err != nil || !ok || !strings.Contains(ap.Patch, "pacto.trianalab.io/gate: impact") || p.IntentDigest == "" || p.Name != "payments" ||
+		string(p.Declarations) != "kind: Application\nname: payments\nnamespace: payments\nstep: gate\n" || !slices.Contains(p.NeedsPerson, refusal.SettingNeedsPerson) {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := k.Publish(ctx, p, block.Approval{}); !isCode(err, refusal.IntentRequired) {
-		t.Fatal(err)
+	if _, err := (adoptionPlanner{&Service{}}).Publish(ctx, p, block.Approval{}); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("no registry: %v", err)
 	}
-	if _, err := (adoptionPlanner{}).Publish(ctx, p, block.Approval{}); !isCode(err, refusal.AdoptionDeclarationInvalid) {
-		t.Fatal(err)
+	if WriteRepo(block.Plan{Change: block.Change{Kind: block.KindAdoption, Registry: "reg.io/acme"}, Detail: ap}, nil) != "reg.io/acme/pacto-adoptions" {
+		t.Fatal("the adoption declarations repository")
 	}
 	if _, err := k.PlanChange(context.Background(), c); !isCode(err, refusal.ClusterUnreachable) {
 		t.Fatal(err)
@@ -337,4 +340,34 @@ func TestAdoptionPlannerThroughTheKernel(t *testing.T) {
 func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code
+}
+
+// TestAdoptionPublishedSigned: a person publishes an adoption step as the
+// next declaration of the object in <registry>/pacto-adoptions, the
+// operator's to apply; an agent publishes none.
+func TestAdoptionPublishedSigned(t *testing.T) {
+	e := newSettingsEnv(t)
+	d, _ := adoptFixture(t, adoptApp(nil))
+	k := e.svc.BlockKernel()
+	publish := func(bc BlockCaller, a block.Approval) (block.Ref, error) {
+		t.Helper()
+		bc.Delivery = d
+		ctx := WithBlockCaller(t.Context(), bc)
+		p, err := k.PlanChange(ctx, block.Change{Kind: block.KindAdoption, Name: "payments", Registry: e.registry,
+			Edit: &block.Edit{Values: map[string]any{"namespace": "payments", "step": "gate"}}})
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return k.Publish(ctx, p, a)
+	}
+	r, err := publish(e.person, block.Approval{})
+	if err != nil || r.Repo != e.registry+"/pacto-adoptions" || r.Version != "application.payments.payments-1" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, err = publish(e.person, block.Approval{}); err != nil || r.Version != "application.payments.payments-2" {
+		t.Fatalf("the next one: %+v %v", r, err)
+	}
+	if _, err := publish(e.agent, block.Approval{Agent: true}); !isCode(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("an agent: %v", err)
+	}
 }

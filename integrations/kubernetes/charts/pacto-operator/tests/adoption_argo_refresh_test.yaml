@@ -40,7 +40,7 @@ tests:
         template: templates/adoption-argo-refresh-admission.yaml
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "k == 'argocd.argoproj.io/refresh' \\|\\| k == 'pacto.trianalab.io/gate-refreshed'.*object.spec == oldObject.spec.*object.operation == oldObject.operation"
+          pattern: "k in \\['argocd.argoproj.io/refresh', 'pacto.trianalab.io/gate-refreshed', 'pacto.trianalab.io/gate', 'pacto.trianalab.io/delivery', 'pacto.trianalab.io/relation', 'pacto.trianalab.io/adoption-tag'\\].*object.spec == oldObject.spec.*object.operation == oldObject.operation"
         documentIndex: 0
         template: templates/adoption-argo-refresh-admission.yaml
       - equal:

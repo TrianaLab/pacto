@@ -61,7 +61,7 @@ func TestPlanAdoptionArgoGitToOCI(t *testing.T) {
 		Impact:    "clear",
 		Approval:  "1 person (production follows in its own Stage)",
 		Applier:   "Argo CD (unchanged)",
-		Revert:    "remove the annotation; Pacto plans the return to the git source",
+		Revert:    "publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 		AsOf:      "2026-11-24T10:07:12Z", Completeness: "complete",
 	}
 	if !reflect.DeepEqual(p, want) {
@@ -270,13 +270,13 @@ func TestPlanAdoptionGateSwitchesNothing(t *testing.T) {
 	in.Step = AdoptionGate
 	p := PlanAdoption(in)
 	if p.Source != nil || p.Objects != nil || len(p.Refusals) != 0 || p.Declaration != "add pacto.trianalab.io/gate: impact to Application payments/payments" ||
-		p.Revert != "remove the annotation; the gate stops" {
+		p.Revert != "publish a revert; the gate stops" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionObserve
 	in.Obj = map[string]any{"metadata": map[string]any{"annotations": map[string]any{AnnotationGate: "impact"}}}
 	if p := PlanAdoption(in); p.Declaration != "remove pacto.trianalab.io/gate and pacto.trianalab.io/delivery from Application payments/payments" ||
-		!strings.HasPrefix(p.Revert, "add pacto.trianalab.io/gate") {
+		p.Revert != "publish the gate step again" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionGate

@@ -1,0 +1,93 @@
+{{- $scoped := not (empty (include "pacto-operator.watchNamespaces" . | fromYamlArray)) }}
+{{- if and (not $scoped) .Values.registry (not (include "pacto-operator.profileObserve" .)) }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
+{{- $declared := "['pacto.trianalab.io/gate', 'pacto.trianalab.io/delivery', 'pacto.trianalab.io/relation', 'pacto.trianalab.io/adoption-tag']" }}
+{{- /* The adoption block publishes each step a person signs to
+<registry>/pacto-adoptions; the operator applies the newest per object to the
+annotations of the Argo CD Application, Flux Kustomization or Flux
+HelmRelease it names, so Git holds no declaration. It reads and patches
+those three kinds; the adoption-argo-refresh policy narrows its
+Applications and the policy below its Flux objects to those annotations. */}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-adoption-declarations
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, patch]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, patch]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get, patch]
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-adoption-declarations" $fullname) "labels" (include "pacto-operator.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
+{{- $gate := dig "flux" "gate" false (.Values.adoption | default dict) }}
+{{- $keep := ternary (printf "%s + ['pacto.trianalab.io/held']" $declared) $declared $gate }}
+{{- if .Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy" }}
+---
+# The operator changes a Kustomization or a HelmRelease only to apply a
+# published adoption declaration (those annotations) and, with
+# adoption.flux.gate, to hold it (spec.suspend and the held annotation, which
+# the Flux gate's own policy narrows further).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-adoption-declarations
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [kustomizations]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [helmreleases]
+  matchConditions:
+    - name: operator
+      expression: "request.userInfo.username == '{{ $operator }}'"
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: spec
+      expression: "has(object.spec) ? object.spec : {}"
+    - name: oldSpec
+      expression: "has(oldObject.spec) ? oldObject.spec : {}"
+  validations:
+    - expression: >-
+        variables.annotations.all(k, k in {{ $keep }} || (k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])) &&
+        variables.oldAnnotations.all(k, k in {{ $keep }} || k in variables.annotations) &&
+        (has(object.metadata.labels) ? object.metadata.labels : {}) == (has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}) &&
+        (has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : []) &&
+        {{- if $gate }}
+        variables.spec.all(k, k == 'suspend' || (k in variables.oldSpec && variables.spec[k] == variables.oldSpec[k])) &&
+        variables.oldSpec.all(k, k == 'suspend' || k in variables.spec)
+        {{- else }}
+        variables.spec == variables.oldSpec
+        {{- end }}
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the operator may change only the adoption annotations a published adoption declaration sets on a Kustomization or a HelmRelease" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-adoption-declarations
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-adoption-declarations
+  validationActions: [Deny]
+{{- end }}
+{{- end }}

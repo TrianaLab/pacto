@@ -4,6 +4,7 @@
 {{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
 {{- $held := "'pacto.trianalab.io/held'" }}
 {{- $applyRef := "'delivery.pacto.trianalab.io/apply-ref'" }}
+{{- $declared := "['pacto.trianalab.io/gate', 'pacto.trianalab.io/delivery', 'pacto.trianalab.io/relation', 'pacto.trianalab.io/adoption-tag']" }}
 {{- $adoption := .Values.adoption | default dict }}
 {{- $selectors := or (dig "gate" "selector" "" $adoption) (dig "gate" "namespaceSelector" "" $adoption) }}
 {{- /* adoption.flux.gate: the operator holds a declared Kustomization or
@@ -17,7 +18,8 @@ manages the Flux objects of profile platform itself.
 ponytail: a declaration made only by adoption.gate.selector or
 adoption.gate.namespaceSelector cannot be read in CEL, so with either set any
 unadopted object may carry the two fields; the operator still writes them only
-on what the selectors match. */}}
+on what the selectors match. The operator also writes the adoption annotations
+a published adoption declaration sets ($declared), with no spec change. */}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -56,16 +58,17 @@ spec:
     - expression: >-
         variables.spec.all(k, k == 'suspend' || (k in variables.oldSpec && variables.spec[k] == variables.oldSpec[k])) &&
         variables.oldSpec.all(k, k == 'suspend' || k in variables.spec) &&
-        variables.annotations.all(k, k == {{ $held }} || (k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])) &&
-        variables.oldAnnotations.all(k, k == {{ $held }} || k in variables.annotations) &&
+        variables.annotations.all(k, k == {{ $held }} || k in {{ $declared }} || (k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])) &&
+        variables.oldAnnotations.all(k, k == {{ $held }} || k in {{ $declared }} || k in variables.annotations) &&
         variables.labels == variables.oldLabels &&
         (has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : [])
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Flux gate may change only spec.suspend and the pacto.trianalab.io/held annotation" | quote }}
       reason: Forbidden
     - expression: >-
-        !({{ $applyRef }} in variables.oldLabels) &&
+        (variables.spec == variables.oldSpec && variables.annotations[?{{ $held }}] == variables.oldAnnotations[?{{ $held }}]) ||
+        (!({{ $applyRef }} in variables.oldLabels) &&
         ({{ if $selectors }}true || {{ end }}{{ $held }} in variables.oldAnnotations ||
-        'pacto.trianalab.io/gate' in variables.oldAnnotations || 'pacto.trianalab.io/delivery' in variables.oldAnnotations)
+        'pacto.trianalab.io/gate' in variables.oldAnnotations || 'pacto.trianalab.io/delivery' in variables.oldAnnotations))
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Flux gate holds only an object that declares the gate and is not adopted" | quote }}
       reason: Forbidden
 ---

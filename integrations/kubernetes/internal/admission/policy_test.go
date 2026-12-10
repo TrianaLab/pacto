@@ -224,29 +224,7 @@ func setup() error {
 	if err := applyProducerPolicies(ctx); err != nil {
 		return err
 	}
-	flux, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
-		"-n", "pacto-system", "-s", "templates/adoption-flux-admission.yaml", "--set", "adoption.flux.gate=true").Output()
-	if err != nil {
-		return fmt.Errorf("helm template adoption-flux-admission: %w", err)
-	}
-	if err := apply(ctx, flux); err != nil {
-		return err
-	}
-	argo, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
-		"-n", "pacto-system", "-s", "templates/adoption-argo-refresh-admission.yaml", "--set", "registry=reg.example/acme").Output()
-	if err != nil {
-		return fmt.Errorf("helm template adoption-argo-refresh-admission: %w", err)
-	}
-	if err := apply(ctx, argo); err != nil {
-		return err
-	}
-	agents, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
-		"-n", "pacto-system", "-s", "templates/agent-access.yaml", "--set", "registry=reg.example/acme",
-		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy").Output()
-	if err != nil {
-		return fmt.Errorf("helm template agent-access: %w", err)
-	}
-	if err := apply(ctx, agents); err != nil {
+	if err := applyAdoptionPolicies(ctx); err != nil {
 		return err
 	}
 	// The policies reach the admission plugin through an informer: wait for
@@ -264,6 +242,34 @@ func setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// adoptionPolicies are the adoption and agent-access policy templates and
+// the values each renders with.
+var adoptionPolicies = map[string][]string{
+	"templates/adoption-flux-admission.yaml":         {"adoption.flux.gate=true"},
+	"templates/adoption-argo-refresh-admission.yaml": {"registry=reg.example/acme"},
+	"templates/adoption-declarations.yaml":           {"registry=reg.example/acme", "adoption.flux.gate=true"},
+	"templates/agent-access.yaml":                    {"registry=reg.example/acme"},
+}
+
+// applyAdoptionPolicies renders and applies adoptionPolicies.
+func applyAdoptionPolicies(ctx context.Context) error {
+	for tpl, sets := range adoptionPolicies {
+		args := []string{"template", "d", filepath.Join("..", "..", "charts", "pacto-operator"), "-n", "pacto-system", "-s", tpl,
+			"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy"}
+		for _, v := range sets {
+			args = append(args, "--set", v)
+		}
+		out, err := exec.CommandContext(ctx, "helm", args...).Output()
+		if err != nil {
+			return fmt.Errorf("helm template %s: %w", tpl, err)
+		}
+		if err := apply(ctx, out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // producerInstaller is the producer installer's ServiceAccount the chart

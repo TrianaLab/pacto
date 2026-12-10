@@ -118,7 +118,7 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
 			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
-		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
+		block.KindAdoption: adoptionPlanner{s}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
 		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},

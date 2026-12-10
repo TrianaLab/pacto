@@ -31,12 +31,20 @@ func mergePatch(c client.Client, u *unstructured.Unstructured, patch string) err
 	return c.Patch(context.Background(), u, client.RawPatch("application/merge-patch+json", []byte(patch)))
 }
 
+// outOfBounds starts the refusal of either policy that narrows the
+// operator's Flux writes: the Flux gate's or the adoption declarations'.
+const outOfBounds = "ControllerOutOfBounds: the "
+
+// declPatch is what applying a published adoption gate step patches.
+const declPatch = `{"metadata":{"annotations":{"pacto.trianalab.io/gate":"impact","pacto.trianalab.io/adoption-tag":"kustomization.a.b-1"}}}`
+
 const holdPatch = `{"spec":{"suspend":true},"metadata":{"annotations":{"pacto.trianalab.io/held":"blocked: GateFailed"}}}`
 
 // TestFluxGateAdmissionNarrowsTheOperator: on a declared, unadopted Flux
 // object the operator may hold and lift by spec.suspend and the held
-// annotation, and nothing else; on an undeclared or adopted object it may
-// change nothing. A person is not this policy's concern.
+// annotation, and set the annotations of a published adoption declaration,
+// and nothing else; on an undeclared or adopted object it may hold nothing.
+// A person is not this policy's concern.
 func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 	gate := map[string]string{"pacto.trianalab.io/gate": "impact"}
 	op := as(operatorSA)
@@ -44,13 +52,16 @@ func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 		u := fluxObject(t, k[0], k[1], gate, nil)
 		allowed(t, mergePatch(op, u, holdPatch))
 		allowed(t, mergePatch(op, u, `{"spec":{"suspend":null},"metadata":{"annotations":{"pacto.trianalab.io/held":null}}}`))
-		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), "the Flux gate may change only")
-		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`), "the Flux gate may change only")
-		denied(t, mergePatch(op, u, `{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":"payments"}}}`), "the Flux gate may change only")
+		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), outOfBounds) // the Flux gate or the adoption declarations policy
+		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"team":"payments"}}}`), outOfBounds) // the Flux gate or the adoption declarations policy
+		denied(t, mergePatch(op, u, `{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":"payments"}}}`), outOfBounds) // the Flux gate or the adoption declarations policy
 		allowed(t, mergePatch(as("alice"), u, `{"spec":{"path":"./other"}}`))
 
 		undeclared := fluxObject(t, k[0], k[1], nil, nil)
 		denied(t, mergePatch(op, undeclared, holdPatch), "declares the gate and is not adopted")
+		// A published adoption declaration: the operator sets and removes its annotations, changing nothing else.
+		allowed(t, mergePatch(op, undeclared, declPatch))
+		allowed(t, mergePatch(op, undeclared, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`))
 		adopted := fluxObject(t, k[0], k[1], gate, map[string]string{applyRef: "payments"})
 		// The delivery -applier policy refuses it too: either refusal will do.
 		denied(t, mergePatch(op, adopted, holdPatch), "")
@@ -61,8 +72,9 @@ func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 }
 
 // TestArgoRefreshAdmissionNarrowsTheOperator: on an Argo CD Application the
-// operator may set and drop only the refresh annotation and its own mark of
-// the gate value it refreshed for; a person is not this policy's concern.
+// operator may set and drop only the refresh annotation, its own mark of the
+// gate value it refreshed for and the annotations of a published adoption
+// declaration; a person is not this policy's concern.
 func TestArgoRefreshAdmissionNarrowsTheOperator(t *testing.T) {
 	u := obj("argoproj.io/v1alpha1", "Application", uniq("argo-refresh"), nil, map[string]any{"project": "default"})
 	u.SetAnnotations(map[string]string{"pacto.trianalab.io/gate": "impact"})
@@ -70,9 +82,28 @@ func TestArgoRefreshAdmissionNarrowsTheOperator(t *testing.T) {
 	op := as(operatorSA)
 	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":"impact"}}}`))
 	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":null}}}`))
-	for _, p := range []string{`{"spec":{"project":"other"}}`, `{"operation":{"sync":{}}}`, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`,
+	allowed(t, mergePatch(op, u, declPatch))
+	allowed(t, mergePatch(op, u, `{"metadata":{"annotations":{"pacto.trianalab.io/gate":null}}}`))
+	for _, p := range []string{`{"spec":{"project":"other"}}`, `{"operation":{"sync":{}}}`, `{"metadata":{"annotations":{"team":"payments"}}}`,
 		`{"metadata":{"labels":{"team":"payments"}}}`, `{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}`} {
 		denied(t, mergePatch(op, u, p), "the operator may change only")
 	}
 	allowed(t, mergePatch(as("alice"), u, `{"spec":{"project":"other"}}`))
+}
+
+// TestAdoptionDeclarationsAdmissionNarrowsTheOperator: without the Flux
+// gate the operator changes a Kustomization or a HelmRelease only to apply
+// a published adoption declaration's annotations.
+func TestAdoptionDeclarationsAdmissionNarrowsTheOperator(t *testing.T) {
+	op := as(operatorSA)
+	for _, k := range [][2]string{{"kustomize.toolkit.fluxcd.io/v1", "Kustomization"}, {"helm.toolkit.fluxcd.io/v2", "HelmRelease"}} {
+		u := fluxObject(t, k[0], k[1], nil, nil)
+		u.SetNamespace("pacto-system") // outside the Flux gate's reach, so only this policy judges it
+		u.SetName(uniq("adopt"))
+		u.SetResourceVersion("")
+		u = mustCreate(t, admin, u)
+		allowed(t, mergePatch(op, u, declPatch))
+		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), "the operator may change only the adoption annotations")
+		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"team":"payments"}}}`), "the operator may change only the adoption annotations")
+	}
 }

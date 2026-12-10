@@ -93,11 +93,11 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 		"  impact      clear",
 		"  approval    1 person (production follows in its own Stage)",
 		"applier       Argo CD (unchanged)",
-		"revert        remove the annotation; Pacto plans the return to the git source",
+		"revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 	}
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	if len(got) != len(want)+1 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
-		!strings.HasSuffix(got[len(want)], "  completeness complete") {
+	if len(got) != len(want)+2 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
+		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: run pacto block publish") {
 		t.Fatalf("got:\n%s", out)
 	}
 }
@@ -183,8 +183,7 @@ func TestAdoptPlanEmitsOneJSONDocument(t *testing.T) {
 }
 
 // TestAdoptPlanShapesMatch: the CLI's JSON, the MCP structured answer and
-// the kernel's block.Plan carry the same adoption plan; neither surface
-// publishes anything (no intent digest).
+// the kernel's block.Plan carry the same adoption plan and intent digest.
 func TestAdoptPlanShapesMatch(t *testing.T) {
 	d := adoptionDeps()
 	out, _, err := runRoot(t, d, nil, "block", "plan", "adoption/payments", "-n", "payments", "--step", "oci", "-o", "json")
@@ -222,7 +221,7 @@ func TestAdoptPlanShapesMatch(t *testing.T) {
 	for _, m := range []map[string]any{cli.Detail, mcp.Detail, kernel} {
 		delete(m, "asOf") // read at each call
 	}
-	if cli.Detail["operation"] == nil || !reflect.DeepEqual(cli.Detail, mcp.Detail) || !reflect.DeepEqual(cli.Detail, kernel) || cli.IntentDigest != "" || mcp.IntentDigest != "" {
+	if cli.Detail["operation"] == nil || !reflect.DeepEqual(cli.Detail, mcp.Detail) || !reflect.DeepEqual(cli.Detail, kernel) || cli.IntentDigest == "" || cli.IntentDigest != mcp.IntentDigest || cli.IntentDigest != p.IntentDigest {
 		t.Fatalf("cli %v\nmcp %v\nkernel %v", cli.Detail, mcp.Detail, kernel)
 	}
 }
@@ -303,7 +302,7 @@ func TestAdoptPlanToolIsReadOnly(t *testing.T) {
 	_ = json.Unmarshal(raw, &got)
 	mu.Lock()
 	defer mu.Unlock()
-	if got.Detail["operation"] != "payments-staging-adopt-1" || got.IntentDigest != "" || len(verbs) == 0 {
+	if got.Detail["operation"] != "payments-staging-adopt-1" || got.IntentDigest == "" || len(verbs) == 0 {
 		t.Fatalf("detail %v intent %q actions %v", got.Detail, got.IntentDigest, verbs)
 	}
 }

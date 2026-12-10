@@ -13,6 +13,7 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adoptdecl"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/agentaccess"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 )
@@ -71,6 +72,41 @@ func TestAddAgentAccess(t *testing.T) {
 	}
 	err := addAgentAccess(newFakeManager(), &options{registry: "Not A Registry"}, "pacto", "pacto-operator", nil)
 	if err == nil || !strings.Contains(err.Error(), "agent-access repository") {
+		t.Fatal(err)
+	}
+}
+
+// TestAddAdoptions: the adoption declarations apply inside the chart with a
+// registry, a profile that writes and the whole cluster watched; a bad
+// registry stops the operator.
+func TestAddAdoptions(t *testing.T) {
+	isAdoptions := func(r manager.Runnable) bool { _, ok := r.(*adoptdecl.Reconciler); return ok }
+	reg := "registry.example/acme"
+	for name, tc := range map[string]struct {
+		o          options
+		deployment string
+	}{
+		"no registry":       {options{}, "pacto-operator"},
+		"outside the chart": {options{registry: reg}, ""},
+		"profile observe":   {options{registry: reg, profiles: []string{"observe"}}, "pacto-operator"},
+		"namespaces":        {options{registry: reg, namespaces: []string{"a"}}, "pacto-operator"},
+	} {
+		mgr := newFakeManager()
+		if err := addAdoptions(mgr, &tc.o, "pacto", tc.deployment, nil); err != nil || mgr.has(isAdoptions) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	mgr := newFakeManager()
+	o := &options{registry: reg, deliveryPolicyConfigMap: "pacto/policy"}
+	if err := addAdoptions(mgr, o, "pacto", "pacto-operator", nil); err != nil || !mgr.has(isAdoptions) {
+		t.Fatal(err)
+	}
+	r := mgr.added[0].(*adoptdecl.Reconciler)
+	if r.Policy == nil || r.Tags == nil || r.Fetch == nil {
+		t.Fatalf("%+v", r)
+	}
+	err := addAdoptions(newFakeManager(), &options{registry: "Not A Registry"}, "pacto", "pacto-operator", nil)
+	if err == nil || !strings.Contains(err.Error(), "adoptions repository") {
 		t.Fatal(err)
 	}
 }

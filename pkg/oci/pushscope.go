@@ -44,6 +44,10 @@ const (
 	// imports, one <catalog>-<n> tag each, written through the block
 	// kernel; the kernel's catalog listing reads them beside the trust list.
 	CatalogsRepository = "pacto-catalogs"
+	// AdoptionsRepository holds the signed adoption declarations, one
+	// <kind>.<namespace>.<name>-<n> tag each, written through the block
+	// kernel; the operator applies each object's newest to its annotations.
+	AdoptionsRepository = "pacto-adoptions"
 	// DraftsRepository holds the pending agent drafts, unsigned, one
 	// draft-<id> tag each and a draft-<id>.closed tag once a person
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that

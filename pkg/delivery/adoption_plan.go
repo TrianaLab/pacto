@@ -120,14 +120,14 @@ func PlanAdoption(in AdoptionInput) AdoptionPlan {
 	switch {
 	case in.Step == AdoptionOCI:
 		planSwitch(in, &p)
-		p.Revert = "remove the annotation; Pacto plans the return to the " + p.Source.From.Kind + " source"
+		p.Revert = "publish a revert (pacto block plan adoption/" + in.Object.Name + " --step revert); Pacto plans the return to the " + p.Source.From.Kind + " source"
 	case isOCI(in.Object.Kind, in.Obj):
 		planReturn(in, &p)
-		p.Revert = "add " + AnnotationDelivery + ": " + DeliveryOCI + " again; Pacto plans the switch to the signed bundle"
+		p.Revert = "publish the oci step again; Pacto plans the switch to the signed bundle"
 	default:
-		p.Revert = "remove the annotation; the gate stops"
+		p.Revert = "publish a revert; the gate stops"
 		if in.Step == AdoptionObserve {
-			p.Revert = "add " + AnnotationGate + ": " + DeclaredGateImpact + " again"
+			p.Revert = "publish the gate step again"
 		}
 		return p
 	}

@@ -83,9 +83,9 @@ kinds:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"
       plan: adoption target ambiguous
-      publish: "n/a: nothing is published: a person commits the declaration in Git"
-      admission: "n/a: the adopt and release admission exceptions are pinned by helm-unittest and the admission envtest"
-      after_apply: "n/a: the operator reports the switch in the Stage's Adopted condition"
+      publish: "n/a: publish plans the step again, so its refusals are the plan's, then a person signs it into <registry>/pacto-adoptions"
+      admission: "n/a: the operator's writes of the declared annotations are narrowed by the adoption admission policies (internal/admission TestAdoptionDeclarationsAdmissionNarrowsTheOperator)"
+      after_apply: "n/a: the operator applies each object's newest verified declaration to its annotations (internal/adoptdecl TestAdoptionDeclarationsApplied) and reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
     e2e: "pending: 511-S9 P14"
   source:

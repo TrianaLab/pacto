@@ -2,8 +2,10 @@
 
 Keep Argo CD or Flux. Pacto stops them shipping changes that break a
 consumer, and moves delivery to signed artifacts when you are ready. Each
-step is a declaration you commit next to one application, which the operator
-reconciles and which removing reverts. Pacto never writes Git.
+step is a declaration a person publishes, signed, to
+`<registry>/pacto-adoptions`. The operator applies it to one application's
+annotations, and a published revert undoes it. Git holds no declaration and
+Pacto never writes Git.
 
 OCIOps means Argo CD or Flux still applies the application, but from its
 signed OCI bundle, pinned by digest, instead of a Git branch. Pacto moves the
@@ -12,14 +14,15 @@ person's approval.
 
 ## The three steps
 
-| Step | What you commit | What changes |
+| Step | What you publish | What changes |
 |---|---|---|
 | Observe | Nothing: install with `--set profile=observe` | Pacto reads the cluster and writes nothing outside its namespace |
 | Gate | `pacto.trianalab.io/gate: impact` | A render or a reconcile that breaks a consumer stops |
 | OCI | `pacto.trianalab.io/delivery: oci` | A person approves the switch of the source to the signed bundle |
 
-The annotations go on an Argo CD Application, a Flux Kustomization or a Flux
-HelmRelease:
+The operator sets the step's annotation on an Argo CD Application, a Flux
+Kustomization or a Flux HelmRelease, with the tag of the declaration it
+applied (`pacto.trianalab.io/adoption-tag`):
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -42,8 +45,8 @@ Start with [Pacto with Argo CD](pacto-with-argo-cd.md) or
 
 ## Preview a step
 
-`pacto block plan` prints the declaration to commit and the plan it produces,
-and changes nothing:
+`pacto block plan` prints the declaration and the plan it produces, and
+changes nothing:
 
 ```console
 $ pacto block plan adoption/payments -n payments --step oci
@@ -56,11 +59,14 @@ plan          Stage payments-staging
   impact      clear
   approval    1 person (production follows in its own Stage)
 applier       Argo CD (unchanged)
-revert        remove the annotation; Pacto plans the return to the git source
+revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source
 asOf 2026-11-24T10:07:12Z  completeness complete
 ```
 
-`-o patch` prints the patch alone, and `--out` writes it to a file. An agent
+A person publishes the step with `pacto block publish` and the same
+arguments, `--registry` and the plan's `--intent`. An agent's publish is
+refused with `SettingNeedsPerson`. `-o patch` prints the annotation patch the
+operator applies, and `--out` writes it to a file. An agent
 calls `pacto_block_plan` with `{"kind": "adoption", "name": "payments"}` and
 gets the same plan. The dashboard shows every declared application and its
 step in the Adoption block of the Environments view.
@@ -69,12 +75,12 @@ step in the Adoption block of the Environments view.
 
 | Question | GitOps alone | With Pacto (gate, then OCI) |
 |---|---|---|
-| Where you review | The pull request | The pull request that commits the declaration, then the plan and objects diff on the Operation |
-| How you roll back | Revert the commit | `pacto delivery undo`, a rollback Operation, or remove the declaration |
+| Where you review | The pull request | The plan of the step a person publishes, then the plan and objects diff on the Operation |
+| How you roll back | Revert the commit | `pacto delivery undo`, a rollback Operation, or a published revert |
 | When Pacto is down | Nothing changes | Argo CD or Flux keeps the last approved digest; views read `paused` with `asOf` |
 | How you audit | Git history | Signed records per Stage and `pacto delivery history` |
 | Air-gapped mirrors | A Git mirror | A registry mirror that keeps digests and signatures |
-| How agents stay safe | Repository permissions | Agents draft; a person commits and approves |
+| How agents stay safe | Repository permissions | Agents draft; a person publishes and approves |
 | Git credentials for Pacto | Not applicable | None |
 
 ## Where you review
@@ -133,7 +139,7 @@ trust config file you mount.
 ## How agents stay safe
 
 An agent drafts. `pacto_block_plan` returns the declaration and the plan and
-writes nothing; a person commits the declaration. Only the promoter raises an
+writes nothing; a person publishes the declaration. Only the promoter raises an
 adopt or a release Operation, and each needs one person's approval whatever
 the Stage's autonomy, so an agent's approval never counts toward it. An
 admission policy refuses anyone else who adds the `apply-ref` label with an
@@ -141,7 +147,8 @@ admission policy refuses anyone else who adds the `apply-ref` label with an
 
 ## Why Pacto needs no Git write credential
 
-The declaration is the only change in Git, and a person commits it. The
+Git holds no declaration: a person publishes it to OCI and the operator
+writes its annotations, narrowed by admission policies to those keys. The
 switch and the revert are writes to the Application, Kustomization or
 HelmRelease in the cluster, made by the promoter's account and narrowed by
 admission policies to the source fields. When a parent in Git applies the

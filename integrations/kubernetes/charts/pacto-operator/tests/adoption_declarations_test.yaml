@@ -1,0 +1,53 @@
+# Published adoption declarations: with a registry, a profile that writes and
+# the whole cluster watched, the operator reads and patches Applications,
+# Kustomizations and HelmReleases to apply each object's newest signed step,
+# and an admission policy narrows its Flux writes to those annotations (plus
+# the hold, with adoption.flux.gate). Profile observe, a namespace list and
+# no registry render nothing.
+suite: adoption declarations
+templates:
+  - templates/adoption-declarations.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: TestAdoptionDeclarationsOffWithoutRegistry
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAdoptionDeclarationsOffUnderObserveOrNamespaces
+    set:
+      registry: ghcr.io/acme
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAdoptionDeclarationsRoleAndPolicy
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - hasDocuments:
+          count: 4
+      - contains:
+          path: rules
+          content: {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, patch]}
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "variables.spec == variables.oldSpec$"
+        documentIndex: 2
+
+  - it: TestAdoptionDeclarationsWithTheFluxGateAllowTheHold
+    set:
+      registry: ghcr.io/acme
+      adoption.flux.gate: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "pacto.trianalab.io/held"
+        documentIndex: 2

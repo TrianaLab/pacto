@@ -28,7 +28,7 @@ type adoptArgs struct {
 func (a *adoptArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.kind, "kind", "", "with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)")
 	f.StringVar(&a.step, "step", "", "with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)")
-	f.StringVar(&a.out, "out", "", "with adoption/<name>: write the patch to commit to this local file")
+	f.StringVar(&a.out, "out", "", "with adoption/<name>: write the annotation patch the operator applies to this local file")
 	f.BoolVar(&a.force, "force", false, "with --out: overwrite the file when it exists")
 }
 
@@ -72,14 +72,23 @@ func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, err error) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(p.Declarations)
+	_, err = io.WriteString(f, adoptionPatch(p))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s: commit it next to the application\n", a.out)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s: the operator applies it once a person publishes the step\n", a.out)
 	}
 	return err
+}
+
+// adoptionPatch is the annotation patch the adoption plan p carries, ""
+// for any other plan.
+func adoptionPatch(p block.Plan) string {
+	if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
+		return ap.Patch
+	}
+	return ""
 }
 
 // printAdoptionPlan prints an adoption plan as text: the declaration to
