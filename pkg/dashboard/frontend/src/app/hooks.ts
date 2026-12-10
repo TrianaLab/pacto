@@ -8,7 +8,7 @@ import { forceTick } from './data/live.svelte.ts';
 import { titleTruncated, markScrollers } from './kit/post.ts';
 import { lastModel } from './data/api/delivery.ts';
 
-// What an area registers for the suite (the fleet map's bench); __mock reads it, so window stays written only here.
+// What an area registers for the suite (the fleet map's bench); __perf reads it, so window stays written only here.
 export const areaHooks: { bench?: (frames?: number) => unknown } = {};
 
 // the mockup's openers draw at once: the suite queries the opened panel on the next line, so each hook flushes Svelte
@@ -28,8 +28,8 @@ export function installHooks() {
     toastAct: now((msg: string, id: string) => toastAct(msg, id)),
     // __liveTick(true) lands a changed snapshot, __liveTick(false) re-applies the same answer
     __liveTick: (changed: boolean) => forceTick(!!changed),
-    // the mockup's __mock.bench(frames): draw times of the fleet map zooming from the fleet into its largest group
-    __mock: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null },
+    // the mockup's __perf.bench(frames): draw times of the fleet map zooming from the fleet into its largest group
+    __perf: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null },
     // the page post-processors the long-values pass re-runs after it swaps every name for a long one
     titleTruncated: () => titleTruncated(),
     markScrollers: () => markScrollers(),

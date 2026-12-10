@@ -149,7 +149,7 @@ func specRoutes(root string) (map[string]routeSpecs, []string, error) {
 }
 
 // journeyAreas maps each area to the use cases whose journeys walk its routes:
-// a use case's parity routes (e2e-mockup/parity-map.yaml, by id, at their
+// a use case's routes (e2e-functional/route-map.yaml, by id, at their
 // dashboard address) and the extra crawl routes it owns
 // (e2e-functional/extra-routes.yaml).
 func journeyAreas(root string) (map[string][]string, error) {
@@ -167,7 +167,7 @@ func journeyAreas(root string) (map[string][]string, error) {
 			Routes []string `yaml:"routes"`
 		} `yaml:"usecases"`
 	}
-	for f, v := range map[string]any{"e2e-mockup/parity-map.yaml": &parity, "e2e-functional/extra-routes.yaml": &extra, "e2e-functional/use-cases.yaml": &cat} {
+	for f, v := range map[string]any{"e2e-functional/route-map.yaml": &parity, "e2e-functional/extra-routes.yaml": &extra, "e2e-functional/use-cases.yaml": &cat} {
 		b, err := os.ReadFile(filepath.Join(root, frontend, f))
 		if err != nil {
 			return nil, err

@@ -1,0 +1,84 @@
+# The dashboard's page sections (#600 M12b): gate.mjs proves each one maps to a use case of use-cases.yaml (a use case's
+# sections: entries are prefixes). A new section of the dashboard is added here with the use case that covers it.
+sections:
+  - 'Headline: the Overview answer and tiles'
+  - Attention rail
+  - 'Modes: only problems, gaps only, blast radius'
+  - Interaction
+  - 'Focus mode: one service and its neighbourhood, laid out in the freed space'
+  - Selection panel
+  - 'App: router, views and demo data around the fleet map'
+  - Linked selection, relations and live data
+  - 'Figure kit: every page leads with a drawing; tables live behind Search / table view'
+  - 'Overview: two headline tiles, the map, then the three pillars'
+  - 'Services: aggregate by domain, drill to units, page past 400'
+  - 'Service page: neighbourhood, Stage flow, resources, completeness, evidence'
+  - 'Owners: treemap of teams with load and attention; drill to a team'
+  - 'Domains: a dependency map between domains; drill to one'
+  - 'Offerings: a catalog of figures, each showing its contract and what a consumer may tune'
+  - 'Change analysis: a sankey from the change to verdicts, then verdict lanes of consumers'
+  - 'Delivery: Stage flows, decision cards and a promotion timeline'
+  - Metrics
+  - 'Focus diagram: one renderer for every detail page and every drill level'
+  - 'Drill: one zoomable canvas per problem, IN to its origin and OUT to what it affects'
+  - 'Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded'
+  - 'Search palette: services, owners, domains, offerings, contracts by version, clusters'
+  - 'Owner page: the team itself, then every service it owns as cards; people views'
+  - 'Version history at any length: overview strip, brush, grouped steps, jump, filters, aggregated compare'
+  - Contract model bound to the 2.5 schema and the fleet record (RevisionDetailData, TargetRecord, SourceState)
+  - 'Contract page: bound to the schema. Lead diagram, then every section, folded, paged and searchable'
+  - 'Targets (TargetRecord): what runs where, with conformance findings'
+  - 'Service page: summary, origin, offering, repository; targets aggregate; observed runtime; one completeness'
+  - Run records (runrecord.Record) with a drill from Metrics
+  - Stage page with real, paged history and openable approvals
+  - Data source detail (SourceState)
+  - 'Repositories: CI connection, caller version, last plan, badges'
+  - 'One truth per entity: four named dimensions, one computation, used by every page'
+  - 'Glossary: one sentence per term, in context and on its own page'
+  - 'Calm live updates: regions the reader is touching queue; one polite summary at most every 30 s'
+  - 'Acting safely: confirm with plan and impact, then undo or a signed receipt'
+  - 'Command palette (Ctrl or Cmd+K, and "/"): navigate to any entity and run actions'
+  - 'My work: what is broken that I own, what waits for me, what changed, my repositories without CI'
+  - 'Create infrastructure (design preview): locked steps, any service, a review before apply'
+  - 'Fleet map: a visible ranked list beside it and a text summary for assistive tech'
+  - 'My work, variant d (default): the fleet map itself, scoped to me, calm by default'
+  - 'Agent prompts (#600, #624): every action the dashboard asks of a person offers a prompt to paste into an agent'
+  - 'My work, variant d (default): the fleet map scoped to me, plus a visible work queue beside it'
+  - Payoffs, wins and the platform builder
+  - 'The platform builder: blocks the platform team composes, teams and agents consume'
+  - 'First run: the builder''s starting point'
+  - Overview leads with the platform and what needs a decision; health and coverage fold away
+  - 'OCIOps: the registry is where the platform lives'
+  - Build from scratch, the starter catalog and the three starting points
+  - 'Parameter values: the one value model (pNorm, pYaml, pValidate) the create flow, starters and Code share'
+  - 'A producer hosted by Pacto: written here, published to OCI with the block''s signed bundle, installed by Pacto'
+  - 'Agents: one consistent spot on every page for what an agent can do here (AX: discoverable capabilities, parity)'
+  - 'Wrap as an offering: running Helm releases and Kubernetes workloads become claims teams request'
+  - 'Settings: every installation parameter (the chart values) as guided settings'
+  - 'Code view: every declaration Pacto generates or reconciles, one click away, same spot on every page'
+  - 'Delivery, redesigned: what moves where, what needs you, what happens next'
+  - 'Delivery as a live map: environments, the arrows between them, their gates and the changes moving through'
+  - 'Starter catalog, complete: grouped by what each gives; closed schemas; managed resources with Pacto''s labels'
+  - 'Touched by Pacto: every object grouped by how Pacto relates to it (managed, adopted, wrapped, observed)'
+  - 'Expose the UI: one composite with typed slots (route, TLS, hostname, login), off by default (cluster-internal)'
+  - Overview absorbs Services, Owners and Domains (maintainer decision, Nov 25)
+  - 'Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots'
+  - 'Code in every builder path: highlighted, wrapped, scrollable, and editable both ways'
+  - 'Command palette, redesigned (Jakob: the palette people know from editors; Hick: grouped, 8 per group)'
+  - 'Pacto observes itself: its own services, contract and evidence; settings are self-managed'
+  - 'Data sources and clusters: one Connect pattern (Start → Parameters → Preview the impact → Publish)'
+  - 'One page header for every route: a registry says which routes carry Code'
+  - 'Vulnerabilities (#639): who an advisory affects, where each revision runs, its owner and who depends on it'
+  - 'Golden paths: who uses which revision, and a reviewable upgrade (three-way merge; never overwrites, never pushes)'
+  - 'Federation: a child Pacto installation, read-only, as a starter offering and as a data source'
+  - 'Several instances of one kind: a node is a KIND; its zoom lists the instances'
+  - 'Cost, read from OpenCost (release C): attributed through Pacto''s labels, never invented'
+  - 'One listbox for every filter: searchable, single or multi (checkboxes), the same look everywhere'
+  - 'Governed day-2 operations: plan, impact, who may run it, confirm with undo, recorded in the Audit log'
+  - 'Producer-first for every kind: parameters come from the schema of what produces the kind; each states its binding'
+  - 'Schema-aware authoring for every kind: the exact schema of what produces it (CRDs in the target cluster first,'
+  - Producers Pacto installs (Crossplane providers and functions, Helm and OCI chart sources) and the cloud identity
+  - 'Create ▾: people see the concrete kind; agents and the CLI see block + kind (the Code view bridges them)'
+  - 'Create flow (2026-11-27 create-flow-ux redesign): six goals, four steps for every goal and start, a sticky rail'
+  - 'One range selector for every volume strip: a window with two grip handles, the outside dimmed'
+  - 'Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)'

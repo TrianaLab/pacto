@@ -1,22 +1,20 @@
-// Control-effect crawler (#600 M12b). For every parity-map.yaml route, at 1440x900 and 390x844, it enumerates every
+// Control-effect crawler (#600 M12b). For every route-map.yaml route, at 1440x900 and 390x844, it enumerates every
 // interactive control (button, link, input, select, chip, slider, toggle, tab, map canvas, the controls of the drawers and
 // dialogs a click opens) and exercises each one on a freshly loaded route:
 //   click controls     must do something observable: navigation, a DOM change, an API request, focus or scroll moving, a
-//                      download or a popup (the dead-button rules of e2e-mockup/dead-button.mjs)
-//   text fields        must take an edited value; cleared and given a prefix, they must suggest when the mockup suggests
+//                      download or a popup (the dead-button rules of dead-button.mjs)
+//   text fields        must take an edited value; cleared and given a prefix, they must suggest when the baseline suggests
 //   selects, toggles,  must change their value
 //   sliders
 //   in-page links      must point at a route that draws (each distinct target is opened once)
 //   repeated cards     a card lacks no control two or more of its siblings have (sibling:<key>, copy-lint.mjs siblingGaps)
 //   confirms           a write confirmed inside an overlay on the demo reaches its signed end (<key> > end): the simulated
 //                      sign-in is answered and the toast says it signed, never "Not signed" or a copied command
-// The mockup's behaviour for the same control is the expectation: MODE=record crawls the approved mockup (MOCK_BASE, its
-// `mock:` hashes) into mock-controls.json, which is committed because the mockup itself is not in the repository. A field
-// the mockup edits or that suggests there must edit and suggest on the real build too.
+// controls-baseline.json is the expectation: per route and width, each control's kind and the effect it must have. A field
+// the baseline edits or that suggests there must edit and suggest on the page too.
 //
 // Usage (from pkg/dashboard/frontend):
-//   BASE=http://127.0.0.1:8026/index.html?live=0 node e2e-functional/crawl.mjs           check the real build
-//   MODE=record MOCK_BASE=http://127.0.0.1:8011/452-post-C-dashboard.html?live=0 node e2e-functional/crawl.mjs
+//   BASE=http://127.0.0.1:8026/index.html?live=0 node e2e-functional/crawl.mjs           check the built demo
 //   SHARD=0/4 P=4 ONLY="offerings offering-create" W=1440 ...                             a slice
 //   BASE_URL + PACTO_TOKEN (the live kind dashboard) are read as BASE and a bearer token
 // Output: OUT (default e2e-functional/.out/crawl-<shard>.json) and one line per failure:
@@ -32,22 +30,20 @@ import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
-const MODE = process.env.MODE || 'check';
-const RECORD = MODE === 'record';
-const BASE = RECORD ? (process.env.MOCK_BASE || 'http://127.0.0.1:8011/452-post-C-dashboard.html?live=0') : (process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/index.html?live=0');
+const BASE = process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/index.html?live=0';
 const TOKEN = process.env.PACTO_TOKEN || '';
-const MAP = yaml.load(fs.readFileSync(path.join(HERE, '..', 'e2e-mockup', 'parity-map.yaml'), 'utf8'));
-// the flow, focus, lens and second-entity URLs the parity map does not carry (blind audit 2026-12-03, suite change 6)
+const MAP = yaml.load(fs.readFileSync(path.join(HERE, 'route-map.yaml'), 'utf8'));
+// the flow, focus, lens and second-entity URLs the route map does not carry (blind audit 2026-12-03, suite change 6)
 MAP.routes.push(...yaml.load(fs.readFileSync(path.join(HERE, 'extra-routes.yaml'), 'utf8')).routes);
-const MOCKF = path.join(HERE, 'mock-controls.json');
+const BASELINE = path.join(HERE, 'controls-baseline.json');
 const KNOWN = yaml.load(fs.readFileSync(path.join(HERE, 'known-defects.yaml'), 'utf8'))?.crawler || [];
 const VPS = (process.env.W || '1440,390').split(',').map((w) => (w === '390' ? { w: 390, h: 844 } : { w: +w, h: 900 }));
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(/\s+/) : null;
 const P = +process.env.P || 4;
-const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-${RECORD ? 'mock' : 'real'}-${SH}of${SN}.json`);
+const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-real-${SH}of${SN}.json`);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-const routes = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).filter((_, i) => i % SN === SH).map((r) => ({ id: r.id, hash: RECORD ? r.mock : r.dashboard }));
+const routes = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).filter((_, i) => i % SN === SH).map((r) => ({ id: r.id, hash: r.dashboard }));
 
 // ---- in-page helpers (serialised into the page) ----
 const PAGE_LIB = () => {
@@ -120,7 +116,7 @@ const PAGE_LIB = () => {
         for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push(h.innerText.trim());
         for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href')); }
       return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs }; },
-    // what an overlay shows: its title, its buttons and its section headings (the mockup's are recorded in mock-controls.json)
+    // what an overlay shows: its title, its buttons and its section headings (the mockup's are recorded in controls-baseline.json)
     overlay(roots) { const N = names(); const o = { title: '', buttons: [], headings: [] }; for (const r of roots) { const t = r.querySelector('h1, h2, header, [id$=-title], .dlg-h'); if (t && !o.title) o.title = norm(t.innerText.trim().replace(/\s+/g, ' '), N); for (const b of r.querySelectorAll('button, a.btn, [role=button]')) if (vis(b)) o.buttons.push(norm(label(b), N)); for (const h of r.querySelectorAll('h2, h3, h4, dt, .h4')) if (vis(h)) o.headings.push(norm(h.innerText.trim().replace(/\s+/g, ' '), N)); } o.buttons = [...new Set(o.buttons)].filter(Boolean).sort(); o.headings = [...new Set(o.headings)].filter(Boolean).sort(); return o; },
     // layout faults: text nobody can see, text cut at the narrow width, text another region draws over
     layout(only) { const out = []; const roots = only || scope(); const alpha = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return c === 'transparent' ? 0 : 1; const v = m[1].split(/[ ,/]+/).filter(Boolean); return v.length > 3 ? parseFloat(v[3]) : 1; };
@@ -202,9 +198,9 @@ async function crawlRoute(ctx, r, vp) {
     for (const h of new Set(c.hrefs)) { const why = hrefLint(h); if (why) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + why, kind: 'lint', err: h.slice(0, 100) }); }
     const seen = new Set(); for (const l of await p.evaluate((o) => window.__ctl.layout(o ? window.__ctl.opened() : undefined), !!only)) if (!seen.has(l.rule)) { seen.add(l.rule); results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'layout:' + l.rule, kind: 'layout', err: l.sample }); }
   };
-  if (!RECORD) await lintRoot();
+  await lintRoot();
   // a repeated card lacking a control its siblings have (catalog-07): one finding per card and control
-  if (!RECORD) for (const g of await p.evaluate(siblingGaps)) results.push({ route: r.id, vp: vp.w, key: 'sibling:' + g.key, kind: 'sibling', err: `the card "${g.card}" lacks it` });
+  for (const g of await p.evaluate(siblingGaps)) results.push({ route: r.id, vp: vp.w, key: 'sibling:' + g.key, kind: 'sibling', err: `the card "${g.card}" lacks it` });
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
@@ -293,7 +289,7 @@ async function crawlRoute(ctx, r, vp) {
         // and its buttons (a destructive confirm only on the demo, never on a live dashboard)
         if (!parent && opened) {
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
-          if (!RECORD) await lintRoot(true, c.key);
+          await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
           const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
           for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
@@ -329,7 +325,7 @@ async function worker(list) {
 await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) => i % P === k))));
 
 // every distinct in-page link target draws a page (not the not-found answer) without a page error
-if (!RECORD) {
+{
   // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
   // time in a fresh browser context, so an id that changes on every boot of the engine fails
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
@@ -346,20 +342,8 @@ if (!RECORD) {
 }
 await b.close();
 
-if (RECORD) {
-  // merge this shard into mock-controls.json: per route and width, each control's kind and what it did on the mockup
-  const prev = fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {};
-  for (const r of routes) for (const vp of VPS) delete prev[`${r.id}@${vp.w}`];
-  for (const x of results) { const k = `${x.route}@${x.vp}`; (prev[k] ||= {})[x.key] = { kind: x.kind, eff: x.eff || 'error', ...(x.editable !== undefined ? { editable: x.editable } : {}), ...(x.suggest !== undefined ? { suggest: x.suggest > 0 } : {}), ...(x.opens ? { opens: x.opens } : {}) }; }
-  const sorted = Object.fromEntries(Object.keys(prev).sort().map((k) => [k, Object.fromEntries(Object.keys(prev[k]).sort().map((c) => [c, prev[k][c]]))]));
-  fs.writeFileSync(MOCKF, JSON.stringify(sorted, null, 1) + '\n');
-  fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
-  console.log(`crawl record: ${results.length} controls on ${routes.length} mockup routes x ${VPS.length} widths -> ${path.relative(process.cwd(), MOCKF)}`);
-  process.exit(0);
-}
-
-// ---- compare with the mockup and judge ----
-const MOCK = dropNotInChart(fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {});
+// ---- compare with the baseline and judge ----
+const MOCK = dropNotInChart(JSON.parse(fs.readFileSync(BASELINE, 'utf8')));
 const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
 // the mockup's control for a real key: the same key, or, where the crawler took a word of the real page for the fleet's

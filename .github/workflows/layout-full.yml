@@ -1,17 +1,17 @@
 name: Layout matrix (full)
 
-# The full resolution pass of the approved mockup's detector suite (make
+# The full resolution pass of the dashboard's detector suite (make
 # test-browser-layout-full): the vqa matrix at every width from 320 to 1920 in both
 # themes and the collapsed-sidebar pass, over the built WASM demo, plus the fleet map
 # at 400, 3000 and 10000 generated services with its time budgets. Pull requests run
-# the FAST tier (390 and 1440) in ci.yml's dashboard-mockup job; this is the rest.
+# the FAST tier (390 and 1440) in ci.yml's dashboard-functional job; this is the rest.
 #
 # It runs every night on main, on demand, and on the changesets Version PR, where
 # ci.yml calls it (job layout-full, which the required check aggregates only on
 # changeset-release/ branches). Merging the Version PR is what cuts a release, so
 # no release ships without a green full pass. A failure is a failed job.
 #
-# The suite's jobs split over the shards (JOB_SHARD in e2e-mockup/run.sh); if shards
+# The suite's jobs split over the shards (JOB_SHARD in e2e-functional/run.sh); if shards
 # near their timeout, add shards.
 #
 # The fleet-budgets job runs the fleet map's Go time and byte budgets at 10000
@@ -56,7 +56,7 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
-      - name: Full resolution pass of the mockup suite over the built WASM demo
+      - name: Full resolution pass of the detector suite over the built WASM demo
         timeout-minutes: 100
         run: make test-browser-layout-full PW_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload browser traces
@@ -66,7 +66,7 @@ jobs:
         with:
           name: layout-full-traces-shard-${{ matrix.shard }}
           path: |
-            pkg/dashboard/frontend/e2e-mockup/.out
+            pkg/dashboard/frontend/e2e-functional/.out
             pkg/dashboard/frontend/test-results
           if-no-files-found: ignore
           retention-days: 7

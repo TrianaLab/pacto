@@ -491,7 +491,7 @@ jobs:
       - run: make ci-dashboard
 
   # Browser-level acceptance over the built WASM demo, driven in real Chromium and
-  # WebKit with Playwright, for what the mockup suite and the functional checks do
+  # WebKit with Playwright, for what the detector suite and the functional checks do
   # not cover: the CSP, WebKit, the vulnerability evidence, the offline export and
   # scale. No cluster required.
   #
@@ -543,17 +543,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The M12b end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect
-  # crawler (every control of every parity and extra route at 1440 and 390, with its copy, layout, console and link
-  # checks, compared with the approved mockup) on 16 shards (8 ran past the 35 minutes on a loaded runner) and
-  # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. The journeys run
-  # the use cases the change can alter (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a
-  # --grep over their titles; empty runs every journey). The `required` aggregate needs it.
+  # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
+  # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
+  # compared with controls-baseline.json) on 16 shards (8 ran past the 35 minutes on a loaded runner), the journey
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
+  # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
+  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 6 (on four, two
+  # ran their heaviest jobs side by side past the step's budget). The journeys run the use cases the change can alter
+  # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
+  # every journey). The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -577,6 +580,12 @@ jobs:
           - { leg: crawl, shard: 16, of: 16 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
+          - { leg: detectors, shard: 1, of: 6 }
+          - { leg: detectors, shard: 2, of: 6 }
+          - { leg: detectors, shard: 3, of: 6 }
+          - { leg: detectors, shard: 4, of: 6 }
+          - { leg: detectors, shard: 5, of: 6 }
+          - { leg: detectors, shard: 6, of: 6 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -590,10 +599,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Functional checks over the built WASM demo
+        if: matrix.leg != 'detectors'
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Detector suite over the built WASM demo
+        if: matrix.leg == 'detectors'
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+        run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
         if: failure()
         timeout-minutes: 5
@@ -607,52 +623,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The approved mockup's detector suite (#600, pkg/dashboard/frontend/e2e-mockup) against the built WASM demo: parity
-  # with the approved mockup on every parity route, the domain model, the vqa matrix (FAST tier: 390 and 1440; the full
-  # widths and the collapsed-sidebar pass run in layout-full.yml), axe, the taint and CSP jobs. Its jobs split over four
-  # shards (JOB_SHARD in e2e-mockup/run.sh): two ran past 65 minutes on a loaded runner. The `required` aggregate needs it.
-  dashboard-mockup:
-    needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6] # six: on four, two shards ran their heaviest jobs side by side past the step's budget
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the demo build's `git describe` needs tags
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
-      - name: Mockup detector suite over the built WASM demo
-        timeout-minutes: 65
-        env:
-          FAST: '1'
-        run: make test-browser-mockup PW_SHARD=${{ matrix.shard }}/6
-      - name: Upload the suite's findings
-        if: failure()
-        timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: dashboard-mockup-${{ matrix.shard }}
-          path: pkg/dashboard/frontend/e2e-mockup/.out
-          include-hidden-files: true # .out is a dot directory, which the action skips by default
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The pre-release gate for the full resolution pass of the mockup suite. It runs on the
+  # The pre-release gate for the full resolution pass of the detector suite. It runs on the
   # changesets Version PR only: merging that PR cuts the release, so `required`
   # holds the release until the full pass is green. Every other pull request
   # skips it (skipped does not fail `required`) and keeps the FAST tier in
-  # dashboard-mockup; the same workflow also runs nightly on main.
+  # dashboard-functional; the same workflow also runs nightly on main.
   layout-full:
     if: startsWith(github.head_ref, 'changeset-release/')
     uses: ./.github/workflows/layout-full.yml
@@ -1248,10 +1223,9 @@ jobs:
       # now the demo engine smoke, which is the check whose absence let a fixture
       # rename turn main red.
       - dashboard-e2e
-      # The functional checks of every dashboard feature (#600): the use-case gate, the crawler and the journeys.
+      # The functional checks of every dashboard feature (#600): the use-case gate, the crawler, the journeys and
+      # the detector suite.
       - dashboard-functional
-      # The approved mockup's detector suite (#600): parity, the domain model and the vqa matrix.
-      - dashboard-mockup
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full

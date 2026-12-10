@@ -17,7 +17,7 @@ endif
 
 IMAGE := ghcr.io/trianalab/pacto/dashboard
 
-.PHONY: build test test-browser-mockup test-browser-functional test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
+.PHONY: build test test-browser-functional test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
         e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context docker-build docker-run \
@@ -237,34 +237,27 @@ test-browser:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
 e2e-dashboard-wasm: test-browser
 
-# The full resolution pass of the approved mockup's detector suite: the vqa matrix at
-# every width from 320 to 1920 and the collapsed-sidebar pass (e2e-mockup/run.sh without
-# FAST), then the fleet map at 400, 3000 and 10000 generated services (the map tests of
+# The full resolution pass of the detector suite (e2e-functional/run.sh): the vqa matrix at
+# every width from 320 to 1920 and the collapsed-sidebar pass (run.sh without FAST), then
+# the fleet map at 400, 3000 and 10000 generated services (the map tests of
 # stress.spec.ts) with its time budgets asserted. Pull requests run the FAST tier (390
-# and 1440) in ci.yml's dashboard-mockup job. CI runs this one in
+# and 1440) in ci.yml's dashboard-functional job (FN_LEG=detectors). CI runs this one in
 # .github/workflows/layout-full.yml: nightly on main and on the changesets Version PR,
 # where `required` gates the release on it. The budgets are wall-clock, so that spec
 # runs alone on one worker in the first slice.
-# PW_SHARD=i/n runs one slice of the detector suite's jobs (SHARD in run.sh).
+# PW_SHARD=i/n runs one slice of the detector suite's jobs (JOB_SHARD in run.sh).
+PW_SUITE_PORT ?= 4611
 test-browser-layout-full:
 	$(MAKE) -C examples/demo build
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist $(if $(PW_SHARD),JOB_SHARD=$(PW_SHARD) )bash e2e-mockup/run.sh
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist $(if $(PW_SHARD),JOB_SHARD=$(PW_SHARD) )bash e2e-functional/run.sh
 	$(if $(filter-out 1/%,$(PW_SHARD)),,cd pkg/dashboard/frontend && PACTO_LAYOUT_FULL=1 npx playwright test e2e/stress.spec.ts -g "the map draws" --project=desktop --workers=1)
 
-# The mockup detector suite (pkg/dashboard/frontend/e2e-mockup, #600) against the real
-# build: the demo's index.html, data-bound jobs on demo names (REAL=1). CI runs the FAST tier
-# (the vqa matrix at 390 and 1440) in the dashboard-mockup job, PW_SHARD=i/n splitting the jobs.
-# ONLY="<jobs>" and FAST=1 pass through to run.sh; e2e-mockup/jobs.yaml lists the jobs.
-PW_MOCK_PORT ?= 4611
-test-browser-mockup:
-	$(MAKE) -C examples/demo build
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install $(if $(CI),--with-deps )chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist $(if $(PW_SHARD),JOB_SHARD=$(PW_SHARD) )bash e2e-mockup/run.sh
-
-# The M12b end-to-end checks (#600, pkg/dashboard/frontend/e2e-functional): the use-case coverage gate, the
-# control-effect crawler over every parity route at 1440 and 390, and the journey specs (one happy and one edge
-# path per use case, plus the CLI/MCP parity journeys). M12c adds the copy lint, layout, console and link checks to the
-# crawler, the extra flow routes of e2e-functional/extra-routes.yaml and the audit journeys. FN_LEG picks gate, crawl, journeys or all; FN_SHARD=i/n
-# slices crawl and journeys; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
+# The end-to-end checks (#600, pkg/dashboard/frontend/e2e-functional): the use-case coverage gate, the
+# control-effect crawler over every mapped route at 1440 and 390 (with the copy lint, layout, console and link checks
+# and the extra flow routes of e2e-functional/extra-routes.yaml), the journey specs (one happy and one edge path per
+# use case, plus the CLI/MCP parity journeys) and the detector suite (e2e-functional/run.sh; FAST=1 and ONLY="<jobs>"
+# pass through, e2e-functional/jobs.yaml lists the jobs). FN_LEG picks gate, crawl, journeys, detectors or all
+# (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
 # computes it from the use-case catalog). The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
 FN_LEG ?= all
@@ -273,9 +266,10 @@ FN_GREP ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
 	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
-	$(if $(filter crawl journeys all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
+	$(if $(filter crawl journeys detectors all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
+	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
 	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM

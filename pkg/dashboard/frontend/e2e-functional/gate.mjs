@@ -23,11 +23,10 @@ const UCS = CAT.usecases;
 const bad = [];
 
 // ---- the sources ----
-const MAP = yaml.load(rd(path.join(FE, 'e2e-mockup', 'parity-map.yaml')));
+const MAP = yaml.load(rd(path.join(HERE, 'route-map.yaml')));
 const routes = MAP.routes.map((r) => r.id);
-const actions = [...new Set(MAP.routes.flatMap((r) => [...(r.actions || []), ...(r.dashboardActions || [])]))];
-const INV = JSON.parse(rd(path.join(FE, 'src', 'app', 'inventory.json')));
-const sections = [...new Set(INV.filter((x) => x.kind === 'builder' && !/retired|dead|unused/.test(x.status)).map((x) => x.section))];
+const actions = [...new Set(MAP.routes.flatMap((r) => r.actions || []))];
+const sections = yaml.load(rd(path.join(HERE, 'sections.yaml'))).sections;
 const OAS = JSON.parse(rd(path.join(FE, 'src', 'lib', 'generated', 'openapi.json')));
 const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter((f) => /\.(ts|js|svelte)$/.test(f) && !/\.test\.|generated|testkit|fixture/.test(f)).map((f) => rd(path.join(FE, 'src', f))).join('\n');
 const ops = Object.entries(OAS.paths).flatMap(([p, o]) => Object.values(o).map((v) => ({ id: v.operationId, p }))).filter((o) => srcText.includes(`'${o.p}'`) || srcText.includes(`"${o.p}"`)).map((o) => o.id);
@@ -81,7 +80,7 @@ for (const u of UCS) { const s = spec[u.id] || new Set(); if (s.has('happy') && 
 
 // ---- the crawler covers every parity route and every extra route, each owned by a use case ----
 const crawlSrc = rd(path.join(HERE, 'crawl.mjs'));
-if (!/MAP\.routes\.filter\(\(r\) => !ONLY/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls every parity-map.yaml route');
+if (!/MAP\.routes\.filter\(\(r\) => !ONLY/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls every route-map.yaml route');
 if (!/MAP\.routes\.push\(\.\.\.yaml\.load\(fs\.readFileSync\(path\.join\(HERE, 'extra-routes\.yaml'\)/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls extra-routes.yaml');
 const EXTRA = yaml.load(rd(path.join(HERE, 'extra-routes.yaml'))).routes;
 for (const r of EXTRA) { if (routes.includes(r.id) || EXTRA.filter((x) => x.id === r.id).length > 1) bad.push(`extra route ${r.id} is declared twice`); if (!ids.has(r.uc)) bad.push(`extra route ${r.id} names ${r.uc}, which is not a use case`); if (!r.mock || !r.dashboard) bad.push(`extra route ${r.id} needs a mock and a dashboard hash`); }

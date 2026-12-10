@@ -1,4 +1,4 @@
-// Used by crawl.mjs and asym.mjs on mock-controls.json before they compare.
+// Used by crawl.mjs and asym.mjs on controls-baseline.json before they compare.
 // Settings shows only the rows the operator chart carries (maintainer, D-202): the mockup's rows whose key the chart does
 // not carry (log level and format, vulnerability threshold and scan freshness, registry retention, request limits, the
 // operator's CPU and memory, dashboard replicas, the OpenCost currency, the CI version, the identity-provider groups and

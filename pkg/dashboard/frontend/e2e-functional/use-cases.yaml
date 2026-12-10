@@ -4,8 +4,8 @@
 # ...", listed by `playwright test --list` over playwright.functional.config.ts).
 #
 # Sources (gate.mjs reads each one; `sources:` below pins the two that live outside the repository):
-#   routes, actions  every route of e2e-mockup/parity-map.yaml (the approved mockup's routes and their action buttons)
-#   sections         every live builder section of src/app/inventory.json (the mockup's components and dialogs)
+#   routes, actions  every route of route-map.yaml (the dashboard's routes and their action buttons)
+#   sections         every section of sections.yaml (the dashboard's components and dialogs)
 #   ops              every operation of src/lib/generated/openapi.json the UI calls (src/lib/api.ts, src/app/data)
 #   cli, mcp         every user-facing command of docs/cli-reference.md and MCP tool of docs/mcp-reference.md,
 #                    docs/mcp-delivery-tools.md and docs/fleet-tools.md (the human/agent parity journeys)
@@ -115,7 +115,7 @@ usecases:
     title: Promote a change along its ladder, confirm a placement, see the plan before it moves
     kind: write
     routes: [delivery, delivery-stages, stage]
-    actions: [dev, staging, production, audit, edge, test, prod, Temporary, Confirm placement, Confirm perf]
+    actions: [test, prod, prod-eu, prod-us, edge-cluster/staging, Temporary, Confirm placement, Confirm perf]
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight, delivery-ladder-confirm]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
@@ -172,7 +172,7 @@ usecases:
     title: Lay out environments and gates on the Build map, reorder and remove them, read the generated Code
     kind: write
     routes: [build, build-code, build-envs]
-    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability, Form, Move, Remove dev, Remove test]
+    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, objectstore, redis, certificate, cache, observability, Form, Move, Remove test]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery environments, pacto delivery lifecycle]
@@ -193,14 +193,14 @@ usecases:
     kind: read
     routes: [service, contract, revision, compare, cluster, external, golden-path, offering, owner, domain, person, target, repository, service-inferred, home-drill]
   - id: UC-SEARCH-SUGGEST
-    title: Every input the mockup suggests on (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
+    title: Every input that suggests (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
     kind: read
     routes: [home, home-team, home-cluster, home-security, home-externals, me, graph, changes, contract, revision, offering-create]
   - id: UC-ADD-CLUSTER
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
     routes: [sources, sources-connect, cluster]
-    actions: [Add a cluster, What Pacto found at install, hubcontrol plane]
+    actions: [Add a cluster, What Pacto found at install, productioncontrol plane]
     ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_cluster_list, pacto_fleet_clusters]
@@ -240,7 +240,7 @@ usecases:
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
     routes: [settings]
-    actions: [Reset overrides to default, Adopt live, Add to oidc issuers, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
+    actions: [Reset overrides to default, Adopt live, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]
@@ -377,7 +377,7 @@ usecases:
     kind: read
     routes: [home, home-team, home-cluster, home-externals, home-drill, me]
     actions: [Domain, Team, Cluster, Environment, Both, Expected, Observed, Only problems]
-    sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'Mockup app', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
+    sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
     mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_investigate]
@@ -407,7 +407,7 @@ usecases:
     title: Read a service - who owns it, what it calls, where it runs, its evidence and completeness
     kind: read
     routes: [service, target]
-    actions: [Copy billing]
+    actions: [Copy platform]
     sections: ['Services:', 'Service page', 'Detail pages']
     ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs]
     cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
@@ -418,7 +418,7 @@ usecases:
     title: Read a contract and its versions, compare two versions, page its sections
     kind: read
     routes: [contract, revision, compare]
-    actions: [Compare, ‹ keys, keys ›, ‹ environments, environments ›, Copy confidential, Copy not published]
+    actions: [Compare, ‹ keys, keys ›, ‹ environments, environments ›, Copy confidential, 'Copy sha256:']
     sections: ['Contract model', 'Contract page', 'Version history']
     ops: [fleet-revision-document, fleet-versions, fleet-compare, get-service-versions, get-service-version]
     cli: [pacto fleet versions]

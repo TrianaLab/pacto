@@ -1,0 +1,82 @@
+import * as ENV from './env.mjs';
+// Every entry of route-map.yaml on the built dashboard. Per route at 1440x900: the visible h1/h2 headings of main are
+// exactly the map's landmarks (count, document order, above the fold or not), each "a left-of b" relation holds and every
+// action is a visible button; once: the sidebar links in order. Gaps are waived per route in waivers.yaml.
+// Usage: node landmarks.mjs [route-id,...]
+import fs from 'fs';
+const NM = ENV.NM;
+const { chromium } = await import(NM + 'playwright/index.mjs');
+const yaml = (await import(NM + 'js-yaml/index.js')).default;
+const { memServe } = await import('./serve-mem.mjs');
+const map = yaml.load(fs.readFileSync(new URL('./route-map.yaml', import.meta.url).pathname, 'utf8'));
+const BASE = `${ENV.PAGE}?live=0`;
+const only = process.argv[2] ? process.argv[2].split(',') : null;
+const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
+// {mon} and {ymon} in a heading are today's and yesterday's month (UTC, as History groups days)
+const MON = (d) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+const fill = (k) => k.replace('{mon}', MON(new Date())).replace('{ymon}', MON(new Date(Date.now() - 864e5)));
+// a landmark reads as the page's headings are read (probe's norm): a word holding a digit (a count, s3-bucket, a CVE id) is
+// dropped on both sides, so a name with a digit compares as the heading does
+const nw = (w) => (w.startsWith('h2:') ? 'h2:' + w.slice(3).split(' ').filter((t) => t && !/\d/.test(t)).join(' ') : w);
+const same = (key, want) => { const w = nw(want); return w.endsWith('…') ? key.startsWith(w.slice(0, -1)) : key === w; };
+const ids = map.routes.map((r) => r.id);
+ok(new Set(ids).size === ids.length, 'route ids are unique');
+
+const probe = (W) => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const txt = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
+  const norm = (s) => s.split(' ').filter((t) => t && !/\d/.test(t)).join(' ');
+  const m = document.querySelector('main');
+  const hs = [...m.querySelectorAll('h1, h2')].filter(vis).filter((h) => !h.closest('dialog, [role=dialog]'))
+    .map((h) => { const r = h.getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
+  const btn = [...m.querySelectorAll('button, [role=button], a.btn')].filter(vis).map((e) => (e.getAttribute('aria-label') || txt(e)));
+  return { hs, btn, H: innerHeight, W };
+};
+
+const b = await chromium.launch();
+const ctx = async () => { const c = await b.newContext({ viewport: map.viewport }); await memServe(c); return c; };
+{ const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await ENV.booted(p); await p.waitForTimeout(1000);
+  const side = await p.$$eval('.side a[data-route]', (a) => a.map((x) => (x.querySelector('.nl')?.textContent || '').trim()));
+  ok(side.join('|') === map.sidebar.join('|'), `sidebar ${side.join(', ')}`); await c.close(); }
+
+// the dated waivers (waivers.yaml) of parts the dashboard cannot draw yet; an expired row fails
+const WV = yaml.load(fs.readFileSync(new URL('./waivers.yaml', import.meta.url).pathname, 'utf8')).waivers;
+const today = new Date().toISOString().slice(0, 10);
+for (const w of WV) ok(String(w.expires instanceof Date ? w.expires.toISOString().slice(0, 10) : w.expires) >= today, `waiver ${w.route} (${w.owner}) has not expired`);
+const waived = (id) => WV.find((w) => w.route === id) || {};
+const lmId = (x) => (typeof x === 'string' ? x : x.id);
+for (const r0 of map.routes) {
+  if (only && !only.includes(r0.id)) continue;
+  const w = waived(r0.id); const wl = new Map((w.landmarks ?? []).map((x) => [lmId(x), x]));
+  const LM = r0.landmarks.flatMap((l) => { const x = wl.get(l.id); if (!x) return [l]; if (typeof x === 'string' || !(x.heading || x.anyFold)) return []; return [{ ...l, heading: x.heading || l.heading, anyFold: !!x.anyFold }]; })
+    .map((l) => ({ ...l, heading: fill(l.heading) }));
+  const r = { ...r0, relations: (r0.relations ?? []).filter((x) => !(w.relations ?? []).includes(x)), actions: (r0.actions ?? []).filter((x) => !(w.actions ?? []).includes(x)) };
+  const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(BASE + r.dashboard); await ENV.booted(p); await p.waitForTimeout(1000);
+  const s = await p.evaluate(probe, map.viewport.width);
+  const keys = [...new Set(s.hs.map((h) => h.key))];
+  const present = LM.filter((l) => !l.optional || keys.some((k) => same(k, l.heading)));
+  const inOrder = keys.length === present.length && keys.every((k, i) => same(k, present[i].heading));
+  ok(inOrder, `${r.id}: headings in order are exactly the landmarks${inOrder ? '' : ` (page: ${keys.join(' | ')}; map: ${present.map((l) => l.heading).join(' | ')})`}`);
+  const at = (id) => { const l = LM.find((x) => x.id === id); return l && s.hs.find((h) => same(h.key, l.heading)); };
+  for (const l of present) {
+    const hits = s.hs.filter((h) => same(h.key, l.heading));
+    ok(hits.length === (l.count ?? 1), `${r.id} ${l.id}: count ${hits.length}`);
+    if (hits.length && !l.anyFold && l.aboveFold != null) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
+  }
+  for (const rel of r.relations) {
+    const [a, , z] = rel.split(' '); const A = at(a), Z = at(z);
+    ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
+  }
+  for (const a of r.actions) {
+    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
+    ok(hit, `${r.id}: action "${a}"`);
+  }
+  ok(!errs.length, `${r.id}: no page errors ${errs.slice(0, 1).join('')}`);
+  await c.close();
+}
+await b.close();
+const nF = out.filter((x) => x.startsWith('FAIL'));
+console.log((only ? out : nF.length ? nF : []).join('\n'));
+console.log(nF.length ? `LANDMARKS FAILS ${nF.length}` : `landmarks: ALL PASS (${out.length} checks)`);
+process.exit(nF.length ? 1 : 0);

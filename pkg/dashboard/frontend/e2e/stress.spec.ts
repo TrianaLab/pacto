@@ -35,10 +35,10 @@ const MAX_ITEMS = 200;
 // The mockup detector families that cardinality breaks: boxes on boxes, sideways scroll, clipped text, content spilling
 // out of its card or cut by its scroller.
 const VQA = new Set(['overlap', 'hscroll', 'xscroll', 'trunc-no-title', 'outside-card', 'scroll-cut']);
-const DETECT = readFileSync(join(process.cwd(), 'e2e-mockup', 'vqa-detect.js'), 'utf8');
+const DETECT = readFileSync(join(process.cwd(), 'e2e-functional', 'vqa-detect.js'), 'utf8');
 
 interface RouteEntry { id: string; dashboard: string }
-const PARITY = load(readFileSync(join(process.cwd(), 'e2e-mockup', 'parity-map.yaml'), 'utf8')) as { routes: RouteEntry[] };
+const PARITY = load(readFileSync(join(process.cwd(), 'e2e-functional', 'route-map.yaml'), 'utf8')) as { routes: RouteEntry[] };
 const CATALOG = load(readFileSync(join(process.cwd(), 'e2e-functional', 'use-cases.yaml'), 'utf8')) as { usecases: { routes?: string[] }[] };
 const USED = new Set(CATALOG.usecases.flatMap((u) => u.routes ?? []));
 const ROUTES = PARITY.routes.filter((r) => USED.has(r.id));
@@ -236,7 +236,7 @@ const MAP_SIZES = FULL ? [400, 3000, 10000] : [400, 3000];
 const MAP_BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 20 }, 10000: { paint: 3000, frame: 33 } };
 type Stat = { n: number; p50: number; p95: number; max: number } | null;
 type Hooks = { bench: (frames?: number) => { all: Stat; byLevel: Stat[] } | null };
-type MapWin = Win & { __mock?: Hooks };
+type MapWin = Win & { __perf?: Hooks };
 
 for (const n of MAP_SIZES) {
   test(`the map draws the story grown by ${n} generated services`, async ({ page }) => {
@@ -274,7 +274,7 @@ for (const n of MAP_SIZES) {
     }
     await expect.poll(lvl, { message: 'zooming in leaves the Groups level' }).toBeGreaterThan(0);
     await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
-    const b = await page.evaluate(() => (window as unknown as MapWin).__mock!.bench(48));
+    const b = await page.evaluate(() => (window as unknown as MapWin).__perf!.bench(48));
     const p95 = b?.all?.p95 ?? 0;
     const timing = `services:${n}: snapshot build and boot ${ready - t0} ms, first map paint ${paint} ms after ready (map serve ${where.serve} ms, read and parse ${where.fetch} ms, first draw ${where.draw} ms, in flight before it: ${where.queued.join(', ') || 'none'}), zoom p95 frame ${p95.toFixed(1)} ms`;
     console.log(timing);

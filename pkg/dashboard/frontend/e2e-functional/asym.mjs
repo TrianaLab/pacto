@@ -1,5 +1,5 @@
 // Asymmetry report (#600 M12b). For each parity route the crawler checked, it diffs the approved mockup's controls
-// (mock-controls.json) with the real build's (the crawler's .out/crawl-real-*.json) and lists:
+// (controls-baseline.json) with the real build's (the crawler's .out/crawl-real-*.json) and lists:
 //   missing  a control the mockup has that the real build lacks
 //   copy     a missing control paired with a real control of the same kind whose label differs (different copy)
 //   effect   a control both have whose effect differs: navigates vs acts in place, downloads, disabled, does nothing,
@@ -18,7 +18,7 @@ import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUTD = path.join(HERE, '.out');
-const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, 'mock-controls.json'), 'utf8'));
+const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, 'controls-baseline.json'), 'utf8'));
 const KD = yaml.load(fs.readFileSync(path.join(HERE, 'known-defects.yaml'), 'utf8')) || {};
 const COVER = KD.asymmetry || [];
 const DEF = new Set([...fs.readFileSync(path.join(HERE, 'DEFECTS.md'), 'utf8').matchAll(/^\| (D-[\d.]+[a-z]?) \|/gm)].map((m) => m[1]));
