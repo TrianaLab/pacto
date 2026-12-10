@@ -81,6 +81,13 @@ test.describe('UC-OFFER-AUTHOR', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
+  test('[UC-GP-CREATE] happy: Create a service is in the Create menu and opens the golden path picker (M15l)', async ({ page }) => {
+    await open(page, '#/build');
+    await page.locator('[data-createm]').first().click();
+    await page.getByRole('menuitem', { name: /^Create a service/ }).click();
+    await expect(page).toHaveURL(/#\/offerings\?tab=golden-paths/);
+    await expect(view(page).getByRole('link', { name: 'Create a service' }).first(), 'each golden path starts a service').toBeVisible();
+  });
   test('[UC-GP-CREATE] happy: create a service from a golden path and see what will exist', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}/create`);
     await expect(view(page)).toContainText('What will exist after you publish?');

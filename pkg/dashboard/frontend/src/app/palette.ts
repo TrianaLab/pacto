@@ -10,7 +10,7 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1),
-  A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
+  A('Create a service', '#/offerings?tab=golden-paths', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
   A('Request an offering for a service', '#/offerings', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),

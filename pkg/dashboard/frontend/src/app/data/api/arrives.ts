@@ -29,6 +29,7 @@ export const readAdopt = (): Promise<Adopt> => soft(cached('arr:adopt', () => ap
 
 // The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
+  ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
@@ -38,7 +39,10 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 ];
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 export const cfHref = (goal: string, step: number | string) => '#/build/new?' + new URLSearchParams({ goal, step: String(step) }).toString();
-export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal'));
+// a service starts from a golden path (its picker is the golden paths tab, then Create a service) and a tool connects in
+// Data sources: those two goals open their own pages, never the four steps
+export const goalHref = (k: string) => (k === 'source' ? '#/sources/connect?step=1' : k === 'service' ? '#/offerings?tab=golden-paths' : cfHref(k, 1));
+export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && g[0] !== 'service');
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
 

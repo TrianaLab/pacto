@@ -44,6 +44,7 @@ asymmetry:
   # its request removed (Remove request, the same words on the menu item and the button); a golden path creates a service
   - { spec: UC-SERVICE-LIFECYCLE, asserts: 'Remove request', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Delete claim|Request: remove|Remove request)' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'Request|Declare', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Request \(preview\)|Use an offering|Use in a service|Request an offering|Request this offering|Create service|Create a service)' }
+  - { spec: UC-GP-CREATE, asserts: 'Create a service is in the Create menu', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*Create a service' }
   - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
   - { spec: UC-DAY2-OP, asserts: 'one confirm (M15l services P17)', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the

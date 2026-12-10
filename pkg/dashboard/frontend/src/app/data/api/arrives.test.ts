@@ -692,7 +692,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).toContain('ledger 3.0.0');
     (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
     flushSync();
-    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
+    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(8);
+    // the most common creation is in the menu people open first (M15l services P12): a service, from a golden path
+    const svcItem = document.body.querySelector<HTMLAnchorElement>('.menu-pop [role=menuitem]')!;
+    expect([svcItem.textContent?.trim().startsWith('Create a service'), svcItem.getAttribute('href')]).toEqual([true, '#/offerings?tab=golden-paths']);
     unmount(app);
   });
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {
