@@ -10447,6 +10447,11 @@ export interface components {
             version?: string;
         };
         HistoryCounts: {
+            /**
+             * Format: int64
+             * @description With changes: changes that ended without a result: cancelled, expired, superseded or witnessed
+             */
+            ended?: number;
             /** Format: int64 */
             frozen: number;
             /**

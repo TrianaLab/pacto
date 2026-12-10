@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, historyBucket, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -344,15 +344,17 @@ describe('a decision and a Stage', () => {
   it('names how a change ended the same way on History and on a Stage, for every Operation phase and outcome', () => {
     // no outcome yet, whatever the phase: in flight, never shipped
     for (const phase of ['Pending', 'Held', 'Running', 'Verifying', 'Concluded']) expect(outcomeOf({ phase } as never)).toBe('');
-    const cases: [string, string | undefined, string, string][] = [
-      ['Succeeded', 'Verified', 'verified', 'ok'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn'], ['Succeeded', 'Unverified', 'unverified', 'warn'], ['Succeeded', undefined, 'unverified', 'warn'],
-      ['Failed', 'Unverified', 'failed', 'err'], ['Failed', undefined, 'failed', 'err'], ['Errored', undefined, 'failed', 'err'], ['Rejected', undefined, 'refused', 'err'],
-      ['Cancelled', undefined, 'cancelled', 'unknown'], ['Expired', undefined, 'expired', 'unknown'], ['Superseded', undefined, 'superseded', 'unknown'], ['Witnessed', undefined, 'witnessed', 'unknown'],
+    // the bucket each one lands in, as the server's HistoryCounts.count buckets it (delivery_history_counts_test.go)
+    const cases: [string, string | undefined, string, string, string][] = [
+      ['Succeeded', 'Verified', 'verified', 'ok', 'verified'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn', 'unverified'], ['Succeeded', 'Unverified', 'unverified', 'warn', 'unverified'], ['Succeeded', undefined, 'unverified', 'warn', 'unverified'],
+      ['Failed', 'Unverified', 'failed', 'err', 'refused'], ['Failed', undefined, 'failed', 'err', 'refused'], ['Errored', undefined, 'failed', 'err', 'refused'], ['Rejected', undefined, 'refused', 'err', 'refused'],
+      ['Cancelled', undefined, 'cancelled', 'unknown', 'ended'], ['Expired', undefined, 'expired', 'unknown', 'ended'], ['Superseded', undefined, 'superseded', 'unknown', 'ended'], ['Witnessed', undefined, 'witnessed', 'unknown', 'ended'],
     ];
-    for (const [outcome, verification, word, tone] of cases) {
+    for (const [outcome, verification, word, tone, bucket] of cases) {
       const o = outcomeOf({ outcome, verification });
-      expect([outcome, verification, o, outcomeTone(o)]).toEqual([outcome, verification, word, tone]);
+      expect([outcome, verification, o, outcomeTone(o), historyBucket(o)]).toEqual([outcome, verification, word, tone, bucket]);
     }
+    expect(historyBucket('')).toBe('unfinished');
     // the demo's B1/B2: payments 2.4.0 promoted into prod, failed its health check, and the promoter put 2.3.0 back by itself
     const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ stage: { service: { name: 'payments' }, environment: 'prod' }, entries: [
       { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
@@ -504,7 +506,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
-    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 promotions · 0 failed or refused');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
   });
 
   it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
@@ -517,7 +519,7 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
       ['rolled back to 2.3.0', '✓verified', 'automatic'], ['2.4.0', '✕failed', 'by pay-agent'],
     ]);
-    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 promotions · 1 failed or refused');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 changes · 1 failed or refused');
   });
 
   it('groups History by day and filters it by environment', async () => {
@@ -542,6 +544,17 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 failed or refused');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
+
+  it('adds up to the header total: a change that ended without a result has its own bucket', async () => {
+    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'superseded' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
+    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4, ended: 3, unfinished: 1 };
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 44, offset: 0, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history') } });
+    await settle();
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('44 changes✓30 verified▲6 not verified✕4 failed or refused?3 ended without a result⧗1 not finished');
+    unmount(app); document.body.innerHTML = ''; app = mount(DlvHistoryView, { target: document.body, props: { H, envs: [], asOf: '', route: route('/delivery/history') } });
+    await settle();
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('1 change✓0 verified▲0 not verified✕0 failed or refused?1 ended without a result');
   });
 });
 

@@ -73,6 +73,11 @@ export function outcomeOf(e: { outcome?: string; verification?: string }): Outco
   const o = e.outcome || '';
   return o === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : o === 'Failed' || o === 'Errored' ? 'failed' : o === 'Rejected' ? 'refused' : (o.toLowerCase() as Outcome);
 }
+// The History header's bucket of an outcome, as the server's HistoryCounts buckets it: every change lands in exactly one, so
+// the buckets add up to the total. A change that ended another way (cancelled, expired, superseded, witnessed) ended
+// without a result.
+export type HistoryBucket = 'verified' | 'unverified' | 'refused' | 'ended' | 'unfinished';
+export const historyBucket = (o: Outcome): HistoryBucket => (o === 'verified' || o === 'unverified' ? o : o === 'failed' || o === 'refused' ? 'refused' : o ? 'ended' : 'unfinished');
 // the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
 export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
