@@ -131,6 +131,15 @@ func TestAttentionIssuerDiffersNamesClusters(t *testing.T) {
 	if want := "pacto cluster map-groups " + clusterA + " --issuer " + iss; !strings.Contains(it.NextStep, want) {
 		t.Errorf("next step %q lacks %q", it.NextStep, want)
 	}
+	// the other cluster's page finds the item too: its source is named beside the anchor
+	if len(it.Also) != 1 || it.Also[0].Kind != KindSource || it.Also[0].Key == "us" {
+		t.Errorf("also = %+v, want the other cluster's source", it.Also)
+	}
+	for _, key := range []string{"us", it.Also[0].Key} {
+		if l, err := q.Attention(AttentionFilter{Kind: string(KindSource), Key: key}); err != nil || l.Total != 1 {
+			t.Errorf("attention of source %s = %+v, %v; want the issuer item", key, l, err)
+		}
+	}
 	if len(issuerItems(t, linkedFleet(t, map[string]ClusterLink{clusterA: liveLink(IssuerModel{Issuer: iss, Model: IssuerShared})}))) != 0 {
 		t.Error("a shared issuer needs attention")
 	}

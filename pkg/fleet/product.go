@@ -1320,6 +1320,10 @@ type AttentionItem struct {
 	Successor        string     `json:"successor,omitempty" doc:"The version of the successor the provider's lifecycle names, when Pacto resolves it"`
 	// Advisory is the open vulnerability a vulnerability item reports.
 	Advisory *AttentionAdvisory `json:"advisory,omitempty" doc:"The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision"`
+	// Also are the entities the item names beside its anchor: the source of
+	// every other cluster an issuer item covers, so a kind and key filter
+	// finds the item from each of those clusters' pages, not only the first.
+	Also []AttentionRef `json:"also,omitempty" doc:"Other entities the item names beside its anchor, each found by a kind and key filter: the source of every other cluster a cluster item covers"`
 	// rank orders items within their category, highest first: how many
 	// services use an unowned external system, 0 for every other item.
 	rank int
@@ -1835,10 +1839,11 @@ func (q *Query) dependencyProblem(rel Relationship, svc *ServiceRecord) (code, r
 // constrain the result; attentionServiceMatches asks the rest of the item's
 // service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
+	if !attentionNames(it, f.Kind, f.Key) {
+		return false
+	}
 	fields := [][2]string{
 		{f.Category, it.Category},
-		{f.Kind, string(it.Entity.Kind)},
-		{f.Key, it.Entity.Key},
 		{f.Service, it.Service},
 		{f.Source, it.Source},
 		{f.Severity, it.Severity},
@@ -1850,6 +1855,22 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 		}
 	}
 	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
+}
+
+// AttentionRef is an entity an attention item names beside its anchor.
+type AttentionRef struct {
+	Kind  EntityKind `json:"kind"`
+	Key   string     `json:"key"`
+	Label string     `json:"label"`
+}
+
+// attentionNames reports whether it is about the entity of kind and key (an
+// empty one matches anything): its anchor or one of the entities it also names.
+func attentionNames(it AttentionItem, kind, key string) bool {
+	if optEq(kind, string(it.Entity.Kind)) && optEq(key, it.Entity.Key) {
+		return true
+	}
+	return slices.ContainsFunc(it.Also, func(e AttentionRef) bool { return optEq(kind, string(e.Kind)) && optEq(key, e.Key) })
 }
 
 // attentionServiceMatches applies the filters an item answers through its service:

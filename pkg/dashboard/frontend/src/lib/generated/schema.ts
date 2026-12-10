@@ -5838,6 +5838,11 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
+        "Fleet.AttentionRef": {
+            key: string;
+            kind: string;
+            label: string;
+        };
         "Fleet.Availability": {
             /**
              * Format: date-time
@@ -11718,6 +11723,8 @@ export interface components {
             accepts?: string;
             /** @description The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision */
             advisory?: components["schemas"]["Fleet.AttentionAdvisory"];
+            /** @description Other entities the item names beside its anchor, each found by a kind and key filter: the source of every other cluster a cluster item covers */
+            also?: components["schemas"]["Fleet.AttentionRef"][] | null;
             /** @description The inferred service of an uncontracted caller, when Pacto sees its workload */
             caller?: components["schemas"]["ProductRef"];
             /** @enum {string} */

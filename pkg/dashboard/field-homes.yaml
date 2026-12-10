@@ -1784,6 +1784,11 @@ api:
     "successor": {today: "none", home: {page: my-work, section: attention}}
     "advisory": {container: its fields have their own entries}
     "advisory.exceptions": {today: "none", home: {page: my-work, section: attention}}
+    "advisory.open": {today: "none", home: {page: my-work, section: attention}}
+    "also": {container: its fields have their own entries}
+    "also[].kind": {today: "none", home: {page: cluster, section: attention}}
+    "also[].key": {today: "none", home: {page: cluster, section: attention}}
+    "also[].label": {today: "none", home: {page: cluster, section: attention}}
     "advisory.fixedIn": {today: "none", home: {page: my-work, section: attention}}
     "advisory.id": {today: "none", home: {page: my-work, section: attention}}
     "advisory.package": {today: "none", home: {page: my-work, section: attention}}
