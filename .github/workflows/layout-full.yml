@@ -20,8 +20,11 @@ name: Layout matrix (full)
 # services (make test-fleet-budgets with PACTO_SCALE_FULL=1); pull requests run
 # them at 3000 inside ci-engine. The ociindex-budgets job runs the registry
 # index's p95 budgets over 1,000,000 referrers (make test-ociindex-budgets),
-# nightly and on demand only: it takes up to 30 minutes, so the Version PR
-# call skips it.
+# its own and every consumer read's (operator reconcile, promotion plan,
+# contract compare, Audit log first paint and filter change, MCP page size,
+# heap per referrer), nightly and on demand only: it takes up to 30 minutes, so
+# the Version PR call skips it. Pull requests run the consumer budgets at 3,000
+# referrers (TestConsumerBudgetsAtPRScale).
 
 on:
   schedule:

@@ -1,5 +1,14 @@
 {
   "initialWalk": "30s",
   "delta": "5s",
-  "firstPage": "50ms"
+  "firstPage": "50ms",
+  "consumers": {
+    "operatorReconcile": "20ms",
+    "promotionPlan": "10ms",
+    "contractCompare": "10ms",
+    "auditFirstPaint": "100ms",
+    "auditFilterChange": "50ms"
+  },
+  "mcpPageBytes": 1048576,
+  "heapBytesPerReferrer": 1024
 }
