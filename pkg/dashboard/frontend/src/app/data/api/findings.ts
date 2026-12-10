@@ -43,4 +43,3 @@ export const FAMILY_TITLE: Record<Family, string> = {
   evidence: 'Pacto cannot confirm it', knowledge: 'Its contract leaves something out', cluster: 'A cluster needs attention', delivery: 'Its delivery needs attention',
   security: 'It runs a version with an open vulnerability',
 };
-

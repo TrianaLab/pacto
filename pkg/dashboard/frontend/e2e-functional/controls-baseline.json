@@ -14755,7 +14755,7 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -14859,7 +14859,7 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -15257,9 +15257,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -15936,9 +15936,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -16715,9 +16715,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -17398,9 +17398,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -18118,7 +18118,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -18885,7 +18885,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -19615,9 +19615,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -20298,9 +20298,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -20981,9 +20981,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -21664,9 +21664,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -22347,9 +22347,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -23030,9 +23030,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -47186,7 +47186,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -47994,7 +47994,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
    "eff": "none"
   },
@@ -48790,9 +48790,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -49551,9 +49551,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -50312,9 +50312,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -51073,9 +51073,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Fit the whole fleet": {
+  "button:Fit": {
    "kind": "button",
-   "eff": "text"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
