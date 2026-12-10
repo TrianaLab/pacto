@@ -6,6 +6,9 @@ import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '
 import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
 
+// What a publish became, in the words every block dialog says: published, or a draft a person accepts.
+export const publishedSaid = (p: BlockPublished) => (p.draft ? `Saved ${p.ref} as a draft: a person accepts it with their own signature.` : `Published ${p.ref}.`);
+
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };
 // changes returns the page's changes now, or the refusal that keeps it from planning (a draft that does not parse).

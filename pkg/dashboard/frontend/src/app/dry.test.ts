@@ -1,0 +1,43 @@
+// The product DRY audit (#600 M15l, services group): one surface per object, one flow per action, every action where people
+// look for it. Each guard names its finding (docs: the 2026-12-10 product DRY audit) and fails if the duplicate comes back.
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { RETIRED } from './kit/words.ts';
+
+const APP = __dirname;
+const src = (rel: string) => readFileSync(join(APP, rel), 'utf8');
+const walk = (dir: string, ext: RegExp): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), ext) : ext.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(dir, e.name)] : []));
+const files = walk(APP, /\.(svelte|ts)$/).map((f) => ({ rel: relative(APP, f).split('\\').join('/'), src: readFileSync(f, 'utf8') }));
+
+describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
+  it('has one Change owner dialog, and it publishes through the block flow', () => {
+    expect(existsSync(join(APP, 'views/offerings/ContractEdit.svelte')), 'a second owner editor').toBe(false);
+    const ed = src('views/entity/OwnerEdit.svelte');
+    expect(ed).toMatch(/createBlockFlow\(/);
+    expect(ed).toMatch(/flow\.publish\(\)/);
+    expect(ed, 'no edit ends at the CLI').not.toMatch(/run pacto publish/);
+  });
+  it('is reachable from every page that shows an owner: the entity, its contract, its team and a claimed external', () => {
+    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewOwner.svelte', 'views/entity/ViewExternal.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/ViewCanonical.svelte'])
+      expect(src(f), f).toMatch(/<OwnerEdit\b/);
+  });
+  it("shows a service's contact routes on its page, read only", () => {
+    expect(src('views/entity/ViewService.svelte')).toMatch(/<ContactLinks links=\{m\.contacts\.map\(contactLink\)\}/);
+  });
+});
+
+describe('a held decision (P7)', () => {
+  it('opens its decision page from the team page, never the Stage list that ignores it', () => {
+    const o = src('views/entity/ViewOwner.svelte');
+    expect(o).toMatch(/#\/delivery\/decisions\/\$\{encodeURIComponent\(x\.name\)\}/);
+    expect(o).not.toMatch(/#\/delivery\/stages/);
+  });
+});
+
+describe('one word per concept', () => {
+  it('says no word the audit retired on any page', () => {
+    const hits = files.filter((f) => f.rel !== 'kit/words.ts').flatMap((f) => RETIRED.filter(([re]) => re.test(f.src)).map(([re, w]) => `${f.rel}: ${re} (say ${w})`));
+    expect(hits).toEqual([]);
+  });
+});

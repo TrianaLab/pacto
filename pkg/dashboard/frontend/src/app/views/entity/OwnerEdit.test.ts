@@ -1,5 +1,5 @@
-// Edit owner plans the service's next version with only what changed: a team reassigned, a contact route added or
-// removed, the whole list dropped when emptied (#600 M13c2).
+// Change owner plans the next version with only what changed: a team reassigned, a contact route added or removed, the
+// whole list dropped when emptied, a summary rewritten (#600 M13c2), and publishes the plan it showed (M15l services P1/P2/P9).
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
@@ -10,13 +10,14 @@ import { api } from '../../../lib/api.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const frame = (f: HTMLElement) => mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
 const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
 
 it('reassigns the owner and changes its contact routes as a plan of the next version', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: 'service:\n  owner:\n    team: billing\n', intentDigest: 'sha256:o', refusals: [] } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
-  apps.push(mount(OwnerEdit, { target: g, props: { svc: 'pay', team: 'payments', contacts: [{ type: 'email', value: 'pay@acme.io', purpose: '' }] } }));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', contacts: [{ type: 'email', value: 'pay@acme.io', purpose: '' }] } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
@@ -31,4 +32,37 @@ it('reassigns the owner and changes its contact routes as a plan of the next ver
   q<HTMLButtonElement>('[data-owrm="0"]').click(); q<HTMLButtonElement>('[data-owrm="0"]').click(); set(q<HTMLInputElement>('[data-owf="team"]'), 'payments'); flushSync();
   q<HTMLButtonElement>('[data-owplan]').click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.contacts': null } });
+});
+
+it('publishes the plan it showed, signed as you or saved as a draft, as Deprecate does', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: 'service:\n  owner:\n    team: billing\n', intentDigest: 'sha256:o', refusals: [] } as never);
+  const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'pay:1.1.0', draft: true } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f), mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', contacts: [] } }));
+  flushSync();
+  const btn = g.querySelector<HTMLButtonElement>('[data-owedit="service:pay"]')!;
+  expect(btn.textContent).toBe('Change owner');
+  btn.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  expect(q('[data-owpub]'), 'nothing publishes before a plan').toBeNull();
+  set(q<HTMLInputElement>('[data-owf="team"]')!, 'billing'); flushSync();
+  q<HTMLButtonElement>('[data-owplan]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-owpub]')!.click(); await settle();
+  expect(pub).toHaveBeenCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' }, intentDigest: 'sha256:o' });
+  expect(q('[role=status]')!.textContent).toContain('Saved pay:1.1.0 as a draft');
+});
+
+it('changes the summary and owner of an offering through the same dialog, never prefilling a sentence as the team', async () => {
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: 'service:\n  summary: Managed Postgres\n', intentDigest: 'sha256:c', refusals: [] } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f), mount(OwnerEdit, { target: g, props: { kind: 'offering', name: 'postgresql', summary: 'Postgres', team: '2 owners claim it' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-owedit="offering:postgresql"]')!.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
+  expect(q<HTMLInputElement>('[data-owf="team"]').value).toBe('');
+  expect(q('[data-owadd]'), 'contacts a page did not read stay as declared').toBeNull();
+  set(q<HTMLInputElement>('[data-owf="summary"]'), 'Managed Postgres');
+  set(q<HTMLInputElement>('[data-owf="team"]'), 'platform');
+  flushSync(); q<HTMLButtonElement>('[data-owplan]').click(); await settle();
+  expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': 'Managed Postgres', 'service.owner.team': 'platform' } });
 });

@@ -1179,7 +1179,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .set-ro { font-weight: var(--weight-semibold); overflow-wrap: anywhere; } .set-pend { border-color: var(--c-accent-border); }
 @media (max-width: 760px) { .set-row { grid-template-columns: minmax(0, 1fr); } }
 .drawer .body > * { min-width: 0; max-inline-size: 100%; } .rows li > .s, .rows li > .t1 { min-width: 0; overflow-wrap: anywhere; } .tmt.unowned .in > b, .tmt.unowned .in > .n { max-inline-size: 100%; }
-.scards > .scard > :last-child { margin-top: auto; } .sc-st, .sc-st i { min-width: 0; overflow-wrap: anywhere; }
+.scards > .scard > :last-child { margin-top: auto; } .scard-w { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; } .scard-w > .scard { flex: 1; } .scard-w > .linkb { align-self: flex-start; font-size: var(--text-xs); } .sc-st, .sc-st i { min-width: 0; overflow-wrap: anywhere; }
 .banner .ap-row { margin-left: 0; } /* one alignment rule: the prompt follows the text, never jumps to the far edge when it wraps */
 @container (max-height: 96px) { .tmt .pp { } .tmt .pp:not(#\#):not(#\#):not(#\#) { display: none; } }
 @container (max-height: 78px) { .tmt .n { } .tmt .n:not(#\#):not(#\#):not(#\#) { display: none; } }

@@ -40,9 +40,9 @@ crawler:
 asymmetry:
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
   # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
-  - { spec: UC-OWNERS, asserts: 'Edit owner', match: '^(service|x-service-2) extra button:Edit owner( > .+)?$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'Edit offering', match: '^offering extra button:Edit( > .+)?$' }
-  - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
+  # M15l: Change owner is the one owner dialog of every kind with service.owner, on its page, its contract page, its team's
+  # service cards and a claimed external system
+  - { spec: UC-OWNERS, asserts: 'Change owner', match: '^[a-z0-9@-]+ extra button:Change owner( > .+)?$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
   - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Review and publish( > .+)?$' }

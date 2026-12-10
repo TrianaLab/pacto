@@ -76,7 +76,7 @@ describe('the catalog pages', () => {
   it('an interface page edits, retires, deletes and offers to import an adapter (M15b)', () => {
     const canon = { kind: 'interface', n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', summary: 'SQL', owner: 'platform', facts: { offerings: ['postgresql'], adapters: ['acme/postgresql-cloudnativepg'] }, bindings: [], unread: [], asOf: '', partial: false };
     show('#/interfaces/postgresql', { canon });
-    expect(document.querySelector('[data-ceedit="interface:postgresql"]')).not.toBeNull();
+    expect(document.querySelector('[data-owedit="interface:postgresql"]')).not.toBeNull();
     expect([...document.querySelectorAll('[data-del]')].map((b) => b.textContent)).toEqual(['Retire interface', 'Delete interface']);
     expect(document.querySelector('[data-icopen="adapter"]')?.textContent).toBe('Import an adapter');
   });
@@ -405,7 +405,7 @@ describe('the catalog pages', () => {
     show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Edit', 'Retire golden path', 'Delete golden path', '{ } Code']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Change owner', 'Retire golden path', 'Delete golden path', '{ } Code']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');

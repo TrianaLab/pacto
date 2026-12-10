@@ -34,7 +34,8 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
-  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
+  import ContactLinks from '../../kit/ContactLinks.svelte';
+  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import { neighbourhood } from '../../iso/scenes.ts';
@@ -85,7 +86,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <SvcLadder {m} />
 <Infra claims={m.claims} />

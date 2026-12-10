@@ -36,23 +36,26 @@ const GP = 'http-service';
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}`);
-    await view(page).locator(`[data-ceedit="offering:${OFFER}"]`).click();
+    await view(page).locator(`[data-owedit="offering:${OFFER}"]`).click();
     const d = dlg(page);
-    await expect(d).toContainText(`Edit offering ${OFFER}`);
-    await expect(d.locator('[data-ceplan]'), 'nothing changed yet').toBeDisabled();
-    await d.locator('[data-cef="summary"]').fill('Managed PostgreSQL, edited by e2e');
-    await d.locator('[data-ceplan]').click();
+    await expect(d).toContainText(`Change owner ${OFFER}`);
+    await expect(d.locator('[data-owplan]'), 'nothing changed yet').toBeDisabled();
+    await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, edited by e2e');
+    await d.locator('[data-owplan]').click();
     await planShows(d, 'Managed PostgreSQL, edited by e2e');
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
+    // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
+    await d.locator('[data-owpub]').click();
+    await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
-    await view(page).locator(`[data-ceedit="golden-path:${GP}"]`).click();
+    await view(page).locator(`[data-owedit="golden-path:${GP}"]`).click();
     const d = dlg(page);
-    await expect(d).toContainText(`Edit golden path ${GP}`);
-    await d.locator('[data-cef="team"]').fill('platform-e2e');
-    await d.locator('[data-ceplan]').click();
+    await expect(d).toContainText(`Change owner ${GP}`);
+    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    await d.locator('[data-owplan]').click();
     await planShows(d, 'platform-e2e');
     await closes(page);
   });
@@ -97,11 +100,11 @@ test.describe('CRUD: interfaces and adapters', () => {
   for (const [kind, hash] of [['interface', '#/interfaces/postgresql'], ['adapter', '#/adapters/cloudnativepg']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash);
-      await view(page).locator(`[data-ceedit^="${kind}:"]`).click();
+      await view(page).locator(`[data-owedit^="${kind}:"]`).click();
       const d = dlg(page);
-      await expect(d).toContainText(`Edit ${kind}`);
-      await d.locator('[data-cef="summary"]').fill(`An ${kind} edited by e2e`);
-      await d.locator('[data-ceplan]').click();
+      await expect(d).toContainText('Change owner');
+      await d.locator('[data-owf="summary"]').fill(`An ${kind} edited by e2e`);
+      await d.locator('[data-owplan]').click();
       await planShows(d, `An ${kind} edited by e2e`);
       await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/`);
       await closes(page);
@@ -151,8 +154,8 @@ test.describe('CRUD: agent drafts', () => {
 test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);
-    await view(page).locator(`[data-owedit="${SVC}"]`).click();
-    await expect(dlg(page)).toContainText(`Edit owner ${SVC}`);
+    await view(page).locator(`[data-owedit="service:${SVC}"]`).click();
+    await expect(dlg(page)).toContainText(`Change owner ${SVC}`);
     return dlg(page);
   };
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {

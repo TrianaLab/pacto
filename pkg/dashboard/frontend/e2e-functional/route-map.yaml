@@ -592,7 +592,7 @@ routes:
       - id: needs-attention
         heading: h2:Needs attention
       - id: waiting-team
-        heading: h2:Waiting on this team
+        heading: h2:Needs you
         aboveFold: false
       - id: every-service-owns
         heading: h2:Every service it owns

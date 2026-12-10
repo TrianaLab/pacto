@@ -31,7 +31,7 @@ const SIG: Record<string, RegExp> = {
   'declaration-draft': /data-draftedit/,
   owner: /data-owedit/,
   'notification-route': /data-owadd|data-owrm/,
-  offering: /data-ceedit|data-ceplan/,
+  offering: /data-owf="summary"/,
   'vulnerability-exception': /data-excedit|data-excwd/,
   'vex-statement': /data-vexedit|data-vexwd/,
   stage: /Lower to \{levelWords/,

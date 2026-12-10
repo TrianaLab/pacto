@@ -323,7 +323,7 @@ crud:
 
   offering:
     block: offering
-    editor: views/offerings/ContractEdit.svelte
+    editor: views/entity/OwnerEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -340,8 +340,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Edit plans the offering's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
+      # Change owner plans the offering's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
+      dashboard: {route: "#/offerings/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary"
     delete:
       api: block-plan
@@ -352,7 +352,7 @@ crud:
 
   golden-path:
     block: golden-path
-    editor: views/offerings/ContractEdit.svelte
+    editor: views/entity/OwnerEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -369,8 +369,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Edit plans the golden path's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceplan}
+      # Change owner plans the golden path's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
+      dashboard: {route: "#/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owpub}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team"
     delete:
       api: block-plan
@@ -819,7 +819,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Edit owner plans the service's next version with service.owner.team (and dri); a person publishes it from the folder
+      # Change owner plans the service's next version with service.owner.team (dri, contacts), then publishes it as you or saves a draft
       dashboard: {route: "#/services/<name>", file: views/entity/OwnerEdit.svelte, marker: data-owedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-OWNERS] happy: Edit owner reassigns the team and plans the service"
     delete:
@@ -828,7 +828,7 @@ crud:
 
   interface:
     block: interface
-    editor: views/offerings/ContractEdit.svelte
+    editor: views/entity/OwnerEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -846,8 +846,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Edit plans the interface's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
+      # Change owner plans the interface's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
+      dashboard: {route: "#/interfaces/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
@@ -859,7 +859,7 @@ crud:
 
   adapter:
     block: adapter
-    editor: views/offerings/ContractEdit.svelte
+    editor: views/entity/OwnerEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -877,8 +877,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Edit plans the adapter's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/adapters/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
+      # Change owner plans the adapter's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
+      dashboard: {route: "#/adapters/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
