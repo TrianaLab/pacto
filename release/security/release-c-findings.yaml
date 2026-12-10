@@ -3511,3 +3511,25 @@
   # in system:nodes) for the tokens of the Pods it runs and the
   # ServiceAccount controller for the default account. The vcluster writer
   # stays checked by name, which now holds by construction.
+- id: SEC-C-279
+  source: security-review
+  severity: medium
+  actor: A13
+  scenario: 'A person''s retire of a temporary environment needs the promoter to delete its namespace, so the chart grants it delete on namespaces cluster-wide -> without a guard, a confused or compromised promoter could delete any namespace in the cluster.'
+  owner: 510-S2
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/rbac.yaml, integrations/kubernetes/charts/pacto-operator/templates/delivery/namespace-retire-admission.yaml, integrations/kubernetes/internal/delivery/environment_namespace.go]
+  status: fixed
+  fix: "#654"
+  tests:
+    - integrations/kubernetes/internal/admission/offeringonly.TestPromoterDeletesOnlyEnvironmentNamespaces
+    - integrations/kubernetes/internal/delivery.TestRetireKeepsNamespace
+    - "chart:tests/delivery_namespace_retire_test.yaml#under platform it admits the promoter's delete only of a labelled pacto-env-* namespace"
+    - "chart:tests/delivery_namespace_retire_test.yaml#renders nothing under platform with delivery.environments.provision off"
+  mutation: 'Replacing the label check of the promoter-namespace-delete validation with true turned TestPromoterDeletesOnlyEnvironmentNamespaces red (the promoter deleted an unlabelled pacto-env-* namespace); dropping the pacto-env- name check (|| true) left the setup probe unrefused, so the package went red before any test. Restored green.'
+  # Decision: the grant renders only where the promoter provisions
+  # environments, and the policy admits a namespace delete by the promoter
+  # only for pacto-env-* labelled delivery.pacto.trianalab.io/managed-by=pacto.
+  # The promoter itself deletes only the namespace whose UID its private
+  # state records, with that UID as a precondition, and only after a
+  # person-approved retire of an environment created temporary; an expiry
+  # never deletes one.
