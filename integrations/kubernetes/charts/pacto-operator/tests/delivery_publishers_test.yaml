@@ -101,6 +101,36 @@ tests:
           of: ConfigMap
         template: templates/delivery/publishers.yaml
 
+  - it: judges vulnerability exceptions under the owner policy the operator publishes
+    set:
+      declare.teams:
+        payments:
+          - name: bob
+            issuer: https://accounts.google.com
+            subject: ^bob@acme\.com$
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --owner-policy=/etc/pacto/publishers/owner-policy.json
+        template: templates/delivery/deployment.yaml
+      - equal:
+          path: data["owner-policy.json"]
+          value: '{"defaultApprovers":[],"emailIssuers":[],"teams":{"payments":[{"issuer":"https://accounts.google.com","name":"bob","subject":"^bob@acme\\.com$"}]}}'
+        template: templates/delivery/publishers.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: publishers, mountPath: /etc/pacto/publishers, readOnly: true}
+        template: templates/delivery/deployment.yaml
+
+  - it: passes no owner policy without a declare rule
+    set:
+      declare.teams: {}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --owner-policy=/etc/pacto/publishers/owner-policy.json
+        template: templates/delivery/deployment.yaml
+
   - it: refuses a policy without its signers
     set:
       delivery.publishers.registry: ghcr.io/acme

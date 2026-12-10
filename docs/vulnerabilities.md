@@ -144,8 +144,9 @@ draft a person accepts. The exception is attached to the newest published
 version and covers that version only: a later version needs its own. An
 expired exception covers nothing. The promoter and every client read the same
 exceptions, and only from a person the installation's
-`delivery.identities` signers name. The promoter reads no owner policy, so
-there only the declared owner accepts.
+`delivery.identities` signers name. Under the chart's `declare` owner policy
+the promoter and every client also count a member of the owner's team, or of
+the team the bundle's record attests when the contract declares no owner.
 
 ## Refusal codes
 
