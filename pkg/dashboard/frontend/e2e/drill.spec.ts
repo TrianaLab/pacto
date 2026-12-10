@@ -54,7 +54,8 @@ test('an external system explains its findings from its page', async ({ page }) 
   await appReady(page, '/index.html?live=0#/');
   const fams = await oneOfEachFamily(page);
   const ext = fams.find((it) => !it.service && it.entity?.kind === 'external');
-  test.skip(!ext, 'the demo fleet holds no finding on an external system');
+  // the demo holds one (examples/demo TestDemoHoldsAnExternalFinding): a missing one fails, never skips
+  expect(ext, 'the demo fleet holds a finding on an external system').toBeTruthy();
   await page.evaluate((k) => { location.hash = `#/externals/${encodeURIComponent(k)}`; }, ext!.entity.key);
   await page.getByRole('link', { name: 'Explain cause' }).click();
   await expect(page.locator('.drill .dcause .dc-why').first()).toBeInViewport({ timeout: 15_000 });
