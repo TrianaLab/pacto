@@ -64,7 +64,7 @@ J+=("ax-names|t ax-names python3 axscan.py")
 J+=("ax-codes|t ax-codes python3 ax-codes.py")
 J+=("cohesion|t cohesion python3 cohesion-test.py")
 J+=("ovm|echo '== ovm'; node ovm-test.mjs")
-J+=("taint|t taint node taint.mjs") # API strings never become markup 
+J+=("taint|t taint node taint.mjs") # API strings never become markup
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
 J+=("bench|t bench node bench.mjs") # the fleet map draws within its p95 budget (window.__perf.bench)
 i=0; ji=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
