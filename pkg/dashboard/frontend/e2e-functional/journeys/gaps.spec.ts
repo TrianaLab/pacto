@@ -331,10 +331,10 @@ test.describe('UC-REPO-BADGE', () => {
 // ---- the vulnerability page and the security lens ----
 const CVE = '#/vulnerabilities/CVE-2026-48213';
 test.describe('UC-SECURITY-LENS', () => {
-  test('[UC-SECURITY-LENS] happy: the lens colours by vulnerability and drills to the advisory', async ({ page }) => {
+  test('[UC-SECURITY-LENS] happy: the lens lists the open advisories and drills to the advisory', async ({ page }) => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
-    { const l = page.locator('#sec-lens, [aria-label^="Colour services by their highest open vulnerabil"]').first(); await expect(l, 'the security lens colouring is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is the current colouring').toBe(true); }
+    { const l = page.locator('#sec-lens').first(); await expect(l, 'the security lens toggle is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is on').toBe(true); }
     await navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
