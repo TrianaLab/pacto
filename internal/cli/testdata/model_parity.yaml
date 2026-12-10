@@ -720,7 +720,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Import a catalog plans the catalog block (name, ref, identity, issuer); the plan reads the catalog and its signature
-      dashboard: {route: "#/build/registry", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/new?goal=catalog&step=1", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest"
     read:
       api: block-list
@@ -733,7 +733,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Change opens an imported catalog's newest declaration and plans the next one
-      dashboard: {route: "#/build/registry", file: views/arrives/ImportCatalog.svelte, marker: data-catedit}
+      dashboard: {route: "#/build/new?goal=catalog&step=1", file: views/arrives/ImportCatalog.svelte, marker: data-catedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference"
     delete:
       api: block-plan
@@ -834,7 +834,7 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published interface into your registry by digest (start import)
-      dashboard: {route: "#/offerings", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/new?goal=interface&step=1", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog"
     read:
       api: fleet-entity-detail
@@ -865,7 +865,7 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published adapter into your registry by digest (start import)
-      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/new?goal=adapter&step=1", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it"
     read:
       api: fleet-entity-detail

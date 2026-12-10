@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS } from './palette.ts';
+import { paletteItem } from './data/api/home.ts';
 
 const items = [
   { k: 'Service', t: 'payments-service', h: '#/services/payments-service', mine: true },
@@ -20,6 +21,18 @@ describe('paletteGroups', () => {
   it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
     expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
+  });
+});
+
+describe('catalog kinds (#600 M15l D15)', () => {
+  it('finds golden paths, interfaces and adapters as themselves, each opening its page, and offers an import per kind', () => {
+    const gp = paletteItem({ kind: 'service', key: 'service:http-service', label: 'http-service', template: true, href: '/fleet/services/http-service' } as never);
+    const ifc = paletteItem({ kind: 'interface', key: 'postgresql', label: 'postgresql', href: '/fleet/interfaces/postgresql' } as never);
+    const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
+    expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
+    expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups.map((g) => g.g)).toEqual(['Golden paths', 'Interfaces and adapters']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/new?goal=interface&step=1', '#/build/new?goal=adapter&step=1', '#/sources?focus=src:crossplane&install=1', '#/build/new?goal=catalog&step=1']);
+    expect(PAL_ACTIONS.find((a) => a.t === 'Use an offering in a service')?.h).toBe('#/offerings/-/create?step=0');
   });
 });
 

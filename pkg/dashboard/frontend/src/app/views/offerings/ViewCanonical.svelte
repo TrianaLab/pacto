@@ -5,14 +5,24 @@
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { plural, asOfText } from '../../kit/kit.ts';
-  import { confOf, servesOf, type CanonicalPage } from '../../data/api/canonical.ts';
+  import { plural, withQ, detailHref } from '../../kit/kit.ts';
+  import { confOf, servesOf, type CanonicalPage, type CanonCode } from '../../data/api/canonical.ts';
+  import { cfHref } from '../../data/api/arrives.ts';
+  import AuditSection from '../../kit/AuditSection.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
+  import KdHist from './KdHist.svelte';
+  import BuiltBy from './BuiltBy.svelte';
+  import type { AuditPage } from '../../../lib/api.ts';
   import ContractEdit from './ContractEdit.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { removal, type DelItem } from '../../kit/del.ts';
-  import ImportCanonical from './ImportCanonical.svelte';
 
-  let { canon, name, kind }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter' } = $props();
+  let { canon, name, kind, code = null, audit = null }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter'; code?: CanonCode; audit?: AuditPage | null } = $props();
+  // the same catalog entity layout as an offering's page (#600 M15l D11): its tab in the crumb, Code, Audit log and History
+  const tab = $derived(kind === 'interface' ? 'Interfaces' : 'Adapters');
+  const spec = $derived(canon && code ? { title: canon.n, ref: code.ref, cmd: `pacto block get ${kind}/${canon.n} --detail code`, mcp: 'pacto_block_get', files: [{ name: `${canon.n}.yaml`, kind: `${kind} declarations`, text: code.text }] } : null);
+  // a binding row opens the one binding editor, on the offering's page (#600 M15l D6)
+  const bindHref = (o: string, env?: string) => withQ(detailHref('off', o), { bind: env || 'default' });
   const f = $derived(canon?.facts ?? {});
   // Retire and Delete (#600 M15b): what uses it is the offerings that implement the interface or bind the adapter, and an
   // interface's adapters; the kernel refuses either while anything uses it (BlockInUse)
@@ -25,10 +35,11 @@
 </script>
 
 {#if !canon}
-  <div class="empty"><b>No {kind} named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Offerings</a></div>
+  <div class="empty"><b>No {kind} named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href={withQ('#/offerings', { tab: kind === 'interface' ? 'interfaces' : 'adapters' })}>{tab}</a></div>
 {:else}
-  <Crumb parts={[['Offerings', '#/offerings'], [canon.n]]} />
-  <PageHeader title={canon.n} asOf={canon.asOf}>{#snippet status()}<span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}{/snippet}{#snippet actions()}{#if kind === 'interface'}<ImportCanonical kind="adapter" iface={canon.n} />{/if}<ContractEdit {kind} name={canon.n} summary={canon.summary} team={canon.owner} /><DelMenu items={del}>{#snippet extra()}<a class="ovm-i" href="#/audit?obj={encodeURIComponent(canon.n)}">Show in Audit log</a>{/snippet}</DelMenu>{/snippet}</PageHeader>
+  <Crumb parts={[['Offerings', '#/offerings'], [tab, withQ('#/offerings', { tab: tab.toLowerCase() })], [canon.n]]} />
+  <PageHeader title={canon.n} asOf={canon.asOf}>{#snippet status()}<span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}{/snippet}{#snippet actions()}{#if kind === 'interface'}<a class="btn" href="{cfHref('adapter', 1)}&iface={encodeURIComponent(canon.n)}" data-cat-import="adapter">Import an adapter</a>{/if}<ContractEdit {kind} name={canon.n} summary={canon.summary} team={canon.owner} /><DelMenu items={del}>{#snippet extra()}<a class="ovm-i" href="#/audit?obj={encodeURIComponent(canon.n)}">Show in Audit log</a>{/snippet}</DelMenu>{#if spec}<CodeBtn code={spec} />{/if}{/snippet}</PageHeader>
+  <BuiltBy />
   <p class="purpose">{#if kind === 'interface'}What services ask for, the same on every platform: each adapter implements it on one.{:else}How the platform implements {f.interface || 'its interface'}: what it writes, where it is bound and whether it conforms.{/if}</p>
   {#if canon.partial}<p class="more" data-partial="1">Pacto could not read every offering{canon.unread.length ? ` (${canon.unread.join(', ')})` : ''}, so a binding missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="cn-facts"><h2 class="h4" id="cn-facts">{kind === 'interface' ? 'The interface' : 'The adapter'}</h2>
@@ -41,7 +52,9 @@
     </ul></section>
   <section class="sec" aria-labelledby="cn-b"><h2 class="h4" id="cn-b">Where it is bound <span class="more">{plural(canon.bindings.length, 'binding')}{#each tally as [s, n] (s)} · {n} {confOf(s)[2]}{/each}</span></h2>
     {#if canon.bindings.length}<ul class="rows" data-bindings="1">{#each canon.bindings as x (x.offering + x.b.at + (x.b.class ?? ''))}{@const c = confOf(x.b.conformance.state)}
-      <li><a class="t1" href="#/offerings/{encodeURIComponent(x.offering)}">{x.offering}</a><span class="r"><span class="stw" title={x.b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{c[2]}</span></span><span class="s">{servesOf(x.b)}{kind === 'interface' && x.b.adapter ? ` · ${x.b.adapter}` : ''}{x.b.conformance.selfAttested ? ' · attested by its own publisher' : ''}{x.b.conformance.guarantees?.length ? ` · ${x.b.conformance.guarantees.map((g) => `${g.name} ${g.status}`).join(', ')}` : ''}</span></li>{/each}</ul>
+      <li><a class="t1" href="#/offerings/{encodeURIComponent(x.offering)}">{x.offering}</a><span class="r"><span class="stw" title={x.b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{c[2]}</span></span><span class="s">{servesOf(x.b)}{kind === 'interface' && x.b.adapter ? ` · ${x.b.adapter}` : ''}{x.b.conformance.selfAttested ? ' · attested by its own publisher' : ''}{x.b.conformance.guarantees?.length ? ` · ${x.b.conformance.guarantees.map((g) => `${g.name} ${g.status}`).join(', ')}` : ''} · <a href={bindHref(x.offering, x.b.environment)} data-bind-open="{x.offering}|{x.b.environment || 'default'}">Change adapter</a></span></li>{/each}</ul>
     {:else}<p class="more">{canon.unread.length ? 'Unknown: Pacto could not read the offerings that bind it.' : 'No offering binds it yet.'}</p>{/if}</section>
+  <AuditSection page={audit} objs={[canon.n]} ref="{kind}/{canon.n}" />
+  <KdHist {kind} id={canon.n} source={code?.ref.split('@')[0].replace(/:[^:/]+$/, '') ?? ''} />
   <Cli s="pacto fleet entities --kind {kind} --text {canon.n}" mcp="pacto_fleet_get" />
 {/if}

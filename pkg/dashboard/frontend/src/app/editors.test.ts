@@ -65,3 +65,27 @@ describe('one editor per kind', () => {
     expect(strays('environment', [...files, fake])).toEqual([fake.rel]);
   });
 });
+
+// The catalog's one surface per action (#600 M15l): what the DRY audit found edited, accepted or deleted in two places has
+// one component each now, and a second component carrying the same control fails here.
+const ONE: [what: string, sig: RegExp, only: string[]][] = [
+  ['an adapter binding', /data-bind-ref=/, ['views/offerings/Impl.svelte']],
+  ["an offering's availability outside the Build map", /data-avail-on=/, ['views/arrives/AvailEdit.svelte']],
+  ['what a golden path bundles', /dependencies\.\$\{/, ['views/offerings/Bundled.svelte']],
+  ['accepting a found offering or template (the create flow is the one accept flow)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, []],
+  ["a golden path's lifecycle (its page only, never the Create a service wizard)", /gpDel\(/, ['views/offerings/ViewGoldenPath.svelte']],
+  // only accepted offerings are made available: a starter is imported through the create flow first (D13)
+  ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],
+  // one Import of each catalog kind: Build's create flow (D3); every other page links to it
+  ['an Import an interface or adapter dialog outside the create flow', /<ImportCanonical\b/, ['views/arrives/CfView.svelte']],
+  ['an Import a catalog dialog outside the create flow', /<ImportCatalog\b/, ['views/arrives/CfView.svelte']],
+];
+describe('one surface per catalog action', () => {
+  it('lets only its one component carry each control', () => {
+    for (const [what, sig, only] of ONE) expect(files.filter((f) => sig.test(f.src) && !only.includes(f.rel)).map((f) => f.rel), what).toEqual([]);
+  });
+  it('fails a second binding editor', () => {
+    const fake = { rel: 'views/offerings/ViewCanonical.svelte', src: '<input data-bind-ref="prod">' };
+    expect([...files, fake].filter((f) => ONE[0][1].test(f.src) && !ONE[0][2].includes(f.rel)).map((f) => f.rel)).toEqual([fake.rel]);
+  });
+});

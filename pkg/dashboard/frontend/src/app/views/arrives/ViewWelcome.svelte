@@ -16,7 +16,7 @@
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import CreateMenu from './CreateMenu.svelte';
-  import { cfHref, type Found, type Breaks, type Adopt } from '../../data/api/arrives.ts';
+  import { cfAcceptHref, cfHref, type Found, type Breaks, type Adopt } from '../../data/api/arrives.ts';
   import type { FoundCatalog } from '../../data/api/offerings.ts';
 
   let { found = null, breaks = null, cat = null, adopt = null }: { found?: Found; breaks?: Breaks; cat?: FoundCatalog | null; adopt?: Adopt } = $props();
@@ -48,7 +48,7 @@
   const offer = $derived(cat?.offerings.find((o) => o.prov === 'inferred' && o.ref));
   const breakText = $derived(breaks ? `A change like ${breaks.name} ${breaks.next} stops before it breaks ${breaks.consumers.slice(0, 3).map((c) => c.name).join(', ') || plural(breaks.total, 'consumer')}` : 'A breaking change stops before production');
   const sug = $derived<[id: string, t: string, pay: string, use: string, href: string, kind: string][]>([
-    ...(offer ? [[offer.n, `Offer ${offer.n} to your teams`, 'Teams request it with closed parameters through a plan; no ticket', offer.n, cfHref('offer', 1) + '&use=' + encodeURIComponent(offer.n), 'offering'] as [string, string, string, string, string, string]] : []),
+    ...(offer ? [[offer.n, `Offer ${offer.n} to your teams`, 'Teams request it with closed parameters through a plan; no ticket', offer.n, cfAcceptHref('offer', offer.n), 'offering'] as [string, string, string, string, string, string]] : []),
     ['prod-gate', 'Put a gate on production', breakText, 'Production gate', cfHref('gate', 1), 'policy'],
     ['mcp-author', 'Let agents build through Pacto', 'Agents read the contract map and draft blocks under their own identity; people approve', 'Authoring scope', cfHref('agent', 1), 'agent-access'],
   ]);
@@ -59,7 +59,7 @@
 <PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><CodeBtn {code} />{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
 <!-- a partial read says so in the figure's answer line, so the figure keeps the height above the fold -->
 <Fig question="What can you build from?" answer={found && found.completeness !== 'complete' ? 'Found at install, before any contract. Partial: what Pacto did not read is unknown, not absent.' : 'Found at install, before any contract.'}>
-  {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
+  {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more tools" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
   {:else}<p class="more">Pacto could not read what runs: unknown, not empty.</p>{/if}
 </Fig>
 <section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><div class="actions"><CreateMenu /></div></section>

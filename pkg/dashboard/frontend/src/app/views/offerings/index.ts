@@ -3,7 +3,7 @@
 // from a golden path and a golden path's page; each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
+import { readInterfaces, readCanonical, readCanonCode } from '../../data/api/canonical.ts';
 import { readMap } from '../../data/api/arrives.ts';
 import { filteredOfferings, auditOf, catalogWithFacts, pickPage, withEntries, catalogObjects, goldenPath, goldenPathPage, offering, offeringPage } from '../../data/api/offerings.ts';
 
@@ -22,7 +22,11 @@ const offerings = (r: Route) => r.seg[0] === 'offerings';
 export const pages = [
   page({
     match: canonical, view: ViewCanonical,
-    load: async (r) => { const kind = r.seg[0] === 'interfaces' ? ('interface' as const) : ('adapter' as const); return { canon: await readCanonical(kind, name(r)), name: name(r), kind }; },
+    load: async (r) => {
+      const kind = r.seg[0] === 'interfaces' ? ('interface' as const) : ('adapter' as const);
+      const [canon, code, audit] = await Promise.all([readCanonical(kind, name(r)), readCanonCode(kind, name(r)), auditOf([name(r)]).catch(() => null)]);
+      return { canon, code, audit, name: name(r), kind };
+    },
   }),
   page({
     // past one page of declared offerings the Offerings tab pages them by the server's offsets (?pk=), as the picker does
@@ -41,11 +45,11 @@ export const pages = [
     load: async (r) => {
       // only step 0 lists the catalog to pick from; a later step reads its one offering
       const pick = !(+(r.query.get('step') ?? '') > 0);
-      const [picker, off] = await Promise.all([pick ? pickPage(pageParam('pk', Infinity, r.query)) : null, offering(name(r)).then(withEntries)]);
+      const [picker, off] = await Promise.all([pick ? pickPage(pageParam('pk', Infinity, r.query)) : null, name(r) === '-' ? null : offering(name(r)).then(withEntries)]);
       return { picker, off, name: name(r) };
     },
   }),
-  page({ match: offerings, view: ViewOffering, load: async (r) => ({ page: await offeringPage(name(r)), name: name(r) }) }),
+  page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map] = await Promise.all([offeringPage(name(r)), readMap()]); return { page: p, map, name: name(r) }; } }),
   page({
     match: (r) => sub(r) === 'create', view: ViewCreateService,
     load: async (r) => { const [gp, map] = await Promise.all([goldenPath(name(r)), readMap()]); return { gp, map, name: name(r) }; },

@@ -151,7 +151,7 @@ Stages the same way with the `service` and `domain` parameters of
 
 The page of a [golden path](golden-paths.md) adds a **Golden path** section:
 
-- **Create service** creates a service from the path in place, with a
+- **Create a service** creates a service from the path in place, with a
   registry: the essentials first, then **Review** with the plan and every
   refusal at its field, then **Sign as** to publish `0.1.0`; see
   [Create a service from the dashboard or an agent](golden-paths.md#create-a-service-from-the-dashboard-or-an-agent).

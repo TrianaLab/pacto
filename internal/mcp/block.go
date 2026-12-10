@@ -427,7 +427,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 				"; a published offering takes " + strings.Join(block.ContractEditPaths, ", ") + " and its binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from); a published golden path takes " + strings.Join(block.GoldenPathEditPaths, ", ") +
 				"; a published interface or adapter takes " + strings.Join(block.ContractEditPaths, ", ") + " (an adapter drafted from an inferred offering also takes implements)" +
-				" (null drops a path or the dependency), drafting its next version from the newest. Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				" (null drops a path or the dependency; on a golden path {ref, compatibility} adds the offering it bundles), drafting its next version from the newest. Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +

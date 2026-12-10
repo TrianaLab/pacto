@@ -121,3 +121,31 @@ func TestLifecycleDraftReplacesAndDrops(t *testing.T) {
 		}
 	}
 }
+
+// TestLifecycleDraftAddDependency: a golden path's next version bundles one
+// more offering (dependencies.<name> set to its ref and compatibility, #600
+// M15l D4); a name it already declares, a ref that is no OCI reference and a
+// service's own contract are refused.
+func TestLifecycleDraftAddDependency(t *testing.T) {
+	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	gp := func(set map[string]any) (string, error) {
+		p, err := LifecycleDraft([]byte(lifecycleContract), Change{Kind: KindGoldenPath, Name: "pay", Edit: &Edit{Set: set}}, day)
+		return string(p.Declarations), err
+	}
+	got, err := gp(map[string]any{"dependencies.redis": map[string]any{"ref": "oci://r/redis", "compatibility": "^7.0.0"}})
+	if err != nil || !strings.Contains(got, "  - name: redis\n    ref: oci://r/redis\n    required: true\n    compatibility: ^7.0.0") || !strings.Contains(got, "name: ledger") {
+		t.Fatalf("add a bundled offering:\n%s %v", got, err)
+	}
+	for _, set := range []map[string]any{
+		{"dependencies.ledger": map[string]any{"ref": "oci://r/ledger"}},
+		{"dependencies.redis": map[string]any{"ref": "r/redis"}},
+		{"dependencies.redis": map[string]any{"ref": "oci://r/redis", "compatibility": 7}},
+	} {
+		if _, err := gp(set); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: want ArgumentInvalid, got %v", set, err)
+		}
+	}
+	if _, err := LifecycleDraft([]byte(lifecycleContract), Change{Kind: KindService, Name: "pay", Edit: &Edit{Set: map[string]any{"dependencies.redis": map[string]any{"ref": "oci://r/redis"}}}}, day); !isCode(err, refusal.ArgumentInvalid) {
+		t.Errorf("a service adds a dependency through its own contract: want ArgumentInvalid, got %v", err)
+	}
+}

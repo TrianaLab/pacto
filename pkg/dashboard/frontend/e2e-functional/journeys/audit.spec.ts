@@ -122,14 +122,17 @@ test.describe('UC-DECLARE', () => {
 });
 
 test.describe('UC-OFFER-ACCEPT', () => {
-  test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
-    await open(page, '#/offerings/s3-bucket?accept=1');
-    for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-    await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/Accepted s3-bucket as version|signed by you/, { timeout: 8000 });
+  test('[UC-OFFER-ACCEPT] happy: Accept walks the create flow to Publish (catalog-14)', async ({ page }) => {
+    // the one accept flow (#600 M15l D1): the found offering picked, its version, its owner team, then Review and publish
+    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket');
+    await expect(view(page).locator('#cf-ph')).toContainText('s3-bucket');
+    await view(page).locator('[data-cfnext="1"]').click();
+    await view(page).locator('[data-cfnext="2"]').click();
+    await view(page).locator('[data-cff="owner"]').fill('payments');
+    await view(page).locator('[data-cfnext="3"]').click();
+    const pub = view(page).locator('[data-cfpublish]');
+    await expect(pub.or(view(page).locator('#cf-blk')).first(), 'Publish, or the refusal with its code').toBeVisible({ timeout: 8000 });
+    if (await pub.isEnabled()) { await pub.click(); await expect(view(page).locator('#cf-h'), 'published, or a draft a person accepts').toContainText(/catalog|waits for a person/, { timeout: 8000 }); }
   });
 });
 
@@ -305,7 +308,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
     const cards = view(page).locator('article');
-    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
+    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Use in a service|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
     expect(lacking, 'offering cards with no Request').toEqual([]);
   });
 });

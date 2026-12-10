@@ -161,3 +161,14 @@ describe('short (D4, pkg/digest.Short)', async () => {
     expect(short('not-a-digest-at-all-long-text')).toBe('not-a-digest-at-all-long-text');
   });
 });
+
+// one term per concept (#600 M15l D9, D14): the installed package is a producer, a provider the service a dependency
+// resolves to, a binding says which one it is, and the owner is a team apart from who signed it
+import { GLOSS as GL } from './kit.ts';
+it('names one concept per glossary term', () => {
+  expect(GL.producer[0]).toBe('Producer');
+  expect(GL.producer[1]).toContain('Crossplane provider');
+  expect(GL.provider[1]).toMatch(/dependency/);
+  expect(GL.binding[1]).toMatch(/adapter binding[\s\S]*identity binding/);
+  expect(GL.owner[0]).toBe('Owner (team)');
+});

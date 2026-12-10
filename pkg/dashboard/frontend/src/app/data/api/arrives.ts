@@ -35,9 +35,21 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a tool', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
+  // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
+  ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported by digest', 'interface'],
+  ['adapter', 'Add an adapter', 'how this platform implements an interface, imported by digest', 'adapter'],
+  ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
+  ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
+// The goals whose first step is Import (#600 M15l D3, D13): the import dialog of the kind, the one way to add one
+export const CF_IMPORTS = ['interface', 'adapter', 'catalog'];
+// Where a goal's flow starts: connecting a tool and installing a producer live in Data sources, every other goal here
+export const cfGoalHref = (k: string) => (k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 export const cfHref = (goal: string, step: number | string) => '#/build/new?' + new URLSearchParams({ goal, step: String(step) }).toString();
+// Accept what Pacto found (#600 M15l D1): one flow, the create flow's Found pick with the item picked, then its version,
+// owner and review; every Accept button (offering and golden path cards and pages, the Build list, Welcome) opens it
+export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => cfHref(goal, 1) + '&use=' + encodeURIComponent(name);
 export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal'));
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
@@ -138,13 +150,15 @@ export const readReleases = (): Promise<(Release[] & { total?: number }) | null>
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
 // them before a plan does.
 export type CfErr = { step: number; f: string; code: string; msg: string };
-// first: the offering is published for the first time, so it names its owner (the kernel's OwnerRequired, refused here at
-// the field before the plan); a new version keeps the owner Pacto read
-export function cfErrs(d: CfDraft, first = false): CfErr[] {
+// first: the block is published for the first time, so it names its owner team (the kernel's OwnerRequired, refused here
+// at the field before the plan). taken: the name is already declared; the create flow never publishes a new version of
+// it (#600 M15l D2): Edit on its page is the one way to change a block, so the flow refuses the name (NameTaken)
+export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   const out: CfErr[] = [];
   if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
   // the name follows the pick: nothing picked is the one thing to do
   if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
+  if (d.pick && taken) out.push({ step: 1, f: 'name', code: 'NameTaken', msg: `${d.name} is already in the catalog: change it with Edit on its page, or pick another name.` });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
@@ -436,6 +450,15 @@ export function edNewLadder(x: EdDraft): string {
   return id;
 }
 export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); } catch { /* storage off: the draft lives for this page */ } };
+// One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
+// station Add, the offering page and the create flow's step 3 all edit it through here, and Build > Environments reviews
+// and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
+// so an offering Pacto could not see is never dropped. Returns whether the draft changed.
+export function edAvail(x: EdDraft, id: string, have: string[] | null, name: string, on: boolean): boolean {
+  if (!have || have.includes(name) === on) return false;
+  x.avail = { ...(x.avail ?? {}), [id]: on ? [...have, name] : have.filter((o) => o !== name) };
+  return true;
+}
 // One environment's edits in the draft (#600 M15i), the only ones the dashboard makes: the environment panel calls them
 // from Build and from Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
 const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
@@ -711,6 +734,7 @@ export async function readBuildPage() {
 }
 export async function readCreatePage(r: Route) {
   const goal = goalOf(r.query)!, base = { goal, step: stepOf(r.query), use: r.query.get('use') || '' };
+  if (CF_IMPORTS.includes(goal[0]) || goal[0] === 'producer') return { ...base, iface: r.query.get('iface') || '' };
   if (!CF_KINDS.includes(goal[0])) { const [map, clusters] = await Promise.all([readMap(), readClusterNames()]); return { ...base, map, clusters }; }
   const offer = goal[0] === 'offer';
   // New offering starts from what Pacto found: it reads that, never the whole catalog

@@ -667,7 +667,7 @@ routes:
       - 'Agent prompt: …'
       - + New offering
       - Details of postgresql
-      - Request (preview)
+      - Use in a service
       - Details of objectstore
       - Details of redis
       - Review and accept
@@ -687,7 +687,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - + New golden path
-      - Create service
+      - Create a service
       - Open in Backstage
       - Accept as golden path
   - id: offering
@@ -702,8 +702,8 @@ routes:
       - id: cost
         heading: h2:Cost last days · from OpenCost · as of {mon}
         aboveFold: false
-      - id: fields-next-provider
-        heading: h2:Fields the next provider version drops
+      - id: fields-next-producer
+        heading: h2:Fields the next producer version drops
         aboveFold: false
       - id: audit-log
         heading: h2:Audit log events about postgresql, newest
@@ -743,8 +743,6 @@ routes:
       - Retire offering
       - Delete offering
       - '{ } Code'
-      - Accept and sign
-      - Cancel
       - History
   - id: offering-create
     dashboard: '#/offerings/postgresql/create?step=1'
@@ -771,6 +769,9 @@ routes:
       - id: developer-uses
         heading: h2:How a developer uses it
         aboveFold: false
+      - id: bundled-offerings
+        heading: h2:Bundled offerings…
+        aboveFold: false
       - id: audit-log
         heading: h2:Audit log events about http-service, newest
         aboveFold: false
@@ -779,7 +780,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Use in a service
+      - Create a service
       - Retire golden path
       - Delete golden path
       - '{ } Code'
@@ -796,8 +797,6 @@ routes:
         aboveFold: true
     actions:
       - 'Agent prompt: …'
-      - Retire golden path
-      - Delete golden path
       - '{ } Code'
       - Download zip
   - id: build

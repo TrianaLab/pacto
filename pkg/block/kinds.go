@@ -177,8 +177,9 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 }
 
 // GoldenPathEditPaths are the paths of a published golden path a change
-// sets in its next version: an offering it bundles, dropped (set to null),
-// and its summary and owner (ContractEditPaths).
+// sets in its next version: an offering it bundles, added (set to its ref
+// and compatibility) or dropped (set to null), and its summary and owner
+// (ContractEditPaths).
 var GoldenPathEditPaths = append([]string{"dependencies.<name>"}, ContractEditPaths...)
 
 // ServiceEditPaths are the paths of a published service's contract a

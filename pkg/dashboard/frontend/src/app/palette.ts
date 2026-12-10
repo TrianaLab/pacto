@@ -1,7 +1,7 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
 
-export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
+export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Golden paths', ['Golden path']], ['Interfaces and adapters', ['Interface', 'Adapter']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
@@ -9,9 +9,12 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // the person join them from the Delivery inbox (data layer).
 const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
-  A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1),
+  A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
-  A('Use an offering in a service', '#/offerings', 'use offering claim request infrastructure database', 1),
+  // the import or install of every other catalog kind, each opening its one flow in Build (#600 M15l D3, D15)
+  A('Import an interface', '#/build/new?goal=interface&step=1', 'add interface canonical'), A('Import an adapter', '#/build/new?goal=adapter&step=1', 'add adapter implementation'),
+  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/new?goal=catalog&step=1', 'add remote signed catalog starter'),
+  A('Use an offering in a service', '#/offerings/-/create?step=0', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check a change', '#/changes', 'who would a change break? impact compare revisions'),

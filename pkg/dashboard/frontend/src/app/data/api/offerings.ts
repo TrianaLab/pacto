@@ -324,6 +324,9 @@ export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
 }
 
 // Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
+// Use an offering (#600 M15l D5): one flow, the picker of #/offerings/*/create, always carrying the service it started
+// from; an offering named opens its first step with it picked ('-' names none, so the picker lists the catalog)
+export const useOfferingHref = (svc = '', offering = '') => `#/offerings/${offering ? encodeURIComponent(offering) : '-'}/create?step=${offering ? 1 : 0}${svc ? `&svc=${encodeURIComponent(svc)}` : ''}`;
 export const isDeclared = (goal: string, name: string): Promise<boolean> =>
   goal === 'offer' ? offering(name).then((o) => o?.prov === 'declared') : keyOf('service', name, { template: 'only' }).then((k) => !!k);
 
