@@ -63,8 +63,9 @@ func (q *Query) lifecycleItem(rel Relationship) AttentionItem {
 	it := AttentionItem{
 		Entity: serviceEntityRef(consumer), Service: string(rel.FromService), Label: consumer.Name + " uses " + provider.Name,
 		Category: categoryLifecycle, Severity: severityWarning, Code: "DEPENDENCY_SERVICE_DEPRECATED",
-		Summary: "Uses a deprecated provider",
-		Reason:  fmt.Sprintf("%s@%s is deprecated since %s", provider.Name, rev.Version, l.Deprecated),
+		Summary:  "Uses a deprecated provider",
+		Reason:   fmt.Sprintf("%s@%s is deprecated since %s", provider.Name, rev.Version, l.Deprecated),
+		Provider: new(serviceEntityRef(provider)), Accepts: rel.Compatibility, ProviderVersions: []string{rev.Version},
 	}
 	switch {
 	case l.SunsetReached(q.snap.GeneratedAt):
@@ -95,6 +96,9 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 	if succ != nil && succ.ServiceKey != provider.Key {
 		it.NextStep = fmt.Sprintf("Change %s's dependency on %s to %s, its successor", consumer.Name, provider.Name, succ.Service)
 		return
+	}
+	if succ != nil {
+		it.Successor = succ.Version
 	}
 	if successorRange(rel.Compatibility, provider.Key, succ) != RangeUnsatisfied {
 		return

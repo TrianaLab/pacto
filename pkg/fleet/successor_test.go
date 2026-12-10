@@ -321,6 +321,7 @@ func TestLifecycleAttentionSuccessorOutOfRange(t *testing.T) {
 		Code: CodeSuccessorOutOfRange, Category: categoryLifecycle, Summary: "Its range excludes the provider's successor",
 		Reason:   "app16 accepts pg ^16.0.0, which excludes its successor 17.0.0",
 		NextStep: "Widen the range in app16's contract to accept 17.0.0", NextAction: editContract(),
+		Provider: it.Provider, Accepts: "^16.0.0", ProviderVersions: []string{"16.1.0"}, Successor: "17.0.0",
 	}
 	if !reflect.DeepEqual(*it, want) {
 		t.Errorf("item = %+v\nwant %+v", *it, want)

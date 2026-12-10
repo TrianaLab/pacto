@@ -75,8 +75,8 @@ func TestStatusCoversEveryAttentionCategory(t *testing.T) {
 	}
 	fleets := []*Query{productFleet(t), rangeFleet(t), undeclaredFleet(t), domainFleet(t), deployedTemplateFleet(t), lifecycleRangeFleet(t)}
 	for _, c := range AttentionCategoriesList() {
-		if slices.Contains([]string{categoryProvisioning, categoryHealth, categoryKnowledge, categoryCrossEnvironment, categoryCluster, categoryAdoption}, c) {
-			continue // no flag selects them alone: TestStatusIncludesProvisioning, TestStatusIncludesHealth, TestStatusIncludesKnowledge, TestStatusIncludesCrossEnvironment, TestStatusIncludesIssuerDiffers, TestStatusIncludesAdoption
+		if slices.Contains([]string{categoryProvisioning, categoryHealth, categoryKnowledge, categoryCrossEnvironment, categoryCluster, categoryAdoption, categoryVulnerability}, c) {
+			continue // no flag selects them alone: TestStatusIncludesProvisioning, TestStatusIncludesHealth, TestStatusIncludesKnowledge, TestStatusIncludesCrossEnvironment, TestStatusIncludesIssuerDiffers, TestStatusIncludesAdoption, TestVulnerabilityAttention
 		}
 		set, ok := flag[c]
 		if !ok {
@@ -165,10 +165,10 @@ func TestUndeclaredAttentionMatchesOverviewTile(t *testing.T) {
 	want := []AttentionItem{
 		{Entity: q.serviceRef("a"), Service: "a", Label: "a calls c", Severity: severityWarning, Code: "DEPENDENCY_UNDECLARED", Category: categoryUndeclared,
 			Summary: "Runtime call with no declared dependency", Reason: "observed calls from a to c, and no contract revision of a declares c",
-			NextStep: "Declare c in a's contract, or find out why a calls it", NextAction: editContract()},
+			NextStep: "Declare c in a's contract, or find out why a calls it", NextAction: editContract(), Provider: new(q.serviceRef("c"))},
 		{Entity: q.serviceRef("d"), Service: "d", Label: "d calls b", Severity: severityWarning, Code: "DEPENDENCY_UNDECLARED", Category: categoryUndeclared,
 			Summary: "Runtime call with no declared dependency", Reason: "observed calls from d to b, and no contract revision of d declares b",
-			NextStep: "Declare b in d's contract, or find out why d calls it", NextAction: editContract()},
+			NextStep: "Declare b in d's contract, or find out why d calls it", NextAction: editContract(), Provider: new(q.serviceRef("b"))},
 		{Entity: q.serviceRef("b"), Service: "b", Label: "k8s:secret/Deployment/x calls b", Severity: severityInfo, Code: "UNCONTRACTED_CALLER", Category: categoryUndeclared,
 			Summary: "Caller with no contract", Reason: "k8s:secret/Deployment/x calls b and no contract describes k8s:secret/Deployment/x",
 			NextStep: "Give k8s:secret/Deployment/x a contract, or find out why it calls b", NextAction: declareAction("x", "secret")},

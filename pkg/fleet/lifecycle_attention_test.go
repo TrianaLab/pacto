@@ -98,6 +98,10 @@ func TestLifecycleAttentionDeprecatedWarning(t *testing.T) {
 		Code: "DEPENDENCY_SERVICE_DEPRECATED", Category: categoryLifecycle, Summary: "Uses a deprecated provider",
 		Reason:   "pg@16.1.0 is deprecated since 2026-01-01; successor oci://ghcr.io/acme/pg:17.0.0",
 		NextStep: "Move pinned to oci://ghcr.io/acme/pg:17.0.0",
+		Provider: it.Provider, Accepts: "^17.0.0", ProviderVersions: []string{"16.1.0"}, Successor: "17.0.0",
+	}
+	if it.Provider == nil || it.Provider.Key != "pg" {
+		t.Errorf("provider = %+v, want pg by its key", it.Provider)
 	}
 	if !reflect.DeepEqual(*it, want) || it.Entity.Kind != KindService || it.Entity.Key != "pinned" {
 		t.Errorf("item = %+v\nwant %+v", *it, want)
