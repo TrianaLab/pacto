@@ -5,6 +5,7 @@
 // environment and group. A page read from another snapshot than the answer's is dropped and the answer read again.
 // Every arrival calls onChange, which the map uses to redraw.
 import { api, type FleetMapAnswer, type FleetMapNodesPage } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
 import type { MapEdge, MapNode } from '../../../lib/fleetMap/lens.ts';
 
 /** Groups fetched at once. */
@@ -14,7 +15,10 @@ export const LRU_SIZE = 64;
 /** Nodes asked for a request (the server's default page). */
 export const PAGE_LIMIT = 1000;
 
-export type GroupBy = 'domain' | 'team' | 'cluster' | 'environment';
+export type GroupBy = 'domain' | 'team' | 'environment';
+/** The address's Group by (?group=domain|team|env); an old link's cluster grouping reads as environment, where clusters nest. */
+export const groupOf = (p: URLSearchParams): 'domain' | 'team' | 'env' => { const g = p.get('group'); return g === 'team' ? 'team' : g === 'env' || g === 'cluster' ? 'env' : 'domain'; };
+export const groupByOf = (p: URLSearchParams): GroupBy => { const g = groupOf(p); return g === 'env' ? 'environment' : g; };
 
 /** The team a map is read for: the page's Showing filter (scope.svelte.ts showingQuery). */
 export interface MapScope { scope?: 'me' | 'teams' | 'fleet'; teams?: string }
@@ -56,7 +60,8 @@ export class FleetMapStore {
   private failed = new Set<string>();
   private loadSeq = 0;
 
-  constructor(private fetchers: Fetchers = defaultFetchers) {}
+  /** head: read only the first page of each group, of that many nodes (0 reads every page). */
+  constructor(private fetchers: Fetchers = defaultFetchers, private head = 0) {}
 
   get snapshotId(): string { return this.answer?.meta?.snapshotId ?? ''; }
 
@@ -166,9 +171,10 @@ export class FleetMapStore {
 
   private async fetchGroup(group: string, k: string): Promise<void> {
     const page: GroupPage = { group, nodes: [], edges: [], total: 0, complete: false };
-    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit: PAGE_LIMIT, ...this.scope };
+    const limit = this.head || PAGE_LIMIT;
+    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit, ...this.scope };
     try {
-      for (let offset = 0; ; offset += PAGE_LIMIT) {
+      for (let offset = 0; ; offset += limit) {
         const r = await this.fetchers.nodes({ ...q, offset });
         if (k !== this.key(group)) return; // the snapshot, grouping or environment moved on
         if (r.meta?.snapshotId && r.meta.snapshotId !== this.snapshotId) {
@@ -183,7 +189,7 @@ export class FleetMapStore {
         page.total = r.total;
         // A group page shows as soon as its first part is in.
         this.store(k, page);
-        if (!r.truncated || !r.nodes?.length) break;
+        if (this.head || !r.truncated || !r.nodes?.length) break;
       }
       page.complete = true;
       this.bump();
@@ -201,3 +207,11 @@ export class FleetMapStore {
     this.bump();
   }
 }
+
+/** Nodes the fleet view reads of a group: it draws the worst of them and counts the rest. */
+export const HEAD = 120;
+// the one fleet store every fleet view reads (Home, full screen, a service page): its answer cached per snapshot, its
+// group pages kept across pages
+const mapKey = (q: { groupBy?: string; scope?: string; teams?: string }) => `map:${q.groupBy ?? 'domain'}:${q.scope ?? ''}:${q.teams ?? ''}`;
+export const fleetMapRead = (q: { groupBy?: string } & MapScope) => cached(mapKey(q), () => api.fleetMap(q));
+export const fleetStore = new FleetMapStore({ map: fleetMapRead, nodes: (q) => api.fleetMapNodes(q) }, HEAD);

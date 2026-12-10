@@ -1,9 +1,8 @@
 // Home on the server's answers (#600, phase M4): the tiles, the answer sentence and the rail read the fleet map and the
 // attention list; a figure the server cannot answer says unknown, never zero or all clear.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewHome from './ViewHome.svelte';
-import { FleetMapStore } from '../../data/api/map.ts';
 import { mapAnswer } from '../../../lib/fleetMap/testkit.ts';
 import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
 import { route } from '../../router.ts';
@@ -21,7 +20,8 @@ const full: HomeExtra = {
 
 const meta = (completeness: string) => ({ schemaVersion: 'v1', snapshotId: 's1', asOf: '2026-11-22T09:40:00Z', completeness }) as never;
 const attention = (over: Partial<ProductAttentionList> = {}): ProductAttentionList => ({ meta: meta('complete'), items: [], count: 0, total: 0, limit: 500, offset: 0, truncated: false, categories: [], severities: { errors: 0, warnings: 0, infos: 0, unknown: 0 }, ...over }) as ProductAttentionList;
-const store = () => new FleetMapStore({ map: async () => mapAnswer(), nodes: async () => ({ nodes: [], edges: [], total: 0 }) as never });
+// the fleet view reads the shared fleet store: here one on the test's answer
+vi.mock('../../data/api/map.ts', async (orig) => { const m = await orig<typeof import('../../data/api/map.ts')>(); const { mapAnswer: a } = await import('../../../lib/fleetMap/testkit.ts'); return { ...m, fleetStore: new m.FleetMapStore({ map: async () => a(), nodes: async () => ({ nodes: [], edges: [], total: 0 }) as never }, 120) }; });
 
 describe('Home', () => {
   let app: ReturnType<typeof mount> | undefined;
@@ -29,7 +29,7 @@ describe('Home', () => {
   const show = (map: FleetMapAnswer, att: ProductAttentionList, hash = '#/', extra = none) => {
     location.hash = hash;
     const r = route(hash);
-    app = mount(ViewHome, { target: document.body, props: { store: store(), map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    app = mount(ViewHome, { target: document.body, props: { map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
     flushSync();
   };
 
@@ -43,8 +43,8 @@ describe('Home', () => {
     expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
     expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
     expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings need someone/);
-    expect(document.querySelector('#rail-n')?.textContent).toBe('1 errors and warnings');
-    expect(document.querySelector('.ritem .t bdi')?.textContent).toBe('orders');
+    // the problems beside the drawing
+    expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
 
   it('says unknown when nothing is observable and never all clear on a partial view', () => {
@@ -55,19 +55,20 @@ describe('Home', () => {
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });
 
-  it('draws the full-screen map on #/graph with its title and exit button', () => {
+  it('draws the full-screen map on #/graph with its title and exit button', async () => {
     show(mapAnswer(), attention(), '#/graph');
     expect(document.querySelector('#title')?.textContent).toBe('Fleet map');
-    expect(document.querySelector('#map-fs')?.textContent).toBe('← Exit full screen');
+    await vi.waitFor(() => expect(document.querySelector('#map-fs')?.textContent).toBe('← Exit full screen'));
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
   it('leads with Now, Waiting for you, the decisions and the wins when it shows the whole fleet', () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
-    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks unknown', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
+    expect(h2.slice(0, 5)).toEqual(['Now live', 'Installations', 'Your platform blocks unknown', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
     expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
-    expect(document.querySelector('#wfy a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
+    // Waiting for you is the list beside the drawing, on every scope
+    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/payments-promote-2"]')).not.toBeNull();
     expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
@@ -89,7 +90,7 @@ describe('Home', () => {
   it('says unknown when delivery, the feed and the run records do not answer', () => {
     show(mapAnswer(), attention(), '#/', none);
     expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
-    expect(document.querySelector('#wfy')?.textContent).toMatch(/what waits for you is unknown/);
+    expect(document.querySelector('#me-queue')?.textContent).toMatch(/the decisions are unknown/);
     expect(document.querySelector('.wins')?.textContent).toMatch(/what it did is unknown/);
   });
 

@@ -3,8 +3,8 @@ import { appReady, loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 
 // The isometric states (#600 M15e) on the WASM demo, at 1440 and 390: each draws its stage in place of the 2D figure,
-// nothing in it overlaps or is clipped (iso-overlap.ts), the Models list scrolls by wheel and keys without moving the scene, and Home's Details fades the
-// neighbourhood in over the map and back out. Overviews, owner, impact, compare and history charts stay 2D.
+// nothing in it overlaps or is clipped (iso-overlap.ts), the Models list scrolls by wheel and keys without moving the scene, and Home's
+// fleet view draws the whole fleet and a focus in the same stage. Overviews, owner, impact, compare and history charts stay 2D.
 
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 // the focused entity pages whose focus figure is drawn in isometric, at their demo names (e2e-functional/route-map.yaml)
@@ -78,26 +78,21 @@ for (const vp of WIDTHS) {
       await expect(st.locator('[data-iso-leg]')).toBeFocused();
     });
 
-    test('Details on Home draws the selected service in isometric and zooming out returns to the map', async ({ page }) => {
+    test('Home draws the fleet in isometric, the context bar\'s service focuses it and Whole fleet returns', async ({ page }) => {
       test.setTimeout(120_000);
-      // at Details, the context bar's service is selected on the map (the copy's syncMap) and drawn in isometric; on a
-      // phone the selection panel covers the level buttons, so Details comes first
       await appReady(page, '/index.html?live=0#/');
-      const wrap = page.locator('#mapwrap');
-      await wrap.scrollIntoViewIfNeeded();
-      await wrap.locator('#ladder [data-l="3"]').click();
-      await expect(wrap.locator('#ladder [aria-current="step"]')).toHaveAttribute('data-l', '3');
+      const wrap = page.locator('#mapwrap'), st = wrap.locator('.graph > .iso-stage');
+      await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached();
+      await expect(page.locator('canvas#cv'), 'no 2D map').toHaveCount(0);
+      let r = await overlapCheck(page);
+      expect(r.problems, r.problems.join('\n')).toEqual([]);
       await page.evaluate(() => { location.hash = '#/?ctx=svc:payments-reconciler'; });
-      await expect(wrap.locator('#panel')).toContainText('payments-reconciler');
-      const st = wrap.locator(':scope > .iso-stage.iso-auto');
-      await expect(st).toHaveClass(/\bin\b/);
-      await expect(wrap).toHaveClass(/\biso-on\b/);
-      await expect(st.locator('.iso-lv [aria-current="step"]')).toHaveText('Details');
-      const r = await overlapCheck(page);
+      await expect(wrap).toHaveAttribute('data-focus', 'payments-reconciler');
+      await expect(st.locator('.iso-crumb')).toHaveText(/ › payments-reconciler$/);
+      r = await overlapCheck(page);
       expect(r.problems, r.problems.join('\n')).toEqual([]);
       await st.locator('[data-iso-up]').click();
-      await expect(wrap.locator(':scope > .iso-stage')).toHaveCount(0);
-      await expect(wrap.locator('#ladder [aria-current="step"]')).toHaveAttribute('data-l', '2');
+      await expect(wrap).toHaveAttribute('data-focus', '');
     });
   });
 }

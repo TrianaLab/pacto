@@ -177,7 +177,7 @@ export function scene(sc: Scene): Layout {
     } return null; };
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
     const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
-    const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; for (let n = full.length - 2; !nm && want && n >= 6; n -= 3) nm = nameAt(p, cut(full, n));
+    const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; if (!nm && want && p.count != null) nm = nameAt(p, p.label); // a name that does not fit whole drops its count, then waits for hover (its title), never shortened
     const href = away(p.href);
     const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
     return { cls, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };

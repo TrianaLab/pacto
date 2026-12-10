@@ -1,5 +1,5 @@
 # The detector jobs run.sh runs (91), one row per job: the code-btn precheck, the jobs of its list, the taint
-# and CSP jobs of the data layer and the fleet map bench.
+# and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
 #              source      read the page source (SRC)
@@ -839,6 +839,6 @@ jobs:
   - job: bench
     file: bench.mjs
     class: generic
-    checks: 'window.__perf.bench(240) on #/graph: the p95 draw time stays within BUDGET ms'
+    checks: 'window.__perf.bench(240) on #/graph: the p95 time to lay out the fleet view stays within BUDGET ms'
     routes:
       - graph

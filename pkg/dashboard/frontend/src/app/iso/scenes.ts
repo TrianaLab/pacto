@@ -8,6 +8,8 @@ import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import type { Gate } from '../data/api/delivery.ts';
+import { groupCount, isSpecial, nodeVisibility, ribbonCount, type Lens, type MapGroup, type MapNode, type MapRibbon } from '../../lib/fleetMap/lens.ts';
+import { nodeEmphasis, ribbonEmphasis, type Mode } from '../../lib/fleetMap/modes.ts';
 
 const enc = encodeURIComponent;
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
@@ -77,11 +79,11 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
 }
 
 /* ── Service neighbourhood: callers, the service, its dependencies, the offerings it consumes and who provides them,
-   delivery, clusters, and on request one more hop on each side. Callers and callees group by domain on compact platforms
+   delivery and clusters; on request one more hop on each side. Callers and callees group by domain (or by team) on compact platforms
    (blocks: a grid per platform, the platforms in rows and columns), worst first; past MAXC a side draws an aggregate
    "+N more" model that lists the rest in the side panel. Conduits run in the lanes between model rows and between
    blocks, so a conduit never crosses a model; a label another conduit of its side already says waits for hover. ── */
-type X = RingNode & { external?: boolean; group?: string; compatibility?: string; recon?: string };
+type X = RingNode & { external?: boolean; group?: string; compatibility?: string; recon?: string; team?: string; owner?: string };
 // a call's label and class: the range it accepts, and a call a source observed that no contract declares is inferred
 // (dotted, muted), never drawn as a declared one
 const callOf = (c: { compatibility?: string; recon?: string }, cls: string) => (c.recon === 'observed' ? { cls: `${cls} inferred`, label: 'inferred' } : { cls, label: c.compatibility ? `accepts ${c.compatibility}` : 'calls' });
@@ -94,13 +96,16 @@ function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest:
   return { shown: s.slice(0, max - 1), rest: s.slice(max - 1) };
 }
 // groups by domain; past four groups, the domains with one model share one platform
-function domainGroups(list: X[], nodeOf: (x: X) => INode): Group[] {
-  const g = new Map<string, X[]>(); list.forEach((x) => { const k = x.group ?? (x.domain || 'no domain'); (g.get(k) || g.set(k, []).get(k)!).push(x); });
+// by team (the fleet view grouped by team): the owner the graph read, or "owner not read", never a guess
+function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' = 'domain'): Group[] {
+  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : x.domain || 'no domain');
+  const g = new Map<string, X[]>(); list.forEach((x) => { const k = keyOf(x); (g.get(k) || g.set(k, []).get(k)!).push(x); });
   let gs = [...g].map(([label, l]) => ({ label, l }));
-  if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: `${one.length} ${one.length === gs.length ? '' : 'other '}domains`, l: one.flatMap((x) => x.l) }]; }
+  const many = by === 'team' ? 'teams' : 'domains';
+  if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: `${one.length} ${one.length === gs.length ? '' : 'other '}${many}`, l: one.flatMap((x) => x.l) }]; }
   return gs.map(({ label, l }) => ({ label, ns: l.map(nodeOf), extra: { count: l.length } }));
 }
-export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean } = {}): Scene {
+export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean; by?: 'domain' | 'team' } = {}): Scene {
   const { nodes, plats, edges, add } = builder();
   const SP = 2.9, PAD = 1.3, GAP = 3.2, H = SP / 2;
   const more: NonNullable<Scene['more']> = {};
@@ -110,7 +115,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
   const block = (list: X[], x0: number, what: string, note = '', y0 = 0) => {
     const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
-    const gs = domainGroups(shown, (x) => { const n = sv(x); at.set(x.name, n); return n; });
+    const gs = domainGroups(shown, (x) => { const n = sv(x); at.set(x.name, n); return n; }, opt.by);
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });
@@ -124,7 +129,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const said = new Set<string>(); const once = (side: string, e: IEdge) => { const k = `${side}:${e.label}`; if (e.label && said.has(k)) e.hover = true; said.add(k); edges.push(e); };
   // a model the graph read names no domain for has its domain unread, never "no domain": it groups under what it is
   const unread = (l: RingNode[], group: string): X[] => l.map((x) => (x.domain ? x : { ...x, group }));
-  const consAll: X[] = [...m.consumers, ...unread(m.seenCallers ?? [], 'Observed callers')];
+  const own = (x: X): X => (x.team || !m.owners?.[x.name] ? x : { ...x, team: m.owners[x.name] });
+  const consAll: X[] = [...m.consumers, ...unread(m.seenCallers ?? [], 'Observed callers')].map(own);
   const unres = m.deps.filter((d) => d.unresolved); const depsAll = m.deps.filter((d) => !d.unresolved);
   const deps = depsAll.filter((d) => !d.ext); const exts = depsAll.filter((d) => d.ext);
   const F = opt.far && m.far ? m.far : null;
@@ -142,7 +148,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')), d: SP + 2 * PAD + 0.5, label: m.domain || 'no domain' });
   // its dependencies, then one more hop, then what is outside the fleet
   const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')) + GAP;
-  const depX: (X & { d: (typeof deps)[number] })[] = deps.map((d) => ({ d, name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain, compatibility: d.compatibility, recon: d.recon }));
+  const depX: (X & { d: (typeof deps)[number] })[] = deps.map((d) => ({ d, name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain, compatibility: d.compatibility, recon: d.recon, team: d.owner || m.owners?.[d.name] }));
   const c2 = block(depX, C2, 'dependencies');
   const fe = F?.callees.length ? block(unread(F.callees, 'Dependencies of dependencies'), C2, 'dependencies of dependencies', F.calleesTotal > F.callees.length ? `${(F.calleesTotal - F.callees.length).toLocaleString('en-US')} more Pacto does not list here: open a dependency to see its dependencies.` : '', c2.h + GAP) : null;
   const C3 = C2 + Math.max(c2.w, fe?.w ?? 0) + GAP;
@@ -272,4 +278,129 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
   return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${Object.keys(more).length ? ' Select a +N more model to list the rest.' : ''} Hover a model for details, select it to open it.` };
+}
+
+/* ── The whole fleet (#600 M15n3): one platform per group of the address's grouping (domain, team or environment), its
+   services standing on it worst first, the dependencies between groups as conduits. Grouped by environment, each
+   environment platform carries its clusters as platforms of their own and every target stands on the cluster it runs
+   on, the ladder > environment > cluster nesting the Stage pages draw. A group whose services are not read yet stands
+   one model that counts them (its state unknown unless the group's tally says worse); past maxModels a group draws an
+   aggregate "+N more" model, past MAXG the smallest groups share one platform whose model lists them. The lens hides
+   what it does not show; a mode dims what it does not emphasise, never removes it. ── */
+export type FleetGroupBy = 'domain' | 'team' | 'environment';
+export type FleetIn = {
+  groups: MapGroup[]; ribbons?: MapRibbon[]; groupBy: FleetGroupBy; lens: Lens; mode?: Mode;
+  // the nodes read so far of one group (undefined: not read yet) and how many it holds
+  page: (key: string) => { nodes: MapNode[]; total: number } | undefined;
+  // the service a problem in the list beside the drawing points at: its model stands out
+  hi?: string;
+  // Show inferred: false leaves the services no contract declares out
+  inferred?: boolean;
+};
+const MAXG = 20;
+// the models a group draws: more when few groups share the drawing, never fewer than nine
+const maxModels = (groups: number) => Math.max(9, Math.min(36, Math.floor(108 / Math.max(1, groups))));
+// the groups a lens shows, the ones drawn (worst and largest first, special groups last) and the ones folded into one
+function groupOrder(groups: MapGroup[], lens: Lens) {
+  const shown = groups.filter((g) => groupCount(g, lens) > 0);
+  const weight = (g: MapGroup) => (g.attention?.errors ?? 0) * 1e6 + (g.attention?.warnings ?? 0) * 1e3 + groupCount(g, lens);
+  const order = [...shown].sort((a, b) => (isSpecial(a) ? 1 : 0) - (isSpecial(b) ? 1 : 0) || weight(b) - weight(a));
+  const drawn = order.length > MAXG ? order.slice(0, MAXG - 1) : order;
+  return { shown, drawn, folded: order.slice(drawn.length) };
+}
+/** drawnGroups: the keys of the groups the whole-fleet scene draws, whose first page the view reads. */
+export const drawnGroups = (groups: MapGroup[], lens: Lens) => groupOrder(groups, lens).drawn.map((g) => g.key);
+const GRP_HREF: Record<FleetGroupBy, (g: MapGroup) => string | null> = {
+  domain: (g) => (isSpecial(g) ? null : detailHref('dom', g.label || g.key)), team: (g) => (isSpecial(g) ? null : detailHref('team', g.label || g.key)), environment: () => '#/build/environments',
+};
+// a node's state: the worse of its compliance and its worst attention item; an inferred one is unknown, never fine
+export const nodeSt = (n: MapNode): St => {
+  if (n.external) return 'ok';
+  const s = n.inferred ? 'unknown' : toneSt(complianceTone(n.status)); const a: St = n.severity === 'error' ? 'breaking' : n.severity === 'warning' ? 'attention' : 'ok';
+  return RANK[a] < RANK[s] ? a : s;
+};
+// a group's tally as a state, for the model that stands for services not read yet
+const groupSt = (g: MapGroup): St => (g.attention?.errors ? 'breaking' : g.attention?.warnings ? 'attention' : 'unknown');
+// a target key names its cluster first when the snapshot holds more than one cluster
+export const clusterOfKey = (key: string) => { const p = key.split('/'); if (p.length < 4) return 'this cluster'; try { return decodeURIComponent(p[0]); } catch { return p[0]; } };
+const fmtN = (n: number) => n.toLocaleString('en-US');
+export function fleetScene(f: FleetIn): Scene {
+  const { nodes, plats, edges, add } = builder();
+  const SP = 2.9, PAD = 1.3, GAP = 1.6, IN = 0.45, ZC = 0.4;
+  const more: NonNullable<Scene['more']> = {};
+  const what = f.groupBy === 'environment' ? 'target' : 'service';
+  const { shown: shownGroups, drawn, folded } = groupOrder(f.groups, f.lens);
+  const MAXM = maxModels(drawn.length);
+  const nodeOf = (n: MapNode, g: MapGroup): INode => {
+    const vis = nodeVisibility(n, f.lens); const name = n.label || n.name || n.key;
+    const sub = n.external ? 'external system' : n.inferred ? `${g.label || g.key} · inferred: no contract yet` : `${n.version ? 'v' + n.version + ' · ' : ''}${n.owner || 'no owner'}`;
+    return add({ kind: n.external ? 'external' : 'service', name, state: nodeSt(n), sub, href: detailHref(n.external ? 'ext' : 'svc', n.name || name), pk: n.key,
+      dim: vis === 2 || !nodeEmphasis(n, f.mode ?? null), halo: !!f.hi && f.hi === (n.name || name), sel: !!f.hi && f.hi === (n.name || name), act: 'Select to focus the drawing on it' });
+  };
+  // a group's models: what is read, worst first, the rest in one aggregate; nothing read yet is one counting model
+  const modelsOf = (g: MapGroup, list?: MapNode[], max = MAXM): INode[] => {
+    const total = groupCount(g, f.lens);
+    if (!list) return [add({ kind: 'service', name: plural(total, what), state: groupSt(g), sub: `${g.label || g.key}: reading its ${what}s`, href: null, act: 'Pacto is still reading them' })];
+    const vis = list.filter((n) => nodeVisibility(n, f.lens) !== 0 && (f.inferred !== false || !n.inferred)).sort((a, b) => RANK[nodeSt(a)] - RANK[nodeSt(b)]);
+    const { shown, rest } = sideOf(vis, nodeSt, max);
+    const ns = shown.map((n) => nodeOf(n, g)); const left = Math.max(rest.length, total - shown.length);
+    if (left > 0) {
+      const key = `group:${g.key}`; const st = rest.length ? rest.map(nodeSt).sort((a, b) => RANK[a] - RANK[b])[0] : groupSt(g);
+      ns.push(add({ kind: 'service', name: `+${left.toLocaleString('en-US')} more`, state: st, sub: `${plural(left, what)} of ${g.label || g.key} not drawn`, act: 'Select to list them', href: null, more: key }));
+      more[key] = { title: `${plural(left, 'more ' + what)} in ${g.label || g.key}`, items: rest.map((n) => ({ name: n.label || n.name || n.key, href: detailHref(n.external ? 'ext' : 'svc', n.name || n.key), sub: n.external ? 'external system' : n.owner || 'no owner', state: nodeSt(n) })),
+        ...(left > rest.length ? { note: `${(left - rest.length).toLocaleString('en-US')} more Pacto has not listed here: open ${g.label || g.key} to see every one.` } : {}) };
+    }
+    return ns;
+  };
+  const at = new Map<string, IPlat>(); // a drawn group's platform, by its index in groups, for the conduits
+  if (f.groupBy !== 'environment') {
+    const gs: Group[] = drawn.map((g) => ({ label: g.label || g.key, ns: modelsOf(g, f.page(g.key)?.nodes), extra: { count: groupCount(g, f.lens), href: GRP_HREF[f.groupBy](g), aria: `Open ${g.label || g.key}`, state: groupSt(g) === 'unknown' ? undefined : groupSt(g) } }));
+    if (folded.length) { const key = 'groups:more'; const worst = folded.map(groupSt).sort((a, b) => RANK[a] - RANK[b])[0];
+      gs.push({ label: `${plural(folded.length, 'more ' + f.groupBy)}`, ns: [add({ kind: 'service', name: `+${folded.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(folded.length, f.groupBy)} not drawn`, act: 'Select to list them', href: null, more: key })] });
+      more[key] = { title: `${plural(folded.length, 'more ' + f.groupBy)}`, items: folded.map((g) => ({ name: g.label || g.key, href: GRP_HREF[f.groupBy](g), sub: plural(groupCount(g, f.lens), what), state: groupSt(g) })) }; }
+    const b = blocks(gs, 0, 0, SP, PAD, GAP); plats.push(...b.plats); drawn.forEach((g, i) => at.set(g.key, b.plats[i]));
+  } else {
+    // each environment: its clusters packed as a block on the environment's base, then the environments shelf-packed
+    const envs = drawn.map((g) => {
+      const list = f.page(g.key)?.nodes; const cl = new Map<string, MapNode[]>();
+      (list ?? []).forEach((n) => { const c = clusterOfKey(n.key); (cl.get(c) || cl.set(c, []).get(c)!).push(n); });
+      const ps: IPlat[] = []; const ns0 = nodes.length;
+      // an environment shares its models among its clusters, worst first; past eight clusters the rest share one platform
+      const rank = (l: MapNode[]) => Math.min(...l.map((n) => RANK[nodeSt(n)]));
+      const cls = [...cl].sort((a, b) => rank(a[1]) - rank(b[1]) || b[1].length - a[1].length);
+      const shownC = cls.length > 8 ? cls.slice(0, 7) : cls, restC = cls.slice(shownC.length), per = Math.max(3, Math.ceil(MAXM / Math.max(1, shownC.length)));
+      const cgs: Group[] = shownC.map(([c, l]) => ({ label: c, ns: modelsOf({ ...g, key: `${g.key}/${c}`, label: `${g.label || g.key} on ${c}`, services: l.length, inferred: l.filter((n) => n.inferred).length }, l, per), extra: { href: detailHref('cl', c), aria: `Open cluster ${c}`, title: `cluster ${c} · ${plural(l.length, 'target')}` } }));
+      if (restC.length) { const key = `clusters:${g.key}`; const all = restC.flatMap(([, l]) => l);
+        cgs.push({ label: plural(restC.length, 'more cluster'), ns: [add({ kind: 'cluster-member', name: `+${fmtN(restC.length)} more`, state: all.map(nodeSt).sort((a, b) => RANK[a] - RANK[b])[0], sub: `${plural(restC.length, 'cluster')} of ${g.label || g.key} not drawn`, act: 'Select to list them', href: null, more: key })] });
+        more[key] = { title: `${plural(restC.length, 'more cluster')} in ${g.label || g.key}`, items: restC.map(([c, l]) => ({ name: c, href: detailHref('cl', c), sub: plural(l.length, 'target'), state: l.map(nodeSt).sort((a, b) => RANK[a] - RANK[b])[0] })) }; }
+      const inner = list ? blocks(cgs, IN, IN, SP, PAD, 1)
+        : blocks([{ label: 'clusters not read yet', ns: modelsOf(g) }], IN, IN, SP, PAD, 1);
+      // the counting model stands for the whole environment: its cluster platform says so
+      ps.push(...inner.plats.map((p) => ({ ...p, z: ZC, h: ZC })));
+      return { g, ps, ns: nodes.slice(ns0), w: Math.max(inner.w + 2 * IN, nameUnits(`${g.label || g.key} · ${groupCount(g, f.lens)}`) + 0.6), d: inner.h + 2 * IN };
+    });
+    const side = Math.max(0, ...envs.map((e) => e.w), Math.sqrt(envs.reduce((a, e) => a + (e.w + GAP) * (e.d + GAP), 0)));
+    let x = 0, y = 0, row = 0;
+    for (const e of envs) {
+      if (x > 0 && x + e.w > side + 1e-6) { x = 0; y += row + GAP; row = 0; }
+      e.ns.forEach((n) => { n.x! += x; n.y! += y; n.z = ZC; }); e.ps.forEach((p) => { p.x += x; p.y += y; });
+      const base: IPlat = { x, y, w: e.w, d: e.d, label: e.g.label || e.g.key, count: groupCount(e.g, f.lens), nameAlways: true, cls: 'base', href: GRP_HREF.environment(e.g), aria: `Environment ${e.g.label || e.g.key}: open the environments`, state: groupSt(e.g) === 'unknown' ? undefined : groupSt(e.g) };
+      plats.push(base, ...e.ps); at.set(e.g.key, base); x += e.w + GAP; row = Math.max(row, e.d);
+    }
+    if (folded.length) { const key = 'groups:more'; const n = add({ kind: 'service', name: `+${folded.length.toLocaleString('en-US')} more`, state: folded.map(groupSt).sort((a, b) => RANK[a] - RANK[b])[0], sub: `${plural(folded.length, 'environment')} not drawn`, act: 'Select to list them', href: null, more: key });
+      const p = pack([n], x, y, 1, SP, PAD); plats.push({ ...p, w: Math.max(p.w, nameUnits(`${folded.length} more environments`)), label: `${plural(folded.length, 'more environment')}` });
+      more[key] = { title: plural(folded.length, 'more environment'), items: folded.map((g) => ({ name: g.label || g.key, href: '#/build/environments', sub: plural(groupCount(g, f.lens), 'target'), state: groupSt(g) })) }; }
+  }
+  // the dependencies between drawn groups, the strongest first: from the calling platform's front to the called one's
+  const idx = new Map(f.groups.map((g, i) => [i, g.key]));
+  const rib = (f.ribbons ?? []).map((r) => ({ r, a: at.get(idx.get(r.from) ?? ''), b: at.get(idx.get(r.to) ?? ''), n: ribbonCount(r, f.lens) }))
+    .filter((x) => x.a && x.b && x.a !== x.b && x.n > 0).sort((p, q) => (q.r.problems ?? 0) - (p.r.problems ?? 0) || q.n - p.n).slice(0, 16);
+  for (const { r, a, b } of rib) {
+    const ax = a!.x + a!.w / 2, ay = a!.y + a!.d, bx = b!.x + b!.w / 2, by = b!.y + b!.d;
+    const emph = !f.mode || ribbonEmphasis(r, f.mode) > 0;
+    edges.push({ path: [[ax, ay], [ax, Math.max(ay, by) + 0.5], [bx, Math.max(ay, by) + 0.5], [bx, by]], cls: `${r.problems ? 'breaking' : 'calls'}${(r.observedOnly ?? 0) > (r.matched ?? 0) ? ' inferred' : ''}${emph ? '' : ' dim'}`, label: '' });
+  }
+  const svc = nodes.filter((n) => !n.more && n.href).length;
+  return { nodes, plats, edges, more, label: `The fleet grouped by ${f.groupBy} as an isometric diagram: ${plural(drawn.length, f.groupBy)}, ${plural(svc, what)} drawn`,
+    note: `${plural(shownGroups.length, f.groupBy)}${folded.length ? `, ${fmtN(drawn.length)} drawn` : ''}. Select a model to focus on it.` };
 }

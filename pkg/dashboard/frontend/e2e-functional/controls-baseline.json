@@ -14934,7 +14934,7 @@
    "suggest": true
   }
  },
- "home-cluster@1440": {
+ "home-env@1440": {
   "button:* the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -15613,7 +15613,7 @@
    "suggest": false
   }
  },
- "home-cluster@390": {
+ "home-env@390": {
   "button:* the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"

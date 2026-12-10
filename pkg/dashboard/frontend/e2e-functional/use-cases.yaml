@@ -195,7 +195,7 @@ usecases:
   - id: UC-SEARCH-SUGGEST
     title: Every input that suggests (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
     kind: read
-    routes: [home, home-team, home-cluster, home-security, home-externals, me, graph, changes, contract, revision, offering-create]
+    routes: [home, home-team, home-env, home-security, home-externals, me, graph, changes, contract, revision, offering-create]
   - id: UC-ADD-CLUSTER
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
@@ -375,7 +375,7 @@ usecases:
   - id: UC-HOME
     title: See what needs attention across the fleet - the map, grouping, lenses, folds and drills
     kind: read
-    routes: [home, home-team, home-cluster, home-externals, home-drill, me]
+    routes: [home, home-team, home-env, home-externals, home-drill, me]
     actions: [Domain, Team, Cluster, Environment, Both, Expected, Observed, Only problems]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]

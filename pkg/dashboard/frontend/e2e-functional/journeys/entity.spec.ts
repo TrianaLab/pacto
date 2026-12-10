@@ -131,7 +131,8 @@ test.describe('UC-SERVICE', () => {
     const name = (r: { label?: string; key: string; name?: string }) => r.label || r.name || r.key;
     const callers = new Set<string>([...(d.body.service?.dependents?.items ?? []).map(name), ...(f.body.columns.find((c: { hop: number }) => c.hop === -1)?.nodes ?? []).map(name)]);
     expect(callers.size, `${svc} is a fan-in service`).toBeGreaterThan(8);
-    const st = view(page).locator('.iso-fig');
+    // the service page's drawing is the one fleet view, focused on the service
+    const st = view(page).locator('#mapwrap.fleet-view .iso-stage');
     await expect(st).toBeVisible();
     const reached = new Set<string>();
     for (const a of await st.locator('g.iso-n[aria-label]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label') || ''))) for (const c of callers) if (a.includes(` ${c} `) || a.includes(` ${c},`)) reached.add(c);

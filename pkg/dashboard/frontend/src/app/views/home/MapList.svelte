@@ -1,6 +1,6 @@
 <script lang="ts">
   // mapList()/ovGroupSection(): the answer under the map follows the grouping, worst first: domains with the
-  // links between them that have problems and the strongest ones, teams, clusters or environments. Every figure is the
+  // links between them that have problems and the strongest ones, teams or environments (their clusters inside). Every figure is the
   // fleet map's own tally for the address's scope.
   import { fmt, plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
   import { SCOPE } from '../../kit/scope.ts';
@@ -19,7 +19,7 @@
   const disputes = $derived(group === 'team' ? (map.meta?.limitations ?? []).filter((l) => l.code === 'OWNER_CONFLICT').map((l) => l.message.charAt(0).toUpperCase() + l.message.slice(1)) : []);
   const all = $derived(map.groups ?? []);
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
-  const K: Record<string, string> = { domain: 'dom', team: 'team', cluster: 'cl', env: 'stage' };
+  const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   const nm = (g: (typeof all)[number]) => g.label || g.key;
   const worst = (g: (typeof all)[number]) => g.attention.worst?.[0] ? `${attentionCategoryLabel(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '';
   // keyed by the ribbon's place: two groups can share a label (and a pair of labels two ribbons), never a ribbon its place
@@ -31,8 +31,7 @@
 {#snippet sev(err: number, warn: number)}{#if err}<span class="g g-err" aria-hidden="true">✕</span> {fmt(err)}{/if} {#if warn}<span class="g g-warn" aria-hidden="true">▲</span> {fmt(warn)}{/if}{#if !err && !warn}<span class="g g-ok" aria-hidden="true">✓</span> fine{/if}{/snippet}
 {#snippet row(g: (typeof all)[number])}<li><a class="t1" href={detailHref(K[group], nm(g))} data-ent="{K[group]}:{nm(g)}">{nm(g)}</a><span class="r">{@render sev(g.attention.errors, g.attention.warnings)}</span><span class="s" title={worst(g)}>{worst(g)}</span></li>{/snippet}
 <section id="map-list" aria-labelledby="ml-h" class="card">
-  {#if group === 'cluster'}<h2 class="h2" id="ml-h">Clusters <span class="more">{#if clusters}1 hub, {clusters.members} members{:else}{plural(G.length, 'cluster')}{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows ranked">{#each G as g (g.key)}<li><a class="t1" href={detailHref('cl', nm(g))} data-ent="cl:{nm(g)}">{nm(g)}</a><span class="r">{#if g.services}{@render sev(g.attention.errors, g.attention.warnings)}{:else}<span class="more">no services yet</span>{/if}</span><span class="s">{clusters?.hub === nm(g) ? 'hub' : clusters ? 'member' : 'cluster'} · {plural(g.services, 'service')}</span></li>{/each}</ol>
-  {:else if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order</span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><span class="t1">{nm(g)}</span><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
+  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} members{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><span class="t1">{nm(g)}</span><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
   {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more">{plural(T.length, 'team')}</span></h2>
     {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={withQ(pathOf(), { lens: 'unowned' })}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}

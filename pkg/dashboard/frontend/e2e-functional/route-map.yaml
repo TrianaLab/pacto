@@ -100,8 +100,8 @@ routes:
       - Security
       - Prompt to fix all of these
       - Explain cause
-  - id: home-cluster
-    dashboard: '#/?group=cluster'
+  - id: home-env
+    dashboard: '#/?group=env'
     landmarks:
       - id: title
         heading: h1

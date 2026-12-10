@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from './MeQueueHTML.svelte';
-import type { Problem } from '../../kit/prompts.ts';
+import type { Problem } from '../kit/prompts.ts';
 
 const prob = (name: string, score = 2): Problem => ({ v: { name }, pk: `checks:${name}:contract`, text: `${name} invalid`, sev: 'err', dim: 'contract', payoff: { text: '', origin: '', score } }) as Problem;
 

@@ -2,11 +2,8 @@
   "src/app/kit/Focus.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },
-  "src/app/map/RenderRail.svelte": {
-    "scale-unlimited/declaration-strict-value": 1
-  },
   "src/app/styles.css": {
-    "scale-unlimited/declaration-strict-value": 977
+    "scale-unlimited/declaration-strict-value": 962
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1

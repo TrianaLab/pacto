@@ -21,39 +21,36 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     for (const h of ['Now live', 'Waiting for you']) await expect(view(page)).toContainText(h);
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
-    for (const g of ['team', 'cluster']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Clusters'); }
+    for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
   });
   test('[UC-HOME] edge: only-problems filters the map and an unknown drill is honest', async ({ page }) => {
     await open(page, '#/');
     const op = btn(page, 'Only problems');
     await expect(op).toBeVisible();
-    // the map is drawn on a canvas: Only problems is pressed, rides in the address and redraws the map
-    const map = () => view(page).locator('canvas').first().evaluate((c: HTMLCanvasElement) => c.toDataURL());
-    const before = await map(); await op.click();
+    // Only problems is pressed, rides in the address and dims every model with no problem
+    const dimmed = () => view(page).locator('#mapwrap .iso-stage g.iso-n.dim').count();
+    const before = await dimmed(); await op.click();
     await expect(op).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(/[?&]only=1/);
-    await expect.poll(map, { message: 'the map redraws with only the problems' }).not.toBe(before);
+    await expect.poll(dimmed, { message: 'the drawing dims what has no problem' }).toBeGreaterThan(before);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
-  // meHi: Home opens on the queue's most important item, the map flown to its service at the Names level and
-  // the breadcrumb naming it (D-46, D-49); hovering another item moves the highlight, Whole fleet drops it and, once the
-  // view has left the fit, leads back to the fitted fleet
-  test('[UC-HOME] edge: the map opens on the most important item and Whole fleet leads back to the fleet', async ({ page }) => {
-    for (const h of ['#/', '#/?group=cluster', '#/?fold=externals', '#/me']) {
+  // #600 M15n3: selecting a problem focuses its models in the drawing, the list narrows to what the drawing shows and
+  // Whole fleet leads back; hovering a problem lights its model
+  test('[UC-HOME] edge: selecting a problem focuses the drawing on its service and Whole fleet leads back', async ({ page }) => {
+    for (const h of ['#/', '#/?group=env', '#/me']) {
       await open(page, h);
-      const crumbs = page.locator('#crumbs'), step = page.locator('#ladder [aria-current="step"]');
-      await expect(crumbs, `${h} names the top item`).toHaveText(/^Whole fleet›[^:›]+: \S+$/);
-      await expect(step, `${h} at the Names level`).toHaveText('Names');
-      const first = await crumbs.innerText();
-      const next = page.locator('#me-queue .mq-i[data-mq="1"]');
-      if (await next.count()) { await next.hover(); await expect(crumbs, `${h} hover moves the highlight`).not.toHaveText(first); }
-      await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
-      await expect(crumbs, `${h} the highlight is gone`).not.toContainText(':');
-      await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
-      await page.waitForTimeout(800); // the camera glides to the fit; the level names where it lands
-      const fitted = await step.innerText();
-      await page.getByRole('button', { name: 'Fit the whole fleet' }).click();
-      await expect(step, `${h} Whole fleet is the fit`).toHaveText(fitted);
+      const st = page.locator('#mapwrap .graph > .iso-stage'), first = page.locator('#me-queue .mq-i[data-mq="0"]');
+      await expect(st, `${h} draws the fleet`).toBeVisible();
+      await expect(st.locator('.iso-crumb'), `${h} opens on the whole fleet`).toHaveCount(0);
+      const name = (await first.locator('.mq-t b').innerText()).trim();
+      await first.locator('a.mq-main').focus();
+      await expect(st.locator('.iso-crumb'), `${h} the problem focuses its service`).toHaveText(new RegExp(` › ([^›]+: )?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      await expect(page.locator('#mapwrap')).toHaveAttribute('data-focus', name);
+      const listed = await page.locator('#me-queue .mq-i .mq-t b').allInnerTexts();
+      expect(listed, `${h} the list holds the focused service`).toContain(name);
+      await st.locator('[data-iso-up]').click();
+      await expect(st.locator('.iso-crumb'), `${h} Whole fleet leaves the focus`).toHaveCount(0);
     }
   });
   // meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
@@ -124,10 +121,17 @@ test.describe('UC-SECURITY-LENS from Home', () => {
 });
 
 test.describe('UC-MAP', () => {
-  test('[UC-MAP] happy: the graph draws the fleet and switches between groups, services and names', async ({ page }) => {
+  test('[UC-MAP] happy: full screen draws the same fleet view, and each Group by draws its platforms', async ({ page }) => {
     await open(page, '#/graph');
-    await expect(page.locator('canvas#cv')).toBeVisible();
-    for (const t of ['Services', 'Names']) { const b = btn(page, t); if (await b.count()) await b.click(); }
+    const st = page.locator('#mapwrap.fleet-view .graph > .iso-stage');
+    await expect(st).toBeVisible();
+    await expect(page.locator('canvas'), 'no canvas map is left').toHaveCount(0);
+    for (const g of ['team', 'env', 'domain']) {
+      await page.locator(`#seg-group [data-v="${g}"]`).click();
+      await expect(page.locator('#mapwrap')).toHaveAttribute('data-group', g === 'env' ? 'environment' : g);
+      await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached();
+    }
+    await expect(page.locator('#seg-group [data-v="cluster"]'), 'no Cluster grouping').toHaveCount(0);
     const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:payments-service'); expect(n.status).toBeLessThan(500);
   });
   // #600 M15n: one drawing of a focused service. A search hit on Home draws the isometric neighbourhood the service page
@@ -145,13 +149,40 @@ test.describe('UC-MAP', () => {
     const labels = (await st.locator('.iso-e .lb text').allTextContents()).sort();
     expect(labels.some((l) => /^accepts /.test(l)), 'each call carries the range it accepts').toBe(true);
     await st.locator('[data-iso-up]').click();
-    await expect(st, 'Whole fleet leaves the focus').toHaveCount(0);
-    // the service page draws the same neighbourhood: the same models and the same conduit labels
+    await expect(st.locator('.iso-crumb'), 'Whole fleet leaves the focus').toHaveCount(0);
+    // the service page embeds the same fleet view focused on it: the same models and the same conduit labels
     await open(page, '#/services/payments-service');
-    const fig = view(page).locator('.iso-fig');
+    const fig = view(page).locator('#mapwrap.fleet-view .iso-stage');
     await expect(fig).toBeVisible();
+    await expect(view(page).locator('#mapwrap')).toHaveAttribute('data-focus', 'payments-service');
     expect(await fig.locator('g.iso-n').count(), 'the same models').toBe(home);
     expect((await fig.locator('.iso-e .lb text').allTextContents()).sort()).toEqual(labels);
+  });
+  // #600 M15n3: the service page embeds the same fleet view with the same controls; Group by keeps its focus and
+  // groups the neighbourhood, and leaving the focus there draws the whole fleet in that grouping
+  test('[UC-MAP] edge: Group by on a service page is the same fleet view and grouping as on Home', async ({ page }) => {
+    await open(page, '#/services/payments-service');
+    const wrap = view(page).locator('#mapwrap.fleet-view'), st = wrap.locator('.graph > .iso-stage');
+    await expect(st).toBeVisible();
+    await view(page).locator('#seg-group [data-v="team"]').click();
+    await expect(page).toHaveURL(/#\/services\/payments-service\?.*group=team/);
+    await expect(wrap).toHaveAttribute('data-group', 'team');
+    await expect(wrap, 'the focus holds through a new grouping').toHaveAttribute('data-focus', 'payments-service');
+    await st.locator('[data-iso-up]').click();
+    await expect(wrap).toHaveAttribute('data-focus', '');
+    await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached();
+    await open(page, '#/?group=team');
+    await expect(view(page).locator('#mapwrap.fleet-view')).toHaveAttribute('data-group', 'team');
+  });
+  // #600 M15n leftover (d): a focus on an inferred service draws its neighbourhood from what Pacto observed
+  test('[UC-MAP] edge: a focus on an inferred service draws its observed neighbourhood instead of opening its page', async ({ page }) => {
+    await open(page, '#/');
+    const inf = await api(page, 'GET', '/api/fleet/entities?kinds=service&declaration=inferred&limit=1');
+    const name = (inf.body as { entities?: { label: string }[] }).entities?.[0]?.label;
+    test.skip(!name, 'the demo has no inferred service');
+    await open(page, `#/?focus=${encodeURIComponent(name!)}`);
+    await expect(page.locator('#mapwrap')).toHaveAttribute('data-focus', name!);
+    await expect(page).toHaveURL(/#\/(\?|$)/);
   });
   test('[UC-MAP] edge: the neighbourhood of an unknown entity is refused, never invented', async ({ page }) => {
     await open(page, '#/graph');

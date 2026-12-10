@@ -4,6 +4,7 @@
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, defs, M, EDGE_CLS, EDGE_COL, ST_WORD, U, type Scene, type INode, type Shape, type St } from './geo.ts';
+  import type { Snippet } from 'svelte';
   import { navTo } from '../kit/kit.ts';
   import { isoEnts } from '../kit/post.ts';
   type Props = {
@@ -13,8 +14,10 @@
     crumb?: string; up?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
     // a drill on a platform or a pick on a model that redraws the scene in place
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
+    // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
+    tools?: Snippet;
   };
-  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   let far = $state(false);
@@ -79,7 +82,7 @@
     if (t.closest('.iso-leg')) return;
     if (t.closest('[data-iso-up]')) { onUp?.(); return; }
     const p = t.closest<SVGElement>('.iso-p[data-drill]'); if (p && onDrill) { if (onDrill(p.dataset.drill!)) gen++; return; }
-    const g = t.closest<SVGElement>('.iso-n'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
+    const g = t.closest<SVGElement>('.iso-n[data-i]'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
     const n = sc.nodes[+g.dataset.i!];
     if (n.more && sc.more?.[n.more]) { leg = false; side = n.more; sideFrom = g as SVGElement; requestAnimationFrame(() => sideEl?.focus()); return; }
     if (onPick && onPick(n)) { gen++; return; }
@@ -98,10 +101,10 @@
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
     on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
-    on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
-    on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
+    on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
+    on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
     on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
-    on(host, 'focusin', (e: FocusEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n'); if (g) { const n = sc.nodes[+g.dataset.i!]; const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
+    on(host, 'focusin', (e: FocusEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
     on(host, 'click', act);
     on(host, 'keydown', (e: KeyboardEvent) => {
       const t = e.target as Element;
@@ -147,12 +150,12 @@
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
-  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button></div>
+  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button>{@render tools?.()}</div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
-  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl}><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it (it.name)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
+  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl}><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
   {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl}><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
     <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li>{@render mini('service', s)}{ST_WORD[s]}</li>{/each}</ul>
     <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
