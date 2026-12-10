@@ -85,7 +85,7 @@ func (q *Query) MapFocus(fq MapFocusQuery) (*MapFocusAnswer, error) {
 	}
 	fb.facts = b.newNodeFacts(fb.within(s.Key, hops), "")
 	near := fb.columns([][]ServiceKey{{s.Key}, {s.Key}}, -1, 1)
-	out := &MapFocusAnswer{Meta: q.productMeta(), Group: b.resolve(b.svcGroup[s.Key]), Hops: hops, Focus: fb.facts.node(string(s.Key)), Columns: near}
+	out := &MapFocusAnswer{Meta: q.productMeta(), Group: b.resolve(b.svcGroup[s.Key]), Hops: hops, Focus: q.placed(fb.facts.node(string(s.Key))), Columns: near}
 	if hops == 2 {
 		far := fb.columns([][]ServiceKey{shownKeys(near[0]), shownKeys(near[1])}, -2, 2)
 		out.Columns = []MapColumn{far[0], near[0], near[1], far[1]}
@@ -160,7 +160,7 @@ func (fb *focusBuild) columns(from [][]ServiceKey, left, right int) []MapColumn 
 		nodes := make([]MapNode, 0, len(cands[i]))
 		for _, k := range cands[i] {
 			if _, ok := fb.placed[k]; !ok {
-				nodes = append(nodes, f.node(string(k)))
+				nodes = append(nodes, fb.b.q.placed(f.node(string(k))))
 			}
 		}
 		col := MapColumn{Hop: side.hop, Total: len(nodes), Nodes: []MapNode{}}

@@ -83,6 +83,11 @@ type MapNode struct {
 	Missing         []string `json:"missing,omitempty" doc:"Contract sections it leaves out"`
 	InEnvironment   *bool    `json:"inEnvironment,omitempty" doc:"Whether it runs in the requested environment; absent without one and when Pacto cannot tell"`
 	OutsideContract int      `json:"outsideContract,omitempty" doc:"Managed resources of this external system no offering produced"`
+	// BusinessDomain and Environments are a focus node's own grouping
+	// facts, so a focus groups its neighbours by domain or environment
+	// without another read; a page of the map carries neither.
+	BusinessDomain string   `json:"businessDomain,omitempty" doc:"On a focus node: the service's business domain; absent for an external system and when it has none or Pacto cannot tell"`
+	Environments   []string `json:"environments,omitempty" doc:"On a focus node: the environments its visible targets run in, sorted; absent when Pacto sees none"`
 }
 
 // MapEdge is one dependency between two nodes of a group. From and To are
@@ -176,6 +181,28 @@ func mapNodesLimit(nq MapNodesQuery) (int, error) {
 		return 0, &InvalidQueryError{Field: "limit", Value: strconv.Itoa(nq.Limit), Reason: "must be between 0 and " + strconv.Itoa(MaxMapNodes)}
 	}
 	return cmp.Or(nq.Limit, DefaultMapNodes), nil
+}
+
+// placed adds to a focus node the grouping facts of its service: its
+// business domain and the environments its visible targets run in.
+func (q *Query) placed(n MapNode) MapNode {
+	s := q.snap.Services[ServiceKey(n.Key)]
+	if t := q.snap.Targets[TargetKey(n.Key)]; t != nil {
+		s = q.snap.Services[t.ServiceKey]
+	}
+	if s == nil {
+		return n
+	}
+	if !s.BusinessDomainUnknown {
+		n.BusinessDomain = s.BusinessDomain
+	}
+	for _, tk := range s.Targets {
+		if t := q.snap.Targets[tk]; t != nil && t.Environment != "" && !slices.Contains(n.Environments, t.Environment) {
+			n.Environments = append(n.Environments, t.Environment)
+		}
+	}
+	slices.Sort(n.Environments)
+	return n
 }
 
 // serviceOfNode is the service a node key names: a target's service, the

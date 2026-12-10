@@ -8361,6 +8361,10 @@ export interface components {
             y: number;
         };
         "Fleet.MapNode": {
+            /** @description On a focus node: the service's business domain; absent for an external system and when it has none or Pacto cannot tell */
+            businessDomain?: string;
+            /** @description On a focus node: the environments its visible targets run in, sorted; absent when Pacto sees none */
+            environments?: string[] | null;
             external?: boolean;
             /**
              * Format: int64
@@ -12357,6 +12361,10 @@ export interface components {
             to: components["schemas"]["ProductRef"];
         };
         ProductMapNode: {
+            /** @description On a focus node: the service's business domain; absent for an external system and when it has none or Pacto cannot tell */
+            businessDomain?: string;
+            /** @description On a focus node: the environments its visible targets run in, sorted; absent when Pacto sees none */
+            environments?: string[] | null;
             external?: boolean;
             href: string;
             /**

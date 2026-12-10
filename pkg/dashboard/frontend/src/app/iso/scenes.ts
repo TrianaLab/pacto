@@ -105,7 +105,7 @@ function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' 
   if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: `${one.length} ${one.length === gs.length ? '' : 'other '}${many}`, l: one.flatMap((x) => x.l) }]; }
   return gs.map(({ label, l }) => ({ label, ns: l.map(nodeOf), extra: { count: l.length } }));
 }
-export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean; by?: 'domain' | 'team' } = {}): Scene {
+export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean; by?: 'domain' | 'team' | 'env' } = {}): Scene {
   const { nodes, plats, edges, add } = builder();
   const SP = 2.9, PAD = 1.3, GAP = 3.2, H = SP / 2;
   const more: NonNullable<Scene['more']> = {};
@@ -115,7 +115,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
   const block = (list: X[], x0: number, what: string, note = '', y0 = 0) => {
     const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
-    const gs = domainGroups(shown, (x) => { const n = sv(x); at.set(x.name, n); return n; }, opt.by);
+    // by environment, each model stands on the first environment it runs in (ponytail: a model in several environments is
+    // drawn once, on the first; one model per environment it runs in if readers ask for it)
+    const envd = opt.by === 'env' ? shown.map((x) => ({ ...x, group: x.group ?? m.envs?.[x.name]?.[0] ?? 'Where it runs is not read' })) : shown;
+    const gs = domainGroups(envd, (x) => { const n = sv(x); at.set(x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });

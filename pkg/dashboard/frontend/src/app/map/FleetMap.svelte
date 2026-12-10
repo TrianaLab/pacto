@@ -99,7 +99,7 @@
   }
   const mode = $derived(gaps ? { kind: 'gaps' as const, gaps } : sec ? { kind: 'security' as const } : only ? { kind: 'problems' as const } : null);
   const build = (o: { far: boolean }) => {
-    if (S) return neighbourhood(S, { far: o.far, by: groupBy === 'team' ? 'team' : 'domain' });
+    if (S) return neighbourhood(S, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain' });
     void rev;
     return fleetScene({ groups, ribbons: answer?.ribbons ?? [], groupBy, lens, mode, hi: hiName, inferred: inf, page: (k) => { const pg = store.page(k); return pg && { nodes: pg.nodes, total: pg.total }; } });
   };
