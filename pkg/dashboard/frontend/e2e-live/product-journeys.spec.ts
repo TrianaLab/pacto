@@ -58,9 +58,10 @@ test('A: every live data source reports its kind and health', async ({ page }) =
 test('B: orders draws its checkout dependency, which reconciles as matched', async ({ page }) => {
   await open(page, entityUrl('services', fixture.ordersName));
   await expect(title(page)).toHaveText(fixture.ordersName);
-  const words = await figureWords(page);
-  expect(words, 'the service figure names its dependency').toContain(`${fixture.ordersName} calls:`);
-  expect(words).toContain(fixture.checkoutName);
+  // the one fleet view focused on the service (#600 M15n3): its live line counts what it calls, and a model of the drawing
+  // names the dependency
+  await expect.poll(() => figureWords(page), { message: 'the service figure counts its dependencies' }).toMatch(new RegExp(`Focus on ${fixture.ordersName}: .*it calls [1-9]`));
+  await expect(view(page).locator(`figure svg.iso-svg [aria-label*="${fixture.checkoutName}"]`).first(), 'the drawing names the dependency').toBeAttached();
   const d = await api(page, `/api/fleet/entities/service?key=${encodeURIComponent(fixture.ordersService)}`);
   expect(JSON.stringify(d), 'the backend reconciles the declared edge with the observed traffic').toMatch(/"reconciliation":"matched"/);
 });
