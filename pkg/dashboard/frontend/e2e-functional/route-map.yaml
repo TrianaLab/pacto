@@ -55,7 +55,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -92,7 +91,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -116,7 +114,7 @@ routes:
         heading: h2:Needs you
         aboveFold: true
       - id: by-cluster
-        heading: h2:Clusters hub, members · Add a cluster
+        heading: 'h2:Environments in promotion order · their clusters: hub, members · Add a cluster'
         aboveFold: false
       - id: repositories
         heading: h2:Which repositories publish contracts, and is their CI connected?
@@ -129,7 +127,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -150,12 +147,18 @@ routes:
         heading: h2:Installations
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
-        aboveFold: false
-      - id: needs-decision
-        heading: h2:Needs you
-        aboveFold: false
+        aboveFold: true
       - id: pacto-did
         heading: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: open-advisories
+        heading: h2:Open advisories advisories in the running revisions
+        aboveFold: false
+      - id: exceptions
+        heading: h2:Exceptions in force exception
+        aboveFold: false
+      - id: needs-you
+        heading: h2:Needs you
         aboveFold: false
       - id: by-domain
         heading: h2:Domains by attention domains
@@ -170,8 +173,7 @@ routes:
         heading: h2:What the contracts give you
         aboveFold: false
     relations:
-      - platform-blocks-built left-of needs-decision
-      - needs-decision left-of pacto-did
+      - platform-blocks-built left-of pacto-did
     actions:
       - 'Agent prompt: …'
       - Check impact
@@ -179,7 +181,6 @@ routes:
       - Confirm placement
       - Domain
       - Team
-      - Cluster
       - Environment
       - Both
       - Expected
@@ -214,7 +215,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -251,7 +251,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -288,7 +287,6 @@ routes:
       - Check impact
       - Domain
       - Team
-      - Cluster
       - Both
       - Expected
       - Observed
@@ -305,22 +303,21 @@ routes:
       - id: installations
         heading: h2:Installations
         aboveFold: true
+      - id: needs-you
+        heading: h2:Needs you
+        aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domains
         aboveFold: false
     actions:
       - Domain
       - Team
-      - Cluster
       - Environment
       - Both
       - Expected
       - Observed
       - Only problems
       - Security
-      - Groups
-      - Services
-      - Names
   - id: feed
     dashboard: '#/feed'
     landmarks:
@@ -354,6 +351,9 @@ routes:
         heading: h2:Needs attention
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
+      - id: needs-you
+        heading: h2:Needs you
+        aboveFold: false
       - id: audit-log
         heading: h2:Audit log events about payments-reconciler, newest
       - id: cost
@@ -445,6 +445,12 @@ routes:
       - id: offer-need
         heading: h2:What does payments-reconciler offer, and what does it need?
         aboveFold: true
+      - id: around
+        heading: h2:What is around payments-reconciler
+        aboveFold: false
+      - id: needs-you
+        heading: h2:Needs you
+        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -475,6 +481,12 @@ routes:
       - id: offer-need
         heading: h2:What does payments-reconciler offer, and what does it need?
         aboveFold: true
+      - id: around
+        heading: h2:What is around payments-reconciler
+        aboveFold: false
+      - id: needs-you
+        heading: h2:Needs you
+        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -507,6 +519,12 @@ routes:
         heading: h2:What does payments-reconciler offer, and what does it need?
         aboveFold: false
         anyFold: true
+      - id: around
+        heading: h2:What is around payments-reconciler
+        aboveFold: false
+      - id: needs-you
+        heading: h2:Needs you
+        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -571,7 +589,6 @@ routes:
         aboveFold: true
     actions:
       - 'Agent prompt: …'
-      - Change who may show badges
   - id: owner
     dashboard: '#/owners/payments'
     landmarks:
@@ -682,7 +699,6 @@ routes:
         heading: h2:Audit log events about the catalog, newest
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
       - + New golden path
       - Create a service
       - Open in Backstage
@@ -709,7 +725,6 @@ routes:
         heading: h2:History and what Pacto writes offering/postgresql
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
       - Request this offering
       - Copy reference
       - Retire offering
@@ -740,8 +755,6 @@ routes:
       - Retire offering
       - Delete offering
       - '{ } Code'
-      - Plan it
-      - Close
       - History
   - id: offering-create
     dashboard: '#/offerings/postgresql/create?step=1'
@@ -905,7 +918,7 @@ routes:
         heading: h2:What does your registry hold?
         aboveFold: true
       - id: contracts-ghcr-io
-        heading: h2:Contracts ghcr.io/acme/<service>
+        heading: h2:Contracts demo.pacto.local/<service>
         aboveFold: false
       - id: from-gitops-ociops
         heading: h2:From GitOps to OCIOps for platform engineers
