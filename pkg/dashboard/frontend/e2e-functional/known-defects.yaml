@@ -55,8 +55,10 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
   - { spec: UC-GITOPS-GATE, asserts: 'Adopt', match: '^x-sources-touched extra button:(Adopt|Change step|Release)( > .+)?$' }
   # a Stage's History counts the promotions that failed or were refused; a rollback is the version it put back, not a failure
-  - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# changes up to [*#] · # failed or refuse|copy button:History# promotions up to [*#] · # refused or rolle => button:History# changes up to [*#] · # failed or refuse)$' }
+  - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# change up to [*#] · # failed or refused?|copy button:History# promotions up to [*#] · # refused or rolle => button:History# change up to [*#] · # failed or refused?)$' }
   - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
+  # a Stage page carries the same governed day-2 Operations group as its service (the guided tour promotes from it)
+  - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips

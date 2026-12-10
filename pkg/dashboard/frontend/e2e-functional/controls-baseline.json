@@ -34234,6 +34234,11 @@
    "kind": "button",
    "eff": "nav+text+scroll"
   },
+  "button:Restore > toggle:rsfrom": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
+  },
   "button:Service *, Needs attention": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -34400,6 +34405,11 @@
   "button:Next gate *": {
    "kind": "button",
    "eff": "nav+text+scroll"
+  },
+  "button:Restore > toggle:rsfrom": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
   },
   "button:Service *, Needs attention": {
    "kind": "button",

@@ -151,7 +151,6 @@ routes:
         aboveFold: true
       - id: installations
         heading: h2:Installations
-        aboveFold: true
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: false
@@ -347,6 +346,8 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: ladder
+        heading: h2:Ladder…
       - id: infrastructure-claims
         heading: h2:Infrastructure claims
         aboveFold: true
@@ -1186,7 +1187,6 @@ routes:
         aboveFold: true
       - id: observability
         heading: h2:Observability
-        aboveFold: true
       - id: pacto-installations
         heading: h2:Pacto installations
         aboveFold: false
@@ -1229,7 +1229,6 @@ routes:
         aboveFold: true
       - id: observability
         heading: h2:Observability
-        aboveFold: true
       - id: pacto-installations
         heading: h2:Pacto installations
         aboveFold: false

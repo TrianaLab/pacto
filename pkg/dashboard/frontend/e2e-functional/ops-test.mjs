@@ -6,7 +6,7 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-const OPS = ['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass'];
+const OPS = ['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass'];
 
 await p.go('#/services/payments-worker');
 const labels = await p.locator('.ops [data-op]').allTextContents();
