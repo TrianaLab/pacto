@@ -21,6 +21,15 @@ export async function openAct(id: string) {
   try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
 }
 
+// windowed: a write the undo window holds back. It runs once the window ends; Undo inside it writes nothing, and Undo after
+// it asks undoWritten to take it back. Every decision of the app is written this way, whichever page proposes it.
+export const WINDOW = 10000;
+export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
+  let undone = false, written: Promise<R> | null = null;
+  const t = setTimeout(() => { if (undone) return; written = write(); written.then((r) => o.done?.(r), (e: Error) => o.fail?.(e)); }, WINDOW);
+  return { undo: async () => { undone = true; clearTimeout(t); if (written && o.undoWritten) await o.undoWritten(await written); } };
+}
+
 let undoFn: Done['undo'];
 let actT: ReturnType<typeof setTimeout> | undefined;
 export async function confirmAct(id: string, sp: ActionPlan) {

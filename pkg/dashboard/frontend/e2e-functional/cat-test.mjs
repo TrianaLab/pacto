@@ -26,7 +26,7 @@ if (ENV.REAL) {
     await go('#/offerings'); await p.waitForSelector('.offcards article', { timeout: 20000 });
     const cardNames = await p.locator('.offcards article h3 a').allTextContents(); const cards = await p.locator('.offcards article').allTextContents();
     ok(cardNames.length > 0 && !cards.some((t) => /\bdraft\b/.test(t)), `Offerings: ${cardNames.length} cards from the fleet, none a browser draft (${cardNames.join(', ')})`);
-    ok(await p.locator('.offcards article.muted a:has-text("Use in a service")').count() === 0 && await p.locator('.offcards article.muted a:has-text("Review and accept")').count() >= 1, 'inferred offerings are muted, for review only, never requestable');
+    ok(await p.locator('.offcards article.muted a:has-text("Request")').count() === 0 && await p.locator('.offcards article.muted a:has-text("Declare")').count() >= 1, 'inferred offerings are muted, for review only, never requestable');
     ok(await p.getAttribute('.bk-newo', 'href') === '#/build/new?goal=offer&step=1', `a new offering is drafted in the builder (${S.story})`);
     await go(`#/offerings/postgresql/create?step=0&svc=${svc}`); await p.waitForSelector('.pk li', { timeout: 20000 });
     const names = await p.locator('.pk li .pk-t b').allTextContents();
@@ -55,11 +55,11 @@ await go('#/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage
 await go('#/build/new?goal=offer&step=1'); await p.locator('[data-cff="name"]').fill(NAME); await p.waitForTimeout(400);
 await go('#/offerings'); const card = p.locator('.offcards article', { hasText: NAME });
 ok(await card.count() === 1 && /draft/.test(await card.textContent()) && !(await card.locator('a', { hasText: 'Request' }).count()), 'draft: on Offerings, marked draft, with no Request');
-await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Use an offering")'); await p.waitForTimeout(500);
+await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Request an offering")'); await p.waitForTimeout(500);
 const dr = p.locator('.pk li', { hasText: NAME }); ok(await dr.count() === 1 && await dr.locator('.pk-i.no[aria-disabled="true"]').count() === 1 && /draft, not usable yet/.test(await dr.textContent()), 'draft: in the picker, greyed with the reason');
 await go('#/build'); { const pal = p.locator(`[data-cvadd="mine:${NAME}"]`); ok((await pal.count()) === 1 && /draft/.test(await pal.textContent()), 'draft: in the builder palette under Your blocks, marked draft'); }
 // the picker lists every offering, grouped, with status and reasons
-await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Use an offering")'); await p.waitForTimeout(500);
+await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Request an offering")'); await p.waitForTimeout(500);
 const names = await p.locator('.pk li .pk-t b').allTextContents();
 ok(['postgresql', 'http-route', 'certificate', 'dns-record', 'oidc-auth', 'kafka-topic', 'vcluster', 'redis-cache', 'bucket', 'queue'].every((n) => names.includes(n)), `the picker lists every offering (${names.length}: ${names.join(', ')})`);
 const groups = await p.locator('.pk-g h3').allTextContents(); ok(groups.length >= 5, `grouped by kind: ${groups.map((g) => g.replace(/\s*\d+$/, '')).join(', ')}`);
@@ -82,7 +82,7 @@ await go(`#/offerings/${NAME}/create?step=2&svc=invoices`); ok(/Bucket invoices-
 await p.screenshot({ path: ENV.ART + '/producer/claim-identity-1440.png', fullPage: true });
 { const us = await p.evaluate(() => F().nodes.find((v) => !v.external && !v.inferred && v.id % 3 === 0 && v.id % 2 === 1)?.name); /* DM-13: production is offered only where the offering is available; make blobstore available in production on the platform map first */ await p.evaluate((n) => { const m = mGet(); m.avail.production = [...new Set([...(m.avail.production || []), n])]; localStorage.setItem(M_KEY, JSON.stringify(m)); }, NAME); await go(`#/offerings/${NAME}/create?step=2&svc=${us}&env=production`); const t = (await tc('.ci-body')).replace(/\s+/g, ' '); ok(/ProducerNotInstalled/.test(t) && /us-west \(member\)/.test(t) && await p.locator('.ci-body button:has-text("Install it")').count() === 1, `claim: ${us} in us-west says ProducerNotInstalled with Install it`); }
 await go('#/offerings'); const c2 = p.locator('.offcards article', { hasText: NAME }); ok(await c2.count() === 1 && !/draft/.test(await c2.textContent()) && await c2.locator('a', { hasText: 'Request' }).count() === 1, 'published: on Offerings, requestable, no draft mark');
-await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Use an offering")'); await p.waitForTimeout(500);
+await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Request an offering")'); await p.waitForTimeout(500);
 const pl = p.locator(`.pk a.pk-i[href*="/offerings/${NAME}/create"]`); ok(await pl.count() === 1, 'published: in the picker as a usable offering');
 if (await pl.count()) { await pl.click(); await p.waitForTimeout(400); } ok(await p.locator('[data-ciform]').count() === 1 && !errs.length, 'published: its request flow opens');
 await go('#/build'); ok(!(await p.locator(`[data-cvadd="mine:${NAME}"] .cv-dr`).count()) && await p.locator(`[data-cvadd="mine:${NAME}"]`).count() === 1, 'published: in the builder palette under Your blocks');

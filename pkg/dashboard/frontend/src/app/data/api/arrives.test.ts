@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   blockGet: vi.fn(),
   blockList: vi.fn(),
   deliveryAdoptions: vi.fn(),
+  fleetDeclare: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
@@ -313,9 +314,9 @@ describe('the arrives-with routes (M10)', () => {
     await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
     expect(b.querySelector('#set-pend')).toBeNull();
-    // Promote an earlier version: its whole document is the change
-    // Promote an earlier version opens the settings-rollback confirm, which plans that version (installSettingsActs)
-    expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.dataset.act).toBe('settings-rollback:1');
+    // Roll back to an earlier version: its whole document is the change; it opens the settings-rollback confirm, which
+    // plans that version (installSettingsActs)
+    expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Roll back to version 1')!.dataset.act).toBe('settings-rollback:1');
     unmount(app); document.body.innerHTML = '';
   });
 
@@ -708,22 +709,37 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('declares what Pacto inferred in the one Declare dialog, never the four steps (M15l services P3)', () => {
+    for (const [goal, id, kind] of [['offer', 'xbucket', 'offering'], ['golden-path', 'springboot', 'golden path']]) {
+      sessionStorage.clear(); ui.dialog = null;
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(`#/build/new?goal=${goal}&step=1`), cat: CAT, releases: [], teams: ['payments'] } });
+      flushSync();
+      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the dialog`).toBeNull();
+      (document.body.querySelector(`[data-cfpick="found|${id}"]`) as HTMLButtonElement).click();
+      flushSync();
+      expect(ui.dialog, kind).toMatchObject({ kind: 'custom', label: `Declare ${id}` });
+      expect(document.body.querySelector('[data-cff="name"]'), `${kind}: nothing picked for the four steps`).toBeNull();
+      unmount(app); document.body.innerHTML = ''; ui.dialog = null;
+    }
+  });
+
   it('plans the picked offering through POST /api/block/plan and publishes the plan you reviewed', async () => {
     sessionStorage.clear();
     api.blockPlan.mockResolvedValue({ kind: 'offering', name: 'xbucket', declarations: 'kind: Offering', intentDigest: 'sha256:i', refusals: [] });
     api.blockPublish.mockResolvedValue({ ref: 'oci://reg/xbucket:0.1.0', draft: true });
-    const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: ['payments'] } });
+    const releases = [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }];
+    const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases, teams: ['payments'] } });
     flushSync();
-    (document.body.querySelector('[data-cfpick="found|xbucket"]') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-cfpick="run|xbucket"]') as HTMLButtonElement).click();
     flushSync();
     expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
     unmount(one);
     document.body.innerHTML = '';
     // xbucket is published for the first time: it names its owner (OwnerRequired at the Owner field otherwise)
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('pacto-cf') || '{}'), owner: 'payments' }));
-    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases, teams: [] } });
     await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' } });
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { wrap: { kind: 'helm', name: 'xbucket', namespace: 'data' } } });
     (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
@@ -732,7 +748,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('shows the refusal a plan answers and keeps Publish off', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never)[0] }));
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
@@ -740,13 +756,14 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('opens the one accept flow with the found item picked over an older pick, and refuses a name already declared (#600 M15l D1, D2, D14)', () => {
+  it('opens the one accept flow on the found tab with Declare open over an older pick, and refuses a name already declared (#600 M15l D1, D2, D14)', async () => {
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' }));
+    ui.dialog = null;
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
     flushSync();
-    expect(document.body.querySelector('#cf-ph')?.textContent).toContain('xbucket');
-    expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
     expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
+    ui.dialog = null;
     // one path to review: nothing publishes with defaults past the version and owner steps
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();
     unmount(app);
@@ -800,9 +817,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).toContain('ledger 3.0.0');
     (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
     flushSync();
-    // every kind has its one entry in Create (#600 M15l D3): the six goals, interface, adapter, producer and catalog, and settings
-    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(11);
+    // every kind has its one entry in Create (#600 M15l D3): Create a service, the six goals, interface, adapter, producer and catalog, and settings
+    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(12);
     expect([...document.body.querySelectorAll('.menu-pop [role=menuitem]')].find((a) => a.textContent?.startsWith('Install a producer'))?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    // the most common creation is in the menu people open first (M15l services P12): a service, from a golden path
+    const svcItem = document.body.querySelector<HTMLAnchorElement>('.menu-pop [role=menuitem]')!;
+    expect([svcItem.textContent?.trim().startsWith('Create a service'), svcItem.getAttribute('href')]).toEqual([true, '#/offerings?tab=golden-paths']);
     unmount(app);
   });
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {

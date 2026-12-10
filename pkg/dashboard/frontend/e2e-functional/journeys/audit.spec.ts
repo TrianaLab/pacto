@@ -105,34 +105,35 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    // the one Declare dialog (M15l services P3): it plans as it opens; Save draft leaves it for a person who may update it
+    const d = page.getByRole('dialog');
+    await view(page).locator('[data-tour="declare"] [data-declare]').click({ timeout: 3000 });
+    await d.locator('[data-tour="declare-draft"]').click({ timeout: 8000 });
+    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    await d.locator('[data-dclose]').click();
     // the demo keeps its writes in the page: the view redraws with the new draft, no reload
     await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
-    // Accept loads the draft's plan into Declare this service; Declare then signs it
+    // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'accepting a draft loads its plan').toContainText(/Loaded the plan of draft-\d+/, { timeout: 5000 });
-    const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
-    await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
-    await d.click();
-    // the confirm (data-act declare): Declare <service> or Cancel
-    await page.getByRole('dialog').getByRole('button', { name: 'Declare legacy-billing', exact: true }).click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    const s = page.locator('#pacto-signin');
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
 
 test.describe('UC-OFFER-ACCEPT', () => {
-  test('[UC-OFFER-ACCEPT] happy: Accept walks the create flow to Publish (catalog-14)', async ({ page }) => {
-    // the one accept flow (#600 M15l D1): the found offering picked, its version, its owner team, then Review and publish
-    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket');
-    await expect(view(page).locator('#cf-ph')).toContainText('s3-bucket');
-    await view(page).locator('[data-cfnext="1"]').click();
-    await view(page).locator('[data-cfnext="2"]').click();
-    await view(page).locator('[data-cff="owner"]').fill('payments');
-    await view(page).locator('[data-cfnext="3"]').click();
-    const pub = view(page).locator('[data-cfpublish]');
-    await expect(pub.or(view(page).locator('#cf-blk')).first(), 'Publish, or the refusal with its code').toBeVisible({ timeout: 8000 });
-    if (await pub.isEnabled()) { await pub.click(); await expect(view(page).locator('#cf-h'), 'published, or a draft a person accepts').toContainText(/catalog|waits for a person/, { timeout: 8000 }); }
+  test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
+    // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
+    await open(page, '#/offerings/s3-bucket?accept=1');
+    const d = page.getByRole('dialog');
+    for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
+    await d.locator('[data-declare-plan]').click({ timeout: 3000 });
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    const s = page.locator('#pacto-signin');
+    // the signing login opens once the plan answers: wait for it, then sign in again
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
 
@@ -287,8 +288,8 @@ test.describe('UC-PUBLISH', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
     ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // the remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
-    ['#/services/payments-service', /^Delete claim/, /^Request: remove/],
+    // Remove request's confirm says the same words as its menu item (M15l services P18)
+    ['#/services/payments-service', /^Remove request/, /^Remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -308,7 +309,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
     const cards = view(page).locator('article');
-    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Use in a service|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
+    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Declare/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
     expect(lacking, 'offering cards with no Request').toEqual([]);
   });
 });
@@ -419,7 +420,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: a heading that appears twice in one view gives one count (home-11)', async ({ page }) => {
     await open(page, '#/?show=payments');
-    await expect(view(page).getByRole('heading', { name: /^Waiting for you/ }).first()).toBeVisible();
+    await expect(view(page).getByRole('heading', { name: /^Needs you/ }).first()).toBeVisible();
     const hs = (await view(page).locator('h2, h3').allInnerTexts()).map((h) => h.replace(/\s+/g, ' ').trim());
     const counts = new Map<string, Set<string>>();
     for (const h of hs) { const m = h.match(/^(\D+?)\s*\(?(\d+)\)?$/); if (m) counts.set(m[1], (counts.get(m[1]) ?? new Set()).add(m[2])); }

@@ -14,8 +14,8 @@ test.describe('UC-DECLARE', () => {
     await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
     await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible();
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-    await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
-    await expect(ctl(page, 'Save draft')).toBeVisible();
+    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
+    await expect(view(page).locator('[data-tour="declare"] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
     await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
@@ -53,8 +53,8 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
   test('[UC-SERVICE-LIFECYCLE] edge: deleting a claim shows what it removes and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await act(page, /^Delete claim/);
-    await expect(dialog(page), 'Delete claim opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
+    await act(page, /^Remove request/);
+    await expect(dialog(page), 'Remove request opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
     await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
   });
 });
@@ -80,7 +80,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     await more.click();
     await expect(menuItem(page, 'Deprecate service')).toBeVisible();
     // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
-    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^(Request: remove|Delete claim)/], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
+    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Remove request /, /^Remove request /], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
       if (!(await menuItem(page, act).isVisible())) await more.click();
       await menuItem(page, act).click();
       await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
@@ -260,6 +260,17 @@ test.describe('UC-EXTERNAL', () => {
     await expect(view(page)).toContainText(/Who depends on stripe\b/i); // the page names it by its label, Stripe (catalog-28)
     await open(page, '#/externals/stripe/changes');
     await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
+  });
+  test('[UC-EXTERNAL] edge: Take ownership of an unowned external opens Declare with an owner you choose and the plan (M15l)', async ({ page }) => {
+    const ex = ((await api(page, 'GET', '/api/fleet/attention?category=unowned&limit=5')).body?.items ?? []).map((x: { entity?: { key?: string } }) => x.entity?.key ?? '').find((k: string) => k.startsWith('external:'));
+    test.skip(!ex, 'the fleet has no unowned external system');
+    await open(page, `#/externals/${encodeURIComponent(ex.slice('external:'.length))}`);
+    await view(page).locator(`[data-declare="${ex}"]`).click();
+    const d = page.getByRole('dialog');
+    await expect(d).toContainText('Take ownership');
+    await d.getByLabel(/Owner/).fill('platform-e2e');
+    await d.locator('[data-declare-plan]').click();
+    await expect(d.getByRole('button', { name: /Take ownership and sign|Save draft/ }).or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 8000 });
   });
   test('[UC-EXTERNAL] edge: an unknown external is said so', async ({ page }) => {
     await unknownEntity(page, '#/externals/no-such-external-e2e');

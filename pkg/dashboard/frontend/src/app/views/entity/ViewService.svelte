@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import { W } from '../../kit/words.ts';
   // viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
   // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
   // the figure's answer and the problem rows read the same statusOf answer. Its claims, what Pacto did for it, its
@@ -34,7 +36,8 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
-  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
+  import ContactLinks from '../../kit/ContactLinks.svelte';
+  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink } from '../../kit/kit.ts';
   import { useOfferingHref } from '../../data/api/offerings.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
@@ -87,7 +90,8 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit svc={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>{W.requestOffering}</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
+<PendingDrafts kind="service" name={m.name} />
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <SvcLadder {m} />
 <Infra claims={m.claims} />

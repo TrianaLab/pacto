@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
@@ -14,12 +15,14 @@
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
-  import ContractEdit from './ContractEdit.svelte';
+  import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Bundled from './Bundled.svelte';
   import { gpDel } from '../../kit/del.ts';
   import { plural, withQ, detailHref, complianceTone, pageParam } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
+  import { frame } from '../../data/frame.svelte.ts';
+  import { W } from '../../kit/words.ts';
   import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
   import { cfAcceptHref, followsWords, type PlatformMap } from '../../data/api/arrives.ts';
 
@@ -31,7 +34,7 @@
   const inf = $derived(page && 'inferred' in page ? page.inferred : null);
   const portal = $derived(inf?.pub.split(' (')[0] || 'its catalog');
   // Accept opens the one accept flow, the create flow with the template picked (#600 M15l D1)
-  const acceptHref = $derived(inf?.acceptable ? cfAcceptHref('golden-path', inf.n) : '');
+  const acceptHref = $derived(inf?.acceptable && frame.caps?.declareTemplate ? cfAcceptHref('golden-path', inf.n) : '');
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   const sig = $derived(sigOf(t?.signature?.status));
@@ -52,7 +55,7 @@
 
 {#if inf && page}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
-  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>Accept as golden path</a>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>{W.declare}</a>{/if}{/snippet}</PageHeader>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
@@ -61,8 +64,9 @@
   <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
-  <PageHeader title={name}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet actions()}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Create a service</a><ContractEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} /><DelMenu items={gpDel(name, kids.map((v) => v.label), nKids, ver)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet actions()}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Create a service</a><OwnerEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} /><DelMenu items={gpDel(name, kids.map((v) => v.label), nKids, ver)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
+  <PendingDrafts kind="golden-path" {name} />
   <p class="purpose">A golden path and what came from it.</p>
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />

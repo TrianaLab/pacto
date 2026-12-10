@@ -243,6 +243,8 @@ export async function recentRuns(name: string): Promise<Run[] | null> {
   return reads.flatMap((r) => r!.items ?? []).map(({ record: x }) => ({ id: x.id, kind: x.kind, rev: x.newRevision || x.version || '', at: x.recordedAt, verdict: x.gate?.verdict ?? 'unknown', outcome: x.outcome || x.classification || '', consumers: x.consumers ? x.consumers.blocking + x.consumers.compatible + x.consumers.unclassified : null }))
     .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
 }
+type Contacts = { items?: { type?: string; value?: string; purpose?: string }[] | null; truncated?: boolean } | undefined;
+const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
 export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
   const s = d.service, name = d.entity.label || d.entity.key, key = d.entity.key;
@@ -255,9 +257,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   const o = s.origin;
   // a service carries no contact routes (only a revision does: fleet OwnershipInfo.Contacts), so Edit owner starts from the
   // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
-  const cs = rv?.ownership?.contacts ?? s.ownership?.contacts;
   return {
-    contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated,
+    ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
@@ -453,6 +454,8 @@ type RevisionDetail = RevisionEntityDetail;
 export type ContractModel = {
   kind: 'contract'; name: string; version: string; revKey: string; current: boolean; valid: boolean; meta: Meta; status: Status | null;
   team: string; digest: string; pactoVersion: string; completeness: [string, string][];
+  // the contact routes the revision declares (Change owner starts from them); truncated when Pacto lists only some
+  contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   ifaces: (Row & { name: string; type: string; ref: string; visibility: string; ops: number | null })[];
   // the operations derived from the interface documents (a bounded preview: opsShown of the ops counts)
   operations: { iface: string; method: string; path: string; summary: string; mutating: boolean }[];
@@ -521,6 +524,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
     team: r.ownership?.owner ?? '', digest: r.identity?.digest ?? '', pactoVersion: r.pactoVersion ?? '',
+    ...contactsOf(r.ownership?.contacts),
     completeness: (r.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     ifaces: (r.interfaces?.items ?? []).map((i) => { const x = i as { name?: string; type?: string; ref?: string; visibility?: string; operationsKnown?: boolean; operations?: { total?: number } }; return { name: x.name ?? '', type: x.type ?? '', ref: x.ref ?? '', visibility: x.visibility ?? '', ops: x.operationsKnown ? (x.operations?.total ?? 0) : null }; }),
     deps, hiddenDeps: r.hiddenDependencies ?? 0,

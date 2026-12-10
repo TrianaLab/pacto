@@ -1,10 +1,13 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import Declare from '../../kit/Declare.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
-  // accepts it through the create flow's Found pick (#600 M15l D1). The engine that provisions it comes from the
+  // declares it (Declare; ?accept=1 opens it). The engine that provisions it comes from the
   // fleet's provider detection. Cost and the next provider version's fields are Unknown until a source answers them:
   // both say so and show nothing invented.
   import Fig from '../../kit/Fig.svelte';
@@ -22,12 +25,12 @@
   import BuiltBy from './BuiltBy.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
-  import ContractEdit from './ContractEdit.svelte';
+  import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Impl from './Impl.svelte';
-  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, useOfferingHref, type OfferingPage } from '../../data/api/offerings.ts';
-  import { cfAcceptHref, type PlatformMap } from '../../data/api/arrives.ts';
+  import type { PlatformMap } from '../../data/api/arrives.ts';
   import AvailEdit from '../arrives/AvailEdit.svelte';
   import type { Route } from '../../router.ts';
 
@@ -35,6 +38,7 @@
   const o = $derived(page?.o);
   const d = $derived(page?.d?.offering);
   const inferred = $derived(o?.prov === 'inferred');
+  const accept = $derived(route.query.get('accept') === '1');
   // the consumers as table rows (the table marks muted rows; a consumer is never muted)
   const cs = $derived((d?.consumers.items ?? []).map((c) => ({ ...c, _muted: false })));
   const envs = $derived(d?.availability.byEnvironment ?? []);
@@ -62,8 +66,9 @@
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href={useOfferingHref(route.query.get('svc') ?? '', name)} title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">What if it becomes unavailable?</a>{:else}<a class="btn primary" href={cfAcceptHref('offer', name)}>Review and accept</a>{/if}{#if !inferred}<ContractEdit kind="offering" name={o.n} summary={o.summary} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href={useOfferingHref(route.query.get('svc') ?? '', name)} title="A claim adds {name} to the service's contract, pinned by digest">{W.requestThis}</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={accept} />{/if}{#if !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
+  {#if !inferred}<PendingDrafts kind="offering" {name} />{/if}
   <p class="purpose">What platform teams offer.</p>
   <!-- the wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
   {#snippet why()}{#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}{/snippet}

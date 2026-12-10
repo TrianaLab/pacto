@@ -36,23 +36,26 @@ const GP = 'http-service';
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}`);
-    await view(page).locator(`[data-ceedit="offering:${OFFER}"]`).click();
+    await view(page).locator(`[data-owedit="offering:${OFFER}"]`).click();
     const d = dlg(page);
-    await expect(d).toContainText(`Edit offering ${OFFER}`);
-    await expect(d.locator('[data-ceplan]'), 'nothing changed yet').toBeDisabled();
-    await d.locator('[data-cef="summary"]').fill('Managed PostgreSQL, edited by e2e');
-    await d.locator('[data-ceplan]').click();
+    await expect(d).toContainText(`Change owner ${OFFER}`);
+    await expect(d.locator('[data-owplan]'), 'nothing changed yet').toBeDisabled();
+    await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, edited by e2e');
+    await d.locator('[data-owplan]').click();
     await planShows(d, 'Managed PostgreSQL, edited by e2e');
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
+    // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
+    await d.locator('[data-owpub]').click();
+    await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
-    await view(page).locator(`[data-ceedit="golden-path:${GP}"]`).click();
+    await view(page).locator(`[data-owedit="golden-path:${GP}"]`).click();
     const d = dlg(page);
-    await expect(d).toContainText(`Edit golden path ${GP}`);
-    await d.locator('[data-cef="team"]').fill('platform-e2e');
-    await d.locator('[data-ceplan]').click();
+    await expect(d).toContainText(`Change owner ${GP}`);
+    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    await d.locator('[data-owplan]').click();
     await planShows(d, 'platform-e2e');
     await closes(page);
   });
@@ -98,11 +101,11 @@ test.describe('CRUD: interfaces and adapters', () => {
   for (const [kind, hash] of [['interface', '#/interfaces/postgresql'], ['adapter', '#/adapters/cloudnativepg']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash);
-      await view(page).locator(`[data-ceedit^="${kind}:"]`).click();
+      await view(page).locator(`[data-owedit^="${kind}:"]`).click();
       const d = dlg(page);
-      await expect(d).toContainText(`Edit ${kind}`);
-      await d.locator('[data-cef="summary"]').fill(`An ${kind} edited by e2e`);
-      await d.locator('[data-ceplan]').click();
+      await expect(d).toContainText('Change owner');
+      await d.locator('[data-owf="summary"]').fill(`An ${kind} edited by e2e`);
+      await d.locator('[data-owplan]').click();
       await planShows(d, `An ${kind} edited by e2e`);
       await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/`);
       await closes(page);
@@ -137,6 +140,19 @@ test.describe('CRUD: agent drafts', () => {
     await expect(d, 'an authoring agent drafts; a person signs').toContainText('Narrows to drafts and contract edits; signing and approvals stay with a person.');
     await closes(page);
   });
+  test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const row = view(page).locator('[data-act^="draft-publish:"]').first();
+    const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
+    const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
+    const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
+    const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+    await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build');
+    const strip = view(page).locator('.pend-drafts');
+    await expect(strip).toContainText('Pending drafts');
+    await expect(strip.locator(`[data-act="draft-publish:${id}"]`)).toBeVisible();
+    await expect(strip.locator(`[data-act="draft-withdraw:${id}"]`)).toBeVisible();
+  });
   test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const w = view(page).locator('[data-act^="draft-withdraw:"]').first();
@@ -152,12 +168,13 @@ test.describe('CRUD: agent drafts', () => {
 test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);
-    await view(page).locator(`[data-owedit="${SVC}"]`).click();
-    await expect(dlg(page)).toContainText(`Edit owner ${SVC}`);
+    await view(page).locator(`[data-owedit="service:${SVC}"]`).click();
+    await expect(dlg(page)).toContainText(`Change owner ${SVC}`);
     return dlg(page);
   };
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
     const d = await openOwner(page);
+    await expect(d, 'the one owner dialog').toContainText('Change owner');
     await d.locator('[data-owf="team"]').fill('platform-e2e');
     await d.locator('[data-owplan]').click();
     await planShows(d, 'platform-e2e');
@@ -233,7 +250,7 @@ test.describe('CRUD: gates', () => {
     await expect(r).toContainText('Remove gate');
     await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
     await expect(r.locator('.del-steps'), 'a removal walks to a second person').toContainText('Second person');
-    await delPlanned(page, /^Request: remove$/);
+    await delPlanned(page, /^Remove request /);
     await closes(page);
   });
 });
@@ -611,12 +628,10 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     await expect(link, 'Delivery links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
     const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
+    // one confirm (M15l services P17): the header button opens the acting kit's dialog directly
     await view(page).locator('[data-del^="withdraw:"]').click();
-    const d = dlg(page);
-    await expect(d).toContainText(`Withdraw request ${MINE}`);
-    await expect(d.locator('details').filter({ hasText: 'Code' }), 'the change as Code').toContainText('pacto delivery cancel');
-    await d.locator('[data-act^="del:withdraw:"]').click();
-    await expect(dlg(page), 'withdrawing confirms first').toContainText('What will happen');
+    await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
+    await expect(dlg(page)).toContainText('What will happen');
     await dlg(page).locator('[data-confirm]').click();
   };
   test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {
@@ -634,14 +649,15 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
 });
 
 test.describe('CRUD: declaration drafts', () => {
-  test('[UC-DECLARE] edge: Edit on a draft loads it into Declare and Save draft supersedes it', async ({ page }) => {
+  test('[UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog\'s Save draft supersedes it', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const e = view(page).locator('[data-draftedit="draft-3"]');
     await e.click();
-    await expect(e, 'the draft is loaded for editing').toHaveAttribute('aria-pressed', 'true');
-    await expect(view(page), 'Declare accepts the loaded draft').toContainText('Declare accepts draft-3');
-    await view(page).getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.locator('.toast, [role=status]').filter({ hasText: /Saved|supersedes|stays open/ }).first(), 'the new draft supersedes the one edited').toBeVisible({ timeout: 15_000 });
+    await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
+    await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
+    await view(page).locator('[data-tour="declare"] [data-declare]').click();
+    await page.getByRole('dialog').locator('[data-tour="declare-draft"]').click({ timeout: 8000 });
+    await expect(page.getByRole('dialog').getByRole('status'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });
 
@@ -888,7 +904,7 @@ test.describe('CRUD: waves', () => {
     await expect(r).toContainText('Remove gate');
     await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
     await expect(r, 'the gate block goes once no step names it').toContainText('the gate block rollout is deleted once no step names it');
-    await delPlanned(page, /^Request: remove$/);
+    await delPlanned(page, /^Remove request /);
     await closes(page);
   });
 });

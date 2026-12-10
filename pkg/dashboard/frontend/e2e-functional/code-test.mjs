@@ -1,5 +1,5 @@
 // code-test on the real build (#600 M15c): Code in every builder path as the real product draws it. The create flow's
-// sources (a Composition found, a running release, a starter) show at step 2 the change the plan sends, highlighted,
+// sources (a running release, a starter; what Pacto found opens the Declare dialog instead) show at step 2 the change the plan sends, highlighted,
 // focusable and copied exactly; a value typed in the form is in the Code; an invalid one is refused at its field with its
 // code and the way on blocked. Build > Environments keeps the Form | Code switch: the form's edit is in the Code, the Code
 // is edited as the YAML it shows and planned as written, and a line Pacto cannot read is refused at that line. Settings'
@@ -7,7 +7,7 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const clip = async (p) => p.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-const CF = [['Composition found', 'found', 'found|s3-bucket'], ['running release', 'found', 'run|postgres-legacy'], ['starter', 'starter', 'starter|postgresql']];
+const CF = [['running release', 'found', 'run|postgres-legacy'], ['starter', 'starter', 'starter|postgresql']];
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const p = await open(w, h); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   for (const [name, tab, pick] of CF) {

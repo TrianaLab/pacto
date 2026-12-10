@@ -10,7 +10,7 @@ test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: pick a service by prefix, edit the values and see the contract change before publishing', async ({ page }) => {
     await open(page, '#/offerings');
     await expect(view(page)).toContainText('What can teams ask the platform for');
-    await view(page).getByRole('link', { name: 'Use in a service' }).first().click();
+    await view(page).getByRole('link', { name: 'Request this offering' }).first().click();
     await expect(page).toHaveURL(/#\/offerings\/[^/]+\/create/);
     await open(page, `#/offerings/${OFFER}/create?step=1`);
     const svc = view(page).locator('input[name=svc]');
@@ -43,12 +43,14 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    // one accept flow (#600 M15l D1): the create flow's Found pick, with the offering picked, then version, owner and review
-    await open(page, `#/offerings/${INFERRED}`);
+    await open(page, `#/offerings/${INFERRED}?accept=1`);
     await expect(title(page)).toContainText(INFERRED);
-    await view(page).getByRole('link', { name: 'Review and accept' }).first().click();
-    await expect(page).toHaveURL(new RegExp(`#/build/new\\?goal=offer&step=1&use=${INFERRED}`));
-    await expect(view(page).locator('#cf-ph'), 'the found offering is picked').toContainText(INFERRED);
+    // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
+    const d = page.getByRole('dialog');
+    await expect(d).toContainText(`Declare ${INFERRED}`);
+    await d.locator('[data-declare-plan]').click();
+    await expect(d.getByRole('button', { name: /Declare and sign|Save draft/ }).or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
+    await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');
@@ -79,6 +81,13 @@ test.describe('UC-OFFER-AUTHOR', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
+  test('[UC-GP-CREATE] happy: Create a service is in the Create menu and opens the golden path picker (M15l)', async ({ page }) => {
+    await open(page, '#/build');
+    await page.locator('[data-createm]').first().click();
+    await page.getByRole('menuitem', { name: /^Create a service/ }).click();
+    await expect(page).toHaveURL(/#\/offerings\?tab=golden-paths/);
+    await expect(view(page).getByRole('link', { name: 'Create a service' }).first(), 'each golden path starts a service').toBeVisible();
+  });
   test('[UC-GP-CREATE] happy: create a service from a golden path and see what will exist', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}/create`);
     await expect(view(page)).toContainText('What will exist after you publish?');
@@ -103,14 +112,19 @@ test.describe('UC-GP-ACCEPT', () => {
     await open(page, '#/offerings?tab=golden-paths');
     await expect(view(page)).toContainText('Which golden paths created the services');
     await expect(ctl(page, '+ New golden path')).toBeVisible();
-    await expect(ctl(page, 'Accept as golden path')).toBeVisible();
+    await expect(view(page).locator('[data-declare^="template:"]').first(), 'an inferred golden path is declared with Declare').toBeVisible();
   });
-  test('[UC-GP-ACCEPT] happy: accepting from the list opens the one accept flow with the template picked, then its owner and review (frontend-08)', async ({ page }) => {
+  test('[UC-GP-ACCEPT] happy: accepting from the list asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
     await open(page, '#/offerings?tab=golden-paths');
-    await ctl(page, 'Accept as golden path').first().click();
-    await expect(page).toHaveURL(/#\/build\/new\?goal=golden-path&step=1&use=/);
-    await expect(view(page).locator('#cf-ph'), 'the found template is picked').toBeVisible();
-    await expect(view(page).locator('.drawer'), 'no accept drawer of its own').toHaveCount(0);
+    await view(page).locator('[data-declare^="template:"]').first().click();
+    const d = page.getByRole('dialog');
+    // a golden path has nothing to fill in, so the dialog plans as it opens
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    const s = page.locator('#pacto-signin');
+    await expect(s, 'the person signs in again before Pacto signs as them').toBeVisible({ timeout: 5000 });
+    await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page).toHaveURL(/[?&]declared=/);
+    await expect(page.getByRole('dialog').locator('[role=status]'), 'the declaration is signed after the sign-in').toContainText(/signed by you/, { timeout: 8000 });
   });
   test('[UC-GP-ACCEPT] edge: an unknown golden path gives an honest answer', async ({ page }) => {
     await unknownEntity(page, '#/golden-paths/no-such-path-e2e');

@@ -269,7 +269,8 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		InferredFrom: inferredFrom, Cluster: w.Cluster, Deploy: "none", Ranges: []dashboard.DeclareRange{}, Owner: in.Owner,
 		Signer:   dashboard.DeclareSigner{Class: contract.SignerClassAgent, Source: "none", Why: demoNoSignIn},
 		Contract: dashboard.NewDeclareText(planned.Declarations), Record: dashboard.NewDeclareText(offeringRecord(inferredFrom)),
-		Notes: []string{"Accepted from " + x.kind + " " + x.name + " generation " + fmt.Sprint(x.generation) + ", signed by " + producer}}
+		// the producer is named by its kind: its id carries the cluster uid, never a label
+		Notes: []string{"Accepted from " + x.kind + " " + x.name + " generation " + fmt.Sprint(x.generation) + ", signed by its " + strings.SplitN(producer, "-", 2)[0] + " producer"}}
 	p.IntentDigest = planned.IntentDigest
 	ans.Plan, ans.Command = p, command(p.IntentDigest)
 	return ans
@@ -356,9 +357,9 @@ func inferredStart(c block.Change) string {
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap:<file> there"
+		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
 	case c.Start != nil && c.Start.Catalog != nil:
-		return "the tab copies no starter catalog into a registry, so it plans a starter on a live host only: pacto block plan offering/" + c.Name + " --start catalog:<ref> there"
+		return "the tab copies no starter catalog into a registry, so it plans a starter on a live host only: pacto block plan offering/" + c.Name + " --start catalog with the catalog's reference there"
 	}
 	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
 }

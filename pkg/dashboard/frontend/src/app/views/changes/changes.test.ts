@@ -227,6 +227,12 @@ describe('the history section', () => {
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 
+  it('links a compared pair to who it breaks on the Impact page, as the Impact page links back to the diff (M15l P14)', () => {
+    history.replaceState(null, '', '#/services/billing/contract?compare=1.0.0..2.0.1');
+    const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
+    expect(body.querySelector('[data-cmp-impact]')!.getAttribute('href')).toBe('#/services/billing/changes?compare=1.0.0..2.0.1');
+  });
+
   it('compares what runs with the latest, or the revision before the latest when the latest runs (contracts-03)', () => {
     history.replaceState(null, '', '#/services/billing/contract');
     const a = (h: HistoryWindow) => [...draw(HistorySection, { name: 'billing', read: { full: h, win: h, a: 0, b: 1 } }).querySelectorAll<HTMLInputElement>('input[name=a]')].at(-1)!.value;

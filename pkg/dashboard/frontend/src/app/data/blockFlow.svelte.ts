@@ -5,6 +5,10 @@
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
 import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
+import { draftSaid } from '../kit/vocab.ts';
+
+// What a publish became, in the words every block dialog says: published, or a draft a person accepts.
+export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : `Published ${p.ref}.`);
 
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };

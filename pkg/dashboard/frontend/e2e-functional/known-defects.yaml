@@ -52,11 +52,24 @@ asymmetry:
   # P13: connecting a source is named one way, Connect a data source, in the create chooser as on Data sources
   - { spec: UC-CONNECT-SOURCE, asserts: 'Connect a data source', match: '^build-new (missing|copy|extra) link:(Connect a tool|Connect a data source).*$' }
   - { spec: UC-REPO-BADGE, asserts: 'Connect CI publisher trust', match: '^repository (missing|copy|extra) (link:Connect CI publisher trust|button:CI connection.*)$' }
+  # ---- M15l (services P4, P5, P17): going back is Roll back everywhere (Settings history, a done decision), an operation is
+  # proposed after the acting kit's undo window, and a withdraw is the acting kit's one confirm ----
+  # M15l (services P13, P18): an offering a service depends on is requested (Request an offering, Request this offering) and
+  # its request removed (Remove request, the same words on the menu item and the button); a golden path creates a service
+  - { spec: UC-SERVICE-LIFECYCLE, asserts: 'Remove request', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Delete claim|Request: remove|Remove request)' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Request|Declare', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Request \(preview\)|Use an offering|Use in a service|Request an offering|Request this offering|Create service|Create a service)' }
+  - { spec: UC-GP-CREATE, asserts: 'Create a service is in the Create menu', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*Create a service' }
+  # M15l (services P15): the prediction of who a change breaks is Impact on every button, title and crumb
+  - { spec: UC-CHECK-CHANGE, asserts: 'Check impact', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Check a change|Check impact|What if it|Impact of a change|Impact if unavailable)' }
+  # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
+  - { spec: UC-AGENT-DRAFTS, asserts: 'Pending drafts', match: '^[a-z0-9@-]+ extra button:(Review and publish|Withdraw)( > .+)?$' }
+  - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
+  - { spec: UC-DAY2-OP, asserts: 'Withdraw request: done', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
   # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
-  - { spec: UC-OWNERS, asserts: 'Edit owner', match: '^(service|x-service-2) extra button:Edit owner( > .+)?$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'Edit offering', match: '^offering extra button:Edit( > .+)?$' }
-  - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
+  # M15l: Change owner is the one owner dialog of every kind with service.owner, on its page, its contract page, its team's
+  # service cards and a claimed external system
+  - { spec: UC-OWNERS, asserts: 'Change owner', match: '^[a-z0-9@-]+ extra button:Change owner( > .+)?$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
   - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Review and publish( > .+)?$' }
@@ -138,8 +151,12 @@ asymmetry:
   - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
   # a history that fits one page draws no page numbers
   - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
-  # Accept as golden path asks for a fresh sign-in, then signs: the baseline toasts at once
-  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^golden-paths effect button:Accept as golden path \(baseline toast, real [^)]*\)$' }
+  # M15l (services P3): every inferred kind is declared through the one Declare dialog (fields, the server's plan, then
+  # sign after a fresh sign-in or save a draft): the baseline's Accept as golden path, Review and accept, Accept and sign
+  # and Take ownership of <x> (Claim <x>) are that dialog
+  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Accept as golden path|Declare|Plan it|Declare and sign|Save draft)' }
+  - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Review and accept|Accept and sign|Declare|Plan it|Close)' }
+  - { spec: UC-EXTERNAL, asserts: 'Take ownership', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Take ownership|Claim \*|Plan it|Declare)' }
   # an agent access row with more than one identity revokes each one from the row's menu; the baseline's rows hold one
   # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }

@@ -39,7 +39,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -52,7 +52,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -76,7 +76,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-team
         heading: h2:Teams by attention team
@@ -89,7 +89,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -113,7 +113,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-cluster
         heading: h2:Clusters hub, members · Add a cluster
@@ -126,7 +126,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -146,16 +146,13 @@ routes:
       - id: now-live
         heading: h2:Now live
         aboveFold: true
-      - id: waiting
-        heading: h2:Waiting for you
-        aboveFold: true
       - id: installations
         heading: h2:Installations
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: false
       - id: needs-decision
-        heading: h2:Needs a decision
+        heading: h2:Needs you
         aboveFold: false
       - id: pacto-did
         heading: h2:What Pacto did for you last hours
@@ -177,7 +174,7 @@ routes:
       - needs-decision left-of pacto-did
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Approve
       - Confirm placement
       - Domain
@@ -201,7 +198,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -214,7 +211,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -238,7 +235,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -251,7 +248,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -275,7 +272,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -288,7 +285,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -363,10 +360,10 @@ routes:
         heading: h2:Cost last days · from OpenCost · as of {mon}
     actions:
       - 'Agent prompt: …'
-      - Use an offering
+      - Request an offering
       - Deprecate service
-      - Delete claim postgresql
-      - Delete claim objectstore
+      - Remove request postgresql
+      - Remove request objectstore
       - '{ } Code'
       - Prompt to fix all of these
       - Explain cause
@@ -389,7 +386,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
-      - Save draft
+      - Declare
       - Accept
       - Declare it
       - Restart
@@ -415,7 +412,7 @@ routes:
       - 'Agent prompt: …'
       - Withdraw draft
       - '{ } Code'
-      - Save draft
+      - Declare
       - Accept
       - Declare it
       - Restart
@@ -460,8 +457,8 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Deprecate service
-      - Delete claim postgresql
-      - Delete claim objectstore
+      - Remove request postgresql
+      - Remove request objectstore
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -522,7 +519,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Deprecate service
-      - Delete claim postgresql
+      - Remove request postgresql
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -592,7 +589,7 @@ routes:
       - id: needs-attention
         heading: h2:Needs attention
       - id: waiting-team
-        heading: h2:Waiting on this team
+        heading: h2:Needs you
         aboveFold: false
       - id: every-service-owns
         heading: h2:Every service it owns
@@ -667,10 +664,10 @@ routes:
       - 'Agent prompt: …'
       - + New offering
       - Details of postgresql
-      - Use in a service
+      - Request this offering
       - Details of objectstore
       - Details of redis
-      - Review and accept
+      - Declare
       - Details of security-scanning
   - id: golden-paths
     dashboard: '#/offerings?tab=golden-paths'
@@ -689,7 +686,7 @@ routes:
       - + New golden path
       - Create a service
       - Open in Backstage
-      - Accept as golden path
+      - Declare
   - id: offering
     dashboard: '#/offerings/postgresql'
     landmarks:
@@ -713,7 +710,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Use in a service
+      - Request this offering
       - Copy reference
       - Retire offering
       - Delete offering
@@ -738,11 +735,13 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Review and accept
+      - Declare
       - Copy reference
       - Retire offering
       - Delete offering
       - '{ } Code'
+      - Plan it
+      - Close
       - History
   - id: offering-create
     dashboard: '#/offerings/postgresql/create?step=1'

@@ -25,3 +25,14 @@ describe('MapList teams', () => {
     expect(document.querySelector('.ov-conflict')).toBeNull();
   });
 });
+
+describe('MapList environments (M15l services P19)', () => {
+  it('links each environment to its panel on the Delivery map, as every other grouping links its rows', () => {
+    location.hash = '#/?group=env';
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'environment' }), group: 'env', clusters: null } });
+    flushSync();
+    const as = [...document.querySelectorAll<HTMLAnchorElement>('#map-list ol.rows a.t1')];
+    expect(as.length).toBeGreaterThan(0);
+    for (const a of as) expect(a.getAttribute('href')).toBe(`#/delivery?focus=${encodeURIComponent('env:' + a.textContent)}`);
+  });
+});

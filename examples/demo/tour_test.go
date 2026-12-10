@@ -108,6 +108,7 @@ func TestTourLightsTheControlEachStepNames(t *testing.T) {
 		{"Press What if it becomes unavailable?", `[data-tour="offering-whatif"]`},
 		{"open legacy-billing", `legacy-billing`},
 		{"Press Declare it", `[data-tour="declare-it"]`},
+		{"Press Declare to read", `[data-tour="declare"] [data-declare]`},
 		{"press Save draft", `[data-tour="declare-draft"]`},
 		{"press Promote under Operations", `[data-op^="promote|"]`},
 		{"type dana@example.com", `[data-tour="promote-behalf"]`},

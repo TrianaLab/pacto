@@ -2,6 +2,7 @@
 // path and offering lifecycles. kit/DelMenu.svelte opens and plans them.
 import type { BlockChangeBody } from '../../lib/api.ts';
 import { plural } from './kit.ts';
+import { VERB, W } from './words.ts';
 
 // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item with
 // none removes through its own call (act). then is planned and published once change is published, for a removal the
@@ -22,15 +23,15 @@ export const removal = (kind: string, name: string, verb: string, version = ''):
 };
 
 // delItems for a service page and its contract: retire the current version, deprecate the service (its next
-// version sets service.lifecycle.deprecated), delete each claim (its next version drops the dependency). Pacto cannot
-// tell which offering is stateful, so a claim's impact names the default deletionPolicy Orphan.
+// version sets service.lifecycle.deprecated), remove each offering request (its next version drops the dependency).
+// Pacto cannot tell which offering is stateful, so a request's impact names the default deletionPolicy Orphan.
 export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
   const it: DelItem[] = [];
   // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
   // version), never a count of every consumer
-  if (version) it.push({ key: `retire:${name}@${version}`, label: `Retire version ${version}`, verb: 'Retire', kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version } });
-  it.push({ key: `deprecate:${name}`, label: 'Deprecate service', verb: 'Deprecate', kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
-  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}`, label: `Delete claim ${o}`, verb: 'Delete', kind: 'claim', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
+  if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version } });
+  it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
+  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}`, label: `${W.removeRequest} ${o}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
   return it;
 }
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Declare from '../../kit/Declare.svelte';
+  import { W } from '../../kit/words.ts';
   // viewOfferings(): the catalog teams request from, offerings and golden paths in two tabs. Each offering is
   // its shape figure; each golden path says how many services were created from it. Inferred items are muted and never
   // requestable. Everything comes from the catalog read (data/api/offerings.ts); a partial read says a missing item is unknown.
@@ -20,6 +22,7 @@
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
   import { catalogObjects, factsOf, withFacts, useOfferingHref, LIMIT, type Catalog, type Facts, type Gp } from '../../data/api/offerings.ts';
   import { cfAcceptHref, cfHref } from '../../data/api/arrives.ts';
+  import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
 
   let { catalog, audit = null, route }: { catalog: Catalog; audit?: AuditPage | null; route: Route } = $props();
@@ -44,16 +47,17 @@
   const page = $derived(pageParam('page'));
   // the server's page of declared offerings this tab shows (?pk=), when the catalog declares more than one page holds
   const pk = $derived(pageParam('pk', Infinity, route.query));
-  // Accept on a found template or offering opens the one accept flow (#600 M15l D1): the create flow with it picked
-  const acceptHref = (g: Gp) => (g.acceptable ? cfAcceptHref('golden-path', g.n) : '');
   // the service Use an offering started from rides along on every card (#600 M15l D5)
   const svc = $derived(route.query.get('svc') ?? '');
+  // a catalog template Pacto may declare, for a person who may declare it: Declare plans it (fleet-declare, serviceKey
+  // template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
+  const declarable = (g: Gp) => g.acceptable && !!frame.caps?.declareTemplate;
   const portalOf = (g: Gp) => g.pub.split(' (')[0] || 'its catalog';
 </script>
 
 {#snippet card(o: (typeof O)[number])}<article class="dcard {o.prov === 'inferred' ? 'muted' : ''}" data-ent="off:{o.n}" use:seen={o}><h3><a href={detailHref('off', o.n)}>{o.n}</a> <span class="more">{o.v}</span>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.iface}<p class="more off-impl">implements <a href="#/interfaces/{encodeURIComponent(o.iface)}">{o.iface}</a></p>{/if}<p><PubChip {o} /> <span class="more">{#if o.xrd}<Term k="xrd" /> <span class="mono">{o.src}</span>{:else}{o.src}{/if}</span></p><Shape {o} />
       <div class="users"><span class="more">{#if o.prov === 'inferred'}not consumable until accepted{:else}{plural(o.consumers, 'service')} {o.consumers === 1 ? 'uses' : 'use'} it{#if o.hidden}, {fmt(o.hidden)} more you cannot see{/if}{/if}</span><span class="tkids">{#each o.cs ?? [] as v (v.n)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{v.st}" data-href={detailHref('svc', v.n)} data-ent="svc:{v.n}" title={v.n} aria-hidden="true" onclick={() => navTo(detailHref('svc', v.n))}></span>{/each}{#if o.cs && o.consumers > o.cs.length}<span class="more">+{fmt(o.consumers - o.cs.length)}</span>{/if}</span></div>
-      <div class="actions"><a class="btn" href="#/offerings/{encodeURIComponent(o.n)}" aria-label="Details of {o.n}">Details</a>{#if o.prov === 'inferred'}<a class="btn primary" href={cfAcceptHref('offer', o.n)}>Review and accept</a>{:else}<a class="btn" href={useOfferingHref(svc, o.n)}>Use in a service</a>{/if}</div></article>{/snippet}
+      <div class="actions"><a class="btn" href="#/offerings/{encodeURIComponent(o.n)}" aria-label="Details of {o.n}">Details</a>{#if o.prov === 'inferred'}<a class="btn primary" href={cfAcceptHref('offer', o.n)}>{W.declare}</a>{:else}<a class="btn" href={useOfferingHref(svc, o.n)}>{W.requestThis}</a>{/if}</div></article>{/snippet}
 
 <PageHeader title="Offerings" n="{plural(catalog.offTotal, 'offering')}, {plural(catalog.gpTotal, 'golden path')}" asOf={catalog.asOf || undefined}>
   {#snippet actions()}<a class="btn primary bk-newo" href="#/build/new?goal={gp ? 'golden-path' : 'offer'}&step=1"><span aria-hidden="true">+</span>{' '}New {gp ? 'golden path' : 'offering'}</a>{/snippet}
@@ -75,8 +79,8 @@
     {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard {g.prov === 'inferred' ? 'muted' : ''}" data-ent="gp:{g.n}"><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p>{#if g.prov === 'inferred'}inferred from {g.pub}{:else}declared{g.pub ? `, owner ${g.pub}` : ''} · {#if g.sig === 'signed'}<span class="g g-ok">✓</span> signed{:else}<span class="g g-unknown">?</span> {g.sig}{/if}{/if}</p>
       <div class="tree"><span class="troot">{g.n}</span><span class="tkids">{#if !g.created}<span class="more">no services yet</span>{/if}</span></div>
       <p class="more">{plural(g.created, 'service')} created</p>
-      <div class="actions"><a class="btn" href={detailHref('gp', g.n)} aria-label="Details of {g.n}">Details</a>{#if g.prov === 'inferred'}{#if g.url}<a class="btn" href={g.url} target="_blank" rel="noopener">Open in {portalOf(g)}</a>{/if}{#if acceptHref(g)}<a class="btn primary" href={acceptHref(g)}>Accept as golden path</a>{/if}{:else}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create">Create a service</a>{/if}</div></article>{/each}</div>
-    {:else}<div class="empty"><b>No golden paths yet</b><span>A golden path is a template: teams create services from it.</span> <a class="btn primary" href="#/build/new?goal=golden-path&step=1">New golden path</a></div>{/if}
+      <div class="actions"><a class="btn" href={detailHref('gp', g.n)} aria-label="Details of {g.n}">Details</a>{#if g.prov === 'inferred'}{#if g.url}<a class="btn" href={g.url} target="_blank" rel="noopener">Open in {portalOf(g)}</a>{/if}{#if declarable(g)}<Declare serviceKey={g.key} name={g.n} kind="golden path" auto={route.query.get('accept') === g.key} />{/if}{:else}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create">Create a service</a>{/if}</div></article>{/each}</div>
+    {:else}<div class="empty"><b>No golden paths yet</b><span>A golden path is a template: teams create services from it.</span> <a class="btn primary" href="#/build/new?goal=golden-path&step=1">New golden path</a> <a class="btn" href="#/?lens=inferred">Declare a service Pacto found</a></div>{/if}
   </Fig>
   <Tv n={G.length}><Table label="Golden paths" {page} rows={G} cols={[{ l: 'Golden path', w: '40%', v: (g) => g.n }, { l: 'Owner (team) or where found', w: '30%', v: (g) => g.pub }, { l: 'Signature', w: '30%', v: (g) => (g.prov === 'inferred' ? 'inferred' : g.sig) }]} /></Tv>
   <Cli s="pacto fleet entities --kind service --template" mcp="pacto_fleet_entities" />

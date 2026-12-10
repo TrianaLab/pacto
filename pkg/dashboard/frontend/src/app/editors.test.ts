@@ -32,7 +32,7 @@ const SIG: Record<string, RegExp> = {
   'declaration-draft': /data-draftedit/,
   owner: /data-owedit/,
   'notification-route': /data-owadd|data-owrm/,
-  offering: /data-ceedit|data-ceplan/,
+  offering: /data-owf="summary"/,
   'vulnerability-exception': /data-excedit|data-excwd/,
   'vex-statement': /data-vexedit|data-vexwd/,
   stage: /Lower to \{levelWords/,
@@ -73,7 +73,8 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   ['an adapter binding', /data-bind-ref=/, ['views/offerings/Impl.svelte']],
   ["an offering's availability outside the Build map", /data-avail-on=/, ['views/arrives/AvailEdit.svelte']],
   ['what a golden path bundles', /dependencies\.\$\{/, ['views/offerings/Bundled.svelte']],
-  ['accepting a found offering or template (the create flow is the one accept flow)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, []],
+  // every Accept links to the create flow's Found pick (cfAcceptHref) or opens the dialog in place; both end in Declare
+  ['accepting a found offering or template (the one Declare dialog)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, ['kit/Declare.svelte']],
   ["a golden path's lifecycle (its page only, never the Create a service wizard)", /gpDel\(/, ['views/offerings/ViewGoldenPath.svelte']],
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
   ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],

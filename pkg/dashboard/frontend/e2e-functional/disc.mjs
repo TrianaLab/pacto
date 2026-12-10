@@ -28,7 +28,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
 // Check a change: one global entry (Overview + Ctrl K), picker with autocomplete, no preselection, lands on the service Changes view
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
-  await p.goto(BASE + '#/'); await ENV.booted(p, 60000); await p.waitForTimeout(900); const ov = p.getByRole('link', { name: 'Check a change' }).first(); out.push(`${w} overview Check a change visible=${await ov.isVisible()}`); await ov.click(); await p.waitForTimeout(400);
+  await p.goto(BASE + '#/'); await ENV.booted(p, 60000); await p.waitForTimeout(900); const ov = p.getByRole('link', { name: 'Check impact' }).first(); out.push(`${w} overview Check a change visible=${await ov.isVisible()}`); await ov.click(); await p.waitForTimeout(400);
   out.push(`${w} picker opens empty (no preselection): ${(await p.inputValue('#chg-q')) === '' && /#\/changes$/.test(await p.evaluate(() => location.hash))}`);
   out.push(`${w} picker suggests before typing: ${(await p.locator('#chg-l .chg-o').count()) > 0}`);
   await p.fill('#chg-q', 'zzzz'); await p.waitForTimeout(100); out.push(`${w} empty state says what to type: ${await p.isVisible('.chg-empty')}`);

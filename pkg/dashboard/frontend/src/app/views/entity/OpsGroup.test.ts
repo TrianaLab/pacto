@@ -10,7 +10,9 @@ import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
+// a proposal waits out the acting kit's undo window (M15l services P4, P5): nothing is written before it ends
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/proposing in 10 s/); vi.advanceTimersByTime(10000); await settle(); };
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
@@ -77,9 +79,11 @@ describe('the day-2 operations dialog', () => {
     expect(dlg.textContent).toContain('An agent names the person who asked it');
     const who = dlg.querySelector<HTMLInputElement>('[data-opf=behalf]')!;
     who.value = 'dana@example.com'; who.dispatchEvent(new Event('input', { bubbles: true }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:c', onBehalfOf: 'dana@example.com' }));
+    await windowEnds(propose);
     expect(propose).toHaveBeenCalledWith(expect.objectContaining({ to: 'sha256:c', onBehalfOf: 'dana@example.com', intentDigest: 'sha256:i' }));
   });
 
@@ -89,9 +93,11 @@ describe('the day-2 operations dialog', () => {
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
     frame().querySelector<HTMLButtonElement>('[data-op^="rollback|"]')!.click();
     await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(undo).toHaveBeenCalledWith('payments', 'op-7', 'payments-prod');
+    await windowEnds(propose);
     expect(propose).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', undoes: 'op-7', intentDigest: 'sha256:i' }));
   });
 

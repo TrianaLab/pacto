@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 const plan = vi.fn();
@@ -19,7 +20,7 @@ const { route } = await import('../../router.ts');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
 const cat: Catalog = {
   offerings: [off({}), off({ n: 'xbucket', key: 'k/xbucket', prov: 'inferred', pub: 'crossplane', xrd: true, src: 'xbuckets.acme.io', requestable: false, v: '', _muted: true })],
@@ -49,7 +50,7 @@ describe('the catalog pages', () => {
     // one owner word, the signer apart (D14); one verb for a claim, the card and the page alike (D8); Accept opens the one
     // accept flow, the create flow's Found pick (D1)
     expect(cards[0].querySelector('.tag')?.textContent).toBe('declared · signed by ci@acme');
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Use in a service']);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request this offering']);
     expect(cards[1].className).toContain('muted');
     expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/build/new?goal=offer&step=1&use=xbucket']);
     expect(document.querySelector('.drawer')).toBeNull();
@@ -81,7 +82,7 @@ describe('the catalog pages', () => {
   it('an interface page edits, retires, deletes and offers to import an adapter (M15b)', () => {
     const canon = { kind: 'interface', n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', summary: 'SQL', owner: 'platform', facts: { offerings: ['postgresql'], adapters: ['acme/postgresql-cloudnativepg'] }, bindings: [], unread: [], asOf: '', partial: false };
     show('#/interfaces/postgresql', { canon });
-    expect(document.querySelector('[data-ceedit="interface:postgresql"]')).not.toBeNull();
+    expect(document.querySelector('[data-owedit="interface:postgresql"]')).not.toBeNull();
     expect([...document.querySelectorAll('[data-del]')].map((b) => b.textContent)).toEqual(['Retire interface', 'Delete interface']);
     // Import opens Build's one import flow of the kind (D3); the page has the catalog entity layout and its tab crumb (D11)
     expect(document.querySelector('[data-cat-import="adapter"]')?.getAttribute('href')).toBe('#/build/new?goal=adapter&step=1&iface=postgresql');
@@ -101,7 +102,7 @@ describe('the catalog pages', () => {
   it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
     entities.mockResolvedValue({ entities: [] });
     show('#/offerings/postgresql/create?step=0&svc=gifts', { picker: { offerings: cat.offerings, total: 1, page: 1 }, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
+    expect(document.querySelector('h1')?.textContent).toBe('Request an offering for gifts');
     expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
     expect(document.querySelector('.pk-i.no .pk-why')?.textContent).toContain('not accepted yet');
     expect(document.querySelector('.pk .pager')).toBeNull(); // one page holds the catalog
@@ -112,7 +113,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.pk .pager')?.textContent).toContain('101–200 of 250 declared offerings');
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Use postgresql in a service');
+    expect(document.querySelector('h1')?.textContent).toBe('Request postgresql for a service');
     expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].some((x) => (x as HTMLInputElement).disabled)).toBe(false);
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
     expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
@@ -347,7 +348,7 @@ describe('the catalog pages', () => {
   it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
     show('#/offerings/postgresql', { page: page() });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
-    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Use in a service');
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request this offering');
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
     expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
     expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -379,16 +380,34 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
-  it('an inferred offering opens the one accept flow, never a drawer of its own (D1)', () => {
+  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
+    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
     show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
-    const acc = document.querySelector('.ph-actions a.btn.primary');
-    expect(acc?.textContent).toBe('Review and accept');
-    expect(acc?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
+    // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
+    const fr = document.createElement('div'); document.body.append(fr);
+    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+    await settle();
+    expect(document.querySelector('.ph-actions [data-declare]')?.textContent).toBe('Declare');
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
-    expect(document.querySelector('.drawer')).toBeNull();
-    expect(declare).not.toHaveBeenCalled();
+    const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
+    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
+    await settle();
+    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
+    dq<HTMLButtonElement>('[data-declare-go]')!.click();
+    await settle();
+    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
+    expect(dq('.callout.ok')?.textContent).toContain('draft-1');
+    unmount(app!); app = undefined;
+    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    await settle();
+    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
+    await settle();
+    expect(dq('.callout.warn b')?.textContent).toBe('OwnerRequired');
+    unmount(frame);
   });
 
   it('carries the service Use an offering started from, on the catalog card and the offering page (D5)', () => {
@@ -410,14 +429,19 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('[data-cat-list="adapters"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/adapters/acme%2Fpostgresql-cloudnativepg', '#/interfaces/postgresql']);
   });
 
-  it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', () => {
+  it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', async () => {
+    // Declare shows only for a person whose host declares templates; it opens the one accept flow, which opens the Declare dialog
+    const { frame } = await import('../../data/frame.svelte.ts');
+    const caps = frame.caps;
+    frame.caps = { ...(caps ?? {}), declareTemplate: true } as typeof frame.caps;
     const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', sig: 'signature Unknown', created: 0, url: 'https://backstage.acme.example/t', acceptable: true };
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
     expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Accept as golden path']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Declare']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1&use=springboot-service');
     expect(document.body.textContent).not.toContain('No golden path named');
+    frame.caps = caps;
   });
 
   it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete beside its actions', () => {
@@ -425,7 +449,7 @@ describe('the catalog pages', () => {
     show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'What does http-service start from, and what did it create?', 'How a developer uses it', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Create a service', 'Edit', 'Retire golden path', 'Delete golden path', '{ } Code']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Create a service', 'Change owner', 'Retire golden path', 'Delete golden path', '{ } Code']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');

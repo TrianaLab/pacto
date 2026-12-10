@@ -13,7 +13,8 @@ import { installZoom } from './kit/zoom.ts';
 import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
-import { installPalette } from './data/api/home.ts';
+import { installPalette, installAccept } from './data/api/home.ts';
+import { installDrafts } from './data/api/drafts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
 
 // a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
@@ -29,6 +30,9 @@ mount(GlossTip, { target: document.body });
 installSelection();
 // data-act buttons confirm with the server's plan; the page post-processors run after every change of the page
 installActing();
+// every data-act handler once, at boot: a button works the same on every page, whichever chunk drew it
+installAccept();
+installDrafts();
 installPost();
 installOvm();
 installHooks();

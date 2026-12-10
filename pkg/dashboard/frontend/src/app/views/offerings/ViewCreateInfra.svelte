@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { W } from '../../kit/words.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   // viewCreateInfra() as it ships (its later "one consumer path" form): use an offering in a service, step
   // by step. Picking the offering and its closed parameters come from the catalog: the service field suggests the
@@ -144,8 +145,8 @@
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Back to Offerings</a></div>
 {:else}
-  {#if s === 0}<Crumb parts={svc ? [['Services', '#/services'], [svc, detailHref('svc', svc)], ['Use an offering']] : [['Services', '#/services'], ['Use an offering']]} />{:else if off}<Crumb parts={[['Offerings', '#/offerings'], [off.n, '#/offerings/' + encodeURIComponent(off.n)], ['Use in a service']]} />{/if}
-  <PageHeader title={s === 0 || !off ? `Use an offering in ${svc || 'a service'}` : `Use ${off.n} in a service`} {code} />
+  {#if s === 0}<Crumb parts={svc ? [['Services', '#/services'], [svc, detailHref('svc', svc)], [W.requestOffering]] : [['Services', '#/services'], [W.requestOffering]]} />{:else if off}<Crumb parts={[['Offerings', '#/offerings'], [off.n, '#/offerings/' + encodeURIComponent(off.n)], [W.requestThis]]} />{/if}
+  <PageHeader title={s === 0 || !off ? `${W.requestOffering} for ${svc || 'a service'}` : `Request ${off.n} for a service`} {code} />
   <BuiltBy />
   <p class="purpose">A <Term k="claim" text="claim" /> adds the offering to the service's contract, pinned by <span title={GLOSS.digest[1]}>digest</span>, and goes through the same lifecycle.</p>
   <Fig question="Where is this request on its way to a running resource?" answer="Step {s + 1} of {CI2.length}: {CI2[s]}. Later steps open once this one passes." key={false}>

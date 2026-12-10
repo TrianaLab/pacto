@@ -316,15 +316,15 @@ describe('a decision and a Stage', () => {
     expect(ag.facts).toContainEqual(['Signer rule', "the installation's publisher rule"]); // in words, never the enum
     expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it.');
     expect(decisionOf(OP, modelOf(ENV, INBOX), ENV, null).facts).toContainEqual(['Signer', 'unknown: Pacto could not read who is signed in']);
-    // a done change offers Undo; one already undone does not
+    // a done change offers Roll back (M15l services P4); one already undone does not
     const done = { ...OP, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;
-    expect(decisionOf(done, modelOf(ENV, INBOX), ENV, null).acts).toEqual([['undo:pay/payments-promote-2', 'Undo']]);
+    expect(decisionOf(done, modelOf(ENV, INBOX), ENV, null).acts).toEqual([['undo:pay/payments-promote-2', 'Roll back']]);
     expect(decisionOf({ ...done, undoneBy: { actor: 'x' } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).acts).toEqual([]);
   });
 
   it('plans an undo from the server and says when there is nothing to undo', async () => {
     const ask = vi.fn(async () => ({ kind: 'rollback', command: 'pacto delivery undo x', plan: { to: 'sha256:a', predicted: 'Applied', next: ['roll back to 1.4.0'] }, versions: { 'sha256:a': '1.4.0' } }));
-    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Undo x: roll back to 1.4.0', plan: ['roll back to 1.4.0'], signed: true });
+    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Roll back to 1.4.0: undoes x', plan: ['roll back to 1.4.0'], signed: true });
     expect(await undoPlan('undo:pay/x', (async () => ({ note: 'the Stage moved on' })) as never)).toMatchObject({ signed: false, impact: 'the Stage moved on' });
   });
 
@@ -485,11 +485,10 @@ describe('Delivery pages', () => {
     await settle();
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
     expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Confirm placement', 'Hold']);
-    // Withdraw opens the delete-lifecycle dialog: impact, the change as Code, a prompt and the withdraw behind the kit's confirm
+    // Withdraw opens the acting kit's one confirm directly (M15l services P17): never a dialog before the dialog
     const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
     expect(del.textContent).toBe('Withdraw request');
-    del.click(); flushSync();
-    expect(ui.dialog?.kind).toBe('custom');
+    expect(del.dataset.act).toBe('withdraw:pay/payments-promote-2');
     expect(document.querySelector('.code-btn')).not.toBeNull();
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');

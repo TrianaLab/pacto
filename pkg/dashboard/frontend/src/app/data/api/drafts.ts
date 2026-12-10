@@ -18,13 +18,15 @@ type Draft = NonNullable<BlockDraftList['drafts']>[number];
 export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).catch(() => null);
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
-// the page that owns a draft's kind, which lists it with Review and publish too (DraftsHere): a service, an offering or a
-// golden path opens its own; settings and agent access open Settings, a source Data sources, a gate, a ladder or a
-// placement Build; any other kind stays in Needs you on Delivery (#600 M15l)
-const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings?open=set-agents', source: '#/sources', policy: '#/build', ladder: '#/build', placement: '#/build', 'environment-offering': '#/build' };
-export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && d.kind === 'service' ? `#/services/${encodeURIComponent(d.name)}` : d.name && d.kind === 'offering' ? `#/offerings/${encodeURIComponent(d.name)}`
-  : d.name && d.kind === 'golden-path' ? `#/golden-paths/${encodeURIComponent(d.name)}` : OWNER[d.kind] ?? '#/delivery');
-// the draft kinds each owning page lists (DraftsHere), from OWNER
+// The page that lists a draft beside what it changes (kit/PendingDrafts), with the same Review and publish and Withdraw as
+// Needs you, so a draft's link always opens a page that shows it (#600 M15l): a service, an offering, a golden path, an
+// interface and an adapter open their own; settings and agent access open Settings, a source Data sources; every other
+// kind (a gate, a ladder, a placement, a kind Pacto does not know yet) opens Build, which lists them.
+const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings?open=set-agents', source: '#/sources' };
+export const ownPage = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
+export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => ownPage(d) || OWNER[d.kind] || '#/build';
+// the draft kinds a page with no object of its own lists (Settings, Data sources), from OWNER
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;
 

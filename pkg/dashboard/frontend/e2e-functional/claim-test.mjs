@@ -17,7 +17,7 @@ if (ENV.REAL) {
   for (const [w, h] of [[1440, 900], [390, 844]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errs.push(e.message)); try {
     await at(p, '#/offerings/postgresql', '#app .ph h1');
     const u = p.locator('#app .ph a.btn.primary', { hasText: 'Use in a service' }); ok(await u.isVisible(), `${w} offering: primary "Use in a service"`); await u.click(); await p.waitForSelector('#app input[name="svc"]', { timeout: 20000 }).catch(() => {});
-    ok(/Use postgresql in a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
+    ok(/Request postgresql for a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
     ok(await p.isVisible('#app input[name="svc"]'), `${w} step: pick the service, then closed parameters`);
     await at(p, `#/offerings/postgresql/create?step=1&svc=${svc}`, '#app .ci-body'); { await p.click('#app [data-lbx][data-key="env"] .lbx-btn').catch(() => {}); await p.waitForTimeout(200); const n = await p.locator('#app [data-lbx][data-key="env"] [role="option"]:not([data-every])').count(); await p.keyboard.press('Escape'); ok(n >= 1 && /Only where \S+ is declared or placed along its ladder/.test(await p.textContent('#app .ci-body')), `${w} environments: a list of the service's own environments (${n})`); }
     // Review the change previews the contract change from the server's snippet, with the values in the address
@@ -44,7 +44,7 @@ if (ENV.REAL) {
 for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); p.setDefaultTimeout(5000); p.on('pageerror', (e) => errs.push(e.message)); try {
   await gt(p, BASE + '#/offerings/postgresql'); await p.waitForTimeout(700);
   const u = p.locator('#app .ph a.btn.primary', { hasText: 'Use in a service' }); ok(await u.isVisible(), `${w} offering: primary "Use in a service"`); await u.click(); await p.waitForTimeout(500);
-  ok(/Use postgresql in a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
+  ok(/Request postgresql for a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
   ok(await p.isVisible('#app input[name="svc"]'), `${w} step: pick the service, then closed parameters`);
   /* several environments at once (coordinator, Nov 28): the shared multi Listbox, limited to where postgresql is available along the service's ladder, values per environment, one claim */
   { const sv = await p.inputValue('#app input[name="svc"]'); const want = await p.evaluate((s) => { const L = ladderOf(s); const nm = (id) => (orgLadder().rungs.find((r) => r.id === id) || {}).name || id; const av = mGet().avail; return L.path.map(nm).filter((e) => (av[e] || []).includes('postgresql')); }, sv);
@@ -61,7 +61,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await (await (async 
   await gt(p, BASE + '#/golden-paths/go-http-postgres'); await p.waitForTimeout(600); ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Create a service' }).isVisible(), `${w} golden path: primary "Create a service"`);
   await gt(p, BASE + '#/services/invoices'); await p.waitForTimeout(700);
   ok(await p.locator('#app .ph a', { hasText: 'Use an offering' }).isVisible(), `${w} service: "Use an offering" in the header`);
-  ok((await p.locator('#svc-infra li').count()) === 3 && /Use an offering/.test(await p.textContent('#svc-infra')), `${w} service: Infrastructure lists its 3 claims and points to requesting another`); /* "Request another" became one path: the header's "Use an offering" */
+  ok((await p.locator('#svc-infra li').count()) === 3 && /Request an offering/.test(await p.textContent('#svc-infra')), `${w} service: Infrastructure lists its 3 claims and points to requesting another`); /* "Request another" became one path: the header's "Use an offering" */
   await p.locator('#app .ph a', { hasText: 'Use an offering' }).click(); await p.waitForTimeout(500); ok(/svc=invoices/.test(await p.evaluate(() => location.hash)) && (await p.locator('#app .pk a.pk-i').count()) > 2, `${w} "Use an offering" opens the offering picker for invoices`);
   await gt(p, BASE + '#/metrics'); await p.waitForTimeout(800); await p.keyboard.press('Control+k'); await p.fill('#sq', 'use offering'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok(/\/offerings\/postgresql\/create\?step=0/.test(await p.evaluate(() => location.hash)), `${w} Ctrl K "use offering" opens the picker`);
   await gt(p, BASE + '#/?scope=me'); await p.waitForTimeout(900); ok(await p.locator('#me-queue .mq-use a').isVisible(), `${w} Home: What needs you offers "Use an offering"`);

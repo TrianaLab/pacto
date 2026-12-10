@@ -45,7 +45,7 @@ export function offlineContract(d: Details): ContractModel {
   const v = d.validation;
   return {
     kind: 'contract', name: d.name, version: d.version, revKey: `${d.name}@${d.version}`, current: true, valid: !!v?.valid, meta: META, status: null,
-    team: d.owner?.team ?? '', digest: '', pactoVersion: '', completeness: [],
+    team: d.owner?.team ?? '', digest: '', pactoVersion: '', completeness: [], contacts: [], contactsTruncated: true,
     ifaces: (d.interfaces ?? []).map((i) => ({ name: i.name, type: i.type, ref: i.contractFile ?? '', visibility: i.visibility ?? '', ops: i.endpoints ? i.endpoints.length : null })),
     deps: depsOf(d), hiddenDeps: 0,
     operations: (d.interfaces ?? []).flatMap((i) => (i.endpoints ?? []).map((e) => ({ iface: i.name, method: e.method.toUpperCase(), path: e.path, summary: e.summary ?? '', mutating: !/^(GET|HEAD|OPTIONS)$/i.test(e.method) }))),

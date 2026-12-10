@@ -486,8 +486,8 @@ jobs:
     file: create-flow-test.mjs
     class: data-bound
     checks: >-
-      the create-flow acceptance checks the real flow carries: one menu of goals, an offering in six decisions through
-      plan and publish, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, a gate
+      the create-flow acceptance checks the real flow carries: one menu of goals, an offering Pacto found in six
+      decisions through the Declare dialog, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, a gate
       of two rules, the mobile sheet
     routes:
       - build

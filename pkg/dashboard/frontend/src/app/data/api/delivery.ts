@@ -4,7 +4,8 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
-import { actions, type Done } from '../../kit/acting.ts';
+import { W } from '../../kit/words.ts';
+import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
@@ -13,7 +14,7 @@ import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { readDrafts, draftNeeds, installDrafts } from './drafts.ts';
+import { readDrafts, draftNeeds } from './drafts.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -599,7 +600,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Hold']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
-  if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, 'Undo']);
+  if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'held') { acts.length = 0; }
   return {
@@ -678,7 +679,7 @@ export type StageTarget = { label: string; sub: string; tone: string; ns: string
 export type Promo = { _muted?: boolean; ver: string; rollback: boolean; outcome: Outcome; by: string; date: string; rec: string };
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
-  from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; promote: string; found: boolean;
+  from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; found: boolean;
   // the Code view: each Stage of the service in the environment as the environments read answers it
   code: CodeSpec | null;
   // the values file the applier selects (status.applier.values) and the artifact the Stage runs; empty when not read
@@ -720,11 +721,10 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     hist.push({ ver: (e.to && H?.versions?.[e.to]) || (e.to || '').slice(0, 19), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
-  const offer = rows.find((r) => r.offers?.some((o) => o.action === 'promote' && o.available));
   return {
     svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0,
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
-    tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, promote: offer ? `promote:${offer.namespace}/${offer.stage}` : '',
+    tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
     code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
     headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
@@ -749,17 +749,15 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
   ]) : [null, null, null];
-  rows.forEach((r) => (offers.set(`${r.namespace}/${r.stage}`, { svc, env: envName, to: r.offers?.find((o) => o.action === 'promote' && o.available)?.to || '' })));
   const budget = rows.find((r) => r.errorBudget)?.errorBudget;
   return { ...stageOf(svc, envName, env, H, { life, progress }), ...(budget ? { budget: budgetText(budget) } : {}) };
 }
 
-// Request promotion: plan it (the server's plan), then propose it after the undo window; the floor decides who approves.
-const offers = new Map<string, { svc: string; env: string; to: string }>();
-// Next step up asks the same way: an autonomy operation one level up, planned on the server, proposed after the window.
+// Promote has one flow: the service's Operations card (OpsGroup), held back by the acting kit's undo window.
+// Next step up asks: an autonomy operation one level up, planned on the server, proposed after the window.
 const TYPE_AUTONOMY = 'delivery.pacto.trianalab.io/autonomy';
-const parseP = (id: string) => { const m = id.match(/^(promote|raise):([^/]+)\/([^:]+)(?::(.+))?$/); return m ? { verb: m[1], ns: m[2], stage: m[3], level: m[4] || '' } : null; };
-const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => (p.verb === 'raise' ? { namespace: p.ns, stage: p.stage, type: TYPE_AUTONOMY, to: p.level } : { namespace: p.ns, stage: p.stage, to: offers.get(`${p.ns}/${p.stage}`)?.to || undefined });
+const parseP = (id: string) => { const m = id.match(/^raise:([^/]+)\/([^:]+):(.+)$/); return m ? { ns: m[1], stage: m[2], level: m[3] } : null; };
+const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => ({ namespace: p.ns, stage: p.stage, type: TYPE_AUTONOMY, to: p.level });
 // The promote plan's waves and error budget (D-82.3, D-82.4): where the rollout stands wave by wave, and the budget the
 // promoter read, observed with its source and time; an unread budget is Unknown with why, never a pass.
 type PlanWaves = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['waves']>;
@@ -773,20 +771,17 @@ export const waveFacts = (pl: { waves?: PlanWaves; errorBudget?: Budget }): [str
   ...(pl.waves?.waves?.length ? [['Waves', wavesText(pl.waves)] as [string, string]] : []),
   ...(pl.errorBudget ? [['Error budget', budgetText(pl.errorBudget)] as [string, string]] : []),
 ];
-export async function promotePlan(id: string, plan = api.deliveryPlan): Promise<ActionPlan | null> {
+export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<ActionPlan | null> {
   const p = parseP(id); if (!p) return null;
-  const o = offers.get(`${p.ns}/${p.stage}`); if (p.verb === 'promote' && !o) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: p.verb === 'raise' ? `Ask: ${p.stage} goes to ${levelWords(p.level)}` : `Request promotion: ${o!.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o!.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: p.verb === 'raise' ? `Asked: ${p.stage} to ${levelWords(p.level)}` : `Requested: ${o!.svc} to ${o!.env}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask: ${p.stage} goes to ${levelWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked: ${p.stage} to ${levelWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
-export function promoteConfirm(id: string, propose = api.deliveryPropose): Done {
+// Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
+export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done => {
   const p = parseP(id)!;
-  let undone = false, written: ReturnType<typeof propose> | null = null;
-  const t = setTimeout(() => { if (!undone) { written = propose(reqOf(p)); written.catch((e: Error & { code?: string }) => refused(e, id)); } }, WINDOW);
-  // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
-  return { undo: async () => { undone = true; clearTimeout(t); const r = written && ((await written) as { metadata?: { name?: string } }); if (r?.metadata?.name) await api.deliveryCancel(p.ns, r.metadata.name); } };
-}
+  return windowed(() => propose(reqOf(p)), { undoWritten: async (r) => { const n = (r as { metadata?: { name?: string } }).metadata?.name; if (n) await api.deliveryCancel(p.ns, n); }, fail: (e) => refused(e, id) });
+};
 
 // ── acting: Approve and Hold on a Needs-you row ─────────────────────────────
 // The decision is written only after the 10 s undo window: Undo inside it writes nothing; a refusal after it (a person-only
@@ -855,8 +850,8 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   const p = parse(id); if (!p) return null;
   const u = await ask(p.ns, p.name);
   const v = (d?: string) => (d && u.versions?.[d]) || (d || '').slice(0, 19);
-  if (!u.plan) return { title: `Undo ${p.name}`, plan: [], impact: u.note || 'There is nothing to undo: the Stage no longer runs this change.', why: u.note || '', signed: false, done: 'Nothing to undo' };
-  return { title: `Undo ${p.name}: ${u.kind === 'promote' ? 'promote back' : 'roll back'} to ${v(u.plan.to)}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Undo proposed: ${p.name}`, facts: [signerOf(caller)] };
+  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || 'There is nothing to undo: the Stage no longer runs this change.', why: u.note || '', signed: false, done: 'Nothing to roll back' };
+  return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
 const WINDOW = 10000;
@@ -917,9 +912,8 @@ async function ladderConfirm(id: string): Promise<Done> {
 // del:withdraw:<ns>/<name> is the Withdraw of the delete-lifecycle dialog on a decision page: the same withdraw.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
 const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
-// a decision opened from a page that did not read Delivery (a team's Waiting on this team) reads the held changes and the
+// a decision opened from a page that did not read Delivery (a team's Needs you) reads the held changes and the
 // caller first, so it plans as on Delivery
 const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
-actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
-actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };
-installDrafts();
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? raisePlan(id) : prevPlan(id); };
+actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? raiseConfirm(id) : prevConfirm(id); };

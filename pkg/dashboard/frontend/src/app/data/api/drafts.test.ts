@@ -36,10 +36,11 @@ describe('agent drafts in Needs you', () => {
     expect(draftHref({ kind: 'source', name: 'argo' })).toBe('#/sources');
     expect(draftHref({ kind: 'policy', name: 'prod-gate' })).toBe('#/build');
     expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/golden-paths/web');
-    expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/delivery');
+    expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/build');
+    expect(draftHref({ kind: 'adapter', name: 'pg' })).toBe('#/adapters/pg');
     expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
     expect(draftKindsAt('#/sources')).toEqual(['source']);
-    expect(draftKindsAt('#/build')).toEqual(expect.arrayContaining(['policy', 'ladder', 'placement']));
+    expect(draftKindsAt('#/build')).toEqual([]);
   });
 
   it('shows nothing when the drafts are unread: unknown is never "none pending" and never a row', () => {

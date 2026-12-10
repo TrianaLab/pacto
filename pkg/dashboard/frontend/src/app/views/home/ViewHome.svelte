@@ -10,7 +10,6 @@
   import QSuggest from '../../map/QSuggest.svelte';
   import ShowChip from './ShowChip.svelte';
   import HomeNow from './HomeNow.svelte';
-  import WfyMount from './WfyMount.svelte';
   import FedSection from './FedSection.svelte';
   import RenderOvLead from './RenderOvLead.svelte';
   import WinsCard from './WinsCard.svelte';
@@ -124,12 +123,12 @@
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
     {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
-    {#snippet actions()}<a class="btn" href="#/changes">Check a change</a>{/snippet}
+    {#snippet actions()}<a class="btn" href="#/changes">Check impact</a>{/snippet}
   </PageHeader>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />
-  <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
-  {#if fleet}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
+  <!-- the decisions for you are one list: the lead's Needs you on the fleet's scope, the queue beside the map on any other (home-11, M15l P16) -->
+  {/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
   <!-- full screen hides the lead, never the installations -->
   {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}

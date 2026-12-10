@@ -29,6 +29,7 @@ export const readAdopt = (): Promise<Adopt> => soft(cached('arr:adopt', () => ap
 
 // The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
+  ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
@@ -43,8 +44,9 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 ];
 // The goals whose first step is Import (#600 M15l D3, D13): the import dialog of the kind, the one way to add one
 export const CF_IMPORTS = ['interface', 'adapter', 'catalog'];
-// Where a goal's flow starts: connecting a tool and installing a producer live in Data sources, every other goal here
-export const cfGoalHref = (k: string) => (k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
+// Where a goal's flow starts: a service starts from a golden path (its picker is the golden paths tab, then Create a
+// service), connecting a data source and installing a producer live in Data sources, every other goal is the four steps
+export const cfGoalHref = (k: string) => (k === 'service' ? '#/offerings?tab=golden-paths' : k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
@@ -57,7 +59,7 @@ export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T
 // Accept what Pacto found (#600 M15l D1): one flow, the create flow's Found pick with the item picked, then its version,
 // owner and review; every Accept button (offering and golden path cards and pages, the Build list, Welcome) opens it
 export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => cfHref(goal, 1) + '&use=' + encodeURIComponent(name);
-export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal'));
+export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && g[0] !== 'service');
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
 
@@ -70,8 +72,9 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 
 // The create flow for the two kinds the kernel plans today (#600, M10b): an offering and a golden path. A pick is where
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
-// release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
-export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
+// release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list. What Pacto
+// inferred (src 'found', key: its fleet key) is declared through the one Declare dialog, never the four steps.
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
 export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean> };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
@@ -91,10 +94,10 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
   if (!cat) return [];
   const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
     .concat(running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })));
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
-  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
+  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
@@ -657,7 +660,7 @@ export async function readSettingsDecl(): Promise<SetDecl> {
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
 }
 
-// The settings-rollback (Promote version N): the confirm plans that version's values as the next signed
+// The settings-rollback (Roll back to version N): the confirm plans that version's values as the next signed
 // settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
 let setActs = false;
 export function installSettingsActs() {
@@ -668,7 +671,7 @@ export function installSettingsActs() {
   const P = 'settings-rollback:';
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
-    const v = id.slice(P.length), title = `Promote settings version ${v}`;
+    const v = id.slice(P.length), title = `Roll back settings to version ${v}`;
     const steps = [`Publish version ${v}'s values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
     const d = await readSettingsDecl();
     const h = d.history.find((x) => versionOf(x) === v);
@@ -680,7 +683,7 @@ export function installSettingsActs() {
       planned.set(id, { values, intent: p.intentDigest ?? '' });
       if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
     } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
-    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Promoted settings version ${v}`, refused };
+    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
   };
   actions.confirm = async (id) => {
     if (!id.startsWith(P)) return confirm(id);
