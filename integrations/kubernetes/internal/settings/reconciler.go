@@ -336,7 +336,7 @@ func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, ke
 	if yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &node) != nil {
 		return nil, false
 	}
-	for _, k := range strings.Split(key, ".") {
+	for k := range strings.SplitSeq(key, ".") {
 		m, _ := node.(map[string]any)
 		if node = m[k]; node == nil {
 			return nil, false
