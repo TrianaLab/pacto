@@ -5,6 +5,9 @@ on:
     types: [opened, edited, synchronize, reopened]
     branches:
       - main
+  # The merge queue waits for this check too; the title was judged on the pull
+  # request, so the queued run only reports.
+  merge_group:
 
 permissions:
   contents: read
@@ -14,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check conventional commit format
+        if: github.event_name == 'pull_request'
         # Pass the title via env, never interpolated into the script, so titles
         # containing backticks or $(...) can't be executed by the shell.
         env:

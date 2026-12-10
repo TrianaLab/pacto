@@ -18,6 +18,8 @@ on:
   # job instead -- the same shape docs-check.yml uses.
   pull_request:
     branches: [main]
+  # The merge queue runs every required check again on the queued merge commit.
+  merge_group:
 
 permissions:
   contents: read

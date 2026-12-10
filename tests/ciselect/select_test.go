@@ -115,6 +115,8 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
 		{"the schedule runs everything", []string{"docs/index.md"}, event{Name: "schedule"},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"a merge_group run selects from its diff like a pull request", []string{"tests/acceptance/kind/gitops-kargo.sh"}, event{Name: "merge_group"},
+			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", HeadRef: "changeset-release/main"},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
 		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/gitops-kargo.sh"}, pr,
@@ -287,7 +289,10 @@ func TestCIWiresTheSelection(t *testing.T) {
 		t.Errorf("%d ci-e2e-kind steps set KIND_GROUP, want all %d", n, maxGroup)
 	}
 	for _, want := range []string{
-		"git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect",
+		"git diff --name-only HEAD^1 HEAD > \"$RUNNER_TEMP/changed\"",
+		"git diff --name-only \"$MQ_BASE\" HEAD > \"$RUNNER_TEMP/changed\"",
+		"MQ_BASE: ${{ github.event.merge_group.base_sha }}",
+		"go run ./tests/ciselect < \"$RUNNER_TEMP/changed\"",
 		"include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}",
 		"include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}",
 		"shard: ${{ fromJSON(needs.changes.outputs.engine_shards) }}",
