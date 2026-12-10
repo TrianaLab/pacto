@@ -6,6 +6,10 @@
     "pageSize": 50,
     "maxPageSize": 500
   },
+  "reference": {
+    "micros": 13400,
+    "workload": "internal/testutil.ReferenceWorkload over its reference heap, the fastest of 15 on an Apple M3 Pro (12 cores): each time budget is multiplied by how many times slower a machine runs it, between 1 and 4"
+  },
   "reads": [
     {
       "surface": "mcp",
