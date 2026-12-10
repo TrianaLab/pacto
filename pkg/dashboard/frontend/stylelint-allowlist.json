@@ -3,7 +3,7 @@
     "scale-unlimited/declaration-strict-value": 3
   },
   "src/app/styles.css": {
-    "scale-unlimited/declaration-strict-value": 962
+    "scale-unlimited/declaration-strict-value": 960
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1
