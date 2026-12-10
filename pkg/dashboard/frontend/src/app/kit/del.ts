@@ -9,11 +9,12 @@ import { VERB, W } from './words.ts';
 // kernel only takes after it (a gate block once the platform map no longer names it).
 // short: a list row's button text (the row names what it removes; aria names both). heading: the dialog's title when the
 // label alone does not name the item. what: the deletion in words for the agent path ("remove eu-prod from the fleet").
-// sensitive: a second person approves it. stateful: deletionPolicy Orphan keeps its data.
+// sensitive: a second person approves it. stateful: deletionPolicy Orphan keeps its data. cli: the person's own command,
+// the second way the dialog shows under Or run it yourself (as Approve does).
 export type DelItem = {
   key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string;
   change?: BlockChangeBody; act?: () => Promise<string>; then?: BlockChangeBody;
-  short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean;
+  short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean; cli?: string;
 };
 
 // removal is the kernel change that retires (a version) or deletes a block of a kind ("golden path" is golden-path).
@@ -47,5 +48,23 @@ export const offeringDelItems = (name: string, version: string, consumers: strin
   { key: `offering:${name}`, label: 'Delete offering', verb: 'Delete', kind: 'offering', name, uses: consumers, usesLabel: 'Services that request it', change: removal('offering', name, 'Delete') },
 ];
 
-// The same change as pacto block plan takes it (--action, --version, --set path=value with null dropping a path).
-export const cliOf = (c: BlockChangeBody) => c.values ? `pacto block plan ${c.kind} --values ${c.kind}.yaml` : `pacto block plan ${c.kind}/${c.name}${c.action && c.action !== 'edit' ? ` --action ${c.action}` : ''}${c.version ? ` --version ${c.version}` : ''}${Object.entries(c.edit ?? {}).map(([k, v]) => ` --set ${k}=${v === null ? 'null' : String(v)}`).join('')}`;
+// A temporary environment's Renew, Expire and Delete (#600 M15p): each is an edit of the owning service's contract that
+// the kernel plans as its next version (pacto_edit's set_environment_expires, or remove_environments), so a person
+// reviews and publishes it here like any other; a delete whose provision would lose data asks a person
+// (DestructiveNeedsPerson). Renew moves the expiry days from now.
+export function tempEnvItems(svc: string, env: string, now = new Date(), days = 7): DelItem[] {
+  const at = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z'), words = (x: string) => x.slice(0, 16).replace('T', ' ');
+  const name = `${env} of ${svc}`, later = at(new Date(now.getTime() + days * 864e5));
+  const move = (verb: string, when: string, uses: string[]): DelItem => ({ key: `${verb.toLowerCase()}:${svc}:${env}`, label: verb, short: verb, verb, kind: 'temporary environment', name, uses, usesLabel: 'Impact',
+    what: `${verb.toLowerCase()} the temporary environment ${env} of ${svc}`, change: { kind: 'service', name: svc, edit: { set_environment_expires: [{ name: env, expires: when }] } } });
+  return [
+    move('Renew', later, [`it expires ${words(later)} instead`, `${svc} gets a new version with that expiry`]),
+    move('Expire', at(now), ['it expires now, and the promoter retires it', `${svc} gets a new version with that expiry`]),
+    { key: `delete:${svc}:${env}`, label: 'Delete', short: 'Delete', verb: 'Delete', kind: 'temporary environment', name, usesLabel: 'Impact', what: `delete the temporary environment ${env} of ${svc}`,
+      uses: ['the entry and its values file leave the contract', 'the promoter retires what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
+  ];
+}
+
+// The same change as pacto block plan takes it (--action, --version, --set path=value with null dropping a path and a
+// list or an object read as JSON).
+export const cliOf = (c: BlockChangeBody) => c.values ? `pacto block plan ${c.kind} --values ${c.kind}.yaml` : `pacto block plan ${c.kind}/${c.name}${c.action && c.action !== 'edit' ? ` --action ${c.action}` : ''}${c.version ? ` --version ${c.version}` : ''}${Object.entries(c.edit ?? {}).map(([k, v]) => ` --set ${k}=${v === null ? 'null' : typeof v === 'object' ? `'${JSON.stringify(v)}'` : String(v)}`).join('')}`;

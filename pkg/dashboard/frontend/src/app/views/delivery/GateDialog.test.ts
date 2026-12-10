@@ -8,7 +8,8 @@ import { pages } from '../arrives/index.ts';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
-import { mapOf, type PlatformMap } from '../../data/api/arrives.ts';
+import { mapOf, gateLift, edAddGate, edLoad, type PlatformMap } from '../../data/api/arrives.ts';
+import { SETI } from '../../data/api/settings.ts';
 import { route as resolve, type Route } from '../../router.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -76,16 +77,35 @@ describe('a gate on a step', () => {
     expect(dlg.textContent).toContain('no gate block sets it');
   });
 
-  it('gives the vulnerability gate one place to change it, never a loop through Settings (#600 M15l P5)', async () => {
+  it('sends the vulnerability gate to the threshold every Stage may only tighten, in Settings (#600 M15p)', async () => {
     const env = structuredClone(ENV);
     env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1 });
-    {
-      const dlg = await open('vuln', env);
-      expect([...dlg.querySelectorAll('a')].map((a) => a.textContent)).not.toContain('Edit threshold');
-      expect(dlg.querySelector('a[href^="#/settings"]')).toBeNull();
-      expect(dlg.querySelector('[data-gedit]')).toBeNull();
-      expect(dlg.textContent).toContain('Each Stage sets its own vulnerability check in the service\'s delivery declaration: open a Stage to change it.');
-    }
+    const dlg = await open('vuln', env);
+    // Settings now holds the threshold and scan age rows (settings.ts security), so this is no loop: the change finishes there
+    expect(dlg.querySelector('[data-gvset]')?.getAttribute('href')).toBe('#/settings?q=vulnerabilities');
+    expect(SETI.map((i) => i.key)).toEqual(expect.arrayContaining(['vulnerabilities.severityThreshold', 'vulnerabilities.scanMaxAge']));
+    expect(dlg.querySelector('[data-gedit]')).toBeNull();
+    expect(dlg.textContent).not.toContain('delivery declaration');
+    expect(dlg.textContent).toContain("may only tighten the installation's threshold and scan age");
+  });
+
+  it('sets a waves or error budget gate only the Stages set on the platform map, through the create-a-gate form (#600 M15p)', async () => {
+    const env = structuredClone(ENV);
+    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1 });
+    const dlg = await open('budget', env);
+    expect(dlg.textContent).not.toContain('delivery declaration');
+    dlg.querySelector<HTMLButtonElement>('[data-glift]')!.click();
+    await settle();
+    expect(location.hash).toMatch(/^#\/build\/new\?goal=gate&step=2/);
+    const st = JSON.parse(sessionStorage.getItem('pacto-cf-gate')!);
+    expect(st).toMatchObject({ edit: '', lift: true, rules: [{ t: 'progressive', waves: '100', budget: 25 }] });
+    expect(gateLift({ type: 'waves', rule: 'Moves in 4 waves, each verified before the next' }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
+    expect(gateLift({ type: 'waves', rule: 'x', block: 'mine' }, 'prod')).toBeNull();
+    // the block then names the waves the Stages run, so only a gate the platform map sets counts as already on the step
+    const stage = [{ type: 'waves', label: 'waves', state: 'clear', rule: 'Moves in 3 waves', stages: 1 }];
+    expect(edAddGate(edLoad(map), stage, 'web', 'dev>prod', 'waves', 'progressive-into-prod')?.[0]).toBe('GateAlreadyOnStep');
+    expect(edAddGate(edLoad(map), stage, 'web', 'dev>prod', 'waves', 'progressive-into-prod', true)).toBeNull();
+    expect(edAddGate(edLoad(map), [{ ...stage[0], block: 'mine' }], 'web', 'dev>prod', 'waves', 'progressive-into-prod', true)?.[0]).toBe('GateAlreadyOnStep');
   });
 });
 

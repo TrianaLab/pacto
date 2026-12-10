@@ -26,7 +26,7 @@
   import { plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
-  import { mapYaml, ladderChange, cfHref, cfAcceptHref, cfGoalHref, edAvail, STARTER, STARTER_SRC, NEW_LADDER, gateWords, edLoad, edSave, edCode, edSaveCode, edGraph, edDiff, slugName, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, ladderChange, cfHref, cfAcceptHref, cfGoalHref, edAvail, availIn as availOf, STARTER, STARTER_SRC, NEW_LADDER, gateWords, edLoad, edSave, edCode, edSaveCode, edGraph, edDiff, slugName, readBundles, type Bundle, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -43,9 +43,6 @@
     ['service-db', 'Database for a service', 'a database and an optional cache', ['database', 'cache']],
   ];
   const offered = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'declared'));
-  // where each offering is available comes from its detail (catalogWithFacts), read only when the catalog's one page holds
-  // every offering: past it, what an environment offers is unknown
-  const whole = $derived(!!cat && cat.offTotal <= offered.length);
   const found = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'inferred'));
   const golden = $derived(cat?.golden ?? []);
   // the starter catalog's offerings your catalog does not publish yet
@@ -100,14 +97,8 @@
   // a draft with changes is checked a moment after its last edit, so a station a refusal names carries its ✕ here too
   $effect(() => { if (map && drafted && !code && !flow.plans.length && !flow.busy && !flow.refused) { clearTimeout(checkT); checkT = setTimeout(() => void preview(), 600); } });
 
-  // the offerings available in an environment: the draft's list, else what the published platform
-  // map lists for it, else the declared offerings the catalog reports available there by its label; null when neither
-  // knows (no map lists it, and the catalog does not hold every offering or one offering's availability is unknown), so
-  // nothing can be added there without dropping what Pacto could not see
-  // ponytail: matches availability's environment label to the station's id or name; an aggregate per-environment read
-  // when the labels and the Stage environments differ
-  const catIn = (r: Rung): string[] | null => (!whole || offered.some((o) => !o.envs || o.envsPartial) ? null : offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).map((o) => o.n));
-  const availIn = (r: Rung): string[] | null => d.avail?.[r.id] ?? map?.avail?.[slugName(r.name)] ?? catIn(r);
+  // the offerings available in an environment (availIn: the draft, the platform map, else the catalog's facts)
+  const availIn = (r: Rung): string[] | null => availOf(d, map, cat ?? null, r);
   // the "N offerings" on a station
   const offIn = (r: Rung) => { const a = availIn(r); return a ? plural(a.length, 'offering') : 'offerings unknown'; };
   let addMsg = $state('');

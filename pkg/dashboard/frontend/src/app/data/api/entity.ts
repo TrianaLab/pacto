@@ -756,7 +756,7 @@ export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([,
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
 export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
-  join?: { uid: string; keyID: string; repo: string } };
+  join?: { uid: string; keyID: string; repo: string; canApprove: boolean } };
 export async function loadCluster(name: string) {
   const joins = await readClusters().catch(() => null);
   name ||= joins?.hub?.name ?? ''; // no name: the hub
@@ -774,7 +774,7 @@ export async function loadCluster(name: string) {
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
-    ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '' } }),
+    ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '', canApprove: !!joins?.canApprove } }),
   };
   return { model };
 }

@@ -495,6 +495,17 @@ export function edAvail(x: EdDraft, id: string, have: string[] | null, name: str
   x.avail = { ...(x.avail ?? {}), [id]: on ? [...have, name] : have.filter((o) => o !== name) };
   return true;
 }
+// What one environment offers (#600 M15p): the draft's list, else what the published platform map lists for it, else
+// the declared offerings the catalog reports available there by its label; null when none knows (no map lists it, and
+// the catalog does not hold every offering or one offering's availability is unknown), so nothing is added there without
+// dropping what Pacto could not see. The Build map and the offering's availability chips read it alike.
+// ponytail: matches availability's environment label to the station's id or name; an aggregate per-environment read
+// when the labels and the Stage environments differ
+export function availIn(d: EdDraft | null, map: PlatformMap, cat: Catalog | null, r: { id: string; name: string }): string[] | null {
+  const ds = (cat?.offerings ?? []).filter((o) => o.prov === 'declared');
+  const fromCat = !cat || cat.offTotal > ds.length || ds.some((o) => !o.envs || o.envsPartial) ? null : ds.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).map((o) => o.n);
+  return d?.avail?.[r.id] ?? map?.avail?.[slugName(r.name)] ?? fromCat;
+}
 // One environment's edits in the draft (#600 M15i), the only ones the dashboard makes: the environment panel calls them
 // from Build and from Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
 const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
@@ -651,8 +662,10 @@ export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr
 // A gate put on a ladder's step in the draft, refused as the kernel refuses it: one gate per type on each step
 // (GateAlreadyOnStep). g is the step's gates as the draft graph draws them.
 // block is the gate block the step names (a gate the create form just published has its own name); unset, the type's name.
-export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string, block = type): EdErr | null {
-  if (g.some((x) => x.type === type)) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
+// lift: the block sets a gate of the type the Stages there already run (gateLift), which it then names, so only a gate the
+// platform map sets counts as already on the step.
+export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string, block = type, lift = false): EdErr | null {
+  if (g.some((x) => x.type === type && (!lift || !!x.block || x.state.startsWith('draft')))) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
   const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
   if (l.drop?.[seg]?.includes(type)) { l.drop[seg] = l.drop[seg].filter((t) => t !== type); return null; }
   l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
@@ -694,6 +707,15 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
     }
   }
   return null;
+}
+// A waves or error budget gate only the Stages set (#600 M15p): the progressive gate block that sets the same rule on the
+// way into to, for every Stage there, through the create-a-gate form and the shared platform map draft (one name for both:
+// Progressive rollout). null for any other gate, and for one a gate block already sets (Edit gate edits that block).
+export function gateLift(g: { type: string; rule: string; block?: string }, to: string): { name: string; rule: EditRule } | null {
+  if (g.block || !['waves', 'budget'].includes(g.type)) return null;
+  const name = slugName(`progressive-into-${to}`).slice(0, 63);
+  if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: Number(g.rule.match(/At least (\d+)%/)?.[1] ?? 20) } };
+  return { name, rule: gateEdit({ ...g, block: name })!.rule };
 }
 // Create a gate on a step (#600 M15l): the create form opens on that ladder's step, as Edit gate hands its gate over
 export function cfGateAt(lid: string, to: string): string {

@@ -2,14 +2,14 @@
   // One member cluster's lifecycle (#600 M15l), the same on its cluster page and in the Data sources zoom: Approve a pending
   // member or Re-approve a joined one (after its key rotated or its group mapping changed) signs the approval as you
   // through POST /api/fleet/clusters/{uid}/approval, after you check its key; Remove from the fleet plans the cluster-member
-  // delete in the dialog every delete opens. The exact CLI command is the second way, for a person at a shell. A person
-  // signs each one; agents never approve.
+  // delete in the dialog every delete opens. The exact CLI command is the second way for both, for a person at a shell. A
+  // person signs each one; agents never approve. A reader the hub's review does not allow sees Approve disabled, with why.
   import Copyable from '../../kit/Copyable.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
   import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
-  import { approveCommand } from '../../../lib/clusters.ts';
+  import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[] };
   let { name, uid, keyID, repo, pending, canApprove = true, envs = [] }: Props = $props();
@@ -31,4 +31,4 @@
 {#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<p class="callout err" role="alert"><b class="mono">{err.code}</b> {err.message}</p>{/if}
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>
   <p class="more">A person signs it; agents never approve.</p><div class="actions"><button type="button" class="btn primary" data-clsign="1" data-confirm="1" disabled={busy} onclick={approve}>{verb} and sign</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
-<span class="mem-acts">{#if canApprove}<button type="button" class="btn{pending ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</button>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs)]} /></span>{/if}</span>
+<span class="mem-acts"><button type="button" class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" disabled={!canApprove} aria-describedby={canApprove ? undefined : `mem-no-${uid}`} onclick={ask}>{verb}</button>{#if !canApprove}<span class="more" id="mem-no-{uid}" data-clnoapprove>The hub's review does not let you approve members: a person it allows signs it.</span>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>

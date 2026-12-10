@@ -25,7 +25,7 @@
 
   type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; wait?: string; budget?: number | null; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string;
-    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; envs: string[]; ids: string; edit: string; envOff: string };
+    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; envs: string[]; ids: string; edit: string; envOff: string; lift?: boolean };
   const DEF: Record<string, Partial<Draft>> = { environment: { where: 'namespace', name: '' }, gate: { name: 'production-gate' }, agent: { mode: 'read', name: 'agents-read-only' } };
   const KEY = (g: string) => 'pacto-cf-' + g;
   const fresh = (g: string): Draft => ({ where: 'namespace', name: '', cluster: '', ns: '', cpu: 16, mem: 64, pods: 200, defCpu: 1, deny: true, ingress: 'internal', joins: {}, seg: '', segLad: '',
@@ -146,7 +146,7 @@
   async function publish() {
     if (!(await flow.publish()) || goal !== 'gate' || d.edit || !map) return;
     const x = edLoad(map); const seg = `${segFrom}>${d.seg}`;
-    for (const r of d.rules) { const bad = edAddGate(x, edGraph(map, x).ladders.find((l) => l.id === d.segLad)?.gates[seg] ?? [], d.segLad, seg, DRAWN_AS[r.t] ?? r.t, blockName(r)); if (bad) { onDraft = bad; return; } }
+    for (const r of d.rules) { const bad = edAddGate(x, edGraph(map, x).ladders.find((l) => l.id === d.segLad)?.gates[seg] ?? [], d.segLad, seg, DRAWN_AS[r.t] ?? r.t, blockName(r), !!d.lift); if (bad) { onDraft = bad; return; } }
     edSave(x); onDraft = 'ok';
   }
   const sig = $derived(JSON.stringify(changes));

@@ -8,7 +8,8 @@ import { ui } from '../ui.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
 import { draftSaid } from './vocab.ts';
-import { gpDel, offeringDelItems, svcDelItems, removal, cliOf } from './del.ts';
+import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems } from './del.ts';
+import { memberDel } from '../views/ops/ops.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
@@ -56,6 +57,31 @@ describe('kit DelMenu', () => {
     await settle();
     expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Unknown Failed to fetch');
     expect(document.querySelector('[data-act-del]')).toBeNull();
+  });
+
+  it('a temporary environment renews, expires and deletes through an edit of its service contract (#600 M15p)', async () => {
+    const [rn, ex, dl] = tempEnvItems('orders', 'pr-1', new Date('2026-12-10T08:00:00.123Z'));
+    expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
+    expect(ex.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-10T08:00:00Z' }] } });
+    expect(dl.change).toEqual({ kind: 'service', name: 'orders', edit: { remove_environments: ['pr-1'] } });
+    expect(cliOf(dl.change!)).toBe(`pacto block plan service/orders --set remove_environments='["pr-1"]'`);
+    // the plan the kernel answers is what the dialog says: a destructive delete asks a person before it applies
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'] } as never);
+    const g = await show([rn, ex, dl] as never);
+    g.querySelector<HTMLButtonElement>('[data-del="delete:orders:pr-1"]')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(dl.change);
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('a person clears DestructiveNeedsPerson');
+  });
+
+  it('Remove from the fleet shows the person\'s own command, as Approve does (#600 M15p)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'cluster-member', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const g = await show([memberDel('eu-1', [], 'pacto cluster remove aaaa --registry r')] as never);
+    g.querySelector<HTMLButtonElement>('[data-del="cluster:eu-1"]')!.click();
+    await settle();
+    const d = document.querySelector('[role=dialog]')!;
+    expect(d.querySelector('details.bmore summary')?.textContent).toBe('Or run it yourself');
+    expect(d.querySelector('details.bmore')?.textContent).toContain('pacto cluster remove aaaa --registry r');
   });
 
   it('the builders plan the kernel change pacto block plan takes', () => {

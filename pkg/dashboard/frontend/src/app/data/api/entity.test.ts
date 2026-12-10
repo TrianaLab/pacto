@@ -21,6 +21,7 @@ import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
 import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
+import { memberDel } from '../../views/ops/ops.ts';
 import { isoDlv } from './delivery.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
@@ -429,13 +430,22 @@ describe('the entity pages', () => {
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
     // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too
-    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins' } } as never } });
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
     document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Re-approve eu-prod' });
     expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
     ui.dialog = null;
+    unmount(app);
+    // #600 M15p: the cluster page reads canApprove, so a reader the hub's review does not allow sees Re-approve disabled
+    // with why, never a refusal on submit; Remove from the fleet still opens, with pacto cluster remove as the second way
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: false } } as never } });
+    flushSync();
+    const re = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
+    expect(re.disabled).toBe(true);
+    expect(document.getElementById(re.getAttribute('aria-describedby')!)?.textContent).toContain("hub's review does not let you approve");
+    expect(memberDel('eu-prod', [], removeCommand('aaaa0000', 'ghcr.io/acme/joins')).cli).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
   });
 
   const att = (errors: number, warnings: number) => ({ errors, warnings, info: 0, worst: [] });

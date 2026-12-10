@@ -216,8 +216,8 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 
 // The Remove from the fleet on a member cluster: the kernel plans deleting the cluster-member block; a member
 // with environments placed on it is refused until they move.
-// uses: the environments placed on it, which keep it in the fleet until they move
+// uses: the environments placed on it, which keep it in the fleet until they move; cli: pacto cluster remove, the second way
 // Disconnect a data source: the delete of its source block (#600 M13c2), on its page and on its row in the Data sources zoom
 export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
-export const memberDel = (name: string, envs: string[] = []): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete') });
+export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete'), ...(cli ? { cli } : {}) });

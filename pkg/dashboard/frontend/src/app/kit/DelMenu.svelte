@@ -7,6 +7,7 @@
   // dialog says. extra: more menu items (Copy reference, Show in Audit log) folded into the same "⋯".
   import type { Snippet } from 'svelte';
   import AgentPrompt from '../AgentPrompt.svelte';
+  import Copyable from './Copyable.svelte';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError } from '../../lib/api.ts';
@@ -71,7 +72,7 @@
   <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if r}<div class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}{#if r.cli}<br><span class="mono">{r.cli}</span>{/if}</div>{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto planned it with no refusal{flow.plan.needsPerson?.length ? `; a person clears ${flow.plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
-  <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>
+  <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
   <div class="actions">{#if !refused() && !done}<button type="button" class="btn" data-act="del:{x.key}" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => confirm(x!)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 

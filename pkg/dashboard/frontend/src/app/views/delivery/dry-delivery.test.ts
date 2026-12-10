@@ -39,7 +39,8 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
     expect(edUnplace(d, 'prod', 'prod-eu-1')).toBeNull(); expect(d.envs[1].place).toEqual([]);
     const panel = src('views/delivery/EnvPanel.svelte');
     expect(panel).not.toMatch(/api\.block(Plan|Publish)\(/);
-    expect(panel).not.toContain('<DelMenu');
+    // the one DelMenu here plans a temporary environment's edit of its service contract (#600 M15p), never a platform map edit
+    expect(panel.replace('<DelMenu sm items={t.expired ? [rn] : [rn, ex]} /><DelMenu sm items={[dl]} />', '')).not.toContain('<DelMenu');
   });
 
   it('P2: Build publishes nothing of its own; the one Review and publish carries the one Publish the platform map', () => {

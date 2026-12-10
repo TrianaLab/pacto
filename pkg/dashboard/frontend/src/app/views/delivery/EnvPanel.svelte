@@ -6,7 +6,8 @@
   // goes into the shared ladder draft that Build's Review and publish plans and publishes (pacto block plan
   // ladder/platform-map). The live part is the changes in it, its Stages (each opens its Stage, where its Operations are),
   // its targets and its Audit log. Placements and limits are draft edits too (#600 M15l): nothing here publishes on its
-  // own. The temporary environments are one section: each with its owner and expiry, and the platform map's cap on them.
+  // own. The temporary environments are one section: each with its owner and expiry, and the platform map's cap on them;
+  // Renew, Expire and Delete each plan an edit of the owning service's contract in the dialog every delete opens (#600 M15p).
   import type { Snippet } from 'svelte';
   import GateBtn from './GateBtn.svelte';
   import TokChip from './TokChip.svelte';
@@ -15,6 +16,8 @@
   import GateDialog from './GateDialog.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import { tempEnvItems } from '../../kit/del.ts';
   import { envSummary, gatesOf, mFHref, type MapX } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -82,8 +85,8 @@
   const now = Date.now();
   const T = $derived(temp.map((t): Target => ({ name: t.name, st: t.expired ? 'held' : 'current', why: t.expires ? `${t.expired ? 'expired' : 'expires'} ${t.expires.slice(0, 16).replace('T', ' ')}` : 'no expiry read', group: t.expired ? 'expired' : t.expires && Date.parse(t.expires) - now <= 864e5 ? 'expire soon' : 'later' })));
   const maxLife = $derived(D ? (D.maxLifetime ?? (M?.doc?.maxLifetime as string | undefined) ?? '') : '');
-  const renew = (t: Temp) => promptOf({ kind: 'environment', name: `${t.service} · ${t.name}`, goal: `Renew or expire the temporary environment ${t.name} of ${t.service}`, ev: [`${t.expired ? 'expired' : 'expires'} ${t.expires || 'unknown'}`], codes: t.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto fleet get service:${t.service}`, mcp: 'pacto_fleet_get, then pacto_edit',
-    steps: ['Ask whether anything still runs in it.', 'If it is still used, move environments[].expires forward with pacto_edit; if not, remove the entry so the promoter retires it.', 'Verify with pacto_check and open a pull request.'] });
+  const renew = (t: Temp) => promptOf({ kind: 'environment', name: `${t.service} · ${t.name}`, goal: `Renew or expire the temporary environment ${t.name} of ${t.service}`, ev: [`${t.expired ? 'expired' : 'expires'} ${t.expires || 'unknown'}`], codes: t.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto block plan service/${t.service} --set set_environment_expires='[{"name":"${t.name}","expires":"<time>"}]'`, mcp: 'pacto_fleet_get, then pacto_block_plan', person: true, personAct: `publish the new expiry of ${t.name}`,
+    steps: ['Ask whether anything still runs in it.', 'If it is still used, plan a later expiry with pacto_block_plan (edit set_environment_expires); if not, plan remove_environments so the promoter retires it.', 'Stop before publishing: a person publishes the plan.'] });
 
   // the gates on one step, the one step view (GateDialog with a step): opened over this panel, editing the same draft
   let stepAt = $state<{ r: Rung; from: string; lad: string } | null>(null);
@@ -99,7 +102,7 @@
   <details class="md lm-why" open={first === 'definition'}><summary>Definition</summary><p class="more">A service declares each one in its contract (environments[].lifetime: temporary, with an owner and an expiry). They sit beside the order and the promoter retires each when it expires.</p>
     {#if D}<label class="fld"><span>Longest a temporary environment runs</span><input data-tmp-max="1" value={maxLife} placeholder="no cap, or 14d" autocomplete="off" spellcheck="false" aria-describedby="envp-tmh" onchange={(ev) => edit((x) => edMaxLifetime(x, ev.currentTarget.value))}><small id="envp-tmh">The {MAP_WORDS.doc}'s maxLifetime: the promoter retires one this long after its first Stage, even when its expiry is later.</small></label>{#if err}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{err[0]}</span> {err[1]}</p>{/if}{#if pending}<p class="actions"><a class="btn primary" href="#/build/environments?step=3" data-env-review="1">{MAP_WORDS.review} · {plural(pending, 'change')}</a></p>{/if}{/if}</details>
   <details class="md" open={first === 'live'}><summary>Live state</summary><h3 class="h4">By expiry</h3><EnvGrid id="temporary" envs={T} own />
-    <ul class="rows tmp-l">{#each temp as t (t.name + t.service)}<li data-tmp={t.name}><span class="t1">{t.name}</span><span class="r"><a href="#/services/{encodeURIComponent(t.service)}/contract?env={encodeURIComponent(t.name)}">{t.service}</a></span><span class="s">{t.expires ? `${t.expired ? 'expired' : 'expires'} ${t.expires.slice(0, 16).replace('T', ' ')}` : 'expiry unknown'} · renew or expire it in {t.service}'s contract <AgentPrompt spec={renew(t)} /></span></li>{:else}<li class="more">No temporary environment is running.</li>{/each}</ul></details>
+    <ul class="rows tmp-l">{#each temp as t (t.name + t.service)}<li data-tmp={t.name}><span class="t1">{t.name}</span><span class="r"><a href="#/services/{encodeURIComponent(t.service)}/contract?env={encodeURIComponent(t.name)}">{t.service}</a></span><span class="s">{t.expires ? `${t.expired ? 'expired' : 'expires'} ${t.expires.slice(0, 16).replace('T', ' ')}` : 'expiry unknown'}</span><span class="actions tmp-acts">{#each [tempEnvItems(t.service, t.name)] as [rn, ex, dl] (t.name)}<DelMenu sm items={t.expired ? [rn] : [rn, ex]} /><DelMenu sm items={[dl]} />{/each}<AgentPrompt spec={renew(t)} /></span></li>{:else}<li class="more">No temporary environment is running.</li>{/each}</ul></details>
 {:else if r}{@const name = e?.name ?? r.name}
   <h3 class="h4">Gates on the way in</h3>{#if inc.length}<ul class="rows">{#each inc as [l, from] (l.id + from)}{@const gs = (l.gates[`${from}>${r.id}`] ?? [])}<li><span class="t1">{#if card && !ongate}<a href={mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`)} data-gstep="{l.id}|{from}">{l.name}: from {nm(from)}</a>{:else}<button type="button" class="linkb" data-gstep="{l.id}|{from}" aria-haspopup="dialog" onclick={() => openStep(r, from, l.id)}>{l.name}: from {nm(from)}</button>{/if}</span><span class="s lm-gs">{#if ongate}{#each gs as g (g.type)}<GateBtn {g} {r} {from} onopen={ongate} />{:else}no gate{/each}{:else}{gs.map((g) => GATE_WORDS[g.type]?.short ?? g.type).join(', ') || 'no gate'}{/if}{#if l.held?.[`${from}>${r.id}`]} · waits here {l.held[`${from}>${r.id}`]}{/if}</span></li>{/each}</ul>{:else if ongate && L && gatesOf(L, r).length}<p class="lm-gs">{#each gatesOf(L, r) as g (g.type)}<GateBtn {g} {r} onopen={ongate} />{/each}</p>{:else}<p class="more">None.</p>{/if}
   <details class="md lm-why envp-def" open={first === 'definition'}><summary>Definition</summary>
