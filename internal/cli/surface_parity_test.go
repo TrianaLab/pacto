@@ -536,7 +536,7 @@ func authoringRows() []surfaceRow {
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
 			"offering", "owner", "path", "remove-configuration-refs", "remove-dependencies", "remove-environments", "remove-interfaces", "remove-metadata",
-			"set-environment-values", "set-metadata", "stores-data", "summary", "template", "version", "workload"),
+			"set-environment-expires", "set-environment-values", "set-metadata", "stores-data", "summary", "template", "version", "workload"),
 	)
 }
 
