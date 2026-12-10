@@ -1900,6 +1900,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
   .show-clear { display: inline-flex; align-items: center; min-block-size: 24px; }
   .sp-x { min-inline-size: 24px; min-block-size: 24px; }
   .home-adv a { display: inline-flex; align-items: center; min-block-size: 24px; }
+  .svc-lad .stn a { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; }
 }
 /* the demo's <noscript> block (examples/demo/Makefile inject): shown only with JavaScript off */
 .noscript { max-inline-size: 40rem; padding: var(--sp-8) var(--sp-5); color: var(--c-text); font-family: var(--font-sans); }
