@@ -84,6 +84,13 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 			if err != nil {
 				return err
 			}
+			if route == "refusals" && agentPromptAsked(cmd) {
+				asks, err := refusalAsks(body)
+				if err != nil {
+					return err
+				}
+				return printAgentPrompts(cmd, asks)
+			}
 			// ponytail: JSON for every format; a table per view when people ask for one.
 			return printJSON(cmd, json.RawMessage(body))
 		},
@@ -93,6 +100,9 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 	}
 	if pactomcp.DeliveryReadPaged(route) {
 		addPageFlags(cmd)
+	}
+	if route == "refusals" {
+		addAgentPromptFlag(cmd)
 	}
 	if positionalService[route] {
 		cmd.Use, cmd.Args = route+" [service]", cobra.MaximumNArgs(1)

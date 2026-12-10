@@ -160,6 +160,11 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "refusals", "--registry", e.repo); err != nil || !strings.Contains(out, `"cluster": "us-prod"`) {
 		t.Errorf("%v %s", err, out)
 	}
+	// --agent-prompt turns each coded refusal into its fix_problem prompt.
+	if out, _, err := runRoot(t, e.d, nil, "delivery", "refusals", "--registry", e.repo, "--agent-prompt"); err != nil ||
+		!strings.HasPrefix(out, "Fix a problem Pacto reported\n") || !strings.Contains(out, "on member eu-prod") || strings.Count(out, "\n---\n") != 1 {
+		t.Errorf("agent prompt: %v %s", err, out)
+	}
 	// So does pacto delivery environments --registry, per environment.
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "environments", "--service", "billing", "--registry", e.repo); err != nil || !strings.Contains(out, `"members": [`) {
 		t.Errorf("%v %s", err, out)
