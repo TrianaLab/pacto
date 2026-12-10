@@ -59,9 +59,9 @@ index.html ─► assets/*          the dashboard's Svelte UI, rebuilt with base
   answers never stall the page: the loading counter and the skeletons keep moving.
 - `boot.js` — starts the worker and shims `fetch` for `/api`, `/health`, `/metrics`,
   passing those calls to the worker. `__pactoServe` and `__pactoPersona` keep their
-  names on `window` and return promises. It decides story mode (a bare URL, a
-  `?frame` link or a story the tab started), draws the demo strip outside it and
-  holds the simulated sign-in and person switch (`window.__pactoDemo.setPersona`).
+  names on `window` and return promises. It decides story mode (a bare URL or a
+  `?frame` link) and tells the story through `window.__pactoStoryMode`, and it
+  holds the simulated sign-in and person switch (`window.__pactoSetPersona`).
 - `story/story.js` — the demo story: one agent change in three acts over the real
   dashboard, built by `vite.story.config.js` for the demo only.
 - `source_story.go` — the agent's three requests, run through the engine as the story
@@ -75,7 +75,7 @@ is needed.
 
 A bare `/demo/` opens the story: one agent change in three acts (See, Gate and
 Deliver) over the real dashboard. Any URL with a hash route, such as
-`/demo/#/fleet`, opens the dashboard with the whole story world and no story
+`/demo/#/`, opens the dashboard with the whole story world and no story
 chrome. `?frame=<id>` opens one frame directly and `&short=1` drops the optional
 frame.
 
@@ -94,8 +94,8 @@ refusal. Request 2 publishes 4.3.0. Request 3 asks for a database through the
 postgresql offering, applies dev and staging and records the agent's refused
 approval. Each request appends its Audit log entries to the in-tab registry.
 
-The story drives the dashboard from outside: a detector reads the URL, existing
-`data-testid` values and ARIA state. No dashboard code imports `src/story`, and
+The story drives the dashboard from outside: a detector reads the URL and the
+dashboard's own landmarks (its headings, sections and drawings). No dashboard code imports `src/story`, and
 `src/story/guard.test.ts` fails if the committed `pkg/dashboard/ui` ever contains
 the story.
 

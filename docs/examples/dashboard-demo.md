@@ -14,69 +14,68 @@ and the real Pacto engine, compiled to WebAssembly, in your browser. The demo
 needs no server, and nothing you do leaves the tab.
 
 <a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
-<a href="../../demo/#/fleet" class="md-button">Open the dashboard without the story</a>
+<a href="../../demo/#/" class="md-button">Open the dashboard without the story</a>
 
 The story takes about three minutes. The opening screen states the download
 size the build measured, and the browser keeps a copy afterwards.
 
 ## How the story works
 
-Each screen asks for one action, such as selecting an operation or opening a
-proposal. The demo detects the action, confirms it and waits for you to press
+Each screen asks for one action, such as opening a section or selecting a
+service. The demo detects the action, confirms it and waits for you to press
 **Next** when the result is worth reading. **Skip** performs the action for you.
 **Back** and **Next**, the arrow keys and, on a phone, a swipe move between
 screens. **Esc** leaves the story. The demo bar shows which act you are in.
 
 The agent works for `alice@acme.io`. It has no chat window or panel: you see it
-the way you would see it on your own platform, in the actor lines and in the
-Audit log.
+the way you would see it on your own platform, in the Audit log, where each
+entry reads `agent:refunds-agent on behalf of alice@acme.io`.
 
 ## Act 1: See
 
-1. **The proposal.** The agent proposed payments-api 5.0.0. The contract view
-   marks `POST /v1/refunds` as removed in 5.0.0, and the actor line says an
-   agent proposed it for `alice@acme.io`. Select the operation.
+1. **The proposal.** The agent proposed payments-api 5.0.0. The service's
+   Changes page compares it with 4.2.0, the version that runs, and marks it
+   proposed, not published. Open **What changed**: 5.0.0 removes
+   `/v1/refunds`.
 2. **The callers.** The service page draws who calls payments-api.
    checkout-api accepts `^4.0` and support-portal accepts `^4.1`, and both
-   called it in production. ledger-sync stays unknown because Pacto has no
-   traffic data for it, and the page says how many sources answered. Unknown
-   never counts as safe. Select a caller.
+   called it in production. ledger-sync stays unknown because the source that
+   reads its traffic did not answer. Unknown never counts as safe. Select a
+   caller.
 
 ## Act 2: Gate
 
-1. **The refusal.** Open the proposal from the banner on payments-api. Change
-   analysis refuses it with one code, `DependencyRangeBroken`, names the two
+1. **The refusal.** Open the proposal from the Audit log on payments-api.
+   Changes refuses it with one code, `DependencyRangeBroken`, names the
    services that would break, gives the next command and states that nothing
-   was applied. The Audit log card lists the proposal and the refusal.
-2. **Why it was refused.** Select checkout-api's red mark. The drill shows the
-   range checkout-api accepts on a version axis, the call Pacto saw in
-   production, the digest that runs and who owns it. The shorter story leaves
-   this screen out.
+   was applied. The Audit log lists the proposal and the refusal with its code.
+2. **Why it was refused.** Select checkout-api among the incompatible
+   consumers. Its page shows the range it accepts, where it runs and who owns
+   it. The shorter story leaves this screen out.
 3. **The safe change.** The agent follows the next command and publishes
-   payments-api 4.3.0, which marks the operation deprecated and keeps it.
-   Select the new Audit log entry. The same drawing is clear: 4.3.0 breaks
-   nobody, every owner is told and dev is the next Stage.
+   payments-api 4.3.0, which marks the operation deprecated and keeps it. Press
+   **Check impact of the next version**: 4.3.0 is clear and breaks nobody.
 
 ## Act 3: Deliver
 
 1. **The request.** The agent asks for a database for refunds-worker through
-   the platform's postgresql offering. Open the request from the Offerings
-   page. It chose `size: small` from the fields the offering exposes, and the
-   offering sets the rest.
+   the platform's postgresql offering. The refunds-worker page lists the claim
+   under Infrastructure, and its Audit log records the request and the agent's
+   own approval, refused with `AgentsMayNotApprove`. Open the offering: **What
+   a consumer may set** lists the only fields the agent could choose.
 2. **The approval.** Dev and staging applied on their own. Production waits
-   for a person. The agent tried to approve it and was refused with
-   `AgentsMayNotApprove`. Approve as `alice@acme.io`, and the Audit log records
-   your approval.
+   for a person. Approve as `alice@acme.io`. You have 10 seconds to undo
+   before the decision is signed, and the Audit log records your approval.
 
 ## After the story
 
-The last screen lists the three changes the story made and the platform's
-counts. **Explore freely** removes the story and leaves the full dashboard with
-the same data. **Replay the story** starts again, and **Install Pacto** opens the
+The last screen lists the changes the story made and the platform's counts.
+**Explore freely** removes the story and leaves the full dashboard with the
+same data. **Replay the story** starts again, and **Install Pacto** opens the
 [installation](../installation.md) page.
 
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
 ## Open one screen directly
 
@@ -84,8 +83,8 @@ Add `?frame=` to the demo address with a screen's name: `proposal`,
 `callers`, `refused`, `why`, `published`, `request`, `approve` or `explore`.
 For example, `demo/?frame=refused` opens the refusal. Add `&short=1` for the
 shorter story. A reload reopens the screen you were on. Any address with a
-dashboard route, such as `demo/#/fleet`, opens the dashboard with the whole
-story already played and no story controls.
+dashboard route, such as `demo/#/`, opens the dashboard with the whole story
+already played and no story controls.
 
 ## What is simulated
 
@@ -98,8 +97,8 @@ code. Around them, the demo simulates four things:
   can verify what it signs.
 - **The clock.** The agent's first change is stamped a minute before you open
   the demo. The others are stamped when the story reaches them.
-- **The sign-in.** You act as `alice@acme.io`. When the dashboard asks you to
-  sign in, you can switch person to see who may decide what.
+- **The sign-in.** You act as `alice@acme.io`. **Switch person**, at the foot
+  of the sidebar, shows who may decide what.
 
 The checks on running services use recorded data.
 

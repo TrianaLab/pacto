@@ -6,8 +6,8 @@ Pacto check every new version before it runs. This guide takes a plain service t
 signed published versions and environments Pacto only watches, and shows how
 an environment moves past watching once it has earned it. Every command is on
 this page except the one-time cluster setup for approvals. To preview where
-it leads, press **Play the delivery story** in the
-[live dashboard demo](examples/dashboard-demo.md), which runs in your browser.
+it leads, start the [live dashboard demo](examples/dashboard-demo.md), which
+runs in your browser.
 
 In the cluster, [Flux](glossary.md#flux) does the deploying and Pacto tells it
 which version. Each environment starts on observe, the first level of
