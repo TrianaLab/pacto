@@ -42,7 +42,7 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
   [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed)(.*)/, '/$1$2'],
   [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
-  [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
+  [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
 ];
 
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';

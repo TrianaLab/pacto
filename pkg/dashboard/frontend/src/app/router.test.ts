@@ -15,6 +15,9 @@ describe('the port router', () => {
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/graph' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    // a bare catalog kind lands on its tab of Offerings (#600 M15l D11)
+    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/offerings?tab=interfaces' });
+    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/offerings?tab=adapters' });
     expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
     expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });

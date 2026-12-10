@@ -160,7 +160,7 @@ credentials.
 
 ## Create a service from the dashboard or an agent
 
-With a registry, the dashboard's golden path page carries **Create service**:
+With a registry, the dashboard's golden path page carries **Create a service**:
 
 1. Name the service and pick its owner team, namespace and repository, then
    set the values of each

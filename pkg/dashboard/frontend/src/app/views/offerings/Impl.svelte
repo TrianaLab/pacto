@@ -12,9 +12,14 @@
   import { detailHref, plural } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { bindingEdit, confOf, servesOf, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import { untrack } from 'svelte';
+  import { adapterChoices, bindingEdit, confOf, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
 
-  let { impl, name }: { impl: Implementation; name: string } = $props();
+  // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
+  // environment (#600 M15l D6): the one binding editor, whichever page the row is on
+  let { impl, name, bind = '' }: { impl: Implementation; name: string; bind?: string | null } = $props();
+  // the interface's adapters to pick from, read when the editor opens; a reference can still be typed
+  let choices = $state<AdapterChoice[]>([]);
   const P = $derived(impl.portability);
   // one row per environment: the default binding first, then each environment that overrides it
   const envs = $derived([...new Set(['', ...impl.adapters.map((b) => b.environment ?? '')])]);
@@ -28,8 +33,10 @@
   const cli = $derived(`pacto block plan offering/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
   function open(e: string, b?: Binding) {
     env = e; ref = b?.ref ?? ''; plan = null; refused = null; done = null;
+    void adapterChoices(impl.interface.name).then((c) => (choices = c));
     openDialog({ kind: 'custom', label: `Change the adapter of ${name} in ${e || 'every environment'}`, body: dlg });
   }
+  $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
   async function preview() {
     busy = true; plan = null; refused = null;
     try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
@@ -41,20 +48,20 @@
     try { done = await api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : `Published ${done.ref}.`); }
     catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
-  const spec = $derived(promptOf({ kind: 'offering binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));
+  const spec = $derived(promptOf({ kind: 'adapter binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the adapter binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));
 </script>
 
 {#snippet dlg()}
   <h2 tabindex="-1">Change the adapter <span class="more">{name} · {env || 'every environment'}</span></h2>
-  <div class="form"><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={() => { plan = null; refused = null; }} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></div>
+  <div class="form">{#if choices.length}<label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} onchange={(e) => { ref = e.currentTarget.value; plan = null; refused = null; }}><option value="">{env ? 'the default adapter' : 'pick an adapter'}</option>{#each choices as c (c.ref)}<option value={c.ref}>{c.label}</option>{/each}</select></label>{/if}<label class="fld"><span>{choices.length ? 'Or a reference' : 'Adapter reference'}</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={() => { plan = null; refused = null; }} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></div>
   {#if env}<p class="more">Leave it empty to drop this environment's override: it then uses the default adapter.</p>{/if}
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>
   {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : `Published ${done.ref}.`}</p>
   {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}.{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} Publishing signs it as you.</p>
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
-    <details class="md"><summary>The binding</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
+    <details class="md"><summary>The adapter binding</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
   <p class="more mono">{cli}</p>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the binding</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (!env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the adapter binding</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (!env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <div class="folds"><Fold id="off-impl" open title={`Implements ${impl.interface.name}`}>{#snippet summary()}{plural(impl.adapters.length, 'adapter')} · {P.portable} portable, {P.nonPortable} not portable{/snippet}

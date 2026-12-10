@@ -76,8 +76,9 @@ test.describe('CRUD: offerings and golden paths', () => {
 // import answers its refusal with the code; the live dashboard imports what a trusted publisher signed.
 test.describe('CRUD: interfaces and adapters', () => {
   const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
+    // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
     await open(page, hash);
-    if (kind === 'interface') await view(page).locator('#off-ifaces > summary').click(); // the interfaces fold
+    await view(page).locator(`[data-cat-import="${kind}"]`).first().click();
     await view(page).locator(`[data-icopen="${kind}"]`).first().click();
     const d = dlg(page);
     await expect(d).toContainText(`Import an ${kind}`);
@@ -89,7 +90,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     await closes(page);
   };
   test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
-    await imports(page, '#/offerings', 'interface');
+    await imports(page, '#/offerings?tab=interfaces', 'interface');
   });
   test('[UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it', async ({ page }) => {
     await imports(page, '#/interfaces/postgresql', 'adapter');
@@ -361,7 +362,7 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await d.locator('summary').filter({ hasText: 'As published' }).click();
     await expect(d.locator('pre.code').first(), 'the producer declaration as published').toContainText('kind: Producer', { timeout: 15_000 });
-    await d.locator('[data-prf="values"]').fill('{"package": "ghcr.io/cloudnative-pg/charts/cloudnative-pg:0.24.0"}');
+    await d.locator('[data-prf="type"]').selectOption('chart');
     await d.locator('[data-prplan]').click();
     await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
@@ -895,6 +896,7 @@ test.describe('CRUD: waves', () => {
 // ---- catalogs the installation imports (Where your platform lives) ----
 const catalogDialog = async (page: Page) => {
   await open(page, '#/build/registry');
+  await view(page).locator('[data-cat-import="catalog"]').click();
   await view(page).locator('[data-catopen]').click();
   const d = dlg(page);
   await expect(d).toContainText('Import a catalog');

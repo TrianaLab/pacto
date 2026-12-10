@@ -46,10 +46,13 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: cat });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql', 'xbucket']);
-    expect(cards[0].querySelector('.tag')?.textContent).toBe('declared, publisher ci@acme');
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request (preview)']);
+    // one owner word, the signer apart (D14); one verb for a claim, the card and the page alike (D8); Accept opens the one
+    // accept flow, the create flow's Found pick (D1)
+    expect(cards[0].querySelector('.tag')?.textContent).toBe('declared · signed by ci@acme');
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Use in a service']);
     expect(cards[1].className).toContain('muted');
-    expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/offerings/xbucket?accept=1']);
+    expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/build/new?goal=offer&step=1&use=xbucket']);
+    expect(document.querySelector('.drawer')).toBeNull();
     expect(cards[1].querySelector('dfn.term')?.getAttribute('data-term')).toBe('xrd');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     expect(document.querySelector('[data-partial]')?.textContent).toContain('unknown');
@@ -63,13 +66,15 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.off-grp')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational', 'other']);
     expect(document.querySelector('.off-impl a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
     expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
-    expect(document.querySelector('#off-ifaces a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
+    expect(document.querySelector('#off-ifaces')).toBeNull(); // interfaces are their own tab (D11)
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [], ifaces } });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements cache');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, ifaces: null } });
     expect(document.querySelector('.off-grp')).toBeNull();
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings?tab=interfaces', { catalog: { ...cat, ifaces: null } });
     expect(document.body.textContent).toContain('Pacto could not read the interfaces');
   });
 
@@ -78,13 +83,18 @@ describe('the catalog pages', () => {
     show('#/interfaces/postgresql', { canon });
     expect(document.querySelector('[data-ceedit="interface:postgresql"]')).not.toBeNull();
     expect([...document.querySelectorAll('[data-del]')].map((b) => b.textContent)).toEqual(['Retire interface', 'Delete interface']);
-    expect(document.querySelector('[data-icopen="adapter"]')?.textContent).toBe('Import an adapter');
+    // Import opens Build's one import flow of the kind (D3); the page has the catalog entity layout and its tab crumb (D11)
+    expect(document.querySelector('[data-cat-import="adapter"]')?.getAttribute('href')).toBe('#/build/new?goal=adapter&step=1&iface=postgresql');
+    expect([...document.querySelectorAll('.crumb a, nav[aria-label] a')].map((a) => a.getAttribute('href'))).toContain('#/offerings?tab=interfaces');
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(expect.arrayContaining(['Audit log about postgresql', 'History and what Pacto writes interface/postgresql']));
+    expect(document.querySelector('.ph + .builtby')).not.toBeNull();
   });
 
-  it('lists the golden paths with Create service for a declared one', () => {
+  it('lists the golden paths with a linked title, Details and Create a service for a declared one (D8, D12)', () => {
     show('#/offerings?tab=golden-paths', { catalog: cat });
     expect(document.querySelector('h2.fq')?.textContent).toBe('Which golden paths created the services in the fleet?');
-    expect(document.querySelector('.gpcards .actions a')?.getAttribute('href')).toBe('#/golden-paths/http-service/create');
+    expect(document.querySelector('.gpcards h3 a')?.getAttribute('href')).toBe('#/golden-paths/http-service');
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Details', '#/golden-paths/http-service'], ['Create a service', '#/golden-paths/http-service/create']]);
     expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
   });
 
@@ -341,14 +351,14 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
     expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
     expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next provider version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
+      'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next producer version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
     // no cost read for it: every figure Unknown, never 0
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     expect(document.querySelector<HTMLAnchorElement>('.cost-sec a[href="#/settings"]')?.textContent).toBe('Cloud costs');
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
     expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
     expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');
-    expect(document.querySelector('.howto .off-who')?.textContent).toContain("Crossplane's provider");
+    expect(document.querySelector('.howto .off-who')?.textContent).toContain("Crossplane's producer");
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('What platform teams offer.');
   });
 
@@ -369,26 +379,35 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
-  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+  it('an inferred offering opens the one accept flow, never a drawer of its own (D1)', () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
-    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
-    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
     show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
-    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Review and accept');
+    const acc = document.querySelector('.ph-actions a.btn.primary');
+    expect(acc?.textContent).toBe('Review and accept');
+    expect(acc?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
-    expect([...document.querySelectorAll('.drawer .actions .btn')].map((b) => b.textContent)).toEqual(['Accept and sign', 'Cancel']);
-    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
-    await settle();
-    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
-    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
-    expect(document.querySelector('.drawer .callout.ok')?.textContent).toContain('draft-1');
-    unmount(app!); app = undefined;
-    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
-    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
-    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
-    await settle();
-    expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
+    expect(document.querySelector('.drawer')).toBeNull();
+    expect(declare).not.toHaveBeenCalled();
+  });
+
+  it('carries the service Use an offering started from, on the catalog card and the offering page (D5)', () => {
+    show('#/offerings?svc=gifts', { catalog: cat });
+    expect(document.querySelector('.offcards article .actions a:last-child')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/postgresql?svc=gifts', { page: page() });
+    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
+  });
+
+  it('lists the interfaces and the adapters each in its own tab, each row opening its page (D11)', () => {
+    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['acme/postgresql-cloudnativepg'], offerings: ['postgresql'] }];
+    show('#/offerings?tab=interfaces', { catalog: { ...cat, ifaces } });
+    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Offerings', 'Golden paths', 'Interfaces', 'Adapters']);
+    expect(document.querySelector('[data-cat-list="interfaces"] a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
+    expect(document.querySelector('[data-cat-import="interface"]')?.getAttribute('href')).toBe('#/build/new?goal=interface&step=1');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings?tab=adapters', { catalog: { ...cat, ifaces } });
+    expect([...document.querySelectorAll('[data-cat-list="adapters"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/adapters/acme%2Fpostgresql-cloudnativepg', '#/interfaces/postgresql']);
   });
 
   it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', () => {
@@ -396,7 +415,8 @@ describe('the catalog pages', () => {
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
     expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Accept as golden path']);
+    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1&use=springboot-service');
     expect(document.body.textContent).not.toContain('No golden path named');
   });
 
@@ -404,8 +424,8 @@ describe('the catalog pages', () => {
     const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
     show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Edit', 'Retire golden path', 'Delete golden path', '{ } Code']);
+      'What does http-service start from, and what did it create?', 'How a developer uses it', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Create a service', 'Edit', 'Retire golden path', 'Delete golden path', '{ } Code']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
@@ -416,7 +436,8 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about the catalog');
     expect(document.querySelector('.aud-mini p')?.textContent).toContain('unknown');
     unmount(app!); app = undefined;
+    // lifecycle actions live on the golden path's page only, never in the Create a service wizard (D7)
     show('#/golden-paths/http-service/create', { gp });
-    expect([...document.querySelectorAll('.ph-del')].map((b) => b.textContent)).toEqual(['Retire golden path', 'Delete golden path']);
+    expect(document.querySelectorAll('.ph-del, [data-del]').length).toBe(0);
   });
 });

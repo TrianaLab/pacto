@@ -40,3 +40,20 @@ it('never prefills the owner team with the sentence the list says when several o
   g.querySelector<HTMLButtonElement>('[data-ceedit="offering:postgresql"]')!.click(); await settle();
   expect(document.querySelector<HTMLInputElement>('[role=dialog] [data-cef="team"]')!.value).toBe('');
 });
+
+it('publishes the reviewed plan of the next version by its intent digest, signed as you (#600 M15l D2)', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: 'service:\n  summary: Managed Postgres\n', intentDigest: 'sha256:c', refusals: [] } as never);
+  const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/postgresql:17.1.0', draft: false } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(ContractEdit, { target: g, props: { kind: 'offering', name: 'postgresql', summary: 'Postgres', team: 'data' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-ceedit="offering:postgresql"]')!.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
+  expect(q('label:nth-child(2) span').textContent).toBe('Owner (team)');
+  set(q<HTMLInputElement>('[data-cef="summary"]'), 'Managed Postgres'); flushSync();
+  q<HTMLButtonElement>('[data-ceplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cepub]').click(); await settle();
+  expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': 'Managed Postgres' }, intentDigest: 'sha256:c' });
+  expect(q('[role=status]').textContent).toContain('Published oci://r/postgresql:17.1.0');
+});

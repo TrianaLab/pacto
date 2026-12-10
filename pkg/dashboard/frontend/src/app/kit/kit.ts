@@ -70,7 +70,7 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
   svc: `#/services/${encodeURIComponent(n)}`, team: `#/owners/${encodeURIComponent(n)}`, dom: `#/domains/${encodeURIComponent(n)}`,
-  off: `#/offerings/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
+  off: `#/offerings/${encodeURIComponent(n)}`, gp: `#/golden-paths/${encodeURIComponent(n)}`, iface: `#/interfaces/${encodeURIComponent(n)}`, adp: `#/adapters/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
   src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
 
@@ -130,7 +130,12 @@ export const GLOSS: Record<string, [string, string]> = {
   exact: ['Exact match', 'The running image digest is the one the revision published.'],
   claim: ['Claim', 'A request a team made for an offering, such as a database. The platform provisions it from the offering and the service uses it.'],
   schema: ['Schema', 'The shape a contract follows: its fields, their types and which ones are required.'],
-  provider: ['Provider', 'A Crossplane package that creates resources in one cloud or system, such as provider-aws. It runs on a cluster with its own cloud identity.'],
+  // one term per concept (#600 M15l D9, D14): a producer is the installed package, a provider the service a dependency
+  // resolves to, a binding says which one it is, and the owner is a team while the signer is who signed it
+  producer: ['Producer', 'A package Pacto installs that creates the resources behind an offering. Its type says what it is, such as the Crossplane provider provider-aws. It runs on a cluster with its own cloud identity.'],
+  provider: ['Provider', 'The service a dependency or a claim resolves to: the one that provides what it asks for.'],
+  binding: ['Binding', 'An adapter binding picks the adapter an offering uses in an environment. An identity binding ties a producer to a cloud identity on a cluster.'],
+  owner: ['Owner (team)', 'The team that owns a service or a block. Who signed a version is shown apart, as signed by.'],
   render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
   xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
 };

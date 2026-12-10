@@ -10,16 +10,21 @@
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
+  import AvailEdit from './AvailEdit.svelte';
+  import ImportCanonical from '../offerings/ImportCanonical.svelte';
+  import ImportCatalog from './ImportCatalog.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, CF_IMPORTS, cfGoalHref, cfHref, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
-  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; iface?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
+  let { goal, step, use = '', iface = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
+  // an interface, an adapter or a catalog starts by importing it, a producer by installing it (#600 M15l D3)
+  const imports = $derived(CF_IMPORTS.includes(k) || k === 'producer');
 
   // the draft lives in the session, one goal at a time, so a reload or a step back keeps every choice
   // svelte-ignore state_referenced_locally
@@ -34,9 +39,11 @@
   const starters = $derived(cfStarters(k));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
   // src:id names one source exactly (run:postgres-legacy, a running release)
+  // (every Accept button lands here with ?use=, #600 M15l D1: it replaces an older pick the session kept, once per address)
   const named = (x: CfPick) => x.id === use || `${x.src}:${x.id}` === use;
-  const useIt = $derived(use && !d.pick ? found.find(named) ?? starters.find(named) : undefined);
-  $effect(() => { const it = useIt; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
+  const useIt = $derived(use ? found.find(named) ?? starters.find(named) : undefined);
+  let usedFor = '';
+  $effect(() => { const it = useIt; if (it && use !== usedFor) { usedFor = use; d.tab = it.src === 'starter' ? 'starter' : 'found'; if (!(d.pick && named(d.pick))) { touched.name = false; d.name = ''; pick(it); } } });
 
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   const gated = $derived(builds && step > 1 && !d.pick && !useIt);
@@ -48,8 +55,8 @@
   let taken = $state<boolean | null>(null);
   let tseq = 0;
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
-  // a new offering's first publish names its owner
-  const errs = $derived(builds ? cfErrs(d, k === 'offer' && taken === false) : []);
+  // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
+  const errs = $derived(builds ? cfErrs(d, taken === false, taken === true) : []);
   const shows = (e: { f: string; step: number }) => touched[e.f] || tried[e.step];
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
 
@@ -133,14 +140,18 @@
     <div class="cf-done"><section><h3 class="h4">Recreate this with an agent</h3><p class="more">The whole draft and the next tool call, for any agent with the Pacto tools.</p><AgentPrompt {spec} /></section><section><h3 class="h4">CLI</h3><pre class="code cf-cli">pacto block publish {kind}/{nm} --intent {plan?.intentDigest}</pre></section><section><h3 class="h4">Code</h3><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{cfYaml(d, plan?.declarations)}</pre></section></div>
     <div class="actions">{#if k === 'offer'}<a class="btn primary" href="#/offerings">See it in the catalog</a>{:else}<a class="btn primary" href="#/build">Back to your platform</a>{/if}<button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div></section>
 {:else}
-  <CfStepper goal={k} step={at} />
+  {#if !imports}<CfStepper goal={k} step={at} />{/if}
   {#if gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
-  {#if !builds}
+  {#if imports}
+    <!-- an interface, an adapter or a catalog starts by importing it, a producer by installing it (#600 M15l D3): the one entry of each kind -->
+    <h2 id="cf-h" tabindex="-1">{label}</h2><p class="more">{#if k === 'catalog'}Pacto reads another installation's signed catalog beside the starter catalog it ships, and judges every entry by the publishers you trust.{:else if k === 'producer'}Producers are installed on the clusters Pacto reads, with their own cloud identity, from Data sources.{:else}Pacto copies another installation's published {k} into your registry by digest, after it checks who signed it.{/if}</p>
+    <div class="actions">{#if k === 'catalog'}<ImportCatalog /><a class="btn" href="{cfHref('offer', 1)}" data-cfstarters="1">Start from the starter catalog</a>{:else if k === 'producer'}<a class="btn primary" href={cfGoalHref('producer')}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} {iface} />{/if}</div>
+  {:else if !builds}
     <CfOther goal={k as 'environment' | 'gate' | 'agent'} {kind} step={at} {map} clusters={joins} bind:rail={other} />
   {:else if at === 1}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">{k === 'offer' ? 'Pick what Pacto found running, a starter or point to your own.' : 'Pick a template Pacto found, a starter or point to your own.'}</p>
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
-      <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') ? '' : taken == null ? '' : taken ? `a new version of ${d.name}` : '✓ free in the catalog'}</small></label>{@render ferr('name')}</section>{/if}
+      <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') || taken !== false ? '' : '✓ free in the catalog'}</small></label>{@render ferr('name')}{#if taken}<p class="more"><a href={k === 'offer' ? `#/offerings/${encodeURIComponent(d.name)}` : `#/golden-paths/${encodeURIComponent(d.name)}`} data-cfedit="1">Open {d.name} and change it with Edit</a></p>{/if}</section>{/if}
     <div class="cf-tabs" role="tablist" aria-label="Start from">
       <button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button><button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">{starters.length}</span></button><button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>
     </div>
@@ -161,10 +172,11 @@
         {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
         {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{items.length}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
+        <p class="more">Starters come from the catalog Pacto ships. <a href={cfHref('catalog', 1)} data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
-        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if k === 'offer'}<span class="cf-card-f"><button type="button" class="cf-quick" data-cfquick="{it.src}|{it.id}" aria-label="Publish with defaults: {it.title}" onclick={() => { pick(it); location.hash = cfHref(k, 4); }}>Publish with defaults</button></span>{/if}</li>{/each}</ul>
+        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/each}</ul>
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">of {fmt(releases.total)}</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first {fmt(releases.length)} of {fmt(releases.total)} running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={() => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) pick(cfRunPick(r)); }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>Nothing matches. Try "Not listed?"</p>
       {/if}
@@ -176,8 +188,8 @@
     <label class="fld"><span>Version</span><input data-cff="version" bind:value={d.version} oninput={() => (touched.version = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-version" aria-invalid={fe('version') ? 'true' : undefined}><small>MAJOR.MINOR.PATCH, above the newest Pacto holds for {nm}</small></label>{@render ferr('version')}
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
-    {#if k === 'offer'}<p class="more">{nm} is available in every environment your platform can create it in, to the teams you name below. <a href="#/build">See where it is available</a></p>{/if}
-    <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} oninput={() => (touched.owner = true)} placeholder="Type a team" autocomplete="off" aria-describedby="cf-e-owner" aria-invalid={fe('owner') ? 'true' : undefined}><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? `The team that owns it. ${k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one; a new version keeps the owner Pacto read.` : 'Pacto could not read the teams: type one.'}</small></label>{@render ferr('owner')}
+    {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} /></section>{/if}
+    <label class="fld"><span>Owner (team)</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} oninput={() => (touched.owner = true)} placeholder="Type a team" autocomplete="off" aria-describedby="cf-e-owner" aria-invalid={fe('owner') ? 'true' : undefined}><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? `The team that owns it. ${k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one.` : 'Pacto could not read the teams: type one.'}</small></label>{@render ferr('owner')}
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
     <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
@@ -196,7 +208,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto renders it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
-    <section class="cf-p"><h2 class="h4">Available in</h2><p>{#if k === 'offer'}<span class="more">every environment your platform can create it in</span>{:else}<span class="more">the ladders its services follow</span>{/if}</p><p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
+    <section class="cf-p"><h2 class="h4">Available in</h2><p>{#if k === 'offer'}<span class="more">the environments you pick in Where and who</span>{:else}<span class="more">the ladders its services follow</span>{/if}</p><p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
     <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={shownErrs.length ? 'bad' : 'ok'}>{#if shownErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(shownErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${plural(bad.length, 'check')} ${bad.length === 1 ? 'waits' : 'wait'} for your choices` : ''}{/if}</p>{#if shownErrs.length}<ul class="cf-res">{#each shownErrs as e (e.f)}<li><button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={() => { setSheet(false); if (e.step !== at) location.hash = cfHref(k, e.step); queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${e.f}"], [data-cftab="found"]`)?.focus()); }}>{e.msg}</button></li>{/each}</ul>{/if}</section>
     <div class="cf-rail-a"><AgentPrompt {spec} /><span class="more">The whole draft, for an agent. The same YAML is under Code at the top.</span></div>
   </aside>

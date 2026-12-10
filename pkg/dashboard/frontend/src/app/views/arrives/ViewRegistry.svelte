@@ -15,11 +15,10 @@
   import { kindWord } from '../../data/api/audit.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import ImportCatalog from './ImportCatalog.svelte';
   import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
+  import { cfHref, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
   let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [] }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
   // delItems for build/registry: remove each catalog a block was imported from; the kernel answers what
@@ -43,7 +42,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><ImportCatalog /><DelMenu items={dels} />{/snippet}</PageHeader>
+<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><DelMenu items={dels} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What does your registry hold?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}

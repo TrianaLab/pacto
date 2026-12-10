@@ -10,8 +10,6 @@
   import Station from '../../kit/Station.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import BuiltBy from './BuiltBy.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
-  import { gpDel } from '../../kit/del.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
@@ -29,7 +27,6 @@
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   const sig = $derived(sigOf(t?.signature?.status));
-  const del = $derived(gpDel(name, (t?.createdServices?.items ?? []).map((v) => v.label), t?.createdServices?.total, gp?.d.service.currentRevision?.version ?? ""));
   const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
 
   // a name to start from, as the form starts on one: the person renames it before publishing
@@ -129,13 +126,13 @@
   <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
 {:else if res}
   <Crumb parts={crumbs} />
-  <PageHeader title="Create a service" {code}>{#snippet actions()}<DelMenu items={del} />{/snippet}</PageHeader>
+  <PageHeader title="Create a service" {code} />
   <BuiltBy />
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {resSvc} 0.1.0 {res.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if res.published}its contract is in <span class="mono">{res.published}</span>{res.signed ? ', signed by you' : ''}{:else if res.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if res.appearsWithin}{' '}The fleet shows it within {res.appearsWithin}.{/if}</p><div class="actions">{#if res.acceptUrl}<a class="btn primary" href={res.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {resSvc}</a>{/if}{#if res.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
   <Cli s={res.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
-  <PageHeader title="Create a service" {code}>{#snippet actions()}<DelMenu items={del} />{/snippet}</PageHeader>
+  <PageHeader title="Create a service" {code} />
   <BuiltBy />
   <Fig question="What will exist after you publish?" answer="The first contract of a new service, under your identity: declared at 0.1.0 with nothing delivered.">
     <div class="flow"><Station name="{gp.d.entity.label} {ver}" sub="golden path · {sig}" state={sig === 'signed' ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{svc.trim() || 'your service'} 0.1.0" sub="contract in {plan?.plan?.bundleRepo || repository.trim() || 'the registry'}" state="inferred" /><span class="arrow dash"></span><Station name="Stages" sub="nothing delivered yet" state="unknown" /></div>

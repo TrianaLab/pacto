@@ -44,7 +44,7 @@ usecases:
     title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
     kind: write
     routes: [offerings, offering, offering-create]
-    actions: [Request (preview), Use in a service, Use an offering, See the contract change, Back, Details of]
+    actions: [Use in a service, Use an offering, See the contract change, Back, Details of]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]

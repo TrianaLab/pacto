@@ -10,7 +10,7 @@ import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
-import { fmt, plural, withQ, complianceTone } from '../../kit/kit.ts';
+import { fmt, plural, withQ, complianceTone, detailHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 
@@ -299,12 +299,14 @@ export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () =
 // ── The palette's index ──
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under its
 // groups (PAL_G) and replace the previous search's hits. Actions and recent items stay as they are.
-const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering' };
+// a golden path is a service with a template, and each catalog kind opens its own page (#600 M15l D15)
+const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter' };
+const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'iface', Adapter: 'adp' };
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
-export const paletteItem = (e: Ref): PaletteItem => ({
-  k: e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service',
-  t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner),
-});
+export const paletteItem = (e: Ref): PaletteItem => {
+  const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+};
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
@@ -345,7 +347,7 @@ export function installPalette(wait = 200) {
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
     palT = setTimeout(async () => {
-      const [ents, stages, advs] = s.length < 2 ? [[], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s)]);
+      const [ents, stages, advs] = s.length < 2 ? [[], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s)]);
       const hits = [...ents, ...stages, ...advs];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));

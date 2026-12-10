@@ -73,3 +73,17 @@ it('lists the rebinds over live resources and the consumer lines of a change', (
   expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('1 live resource keep the old adapter');
   expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning EXTENSION_NOT_APPLIED');
 });
+
+it('opens the one binding editor from a binding row elsewhere, with the interface\'s adapters to pick from (#600 M15l D6)', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Impl as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
+  expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql in prod' });
+  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['the default adapter', 'aws-rds']));
+  // and a binding row on an interface or adapter page opens it there
+  const canon = { kind: 'adapter', n: 'aws-rds', key: 'k', v: '1.0.0', cat: '', fam: '', summary: '', asOf: '', partial: false, unread: [], facts: { interface: 'postgresql', offerings: ['postgresql'] }, bindings: [{ offering: 'postgresql', b: bnd('aws-rds', 'prod', 'unknown') }] };
+  const t = at(ViewCanonical as never, { canon, name: 'aws-rds', kind: 'adapter' });
+  expect(t.querySelector('[data-bind-open]')?.getAttribute('href')).toBe('#/offerings/postgresql?bind=prod');
+});

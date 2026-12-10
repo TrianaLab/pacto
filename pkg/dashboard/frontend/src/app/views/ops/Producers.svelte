@@ -67,7 +67,8 @@
   const nameOf = (r: string) => r.split('/').pop()?.split(/[:@]/)[0] ?? '';
   const typeOf = (r: string, n: string) => (/\/charts?\//.test(r) ? 'chart' : /^function-/.test(n) ? 'function' : /^configuration-/.test(n) ? 'configuration' : 'provider');
   const inst = $state<Flow>(fresh());
-  let instOpen = $state(false);
+  // Install a producer in Build's Create opens here with ?install=1 (#600 M15l D3): the one install flow
+  let instOpen = $state(new URLSearchParams(location.hash.split('?')[1] ?? '').get('install') === '1');
   const instChange = $derived({ kind: 'producer', name: nameOf(ref.trim()), values: { type: typeOf(ref.trim(), nameOf(ref.trim())), package: ref.trim(), install: chosen.map((member) => ({ member })) } });
   const instCli = $derived(`pacto block plan producer/${nameOf(ref.trim()) || '<name>'} --values-json '${JSON.stringify({ package: ref.trim(), install: chosen.map((member) => ({ member })) })}'`);
   const toggle = (c: string, on: boolean) => { pick = on ? [...new Set([...chosen, c])] : chosen.filter((x) => x !== c); inst.plan = null; inst.refused = null; };
@@ -82,17 +83,22 @@
   const instSpec = $derived(promptOf({ kind: 'producer', name: nameOf(ref.trim()) || 'a producer', goal: `Install ${nameOf(ref.trim()) || 'a Crossplane package'} on ${chosen.join(', ') || 'a cluster'}, pinned by digest`, cmd: instCli, mcp: 'pacto_block_plan {kind: producer}, then pacto_block_publish', person: true, personAct: 'publish the install',
     steps: ['Plan the producer install with pacto_block_plan; the package must be pinned by digest and its publisher trusted.', 'A person publishes it; the producer installer applies it on every chosen cluster.', 'Read the install detail with pacto_block_get {detail: install}: the producer is installed on every chosen cluster.'] }));
 
-  // Edit (the values you set, as JSON, over the newest declaration) and Upgrade (a new package by reference)
+  // Edit (its type and the clusters it installs on, as form fields like Install, over the newest declaration: #600 M15l
+  // D14) and Upgrade (a new package by reference)
   let cur = $state<{ name: string; ref: string; mode: 'edit' | 'upgrade' } | null>(null);
-  let values = $state(''), pkg = $state('');
+  let pkg = $state('');
+  let edType = $state(''), edCls = $state<string[]>([]);
+  let was = { type: '', cls: '' };
   let published = $state<string | null>(null);
   const ed = $state<Flow>(fresh());
-  const parsed = $derived.by(() => { try { const v = JSON.parse(values || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null; } catch { return null; } });
+  // only what changed is set; nothing changed is no plan
+  const parsed = $derived.by(() => { const v: Record<string, unknown> = {}; if (edType && edType !== was.type) v.type = edType; if (edCls.length && [...edCls].sort().join() !== was.cls) v.install = edCls.map((member) => ({ member })); return Object.keys(v).length ? v : null; });
   const edChange = $derived(cur?.mode === 'upgrade' ? { kind: 'producer', name: cur.name, values: { package: pkg.trim() } } : { kind: 'producer', name: cur?.name ?? '', values: parsed ?? {} });
-  const edCli = $derived(`pacto block plan producer/${cur?.name ?? '<name>'} --values values.json`);
+  const edCli = $derived(cur?.mode === 'upgrade' ? `pacto block plan producer/${cur.name} --values-json '${JSON.stringify({ package: pkg.trim() })}'` : `pacto block plan producer/${cur?.name ?? '<name>'} --values-json '${JSON.stringify(parsed ?? {})}'`);
   function open(x: { name: string; ref: string }, mode: 'edit' | 'upgrade') {
     member = null; cur = { ...x, mode }; published = null; Object.assign(ed, fresh());
-    values = '{\n  \n}'; pkg = det[x.name]?.package ?? '';
+    pkg = det[x.name]?.package ?? '';
+    const d0 = det[x.name]; edType = d0?.package ? typeOf(d0.package, x.name) : ''; edCls = (d0?.clusters ?? []).map((c) => c.member); was = { type: edType, cls: [...edCls].sort().join() };
     openDialog({ kind: 'custom', label: mode === 'upgrade' ? `Upgrade ${x.name}` : `Edit producer ${x.name}`, body: dlg });
     if (mode === 'upgrade') void planOf(ed, $state.snapshot(edChange));
     else if (x.ref) api.blockGet({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
@@ -148,8 +154,9 @@
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}<h2 tabindex="-1">Edit producer <span class="more">{cur.name}</span></h2>
-    <div class="form"><label class="fld"><span>Values to set, JSON <span class="more">type, package, dependencies, install, identity or hosted</span></span><textarea class="code" data-prf="values" rows="6" spellcheck="false" autocomplete="off" bind:value={values} oninput={() => { ed.plan = null; ed.refused = null; }} aria-invalid={parsed ? undefined : 'true'}></textarea></label></div>
-    {#if !parsed}<p class="more" role="alert">The values are one JSON object.</p>{/if}
+    <div class="form"><label class="fld"><span>Type</span><select data-prf="type" bind:value={edType} onchange={() => { ed.plan = null; ed.refused = null; }}>{#if !edType}<option value="">as published</option>{/if}{#each ['provider', 'function', 'configuration', 'chart'] as t2 (t2)}<option value={t2}>{t2 === 'provider' ? 'Crossplane provider' : t2 === 'chart' ? 'Helm chart' : `Crossplane ${t2}`}</option>{/each}</select></label>
+      <fieldset class="fld"><legend>Clusters: hub and members</legend>{#if cls}{#each cls as c (c)}<label class="chk"><input type="checkbox" data-prf-cl={c} checked={edCls.includes(c)} onchange={(e) => { edCls = e.currentTarget.checked ? [...new Set([...edCls, c])] : edCls.filter((x) => x !== c); ed.plan = null; ed.refused = null; }}> {c}{c === hub ? ' (control plane)' : ''}</label>{/each}{:else}<p class="more">Pacto could not read the clusters, so where it can install is unknown.</p>{/if}</fieldset></div>
+    {#if !parsed}<p class="more">Change the type or the clusters to plan the next declaration. A new package is an Upgrade.</p>{/if}
     <details class="md"><summary>As published</summary><pre class="code">{published ?? 'Pacto is reading the published declaration…'}{#if published === ''}Pacto could not read the published declaration, so it is unknown here.{/if}</pre></details><p class="more">Only the fields you set change; everything else stays as published.</p>
     {@render flow(ed, 'Publish', () => publishOf(ed, $state.snapshot(edChange)))}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
@@ -184,21 +191,21 @@
   <div class="actions">{#if !inst.plan && !inst.done}<button type="button" class="btn primary" data-pigo="1" disabled={inst.busy} onclick={() => planOf(inst, $state.snapshot(instChange))}>Plan the install</button>{/if}<AgentPrompt spec={instSpec} /></div>
 </details>
 
-<h3 class="h4">Cloud identity <span class="more">Pacto never holds cloud credentials</span></h3><p class="more">Each <Term k="provider" text="provider" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
+<h3 class="h4">Cloud identity <span class="more">Pacto never holds cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
 {#if !withId.length}<p class="more">{page && Object.keys(det).length === (page.blocks?.length ?? 0) ? 'No producer names a cloud identity yet.' : 'Pacto is reading the cloud identity of each producer…'}</p>
 {:else}
-  <div class="form ci-pick"><label class="fld"><span><Term k="provider" text="Provider" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
+  <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">
     <div class="form"><label class="fld"><span>{prov} on {cl} binds to</span><select data-ci="mode" bind:value={src}>{#each SOURCES[id.cloud] ?? [] as [v, l] (v)}<option value={v}>{l}</option>{/each}<option value="Secret">a static credential (not recommended)</option></select></label><label class="fld"><span>{PRINCIPAL[id.cloud] ?? 'Principal'}</span><input data-ci="arn" bind:value={principal} autocomplete="off" spellcheck="false"></label></div>
     {#if src === 'Secret'}<p class="callout warn"><b>Long-lived secret; prefer workload identity.</b> The key comes from your secrets store, never from Pacto, and the ProviderConfig reads it as a Secret reference.</p>{/if}
     <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{id.account ? ` · account ${id.account}` : ''}</span></h4>{#if id.policy}<pre class="code ci-pol">{JSON.stringify(id.policy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
     <details class="md"><summary>ProviderConfig on {cl}</summary><pre class="code">{id.providerConfig}</pre></details>
     <details class="md"><summary>Terraform and CLI</summary><pre class="code">{[id.snippets.Terraform, id.snippets.CLI].filter(Boolean).join('\n\n')}</pre></details>
-    {@render flow(ci, `Publish the binding on ${cl}`, () => publishOf(ci, $state.snapshot(ciChange)))}
-    <div class="actions">{#if changed && !ci.plan && !ci.done}<button type="button" class="btn primary" data-ciplan="1" disabled={ci.busy} onclick={() => planOf(ci, $state.snapshot(ciChange))}>Plan the binding</button>{/if}<button type="button" class="btn" data-cicheck="{prov}|{cl}" onclick={() => (checked = id!.check)}>Check the identity</button><AgentPrompt spec={ciSpec} /></div>
+    {@render flow(ci, `Publish the identity binding on ${cl}`, () => publishOf(ci, $state.snapshot(ciChange)))}
+    <div class="actions">{#if changed && !ci.plan && !ci.done}<button type="button" class="btn primary" data-ciplan="1" disabled={ci.busy} onclick={() => planOf(ci, $state.snapshot(ciChange))}>Plan the identity binding</button>{/if}<button type="button" class="btn" data-cicheck="{prov}|{cl}" onclick={() => (checked = id!.check)}>Check the identity</button><AgentPrompt spec={ciSpec} /></div>
     {#if checked}<p class="more ci-res" role="status">Export the policy attached to the identity on {cl} as attached.json, then run <code>{checked}</code>: it compares it with the generated one, action by action.</p>{/if}
   </div>{/if}
 {/if}
-<h3 class="h4">Pacto's own access</h3><p class="more">Pacto may create only the <Term k="claim" text="claims" /> of accepted offerings{used.length ? ` (${used.join(', ')})` : ''}: a ClusterRole limited to those kinds; Crossplane's <Term k="provider" text="providers" /> create the cloud resources with their own identity.</p>
+<h3 class="h4">Pacto's own access</h3><p class="more">Pacto may create only the <Term k="claim" text="claims" /> of accepted offerings{used.length ? ` (${used.join(', ')})` : ''}: a ClusterRole limited to those kinds; Crossplane's <Term k="producer" text="producers" /> create the cloud resources with their own identity.</p>
 <dl class="kv prod-inst-id"><dt>installer</dt><dd><span class="mono">pacto-producer-installer</span>: a separate role a person grants; it applies the producers a person published</dd><dt>agents</dt><dd>an agent prepares the install; a person who holds the role confirms it</dd></dl>
 {#if aud}<AuditSection {...aud} ref="source/crossplane" fold />{/if}

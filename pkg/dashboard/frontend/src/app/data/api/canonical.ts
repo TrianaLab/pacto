@@ -72,6 +72,33 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
   });
 }
 
+// The published declaration of an interface or adapter for its Code view (#600 M15l D11): its block's newest reference
+// and the code detail of it; null when Pacto could not read either (the page then shows no Code button)
+export type CanonCode = { ref: string; text: string } | null;
+export function readCanonCode(kind: 'interface' | 'adapter', name: string): Promise<CanonCode> {
+  return cached(`canonical:code:${kind}:${name}`, async () => {
+    const b = ((await api.blockList({ kind })).blocks ?? []).find((x) => x.name === name || x.name === name.slice(name.lastIndexOf('/') + 1));
+    if (!b) return null;
+    const d = await api.blockGet({ ref: b.ref, detail: 'code' });
+    return d.declarations ? { ref: b.ref, text: d.declarations } : null;
+  }).catch(() => null);
+}
+
+// The adapters an offering may bind for an interface (#600 M15l D6), as the binding editor offers them: each adapter the
+// interface names, with the reference of its newest block, and every other reference a binding of it already uses.
+// Empty when Pacto could not read them: the editor then takes a reference typed by hand.
+export type AdapterChoice = { label: string; ref: string };
+export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
+  return cached(`canonical:choices:${iface}`, async () => {
+    const [c, l] = await Promise.all([readCanonical('interface', iface).catch(() => null), api.blockList({ kind: 'adapter' }).catch(() => null)]);
+    const tail = (k: string) => k.slice(k.lastIndexOf('/') + 1);
+    const out: AdapterChoice[] = [];
+    for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) out.push({ label: tail(k), ref: b.ref }); }
+    for (const x of c?.bindings ?? []) if (x.b.ref && !out.some((o) => o.ref === x.b.ref)) out.push({ label: x.b.adapter ? tail(x.b.adapter) : x.b.ref, ref: x.b.ref });
+    return out;
+  }).catch(() => []);
+}
+
 // The categories and families the filters offer, from the interfaces read, sorted.
 export function facetsOf(ifaces: readonly Iface[] | null): { cats: string[]; fams: string[] } {
   const s = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();

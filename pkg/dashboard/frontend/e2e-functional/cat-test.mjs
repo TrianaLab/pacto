@@ -26,7 +26,7 @@ if (ENV.REAL) {
     await go('#/offerings'); await p.waitForSelector('.offcards article', { timeout: 20000 });
     const cardNames = await p.locator('.offcards article h3 a').allTextContents(); const cards = await p.locator('.offcards article').allTextContents();
     ok(cardNames.length > 0 && !cards.some((t) => /\bdraft\b/.test(t)), `Offerings: ${cardNames.length} cards from the fleet, none a browser draft (${cardNames.join(', ')})`);
-    ok(await p.locator('.offcards article.muted a:has-text("Request")').count() === 0 && await p.locator('.offcards article.muted a:has-text("Review and accept")').count() >= 1, 'inferred offerings are muted, for review only, never requestable');
+    ok(await p.locator('.offcards article.muted a:has-text("Use in a service")').count() === 0 && await p.locator('.offcards article.muted a:has-text("Review and accept")').count() >= 1, 'inferred offerings are muted, for review only, never requestable');
     ok(await p.getAttribute('.bk-newo', 'href') === '#/build/new?goal=offer&step=1', `a new offering is drafted in the builder (${S.story})`);
     await go(`#/offerings/postgresql/create?step=0&svc=${svc}`); await p.waitForSelector('.pk li', { timeout: 20000 });
     const names = await p.locator('.pk li .pk-t b').allTextContents();

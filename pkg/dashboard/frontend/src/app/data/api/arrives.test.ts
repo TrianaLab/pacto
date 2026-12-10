@@ -740,6 +740,43 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('opens the one accept flow with the found item picked over an older pick, and refuses a name already declared (#600 M15l D1, D2, D14)', () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect(document.body.querySelector('#cf-ph')?.textContent).toContain('xbucket');
+    expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
+    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    // one path to review: nothing publishes with defaults past the version and owner steps
+    expect(document.body.querySelector('[data-cfquick]')).toBeNull();
+    unmount(app);
+    const d = { ...cfNew('golden-path'), name: 'springboot', pick: cfFound('golden-path', CAT as never)[0] };
+    expect(cfErrs(d, false, true).map((e) => [e.step, e.code])).toEqual([[1, 'NameTaken']]);
+    // a golden path published for the first time names its owner team too
+    expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
+  });
+
+  it('gives the interface, adapter and catalog goals their one Import, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
+    sessionStorage.clear();
+    const goal = (k: string) => goalOf(new URLSearchParams({ goal: k }))!;
+    const a = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=adapter&step=1&iface=postgresql'), goal: goal('adapter'), step: 1, iface: 'postgresql' } });
+    flushSync();
+    expect(document.body.querySelector('#cf-h')?.textContent).toBe('Add an adapter');
+    expect(document.body.querySelector('[data-icopen="adapter"]')).not.toBeNull();
+    expect(document.body.querySelector('.cf-stepnav')).toBeNull();
+    unmount(a); document.body.innerHTML = '';
+    const c = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=catalog&step=1'), goal: goal('catalog'), step: 1 } });
+    flushSync();
+    expect(document.body.querySelector('[data-catopen]')).not.toBeNull();
+    expect(document.body.querySelector('[data-cfstarters]')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1');
+    unmount(c); document.body.innerHTML = '';
+    const o = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    (document.body.querySelector('[data-cftab="starter"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cfremote]')?.getAttribute('href')).toBe('#/build/new?goal=catalog&step=1');
+    unmount(o);
+  });
+
   it('says where each registry version runs from the digest each Stage runs, partial when the Stages read is', () => {
     const r = runsOf({ environments: [{ environment: 'prod', pointer: 'sha256:a' }, { environment: 'prod', pointer: 'sha256:a' }, { environment: 'test', pointer: 'sha256:a' }, { environment: 'dev' }], completeness: 'partial' });
     expect(r).toEqual({ by: { 'sha256:a': ['prod', 'test'] }, partial: true });
@@ -763,7 +800,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).toContain('ledger 3.0.0');
     (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
     flushSync();
-    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
+    // every kind has its one entry in Create (#600 M15l D3): the six goals, interface, adapter, producer and catalog, and settings
+    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(11);
+    expect([...document.body.querySelectorAll('.menu-pop [role=menuitem]')].find((a) => a.textContent?.startsWith('Install a producer'))?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
     unmount(app);
   });
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {

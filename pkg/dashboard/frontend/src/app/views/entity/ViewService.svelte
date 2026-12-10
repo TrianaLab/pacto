@@ -35,6 +35,7 @@
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
+  import { useOfferingHref } from '../../data/api/offerings.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import { neighbourhood } from '../../iso/scenes.ts';
@@ -79,7 +80,8 @@
     left: m.consumers.map((c): FocusNode => ({ label: c.name, sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: 'calls' } })),
     right: m.deps.map(depNode),
   });
-  const useHref = $derived(m.claims[0] ? `#/offerings/${encodeURIComponent(m.claims[0].offering)}/create?step=0&svc=${encodeURIComponent(m.name)}` : withQ('#/offerings', { svc: m.name }));
+  // Use an offering: the one picker, carrying this service (#600 M15l D5)
+  const useHref = $derived(useOfferingHref(m.name));
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>

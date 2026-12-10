@@ -39,11 +39,16 @@ it('lists each producer per cluster and edits, upgrades and deletes it through p
   expect(g.querySelector('.prod-cl')!.textContent).toMatch(/hub: healthy[\s\S]*eu: missing, needed/);
   g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
   expect(q('details pre.code').textContent).toContain('name: cnpg');
-  set(q<HTMLTextAreaElement>('[data-prf="values"]'), '{"package": "oci://r/cnpg:1.1.0"}'); flushSync();
+  // Edit is a form like Install (#600 M15l D14): the type and the clusters, starting from what it declares; only what
+  // changed is planned, and nothing changed plans nothing
+  expect(q<HTMLSelectElement>('[data-prf="type"]').value).toBe('provider');
+  expect(q<HTMLButtonElement>('[data-prplan]').disabled).toBe(true);
+  expect(document.querySelector('[role=dialog] textarea')).toBeNull();
+  const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
   q<HTMLButtonElement>('[data-prplan]').click(); await settle();
-  expect(plan).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { package: 'oci://r/cnpg:1.1.0' } });
+  expect(plan).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { install: [{ member: 'hub' }] } });
   q<HTMLButtonElement>('[data-prpub]').click(); await settle();
-  expect(pub).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { package: 'oci://r/cnpg:1.1.0' }, intentDigest: 'sha256:p' });
+  expect(pub).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { install: [{ member: 'hub' }] }, intentDigest: 'sha256:p' });
   ui.dialog = null; flushSync();
   g.querySelector<HTMLButtonElement>('[data-prup="cnpg"]')!.click(); await settle();
   expect(q<HTMLInputElement>('[data-prf="package"]').value).toBe(DET.package);

@@ -109,7 +109,8 @@ func contactsOrdered(list []any) []yaml.Node {
 // LifecycleDraft is the next version of the contract raw under c, on day
 // now: a retire marks the service deprecated (unless it already is) and
 // sunset on that day; each edit path sets service.lifecycle.<field> (null
-// drops it) or drops dependencies.<name> (only null). The minor version is
+// drops it) or drops dependencies.<name> (null; a golden path also adds one
+// with its ref and compatibility). The minor version is
 // raised, and a 2.x pactoVersion to 2.4 for a lifecycle; comments and key
 // order stay. The intent digest names the draft.
 func LifecycleDraft(raw []byte, c Change, now time.Time) (Plan, error) {
@@ -138,7 +139,7 @@ func LifecycleDraft(raw []byte, c Change, now time.Time) (Plan, error) {
 	}
 	if c.Edit != nil {
 		for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
-			if err := setPath(root, svc, key, c.Edit.Set[key]); err != nil {
+			if err := setPath(root, svc, key, c.Edit.Set[key], c.Kind == KindGoldenPath); err != nil {
 				return Plan{}, err
 			}
 		}
@@ -165,8 +166,9 @@ func raiseForLifecycle(root, svc *yaml.Node) {
 	}
 }
 
-// setPath applies one edit path of a lifecycle change.
-func setPath(root, svc *yaml.Node, key string, v any) error {
+// setPath applies one edit path of a lifecycle change. addDep: a golden
+// path's dependencies.<name> may also add the offering it bundles.
+func setPath(root, svc *yaml.Node, key string, v any, addDep bool) error {
 	if key == "service.summary" {
 		switch s, isString := v.(string); {
 		case v == nil:
@@ -196,7 +198,16 @@ func setPath(root, svc *yaml.Node, key string, v any) error {
 		}
 		return nil
 	}
+	return setDependency(root, key, v, addDep)
+}
+
+// setDependency applies a dependencies.<name> edit path: null drops the
+// dependency, and on a golden path a mapping adds the offering it bundles.
+func setDependency(root *yaml.Node, key string, v any, addDep bool) error {
 	name, _ := strings.CutPrefix(key, "dependencies.")
+	if m, ok := v.(map[string]any); ok && addDep {
+		return addDependency(root, key, name, m)
+	}
 	if v != nil {
 		return refusal.New(refusal.ArgumentInvalid, "edit."+key, "a dependency is dropped by setting it to null; add one with pacto edit")
 	}
@@ -252,4 +263,37 @@ func dropKey(m *yaml.Node, key string) {
 			return
 		}
 	}
+}
+
+// addDependency appends the dependency name to a golden path's contract: the
+// offering it bundles, by its OCI reference and an optional compatibility
+// range, required by every service created from it (#600 M15l D4).
+func addDependency(root *yaml.Node, key, name string, m map[string]any) error {
+	ref, _ := m["ref"].(string)
+	if !strings.HasPrefix(ref, "oci://") {
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key+".ref", "a bundled offering names its oci:// reference")
+	}
+	compat, isString := m["compatibility"].(string)
+	if m["compatibility"] != nil && !isString {
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key+".compatibility", "compatibility takes a version range, such as ^1.0.0")
+	}
+	deps := mapValue(root, "dependencies")
+	if deps == nil {
+		deps = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dependencies"}, deps)
+	}
+	for _, d := range deps.Content {
+		if n := mapValue(d, "name"); n != nil && n.Value == name {
+			return refusal.New(refusal.ArgumentInvalid, "edit."+key, fmt.Sprintf("the contract already declares a dependency named %s", name))
+		}
+	}
+	d := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	setScalar(d, "name", name)
+	setScalar(d, "ref", ref)
+	d.Content = append(d.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "required"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	if compat != "" {
+		setScalar(d, "compatibility", compat)
+	}
+	deps.Content = append(deps.Content, d)
+	return nil
 }
