@@ -5947,6 +5947,13 @@
       },
       "type": "object"
     },
+    "selfContracts": {
+      "description": "Registry prefix of Pacto's own contract bundles (host[/path], no scheme); the operator applies a Pacto for each of its components at the version that runs. Empty turns it off.",
+      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
+      "type": "string",
+      "x-pacto-restart": true,
+      "x-pacto-tier": "sensitive-person"
+    },
     "serviceAccount": {
       "additionalProperties": false,
       "properties": {
