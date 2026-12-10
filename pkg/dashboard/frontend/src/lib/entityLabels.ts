@@ -44,6 +44,7 @@ export function attentionCategoryLabel(c: string | undefined): string {
     case 'unowned': return 'No declared owner';
     case 'cluster': return 'Member cluster';
     case 'adoption': return 'No CI connected';
+    case 'vulnerability': return 'Open vulnerability';
     default: return c || 'Other';
   }
 }
