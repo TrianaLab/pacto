@@ -13,6 +13,7 @@ import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { DIM, itemPk, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
@@ -77,15 +78,15 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
 // ── problems ─────────────────────────────────────────────────────────────────
 type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', unknown: 'unknown', info: 'unknown' };
-const DIM: Record<string, string> = { 'non-compliant': 'runtime', stale: 'runtime', drift: 'runtime', lifecycle: 'deps', range: 'deps', dependency: 'deps', readiness: 'contract', invalid: 'contract' };
-// toProblem turns one attention item into the problem row: the reason in words, its drill and its next step.
+// toProblem turns one attention item into the problem row: the reason in words, its drill and its next step. The drill key
+// is the finding catalog's (findings.ts itemPk), the one Home, the drill and the browser checks use.
 export function toProblem(it: AttentionItem, team?: string): Problem {
-  const svc = it.service || it.entity?.parentService || it.entity?.label || '';
+  const svc = svcOf(it) || '';
   const reason = it.reason || it.summary || it.label || '';
-  const dim = DIM[it.category ?? ''] ?? 'contract';
+  const dim = (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
+  return { v: { name: svc, team }, pk: itemPk(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
 }
 // limit 1 reads only the worst item (the server sorts worst first): a tone, never a list.
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, limit = 50): Promise<{ list: Problem[]; total: number }> {

@@ -636,3 +636,19 @@ describe('targetParts', () => {
     expect(targetParts('demo/kubernetes/checkout').name).toBe('checkout');
   });
 });
+
+// one drill key everywhere (#600 M15r): an entity page's problem row opens the drill Home opens for the same item
+describe('toProblem', () => {
+  it('keys each row by the finding catalog\'s itemPk', async () => {
+    const { toProblem } = await import('./entity.ts');
+    const { itemPk } = await import('./findings.ts');
+    const items = [
+      { severity: 'error', category: 'non-compliant', summary: 'fails', service: 'orders' },
+      { severity: 'warning', category: 'out-of-range', summary: 'needs ^2', service: 'billing' },
+      { severity: 'warning', category: 'stale', summary: 'is stale', service: 'ledger' },
+      { severity: 'error', category: 'cluster', summary: 'unreachable', entity: { key: 'cluster:prod', kind: 'cluster', label: 'prod', href: '' } },
+      { severity: 'warning', category: 'unowned', summary: 'no owner', entity: { key: 'external:stripe', kind: 'external', label: 'stripe', href: '' } },
+    ] as never[];
+    for (const it of items) expect(toProblem(it).pk).toBe(itemPk(it));
+  });
+});
