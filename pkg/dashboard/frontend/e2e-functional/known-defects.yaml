@@ -13,6 +13,13 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # the one environment, ladder and gate panels (#600 M15i): Build opens an environment's definition first, so its live
+  # state's find box is folded; the name field is Name; a ladder adds a step with Add an environment to <ladder>; the
+  # gate panel's menu floats outside the view on a desktop (crud.spec.ts UC-ENVIRONMENTS and UC-PROMOTE walk them)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Build opens its definition first', match: '^build-envs@(1440|390) button:[^>]+ > text:Find a target or environment in .+$', got: 'missing' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'the same panel edits the same draft', match: '^x-build-(env|ladder)@(1440|390) text:NameLowercase, digits and dashes$', got: 'missing' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Add an environment to ', match: '^x-build-ladder@(1440|390) select:Add a step$', got: 'missing' }
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate@1440 button:More actions$', got: 'nothing happened' }
   # a declared service draws its neighbourhood in isometric; the baseline's second service is one it draws flat, so its Fit
   # (a no-op on a scene already fitted, as the copy's on the first service page) has no baseline (entity.spec.ts UC-SERVICE)
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2@1440 button:Fit$', got: 'nothing happened' }
@@ -58,12 +65,20 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# change up to [*#] · # failed or refused?|copy button:History# promotions up to [*#] · # refused or rolle => button:History# change up to [*#] · # failed or refused?)$' }
   - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
   # a decision waiting for a person links to the Stage it is about, on Home and on Delivery
-  - { spec: UC-PROMOTE, asserts: 'Open the Stage this decision is about', match: '^[a-z0-9-]+ extra link:Open the Stage this decision is about$' }
+  - { spec: UC-PROMOTE, asserts: 'Open the Stage this decision is about', match: '^[a-z0-9-]+ extra link:Open the Stage (this decision is about|<env>)$' }
   # an environment opens the one environment panel (#600 M15i): its live state and its definition, in place of the
   # environment's former why dialog
-  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^[a-z0-9-]+ (missing|extra) button:(Temporary|Why <env> <env>\?) > (button:(Why\?|Definition|Live state)|text:Find a target or environment in <env>|opens-heading:.+)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^(build-envs|x-build-env|x-delivery-env|x-service-2|delivery|delivery-stages|delivery-autonomy) (missing|extra|copy|effect) .*(Definition|Live state|placement|Name|Runs on|Why|Retire\b|Delete|Rename|Find a target|Edit|Environment \*|Add environment|Build › Environments|Add a cluster|Move <env> earlier|opens-heading:(# target # current|Changes here #|not grouped #|Declared in|By expiry|expire soon #|later #)).*$' }
+  # one ladder panel on Build (#600 M15i): its steps, then its definition (Name, Services that follow it, Retire, Delete)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Add an environment to ', match: '^(x-build-ladder|build-envs) (missing|extra) (button:(Add a step|Delete|Rename|Retire|Take <env> off <env>|Definition|Delete ladder|Retire ladder)( > .+)?|select:(Add a step|Add an \* to .+|Services that follow it)|text:(Name|NameLowercase, digits and dashes))$' }
+  # one gate panel (#600 M15i): Remove from a step and Delete gate fold into its menu
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate (missing|extra) button:(More actions|Delete|Remove from <env>)( > .+)?$' }
+  # an offering's lifecycle names the offering it retires or deletes, and its Code names its file
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Retire offering opens a confirm', match: '^offering (missing|extra|effect) button:((Retire|Delete) (offering|\*)( > .+)?|\{ \} Code > button:.+)$' }
+  # a service page counts the environments it was observed in and folds the rest of a long change list
+  - { spec: UC-SERVICE, asserts: 'Environments counts where it runs', match: '^(service-changes|x-service-2) (extra|copy) button:(More details \(#\)|Contract changes# change · partial|Environments# · # expired => button:Environments# observed · # declared)$' }
   # a Stage page carries the same governed day-2 Operations group as its service (the guided tour promotes from it)
-  - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)( > .+)?$' }
+  - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^(stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)|(service|service-declare|service-inferred|x-service-2|x-delivery-env) extra button:Promote)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips
