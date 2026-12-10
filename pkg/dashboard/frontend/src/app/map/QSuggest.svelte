@@ -1,6 +1,6 @@
 <script lang="ts">
   // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over services, external systems, teams and
-  // domains from fleet-entities. A team or domain groups the map by it; a service opens. Arrow keys move, Enter picks,
+  // domains from fleet-entities. A team or domain groups the fleet view by it; a service focuses it. Arrow keys move, Enter picks,
   // Escape closes.
   import { api } from '../../lib/api.ts';
   import { fmt, plural, withQ, pathOf } from '../kit/kit.ts';
@@ -32,7 +32,7 @@
     text = h.name; open = false;
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#' + (pathOf() === '/graph' ? '/graph' : '/'), { group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
-    void focusService(h.name).then((ok) => { if (ok) document.getElementById('cv')?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
+    void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
   }
   function keydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { if (!open) suggest(); else if (hits.length) act = (act + 1) % hits.length; e.preventDefault(); }

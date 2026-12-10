@@ -103,11 +103,16 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
   x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
+  // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
+  more?: string;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
-export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown };
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean };
+// hover: a label another conduit of the same side already says; it waits for hover, never claiming space
+export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
+// more: the lists an aggregate model opens in the side panel; far: the scene can draw one more hop (true: it does)
+export type MoreItem = { name: string; href?: string | null; sub?: string; state: St };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
@@ -121,8 +126,8 @@ export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONod
 // How wide a label draws: measured on a hidden copy of its own markup, so every rule that reaches it counts (the copy
 // estimated a width per character, and a plate's kind line, drawn in small capitals with letter spacing, ran under its
 // state badge). Without layout (a test) measure.width answers, which a test replaces with the copy's estimates.
-type Probe = 'name' | 'kl' | 'lb' | 'flag';
-const FONT: Record<Probe, string> = { name: '500 12px', kl: '500 10.5px', lb: '500 11px', flag: '600 11.5px' };
+type Probe = 'name' | 'kl' | 'lb' | 'flag' | 'eng' | 'engBig';
+const FONT: Record<Exclude<Probe, 'eng' | 'engBig'>, string> = { name: '500 12px', kl: '500 10.5px', lb: '500 11px', flag: '600 11.5px' };
 let probe: Record<Probe, SVGTextElement> | null = null;
 function probeOf(): typeof probe {
   if (probe?.name.isConnected) return probe;
@@ -130,11 +135,13 @@ function probeOf(): typeof probe {
   const NS = 'http://www.w3.org/2000/svg'; const el = (tag: string, cls: string, up: Element) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); up.append(e); return e; };
   const svg = el('svg', 'iso-svg', document.body); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;visibility:hidden;inline-size:0;block-size:0;overflow:hidden;pointer-events:none');
   const pl = el('g', 'pl', el('g', 'iso-n', svg));
-  const t = { name: el('text', '', pl), kl: el('text', 'k', pl), lb: el('text', '', el('g', 'lb', el('g', 'iso-e', svg))), flag: el('text', '', el('g', 'pl iso-flag', svg)) } as Record<Probe, SVGTextElement>;
+  const t = { name: el('text', '', pl), kl: el('text', 'k', pl), lb: el('text', '', el('g', 'lb', el('g', 'iso-e', svg))), flag: el('text', '', el('g', 'pl iso-flag', svg)), eng: el('text', 'eng', el('g', 'iso-p', svg)), engBig: el('text', 'eng big', el('g', 'iso-p', svg)) } as Record<Probe, SVGTextElement>;
   if (typeof t.name.getComputedTextLength !== 'function') { svg.remove(); return null; }
   return (probe = t);
 }
-const tw = (s: string, k: Probe) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+const tw = (s: string, k: Exclude<Probe, 'eng' | 'engBig'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+// a platform's engraved name (small capitals, letter spacing) as it draws; without layout, the copy's estimate per character
+const engW = (s: string, big?: boolean) => { const p = probeOf(); if (!p) return s.length * 7.4 * (big ? 1.35 : 1); const t = p[big ? 'engBig' : 'eng']; t.textContent = s; return t.getComputedTextLength(); };
 // a link to the page it is on does nothing: it is no hit target
 const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -160,7 +167,7 @@ export function scene(sc: Scene): Layout {
   const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
   // 2. platform names on a stretch of a side face that no conduit crosses
   const crosses = (p: IPlat) => { const L: number[] = [], R: number[] = []; const fy = p.y + p.d, rx = p.x + p.w; for (const { pp } of EP) for (let k = 1; k < pp.length; k++) { const [x1, y1] = pp[k - 1], [x2, y2] = pp[k]; if ((y1 - fy) * (y2 - fy) < 0 || Math.abs(y1 - fy) < 1e-6) { const x = y1 === y2 ? null : x1 + ((fy - y1) * (x2 - x1)) / (y2 - y1); if (x === null) L.push(-1e9); else if (x >= p.x && x <= rx) L.push(x - p.x); } if ((x1 - rx) * (x2 - rx) < 0) { const y = y1 + ((rx - x1) * (y2 - y1)) / (x2 - x1); if (y >= p.y && y <= fy) R.push(fy - y); } } return { L, R }; };
-  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = txt.length * 7.4 * fs + 4; const Lu = Lpx / U;
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
     for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
       if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
       const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
@@ -170,7 +177,7 @@ export function scene(sc: Scene): Layout {
     } return null; };
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
     const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
-    const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; for (let n = full.length - 2; !nm && want && n >= 6; n -= 3) nm = nameAt(p, cut(full, n));
+    const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; if (!nm && want && p.count != null) nm = nameAt(p, p.label); // a name that does not fit whole drops its count, then waits for hover (its title), never shortened
     const href = away(p.href);
     const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
     return { cls, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
@@ -189,9 +196,12 @@ export function scene(sc: Scene): Layout {
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: cut(n.name), kl: n.kl || undefined, g: ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
-    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14; const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
+    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
+      // a hover label claims no space: drawn hidden at the middle, shown while its conduit is lit
+      const prefer = e.hover ? [] : e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
+      const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9]) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
       const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
       lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
     return { cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
@@ -211,17 +221,51 @@ export function scene(sc: Scene): Layout {
 /* ── Grid packing on a platform ── */
 export const pack = (items: INode[], x0: number, y0: number, cols: number, sp = 2.9, pad = 1.3) => { cols = Math.max(1, Math.min(cols, items.length)); items.forEach((it, i) => { it.x = x0 + pad + (i % cols) * sp; it.y = y0 + pad + Math.floor(i / cols) * sp; }); const rows = Math.ceil(items.length / cols) || 1; return { x: x0, y: y0, w: Math.max(3.4, (cols - 1) * sp + 2 * pad), d: (rows - 1) * sp + 2 * pad + 0.5 }; }; // ponytail: 3.4 is the narrowest platform an engraved name fits on
 
+/* ── Platforms in a block (#600 M15n2): each group a platform holding its models in a near-square grid, wide enough for
+   its engraved name, and the platforms shelf-packed in rows no wider than the block's square side, so a block of many
+   groups stays compact (never one platform per group in a line). One pure function; the scenes only route conduits. ── */
+export type Group = { label: string; ns: INode[]; extra?: Partial<IPlat> };
+export const nameUnits = (s: string) => s.length * 0.36 + 0.8; // ponytail: small capitals at up to 10 px a character, over U
+export function blocks(groups: Group[], x0: number, y0: number, sp = 2.9, pad = 1.3, gap = 1.2) {
+  const dim = groups.map((g) => { const cols = Math.ceil(Math.sqrt(g.ns.length)) || 1, rows = Math.ceil(g.ns.length / cols) || 1;
+    const name = g.label + (g.extra?.count != null ? ` · ${fmt0(g.extra.count)}` : '');
+    return { cols, w: Math.max(3.4, (cols - 1) * sp + 2 * pad, nameUnits(name)), d: (rows - 1) * sp + 2 * pad + 0.5 }; });
+  const side = Math.max(0, ...dim.map((d) => d.w), Math.sqrt(dim.reduce((a, d) => a + (d.w + gap) * (d.d + gap), 0)));
+  const plats: IPlat[] = []; let x = x0, y = y0, row = 0, W = 0;
+  groups.forEach((g, i) => { const { cols, w, d } = dim[i];
+    if (x > x0 && x + w > x0 + side + 1e-6) { x = x0; y += row + gap; row = 0; }
+    const p = pack(g.ns, x, y, cols, sp, pad); plats.push({ ...p, w, label: g.label, ...g.extra }); x += w + gap; row = Math.max(row, d); W = Math.max(W, x - gap - x0); });
+  return { plats, w: W, h: groups.length ? y + row - y0 : 0 };
+}
+
+/* ── A layout's shape (#600 M15n2): the aspect ratio of what it draws and the share of that box its platforms and models
+   ink, sampled on a grid. The cardinality checks bound both, so a drawing never spends its area on a thin line. ── */
+export function shapeOf(L: Layout, n = 48) {
+  const polys = L.plats.flatMap((p) => p.faces.flatMap((f) => (f.e === 'polygon' && f.c.startsWith('qt') ? [f.p.split(' ').map((xy) => xy.split(',').map(Number))] : [])));
+  const rects = L.nodes.map((o) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(o.tf)!; const s = o.n.scale || 1; return [+m[1] - 0.56 * U * s, +m[2] - 1.15 * U * s, +m[1] + 0.56 * U * s, +m[2] + 0.35 * U * s]; });
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const P of polys) for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+  for (const [x0, y0, x1, y1] of rects) { a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); }
+  if (!(c > a && d > b)) return { aspect: 1, ink: 1 };
+  const inPoly = (P: number[][], x: number, y: number) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) k = !k; } return k; };
+  let hit = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x = a + ((i + 0.5) * (c - a)) / n, y = b + ((j + 0.5) * (d - b)) / n;
+    if (rects.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1) || polys.some((P) => inPoly(P, x, y))) hit++; }
+  return { aspect: Math.max((c - a) / (d - b), (d - b) / (c - a)), ink: hit / (n * n) };
+}
+// the bounds the cardinality checks hold every isometric drawing to (e2e/iso-overlap.ts states the same numbers)
+export const SHAPE = { aspect: 4, ink: 0.15 };
+
 /* ── Delivery as one nested composition, shared by every scene that draws it: the ladder is the base platform, each
    environment a rung standing on it in promotion order (rising left to right, production on top), each gate on its own
    step between the two rungs it guards, and each rung carries that environment's Stages with the clusters they deliver
    to right behind them (and the targets running there). The stair shape carries the order, so no conduit draws it.
    now: index of the rung the revision stands on (-1: none yet; undefined: no progress drawn), nowLabel its flag.
-   attach: { x, y, w } joins the base to the platform the service stands on, so the two read as one object.
    expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip) and every target, stacked
    behind its cluster; the summary scenes show 3 clusters and one target per cluster. ── */
 export type Rung = { env: INode; gate?: INode | null; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
-export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; attach?: { x: number; y: number; w: number }; expanded?: boolean };
-export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, attach, expanded }: StackIn) {
+export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; expanded?: boolean };
+export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, expanded }: StackIn) {
   const SP = 2.5, PAD = 1.2, IN = 0.35, RISE = 0.8, GW = 2.4, GX = 1.1, MAXC = expanded ? Infinity : 3; // inside a rung SP; between rungs GX, a gate step and GX again
   const anyS = rungs.some((r) => r.stages?.length), anyC = rungs.some((r) => r.clusters?.length), anyT = rungs.some((r) => r.targets?.length);
   const tOf = (r: Rung, c: INode) => (r.targets || []).filter((t) => t.cluster === c.name).slice(0, expanded ? Infinity : 1); // ponytail: one column per cluster; wrap if a cluster ever carries many targets
@@ -241,15 +285,14 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
     const shown = (r.clusters || []).slice(0, MAXC), more = (r.clusters || []).length - shown.length; const used = new Set<number>(), cn: Record<string, INode> = {}; let maxc = Math.max(0, st.length - 1);
     shown.forEach((c) => { let k = st.findIndex((s) => s.cluster === c.name); if (k < 0 || used.has(k)) for (k = 0; used.has(k); k++); used.add(k); maxc = Math.max(maxc, k); cn[c.name] = at(c, x + PAD + k * SP, CR, z, i); });
     st.forEach((s) => { const c = cn[s.cluster]; if (c) link(s.n, c, s.n.x === c.x ? null : [[s.n.x!, s.n.y!], [s.n.x!, (s.n.y! + c.y!) / 2], [c.x!, (s.n.y! + c.y!) / 2], [c.x!, c.y!]]); });
-    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and rung, the rest are in the table
+    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and rung, the rest on the Stage page
     const w = Math.max(e.name.length * 0.34 + 0.9, maxc * SP + 2 * PAD); const flags: Flag[] = [];
     if (prog(i) === ' now' && nowLabel) flags.push({ text: nowLabel, cls: 'now' });
-    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open the table` });
+    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, big: true, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
       aria: `Environment ${e.name}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` }); x += w + GX;
   });
   if (ag && first) link(ag, first);
   const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, cls: 'base' });
-  if (attach && attach.y < y0) plats.push({ x: attach.x, y: attach.y, w: attach.w, d: y0 - attach.y, label: '', cls: 'base' });
   return { head, w: W, d: D + 2 * IN };
 }

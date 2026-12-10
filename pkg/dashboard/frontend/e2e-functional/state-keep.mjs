@@ -8,10 +8,10 @@ const BASE = ENV.PAGE + '?live=0';
 const C = [ // route, label, control, URL must match, URL must keep, prep (open fold), fold that must stay open
   ['#/?only=1', 'Overview Group by Team', '#seg-group [data-v="team"]', /group=team/, /only=1/, null, null],
   ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /(show|layer)=expected/, /group=team/, null, null],
-  ['#/?group=cluster&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=cluster/, null, null],
+  ['#/?group=env&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=env/, null, null],
   ['#/?group=team&only=1&scope=fleet', 'Overview Group by Environment', '#seg-group [data-v="env"]', /group=env/, /only=1/, null, null],
   ['#/?group=team&fold=repos&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, '#ov-repos'],
-  ['#/?group=domain&lens=problems', 'Overview Group by Cluster keeps the chip', '#seg-group [data-v="cluster"]', /group=cluster/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
+  ['#/?group=domain&lens=problems', 'Overview Group by Environment keeps the chip', '#seg-group [data-v="env"]', /group=env/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
   ['#/?group=team', 'Overview List search', { fill: '#ov-list input[data-f="q"]', text: 'pay' }, /q=pay/, /group=team/, '#ov-list > summary', '#ov-list'],
   ['#/?group=team&show=all', 'Overview Showing cleared', '.show-clear', /group=team/, /group=team/, '#ov-repos > summary', '#ov-repos'],
   ['#/sources', 'Data sources lens Touched by Pacto', { link: '#app .tabs a', text: 'Touched' }, /lens=touched/, /sources/, null, null],

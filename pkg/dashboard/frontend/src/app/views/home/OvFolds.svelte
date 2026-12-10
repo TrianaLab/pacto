@@ -3,7 +3,7 @@
   // ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
   // in this view, the repositories (the repository kind, 508-S9) and the outside systems and who owns them.
   // ?fold=externals|repos|needs|list opens its fold, as the old list addresses land here. The List fold is the fine
-  // search: the services page by page from fleet-entities, then the teams, clusters or links of the grouping.
+  // search: the services page by page from fleet-entities, then the teams or links of the grouping.
   import ProbRows from '../../kit/ProbRows.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -22,8 +22,8 @@
   import { problemsOf, teamRows, listPage, reposOf, type ReposAnswer, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; clusters?: HomeExtra['clusters']; carriers?: string[] | null };
-  let { items, externals, group, hash, map, truncated = false, total = 0, clusters = null, carriers = null }: Props = $props();
+  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; carriers?: string[] | null };
+  let { items, externals, group, hash, map, truncated = false, total = 0, carriers = null }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
   // who needs someone: each service once, by its worst problem, errors first; the lens narrows
@@ -90,14 +90,6 @@
     { l: 'Warnings', w: '7rem', num: true, v: (r) => un(r.warn) },
     { l: 'Domains', w: '30%', v: (r) => r.dom },
   ];
-  type Cl = { _muted?: boolean; k: string; role: string; n: number; err: number };
-  const cls = $derived(group === 'cluster' ? (map.groups ?? []).filter((g) => g.kind === 'cluster').map((g) => ({ k: g.label || g.key, role: clusters?.hub === (g.label || g.key) ? 'hub' : clusters ? 'member' : 'cluster', n: g.services, err: g.attention.errors })) : []);
-  const clCols: Col<Cl>[] = [
-    { l: 'Cluster', w: '30%', cell: clCell, t: (r) => r.k },
-    { l: 'Role', w: '20%', v: (r) => r.role },
-    { l: 'Services', w: '8rem', num: true, v: (r) => fmt(r.n) },
-    { l: 'Errors', w: '7rem', num: true, v: (r) => fmt(r.err) },
-  ];
   type Lk = { _muted?: boolean; a: string; b: string; n: number; bad: number };
   const all = $derived(map.groups ?? []);
   const nm = (g: (typeof all)[number]) => g.label || g.key;
@@ -116,7 +108,6 @@
 {#snippet teamCell(v: ListRow)}{#if v.team}<a href={detailHref('team', v.team)}>{v.team}</a>{:else}<span class="more">No owner declared</span>{/if}{/snippet}
 {#snippet domCell(v: ListRow)}{#if v.domain}<a href={detailHref('dom', v.domain)}>{v.domain}</a>{:else}<span class="more">unknown</span>{/if}{/snippet}
 {#snippet tCell(r: TeamRow)}<a href={detailHref('team', r.k)}>{r.k}</a>{/snippet}
-{#snippet clCell(r: Cl)}<a href={detailHref('cl', r.k)}>{r.k}</a>{/snippet}
 {#snippet fromCell(r: Lk)}<a href={detailHref('dom', r.a)}>{r.a}</a>{/snippet}
 <div id="ov-folds"><p class="more ov-scope">{(void hash, scopeLabel())}{#if (void hash, SCOPE.get()) !== 'fleet'}{' · '}<button type="button" class="ov-all" data-scopeto="fleet" onclick={() => go({ show: 'all' })}>show the whole fleet</button>{/if}</p>
   <Fold id="ov-needs" open={needsOpen} title="Needs someone">{#snippet summary()}{#if truncated}at least {fmt(probs.length)} services in this view, from the first {fmt(items.length)} of {fmt(total)} findings{:else}{fmt(probs.length)} services in this view{/if}{/snippet}<ProbRows list={probs} opts={{ max: 7, label: 'Services that need someone', moreHref: withQ(pathOf(), { lens: 'problems', table: '1' }), empty: 'Nothing in this view needs someone.' }} /><p class="more">Lenses: {#each Object.entries(LENS_L) as [k, l], i (k)}{i ? ' · ' : ''}<a href={withQ(pathOf(), { lens: p.get('lens') === k ? '' : k })} aria-current={p.get('lens') === k ? 'true' : undefined}>{l}</a>{/each}</p></Fold>
@@ -127,6 +118,6 @@
   <details class="fold" id="ov-list" data-tour="svc-list" use:opens={listOpen} ontoggle={(e) => (toggled = e.currentTarget.open)}><summary><span class="tv-ic" aria-hidden="true">⌕</span><b>List</b><span class="more">fine search over {plural(map.totals?.services ?? 0, 'service')}</span></summary><div class="fold-b">
     <div class="filters"><label class="grow">Search services, teams and domains<input type="search" data-f="q" value={qt} placeholder="Service, team or domain" onchange={(e) => go({ q: e.currentTarget.value, page: '' })} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go({ q: e.currentTarget.value, page: '' }); } }}></label></div>
     {#if listErr}<p class="empty">Pacto could not read the services, so the list is unknown.</p>{:else if list}<Table cols={svcCols} rows={list.rows} total={list.total} page={pageParam('page', Infinity, p)} label="Services" />{/if}
-    <h3 class="h4">{group === 'team' ? 'Teams' : group === 'cluster' ? 'Clusters' : 'Links between domains'}</h3>{#if group === 'team'}<Table cols={teamCols} rows={teams} page={tpage} label="Teams" pageKey="tpage" />{:else if group === 'cluster'}<Table cols={clCols} rows={cls} label="Clusters" />{:else}<Table cols={lkCols} rows={links} page={tpage} label="Domain links" pageKey="tpage" />{/if}</div></details>
+    <h3 class="h4">{group === 'team' ? 'Teams' : 'Links between domains'}</h3>{#if group === 'team'}<Table cols={teamCols} rows={teams} page={tpage} label="Teams" pageKey="tpage" />{:else}<Table cols={lkCols} rows={links} page={tpage} label="Domain links" pageKey="tpage" />{/if}</div></details>
   <Cli s="pacto fleet search --group-by {group === 'env' ? 'environment' : group}{qt ? ' ' + qt : ''}" mcp="pacto_fleet_search" />
 </div>

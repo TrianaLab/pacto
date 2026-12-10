@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { W } from '../../kit/words.ts';
+  import { W } from '../kit/words.ts';
   // meQueueHTML(): beside the map when Home shows your team, every item waiting for you in one list: what
   // to fix (fleet-attention, the biggest payoff first) and what to decide (delivery decisions you may take), with one
   // prompt for all of them.
-  import AgentPrompt from '../../AgentPrompt.svelte';
-  import ApAll from '../../kit/ApAll.svelte';
-  import { G, withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
-  import { probSpec, decSpec, fixAllSpec, promptOf, byPayoff, type Decision as KitDecision } from '../../kit/prompts.ts';
-  import { scopeLabel } from '../../kit/scope.ts';
-  import type { Problem } from '../../kit/prompts.ts';
-  import { reposOf, listPage, type Decision } from '../../data/api/home.ts';
-  import { live } from '../../../lib/live.svelte.ts';
-  import { readDrafts, draftNeeds } from '../../data/api/drafts.ts';
-  import type { NeedsYou } from '../../data/api/delivery.ts';
-  import { CI_STEP } from '../../kit/vocab.ts';
+  import AgentPrompt from '../AgentPrompt.svelte';
+  import ApAll from '../kit/ApAll.svelte';
+  import { G, withQ, pathOf, detailHref, plural } from '../kit/kit.ts';
+  import { probSpec, decSpec, fixAllSpec, promptOf, byPayoff, type Decision as KitDecision } from '../kit/prompts.ts';
+  import { scopeLabel } from '../kit/scope.ts';
+  import type { Problem } from '../kit/prompts.ts';
+  import { reposOf, listPage, type Decision } from '../data/api/home.ts';
+  import { live } from '../../lib/live.svelte.ts';
+  import { readDrafts, draftNeeds } from '../data/api/drafts.ts';
+  import type { NeedsYou } from '../data/api/delivery.ts';
+  import { CI_STEP } from '../kit/vocab.ts';
   // onhi is meHi: the queue highlights its most important item on the map on arrival, hovering an item
   // highlights it and focusing one flies to it (pan); a decision has no service to show, so it clears the highlight
   let { probs, decisions, done = null, onhi }: { probs: Problem[]; decisions: Decision[] | null; done?: { t: string; at: string }[] | null; onhi?: (pk: string | null, pan: boolean) => void } = $props();
@@ -41,7 +41,7 @@
   // the list (the scope resolved after the first answer, or the item was fixed): then the new top item is highlighted
   let started = false, sent: string | null = null;
   $effect(() => {
-    if (fix.length && (!started || (sent && !fix.some((p) => p.pk === sent)))) { started = true; cur = 0; sent = fix[0].pk; onhi?.(sent, true); }
+    if (fix.length && (!started || (sent && !fix.some((p) => p.pk === sent)))) { started = true; cur = 0; sent = fix[0].pk; onhi?.(sent, false); }
   });
   // Review: the adoption gap, the repositories of this scope with a pacto.yaml but no CI run (the Repositories
   // fold's ▲ No CI run segment); a read that fails leaves the item out, never a zero

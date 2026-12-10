@@ -82,7 +82,7 @@ export const MOCK_ROUTES = `#/
 #/?group=team&fold=list
 #/owners/payments-edge
 #/people/sven.T
-#/?group=cluster
+#/?group=env
 #/build?mode=code
 #/build/new?from=scratch&kind=offering&step=3&code=1
 #/build/new?from=found&block=certificate&step=2&code=1

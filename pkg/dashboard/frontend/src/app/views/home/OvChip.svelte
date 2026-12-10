@@ -3,7 +3,7 @@
   // one "Showing … ✕ clear" chip each above the map.
   import { withQ, pathOf } from '../../kit/kit.ts';
   let { hash }: { hash: string } = $props();
-  const OV_FILT: Record<string, string> = { domain: 'domain', team: 'team', cluster: 'cluster', lens: '', ctx: 'related to', q: 'matching', gap: 'gap', owner: 'owner' };
+  const OV_FILT: Record<string, string> = { domain: 'domain', team: 'team', lens: '', ctx: 'related to', q: 'matching', gap: 'gap', owner: 'owner' };
   const LENS_L: Record<string, string> = { problems: 'services that need someone', inferred: 'inferred services', linked: 'running with no Pacto object', unowned: 'services with no owner', security: 'services with open vulnerabilities' };
   const fs = $derived.by(() => {
     void hash;

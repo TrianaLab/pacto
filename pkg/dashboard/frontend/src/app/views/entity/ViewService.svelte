@@ -13,7 +13,6 @@
   import ProbRows from '../../kit/ProbRows.svelte';
   import ApAll from '../../kit/ApAll.svelte';
   import Fig from '../../kit/Fig.svelte';
-  import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -42,7 +41,8 @@
   import { useOfferingHref } from '../../data/api/offerings.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
-  import { neighbourhood } from '../../iso/scenes.ts';
+  import FleetMap from '../../map/FleetMap.svelte';
+  import { scopeQuery } from '../../data/api/home.ts';
   let { m }: { m: ServiceModel } = $props();
 
   const p = $derived(q());
@@ -74,16 +74,6 @@
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
   const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
-  const depNode = (d: ServiceModel['deps'][number]): FocusNode => d.unresolved
-    ? { label: d.name, sub: 'unresolved', tone: 'err', edge: { label: 'unresolved', style: 'dash', tone: 'err' } }
-    : d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, href: detailHref('ext', d.name), edge: { label: d.required ? 'calls out' : 'optional', style: d.required ? 'solid' : 'dash' } }
-    : { label: d.name, sub: d.owner != null ? `${d.owner || 'no owner'} · ${d.version || 'no version'}` : STL[d.status ? TT(d.status) : 'unknown'] ?? 'Unknown', tone: d.status ? TT(d.status) : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? (d.recon === 'declared' ? 'dash' : d.recon === 'observed' ? 'dot' : 'solid') : 'dash', tone: d.rangeStatus === 'out-of-range' || d.recon === 'observed' ? 'warn' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : d.recon === 'observed' ? `undecl:${m.name}:${d.name}` : undefined } };
-  const spec = $derived({
-    center: { label: m.name, sub: `contract v${m.version || '?'} · ${STL[m.state] ?? 'Unknown'}`, tone: m.state, ent: 'svc:' + m.name },
-    lt: `Calls ${m.name}`, rt: `${m.name} calls`,
-    left: m.consumers.map((c): FocusNode => ({ label: c.name, sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: 'calls' } })),
-    right: m.deps.map(depNode),
-  });
   // Use an offering: the one picker, carrying this service (#600 M15l D5)
   const useHref = $derived(useOfferingHref(m.name));
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
@@ -101,7 +91,7 @@
 <Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" data-tour="service-needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
 <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}">created from {m.origin.path} {m.origin.revision}</a>{#if m.origin.digest}<Copyable full={m.origin.digest} shown={m.origin.digest.slice(0, 15) + '…'} />{/if}{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
 {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
-<Fig tour="service-around" question="What is around {m.name}, and does every version fit?" {answer} iso={{ label: `Neighbourhood of ${m.name}`, build: () => neighbourhood(m) }}><Focus {spec} /></Fig>
+<Fig tour="service-around" cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>
 <div class="folds">
   <Fold id="s-where" title="Where it runs" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown" open>
     {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}

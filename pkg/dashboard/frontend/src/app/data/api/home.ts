@@ -57,6 +57,19 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
 // ── Home's sections ──
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
+// readAttention: the attention list of the address's scope, the problems beside every fleet drawing and Home's tiles read
+// ponytail: the first 500 items; the severities and categories are the server's whole tally
+export function readAttention(): Promise<ProductAttentionList> {
+  const sq = scopeQuery();
+  return cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 500 }));
+}
+// readDecisions: the delivery decisions of the address's scope, for a fleet drawing outside Home (Home reads them in homeExtra)
+export async function readDecisions(): Promise<Decision[] | null> {
+  const inf = await soft(api.deliveryInflight(scopeQuery()));
+  return inf && (inf.decisions ?? []).map(decisionOf(() => ''));
+}
+const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
+  ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
 // stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
 export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
@@ -154,7 +167,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   return {
     inflight: inf && {
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) })),
+      decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),

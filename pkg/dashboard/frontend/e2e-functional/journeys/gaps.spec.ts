@@ -242,7 +242,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 // ---- search suggestions: every input that suggests (controls-baseline.json, suggest: true) ----
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'controls-baseline.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
-const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-cluster': '#/?group=cluster', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
+const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-env': '#/?group=env', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));

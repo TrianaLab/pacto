@@ -509,64 +509,30 @@ test.describe('UC-VERSION-HISTORY', () => {
   });
 });
 
-// mapFrames: record what the fleet map canvas draws in its latest frame: each dot (arc), each label (fillText) and each
-// straight segment (moveTo then lineTo: edges and the leader lines of names moved out of a dense cluster), in CSS
-// pixels. A frame starts with the full-canvas background fill.
-type Frame = { t: { s: string; l: number; r: number; y: number }[]; d: { x: number; y: number; r: number }[]; g: number[][] };
-const mapFrames = (page: Page) => page.addInitScript(() => {
-  const P = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: number[]) => unknown>, w = window as unknown as { __fr: unknown };
-  let cur = { t: [] as unknown[], d: [] as unknown[], g: [] as unknown[] }; w.__fr = cur; let mv: number[] = [];
-  const on = (c: CanvasRenderingContext2D) => c.canvas?.id === 'cv';
-  const fr = P.fillRect, ft = P.fillText as unknown as (s: string, x: number, y: number) => void, arc = P.arc;
-  P.fillRect = function (this: CanvasRenderingContext2D, x: number, y: number, ww: number) { if (on(this) && x === 0 && y === 0 && ww >= this.canvas.clientWidth - 1) w.__fr = cur = { t: [], d: [], g: [] }; return fr.apply(this, [x, y, ww, arguments[3]]); };
-  (P as unknown as { fillText: unknown }).fillText = function (this: CanvasRenderingContext2D, s: string, x: number, y: number) {
-    if (on(this)) { const m = this.measureText(s).width, a = this.textAlign; const l = a === 'center' ? x - m / 2 : a === 'right' || a === 'end' ? x - m : x; cur.t.push({ s, l, r: l + m, y }); }
-    return ft.call(this, s, x, y);
-  };
-  const mt = P.moveTo, lt = P.lineTo;
-  P.moveTo = function (this: CanvasRenderingContext2D, x: number, y: number) { if (on(this)) mv = [x, y]; return mt.apply(this, [x, y]); };
-  P.lineTo = function (this: CanvasRenderingContext2D, x: number, y: number) { if (on(this) && mv.length) cur.g.push([mv[0], mv[1], x, y]); return lt.apply(this, [x, y]); };
-  P.arc = function (this: CanvasRenderingContext2D, x: number, y: number, r: number) { if (on(this)) cur.d.push({ x, y, r }); return arc.apply(this, [...arguments] as number[]); };
-});
-const frame = async (page: Page): Promise<Frame> => { await page.waitForTimeout(1200); return page.evaluate(() => (window as unknown as { __fr: Frame }).__fr); };
-const step = (page: Page) => page.locator('#ladder [aria-current="step"]').textContent();
-
+// The fleet view (#600 M15n3) names what it draws: every model has an accessible name and every team platform carries
+// its whole name (home-16, home-18 on the isometric fleet view)
 test.describe('UC-MAP', () => {
-  test('[UC-MAP] edge: every service dot on the Names level has its name (home-16)', async ({ page }) => {
-    await mapFrames(page);
+  test('[UC-MAP] edge: every model of the fleet view is named (home-16)', async ({ page }) => {
     await open(page, '#/');
-    await page.locator('#ladder button', { hasText: 'Names' }).click();
-    await expect.poll(() => step(page)).toBe('Names');
-    const f = await frame(page);
-    // a service dot is the commonest small radius; a name sits beside its dot, above it or under it, or, in a cluster too
-    // dense for that, at the end of a leader line that starts at the dot's edge (an edge starts at its centre)
-    const rs = f.d.filter((d) => d.r > 1.5 && d.r < 15).map((d) => d.r.toFixed(1));
-    const rpx = +[...new Set(rs)].sort((a, b) => rs.filter((x) => x === b).length - rs.filter((x) => x === a).length)[0];
-    const dots = f.d.filter((d) => Math.abs(d.r - rpx) < 0.05 && d.x > 0 && d.y > 0);
-    expect(dots.length, 'the Names level draws service dots').toBeGreaterThan(3);
-    const near = (d: Frame['d'][0]) => f.t.some((t) => Math.max(t.l - d.x, 0, d.x - t.r) <= d.r + 24 && Math.abs(t.y - d.y) <= d.r + 24);
-    const lead = (d: Frame['d'][0]) => f.g.some(([x0, y0, x1, y1]) => Math.hypot(x0 - d.x, y0 - d.y) > d.r && Math.hypot(x0 - d.x, y0 - d.y) <= d.r + 12 && Math.hypot(x1 - x0, y1 - y0) > 12 && f.t.some((t) => Math.max(t.l - x1, 0, x1 - t.r) <= 12 && Math.abs(t.y - y1) <= 14));
-    const bare = dots.filter((d) => !near(d) && !lead(d)).length;
-    expect(bare, `service dots with no name of ${dots.length}`).toBe(0);
+    const st = page.locator('#mapwrap .graph > .iso-stage');
+    await expect(st.locator('g.iso-n').first()).toBeAttached();
+    const bare = await st.locator('g.iso-n').evaluateAll((gs) => gs.filter((g) => !g.getAttribute('aria-label') && g.getAttribute('tabindex') !== null).length);
+    expect(bare, 'models a reader can reach with no name').toBe(0);
   });
-  test('[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles (home-18)', async ({ page }) => {
-    await mapFrames(page);
-    await open(page, '#/');
-    await expect.poll(() => step(page), { message: 'Home opens on the highlighted item' }).toBe('Names');
-    await view(page).locator('button[data-v=team]').click();
-    await expect(page).toHaveURL(/group=team/);
-    await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups');
-    // the whole fleet by team, fitted: each team bubble carries its whole title
+  test('[UC-MAP] edge: Group by Team draws one platform per team with its whole name (home-18)', async ({ page }) => {
     await open(page, '#/?group=team&show=all');
-    await page.locator('#zfit').click();
-    await expect.poll(() => step(page)).toBe('Groups');
-    const drawn = (await frame(page)).t.map((t) => t.s);
+    await expect(page.locator('#mapwrap')).toHaveAttribute('data-group', 'team');
+    const st = page.locator('#mapwrap .graph > .iso-stage');
+    await expect(st.locator('g.iso-n').first()).toBeAttached();
     const groups: string[] = ((await api(page, 'GET', '/api/fleet/map?groupBy=team')).body?.groups ?? []).filter((g: { services: number }) => g.services > 0).map((g: { label: string }) => g.label);
     expect(groups.length, 'the fleet has teams').toBeGreaterThan(1);
-    // a title wrapped onto two or three lines (after a space or a dash) is whole: its lines are drawn one after the other
-    const join = (ls: string[]) => ls.reduce((a, t) => (a ? a + (a.endsWith('-') ? '' : ' ') + t : t), '');
-    const whole = (l: string) => drawn.some((t, i) => t === l || t.startsWith(`${l} ·`) || [2, 3].some((n) => join(drawn.slice(i, i + n)) === l));
-    expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]);
+    const titles = await st.locator('.iso-p > title').allTextContents();
+    // twenty teams draw a platform each; past twenty, the nineteen worst draw one and the rest share a "+N more" platform
+    const own = titles.filter((t) => !/^\d+ more teams?$/.test(t));
+    expect(own.length, 'teams drawn on a platform of their own').toBe(Math.min(groups.length, groups.length > 20 ? 19 : 20));
+    expect(own.filter((t) => !groups.some((l) => t === l || t.startsWith(`${l} ·`))), 'platforms that name no team').toEqual([]);
+    if (groups.length > 20) expect(titles.some((t) => /^\d+ more teams$/.test(t)), 'the rest share one platform').toBe(true);
+    expect((await st.locator('text.eng').allTextContents()).filter((t) => /…$|\.\.$/.test(t)), 'shortened platform names').toEqual([]);
   });
 });
 

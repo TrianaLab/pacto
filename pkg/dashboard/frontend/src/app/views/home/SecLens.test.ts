@@ -33,7 +33,8 @@ describe('the Security lens lists (M15l)', () => {
     expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['web']);
   });
   it('promises in its toggle only what the map draws', () => {
-    const src = readFileSync(join(__dirname, 'ViewHome.svelte'), 'utf8');
+    // the toggle lives in the one fleet view's toolbar (#600 M15n3)
+    const src = readFileSync(join(__dirname, '../../map/FleetMap.svelte'), 'utf8');
     expect(src).not.toMatch(/Colour services by their highest open vulnerability/);
     expect(src).toMatch(/title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability"/);
   });

@@ -1,201 +1,101 @@
-// The Home map's wheel (#600): every wheel event zooms by its whole step at once, so a burst of events compounds, and
-// zooming never reloads the map. An animated move restarted by each event kept only a sliver of each step.
+// The one fleet view (#600 M15n3): the whole fleet and a focused service are one isometric stage with the same
+// controls, the problems beside it hold what it draws, a problem or a model focuses it and leaving the focus clears
+// ?focus=. No canvas map is left.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import FleetMap from './FleetMap.svelte';
 import { FleetMapStore } from '../data/api/map.ts';
-import { mapAnswer, nodesPage, recordingContext } from '../../lib/fleetMap/testkit';
+import { mapAnswer, nodesPage } from '../../lib/fleetMap/testkit';
 import { reactiveProps } from '../../testkit.svelte.ts';
-import { fitView, toScreen } from '../../lib/fleetMap/view';
-import { focus, exitFocus } from './focus.svelte.ts';
+import { focus, exitFocus, setFocus } from './focus.svelte.ts';
+import { loadFocus } from '../data/api/entity.ts';
+import { measure } from '../kit/focus.ts';
 
-let ctx = recordingContext();
+measure.width = (t: string) => t.length * 6.5; // jsdom draws no text
+
+vi.mock('../data/api/entity.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/entity.ts')>()), loadFocus: vi.fn(async () => null) }));
+vi.mock('../data/api/home.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/home.ts')>()), readAttention: vi.fn(async () => ({ items: [] })), readDecisions: vi.fn(async () => []), reposOf: vi.fn(async () => ({ rows: [], total: 0 })), listPage: vi.fn(async () => ({ rows: [], total: 0 })) }));
+
 let done = () => {};
-beforeEach(() => {
-  ctx = recordingContext();
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as never);
-  vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500, toJSON: () => ({}) } as DOMRect);
-  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0) as unknown as number);
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  location.hash = '#/';
-});
-afterEach(() => { done(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+beforeEach(() => { history.replaceState(null, '', '#/'); exitFocus(); vi.mocked(loadFocus).mockReset(); });
+afterEach(() => { done(); exitFocus(); });
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
-// the zoom the last frame drew: the first group's bubble is drawn at radius r * k (payments, r 40)
-const k = () => (ctx.calls.filter((c) => c.name === 'arc').find((c) => (c.args[2] as number) > 1)?.args[2] as number) / 40;
+const item = (svc: string, sev = 'error') => ({ code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
+const model = (name: string, callers: string[] = []) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', consumers: callers.map((c) => ({ name: c, state: 'ok', domain: 'shop', recon: 'both' })), deps: [], claims: [], targets: [], problems: [] });
+async function mountView(props: Record<string, unknown> = {}) {
+  const map = vi.fn(async () => mapAnswer());
+  const nodes = vi.fn(async (q: { group: string; limit?: number }) => nodesPage(q.group, q.group === 'payments' ? [{ name: 'pay-api', severity: 'error' }, { name: 'ledger' }] : [{ name: 'cart' }]));
+  const store = new FleetMapStore({ map, nodes }, 120);
+  const p = reactiveProps({ store, items: [item('pay-api'), item('cart', 'warning')] as never[], decisions: [], scope: {}, ...props } as Record<string, unknown>);
+  const target = document.body.appendChild(document.createElement('div'));
+  const c = mount(FleetMap, { target, props: p as never });
+  done = () => { unmount(c); target.remove(); done = () => {}; };
+  await vi.waitFor(() => expect(target.querySelector('.fleet-view .iso-stage')).not.toBeNull());
+  return { target, store, map, nodes, p };
+}
+const names = (t: Element, sel: string) => [...t.querySelectorAll(sel)].map((e) => e.textContent?.trim());
 
-describe('FleetMap wheel', () => {
-  it('zooms by every event of a burst at once, without reloading the map', async () => {
-    const map = vi.fn(async () => mapAnswer());
-    const store = new FleetMapStore({ map, nodes: async (q) => nodesPage(q.group, [{}]) });
-    const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
-    done = () => { unmount(c); target.remove(); done = () => {}; };
-    await vi.waitFor(() => expect(store.answer).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
-    for (let i = 0; i < 5; i++) await tick();
+describe('the fleet view', () => {
+  it('draws the whole fleet as one platform per group, the services of each read once, and no canvas', async () => {
+    const { target, nodes } = await mountView();
+    const models = () => [...target.querySelectorAll('.iso-n[aria-label]')].map((e) => e.getAttribute('aria-label')!.split(',')[0].split(' ').pop());
+    await vi.waitFor(() => expect(models()).toEqual(expect.arrayContaining(['pay-api', 'ledger', 'cart'])));
+    expect(target.querySelector('canvas')).toBeNull();
+    expect(names(target, 'text.eng').join(' ')).toMatch(/PAYMENTS|Payments/i);
+    expect(nodes.mock.calls.map((c) => [c[0].group, c[0].limit])).toEqual(expect.arrayContaining([['payments', 120], ['checkout', 120]]));
+  });
+
+  it('offers Group by Domain, Team and Environment, never Cluster, and writes the address', async () => {
+    const { target } = await mountView();
+    expect(names(target, '#seg-group button')).toEqual(['Domain', 'Team', 'Environment']);
+    (target.querySelector('#seg-group [data-v="env"]') as HTMLElement).click();
+    expect(location.hash).toContain('group=env');
+  });
+
+  it('lists the problems of the whole fleet, and of the focused service and its neighbours only', async () => {
+    const { target } = await mountView();
+    await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(expect.arrayContaining(['pay-api', 'cart'])));
+    setFocus(model('ledger', ['pay-api']) as never);
     flushSync();
-    ctx.reset(); await tick(); // nothing moves: no frame
-    const cv = target.querySelector('canvas#cv')!;
-    cv.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }));
-    await tick();
-    const k0 = k();
-    ctx.reset();
-    for (let i = 0; i < 4; i++) cv.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }));
-    await tick(); // one frame later the whole burst is in
-    expect(k() / k0).toBeCloseTo(Math.exp(4 * 50 * 0.0018), 3);
-    // a line delta (Firefox) reads as 16 px a line
-    ctx.reset();
-    cv.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, clientX: 400, clientY: 250, cancelable: true }));
-    const k1 = k0 * Math.exp(4 * 50 * 0.0018);
-    await tick();
-    expect(k() / k1).toBeCloseTo(Math.exp(-3 * 16 * 0.0018), 3);
-    expect(map).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(['pay-api']));
+    expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('ledger');
   });
-});
 
-describe('FleetMap scope', () => {
-  it('reloads the map for the scope the picker moves to (your team to Everything), and fits it', async () => {
-    const map = vi.fn(async (q: { scope?: string }) => mapAnswer('snap-1', q.scope ? { groups: mapAnswer().groups!.slice(0, 1) } : {}));
-    const store = new FleetMapStore({ map, nodes: async (q) => nodesPage(q.group, [{}]) });
-    const props = reactiveProps({ store, groupBy: 'domain' as const, scope: { scope: 'teams', teams: 'team:payments' } as { scope?: 'teams'; teams?: string }, lens: 'both' as const, problems: false, fs: false, items: [] });
-    const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props });
-    done = () => { unmount(c); target.remove(); done = () => {}; };
-    await vi.waitFor(() => expect(store.answer?.groups).toHaveLength(1));
-    props.scope = {};
+  it('selecting a problem focuses the drawing on its service', async () => {
+    vi.mocked(loadFocus).mockResolvedValue(model('cart') as never);
+    const { target } = await mountView();
+    await vi.waitFor(() => expect(target.querySelector('#me-queue .mq-i[data-mq="1"] a')).not.toBeNull());
+    (target.querySelector('#me-queue .mq-i[data-mq="1"] .mq-cmd') as HTMLElement).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await vi.waitFor(() => expect(focus.S?.name).toBe('cart'));
+    expect(vi.mocked(loadFocus)).toHaveBeenCalledWith('cart');
+  });
+
+  it('selecting a model focuses the drawing on it, with Whole fleet › domain › service', async () => {
+    vi.mocked(loadFocus).mockResolvedValue(model('ledger') as never);
+    const { target } = await mountView();
+    await vi.waitFor(() => expect(target.querySelector('.iso-n[aria-label*="ledger"]')).not.toBeNull());
+    (target.querySelector('.iso-n[aria-label*="ledger"]') as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(target.querySelector('.iso-crumb')?.textContent).toBe('Whole fleet › payments › ledger'));
+  });
+
+  it('leaving a focus clears ?focus= from the address', async () => {
+    vi.mocked(loadFocus).mockResolvedValue(model('ledger') as never);
+    history.replaceState(null, '', '#/?focus=ledger&scope=fleet');
+    const { target } = await mountView();
+    await vi.waitFor(() => expect(target.querySelector('.iso-crumb')).not.toBeNull());
+    (target.querySelector('[data-iso-up]') as HTMLElement).click();
     flushSync();
-    await vi.waitFor(() => expect(store.answer?.groups).toHaveLength(2));
-    expect(map.mock.calls.map((q) => q[0].scope ?? 'fleet')).toEqual(['teams', 'fleet']);
-    // the same scope again (a lens or group change rebuilds the object) reads nothing new
-    props.scope = {};
-    flushSync(); await tick();
-    expect(map).toHaveBeenCalledTimes(2);
+    expect(focus.S).toBeNull();
+    expect(location.hash).toBe('#/?scope=fleet');
   });
-});
 
-// clickAt (#600): a click on a service opens it, Shift focuses it, a double click opens it, and on the Groups
-// level (which draws no service) a click on a group zooms into it. The port used to select a hidden service at the Groups
-// level and only ever open the side panel, so a click on the Home map's default view did nothing a reader could see.
-describe('FleetMap click', () => {
-  const VP = { w: 800, h: 500 };
-  async function mountMap(over: Parameters<typeof mapAnswer>[1] = {}, focusFetch = vi.fn()) {
-    const answer = mapAnswer('snap-1', over);
-    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]), focus: focusFetch });
-    const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
-    done = () => { exitFocus(false); unmount(c); target.remove(); done = () => {}; };
-    await vi.waitFor(() => expect(store.answer).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
-    for (let i = 0; i < 5; i++) await tick();
+  it('reloads for the scope the picker moves to, and reads nothing new for the same scope', async () => {
+    const { p, map } = await mountView({ scope: { scope: 'teams', teams: 'team:payments' } });
+    (p as { scope: object }).scope = {};
     flushSync();
-    // where a world point is on screen in the fitted view
-    const at = (x: number, y: number) => toScreen(fitView(answer.bounds!, VP), x, y);
-    return { target, cv: target.querySelector('canvas#cv')!, at };
-  }
-  const click = (cv: Element, [x, y]: [number, number], init: MouseEventInit = {}) => {
-    cv.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, bubbles: true, ...init }));
-    cv.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y, bubbles: true, ...init }));
-  };
-  const current = (t: Element) => t.querySelector('#ladder [aria-current="step"]')?.textContent;
-
-  it('opens the service under a click and keeps the panel closed', async () => {
-    const { cv, target, at } = await mountMap();
-    expect(current(target)).not.toBe('Groups');
-    click(cv, at(0, 0)); // payments-0 sits on the payments group's centre
-    expect(location.hash).toBe('#/services/payments-0');
-    expect((target.querySelector('#panel') as HTMLElement).hidden).toBe(true);
-  });
-
-  it('opens the service under a double click', async () => {
-    const { cv, at } = await mountMap();
-    const [x, y] = at(0, 0);
-    cv.dispatchEvent(new MouseEvent('dblclick', { clientX: x, clientY: y, bubbles: true }));
-    expect(location.hash).toBe('#/services/payments-0');
-  });
-
-  it('focuses the service under a Shift click', async () => {
-    const focusFetch = vi.fn(async () => { throw new Error('offline'); });
-    const { cv, at } = await mountMap({}, focusFetch);
-    click(cv, at(0, 0), { shiftKey: true });
-    await vi.waitFor(() => expect(focusFetch).toHaveBeenCalledWith(expect.objectContaining({ service: 'payments-0' })));
-    expect(location.hash).toBe('#/');
-  });
-
-  it('zooms into the group under a click on the Groups level, and opens nothing', async () => {
-    // a wide fleet fits on the Groups level, where the services are not drawn
-    const base = mapAnswer();
-    const { cv, target, at } = await mountMap({ bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
-    expect(current(target)).toBe('Groups');
-    const [x, y] = at(0, 0);
-    cv.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
-    flushSync();
-    expect(target.querySelector('#tip')?.textContent).toContain('Click to zoom in');
-    click(cv, [x, y]);
-    expect(location.hash).toBe('#/');
-    await new Promise((r) => setTimeout(r, 400));
-    for (let i = 0; i < 3; i++) await tick();
-    flushSync();
-    expect(current(target)).not.toBe('Groups');
-    expect(focus.L).toBeNull();
-  });
-});
-
-// The breadcrumb (#600, D-46): Whole fleet is plain text only while the map shows the whole fleet. Zoomed in on
-// the gap between groups (two clusters side by side put the fitted centre on nothing) it stays a button back to the fit.
-describe('FleetMap breadcrumb', () => {
-  it('offers Whole fleet once the view leaves the fit, even with no group under the centre', async () => {
-    const base = mapAnswer();
-    const answer = mapAnswer('snap-1', { bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
-    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]) });
-    const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props: { store, groupBy: 'cluster', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
-    done = () => { unmount(c); target.remove(); done = () => {}; };
-    const settle = async () => { await new Promise((r) => setTimeout(r, 400)); for (let i = 0; i < 5; i++) await tick(); flushSync(); };
-    await vi.waitFor(() => expect(store.answer).not.toBeNull());
-    await settle();
-    const crumb = () => target.querySelector('#crumbs')!.firstElementChild!;
-    expect(crumb().tagName).toBe('BDI');
-    (target.querySelector('#zin') as HTMLButtonElement).click();
-    await settle();
-    expect(crumb().tagName).toBe('BUTTON');
-    (crumb() as HTMLButtonElement).click();
-    await settle();
-    expect(crumb().tagName).toBe('BDI');
-  });
-});
-
-// meHi (#600, D-46/D-49): the queue's highlighted item flies the map to its service at the Names zoom and
-// the breadcrumb names it; a hover (the same pan) never moves the map; Whole fleet hands the highlight back.
-describe('FleetMap highlighted item', () => {
-  it('flies to the highlighted service once, names it and clears it from Whole fleet', async () => {
-    // a wide fleet fits on the Groups level
-    const base = mapAnswer();
-    const answer = mapAnswer('snap-1', { bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
-    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]) });
-    const onclearhi = vi.fn();
-    const props = reactiveProps({ store, groupBy: 'cluster' as const, scope: {}, lens: 'both' as const, problems: false, fs: false, items: [], hi: null as null | { name: string; label: string; pan: number }, onclearhi });
-    const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props });
-    done = () => { unmount(c); target.remove(); done = () => {}; };
-    const settle = async () => { await new Promise((r) => setTimeout(r, 400)); for (let i = 0; i < 5; i++) await tick(); flushSync(); };
-    await vi.waitFor(() => expect(store.answer).not.toBeNull());
-    await settle();
-    const step = () => target.querySelector('#ladder [aria-current="step"]')?.textContent;
-    expect(step()).toBe('Groups');
-    props.hi = { name: 'payments-0', label: 'Not compliant', pan: 1 };
-    flushSync(); await settle();
-    expect(target.querySelector('#crumbs')!.textContent).toBe('Whole fleet›Not compliant: payments-0');
-    expect(step()).toBe('Names');
-    (target.querySelector('#zfit') as HTMLButtonElement).click();
-    await settle();
-    expect(step()).toBe('Groups');
-    props.hi = { name: 'payments-0', label: 'Not compliant', pan: 1 }; // a hover keeps the pan: the map stays
-    flushSync(); await settle();
-    expect(step()).toBe('Groups');
-    (target.querySelector('#crumbs button') as HTMLButtonElement).click();
-    expect(onclearhi).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(map).toHaveBeenCalledTimes(2));
+    (p as { scope: object }).scope = {};
+    flushSync(); await new Promise((r) => setTimeout(r, 0));
+    expect(map.mock.calls.map((q) => (q as unknown as [{ scope?: string }])[0].scope ?? 'fleet')).toEqual(['teams', 'fleet']);
   });
 });
