@@ -125,9 +125,18 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const who = frame.user?.email;
   const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
   const fleetWide = SCOPE.get() === 'fleet';
+  // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
+  const infP = soft(api.deliveryInflight(sq));
+  // where each decision's Stage is, so its row opens that Stage page too: the Stages of the decisions' services only, so a
+  // large fleet's every Stage is never read for a handful of rows
+  const dlvP = full ? Promise.resolve(null) : infP.then(async (inf) => {
+    const svcs = [...new Set((inf?.decisions ?? []).map((d) => d.service ?? '').filter(Boolean))].slice(0, 20);
+    if (!svcs.length) return null;
+    const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
+    return { environments: rs.flatMap((r) => r?.environments ?? []) };
+  });
   const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov, dlv] = await Promise.all([
-    // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
-    soft(api.deliveryInflight(sq)),
+    infP,
     // the full-screen map draws no lead, no Now strip and no queue: their wins, feed, audit and blocks are not read there
     full ? Promise.resolve(null) : soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
     full ? Promise.resolve(null) : soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
@@ -138,8 +147,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
-    // where each decision's Stage is, so its row opens that Stage page too
-    full ? Promise.resolve(null) : soft(readEnvironments({})),
+    dlvP,
   ]);
   const stageOf = (ns: string, stage: string) => { const r = dlv?.environments?.find((x) => x.namespace === ns && x.stage === stage && x.service); return r ? `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` : ''; };
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
