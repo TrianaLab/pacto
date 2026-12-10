@@ -39,6 +39,16 @@ const infraPrompt = `Create infrastructure from an offering
 9. Follow the outcome: subscribe to pacto://changes/delivery. Then read the offering use's provisioning status on pacto_fleet_entity.
 10. Every write follows one pattern: plan, impact, confirm or sign, result and the outcome by subscription with the correlation id.`
 
+// investigatePrompt names tools in conditional sentences: a drill out
+// only some items have and a fix only some problems need.
+const investigatePrompt = `Investigate a problem
+
+1. Start at pacto_fleet_attention with service reports. Items come most severe first.
+2. Drill in: call pacto_fleet_explain on the item's entity.
+3. Drill out: the item's drill out lists the direct consumers and, where this server serves it, the exact pacto_impact call; run it.
+4. When the fix is an operation, plan it with pacto_delivery_operation_plan. This server does not serve pacto_fleet_graph: start pacto mcp --fleet.
+5. Read the graph with pacto_fleet_graph.`
+
 const changesURI = "pacto://changes/delivery"
 
 // fixture is an MCP server over HTTP that records what each request
@@ -132,6 +142,16 @@ func newFixture(t *testing.T) *fixture {
 	})
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_create_infrastructure"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: infraPrompt}}}}, nil
+	})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_investigate", Description: "Investigate a problem"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: investigatePrompt}}}}, nil
+	})
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_promote"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{StepsMeta: []map[string]any{
+			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false, "when": "the plan refuses"},
+			{"tool": "pacto_delivery_operation_plan", "required": true, "stopWhen": "the plan is refused"},
+			{"tool": "pacto_delivery_operation_propose", "required": true}}},
+			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_candidates."}}}}, nil
 	})
 	s.AddResource(&mcpsdk.Resource{URI: changesURI, Name: "delivery changes"}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: changesURI, Text: "{}"}}}, nil
@@ -315,6 +335,68 @@ func TestPromptListsToolsInOrder(t *testing.T) {
 	}
 }
 
+// TestRequiredStepsLeavesConditionalToolsOut: with no structured steps,
+// only the tools a prompt names outside a conditional sentence, and served,
+// are required.
+func TestRequiredStepsLeavesConditionalToolsOut(t *testing.T) {
+	s := dial(t, newFixture(t))
+	steps, err := s.FlowSteps(t.Context(), "pacto_investigate", nil)
+	got := steps.Required
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_attention", "pacto_fleet_explain"}; !slices.Equal(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+// TestRequiredStepsReadsStructuredSteps: the prompt's structured steps
+// decide over its text.
+func TestRequiredStepsReadsStructuredSteps(t *testing.T) {
+	s := dial(t, newFixture(t))
+	steps, err := s.FlowSteps(t.Context(), "pacto_promote", nil)
+	got := steps.Required
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan", "pacto_delivery_operation_propose"}; !slices.Equal(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+}
+
+// TestFlowStepsStopAtTheStopStep: Stop holds the required steps up to and
+// including the first call whose stopWhen ends the flow; a prompt with no
+// such call has none.
+func TestFlowStepsStopAtTheStopStep(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.FlowSteps(t.Context(), "pacto_promote", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pacto_fleet_explain", "pacto_delivery_operation_plan"}; !slices.Equal(got.Stop, want) || len(got.Required) != 3 {
+		t.Fatalf("got %+v, want stop %v", got, want)
+	}
+	if got, err := s.FlowSteps(t.Context(), "pacto_investigate", nil); err != nil || got.Stop != nil {
+		t.Fatalf("a prompt with no stop step read %+v, %v", got, err)
+	}
+}
+
+func TestPromptsListsServedPrompts(t *testing.T) {
+	s := dial(t, newFixture(t))
+	got, err := s.Prompts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range got {
+		names = append(names, p.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"pacto_create_infrastructure", "pacto_investigate", "pacto_promote"}; !slices.Equal(names, want) {
+		t.Fatalf("got %v, want %v", names, want)
+	}
+}
+
 func TestToolsListsServedTools(t *testing.T) {
 	s := dial(t, newFixture(t))
 	got, err := s.Tools(t.Context())
@@ -476,5 +558,78 @@ func TestLoadBudgetsDefaultsARowWithoutBytes(t *testing.T) {
 	}
 	if _, err := LoadBudgets(path); err == nil {
 		t.Fatal("a broken table loaded")
+	}
+}
+
+// memServer is a server with instructions and one described tool, reached
+// over in-memory transports through Connect; it records the client name.
+func memServer(t *testing.T) (*Session, *string) {
+	t.Helper()
+	client := new(string)
+	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "mem", Version: "1"}, &mcpsdk.ServerOptions{Instructions: "use the fleet tools"})
+	schema := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"type": "string"}}}
+	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "find entities", InputSchema: schema},
+		func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			*client = req.Session.InitializeParams().ClientInfo.Name
+			return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "refused"}},
+				StructuredContent: map[string]any{"refusal": map[string]any{"code": "X"}}}, nil
+		})
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := s.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := Connect(t.Context(), ct, "mem-client", Budgets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sess.Close() })
+	return sess, client
+}
+
+func TestConnectOverInMemoryTransport(t *testing.T) {
+	s, client := memServer(t)
+	names, err := s.Tools(t.Context())
+	if err != nil || !slices.Equal(names, []string{"search"}) {
+		t.Fatalf("%v %v", names, err)
+	}
+	if _, err := s.Call(t.Context(), "search", nil); err != nil {
+		t.Fatal(err)
+	}
+	if *client != "mem-client" {
+		t.Fatalf("client name %q", *client)
+	}
+}
+
+func TestToolDefsCarryDescriptionAndSchema(t *testing.T) {
+	s, _ := memServer(t)
+	defs, err := s.ToolDefs(t.Context())
+	if err != nil || len(defs) != 1 {
+		t.Fatalf("%v %v", defs, err)
+	}
+	raw, _ := json.Marshal(defs[0].InputSchema)
+	if defs[0].Description != "find entities" || !strings.Contains(string(raw), `"q"`) {
+		t.Fatalf("%+v %s", defs[0], raw)
+	}
+}
+
+func TestInstructionsFromInitialize(t *testing.T) {
+	s, _ := memServer(t)
+	if got := s.Instructions(); got != "use the fleet tools" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestCallRawKeepsTextStructuredAndIsError(t *testing.T) {
+	s, _ := memServer(t)
+	res, err := s.CallRaw(t.Context(), "search", map[string]any{"q": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _ := json.Marshal(res.StructuredContent)
+	if !res.IsError || len(res.Content) != 1 || res.Content[0].(*mcpsdk.TextContent).Text != "refused" || !strings.Contains(string(sc), `"X"`) {
+		t.Fatalf("%+v %s", res, sc)
+	}
+	if len(s.Calls) != 1 || s.Calls[0].Tool != "search" || s.Calls[0].Bytes == 0 || s.Calls[0].Budget != 0 {
+		t.Fatalf("%+v", s.Calls)
 	}
 }

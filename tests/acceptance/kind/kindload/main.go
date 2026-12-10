@@ -119,7 +119,13 @@ func loadOne(cluster string, nodes []string, plat string, narrow bool, ref strin
 	defer func() { _ = os.Remove(archive) }()
 
 	if err := run3("docker", saveArgs(ref, archive, plat, narrow)...); err != nil {
-		return fmt.Errorf("docker save %s (platform %s): %w", ref, plat, err)
+		// A Docker-media-type manifest list pulled into the containerd store can
+		// refuse `save --platform` even though its one materialized platform is
+		// the node's. Export it unnarrowed; verifyComplete below still rejects
+		// an archive that is not self-contained for the node's platform.
+		if !narrow || run3("docker", saveArgs(ref, archive, plat, false)...) != nil {
+			return fmt.Errorf("docker save %s (platform %s): %w", ref, plat, err)
+		}
 	}
 	a, err := readArchive(archive)
 	if err != nil {

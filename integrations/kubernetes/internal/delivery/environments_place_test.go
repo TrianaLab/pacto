@@ -257,6 +257,23 @@ func TestOnlyDeliveredServicesPlaced(t *testing.T) {
 	}
 }
 
+// TestUndeployableDeclaredEnvironmentSaysWhy: an accepted contract that
+// declares an environment this cluster hosts but publishes no deploy
+// artifact gets an unplaced row naming publish.deploy, never silence.
+func TestUndeployableDeclaredEnvironmentSaysWhy(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
+	c := delivered("invoices", contract.Environment{Name: "staging"})
+	c.Publish = nil
+	pe.publish(t, "invoices", c, nil)
+	v := pe.pass(t)
+	rows := pe.rows(t)
+	if len(rows) != 1 || rows[0].Environment != "staging" || rows[0].Stage != "" || rows[0].Placement != nil ||
+		rows[0].Source != delivery.DesiredFromContract || !strings.Contains(rows[0].Reason, "publishes no deploy artifact (publish.deploy)") ||
+		!strings.Contains(rows[0].Reason, "1.5.0") || v.UnplacedCount != 1 {
+		t.Fatalf("rows %+v view %+v", rows, v)
+	}
+}
+
 func TestUntrustedBundleNeverPlaces(t *testing.T) {
 	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
 	pe.publish(t, "payments", nil, nil)

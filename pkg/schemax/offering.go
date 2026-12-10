@@ -3,6 +3,7 @@ package schemax
 import (
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -67,12 +68,17 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 }
 
 // NodeAt is the node of the schema doc at path, following
-// properties.<segment> at each step; nil when the schema does not name it.
+// properties.<segment> at each step, or items for a list index the
+// properties do not name; nil when the schema does not name it.
 func NodeAt(doc any, path []string) map[string]any {
 	node, _ := doc.(map[string]any)
 	for _, seg := range path {
 		props, _ := node["properties"].(map[string]any)
-		node, _ = props[seg].(map[string]any)
+		next, named := props[seg].(map[string]any)
+		if _, err := strconv.ParseUint(seg, 10, 0); !named && err == nil {
+			next, _ = node["items"].(map[string]any)
+		}
+		node = next
 	}
 	return node
 }

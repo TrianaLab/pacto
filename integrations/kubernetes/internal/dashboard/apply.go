@@ -432,11 +432,18 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 		).
 		WithEnv(env...).
 		WithVolumeMounts(volumeMounts...).
+		// A fleet build starves /health of CPU on a busy node: the liveness
+		// probe gives it 5s to answer and three misses in a row (90s) before
+		// the kubelet restarts the pod, which still catches a real hang.
+		// Readiness stays quick: missing it only takes the pod out of the
+		// Service.
 		WithLivenessProbe(
 			corev1ac.Probe().
 				WithHTTPGet(corev1ac.HTTPGetAction().WithPath(HealthPath).WithPort(intstr.FromInt32(DashboardPort))).
 				WithInitialDelaySeconds(10).
-				WithPeriodSeconds(30),
+				WithPeriodSeconds(30).
+				WithTimeoutSeconds(5).
+				WithFailureThreshold(3),
 		).
 		WithReadinessProbe(
 			corev1ac.Probe().

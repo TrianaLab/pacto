@@ -18,6 +18,8 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -148,7 +150,7 @@ func TestProvisionedConfigurationParity(t *testing.T) {
 		{"no report stays Unknown", nil, "Unknown", delivery.Unknown, "no provider has reported provisioning for this use"},
 		{"another revision's report does not count", []fleet.RawProvisioning{routeReport(func(r *fleet.RawProvisioning) {
 			r.Digest = provDigest("payments", "0.8.0")
-		})}, "Unknown", delivery.Unknown, "no provider has reported"},
+		})}, "Unknown", delivery.Unknown, "has no report yet"},
 		{"another environment's report does not count", []fleet.RawProvisioning{routeReport(func(r *fleet.RawProvisioning) {
 			r.Environment = "staging"
 		})}, "Unknown", delivery.Unknown, "no provider has reported"},
@@ -226,5 +228,177 @@ func TestProvisionedUnknownEnvironmentReadsUnknown(t *testing.T) {
 	status, msg := operatorStatus(t, in)
 	if status != "Unknown" || !strings.Contains(msg, "Stages a (pr-482), b (qa)") {
 		t.Fatalf("status %s, finding %q", status, msg)
+	}
+}
+
+// A new revision whose route asks for exactly what the earlier one asked for raises no provision, so no
+// report about it ever comes: the earlier revision's signed Ready report covers it, and its promote
+// verifies. A changed request, another resource namespace or an earlier revision Pacto cannot read leaves
+// it Unknown, and the promote held.
+func TestProvisionedUnchangedRequestVerifies(t *testing.T) {
+	earlier := func(r *fleet.RawProvisioning) {
+		r.Digest, r.ExternalRef = provDigest("payments", "0.8.0"), "XRoute pr-482/payments-route-pr-482"
+	}
+	read := func(c *contract.Contract) func(context.Context, string) *contract.Bundle {
+		return func(_ context.Context, d string) *contract.Bundle {
+			if d != provDigest("payments", "0.8.0") {
+				return nil
+			}
+			return &contract.Bundle{Contract: c, FS: fstest.MapFS{}}
+		}
+	}
+	resized := payments("0.8.0")
+	resized.Configurations[0].Values = map[string]any{"hostname": "old.example"}
+	cases := []struct {
+		name    string
+		report  fleet.RawProvisioning
+		earlier func(context.Context, string) *contract.Bundle
+		want    string
+		gate    delivery.Result
+		msg     string
+	}{
+		{"unchanged request verifies", routeReport(earlier), read(payments("0.8.0")), "Compliant", delivery.Pass, ""},
+		{"a changed request stays Unknown", routeReport(earlier), read(resized), "Unknown", delivery.Unknown,
+			"last report is for 0.8.0; 0.9.0 has no report yet"},
+		{"another namespace's resource stays Unknown", routeReport(earlier, func(r *fleet.RawProvisioning) {
+			r.ExternalRef = "XRoute other/payments-route-pr-482"
+		}), read(payments("0.8.0")), "Unknown", delivery.Unknown, "last report is for 0.8.0"},
+		{"an unsigned report stays Unknown", routeReport(earlier, func(r *fleet.RawProvisioning) { r.Verified, r.AcceptedAt = false, nil }),
+			read(payments("0.8.0")), "Unknown", delivery.Unknown, "has no report yet"},
+		{"an unreadable earlier revision stays Unknown", routeReport(earlier), nil, "Unknown", delivery.Unknown,
+			"last report is for " + provDigest("payments", "0.8.0")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := provInput([]fleet.RawProvisioning{tc.report}, "")
+			in.EarlierRevision, in.PublishedContract = tc.earlier, in.Contract
+			status, msg := operatorStatus(t, in)
+			if status != tc.want || !strings.Contains(msg, tc.msg) {
+				t.Fatalf("operator %s %q, want %s %q", status, msg, tc.want, tc.msg)
+			}
+			var p delivery.PactoView
+			p.Metadata.Namespace, p.Metadata.Name = "pr-482", "payments"
+			p.Status.ContractStatus = status
+			p.Status.EvaluatedRevision = &delivery.EvaluatedView{ContractDigest: in.BundleDigest}
+			v := delivery.ContractVerdict(delivery.ContractCheck{ContractRef: in.ContractRef, Applied: true,
+				Pactos: []delivery.PactoView{p}})
+			if v.Result != tc.gate {
+				t.Errorf("verify gate %s (%s), want %s", v.Result, v.Message, tc.gate)
+			}
+		})
+	}
+}
+
+// A resource deleted outside Pacto, which the adapter reports Deleting with crossplaneadapter.GoneReason over
+// its last Ready report, never reads Ready on any surface: its configuration is NonCompliant with the reason
+// when the report is about the current revision, and Unknown when it is about an earlier revision whose
+// Ready report the current one carried, so the promote is held either way.
+func TestProvisionedGoneResourceIsNeverReady(t *testing.T) {
+	goneAt := provNow.Add(-30 * time.Second)
+	deleted := func(r *fleet.RawProvisioning) {
+		r.Phase, r.Reason, r.ObservedAt, r.AcceptedAt = "Deleting", crossplaneadapter.GoneReason, goneAt, &goneAt
+	}
+	earlier := func(r *fleet.RawProvisioning) {
+		r.Digest, r.ExternalRef = provDigest("payments", "0.8.0"), "XRoute pr-482/payments-route-pr-482"
+	}
+	cases := []struct {
+		name  string
+		raws  []fleet.RawProvisioning
+		carry bool
+		want  string
+		gate  delivery.Result
+		msg   string
+	}{
+		{"about the current revision", []fleet.RawProvisioning{routeReport(), routeReport(deleted)}, false,
+			"NonCompliant", delivery.Fail, "its provider reports Deleting: " + crossplaneadapter.GoneReason},
+		{"about the earlier revision carried", []fleet.RawProvisioning{routeReport(earlier), routeReport(earlier, deleted)}, true,
+			"Unknown", delivery.Unknown, "last report is for 0.8.0; 0.9.0 has no report yet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := provInput(tc.raws, "")
+			if tc.carry {
+				in.PublishedContract = in.Contract
+				in.EarlierRevision = func(context.Context, string) *contract.Bundle {
+					return &contract.Bundle{Contract: payments("0.8.0"), FS: fstest.MapFS{}}
+				}
+			} else if fleet := fleetState(t, tc.raws, "pr-482"); fleet != tc.want {
+				t.Errorf("fleet %s, want %s", fleet, tc.want)
+			}
+			status, msg := operatorStatus(t, in)
+			if status != tc.want || !strings.Contains(msg, tc.msg) {
+				t.Fatalf("operator %s %q, want %s %q", status, msg, tc.want, tc.msg)
+			}
+			var p delivery.PactoView
+			p.Metadata.Namespace, p.Metadata.Name = "pr-482", "payments"
+			p.Status.ContractStatus = status
+			p.Status.EvaluatedRevision = &delivery.EvaluatedView{ContractDigest: in.BundleDigest}
+			if v := delivery.ContractVerdict(delivery.ContractCheck{ContractRef: in.ContractRef, Applied: true,
+				Pactos: []delivery.PactoView{p}}); v.Result != tc.gate {
+				t.Errorf("verify gate %s (%s), want %s", v.Result, v.Message, tc.gate)
+			}
+		})
+	}
+}
+
+// The request compared is the one the provision plan compares, the published contract's: spec.overrides
+// never reach a provision, so an override that makes the request read like the earlier one covers nothing,
+// and one on an unchanged request still verifies. A ref whose provider is an interface, wherever it sits, or
+// an operator that hands the observer no published contract, covers nothing either.
+func TestProvisionedCarryReadsThePublishedRequest(t *testing.T) {
+	report := routeReport(func(r *fleet.RawProvisioning) {
+		r.Digest, r.ExternalRef = provDigest("payments", "0.8.0"), "XRoute pr-482/payments-route-pr-482"
+	})
+	host := func(h string) *contract.Contract {
+		c := payments("0.9.0")
+		c.Configurations[0].Values = map[string]any{"hostname": h}
+		return c
+	}
+	earlier := host("old.example")
+	earlier.Service.Version = "0.8.0"
+	iface := &contract.Contract{Service: contract.Service{Name: "http-route", Version: "1.0.0"}, Interface: &contract.CanonicalInterface{}}
+	cases := []struct {
+		name                 string
+		effective, published *contract.Contract
+		provider             *contract.Contract
+		want                 string
+	}{
+		{"an override that reads like the earlier request", host("old.example"), host("new.example"), routeOffering(), "Unknown"},
+		{"an override on an unchanged request", host("new.example"), host("old.example"), routeOffering(), "Compliant"},
+		{"an interface outside interfaces/", host("old.example"), host("old.example"), iface, "Unknown"},
+		{"no published contract", host("old.example"), nil, routeOffering(), "Unknown"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := provInput([]fleet.RawProvisioning{report}, "")
+			in.Contract, in.PublishedContract = tc.effective, tc.published
+			in.ConfigRefs = validation.ConfigRefs{"route": {Name: "route", Provider: tc.provider}}
+			in.EarlierRevision = func(context.Context, string) *contract.Bundle {
+				return &contract.Bundle{Contract: earlier, FS: fstest.MapFS{}}
+			}
+			if status, msg := operatorStatus(t, in); status != tc.want {
+				t.Fatalf("operator %s %q, want %s", status, msg, tc.want)
+			}
+		})
+	}
+}
+
+// A signed Ready report stands only while its adapter still reports: once the adapter has said nothing for
+// longer than --adapter-silence, contractStatus reads Unknown with when it last reported, never Compliant
+// from evidence nobody renews. A longer configured silence keeps the same report Compliant.
+func TestProvisionedStoppedAdapterReadsUnknown(t *testing.T) {
+	at := provNow.Add(-4 * time.Hour)
+	stopped := []fleet.RawProvisioning{routeReport(func(r *fleet.RawProvisioning) { r.ObservedAt, r.AcceptedAt = at, &at })}
+	status, msg := operatorStatus(t, provInput(stopped, ""))
+	if status != "Unknown" || !strings.Contains(msg, "the provisioning adapter has not reported since "+at.Format(time.RFC3339)) {
+		t.Fatalf("stopped adapter: status %s, finding %q", status, msg)
+	}
+	in := provInput(stopped, "")
+	in.AdapterSilence = 5 * time.Hour
+	if status, msg := operatorStatus(t, in); status != "Compliant" {
+		t.Fatalf("a 5h silence: status %s, finding %q", status, msg)
+	}
+	if status, _ := operatorStatus(t, provInput([]fleet.RawProvisioning{routeReport()}, "")); status != "Compliant" {
+		t.Fatalf("a live adapter: status %s", status)
 	}
 }

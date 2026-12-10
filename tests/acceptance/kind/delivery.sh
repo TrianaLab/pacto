@@ -900,8 +900,16 @@ kubectl -n "$NS" scale deploy pacto-operator --replicas=0 >/dev/null
 kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=60s >/dev/null
 B="$(publish B "$C110")"; candidate B
 OPB="$(wait_op test payments "$B")"
-verifying() { [ "$(field test "$OPB" phase)" = Verifying ]; }
-eventually 60 verifying || fail "B never reached Verifying: $(field test "$OPB" phase) $(field test "$OPB" message)"
+# Entering Verifying writes an empty message; the verify gates answer on the
+# next reconcile. Wait for pacto.contract's verify verdict, so the check below
+# reads what the gates concluded and not the gap before they ran. A Pass there
+# concludes B at once, so this wait can never be satisfied by A's verdict.
+verifying() {
+  local gates
+  gates="$(field test "$OPB" 'verdicts[?(@.phase=="verify")].gate')" || return 1
+  [ "$(field test "$OPB" phase)" = Verifying ] && grep -qw pacto.contract <<<"$gates"
+}
+eventually 60 verifying || fail "B never reached Verifying with a pacto.contract verdict: $(field test "$OPB" phase) $(field test "$OPB" message)"
 stale_ignored() {
   [ "$(field test "$OPB" phase)" = Verifying ] && field test "$OPB" message | grep -q "last evaluated contract"
 }

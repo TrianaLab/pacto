@@ -197,7 +197,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			}
 			identity.members = newMemberDelivery(svc, fopts.ClusterJoins)
 			identity.planMembers = svc.PlanMembers(fopts.ClusterJoins)
+			identity.joins = joins
 			identity.planPeers = svc.PlanPeerStages(fopts.ClusterJoins)
+			identity.appliers = svc.ApplierSources(fopts.Discover)
 			go identity.signing.report(cmd.Context())
 			warnOpen(cmd.Context(), identity)
 			opts := dashboard.Options{
@@ -227,7 +229,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
 			identity.options(&opts)
 			opts.Declare = declarer
-			opts.Blocks = d.blockKernel(svc)
+			opts.Blocks, opts.BlockRegistry = d.blockKernel(svc), v.GetString("dashboard.registry")
 			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
 			if err := identity.storeDrafts(v, declarer, &opts); err != nil {
 				return err

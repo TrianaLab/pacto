@@ -174,6 +174,13 @@ func TestKernelPlanRefusesUnplannedKinds(t *testing.T) {
 	if p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"}); err == nil || err.Error() != "boom" || p.Kind != KindOffering || p.Name != "pg" {
 		t.Fatal(err)
 	}
+	// A kind that is a field elsewhere says where it is planned, with the
+	// registered kind its name sits in as the closest.
+	k = NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}, KindEnvironmentOffering: &fakePlanner{}}})
+	_, err = k.PlanChange(t.Context(), Change{Kind: "environment"})
+	if r, ok := refusal.As(err); !ok || r.Closest != string(KindEnvironmentOffering) || !strings.Contains(r.Message, "edit add_environments") {
+		t.Fatalf("%+v", r)
+	}
 }
 
 // TestKernelPlanChecksTheEditFirst: values an edit gives a block are
@@ -291,6 +298,23 @@ func TestKernelListFilters(t *testing.T) {
 	}
 }
 
+// TestKernelListRefusesAnUnknownKind: a kind Pacto does not know is
+// refused with the kinds it does, never answered with an empty page; the
+// kind spelled with an underscore is the closest.
+func TestKernelListRefusesAnUnknownKind(t *testing.T) {
+	reg := &listQueries{}
+	k := NewKernel(Options{Registry: reg})
+	_, err := k.List(t.Context(), ListQuery{Kind: "golden_path"})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "kind" || r.Closest != "golden-path" ||
+		!strings.Contains(r.Message, "environment-offering") || len(reg.got) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, _ := refusal.As(func() error { _, err := k.List(t.Context(), ListQuery{Kind: "widget"}); return err }()); r == nil || r.Closest != "" {
+		t.Fatalf("widget: %+v", r)
+	}
+}
+
 // TestKernelListNarrowedByText: q keeps the blocks whose name holds it,
 // ignoring case (A38).
 func TestKernelListNarrowedByText(t *testing.T) {
@@ -327,11 +351,56 @@ func TestStartNameAndRefs(t *testing.T) {
 func TestNoStart(t *testing.T) {
 	w := "x"
 	for c, want := range map[*Change]string{
-		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering",
+		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering; " +
+			"kind service takes it: plan kind service with start workload",
+		{Kind: KindService, Start: &Start{Workload: &w}}: "no workload start is registered for kind service",
 		{Kind: KindService}: "a change of kind service names where its draft starts",
 	} {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
+		}
+	}
+}
+
+// TestNoStartNamesTheKindThatTakesIt: a golden_path start on kind service
+// (the agent-service run) names golden-path in closest and its plan as
+// both next steps.
+func TestNoStartNamesTheKindThatTakesIt(t *testing.T) {
+	r, _ := refusal.As(NoStart(Change{Kind: KindService, Name: "triage-agent", Start: &Start{GoldenPath: &Ref{Repo: "r"}}}))
+	if r == nil || r.Closest != "golden-path" || !strings.Contains(r.Message, "plan kind golden-path with start golden_path") ||
+		r.CLI != "pacto block plan golden-path/triage-agent --start golden-path:<value>" ||
+		r.MCP != `pacto_block_plan {"kind":"golden-path","name":"triage-agent","start":{"golden_path":<value>}}` {
+		t.Fatalf("%+v", r)
+	}
+	r, _ = refusal.As(NoStart(Change{Kind: KindPolicy, Start: &Start{Scratch: &Scratch{}}}))
+	if r == nil || r.Closest != "service, producer" || !strings.Contains(r.Message, "kind service or kind producer takes it") ||
+		!strings.Contains(r.CLI, "service/<name>") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// TestPlannableKinds: a kind with a planner and no pending story is
+// plannable, in Kinds' order; one with no planner or a pending row is not.
+func TestPlannableKinds(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindPolicy: nil, KindService: nil, KindCatalog: nil}})
+	var got []Kind
+	for _, s := range k.PlannableKinds() {
+		if s.Purpose == "" {
+			t.Errorf("%s has no purpose", s.Kind)
+		}
+		got = append(got, s.Kind)
+	}
+	if !slices.Equal(got, []Kind{KindService, KindPolicy}) {
+		t.Fatalf("%v", got)
+	}
+}
+
+// TestEveryFilledKindHasAPurpose: the plan tool lists each kind with its
+// purpose, so no filled row leaves it empty.
+func TestEveryFilledKindHasAPurpose(t *testing.T) {
+	for _, s := range Kinds() {
+		if s.Pending == "" && s.Purpose == "" {
+			t.Errorf("%s has no purpose", s.Kind)
 		}
 	}
 }
@@ -400,6 +469,53 @@ func TestKernelListKeepsAViewedCallerInItsView(t *testing.T) {
 	}
 	if page, err := k.List(t.Context(), ListQuery{Registry: "elsewhere.io/x"}); err != nil || len(page.Blocks) != 2 || page.Hidden != 0 {
 		t.Fatalf("a caller with no view lists any registry: %+v %v", page, err)
+	}
+}
+
+// TestKernelListShowsTheCatalogKinds: a caller with a view reads the
+// catalog kinds under the registry it lists, as the fleet shows it the
+// offerings; a service, another kind or a catalog kind of another registry
+// stays hidden, counted.
+func TestKernelListShowsTheCatalogKinds(t *testing.T) {
+	reg := &listQueries{}
+	reg.add(Block{Kind: KindService, Ref: pinned("reg.io/acme/seen")})
+	reg.add(Block{Kind: KindOffering, Name: "pg", Ref: pinned("reg.io/acme/offerings/pg")})
+	reg.add(Block{Kind: KindGoldenPath, Name: "api", Ref: pinned("reg.io/acme/paths/api")})
+	reg.add(Block{Kind: KindService, Name: "other", Ref: pinned("reg.io/acme/other")})
+	reg.add(Block{Kind: KindPolicy, Name: "p", Ref: pinned("reg.io/acme/policy")})
+	reg.add(Block{Kind: KindOffering, Name: "far", Ref: pinned("reg.io/far/pg")})
+	view := map[string]bool{"reg.io/acme/seen": true}
+	page, err := NewKernel(Options{Registry: reg}).List(t.Context(), ListQuery{Registry: "reg.io/acme", Visible: view})
+	var names []string
+	for _, b := range page.Blocks {
+		names = append(names, b.Ref.Repo)
+	}
+	if err != nil || !slices.Equal(names, []string{"reg.io/acme/seen", "reg.io/acme/offerings/pg", "reg.io/acme/paths/api"}) || page.Hidden != 3 {
+		t.Fatalf("%v hidden %d: %v", names, page.Hidden, err)
+	}
+	q := ListQuery{Registry: "oci://reg.io/acme/", Visible: view}
+	if !q.Shared("reg.io/acme/x") || q.Shared("reg.io/acmeX/x") || (ListQuery{}).Shared("reg.io/acme/x") {
+		t.Fatal("Shared reads the registry as a path prefix")
+	}
+}
+
+// TestKernelVisible: a caller sees what its listing shows: a block of its
+// view, a kind's own document and a catalog-kind block under its registry;
+// never another kind there, a block outside it or one that cannot be read.
+func TestKernelVisible(t *testing.T) {
+	reg := &fakeRegistry{}
+	reg.add(Block{Kind: KindGoldenPath, Name: "api", Ref: pinned("reg.io/acme/paths/api")})
+	reg.add(Block{Kind: KindService, Name: "other", Ref: pinned("reg.io/acme/other")})
+	reg.add(Block{Kind: KindOffering, Name: "far", Ref: pinned("reg.io/far/pg")})
+	k := NewKernel(Options{Registry: reg})
+	q := ListQuery{Registry: "reg.io/acme", Visible: map[string]bool{"reg.io/acme/seen": true}}
+	for ref, want := range map[Ref]bool{
+		pinned("reg.io/acme/seen"): true, {Repo: "ladder"}: true, pinned("reg.io/acme/paths/api"): true,
+		pinned("reg.io/acme/other"): false, pinned("reg.io/far/pg"): false, pinned("reg.io/acme/gone"): false,
+	} {
+		if got := k.Visible(t.Context(), q, ref); got != want {
+			t.Errorf("%s: visible = %v, want %v", ref.Repo, got, want)
+		}
 	}
 }
 

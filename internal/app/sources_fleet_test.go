@@ -291,3 +291,22 @@ func TestSourceVerifierPersonSigned(t *testing.T) {
 		t.Fatal("trusted with no trusted root read")
 	}
 }
+
+// TestApplierSources: the instances of every registry's pacto-sources, for
+// a status row's overlaps; no registry reads none and an unreadable one is
+// the error, never an empty list.
+func TestApplierSources(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	if e.svc.ApplierSources(nil) != nil {
+		t.Fatal("no registry reads nothing")
+	}
+	pushSource(t, e, e.registry+"/pacto-sources", "flux-all.1", map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "*"})
+	all, err := e.svc.ApplierSources([]string{e.registry})(ctx)
+	if err != nil || len(all) != 1 || all[0].Name != "flux-all" {
+		t.Fatalf("%+v %v", all, err)
+	}
+	if _, err := e.svc.ApplierSources([]string{e.registry, "bad repo"})(ctx); err == nil {
+		t.Fatal("an unreadable registry read as no sources")
+	}
+}

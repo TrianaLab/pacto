@@ -866,6 +866,7 @@ pacto ci [root] [flags]
 **Flags:**
 
 ```
+      --adapter-silence duration           read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --backstage-url string               base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]                 include every bundle in the local OCI cache as an offline baseline revision
       --check-budget duration              how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
@@ -1680,7 +1681,7 @@ pacto delivery propose [flags]
 
 ### `pacto delivery published`
 
-Per service the caller can see Stages of: the versions its Stages know, whether Flux or the registry watch verified their signature and which Stages run or verified each.
+Per service the caller can see Stages of: the versions its Stages know, whether Flux or the registry watch verified their signature and which Stages run or verified each. preReleases: its pre-releases, which no Stage offers.
 
 It runs the dashboard's own published view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -1779,6 +1780,7 @@ pacto delivery status [flags]
 ```
       --domain string       the service's registry domain; with none, its Stages in every domain match
   -h, --help[=true|false]   help for status
+      --registry string     the installation registry (<host>/<path>) whose data sources are read for the applier overlaps each Stage row names (also PACTO_DELIVERY_REGISTRY or delivery.registry; default: the one --detected advertises)
       --service string      the service whose Stages to show (required)
       --why[=true|false]    also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back
 ```
@@ -2212,6 +2214,7 @@ pacto export backstage [flags]
 **Flags:**
 
 ```
+      --adapter-silence duration      read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --allow-partial[=true|false]    write the file even when the fleet is partial or empty
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision
@@ -2292,6 +2295,7 @@ pacto fleet [flags]
 **Flags:**
 
 ```
+      --adapter-silence duration      read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision
       --check-budget duration         how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
@@ -2895,6 +2899,7 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
 **Flags:**
 
 ```
+      --adapter-silence duration        read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --backstage-url string            base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]              include every bundle in the local OCI cache as an offline baseline revision
       --changed string                  what a change of this external system (external:<identity>) does to every service that uses it; each consumer needs attention
@@ -3258,7 +3263,7 @@ Over HTTP, --auth-issuer and --resource make every request carry a bearer token 
 
 With --publish, the authoring server also exposes pacto_publish_plan and pacto_publish, which publish a contract's version exactly as `pacto publish` does, with this process's registry credentials.
 
-Every block an agent writes goes through the building-block tools (pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools are pacto_schema and the block reads, and pacto_block_plan plans every kind against what the registry publishes, in the caller's view, as a draft that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. pacto_edit, pacto_check and a start that reads the server's folders or another registry run beside the agent over stdio.
+Every block an agent writes goes through the building-block tools (pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools are pacto_schema and the block reads, and pacto_block_plan plans every kind against what the registry publishes, in the caller's view, as a draft that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. A published service changes there with kind service and edit set to pacto_edit's fields, a draft a person publishes with pacto block publish --pending. pacto_edit, pacto_check and a start that reads the server's folders or another registry run beside the agent over stdio.
 
 A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. Call pacto_capabilities to learn what a server serves.
 
@@ -3289,6 +3294,7 @@ pacto mcp [bundle-ref] [flags]
 **Flags:**
 
 ```
+      --adapter-silence duration             read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --allow-self-api[=true|false]          generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's
       --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
       --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)
@@ -3351,7 +3357,7 @@ The **default** server exposes the three contract-file tools below, the building
 |------|-------------|
 | `pacto_edit` | Edit an existing contract: add or remove interfaces, dependencies and configuration references, add environments and set their values, set the service lifecycle or the golden path template, change runtime, update metadata. Checks values against a referenced contract's schema before writing. Supports dry run. |
 | `pacto_check` | Validate a contract and return errors, warnings and actionable improvement suggestions. |
-| `pacto_schema` | Return the Pacto format explanation and full JSON Schema reference. |
+| `pacto_schema` | Return the Pacto format explanation and the JSON Schema's parts; `path`, a JSON pointer, returns one part. |
 
 These three contract-file tools operate on local contract directories (they read and write `pacto.yaml` on disk) and accept no `oci://` refs. Over HTTP the server serves only `pacto_schema` of the three, and `pacto_block_plan` answers every plan as a draft that waits for a person.
 
@@ -3714,6 +3720,7 @@ pacto stats [flags]
 **Flags:**
 
 ```
+      --adapter-silence duration      read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --by string                     group the numbers by service, owner, domain, repository, environment
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision

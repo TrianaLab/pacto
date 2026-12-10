@@ -1194,3 +1194,23 @@ func TestAdmittedRecordsOnRead(t *testing.T) {
 		t.Fatal("one target name in two repositories shares a key")
 	}
 }
+
+// TestCanonicalContractRef: a tag-plus-digest reference, as Flux stamps a
+// published artifact's contract, signs as repo@digest, the only form the
+// evidence store accepts; the digest stays authoritative and the tag is
+// dropped. Anything else passes through unchanged, for the policy to judge.
+func TestCanonicalContractRef(t *testing.T) {
+	dig := "@sha256:" + strings.Repeat("a", 64)
+	for in, want := range map[string]string{
+		"oci://10.96.0.1:5000/acme/invoices:0.10.0" + dig: "oci://10.96.0.1:5000/acme/invoices" + dig,
+		"oci://ghcr.io/acme/invoices" + dig:               "oci://ghcr.io/acme/invoices" + dig,
+		"oci://localhost:5000/invoices" + dig:             "oci://localhost:5000/invoices" + dig,
+		"oci://ghcr.io/acme/invoices:1.0":                 "oci://ghcr.io/acme/invoices:1.0",
+		"ghcr.io/acme/invoices:1.0" + dig:                 "ghcr.io/acme/invoices:1.0" + dig,
+		"":                                                "",
+	} {
+		if got := CanonicalContractRef(in); got != want {
+			t.Errorf("CanonicalContractRef(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -862,6 +862,6 @@ func auditDeclare(ctx context.Context, via, who string, req app.DeclareRequest, 
 	if strings.HasPrefix(subject, fleet.OfferingSubjectPrefix) {
 		verb = "accept-offering"
 	}
-	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", via), slog.String("verb", verb), slog.String("subject", subject), slog.String("actor", who),
+	logging.Audit(ctx, "declaration written", slog.String("via", via), slog.String("verb", verb), slog.String("subject", subject), slog.String("actor", who),
 		slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
 }

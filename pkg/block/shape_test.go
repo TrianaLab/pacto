@@ -13,7 +13,7 @@ import (
 // reset go only with a kind that reads what runs (A36).
 func TestChangeShape(t *testing.T) {
 	ladder := KindSpec{Kind: KindLadder, EditPaths: LadderEditPaths}
-	for _, key := range []string{"environments.dev.offerings", "ladders.default.gates.dev-production", "assignments"} {
+	for _, key := range []string{"environments.dev.offerings", "ladders.default.gates.dev>production", "assignments"} {
 		if r := shapeOf(ladder, Change{Edit: &Edit{Set: map[string]any{key: true}}}); r != nil {
 			t.Errorf("%s: %v", key, r)
 		}
@@ -26,6 +26,8 @@ func TestChangeShape(t *testing.T) {
 	}{
 		{ladder, Change{Edit: &Edit{Set: map[string]any{"environments.dev.offerings.extra": 1}}}, "edit.environments.dev.offerings.extra"},
 		{ladder, Change{Edit: &Edit{Set: map[string]any{"environments..offerings": 1}}}, "edit.environments..offerings"},
+		{ladder, Change{Edit: &Edit{Set: map[string]any{"ladders.web.gates.production": 1}}}, "edit.ladders.web.gates.production"},
+		{ladder, Change{Edit: &Edit{Set: map[string]any{"ladders.web.gates.staging/production": 1}}}, "edit.ladders.web.gates.staging/production"},
 		{KindSpec{Kind: KindService}, Change{Edit: &Edit{Set: map[string]any{"a": 1}}}, "edit.a"},
 		{KindSpec{Kind: KindService}, Change{Start: &Start{AdoptLive: true}}, "start.adopt_live"},
 		{KindSpec{Kind: KindService}, Change{Edit: &Edit{Reset: []string{"replicas"}}}, "edit.reset"},
@@ -36,7 +38,8 @@ func TestChangeShape(t *testing.T) {
 			t.Errorf("%s %+v: %v", c.spec.Kind, c.c, r)
 		}
 	}
-	if why := editPathsWhy(ladder); why != "a ladder change sets only environments.<env>.offerings, environments.<env>.upstreams, ladders.<ladder>.path, ladders.<ladder>.gates.<segment>, assignments" {
+	if why := editPathsWhy(ladder); why != "a ladder change sets only environments.<env>.offerings, environments.<env>.upstreams, ladders.<ladder>.path, ladders.<ladder>.gates.<from>><to>, assignments; "+
+		"a gates key is the segment from one environment of the ladder's path to the next, such as ladders.web.gates.staging>production" {
 		t.Error(why)
 	}
 }

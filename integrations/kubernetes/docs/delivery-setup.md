@@ -539,6 +539,10 @@ holding a workload or Pacto of an unknown owner or of another team, unless a
 signed rule declared it. A workload Helm, a platform or another tool manages reads
 unknown: Pacto never adds a second applier. An unplaced environment says why.
 
+A hosted environment the contract declares while it publishes no deploy
+artifact (`publish.deploy`) is unplaced with that reason, which a member's
+`NoStage` refusal repeats.
+
 ### The Stages Pacto creates
 
 A placed environment gets the Stage `<service>-<environment>` in its
@@ -924,14 +928,22 @@ Pacto writes only Kubernetes claims, the EnvironmentConfig
 
 ### What retires and what orphans
 
-When a temporary environment's `expires` passes, the promoter plans its
-delete and runs it with no person when every declaration that shares it is
-temporary and expired, it was created temporary and it is not production.
-Every other delete, such as a persistent environment a revision stops
-declaring, waits for a person (`EnvironmentDeleteNeedsPerson`). Stateful
-resources the composition created are orphaned (`deletionPolicy: Orphan`),
-so their data stays in the provider's account. After the composite is gone the
-produced cluster leaves the hub as a member.
+An expiry runs with no person only when every declaration that shares the
+environment is temporary and expired, it was created temporary and it is not
+production. Every other delete is a retire and waits for a person
+(`EnvironmentDeleteNeedsPerson`).
+
+| Delete | What the composition created |
+|---|---|
+| Expiry | Orphaned (`deletionPolicy: Orphan`): no data is removed |
+| Retire, offering declares no state | Deleted (propagation Background) |
+| Retire, created `lifetime: temporary` | Deleted, stateful offerings included |
+| Retire, stateful and `persistent` or no lifetime | Orphaned: its data stays |
+
+For a temporary stateful environment the plan names the declared data and
+warns that the offering's retention policy may keep volume claims in
+`pacto-env-<environment>`. After the composite is gone the produced cluster
+leaves the hub as a member.
 
 Every code above is in the [refusal reference](../../refusal-reference.md#provision).
 For the provision Operation itself, see

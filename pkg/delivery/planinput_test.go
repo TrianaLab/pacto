@@ -48,6 +48,7 @@ type fakeSources struct {
 	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
+	adapterSilence time.Duration
 	// provisionedErr, when set, is a failed read Provisioned says why of
 	// through refusal.Cause, as the Evidence Server reader does.
 	provisionedErr error
@@ -100,6 +101,8 @@ func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []str
 }
 
 func (f *fakeSources) Interfaces(context.Context, StageObject) InterfaceReader { return f.interfaces }
+
+func (f *fakeSources) AdapterSilence() time.Duration { return f.adapterSilence }
 
 func (f *fakeSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {
 	if f.provisionedErr != nil {
@@ -303,6 +306,28 @@ func listingInFixedWords(t *testing.T, src *fakeSources, spec OperationSpec, sta
 	if strings.Contains(in.RunningWhy, "forbidden") || !strings.Contains(in.RunningWhy, refusal.CauseInVerdict) || in.RunningCause != refusal.CauseHidden ||
 		in.StagesErr == nil || in.StagesErr.Error() != refusal.CauseHidden {
 		t.Errorf("remote: got %q, stages %v", in.RunningWhy, in.StagesErr)
+	}
+}
+
+// TestAssemblePlanInputProvisionTakesTheAdapterSilence: a provision plan's
+// snapshot holds adapters to the silence its sources configure, the default
+// when they configure none.
+func TestAssemblePlanInputProvisionTakesTheAdapterSilence(t *testing.T) {
+	from := consumer(c1, "", offeringRef(c3, pgSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}}
+	src := &fakeSources{contracts: map[string]Revision{from.ContractRef: from}, lastProvisioned: from.ContractRef}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{From: from.ContractRef}}
+	rep := &fleet.ProvisioningRecord{Verified: true, ProducerKeyID: "k", ObservedAt: now.Add(-4 * time.Hour)}
+	for _, tc := range []struct {
+		silence time.Duration
+		silent  bool
+	}{{0, true}, {5 * time.Hour, false}} {
+		src.adapterSilence = tc.silence
+		in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassController, now, false)
+		if err != nil || in.Snapshot == nil || in.Snapshot.AdapterSilent(rep) != tc.silent {
+			t.Errorf("silence %s: a report 4h old silent=%v, want %v (%v)", tc.silence, in.Snapshot != nil && in.Snapshot.AdapterSilent(rep), tc.silent, err)
+		}
 	}
 }
 

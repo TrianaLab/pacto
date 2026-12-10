@@ -313,7 +313,7 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"with 'externalsTotal'; any other filter or a later page lists none. " +
 			"Services are ordered by key; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"text":            {Type: "string", Description: "Substring over service name, summary and owner"},
+			"text":            {Type: "string", Description: "Substring over service name, summary, owner and pre-release (pr-482 finds 0.3.1-pr.482)"},
 			"owner":           {Type: "string", Description: "Filter by owner team, DRI or contact"},
 			"business_domain": {Type: "string", Description: "Filter by business domain (service.domain), " + fleet.NoBusinessDomain + " for services that declare none, or " + fleet.UnknownBusinessDomain + " for services whose domain Pacto cannot tell"},
 			"offering":        {Type: "string", Description: "Filter by the platform offering a service provides (service.offering), such as postgresql or shared-config"},

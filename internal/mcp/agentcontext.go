@@ -8,6 +8,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -33,7 +34,7 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_edit", "pacto_check", "pacto_schema"}},
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_publish_plan", "pacto_publish"}},
-	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch) and publish its draft " +
+	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch; a published service changes with kind service and edit set to its contract fields, such as add_environments) and publish its draft " +
 		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio; over HTTP plan takes every kind against what the registry publishes, in your view of the fleet, and answers a draft that names you as its author, actor class agent, and waits for a person: nothing there publishes or approves it, and a person accepts it in the dashboard or with pacto block publish --plan; a server that stores drafts keeps each one pending in the registry, unsigned, until a person publishes it with their own signature, it is withdrawn or it expires: pacto_block_drafts lists them and pacto_block_withdraw withdraws one you wrote",
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test", "pacto_block_drafts", "pacto_block_withdraw"}},
 	{"Fleet reads", "read the operational graph and change nothing",
@@ -76,6 +77,7 @@ func AgentContext(s func(string) bool) string {
 	var b strings.Builder
 	b.WriteString(agentContextIntro)
 	writeToolFamilies(&b, s)
+	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
 	writeBudgets(&b)
@@ -140,6 +142,20 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 	}
 }
 
+// writeBlockKinds lists every kind pacto_block_plan plans, with its
+// purpose, from the kind registry, when s serves pacto_block_plan.
+func writeBlockKinds(b *strings.Builder, s func(string) bool) {
+	if !s("pacto_block_plan") {
+		return
+	}
+	b.WriteString("\n## Block kinds\n\npacto_block_plan plans these kinds; a server lists those it plans in the tool's kind argument and on pacto_block_list's first page.\n\n")
+	for _, k := range block.Kinds() {
+		if k.Pending == "" {
+			fmt.Fprintf(b, "- %s: %s.\n", k.Kind, k.Purpose)
+		}
+	}
+}
+
 func writePrompts(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## Prompts\n\nEach prompt leads you through one flow over the tools this server serves; a step it cannot serve says where it runs.\n\n")
 	for _, p := range flowPrompts {
@@ -181,7 +197,9 @@ Every write follows one pattern: plan, impact, confirm or sign, result and
 the outcome by subscription with the correlation id.
 
 1. Plan: the plan says what happens, which gates pass and whether a person
-   decides. Proceed only on a plan whose verdicts pass.
+   decides. Stop only when predicted reads Rejected or Waits or a verdict
+   reads Fail. Unknown never counts as Pass: the plan is Held, so propose
+   it and a person decides.
 2. Impact: name the consumers the change affects.
 3. Confirm or sign: show the person the plan. A person approves production
    and destructive provisioning and every approval; you never approve.

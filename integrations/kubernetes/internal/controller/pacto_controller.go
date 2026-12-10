@@ -90,6 +90,10 @@ type PactoReconciler struct {
 	KernelEvidence          bool
 	KernelEvidenceNamespace string
 	KernelEvidenceStaleness time.Duration
+	// AdapterSilence is how long a provisioning adapter may go without any
+	// report before its reports read Unknown; zero keeps
+	// fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// CallerIgnoreNamespaces are extra namespaces whose host-network pods leave caller coverage complete.
 	CallerIgnoreNamespaces []string
 	// Scoped is true when the operator watches a namespace list. It picks the grant hint of a
@@ -394,6 +398,7 @@ func (r *PactoReconciler) evaluateRuntime(ctx context.Context, pacto *pactov1.Pa
 	probing, metricsObs, readErr := r.observeSettings(ctx, pacto.Namespace)
 	input := r.buildCollectInput(pacto, ec, probing, metricsObs)
 	input.Environment, input.Provisioned = r.provisionedSource(ctx, pacto, effectiveContract.Service.Name)
+	input.EarlierRevision = r.earlierRevision(ec)
 	evidenceSet, windowUpdates, collectErr := obs.Collect(ctx, input)
 	if e := pacto.Status.EvaluatedRevision; e != nil {
 		e.KernelCoverage = obs.KernelCoverage()
@@ -464,6 +469,22 @@ func (r *PactoReconciler) provisionedSource(ctx context.Context, pacto *pactov1.
 	return env, evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, url)
 }
 
+// earlierRevision reads an earlier revision of ec's repository by digest, with ec's pull credentials, so a
+// provisioning report about it can cover this revision's unchanged request; nil for an inline contract.
+func (r *PactoReconciler) earlierRevision(ec *effectiveContract) func(context.Context, string) *contract.Bundle {
+	if ec.loaded.ResolvedRef == "" {
+		return nil
+	}
+	repo := contract.OCIRepository(ec.loaded.ResolvedRef)
+	return func(ctx context.Context, digest string) *contract.Bundle {
+		lr, err := r.Loader.Load(ctx, "oci://"+repo+"@"+digest, "", ec.auth)
+		if err != nil || lr.Contract == nil {
+			return nil // the report then reads as the earlier revision's: Unknown, never covered
+		}
+		return &contract.Bundle{Contract: lr.Contract, FS: lr.BundleFS}
+	}
+}
+
 // environment is the environment pacto's workload runs in: its environment label, which Pacto stamps on
 // what it applies (delivery.FluxApplierObjects), else, for a workload applied by hand, the environment the
 // Stages of service in its namespace deliver to (the Stages whose verify gate judges this Pacto), else the
@@ -528,6 +549,7 @@ func (r *PactoReconciler) buildCollectInput(pacto *pactov1.Pacto, ec *effectiveC
 		ContractRef:                       ec.loaded.ResolvedRef,
 		WorkloadExplicit:                  workloadRef != nil && workloadRef.Name != "" && workloadRef.Kind != "",
 		Contract:                          ec.effective.Contract,
+		PublishedContract:                 ec.loaded.Contract,
 		BundleFS:                          ec.loaded.BundleFS,
 		BundleDigest:                      ec.loaded.ResolvedDigest,
 		ConfigRefs:                        ec.configRefs,
@@ -542,6 +564,7 @@ func (r *PactoReconciler) buildCollectInput(pacto *pactov1.Pacto, ec *effectiveC
 		KernelEvidence:                    r.KernelEvidence,
 		KernelEvidenceNamespace:           r.KernelEvidenceNamespace,
 		KernelEvidenceStaleness:           r.KernelEvidenceStaleness,
+		AdapterSilence:                    r.AdapterSilence,
 		CallerWindow:                      r.requeueInterval(pacto),
 		CallerIgnoreNamespaces:            r.CallerIgnoreNamespaces,
 		Scoped:                            r.Scoped,

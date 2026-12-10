@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // editCodes are the pre-adoption attention codes whose next step is a
@@ -160,6 +161,7 @@ var preAdoptionCodes = map[string]string{
 	AttentionExternalChanged:                    "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
 	codeManagedGroupUnread:                      "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
 	CodeRepositoryNoCI:                          "a person runs pacto ci init in the repository; no contract edit connects CI",
+	string(refusal.ApplierOverlap):              "a person gives each applier its own namespaces or retires one source; no contract edit answers it",
 }
 
 // dynamicCodeProducers are the functions that set a computed code, each with
@@ -176,6 +178,7 @@ var selectorCodes = map[string]string{
 	"finding.CodeCapabilityAbsent":        string(finding.CodeCapabilityAbsent),
 	"finding.CodeWrapWouldChangeWorkload": string(finding.CodeWrapWouldChangeWorkload),
 	"finding.CodeWrapValuesUnobservable":  string(finding.CodeWrapValuesUnobservable),
+	"refusal.ApplierOverlap":              string(refusal.ApplierOverlap),
 }
 
 // attentionCodes walks the production files of dir and returns every code

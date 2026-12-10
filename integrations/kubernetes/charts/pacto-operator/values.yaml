@@ -431,6 +431,13 @@ controller:
   # meanwhile). Empty string uses the controller default (2m). Accepts a Go
   # duration (e.g. "30s", "5m").
   stabilizationWindow: ""
+  # -- Adapter silence: how long a provisioning adapter may go without any
+  # report before the operator's contractStatus and the promoter's provision
+  # plans read every report it signed as Unknown. Empty uses the default (3h),
+  # three times the hour the first-party adapter reports each unchanged
+  # resource again in. A positive Go duration that starts with a non-zero whole
+  # number (e.g. "6h", "90m").
+  adapterSilence: ""
   # -- Actively probe in-cluster endpoints: the health capability over HTTP and
   # the wire protocol of each present interface. Takes auto, on or off; true and
   # false still mean on and off. Empty means auto, and an explicit auto also
@@ -546,8 +553,10 @@ dashboard:
       # at once; raise it further if the dashboard tracks a large fleet.
       memory: 512Mi
     requests:
-      # -- CPU request for the dashboard container
-      cpu: 50m
+      # -- CPU request for the dashboard container. A fleet build is CPU-bound;
+      # the earlier 50m starved its /health answer on a busy node until the
+      # liveness probe restarted it. No CPU limit, as for the controller.
+      cpu: 100m
       # -- Memory request for the dashboard container
       memory: 128Mi
   observation:

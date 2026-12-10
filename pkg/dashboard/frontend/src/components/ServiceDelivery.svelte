@@ -154,7 +154,7 @@
           </details>
         {/if}
         {#if r.watched}<p class="t-meta sd-line" title={r.watched.message || undefined}>{watchText(r.watched)}</p>{/if}
-        {#if r.unplannedChange}<p class="t-meta sd-line sd-warn" data-testid="service-delivery-unplanned" title="A finding: it blocks nothing, and its record is in the Audit log">Change without a plan: <bdi>{r.unplannedChange.manager}</bdi> edited <bdi>{r.unplannedChange.workload}</bdi> {timeLabel(r.unplannedChange.at)}</p>{/if}
+        {#if r.unplannedChange}<p class="t-meta sd-line sd-warn" data-testid="service-delivery-unplanned" title={r.unplannedChange.unknown ? `Unknown, a person decides: ${r.unplannedChange.unknown}. It blocks nothing, and its record is in the Audit log` : 'A finding: it blocks nothing, and its record is in the Audit log'}>{r.unplannedChange.unknown ? 'Possible change' : 'Change'} without a plan: <bdi>{r.unplannedChange.manager}</bdi> edited <bdi>{r.unplannedChange.workload}</bdi> {timeLabel(r.unplannedChange.at)}</p>{/if}
         {#if last}
           <!-- A line read from an Operation's status has no record: its applied time, cause and correlation are not signed. -->
           <p class="t-meta sd-line" data-testid="service-delivery-last">

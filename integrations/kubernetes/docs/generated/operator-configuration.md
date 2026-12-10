@@ -18,6 +18,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-adapter-silence` | `duration` | `3h0m0s` | chart value | How long a provisioning adapter may go without any report before every report it signed reads Unknown, as a positive duration. Readers take a running adapter for stopped after this; the first-party adapter reports each unchanged resource again every hour. |
 | `-adoption-flux-allow-unverified` | `bool` |  | chart value | Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds. |
 | `-adoption-flux-gate` | `bool` |  | chart value | Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe. |
 | `-adoption-gate-namespace-selector` | `string` |  | chart value | Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say. Empty declares none. |

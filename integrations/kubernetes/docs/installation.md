@@ -538,10 +538,23 @@ spec:
               value: "true"
             - name: PACTO_DASHBOARD_REPO
               value: "ghcr.io/org/svc-a,ghcr.io/org/svc-b"
+          # A fleet build can starve /health of CPU: give liveness a few
+          # seconds and three misses before a restart.
           livenessProbe:
             httpGet:
               path: /health
               port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # No CPU limit: a throttled dashboard misses its liveness probe.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
           securityContext:
             runAsNonRoot: true
             readOnlyRootFilesystem: true

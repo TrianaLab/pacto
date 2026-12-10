@@ -171,9 +171,12 @@ func adapterNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRe
 func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef, ad validation.OfferingAdapter, rep adapterkit.Report, subject, next string) []note {
 	i := slices.IndexFunc(in.Adapters, func(a AdapterProofs) bool { return sameAdapter(a.Ref, c) })
 	if i < 0 {
-		return []note{{result: Unknown, next: next, msg: subject + ": its conformance proofs were not read"}}
+		return []note{{result: Unknown, next: in.Place.unreadNext(next), msg: subject + ": its conformance proofs were not read"}}
 	}
 	proofs := in.Adapters[i]
+	if proofs.Err != "" {
+		next = in.Place.unreadNext(next)
+	}
 	if ad.Binding.Target != nil {
 		proofs = proofs.On(ad.Binding.Target.Key())
 	}

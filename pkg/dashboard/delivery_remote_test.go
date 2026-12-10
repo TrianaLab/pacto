@@ -347,7 +347,8 @@ func TestSingleClusterListingJSONUnchanged(t *testing.T) {
 	home := sampleCluster("acme:team-checkout")
 	plain := startDelivery(t, home, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	none := startRemotes(t, home)
-	for _, p := range []string{"inbox", "environments?service=payments", "history"} {
+	// history pins its window: an unpinned one ends at each request's now.
+	for _, p := range []string{"inbox", "environments?service=payments", "history?until=2100-01-01T00:00:00Z"} {
 		want, got := rawGet(t, plain+"/api/delivery/"+p), rawGet(t, none+"/api/delivery/"+p)
 		expect(t, want == got, "%s changed with no remote:\n%s\n%s", p, want, got)
 		expect(t, !regexp.MustCompile(`"(cluster|clusters|hiddenClusters|readOnly)"`).MatchString(want), "%s names a cluster: %s", p, want)

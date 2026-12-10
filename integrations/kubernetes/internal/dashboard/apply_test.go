@@ -74,6 +74,24 @@ func TestDeploymentAC_WithOwnerRef(t *testing.T) {
 	}
 }
 
+// TestDeploymentAC_LivenessToleratesCPUStarvation: a fleet build on a busy
+// node starves /health, so liveness waits 5s for an answer and restarts only
+// after three misses in a row, while readiness keeps its quick defaults.
+func TestDeploymentAC_LivenessToleratesCPUStarvation(t *testing.T) {
+	deploy := deploymentAC(Config{Enabled: true, Image: "img:v1", Namespace: "ns"}).(*appsv1ac.DeploymentApplyConfiguration)
+	c := deploy.Spec.Template.Spec.Containers[0]
+	live, ready := c.LivenessProbe, c.ReadinessProbe
+	if *live.TimeoutSeconds != 5 || *live.FailureThreshold != 3 || *live.PeriodSeconds != 30 || *live.HTTPGet.Path != HealthPath {
+		t.Errorf("liveness probe %+v", live)
+	}
+	if ready.TimeoutSeconds != nil || ready.FailureThreshold != nil || *ready.PeriodSeconds != 10 {
+		t.Errorf("readiness probe %+v", ready)
+	}
+	if cpu := (*c.Resources.Requests)[corev1.ResourceCPU]; cpu.String() != "100m" {
+		t.Errorf("CPU request %s, want 100m", cpu.String())
+	}
+}
+
 func authTestConfig() Config {
 	return Config{Enabled: true, Image: "img:v1", Namespace: "ns", MiraURL: "http://mira:8080",
 		Auth: AuthConfig{IssuerURL: "https://idp", ClientID: "pacto-dashboard", RedirectURL: "https://dash/auth/callback",

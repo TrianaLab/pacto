@@ -2,7 +2,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,16 +21,17 @@ func editTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name:        "pacto_edit",
 		Annotations: writes(true, false, true),
-		Description: "Edits an existing Pacto contract. Supports adding/removing interfaces, " +
+		Description: "Edits a Pacto contract: adds or removes interfaces, " +
 			"dependencies and configuration references, environments and their values, the service lifecycle, " +
 			"the golden path template, workload and state semantics, metadata and more. " +
 			"A field that needs a newer pactoVersion (each says which) raises an older declared one only when the contract already passes validation and validation at the new version finds nothing new; otherwise the edit fails naming the finding the raise would add, or what already fails (run pacto_check). A 1.x or unknown pactoVersion is never raised. " +
-			"Validates the result before writing; when the edit adds configuration references or environments or sets environment values, " +
+			"When the edit adds configuration references or environments or sets environment values, " +
 			"the edited bundle must pass the same check as pacto_check, so values are checked against the referenced contract's configuration schema, " +
-			"and a reference the service depends on (values for it, a 2.4 contract or a ranged dependency on the same repository) that cannot be resolved fails the edit; any other unresolvable reference is a warning. Nothing is written unless the check passes; then every file is written together. Supports dry_run mode. " +
-			"The result lists the changes made and warnings, such as an owner that is not a bare team name. " +
+			"and a reference the service depends on (values for it, a 2.4 contract or a ranged dependency on the same repository) that cannot be resolved fails the edit; any other unresolvable reference is a warning. Nothing is written unless the check passes; then every file is written together. " +
+			"The result lists the changes and warnings, such as an owner that is not a bare team name. " +
 			"Dry run or not, it also carries impact (who the edit affects, from the fleet snapshot, absent when this session has none), " +
-			"chain (the steps that carry the edit to running: publish, then a promote on each Stage, naming a tool only when this session serves it) and executor (who acts on the published revision).",
+			"chain (the steps that carry the edit to running: publish, then a promote on each Stage, naming a tool only when this session serves it) and executor (who acts on the published revision). " +
+			"Run pacto_impact before publishing.",
 		InputSchema: inputSchema(map[string]property{
 			"path":                         {Type: "string", Description: "Path to directory containing pacto.yaml (defaults to '.')"},
 			"name":                         {Type: "string", Description: "New service name"},
@@ -197,14 +202,26 @@ func checkHandler(validate Validator) mcpsdk.ToolHandlerFor[checkArgs, any] {
 // --- pacto_schema ---
 
 func schemaTool() *mcpsdk.Tool {
-	return &mcpsdk.Tool{
+	t := &mcpsdk.Tool{
 		Name:        "pacto_schema",
 		Annotations: readOnly(false),
-		Description: "Returns the Pacto contract JSON Schema, how to describe an AI agent as a service and the documentation link. " +
+		Description: "Returns how to describe a service and an AI agent, the documentation link and the parts " +
+			"of the Pacto contract JSON Schema, each with the path that reads it: pass path, a JSON pointer " +
+			"such as /properties/service, for that part. " +
 			"Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies. " +
 			"Call this FIRST before creating or editing contracts to understand the format.",
-		InputSchema: inputSchema(map[string]property{}, nil),
+		InputSchema: inputSchema(map[string]property{
+			"path": {Type: "string", Description: "A JSON pointer into the contract JSON Schema, such as /properties/service; " +
+				"omitted, the answer lists the parts and their paths"},
+		}, nil),
 	}
+	withDetail(t)
+	return t
+}
+
+type schemaArgs struct {
+	Path   string `json:"path"`
+	Detail string `json:"detail"`
 }
 
 const docsURL = "https://pacto.run/latest/"
@@ -217,22 +234,30 @@ const agentGuidance = "An AI agent is a service and uses the same sections. The 
 	"external: true with its version, so swapping it is potentially breaking. Its eval suite is a checks entry, " +
 	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/#an-agent-is-a-service"
 
+// schemaResult is pacto_schema's answer: the parts of the schema by path
+// when the call names none, else the part at path.
 type schemaResult struct {
-	Description string `json:"description"`
-	Agents      string `json:"agents"`
-	Docs        string `json:"docs"`
-	JSONSchema  string `json:"jsonSchema"`
+	Description string         `json:"description"`
+	Agents      string         `json:"agents"`
+	Docs        string         `json:"docs"`
+	ID          string         `json:"id"`
+	Parts       map[string]int `json:"parts,omitempty"`
+	Select      string         `json:"select,omitempty"`
+	Path        string         `json:"path,omitempty"`
+	Schema      any            `json:"schema,omitempty"`
 }
 
 // schemaHandler answers pacto_schema. remote swaps the sentence on the file
 // tools for where they run, since an HTTP server does not offer them.
-func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[struct{}, any] {
+func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[schemaArgs, any] {
 	tools := "Use pacto_block_plan with kind service and start scratch to draft a new contract and pacto_edit to " +
 		"modify an existing one. Use pacto_check to validate and get improvement suggestions."
 	if remote {
 		tools = remoteAuthoringSentence
 	}
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, _ struct{}) (*mcpsdk.CallToolResult, any, error) {
+	var doc map[string]any
+	_ = json.Unmarshal(validation.SchemaBytes(), &doc) // the embedded schema always decodes (pkg/validation)
+	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a schemaArgs) (*mcpsdk.CallToolResult, any, error) {
 		result := schemaResult{
 			Description: "Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies. " +
 				"A pacto.yaml file describes one service: who owns it (service.owner.team, a bare team name such as billing), " +
@@ -241,13 +266,102 @@ func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[struct{}, any] {
 				"Only what you want to pin is required: an empty pacto.yaml is valid, Pacto names the service from its folder, " +
 				"and a dependency with compatibility: unknown is never counted as compatible. " +
 				tools,
-			Agents:     agentGuidance,
-			Docs:       docsURL,
-			JSONSchema: string(validation.SchemaBytes()),
+			Agents: agentGuidance,
+			Docs:   docsURL,
+			ID:     fmt.Sprint(doc["$id"]),
+		}
+		if a.Path == "" {
+			result.Parts = schemaParts(doc)
+			result.Select = "the whole schema is over this answer's budget: " +
+				"call pacto_schema again with path set to the part you need"
+		} else {
+			part, err := schemaAt(doc, a.Path)
+			if err != nil {
+				return nil, nil, err
+			}
+			result.Path, result.Schema = a.Path, part
 		}
 		res, err := jsonResult(result)
 		return res, nil, err
 	}
+}
+
+// schemaParts are the paths of the schema's parts with the bytes each
+// holds: every section under properties and every other top-level object or
+// list, so a read by path reaches every part.
+func schemaParts(doc map[string]any) map[string]int {
+	parts := map[string]int{}
+	for k, v := range doc {
+		switch v.(type) {
+		case map[string]any, []any:
+			if k != "properties" {
+				parts["/"+pointerToken(k)] = jsonSize(v)
+			}
+		}
+	}
+	props, _ := doc["properties"].(map[string]any)
+	for k, v := range props {
+		parts["/properties/"+pointerToken(k)] = jsonSize(v)
+	}
+	return parts
+}
+
+func jsonSize(v any) int {
+	b, _ := json.Marshal(v) //nolint:errchkjson // decoded JSON always re-encodes
+	return len(b)
+}
+
+// pointerToken escapes a key as a JSON pointer token (RFC 6901).
+func pointerToken(k string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(k, "~", "~0"), "/", "~1")
+}
+
+// schemaAt is the part of doc at the JSON pointer path. A path that names
+// nothing is ArgumentInvalid, with the keys the deepest part it reached
+// holds as the closest.
+func schemaAt(doc map[string]any, path string) (any, error) {
+	if !strings.HasPrefix(path, "/") {
+		return nil, refusal.New(refusal.ArgumentInvalid, "path",
+			"path is a JSON pointer and starts with /, such as /properties/service")
+	}
+	var at any = doc
+	for _, raw := range strings.Split(path[1:], "/") {
+		tok := strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
+		next, ok := schemaChild(at, tok)
+		if !ok {
+			return nil, refusal.New(refusal.ArgumentInvalid, "path", "the schema has no part at "+path).
+				WithClosest(schemaKeys(at))
+		}
+		at = next
+	}
+	return at, nil
+}
+
+// schemaChild is the child tok names of a JSON object or list.
+func schemaChild(v any, tok string) (any, bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		c, ok := v[tok]
+		return c, ok
+	case []any:
+		i, err := strconv.Atoi(tok)
+		if err != nil || i < 0 || i >= len(v) {
+			return nil, false
+		}
+		return v[i], true
+	}
+	return nil, false
+}
+
+// schemaKeys names the children of v a path may go on with.
+func schemaKeys(v any) string {
+	switch v := v.(type) {
+	case map[string]any:
+		return strings.Join(slices.Sorted(maps.Keys(v)), ", ")
+	case []any:
+		return fmt.Sprintf("0 to %d", len(v)-1)
+	}
+	return "none: the part is a value"
 }
 
 // --- schema helpers ---

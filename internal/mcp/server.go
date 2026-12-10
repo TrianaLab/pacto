@@ -26,7 +26,8 @@ const contractIntro = "Pacto is the control plane for what agents and people cha
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
-const schemaSentence = "Call pacto_schema for the full JSON Schema and for how to describe an AI agent as a service. "
+const schemaSentence = "Call pacto_schema for the JSON Schema, one part at a time by path, " +
+	"and for how to describe an AI agent as a service. "
 
 // stdioInstructions describe the contract-file and building-block tools a
 // stdio server offers.
@@ -45,12 +46,22 @@ func blockSentence(b *BlockMode) string {
 		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
 			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
 			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
-			"service from a golden path pacto fleet entities --template lists."
+			"service from a golden path pacto fleet entities --template lists. " + plannedKinds(b)
+	case b.Drafts:
+		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
+			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
+			"changes a published service; pacto_block_publish runs beside you, from pacto mcp --transport stdio. " + plannedKinds(b)
 	case b.Plans:
 		return blockReadsSentence + "pacto_block_plan with kind service and start scratch drafts a new contract from a name and an owner here; " +
 			"every other plan and pacto_block_publish run beside you, from pacto mcp --transport stdio."
 	}
 	return blockReadsSentence + "Plan and publish blocks beside you with pacto_block_plan and pacto_block_publish, from pacto mcp --transport stdio."
+}
+
+// plannedKinds names every kind b's pacto_block_plan plans with its
+// purpose, from the kind registry, so the instructions never drift from it.
+func plannedKinds(b *BlockMode) string {
+	return "The kinds it plans: " + kindsDoc(b) + "."
 }
 
 // remoteInstructions describe the contract tools an HTTP server offers: only
@@ -131,7 +142,7 @@ func registerTools(server *mcpsdk.Server, a Authoring, opts EditOptions) {
 		addTool(server, editTool(), editHandler(a.Validate, opts))
 		addTool(server, checkTool(), checkHandler(a.Validate))
 	}
-	addTool(server, schemaTool(), schemaHandler(a.Remote))
+	addTool(server, schemaTool(), budgeted("pacto_schema", schemaHandler(a.Remote), budgetSpec[schemaArgs]{}))
 }
 
 // jsonResult marshals v to JSON and returns it as a CallToolResult with text

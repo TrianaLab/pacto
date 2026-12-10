@@ -25,7 +25,7 @@ func TestPlanNext(t *testing.T) {
 		"One person in each of these teams must approve: orders. Only their decisions count, and no other team needs to sign.",
 		"That also meets this Stage's rule that a person approves every promote: the team that owns payments signs only if it is listed.",
 		"Neither whoever proposes it nor the person it is on behalf of may decide it.",
-		"You are an agent, so you cannot answer the question and there is no approve tool: if you propose it, the operation is Held until a person decides.",
+		"You are an agent, so you cannot answer the question and there is no approve tool: propose it with this intent digest, and the operation is Held until a person decides. Nobody is asked until it is proposed.",
 		"If nobody decides within 1h30m of the proposal (the approval deadline), the operation concludes Expired and nothing changes on the Stage.",
 	} {
 		if !strings.Contains(got, want) {
@@ -35,7 +35,7 @@ func TestPlanNext(t *testing.T) {
 	held.Floor = Floor{Human: true, Decision: AcceptUnknown}
 	got = strings.Join(PlanNext(held, ClassHuman, StageSpec{}), "\n")
 	if strings.Contains(got, "teams must") || strings.Contains(got, "You are an agent") ||
-		!strings.Contains(got, "If you propose it, the operation is Held until a person decides.") || !strings.Contains(got, "within 24h of") {
+		!strings.Contains(got, "Propose it, and the operation is Held until a person decides. Nobody is asked until it is proposed.") || !strings.Contains(got, "within 24h of") {
 		t.Fatalf("held for a person, no team named: %s", got)
 	}
 	held.Floor.Owners = []string{"payments"}

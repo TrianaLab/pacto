@@ -42,6 +42,9 @@ tests:
       dashboard.auth.tokenSignIn: null
       # 6.x values carry no dashboard.index key (516-S3).
       dashboard.index: null
+      # 6.x values carry the dashboard's 50m CPU request, which
+      # --reuse-values keeps over the newer 100m default (515-S12).
+      dashboard.resources.requests.cpu: 50m
     asserts:
       - equal:
           path: spec.template.spec.containers[0].args

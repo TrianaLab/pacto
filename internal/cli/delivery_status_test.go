@@ -39,7 +39,9 @@ func TestDeliveryStatusText(t *testing.T) {
 	notReady := statusDeps(map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "False", "reason": "CandidateUnverified", "message": "no signature"}}})
 	checkDeliveryRuns(t, notReady, []deliveryRun{
 		{"text", []string{"status", "--service", "payments"}, false, []string{
-			"payments: 1 Stage you can see, as of ", ", complete\n",
+			// No installation registry to read data sources from: the overlaps are unknown, so the answer is partial.
+			"payments: 1 Stage you can see, as of ", ", partial\n",
+			"the installation's data sources, so applier overlaps are unknown: " + noInstallationRegistry,
 			"STAGE               ENVIRONMENT  UPSTREAM                        RUNS   STATE           CANDIDATE  LAST CHECK                          LEVEL       YOU MAY\n",
 			"prod/payments-prod               artifact payments (unverified)  1.0.0  frozen, 1 held  -          Unknown 2026-10-20T10:00:00Z stale  autonomous  -\n",
 			"not offered:\n  prod/payments-prod promote: Pacto could not read the delivery identity policy (",
@@ -98,7 +100,8 @@ func TestStatusLeaseUnreadableNeverRunning(t *testing.T) {
 
 func TestDeliveryStatusJSON(t *testing.T) {
 	checkDeliveryRuns(t, deliveryDeps("alice", nil), []deliveryRun{
-		{"json", []string{"status", "--service", "payments"}, false, []string{`"service": "payments"`, `"state": "frozen"`, `"upstream": {`, `"kind": "artifact"`, `"completeness": "complete"`}},
+		{"json", []string{"status", "--service", "payments"}, false, []string{`"service": "payments"`, `"state": "frozen"`, `"upstream": {`, `"kind": "artifact"`,
+			`"completeness": "partial"`, `so applier overlaps are unknown: no installation registry`}},
 	})
 }
 

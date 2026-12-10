@@ -108,8 +108,13 @@ type blockSurfaces struct {
 	http    http.Handler
 	// remote is pacto_block_plan as an HTTP server answers it (the
 	// dashboard's /mcp and pacto mcp --transport http), over a view that
-	// holds a revision of every block the rows name.
+	// holds a revision of every block the rows name. It plans a change
+	// that names no registry under the installation's own.
 	remote *mcpsdk.ClientSession
+	// bare is remote on a server with no installation registry, where an
+	// installation's own platform document plans with no registry, as on
+	// the other surfaces.
+	bare *mcpsdk.ClientSession
 }
 
 func newBlockSurfaces(t *testing.T) *blockSurfaces {
@@ -158,7 +163,8 @@ func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registr
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
-	remote := remoteBlockSession(t, svc, k, registry, flagString(cmd)("detected"))
+	remote := remoteBlockSession(t, svc, k, registry, registry, flagString(cmd)("detected"))
+	bare := remoteBlockSession(t, svc, k, registry, "", flagString(cmd)("detected"))
 
 	v := viper.New()
 	v.Set("dashboard.registry", registry)
@@ -172,13 +178,14 @@ func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registr
 	var do dashboard.Options
 	id.options(&do)
 	do.Blocks, do.BlockWrites = k, newDashboardBlocks(declarer, k)
-	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler(), remote: remote}
+	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler(), remote: remote, bare: bare}
 }
 
 // remoteBlockSession is a client of an HTTP server's block tools over
 // kernel k, whose caller's view holds a revision of the repositories under
-// registry and reg.io the parity rows name.
-func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registry, detected string) *mcpsdk.ClientSession {
+// registry and reg.io the parity rows name; installation is the server's
+// own registry ("" for none).
+func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registry, installation, detected string) *mcpsdk.ClientSession {
 	t.Helper()
 	revs := map[fleet.RevisionKey]*fleet.ContractRevision{}
 	for _, repo := range []string{registry + "/orders", registry + "/release", registry + "/acme", "reg.io/acme/orders", "reg.io/acme/offerings/pg",
@@ -188,7 +195,7 @@ func remoteBlockSession(t *testing.T, svc *app.Service, k *block.Kernel, registr
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: revs})
 	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
 		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
-	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, registry, nil)})
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, k, f, detected, installation, "", nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +229,13 @@ type draftAnswer struct {
 // http is pacto_block_plan over the HTTP server: the plan, or its refusal.
 func (s *blockSurfaces) httpMCP(t *testing.T, args map[string]any) draftAnswer {
 	t.Helper()
-	res, err := s.remote.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+	return httpMCPOn(t, s.remote, args)
+}
+
+// httpMCPOn is pacto_block_plan with args over the HTTP session.
+func httpMCPOn(t *testing.T, session *mcpsdk.ClientSession, args map[string]any) draftAnswer {
+	t.Helper()
+	res, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,9 +357,10 @@ func TestBlockStartParity(t *testing.T) {
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)
 		}
-		// A folder on this server, or another registry read with its
-		// credentials, is never read over HTTP.
-		if path, stdioOnly := map[string]string{"Scratch": "start.scratch.dir", "Import": "start", "Catalog": "start"}[name]; stdioOnly {
+		// A folder on this server (an upgrade merges over the service's
+		// folder), or another registry read with its credentials, is never
+		// read over HTTP.
+		if path, stdioOnly := map[string]string{"Scratch": "start.scratch.dir", "Import": "start", "Catalog": "start", "UpgradeOrigin": "start.upgrade_origin"}[name]; stdioOnly {
 			if r := s.httpMCP(t, args).Refusal; r == nil || r.Code != refusal.ExecuteNeedsStdio || r.Path != path || r.CLI == "" {
 				t.Errorf("%s over HTTP: %+v", name, r)
 			}
@@ -895,7 +909,9 @@ func TestBlockKindParityOverHTTP(t *testing.T) {
 // kindParityOverHTTP plans a change of kind on every surface. An
 // installation's own platform documents are planned with no registry here:
 // under one they read the published platform map (TestLadderRefusalParity),
-// and the dashboard always plans under its own.
+// and the dashboard, and an HTTP server with an installation registry,
+// always plan under its own, so they are planned over HTTP on a server with
+// none (bare).
 func kindParityOverHTTP(t *testing.T, s *blockSurfaces, kind block.Kind) {
 	t.Helper()
 	cliArgs, args := []string{string(kind) + "/orders"}, map[string]any{"kind": string(kind), "name": "orders"}
@@ -910,7 +926,11 @@ func kindParityOverHTTP(t *testing.T, s *blockSurfaces, kind block.Kind) {
 		stdio = s.mcp(t, args)
 		sameRefusals(t, string(kind)+" cli", stdio, s.cli(t, cliArgs...))
 	}
-	got := s.httpMCP(t, args)
+	remote := s.remote
+	if installed {
+		remote = s.bare
+	}
+	got := httpMCPOn(t, remote, args)
 	sameRefusals(t, string(kind)+" http", stdio, got.planAnswer)
 	if len(stdio.Refusals) == 0 && !waitsForPerson(got, kind) {
 		t.Errorf("%s: no draft of the change that waits for a person: %+v", kind, got)
@@ -962,8 +982,11 @@ func TestBlockPlanOutsideViewOverHTTP(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	args := map[string]any{"kind": "ladder", "name": "acme"} // an installation's own document is no one's block
-	if got := s.httpMCP(t, args); got.Refusal != nil || got.Draft == nil {
+	// An installation's own document is no one's block; planned with no
+	// registry on a server with none, as one with a registry plans it under
+	// its own (TestRemoteBlockCallerPlansAgainstTheInstallationRegistry).
+	args := map[string]any{"kind": "ladder", "name": "acme"}
+	if got := httpMCPOn(t, s.bare, args); got.Refusal != nil || got.Draft == nil {
 		t.Errorf("ladder: %+v", got)
 	}
 }

@@ -103,6 +103,25 @@ var (
 // on top at ingest.
 func CheckContractRef(ref string) error { return validateContractRef(ref, nil) }
 
+// CanonicalContractRef is the form a producer signs a contract reference in:
+// an oci://<repo>:<tag>@<digest> reference, as Flux stamps a published
+// artifact's contract, becomes oci://<repo>@<digest>, the only form the
+// evidence store accepts. The digest is authoritative and the tag is dropped:
+// a producer holds no resolver to check the two agree. Any other ref is
+// returned unchanged, for [CheckContractRef] to judge.
+func CanonicalContractRef(ref string) string {
+	body, ok := strings.CutPrefix(ref, contract.OCIScheme)
+	if !ok {
+		return ref
+	}
+	rest, digest := contract.SplitOCIDigest(body)
+	if digest == "" {
+		return ref
+	}
+	repo, _, _ := contract.SplitOCITag(rest)
+	return contract.OCIScheme + repo + "@" + digest
+}
+
 // underInferred reports whether ref lies below a pacto-inferred repository,
 // where [contract.InferredRef] looks: an external's inferred contract, a
 // producer's contribution or anything else below its grant. None is ever a

@@ -241,7 +241,7 @@ type BlockChangeInput struct {
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
-	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings or an offering's adapters.<env>.ref; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
@@ -499,15 +499,19 @@ func (s *Server) blockScope(ctx context.Context) (map[string]bool, error) {
 	return q.BundleRepos(), nil
 }
 
-// visibleBlock refuses a block the viewer's scope hides as a missing one.
+// visibleBlock refuses a block the viewer may not see (block.Kernel.Visible)
+// as a missing one, saying when the view is partial and why.
 func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error) {
-	scope, err := s.blockScope(ctx)
 	r := block.ParseRef(ref)
+	if s.opts.View == nil {
+		return r, nil
+	}
+	q, err := s.fleetQuery(ctx)
 	switch {
 	case err != nil:
 		return r, err
-	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
-		return r, huma.Error404NotFound("no block with this reference in your view")
+	case !s.opts.Blocks.Visible(ctx, block.ListQuery{Visible: q.BundleRepos(), Registry: s.opts.BlockRegistry}, r):
+		return r, huma.Error404NotFound("no block with this reference in your view" + q.PartialViewNote())
 	}
 	return r, nil
 }

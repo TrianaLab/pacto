@@ -126,7 +126,12 @@ func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 
 func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
+		// The agent context sentence opens every server that serves the flow
+		// prompts (the publish server serves none); the remote text follows.
 		got := catalogSession(t, server).InitializeResult().Instructions
+		if strings.HasPrefix(got, "Read "+agentContextURI) {
+			_, got, _ = strings.Cut(got, "\n\n")
+		}
 		if !strings.HasPrefix(got, remoteInstructions) {
 			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
 		}

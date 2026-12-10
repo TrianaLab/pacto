@@ -8,7 +8,7 @@
   "properties": {
     "class": {
       "type": "string",
-      "description": "The named size: vcluster-small caps the control plane at 1 CPU and 1Gi with a 5Gi volume, vcluster-standard at 2 CPU and 4Gi with a 20Gi volume.",
+      "description": "The named size: vcluster-small caps the control plane at 1 CPU and 2Gi with a 5Gi volume, vcluster-standard at 2 CPU and 4Gi with a 20Gi volume.",
       "enum": ["vcluster-small", "vcluster-standard"],
       "x-pacto-tier": "contract"
     },

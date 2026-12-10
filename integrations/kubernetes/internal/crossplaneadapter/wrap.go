@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -54,8 +55,9 @@ const (
 // runs before the report says ready-to-manage.
 const wrapMatches = 3
 
-// wrapReportEvery is how often an unchanged wrap state is reported again,
-// so its report never goes stale.
+// wrapReportEvery is how often an unchanged wrap state, or an unchanged
+// applied object, is reported again, so its report never goes stale and the
+// adapter never reads as stopped (fleet.DefaultAdapterSilence).
 const wrapReportEvery = time.Hour
 
 // compositionResourceName is the annotation Crossplane sets on a composed
@@ -156,14 +158,16 @@ func (r *Runner) observeWrap(ctx context.Context, xr *unstructured.Unstructured,
 }
 
 // wrapContext is the intent and change a report about xr names, read from
-// the labels and annotations the adapter wrote on it.
+// the labels and annotations the adapter wrote on it: whether it produces a
+// cluster too, so a report again names the cluster as the first one did.
 func wrapContext(xr *unstructured.Unstructured) (delivery.ProvisionIntent, delivery.ProvisionIntentChange) {
 	labels, ann := xr.GetLabels(), xr.GetAnnotations()
 	seq, _ := strconv.ParseInt(ann[AnnotationIntentSeq], 10, 64)
 	repo, digest := contract.SplitOCIDigest(ann[AnnotationOfferingRef])
 	return delivery.ProvisionIntent{Seq: seq, Revision: ann[AnnotationRevision], Environment: labels[LabelEnvironment]},
 		delivery.ProvisionIntentChange{ProvisionChange: delivery.ProvisionChange{Configuration: labels[LabelConfiguration],
-			Offering: labels[LabelOffering], OfferingRepository: repo, OfferingDigest: digest, Namespace: xr.GetNamespace(), Name: xr.GetName()}}
+			Offering: labels[LabelOffering], OfferingRepository: repo, OfferingDigest: digest, Produces: ann[envoffering.AnnotationProduces],
+			Namespace: xr.GetNamespace(), Name: xr.GetName()}}
 }
 
 // schemaOf is the schema of the offering xr renders, empty when the adapter

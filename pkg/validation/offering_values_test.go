@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
@@ -249,5 +252,55 @@ func TestTargetOutsideListIsTargetNotAllowed(t *testing.T) {
 		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "values.target names a target this offering does not list: use one of in-cluster, prod-eu" {
 			t.Errorf("marked %v: %+v", marked, got)
 		}
+	}
+}
+
+// TestBlockFindingsRefuseABadKeyAtTheKey: a key that breaks its object's
+// propertyNames is refused at that key, once in each object holding it,
+// naming the form of the keys with an example.
+func TestBlockFindingsRefuseABadKeyAtTheKey(t *testing.T) {
+	schema := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"ladders": map[string]any{"type": "array", "items": map[string]any{
+		"type": "object", "additionalProperties": false, "properties": map[string]any{"name": map[string]any{"type": "string"}, "gates": map[string]any{"type": "object",
+			"additionalProperties": map[string]any{"type": "string"}, "maxProperties": 20,
+			"propertyNames": map[string]any{"pattern": "^[a-z]+>[a-z]+$", "description": "<from>><to>", "examples": []any{"staging>production"}}}}}}}}
+	values := map[string]any{"ladders": []any{map[string]any{"name": "a", "gates": map[string]any{"production": "g"}},
+		map[string]any{"name": "b", "gates": map[string]any{"production": "g", "dev>staging": "g"}}}}
+	got := BlockFindings(schema, values, nil, ConfigRefs{}, nil)
+	want := " is not a key this offering's parameters take: use a key <from>><to>, matching ^[a-z]+>[a-z]+$, such as staging>production"
+	if len(got) != 2 || got[0].Field != "values.ladders.0.gates.production" || got[1].Field != "values.ladders.1.gates.production" ||
+		got[0].Code != finding.CodeParameterOutOfRange || got[0].Message != got[0].Field+want {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestKeyHolders: the objects holding a key are walked from the schema
+// path through properties and items; any other keyword falls back to the
+// reported location.
+func TestKeyHolders(t *testing.T) {
+	values := map[string]any{"bad": 1, "l": []any{map[string]any{"g": map[string]any{"bad": 1}}, map[string]any{"g": map[string]any{"ok": 1}}}}
+	if got := keyHolders(values, "s.json#/properties/l/items/properties/g/propertyNames", "bad", nil); len(got) != 1 || strings.Join(got[0], ".") != "l.0.g" {
+		t.Fatalf("items: %v", got)
+	}
+	if got := keyHolders(values, "s.json#/propertyNames", "bad", nil); len(got) != 1 || len(got[0]) != 0 {
+		t.Fatalf("root: %v", got)
+	}
+	if got := keyHolders(values, "s.json#/$defs/g/propertyNames", "bad", []string{"x"}); len(got) != 1 || got[0][0] != "x" {
+		t.Fatalf("fallback: %v", got)
+	}
+}
+
+// TestKeyBound: the keys an object takes, from its propertyNames, or the
+// schema when it says nothing.
+func TestKeyBound(t *testing.T) {
+	doc := map[string]any{"properties": map[string]any{"m": map[string]any{"propertyNames": map[string]any{"maxLength": 3.0}}}}
+	if got := keyBound(doc, []string{"m"}); got != "at most 3 characters long" {
+		t.Fatalf("got %q", got)
+	}
+	if got := keyBound(doc, nil); got != "the schema allows" {
+		t.Fatalf("got %q", got)
+	}
+	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
+	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"m", "abcd"}, "", &kind.PropertyNames{Property: "abcd"}); got != "rename it to a key at most 3 characters long; pacto fleet get pg lists the parameters" {
+		t.Fatalf("got %q", got)
 	}
 }

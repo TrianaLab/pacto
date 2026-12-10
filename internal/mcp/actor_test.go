@@ -38,7 +38,7 @@ func TestActorKindStripsControlChars(t *testing.T) {
 		}
 	}
 	req := &mcpsdk.CallToolRequest{Extra: &mcpsdk.RequestExtra{Header: http.Header{"User-Agent": {"agent-cl\naude"}}}}
-	if kind, client, _ := actorKindOf(req); kind != ActorAgent || client != "claude" {
+	if kind, client, _, by := actorKindOf(context.Background(), req); kind != ActorAgent || client != "claude" || by != "user-agent" {
 		t.Fatalf("User-Agent actor = %s %s", kind, client)
 	}
 }
@@ -55,9 +55,25 @@ func TestActorKindOfSources(t *testing.T) {
 		"no client meta": {&mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{}}, ActorUnknown, "", ""},
 		"browser ua":     {&mcpsdk.CallToolRequest{Extra: &mcpsdk.RequestExtra{Header: http.Header{"User-Agent": {"Mozilla/5.0"}}}}, ActorUnknown, "", ""},
 	} {
-		if k, cl, v := actorKindOf(c.req); k != c.kind || cl != c.client || v != c.version {
+		if k, cl, v, _ := actorKindOf(context.Background(), c.req); k != c.kind || cl != c.client || v != c.version {
 			t.Errorf("%s: %s %s %s", name, k, cl, v)
 		}
+	}
+	// Stateless HTTP keeps no clientInfo: the reviewed class decides, with
+	// the User-Agent as the client name (the run-3 HTTP agent read unknown).
+	reviewed := WithCallerClass(context.Background(), "agent", "service-account")
+	browser := &mcpsdk.CallToolRequest{Extra: &mcpsdk.RequestExtra{Header: http.Header{"User-Agent": {"Go-http-client/1.1"}}}}
+	if k, cl, _, by := actorKindOf(reviewed, browser); k != ActorAgent || cl != "Go-http-client/1.1" || by != "service-account" {
+		t.Errorf("reviewed: %s %s %s", k, cl, by)
+	}
+	if k, _, _, by := actorKindOf(reviewed, meta); k != ActorAgent || by != "client-info" {
+		t.Errorf("clientInfo first: %s %s", k, by)
+	}
+	if k, cl, _, _ := actorKindOf(reviewed, nil); k != ActorAgent || cl != "" {
+		t.Errorf("reviewed, no request: %s %s", k, cl)
+	}
+	if WithCallerClass(context.Background(), "", "user") != context.Background() {
+		t.Error("an empty class says nothing")
 	}
 	if ActorKindFrom(context.Background()) != ActorUnknown || ActorKindFrom(WithActorKind(context.Background(), ActorHuman)) != ActorHuman {
 		t.Fatal("ActorKindFrom")

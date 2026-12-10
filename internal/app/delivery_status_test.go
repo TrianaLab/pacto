@@ -19,7 +19,9 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // statusStage is a Stage of service in env, fed by the Stage upNS/upName
@@ -43,6 +45,8 @@ func statusFixture(t *testing.T, objs ...runtime.Object) (*Delivery, *dynamicfak
 	// Status describes digests at once: the fixture's registry records the
 	// hosts it was opened with, which this test never reads.
 	d.Registry = func(...string) DeliveryRegistry { return reg }
+	// An installation registry holding no data sources: no overlap, and nothing unknown.
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return nil, nil }
 	allow(c, true, nil)
 	return d, c
 }
@@ -398,6 +402,49 @@ func TestAuditStagesWalk(t *testing.T) {
 	}
 }
 
+// TestStageMissingIsNoStage: a Stage the cluster does not hold is NoStage,
+// with its next step, and the error still reads as the apiserver's NotFound.
+func TestStageMissingIsNoStage(t *testing.T) {
+	t.Parallel()
+	d, _ := statusFixture(t)
+	_, err := d.Stage(context.Background(), "team-a", "invoices-production")
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.NoStage || r.MCP != "pacto_delivery_status" || !apierrors.IsNotFound(err) ||
+		!strings.Contains(err.Error(), "reading Stage team-a/invoices-production: stage: no Stage invoices-production in namespace team-a") {
+		t.Fatalf("a missing Stage read %v (%+v)", err, r)
+	}
+}
+
+// TestAuditStagesServerNamespaces: a caller who may list neither Stages nor
+// namespaces cluster-wide walks the namespaces the server lists for it: it
+// reads the ones it may, and the others stay unnamed, as on the dashboard.
+func TestAuditStagesServerNamespaces(t *testing.T) {
+	t.Parallel()
+	d, c := statusFixture(t, statusStage("prod", "orders", "orders", "production", "", "", nil))
+	c.PrependReactor("list", "*", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		switch a.GetNamespace() {
+		case "", "secret":
+			return true, nil, forbid(a.GetResource().Resource)
+		case "slow":
+			return true, nil, errors.New("timeout")
+		}
+		return false, nil, nil
+	})
+	ctx, orders := context.Background(), delivery.ServiceRef{Name: "orders"}
+	if _, err := d.auditStages(ctx, "", orders, false); err == nil {
+		t.Fatal("no server list: the caller is not told to name a namespace")
+	}
+	d.Namespaces = func(context.Context) ([]string, error) { return []string{"prod", "secret", "slow"}, nil }
+	w, err := d.auditStages(ctx, "", orders, false)
+	if walk(w) != "2 1 false [prod] 1" || err != nil || !strings.Contains(w.Forbidden[0], "slow") {
+		t.Fatalf("server-listed walk = %s %v, %v", walk(w), w.Forbidden, err)
+	}
+	d.Namespaces = func(context.Context) ([]string, error) { return nil, errors.New("server may not list") }
+	if _, err := d.auditStages(ctx, "", orders, false); err == nil || !strings.Contains(err.Error(), "server may not list") {
+		t.Fatalf("server list error = %v", err)
+	}
+}
+
 // TestAuditStagesAnyDomain: a person's query that names no domain keeps the
 // Stage the ladder wrote with its registry domain; a service key with no
 // domain does not, and a person who names another domain does not either.
@@ -497,5 +544,33 @@ func TestStatusPausedWhenHeartbeatUnread(t *testing.T) {
 	if p := s.Stages[0].Paused; s.Stages[0].State != "paused" || p == nil || p.Reason != delivery.PausedPromoterUnknown || s.Completeness != "partial" ||
 		!slices.Contains(s.Unreadable, "the promoter heartbeat (lease elsewhere/"+delivery.HeartbeatLease+"): leases is forbidden") {
 		t.Fatalf("unread: %+v %+v", s, p)
+	}
+}
+
+// TestStatusNamesApplierOverlaps: the two-appliers run read one applier on
+// the Stage. Two applier sources claiming its namespace are on its row;
+// sources that cannot be read leave the answer partial.
+func TestStatusNamesApplierOverlaps(t *testing.T) {
+	t.Parallel()
+	d, _ := statusFixture(t)
+	argo := block.Source{Name: "argo-prod", Doc: map[string]any{"type": "argocd", "cluster": "eu-prod", "namespace": "*"}}
+	flux := block.Source{Name: "flux-mirror", Doc: map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "*"}}
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return []block.Source{argo, flux}, nil }
+	s, err := d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || len(s.Stages) != 1 || len(s.Stages[0].ApplierOverlap) != 1 || s.Stages[0].ApplierOverlap[0].Code != refusal.ApplierOverlap ||
+		!strings.Contains(s.Stages[0].ApplierOverlap[0].Message, "argocd argo-prod and flux flux-mirror") {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	d.ApplierSources = func(context.Context) ([]block.Source, error) { return nil, errors.New("registry down") }
+	s, err = d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	if err != nil || s.Completeness != "partial" || len(s.Stages[0].ApplierOverlap) != 0 || !strings.Contains(strings.Join(s.Unreadable, ";"), "registry down") {
+		t.Fatalf("unread sources = %+v, %v", s, err)
+	}
+	// A reader with no installation registry reads no sources: unknown, never free of overlaps.
+	d.ApplierSources = nil
+	s, err = d.Status(context.Background(), delivery.StatusQuery{Service: "payments"})
+	want := "the installation's data sources, so applier overlaps are unknown: " + noApplierSources
+	if err != nil || s.Completeness != "partial" || len(s.Stages[0].ApplierOverlap) != 0 || !slices.Contains(s.Unreadable, want) {
+		t.Fatalf("no reader = %+v, %v", s, err)
 	}
 }

@@ -12,11 +12,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/viper"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -92,14 +92,21 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// pushing a report with the dashboard's credential would lend every
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs}}}
-	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"),
-		contract.TrimOCIScheme(v.GetString("dashboard.registry")), id.drafts)
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs,
+		Clusters: reviewedClusters(id.joins, clusterReview(id.cluster, d.dynamicFor, reviewCluster))}}}
+	// dashboard.registry was checked when the dashboard started.
+	registry, _ := dashboardRegistry(v.GetString("dashboard.registry"))
+	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), registry, v.GetString("dashboard.delivery-trust"), id.drafts)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.
-	rm.delivery = deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, viewedMembers(id.viewer, id.planMembers, personFrom),
-		viewedPeerStages(id.viewer, id.planPeers, personFrom), id.provisioned, d)
+	clients := deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, viewedMembers(id.viewer, id.planMembers, personFrom),
+		viewedPeerStages(id.viewer, id.planPeers, personFrom), id.provisioned, id.namespaceNames, d)
+	rm.delivery = func(dyn dynamic.Interface) *app.Delivery {
+		c := clients(dyn)
+		c.ApplierSources = id.appliers
+		return c
+	}
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
 	rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	rm.id = id

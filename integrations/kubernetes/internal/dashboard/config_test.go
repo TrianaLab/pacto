@@ -164,8 +164,8 @@ func TestConfigValidate(t *testing.T) {
 func TestBuildResources_Defaults(t *testing.T) {
 	rc := ResourcesConfig{}
 	res := rc.Build(DefaultResources())
-	if res.Requests.Cpu().String() != "50m" {
-		t.Errorf("expected default CPU request 50m, got %s", res.Requests.Cpu().String())
+	if res.Requests.Cpu().String() != "100m" {
+		t.Errorf("expected default CPU request 100m, got %s", res.Requests.Cpu().String())
 	}
 	if res.Requests.Memory().String() != "128Mi" {
 		t.Errorf("expected default memory request 128Mi, got %s", res.Requests.Memory().String())

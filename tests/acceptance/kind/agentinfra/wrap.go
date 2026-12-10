@@ -274,7 +274,7 @@ func workloadState(ctx context.Context, ns, name string, state map[string]string
 	if err := json.Unmarshal(out, &d); err != nil {
 		return err
 	}
-	state[name+"/deployment"] = d.value()
+	state[name+"/deployment"] = d.Value()
 	if out, err = kubectl(ctx, "-n", ns, "get", "pods", "-l", "app="+name, "-o", "json"); err != nil {
 		return err
 	}

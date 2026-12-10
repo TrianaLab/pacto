@@ -280,6 +280,7 @@ with its producer, source and report time. The status is Unknown when:
 
 - no provider has reported for that use;
 - the newest report is older than 24 hours or about an older revision;
+- its adapter has been [silent](operational-graph-reference.md#adapter-liveness) for three hours;
 - two producers with current reports disagree (`PROVISIONING_CONFLICT`).
 
 </section>
