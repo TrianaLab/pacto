@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
+  // viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
   // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';

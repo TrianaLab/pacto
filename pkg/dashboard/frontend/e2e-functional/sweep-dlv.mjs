@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // Click sweep: every clickable thing on each main page; the hash must never become #undefined, #null or #, and no click may land on "Nothing at this address".
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0' + (process.env.ORG ? '&org=' + process.env.ORG : '');

@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's pmk(): a provenance marker, never its own tab stop; beside a visible word it reads once.
+  // pmk(): a provenance marker, never its own tab stop; beside a visible word it reads once.
   let { prov, tip, worded = true }: { prov: string; tip?: string | null; worded?: boolean } = $props();
   const m = $derived(PMK[prov] || PMK.declared);
 </script>

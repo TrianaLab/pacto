@@ -1,6 +1,6 @@
 <script lang="ts" generics="R extends { id: string; name: string }, L extends { id: string; name: string; path: string[] }">
   import { plural } from '../../kit/kit.ts';
-  // The mockup's metroCore() in live mode: stations once, one coloured line per ladder with its own dash, markers on the
+  // metroCore() in live mode: stations once, one coloured line per ladder with its own dash, markers on the
   // segments, the legend, the semantic zoom (?focus=env:… or ladder:…) and the list that replaces the map on phones.
   // Delivery passes what a station, a segment marker and the zoomed card show; the layout, lines, legend and zoom are here.
   import type { Snippet } from 'svelte';
@@ -15,7 +15,7 @@
     legendMeta?: (l: L) => string; listMeta: (r: R, ls: L[]) => string; card: Snippet<[NonNullable<MFocus>]>;
     // the builder's own controls: a legend entry after the ladders and a button at the end of the bar
     legendExtra?: Snippet; barExtra?: Snippet;
-    // a ladder's zoom drawn in isometric instead of the zoomed map (Build's one-ladder drill, the 3D mockup copy)
+    // a ladder's zoom drawn in isometric instead of the zoomed map (Build's one-ladder drill)
     iso?: (ladder: string) => { label: string; build: () => Scene } | null;
   };
   let { G, F, mode = 'live', root = 'Platform', top: top0 = 46, gapY = 54, estH, stationCls, stationAttrs, station, marker, legendMeta, listMeta, card, legendExtra, barExtra, iso }: Props = $props();

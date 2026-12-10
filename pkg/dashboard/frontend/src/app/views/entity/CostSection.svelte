@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's costSection: what a scope cost over 30 days, from OpenCost, with the as-of time. A row with no price is
+  // costSection: what a scope cost over 30 days, from OpenCost, with the as-of time. A row with no price is
   // Unknown; Pacto never estimates one. With no OpenCost source read every row is Unknown and the note says why.
   import Sw from '../../kit/Sw.svelte';
   import { asOfText, money } from '../../kit/kit.ts';

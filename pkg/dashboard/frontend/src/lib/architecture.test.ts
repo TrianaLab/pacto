@@ -49,8 +49,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = sourceFiles(SRC).map((f) => ({ rel: relative(SRC, f), body: readFileSync(f, 'utf8') }));
-// The dashboard (#600): the approved mockup's stylesheet and markup, copied verbatim; the mockup's own detector suite
-// (e2e-mockup/) and app/frame.test.ts judge its design.
+// The dashboard (#600): the detector suite (e2e-functional/) and app/frame.test.ts judge its design.
 const PORT = /^app\//;
 
 describe('frontend backend-access architecture', () => {
@@ -174,7 +173,7 @@ describe('the ported dashboard data layer (#600, M3)', () => {
     const dyn = /\bimport\(\s*['"][^'"]*\/views\//;
     expect(port.filter((f) => stat.test(f.body) || (f.rel !== 'app/router.ts' && dyn.test(f.body))).map((f) => f.rel)).toEqual([]);
   });
-  // no seed in production: the mockup's generators, random source, id arithmetic and its invented names stay out of the port
+  // no seed in production: the generators, random source, id arithmetic and its invented names stay out of the port
   it('holds no seed data', () => {
     const SEED = /\brng\(|Math\.random|\.id %|\bgenerate\(|acme\.io|alice@|\b(?:invoices|payments-reconciler-2|shipping-quote-3|github-2|payments-edge|sven\.T|us-west|team-billing|kafka-topic|go-http-postgres|promote-billing)\b/;
     expect(port.filter((f) => SEED.test(f.body)).map((f) => f.rel)).toEqual([]);
@@ -211,7 +210,7 @@ describe('agent parity', () => {
 });
 
 // Svelte drops the spaces that open or close a block's text ({#if x} · y renders "x· y", M12d). svelte.config.js keeps the
-// spaces written on one line beside a block tag, once for every file, so a view writes its copy as the mockup does.
+// spaces written on one line beside a block tag, once for every file, so a view writes its copy.
 describe('no copy space lost at a block edge', () => {
   it('keeps the spaces beside a block tag and leaves layout whitespace to Svelte', async () => {
     const { preprocess, compile } = await import('svelte/compiler');

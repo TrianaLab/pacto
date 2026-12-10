@@ -7,7 +7,7 @@ const DET = fs.readFileSync(ENV.DET, 'utf8');
 const BASE = (process.env.BASE || ENV.PAGE + '?live=0') + (process.env.ORG ? '&org=' + process.env.ORG : '');
 const WIDTHS = (process.env.W || '320,375,390,768,1024,1280,1440,1920').split(',').map(Number);
 const THEMES = (process.env.T || 'light,dark').split(',');
-const LONG = process.env.LONG ? process.env.LONG !== '0' : !ENV.REAL; /* the long-value pass fills the mockup's seed (__vqaLong); the real build's long values are the taint job's */
+const LONG = process.env.LONG ? process.env.LONG !== '0' : !ENV.REAL; /* the long-value pass is off by default: the dashboard's long values are the taint job's */
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number); /* SHARD=k/n: every n-th route from k; the scripted overlays run in shard 0 */
 const PICK = process.env.ROUTES ? process.env.ROUTES.split(' ') : null; /* ROUTES="#/ #/graph": exactly these routes and their overlays */
 const ONLY = (PICK || (process.env.R ? ROUTES.filter((r) => r.includes(process.env.R)) : ROUTES)).filter((_, i) => i % SN === SH);
@@ -27,7 +27,7 @@ async function combo(w, theme) {
     await p.evaluate((h) => { location.hash = h; }, r); await p.evaluate(() => window.__settle(120, 1500)); // DOM quiet for 120ms instead of a fixed sleep
     await p.evaluate(() => window.scrollTo(0, 0));
     await run(r, 'normal');
-    if (LONG && theme === 'light') { await p.evaluate(() => { window.__vqaLong(); titleTruncated(document); markScrollers(); }); await p.waitForTimeout(80); await run(r, 'long'); await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}#/about-mockup`); await p.evaluate(() => window.__settle(100, 1200)); }
+    if (LONG && theme === 'light') { await p.evaluate(() => { window.__vqaLong(); titleTruncated(document); markScrollers(); }); await p.waitForTimeout(80); await run(r, 'long'); await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}#/glossary`); await p.evaluate(() => window.__settle(100, 1200)); }
   }
   if (!process.env.R && SH === 0) for (const [r, name, js] of OVERLAYS.filter(([o]) => !PICK || PICK.includes(o))) {
     await p.goto(`${BASE}&theme=${theme}&n=${Math.random()}${r}`); await ENV.loaded(p, 60000).catch(() => {}); await p.waitForTimeout(800); // a loaded runner boots the engine for longer than the opener's retries

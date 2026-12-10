@@ -57,7 +57,7 @@ test.describe('UC-HOME', () => {
   test('[UC-HOME] happy: j and k walk the queue and say where you are (home-02)', async ({ page }) => {
     await open(page, '#/');
     await page.keyboard.press('j'); await page.keyboard.press('j'); await page.keyboard.press('k');
-    await expect(page.locator('.mq-i:focus-within, .prob-row:focus'), 'j and k focus a queue item (the mockup focuses its .mq-main link)').toHaveCount(1, { timeout: 2000 });
+    await expect(page.locator('.mq-i:focus-within, .prob-row:focus'), 'j and k focus a queue item').toHaveCount(1, { timeout: 2000 });
     await expect(page.locator('#live-sum, [role=status]').filter({ hasText: /\b1 of \d+/ }).first(), 'the status line says "n of N"').toBeAttached({ timeout: 2000 });
   });
   test('[UC-HOME] happy: Full screen hides the sidebar and Escape leaves it (home-05)', async ({ page }) => {
@@ -109,13 +109,13 @@ test.describe('UC-DECLARE', () => {
     await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
     // the demo keeps its writes in the page: the view redraws with the new draft, no reload
     await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
-    // the mockup's Accept loads the draft's plan into Declare this service; Declare then signs it
+    // Accept loads the draft's plan into Declare this service; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'accepting a draft loads its plan').toContainText(/Loaded the plan of draft-\d+/, { timeout: 5000 });
     const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
     await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
     await d.click();
-    // the mockup's confirm (data-act declare): Declare <service> or Cancel
+    // the confirm (data-act declare): Declare <service> or Cancel
     await page.getByRole('dialog').getByRole('button', { name: 'Declare legacy-billing', exact: true }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
   });
@@ -179,8 +179,7 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
-    // the Choices a person fills (an endpoint under the demo's allowed hosts): the port invents no endpoint where the
-    // mockup prefills one
+    // the Choices a person fills (an endpoint under the demo's allowed hosts): the dashboard invents no endpoint
     await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example');
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
     const pub = view(page).getByRole('link', { name: /^Publish/ }).first();
@@ -202,7 +201,7 @@ test.describe('UC-VERSION-HISTORY', () => {
     await btn(page, /^Compare/).click({ timeout: 3000 });
     await settled(page);
     await expect(view(page).getByRole('heading', { name: /What changed from/ }), 'a compare heading').toBeVisible({ timeout: 4000 });
-    // the mockup's aggDiff: one chip per change under its section
+    // aggDiff: one chip per change under its section
     await expect(view(page).locator('.vdiff .dchip').first(), 'and a diff under it').toBeVisible({ timeout: 4000 });
   });
 });
@@ -285,7 +284,7 @@ test.describe('UC-PUBLISH', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
     ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // the mockup's remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
+    // the remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
     ['#/services/payments-service', /^Delete claim/, /^Request: remove/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
@@ -341,7 +340,7 @@ test.describe('UC-FEED', () => {
     await open(page, '#/delivery');
     await view(page).getByRole('button', { name: /Code/ }).first().click();
     const d = dialog(page);
-    // the mockup's codeFor: the environments and ladders as one ladder.yaml
+    // codeFor: the environments and ladders as one ladder.yaml
     await expect(d).toContainText(/ladder\.yaml/);
     await expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 });
   });
@@ -405,8 +404,8 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     const t = await dr.innerText();
     const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
     const rows = await dr.locator('a.fn-drill').count();
-    // the mockup's checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
-    // provider an undeclared call reaches is in its line); the mockup has no separate Provider column
+    // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
+    // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
     expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
     expect(said, '"N checks fail" counts the rows it lists').toBe(rows);

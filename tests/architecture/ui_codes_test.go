@@ -33,8 +33,8 @@ func uiCodesIn(text string) []string {
 	return out
 }
 
-// TestUICodesAreCatalogued: every CamelCase code literal the dashboard (the
-// mockup port under src/app) shows or matches is one the refusal catalog pins
+// TestUICodesAreCatalogued: every CamelCase code literal the dashboard (its
+// app under src/app) shows or matches is one the refusal catalog pins
 // in pkg/refusal/testdata/codes.txt, so a person never reads a code that no
 // CLI, MCP tool or docs page explains.
 func TestUICodesAreCatalogued(t *testing.T) {

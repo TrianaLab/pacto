@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's dlvEntryS(): one line of Just now, what moved where, when and who signed it.
+  // dlvEntryS(): one line of Just now, what moved where, when and who signed it.
   import type { HEntry } from '../../data/api/delivery.ts';
   let { h }: { h: HEntry } = $props();
 </script>

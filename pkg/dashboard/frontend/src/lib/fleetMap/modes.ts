@@ -1,5 +1,5 @@
 /**
- * The fleet map's emphasis modes (mockup, computeEmphasis). A mode never hides
+ * The fleet map's emphasis modes. A mode never hides
  * or moves anything: what it does not emphasise stays as grey context.
  *
  * Only problems emphasises services with an error or a warning and the
@@ -18,9 +18,9 @@ export type Mode =
   | { kind: 'problems' }
   | { kind: 'gaps'; gaps: ReadonlySet<GapKind> }
   | { kind: 'missing'; section: string }
-  // the mockup's blast emphasis: a highlighted item's service and its direct neighbours (node keys); the rest is context
+  // the blast emphasis: a highlighted item's service and its direct neighbours (node keys); the rest is context
   | { kind: 'blast'; nodes: ReadonlySet<string> }
-  // the mockup's Security lens: services by their highest open vulnerability; Pacto reads no vulnerability source yet,
+  // the Security lens: services by their highest open vulnerability; Pacto reads no vulnerability source yet,
   // so every service is Unknown (hatched), never clean, and an external system is not judged
   | { kind: 'security' }
   | null;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { whyText } from '../../data/errors.ts';
   import PageHeader from '../../PageHeader.svelte';
-  // The mockup's viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
+  // viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
   // right, then Declare this service (the server's plan: sign as yourself, or save a draft for its owner) and its drafts.
   // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
   import Crumb from '../../kit/Crumb.svelte';
@@ -35,13 +35,13 @@
     right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
   const n = $derived(spec.left.length);
-  // the mockup's "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
+  // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
   const draftsSum = $derived.by(() => {
     const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = u.filter((d) => d.asker.class === 'agent').length;
     const k = (x: number) => (x === 1 ? 'one' : String(x));
     return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${k(u.length)}${ag === u.length ? ` from ${ag === 1 ? 'an agent' : 'agents'}` : ''}, unsigned` : ''}`;
   });
-  // the mockup's Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
+  // the Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
   const dels = $derived.by<DelItem[]>(() => {
     const d = m.declare?.drafts?.[0];
     if (!q().get('drafts') || !d?.digest) return [];
@@ -59,7 +59,7 @@
       if (a.refusal || !a.plan) return toast(a.refusal?.message || `Pacto has no plan for ${d.tag}`);
       loaded = { ...d, plan: a.plan };
       const notes = (a.plan.notes ?? []).filter((x) => x.startsWith('requested by the draft')).length;
-      // the plan loads into Declare this service, which opens where it is: the page stays (the mockup's toast)
+      // the plan loads into Declare this service, which opens where it is: the page stays
       toast(`Loaded the plan of ${d.tag}${notes ? `: ${notes === 1 ? '1 requested range is' : notes + ' requested ranges are'} listed above Declare` : ''}.`);
     } catch (e) {
       toast(whyText(e));

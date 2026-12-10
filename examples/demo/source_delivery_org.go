@@ -26,8 +26,7 @@ const demoOrdersService = "orders-service"
 var orgDelivered = []string{"payments-reconciler", "payments-ledger", "payments-batch", "payments-worker", "payments-webhooks",
 	"payments-router", "refunds-service", "payouts-service", "chargebacks-service", "settlement-reports",
 	"identity-webhooks", "search-query", "notification-router", "reviews-service", "price-engine", "mobile-bff",
-	// orgfleet's Second, last so every other service keeps its turn: its contract's Code names its Stages, as the
-	// mockup's shipping-quote-3's
+	// orgfleet's Second, last so every other service keeps its turn: its contract's Code names its Stages
 	"sms-gateway"}
 
 // orgWorld is the organization's part of the delivery world: the version each
@@ -139,7 +138,7 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
 	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
 	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
-	// for two, not the default ten), so the mark offers it, as the mockup's "held: readiness below" does.
+	// for two, not the default ten), so the mark offers it ("held: readiness below").
 	batch := d.stage(story.Prod, "payments-batch")
 	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
 	batch.Status.Proposal = d.proposal(batch)

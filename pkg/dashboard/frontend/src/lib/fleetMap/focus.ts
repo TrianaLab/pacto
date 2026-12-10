@@ -1,7 +1,6 @@
 /**
  * The fleet map's focus diagram: one service and its neighbourhood, left to
- * right, ported from the approved mockup
- * (docs/superpowers/mockups/fleet-graph-semantic-zoom.html, focus mode).
+ * right (focus mode).
  *
  * Callers sit in the column on the left ("Calls <service>"), callees on the
  * right ("<service> calls"), at most nine a column, worst first, with "N of M
@@ -30,7 +29,7 @@ export type FocusAnswer = FleetMapFocusAnswer;
 export type FocusNode = FocusAnswer['focus'];
 export type FocusEdge = NonNullable<FocusAnswer['edges']>[number];
 
-/** Card sizes, column gap, row pitch and nodes a column (mockup FC). */
+/** Card sizes, column gap, row pitch and nodes a column. */
 export const FC = { SW: 176, SH: 62, CW: 264, CH: 108, G: 196, ROW: 76, MAXR: 9 } as const;
 
 /** A card in the diagram: its node, column (0 the focus) and rectangle [x, y, w, h] in diagram units. */

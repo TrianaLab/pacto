@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The mockup's feedList(): one paged list of changes, newest first, each linking to its entity; a change after the
-  // reader's last visit carries "new". The pager is the mockup's pagedList() markup (data-pager, Previous and Next).
+  // feedList(): one paged list of changes, newest first, each linking to its entity; a change after the
+  // reader's last visit carries "new". The pager is pagedList() markup (data-pager, Previous and Next).
   import { stamp as kitStamp } from '../../kit/kit.ts';
   import Pager from '../../kit/Pager.svelte';
   import { isNew } from '../../../lib/lastVisit.ts';
@@ -10,7 +10,7 @@
   const pages = $derived(Math.max(1, Math.ceil(total / per)));
   const p = $derived(Math.min(pages, Math.max(1, page || 1)));
   const sl = $derived(rows.slice((p - 1) * per, p * per));
-  // the mockup's stamp: "MM-DD HH:MM" on the reader's clock, as the header's as-of reads
+  // the stamp: "MM-DD HH:MM" on the reader's clock, as the header's as-of reads
   const stamp = (at: string) => kitStamp(at, 'short');
 </script>
 

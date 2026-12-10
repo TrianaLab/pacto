@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DOC_ORIGIN } from './ports';
 
 // The offline `pacto doc` export opens on the dashboard (#600 M11): its index.html is the dashboard's page with the
-// snapshot inline (window.__PACTO_STATIC__), and the router serves the mockup's service and contract pages from the
+// snapshot inline (window.__PACTO_STATIC__), and the router serves the service and contract pages from the
 // legacy fixtures (src/app/data/api/offline.ts).
 test('the doc export draws the service and contract pages from its static fixtures', async ({ page }) => {
   await page.goto(`${DOC_ORIGIN}/index.html`);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { refusalOf } from '../../data/errors.ts';
-  // The mockup's viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
+  // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
   // its source block's closed fields (SRC_DOC); Review and publish plans the block (POST /api/block/plan, kind source),
   // which checks the document, the allowed hosts and applier overlaps, and Publish writes the plan you reviewed by its
@@ -60,7 +60,7 @@
     api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
   });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
-  // the mockup's ap() on the flow: plan the connection, show what it reads, a person publishes
+  // ap() on the flow: plan the connection, show what it reads, a person publishes
   const spec = $derived(promptOf({ kind: 'data source', name: k ? k.t : 'a data source', goal: `Connect ${k ? k.t : 'a data source'} to Pacto`, payoff: k ? k.g : 'Pacto sees more of what runs', ev: [k ? (ep ? `endpoint ${ep}` : `source/${name}`) : 'pick a kind'], codes: bad ? [bad.code] : [], cmd: `pacto block plan source/${k ? name : '<type>'} --values-json '${JSON.stringify(values)}'`, mcp: 'pacto_block_plan (kind source), then pacto_block_publish', steps: ['Plan the connection with pacto_block_plan, kind source.', 'Show what Pacto will read and what changes for services.', 'A person publishes; credentials stay in the cluster.'] }));
   const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (el?.dataset?.f) location.hash = withQ(pathOf(), { [el.dataset.f]: el.value, page: '' }); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };

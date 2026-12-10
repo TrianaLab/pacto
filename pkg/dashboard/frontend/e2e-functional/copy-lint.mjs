@@ -3,7 +3,7 @@
 // every overlay a click opens; each hit becomes a failure keyed "<route>@<width> lint:<rule>" that a known-defects.yaml
 // crawler entry can cover with the DEFECTS.md row of the finding it catches.
 // Text inside pre, code, textarea and the Code view is a file or a command, not copy: the caller leaves it out. A .mono
-// span is the mockup's markup for a command, a code or a value: the caller also passes the copy without it as prose, and
+// span is the dashboard's markup for a command, a code or a value: the caller also passes the copy without it as prose, and
 // the PROSE rules (a placeholder in a command, a classification, a media type or an id beside its words) read only that.
 
 // rule id -> regex over the visible text; `head` rules read only headings, dialog titles and labels
@@ -23,7 +23,7 @@ export const RULES = [
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/],
   ['media-type', /application\/vnd\./],
   // a classification enum in prose (NON_BREAKING) has words; a stable catalog code (INTERFACE_ABSENT) is a code the
-  // mockup shows beside its reason and an agent searches by, so it is not an enum here
+  // dashboard shows beside its reason and an agent searches by, so it is not an enum here
   ['enum', /\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/],
   ['not-on-dashboard', /not available on this dashboard yet|not on the new dashboard yet|could not load/i],
   ['unnamed-env', /unnamed environment/i],

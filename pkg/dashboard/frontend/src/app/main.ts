@@ -1,4 +1,4 @@
-// The ported dashboard (#600): the approved mockup's stylesheet and frame, the page for the address and the data layer
+// The ported dashboard (#600): the stylesheet and frame, the page for the address and the data layer
 // that feeds them from the generated SDK and the real poll.
 import './styles.css';
 import { mount } from 'svelte';
@@ -23,7 +23,7 @@ if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
 mount(Root, { target: document.body });
-// the glossary tooltip lives at the end of the page, as the mockup appends it at boot
+// the glossary tooltip lives at the end of the page, appended at boot
 mount(GlossTip, { target: document.body });
 // hover, focus and shift-click on any data-ent mark: the linked selection
 installSelection();

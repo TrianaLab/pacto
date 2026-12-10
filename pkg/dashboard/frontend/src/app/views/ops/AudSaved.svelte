@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's audSaved(): the Audit log views you saved, in this browser. Each one renames in place and removes
+  // audSaved(): the Audit log views you saved, in this browser. Each one renames in place and removes
   // (#600 M13c2); a name another view holds is refused at the field.
   let { views, onrename, onremove }: { views: { n: string; h: string }[]; onrename?: (from: string, to: string) => void; onremove?: (n: string) => void } = $props();
   let editing = $state('');

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's dlvItem(): one change in a list, its glyph, service and version, why it is where it is and, on hover or
+  // dlvItem(): one change in a list, its glyph, service and version, why it is where it is and, on hover or
   // focus, its facts.
   import { TKG } from './delivery.ts';
   import type { Tok } from '../../data/api/delivery.ts';

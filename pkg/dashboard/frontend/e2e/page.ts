@@ -51,7 +51,7 @@ export async function loaded(page: Page) {
  * touchProblems is the SPEC 23 touch rule: on a coarse pointer every visible control and
  * every link outside running text is at least 44x44px. A link inside a sentence keeps its
  * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer. min lowers the size for the
- * ported dashboard, whose approved mockup draws 32px controls: there it is WCAG 2.5.8's 24px.
+ * dashboard, which draws 32px controls: there it is WCAG 2.5.8's 24px.
  */
 export async function touchProblems(page: Page, min = 44): Promise<string[]> {
   return page.evaluate((min) => {

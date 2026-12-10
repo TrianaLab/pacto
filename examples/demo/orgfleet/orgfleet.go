@@ -1,6 +1,6 @@
 // Package orgfleet generates the organization around the demo's narrative:
-// the teams whose services fill the default demo to the size of the approved
-// mockup (#600, maintainer amendment 2026-12-01). The WebAssembly demo holds
+// the teams whose services fill the default demo to a real organization's size
+// (#600, maintainer amendment 2026-12-01). The WebAssembly demo holds
 // these contracts in memory; the Compose and Kubernetes demos publish the
 // same bytes, so all three show one fleet. Team payments, the signed-in
 // person's (alice's), owns 24 of them and has real work: two fail their
@@ -60,27 +60,25 @@ var Domains = []struct {
 	// receipts, whose service-wide raise team payments decides (the demo's
 	// raiseRamp); last, so no other service's place moves
 	{"payments", "payments", []string{"receipts"}},
-	// payments-sandbox declares no owner, as the mockup's shipping domain has
-	// services nobody declared (the domain page's "No owner declared" team):
+	// payments-sandbox declares no owner, so a domain has services nobody
+	// declared (the domain page's "No owner declared" team):
 	// published, never deployed, so no target, Stage or run record moves; last,
 	// so no other service's place moves
 	{"payments", "", []string{"payments-sandbox"}},
 }
 
-// Showcase is the generated service as full as the mockup's invoices:
-// it fails its runtime checks, claims postgresql, redis and the object
+// Showcase is the generated service with the fullest contract: it fails its runtime checks, claims postgresql, redis and the object
 // store, labels its data confidential and runs in more than a page of
-// places (the parity gate's service, contract, compare and revision pages).
+// places (the route map's service, contract, compare and revision pages).
 const Showcase = "payments-reconciler"
 
-// Second is the generated service shaped as the mockup's shipping-quote-3,
-// the parity gate's second contract page: it fails its runtime checks (the
+// Second is the generated service behind the route map's second contract page: it fails its runtime checks (the
 // Code's diff against what runs), declares no readiness, claims postgresql
 // alone, and carries the metadata, configurations and provider SPIFFE ID
 // Showcase carries and a held major of its own.
 const Second = "sms-gateway"
 
-// shaped reports whether s carries the mockup's contract data: Showcase or Second.
+// shaped reports whether s carries the fullest contract data: Showcase or Second.
 func (s Service) shaped() bool { return s.Name == Showcase || s.Name == Second }
 
 // ShowcaseRegions are the regions Showcase's production also runs in.
@@ -89,7 +87,7 @@ var ShowcaseRegions = []string{"us-east-1", "us-east-2", "us-west-1", "us-west-2
 
 // HeldMajor is Showcase's next major, published and held: it removes
 // GET /status, which the revision its targets run serves, and no target runs
-// it, so its history step is held (the parity gate's revision page).
+// it, so its history step is held (the route map's revision page).
 const HeldMajor = "2.0.0"
 
 // Service is one generated service: its place in the table and what it depends on.
@@ -141,7 +139,7 @@ func ByName(name string) (Service, bool) {
 
 // Version is s's version m minors past its production one (m may be negative);
 // Second's move by patches, so its history is two groups (its minor and its
-// held major) that start open, as the mockup's shipping-quote-3's 3.3 and 4.0.
+// held major) that start open.
 func (s Service) Version(m int) string {
 	if s.Name == Second {
 		return fmt.Sprintf("1.%d.%d", s.Minor, m+3) // the Stages start at m -2
@@ -160,8 +158,7 @@ func (s Service) Versions() []string {
 	return vs
 }
 
-// showcaseSBOM is the software inventory Showcase's image ships, as the
-// mockup's invoices does.
+// showcaseSBOM is the software inventory Showcase's image ships.
 //
 //go:embed showcase.spdx.json
 var showcaseSBOM []byte
@@ -202,7 +199,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		fmt.Fprintf(&b, "  origin:\n    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0\n    digest: %s\n", golden)
 	}
 	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n    visibility: internal\n")
-	// Showcase, like the mockup's invoices, also publishes its events
+	// Showcase also publishes its events
 	if s.Name == Showcase {
 		b.WriteString("  - name: events\n    type: asyncapi\n    ref: interfaces/asyncapi.yaml\n    visibility: internal\n")
 	}
@@ -251,7 +248,7 @@ func (s Service) writeDependencies(b *strings.Builder, version string) {
 			fmt.Fprintf(b, "    identity: spiffe://acme.io/ns/%s/sa/%s\n", s.Domain, s.Prev)
 		}
 	case s.Name == Showcase:
-		// like the mockup's invoices, it names the SPIFFE ID its provider's workload presents
+		// it names the SPIFFE ID its provider's workload presents
 		dep("payments-service", "^2.0.0", true)
 		b.WriteString("    identity: spiffe://acme.io/ns/payments/sa/payments-service\n")
 	case s.Domain == "payments":
@@ -262,7 +259,7 @@ func (s Service) writeDependencies(b *strings.Builder, version string) {
 }
 
 // showcaseConfigurations are Showcase's configurations (Second's name its own
-// secret path), as the mockup's invoices: dotted keys its schema describes, database credentials named by
+// secret path): dotted keys its schema describes, database credentials named by
 // their secret store path, and the platform's shared configuration referenced by tag.
 const showcaseConfigurations = `configurations:
   - name: app
@@ -303,8 +300,7 @@ func (s Service) writeReadiness(b *strings.Builder, now time.Time) {
 }
 
 // DeclaresReadiness: two services in three declare readiness, every service
-// below its minimum does, and Showcase and Second, like the mockup's invoices
-// and shipping-quote-3, do not yet.
+// below its minimum does, and Showcase and Second do not yet.
 func (s Service) DeclaresReadiness() bool {
 	return (s.I%3 != 2 || s.BelowMin) && !s.shaped()
 }

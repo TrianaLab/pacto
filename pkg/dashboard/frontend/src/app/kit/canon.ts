@@ -1,6 +1,6 @@
-// A comparable form of a DOM tree for the port's character-for-character tests: attributes sorted, class tokens sorted
-// (an empty class dropped), a style attribute in its parsed form (Svelte writes styles through the CSSOM, the mockup as
-// strings; the declarations are what counts), runs of whitespace collapsed and whitespace-only text dropped. <x-raw> is a test wrapper
+// A comparable form of a DOM tree for the kit's character-for-character tests: attributes sorted, class tokens sorted
+// (an empty class dropped), a style attribute in its parsed form (Svelte writes styles through the CSSOM, the recorded
+// markup as strings; the declarations are what counts), runs of whitespace collapsed and whitespace-only text dropped. <x-raw> is a test wrapper
 // around markup a builder took as an HTML string; it is unwrapped. data-tour is dropped: it is the anchor the browser
 // demo's guided tour lights, not markup a page draws.
 export function canon(n: Node): string {

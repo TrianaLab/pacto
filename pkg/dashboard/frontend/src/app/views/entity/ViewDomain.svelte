@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
+  // viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -12,10 +12,10 @@
   let { m }: { m: DomainModel } = $props();
   const err = $derived(m.services.filter((s) => s.state === 'err'));
   const warn = $derived(m.services.filter((s) => s.state === 'warn').length);
-  // the mockup's dn: a link that carries a problem is red and its mark opens the worst service of the domain
+  // the dn: a link that carries a problem is red and its mark opens the worst service of the domain
   const worst = $derived(err[0]?.name ?? m.services.find((s) => s.state === 'warn')?.name);
   const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? 'checks:' + worst : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
-  // the mockup's teams treemap: one tile per team by the domain's services it owns, the unowned ones hatched
+  // the teams treemap: one tile per team by the domain's services it owns, the unowned ones hatched
   const tiles = $derived(m.teams.map((t) => ({ v: t.n, name: t.name, sub: plural(t.n, 'service'), cls: t.key ? '' : 'unowned', href: t.key ? detailHref('team', t.name) : t.name === 'Owner unknown' ? '#/?group=team' : detailHref('team', ''), ent: t.key ? 'team:' + t.name : undefined, tip: `${t.name}: ${plural(t.n, 'service')} in ${m.name}` })));
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${err.length} ▲ ${warn}`, tone: err.length ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
 </script>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's tabs(): sections of one page as links; the current one carries aria-current.
+  // tabs(): sections of one page as links; the current one carries aria-current.
   let { items, cur }: { items: [label: string, href: string, count: string | number | null | undefined, key: string][]; cur: string } = $props();
 </script>
 

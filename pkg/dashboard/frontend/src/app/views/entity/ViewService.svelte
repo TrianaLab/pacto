@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The mockup's viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
+  // viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
   // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
   // the figure's answer and the problem rows read the same statusOf answer. Its claims, what Pacto did for it, its
-  // security and its Audit log keep the mockup's frame; what the API does not answer yet (recent runs, the observed
+  // security and its Audit log keep the frame; what the API does not answer yet (recent runs, the observed
   // runtime, vulnerability matching, cost) says unknown or when it arrives.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -44,7 +44,7 @@
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
   const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER as readonly string[]).indexOf(TT(a.comp)) - (ORDER as readonly string[]).indexOf(TT(b.comp))));
   const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
-  // where a target runs, in the mockup's words: its Stage when a Stage delivers its environment, else the environment it
+  // where a target runs, in its words: its Stage when a Stage delivers its environment, else the environment it
   // reports, else (no source reports one) its namespace
   const placeOf = (t: ServiceModel['targets'][number]) => (t.env ? `${m.stages?.includes(t.env) ? 'Stage' : 'Environment'} ${t.env}` : `Namespace ${t.ns}`);
   // each place opens its Stage; with no Stage of it there, its (first) target

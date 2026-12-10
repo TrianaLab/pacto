@@ -35,7 +35,7 @@ test.describe('UC-HOME', () => {
     await expect.poll(map, { message: 'the map redraws with only the problems' }).not.toBe(before);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
-  // the mockup's meHi: Home opens on the queue's most important item, the map flown to its service at the Names level and
+  // meHi: Home opens on the queue's most important item, the map flown to its service at the Names level and
   // the breadcrumb naming it (D-46, D-49); hovering another item moves the highlight, Whole fleet drops it and, once the
   // view has left the fit, leads back to the fitted fleet
   test('[UC-HOME] edge: the map opens on the most important item and Whole fleet leads back to the fleet', async ({ page }) => {
@@ -56,7 +56,7 @@ test.describe('UC-HOME', () => {
       await expect(step, `${h} Whole fleet is the fit`).toHaveText(fitted);
     }
   });
-  // the mockup's meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
+  // meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
   // different read (the session's teams, the attention list, the map, the delivery decisions) at the engine's entry point
   test('[UC-HOME] edge: Waiting for you stays left of the map whatever answers first', async ({ page }) => {
     await page.addInitScript(() => {
@@ -78,7 +78,7 @@ test.describe('UC-HOME', () => {
   });
 });
 
-// maintainer preview 2026-12-04: Waiting for you sits left of the map, as in the mockup, whatever order the reads land in:
+// maintainer preview 2026-12-04: Waiting for you sits left of the map, whatever order the reads land in:
 // a first /api/me that fails (an engine still starting) or answers late never opens Home on the whole fleet's layout,
 // where the queue moves on top and the map needs a long scroll
 test.describe('UC-HOME layout', () => {
@@ -108,7 +108,7 @@ test.describe('UC-HOME layout', () => {
 });
 
 // maintainer preview 2026-12-04: the security issues are reachable from Home: the critical advisory takes the oldest row
-// of Now (the mockup's homeAdv) and leads to its page, and the Security lens says what the evidence holds
+// of Now and leads to its page, and the Security lens says what the evidence holds
 test.describe('UC-SECURITY-LENS from Home', () => {
   test('[UC-SECURITY-LENS] happy: Home names the critical advisory and opens it', async ({ page }) => {
     await open(page, '#/');

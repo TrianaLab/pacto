@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's focus()/drawFocus(): one renderer for every detail page and every drill level. Left nodes point at the
+  // focus()/drawFocus(): one renderer for every detail page and every drill level. Left nodes point at the
   // centre, the centre points at right nodes. Drawn in real pixels and laid out again when its width changes; under
   // 640 px it stacks (callers above, the subject, then what it reaches). A list longer than seven shows six and a
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
@@ -16,7 +16,7 @@
   import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
   import type { Scene } from '../iso/geo.ts';
   let { spec, dp = [], width }: { spec: FocusSpec; dp?: string[]; width?: number } = $props();
-  // on a focused entity page the figure draws this spec in isometric (the 3D mockup copy's focusScene)
+  // on a focused entity page the figure draws this spec in isometric (focusScene)
   const fig = getContext<{ offer: (x: { label: string; build: () => Scene }) => void } | undefined>('fig-iso');
   $effect(() => { const p = pathOf(); if (fig && ISO_DETAIL.test(p)) fig.offer({ label: `${spec.center.label} in context`, build: () => focusScene(spec, p.startsWith('/golden-paths/') ? 'golden-path' : p.startsWith('/people/') ? 'owner' : null) }); });
   const id = 'f' + ++focusSeq;

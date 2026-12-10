@@ -75,8 +75,8 @@ const PAGE_LIB = () => {
   };
   // the entity names on the page (path segments of its links, and the name a service or external link reads when its
   // address names it by another key, as an inferred workload's) become * in a label, so "Details of postgresql" on the
-  // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
-  // the visible view and its overlays count: the mockup keeps every other view in the DOM, the build does not
+  // baseline and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
+  // the visible view and its overlays count: the baseline keeps every other view in the DOM, the build does not
   const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
@@ -106,9 +106,9 @@ const PAGE_LIB = () => {
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     fx(tgt) { const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: location.hash !== h0, scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
-    // a page's overflow menu (details.ovm) opens too: the mockup's controls were recorded with it open, so its items
+    // a page's overflow menu (details.ovm) opens too: the baseline's controls were recorded with it open, so its items
     // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
-    // (details.mt-ovm) stays closed: its button is exercised opening it, as the mockup's was recorded
+    // (details.mt-ovm) stays closed: its button is exercised opening it, as the baseline's was recorded
     unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm)')) { d.open = true; n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
     copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
@@ -116,14 +116,14 @@ const PAGE_LIB = () => {
         for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push(h.innerText.trim());
         for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href')); }
       return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs }; },
-    // what an overlay shows: its title, its buttons and its section headings (the mockup's are recorded in controls-baseline.json)
+    // what an overlay shows: its title, its buttons and its section headings
     overlay(roots) { const N = names(); const o = { title: '', buttons: [], headings: [] }; for (const r of roots) { const t = r.querySelector('h1, h2, header, [id$=-title], .dlg-h'); if (t && !o.title) o.title = norm(t.innerText.trim().replace(/\s+/g, ' '), N); for (const b of r.querySelectorAll('button, a.btn, [role=button]')) if (vis(b)) o.buttons.push(norm(label(b), N)); for (const h of r.querySelectorAll('h2, h3, h4, dt, .h4')) if (vis(h)) o.headings.push(norm(h.innerText.trim().replace(/\s+/g, ' '), N)); } o.buttons = [...new Set(o.buttons)].filter(Boolean).sort(); o.headings = [...new Set(o.headings)].filter(Boolean).sort(); return o; },
     // layout faults: text nobody can see, text cut at the narrow width, text another region draws over
     layout(only) { const out = []; const roots = only || scope(); const alpha = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return c === 'transparent' ? 0 : 1; const v = m[1].split(/[ ,/]+/).filter(Boolean); return v.length > 3 ? parseFloat(v[3]) : 1; };
       for (const r of roots) for (const e of r.querySelectorAll('*')) { if (!vis(e) || e.closest('svg, .visually-hidden, .sr-only, [role=tooltip]')) continue;
         const field = /^(TEXTAREA|INPUT)$/.test(e.tagName); const own = field ? (e.value || '').trim() : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(); if (!own) continue;
         const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
-        // a code editor's transparent textarea is read through the highlighted copy drawn under it (the mockup's hlYaml)
+        // a code editor's transparent textarea is read through the highlighted copy drawn under it
         if ((alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) && !(field && e.parentElement?.querySelector(':scope > .cv-hl'))) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
         if (innerWidth <= 400 && !field && e.closest('.ph, header, h1, h2, [role=dialog], dialog') && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && !/auto|scroll/.test(cs.overflowX) && cs.display !== 'inline') out.push({ rule: 'clipped', sample: css(e) + ' "' + own.slice(0, 40) + '"' });
         const b = e.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || b.width < 4 || b.height < 4) continue;
@@ -151,7 +151,7 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
-  // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the mockup's
+  // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the baseline's
   // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
   // toast, a plan's verdicts or an audit row is not a refusal of this write
   const r = await p.evaluate(() => [...document.querySelectorAll('.ferr')].filter((e) => e.offsetParent).map((e) => e.innerText.trim()).find((x) => /^Parameter(Required|OutOfRange)\b/.test(x)) || '').catch(() => ''); if (r) return 'named: ' + r.slice(0, 80).replace(/\s+/g, ' ');
@@ -160,14 +160,14 @@ async function endState(p) {
 // a toast that says the click did not do its job is a failure, never an effect
 const FAIL_TOAST = /Copy failed|Not done|not available|arrives? with|Copied the command|could not|failed/i;
 // a link target that opened, drew a heading and then says it has nothing there
-// "if it does not exist" is a condition (the mockup's "Pacto creates it if it does not exist"), never a missing page
+// "if it does not exist" is a condition, never a missing page
 const NOT_THERE = /not found|no such|unknown address|(?<!if it )does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|Timeout/.test(e.message);
 const results = []; // { route, vp, key, nth, kind, label, sel, eff, editable, suggest, err, parent }
 const linkTargets = new Map(); // href -> first {route, vp, sel, label}
 
 // A canvas is clicked on something it draws: a node sits wherever its layout and the camera put it, so the probe walks a
-// sunflower out from the centre and takes the first point where the map shows a pointer cursor (the mockup and the
+// sunflower out from the centre and takes the first point where the map shows a pointer cursor (the baseline and the
 // real map both set it over anything a click acts on); the centre when nothing under the probe does. The scroll and
 // the probe's hover happen before the effect is armed, so only the click itself counts.
 // ponytail: 8 px probe spacing out to 240 px; widen if a map ever draws its nodes sparser than that around the centre
@@ -346,8 +346,8 @@ await b.close();
 const MOCK = dropNotInChart(JSON.parse(fs.readFileSync(BASELINE, 'utf8')));
 const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
-// the mockup's control for a real key: the same key, or, where the crawler took a word of the real page for the fleet's
-// data (a *: the demo's postgresql names a link on that page, the mockup's does not), the mockup key that word matches
+// the baseline's control for a real key: the same key, or, where the crawler took a word of the real page for the fleet's
+// data (a *: the demo's postgresql names a link on that page, the baseline's does not), the baseline key that word matches
 const mockOf = (rk, key) => {
   const R = MOCK[rk]; if (!R || R[key] || !key.includes('*')) return R?.[key];
   const re = new RegExp('^' + key.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$');
@@ -363,36 +363,36 @@ for (const x of results) {
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = mockOf(`${x.route}@${x.vp}`, x.key);
-  // a link to the page it is on does nothing; where the mockup's same link navigates, that is a finding
-  if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the mockup: ${m.eff})`, 'a link to the current page'); continue; }
-  if (x.eff === 'fail-toast') { F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', `a failure toast: "${x.toast}"`); continue; }
-  // the mockup itself could not exercise this control, or it did nothing there either: same behaviour, no finding
+  // a link to the page it is on does nothing; where the baseline's same link navigates, that is a finding
+  if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the baseline: ${m.eff})`, 'a link to the current page'); continue; }
+  if (x.eff === 'fail-toast') { F(x, m ? `an effect (the baseline: ${m.eff})` : 'an observable effect', `a failure toast: "${x.toast}"`); continue; }
+  // the baseline itself could not exercise this control, or it did nothing there either: same behaviour, no finding
   if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
   // a control under an overlay the route itself opens (the drill of home-drill, the accept drawer) is not reachable by
   // design while that overlay is open; a row re-rendered between listing and exercising is not a finding either
   if (x.err && /covered by .* in #(drill-root|dlg-root)|covered by div\.drawer|vanished before/.test(x.err)) continue;
   if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
-  if (x.eff === 'none') F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
-  if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the mockup suggests)', 'no suggestions');
+  if (x.eff === 'none') F(x, m ? `an effect (the baseline: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
+  if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the baseline suggests)', 'no suggestions');
 }
-// a field the mockup edits on this route must exist and edit on the real build; "the N consumer(s)" counts the fleet's
+// a field the baseline edits on this route must exist and edit on the page; "the N consumer(s)" counts the fleet's
 // data, so the plural follows the count (asym.mjs counts)
 // a ladder's step select and an environment's find box are named by the ladder or the environment ("Add an environment to
-// edge" on the mockup, "Add an environment to test → prod" on the demo): the fleet's names, one field (asym.mjs folds them to <env>)
+// edge" on the baseline, "Add an environment to test → prod" on the demo): the fleet's names, one field (asym.mjs folds them to <env>)
 const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1').replace(/^(select:Add an environment to |text:Find a target or environment in ).+$/, '$1<env>')
-  // a cluster's install checkbox and a cloud identity's binding name the fleet's clusters: the mockup's hub, the demo's production
+  // a cluster's install checkbox and a cloud identity's binding name the fleet's clusters: the baseline's hub, the demo's production
   .replace(/^toggle:[a-z0-9*-]+ \(control plane\)$/, 'toggle:<hub> (control plane)').replace(/^select:(\S+) on \S+ binds to$/, 'select:$1 on <cluster> binds to');
 // both labels were cut at 48 characters, so the plural the fold removed lets one more character in: compare the shorter
 const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
 // an offering request's values form names each field by the offering's parameter, the fleet's data (asym.mjs PARAMS): the
-// mockup's parameter field is there when the real build edits a parameter field of the same kind
+// baseline's parameter field is there when the page edits a parameter field of the same kind
 const PARAMS = /^(offering-create|x-request-step\d)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
 const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
 for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
-  if (said.has(key)) continue; said.add(key); // each mockup field is its own finding (one DEFECTS.md row each)
-  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && (sameField(x.key.split(' > ').pop(), leaf) || (x.editable && sameParam(r.id, leaf, x.key.split(' > ').pop()))))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
+  if (said.has(key)) continue; said.add(key); // each baseline field is its own finding (one DEFECTS.md row each)
+  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && (sameField(x.key.split(' > ').pop(), leaf) || (x.editable && sameParam(r.id, leaf, x.key.split(' > ').pop()))))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the baseline)`, 'missing');
 } }
 const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));

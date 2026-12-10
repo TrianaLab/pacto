@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's openCode: the exact declarations Pacto generates or reconciles, as the server returns them. Copy,
+  // openCode: the exact declarations Pacto generates or reconciles, as the server returns them. Copy,
   // download one file or the bundle, and the diff against what runs when the server reports one.
   import Dialog from './Dialog.svelte';
   import { untrack } from 'svelte';
@@ -10,7 +10,7 @@
   let fi = $state(untrack(() => file));
   const f = $derived(code.files[fi] ?? code.files[0]);
   const note = $derived(`the same YAML; terminal: ${code.cmd}`);
-  // the mockup's openCode: a page with an Audit log section names it and its agent line under the code
+  // openCode: a page with an Audit log section names it and its agent line under the code
   const aud = document.querySelector<HTMLElement>('.aud-mini[data-aud-cmd]');
   function download(which: number | 'all') {
     const [name, text] = which === 'all'

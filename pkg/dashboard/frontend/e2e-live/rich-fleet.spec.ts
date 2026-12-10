@@ -2,8 +2,8 @@ import { test } from '@playwright/test';
 import { checkRichFleet, RICH_TITLE } from './richFleet';
 
 // One demo fleet, three runtimes (#600 M11b): the WebAssembly demo, the
-// Compose demo and the Kubernetes demo each open on a fleet as full as the
-// approved mockup. This check reads the key counts through the API the page
+// Compose demo and the Kubernetes demo each open on a fleet as full as a real
+// organization's. This check reads the key counts through the API the page
 // itself calls, from inside the page, and opens Home to see the counts drawn
 // (e2e-live/richFleet.ts). The WebAssembly demo runs the same check in its
 // own suite (e2e/rich-fleet.spec.ts).

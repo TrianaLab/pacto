@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The mockup's fig(): every page leads with a drawing. A figure shows its question and at most one short line; a longer
+  // fig(): every page leads with a drawing. A figure shows its question and at most one short line; a longer
   // answer and the reading key move behind one "Why?" disclosure. An answer given as a snippet says itself whether it is
-  // long (the mockup counts its words). A `why` line follows the answer inside the disclosure, where the mockup's
-  // wrappers insert one after the answer's paragraph.
+  // long. A `why` line follows the answer inside the disclosure, after the
+  // answer's paragraph.
   import type { Snippet } from 'svelte';
-  // A figure the 3D mockup copy draws in isometric (#600 M15e) passes iso, or its focus() drawing offers one on a focused
+  // A figure drawn in isometric (#600 M15e) passes iso, or its focus() drawing offers one on a focused
   // entity page: the isometric stage then stands after the caption and the 2D body stays in the page, hidden.
   import { setContext } from 'svelte';
   import { figShort } from './kit.ts';

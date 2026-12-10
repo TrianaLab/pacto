@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewOwner: the team itself beside who relies on it, what needs attention, then every service it owns as
+  // viewOwner: the team itself beside who relies on it, what needs attention, then every service it owns as
   // cards, grouped and searchable, with the folds and the table view.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -38,15 +38,15 @@
       : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? 'team:' + name : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
   };
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: (rel?.callers ?? []).slice(0, 6).map(tn), right: (rel?.callees ?? []).slice(0, 6).map(tn) });
-  // the mockup's inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
+  // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
-  // the mockup's decisionCard: a change held on a Stage waits on this team. Approve (or Confirm placement for a
+  // decisionCard: a change held on a Stage waits on this team. Approve (or Confirm placement for a
   // production placement) is the delivery decision, planned and signed by the person; Details opens it.
   const decHref = (x: (typeof pending)[number]) => withQ('#/delivery/stages', { stage: x.stage, ns: x.namespace });
   const outcome = (x: (typeof pending)[number]) => decisionAction(x.type);
   const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '');
-  // the button's title says what the decision does, as the mockup's outcome: a placement applies to the clusters the
+  // the button's title says what the decision does: a placement applies to the clusters the
   // Stage's environment is placed on (else the environment), a raise lets the environment promote on its own while the
   // next one on the ladder stays gated
   const outTitle = (x: (typeof pending)[number]) => {

@@ -10,7 +10,7 @@ describe('the port router', () => {
     for (const h of ['', '#', '#/undefined', '#null']) expect(route(h)).toEqual({ kind: 'redirect', to: '#/' });
   });
 
-  it('lands the superseded #/fleet scheme on the mockup addresses', () => {
+  it('lands the superseded #/fleet scheme on the dashboard addresses', () => {
     expect(route('#/fleet/services/payments-service')).toEqual({ kind: 'redirect', to: '#/services/payments-service' });
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/graph' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });

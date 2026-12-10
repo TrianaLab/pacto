@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts" generics="R extends { _muted?: boolean }">
-  // The mockup's table(): a paged table, fixed layout, truncation with the full value in title; the narrow form stacks
+  // table(): a paged table, fixed layout, truncation with the full value in title; the narrow form stacks
   // into cards. A column gives its value as text (v, also its title) or as a cell snippet (with t for the title).
   import { fmt, plural, withQ, pathOf } from './kit.ts';
   type Props = { cols: Col<R>[]; rows: R[]; page?: number; base?: string; label?: string; total?: number; pageKey?: string; per?: number };

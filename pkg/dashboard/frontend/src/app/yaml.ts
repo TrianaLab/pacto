@@ -1,4 +1,4 @@
-// The mockup's yhl() YAML highlighter as segments instead of an HTML string, so Svelte escapes every character:
+// yhl() YAML highlighter as segments instead of an HTML string, so Svelte escapes every character:
 // a comment line, a key, a double-quoted value and a trailing comment each get their class (c, yk, a).
 export type Seg = { t: string; c?: 'c' | 'yk' | 'a' };
 

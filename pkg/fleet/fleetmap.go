@@ -386,7 +386,7 @@ func (b *mapBuild) addService(g *mapGroupAcc, s *ServiceRecord, key, sub string)
 
 // domainGroup is the group of s by business domain. A service whose domain
 // Pacto cannot tell (an inferred one) declares none either, so it shares the
-// one No domain group, as the mockup's map draws a single catch-all; the
+// one No domain group, so the map draws a single catch-all; the
 // business-domain filters still tell the two apart.
 func (b *mapBuild) domainGroup(s *ServiceRecord) *mapGroupAcc {
 	if s.BusinessDomainUnknown || s.BusinessDomain == "" {

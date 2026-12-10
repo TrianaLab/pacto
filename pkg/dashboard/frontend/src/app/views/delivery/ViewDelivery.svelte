@@ -1,5 +1,5 @@
 <script module lang="ts">
-  // The mockup's viewDelivery (#600, phase M8): Now (the live map), History, Published and a decision's page; the Stages and autonomy
+  // viewDelivery (#600, phase M8): Now (the live map), History, Published and a decision's page; the Stages and autonomy
   // addresses open the map. The page's data loads before it renders.
   import { readModel, readHistory, readPublished, readRefusals, historyOf, readDecision, withDecided, shipped } from '../../data/api/delivery.ts';
   import { pageParam } from '../../kit/kit.ts';
@@ -18,7 +18,7 @@
       const [P, refused, m, teams] = await Promise.all([readPublished(pageParam('pbp', Infinity, r.query)), readRefusals(), readModel().catch(() => null), readTeams()]);
       return { sub, P, refused, code: m ? ladderCode(m.model) : null, teams };
     }
-    // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
+    // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage
     const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
     const H = h ? historyOf(h) : [];
     return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), stages: h?.page?.total ?? null /* changes: Now reads history by change */, teams, passed: passedOn(H, model.asOf) };

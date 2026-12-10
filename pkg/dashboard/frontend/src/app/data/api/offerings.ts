@@ -1,4 +1,4 @@
-// The catalog's data (#600, phase M7): the mockup's OFFERINGS and GOLDEN, read from the generated SDK. Offerings are
+// The catalog's data (#600, phase M7): the OFFERINGS and GOLDEN, read from the generated SDK. Offerings are
 // fleet-entities kinds=offering (their shape from the consumable providers' closed parameters, the inferred ones from
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
@@ -178,7 +178,7 @@ export async function serviceChoices(text: string): Promise<SvcChoice[] & { tota
   return Object.assign(out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)), { total: all.total });
 }
 
-// The signature of a golden path in the mockup's words: only a verified one is signed; anything else is not fine.
+// The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
 export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');
 
 export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
@@ -302,7 +302,7 @@ export async function catalogWithFacts(): Promise<Catalog> {
   return { ...c, offerings: c.offerings.map((o) => withFacts(o, f.get(o.key))) };
 }
 
-// The environments a request can name for a service, as the mockup's (the environments of the service's ladder): the ones
+// The environments a request can name for a service, as the (the environments of the service's ladder): the ones
 // its current revision declares, each with the values file it names, then the ones its ladder places it in (the delivery
 // members) that the contract does not declare yet, in ladder order, each with the values file environments/<env>.yaml the
 // request adds. null when Pacto could not read the contract (unknown, never none); a delivery read that fails adds none.
@@ -385,7 +385,7 @@ export async function withEntries(o: Off | null): Promise<Off | null> {
   return { ...f, ...(c ? { snippet: { ...f.snippet!, entries: c.entries } } : {}), ...(decl ? { decl } : {}) };
 }
 
-// The Code view of an offering (the mockup's codeFor offerings): its own declaration and what a service adds to its
+// The Code view of an offering: its own declaration and what a service adds to its
 // contract to request it, the snippet the server writes. Either one alone when the other is not read.
 export function offeringCode(o: Off, decl: Off['decl'], cmd: string, mcp: string): CodeSpec | null {
   const files: CodeFile[] = [...(decl ? [{ name: 'offering.yaml', kind: 'the offering, as its platform team publishes it', text: decl.text }] : []), ...(o.snippet ? [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] : [])];
@@ -447,5 +447,5 @@ export async function goldenPathPage(name: string): Promise<GoldenPathPage | Inf
   return inferred ? { inferred, audit } : null;
 }
 
-// A fleet answer's status as the mockup's state word: only Compliant is fine, a contradiction is a problem and anything
+// A fleet answer's status as the state word: only Compliant is fine, a contradiction is a problem and anything
 // Pacto did not judge is unknown, never fine.

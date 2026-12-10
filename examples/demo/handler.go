@@ -16,8 +16,7 @@ const demoMCPSource = "This demo runs in your browser and serves no MCP endpoint
 
 // demoBadges opts the payments team's services and orders-service in to
 // badges, as a dashboard.badges entry would: orders-service's repository shows
-// its badges in the README, as the mockup's repository page does (its owner is
-// disputed, so it is opted in by name).
+// its badges in the README (its owner is disputed, so it is opted in by name).
 var demoBadges = []string{"team:payments", "service:orders-service"}
 
 // demoHandler is the demo's in-memory API: every huma operation plus the raw

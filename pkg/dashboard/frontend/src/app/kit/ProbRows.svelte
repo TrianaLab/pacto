@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's probRows: problems with their reason in words, the biggest payoff first, each with its drill, its
+  // probRows: problems with their reason in words, the biggest payoff first, each with its drill, its
   // action and its Agent prompt. An unknown problem says which source is not answering; it never reads as fine.
   import AgentPrompt from '../AgentPrompt.svelte';
   import { G, detailHref, withQ, pathOf } from './kit.ts';

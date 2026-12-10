@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // Visual detectors + axe on every step of the producer-first create flow, every kind, 390/1024/1440, both themes
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');

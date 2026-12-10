@@ -1,9 +1,8 @@
-// ops-test on the real build (#600 M15f): the governed day-2 operations of a service that a Stage delivers
-// (payments-worker in prod), in the mockup's order; Scale names its bounds, its mandatory revert, who may run it and
+// ops-test (#600 M15f): the governed day-2 operations of a service that a Stage delivers
+// (payments-worker in prod), in a fixed order; Scale names its bounds, its mandatory revert, who may run it and
 // its CLI, refuses a missing replica count and reason at their fields, and lands on the Stage as a signed operation; the
 // Delivery zoom carries the same group; Settings holds one write scale (observe, govern, platform) and a separate
-// Scope, and the sidebar names the level. The mockup's seeded changes without a plan and its level globals are
-// checked on the approved HTML only.
+// Scope, and the sidebar names the level.
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
@@ -11,7 +10,7 @@ const OPS = ['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume deli
 
 await p.go('#/services/payments-worker');
 const labels = await p.locator('.ops [data-op]').allTextContents();
-ok(labels.join() === OPS.join(), `a service shows the Operations group in the mockup's order (${labels.join(', ')})`);
+ok(labels.join() === OPS.join(), `a service shows the Operations group in its order (${labels.join(', ')})`);
 await p.click('.ops [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
 ok(/reverts after/.test(d) && /agents may prepare/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who may run it and the Stage it acts on');

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
-  // The mockup's viewWelcome() (#600, M10b): what Pacto found at install, before any contract. The counts come from the
+  // viewWelcome() (#600, M10b): what Pacto found at install, before any contract. The counts come from the
   // fleet overview and the detected providers; Build your first block opens the create flow; the suggestions start from
   // what Pacto found; Who would a real change break previews the service most others call and its callers. Move your Argo CD
   // and Flux objects to OCI lists the objects that declare a step, from the declared adoptions.
@@ -20,7 +20,7 @@
   import type { FoundCatalog } from '../../data/api/offerings.ts';
 
   let { found = null, breaks = null, cat = null, adopt = null }: { found?: Found; breaks?: Breaks; cat?: FoundCatalog | null; adopt?: Adopt } = $props();
-  // Move your Argo CD and Flux objects to OCI: the mockup's adoptBlock() over the declared adoptions
+  // Move your Argo CD and Flux objects to OCI: adoptBlock() over the declared adoptions
   const AK: Record<string, string> = { Application: 'Argo CD Application', ApplicationSet: 'Argo CD ApplicationSet', Kustomization: 'Flux Kustomization', HelmRelease: 'Flux HelmRelease' };
   const adoptRows = $derived(adopt?.adoptions ?? []);
   const fromGit = $derived(adoptRows.filter((x) => x.step !== 'oci'));
@@ -30,7 +30,7 @@
     steps: ['List the Git-backed objects and their owners.', 'Propose the declaration for each: the annotation pacto.trianalab.io/declare: "true" or adoption.declare in the chart values.', 'Preview what moves to OCI and who is affected; stop for a person to apply it.', 'The operator reconciles: it publishes the artifact and points the source at an OCIRepository. Removing the declaration reverts.'] }));
   // the report as Markdown, from the same answer the page shows
   const report = (f: NonNullable<Found>) => `## What Pacto reads and what it gives our teams\n\n- Services Pacto reads: ${fmt(f.services)}\n- Services with no contract yet: ${fmt(f.inferred)}\n- Golden paths: ${fmt(f.goldenPaths)}\n\nAs of ${asOfText(f.asOf)}; completeness: ${f.completeness}. Counts come from Pacto's contract records.`;
-  // the Code view: the mockup's adoption code, the declarations that move the Git-backed objects to OCI (the annotation
+  // the Code view: the adoption code, the declarations that move the Git-backed objects to OCI (the annotation
   // on each object, or the chart values that name them), and what Pacto found beside them. Nothing is published yet.
   const declOf = (x: NonNullable<NonNullable<Adopt>['adoptions']>[number]) => x.object.kind.startsWith('Application')
     ? `# ${AK[x.object.kind] ?? x.object.kind} ${x.object.name}\napiVersion: argoproj.io/v1alpha1\nkind: ${x.object.kind}\nmetadata:\n  name: ${x.object.name}\n  namespace: ${x.object.namespace}\n  annotations:\n    pacto.trianalab.io/declare: "true"`
@@ -57,7 +57,7 @@
 </script>
 
 <PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><CodeBtn {code} />{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
-<!-- a partial read says so in the figure's answer line, so the figure keeps the mockup's height above the fold -->
+<!-- a partial read says so in the figure's answer line, so the figure keeps the height above the fold -->
 <Fig question="What can you build from?" answer={found && found.completeness !== 'complete' ? 'Found at install, before any contract. Partial: what Pacto did not read is unknown, not absent.' : 'Found at install, before any contract.'}>
   {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
   {:else}<p class="more">Pacto could not read what runs: unknown, not empty.</p>{/if}

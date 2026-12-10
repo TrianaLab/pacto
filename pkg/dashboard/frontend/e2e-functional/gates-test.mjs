@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Gates: every gate kind is a `gate` block with a closed schema (valid and invalid values), drop onto a ladder segment,
 // reuse on two ladders, delete refused with BlockInUse naming the places, verdicts in the Audit log with Run again.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;
 const BASE = ENV.PAGE + '?live=0';
@@ -29,7 +29,7 @@ if (ENV.REAL) {
   ok(Object.values(per).every((ts) => new Set(ts).size === ts.length), 'one gate per type on every step of each ladder');
   ok(Object.entries(steps).every(([k, ts]) => ts.every((t) => (G.read[k] || []).includes(t))), 'each gate on a step is one the read serves for it');
   await p.evaluate(() => { if (![...document.querySelectorAll('#lm-host [data-gate]')].some((e) => e.checkVisibility())) document.querySelector('#lm-host .mt-mk:not([hidden]) details')?.setAttribute('open', ''); }); // every gate folded: open one chip
-  await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /Here now/.test(dg), 'a gate opens its rule, where it is set and what waits at it now'); // the mockup's gate panel: Set in, Here now await p.keyboard.press('Escape');
+  await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /Here now/.test(dg), 'a gate opens its rule, where it is set and what waits at it now'); // the gate panel: Set in, Here now await p.keyboard.press('Escape');
   await p.keyboard.press('Escape');
   // a rule's values at the create flow's step 2: an invalid one is refused at the rule with its code and the way on blocked
   await go('#/build/new?goal=gate&step=2'); await p.click('[data-cfaddrule="progressive"]'); const wv = p.locator('.cf-rule input[aria-label="Waves in percent"]');

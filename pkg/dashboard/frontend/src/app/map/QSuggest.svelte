@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over services, external systems, teams and
+  // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over services, external systems, teams and
   // domains from fleet-entities. A team or domain groups the map by it; a service opens. Arrow keys move, Enter picks,
   // Escape closes.
   import { api } from '../../lib/api.ts';
@@ -31,7 +31,7 @@
   function pick(h: Hit) {
     text = h.name; open = false;
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#' + (pathOf() === '/graph' ? '/graph' : '/'), { group: g, [g]: h.name }); return; }
-    // a service focuses the map on it (the mockup's qPick); without a map or an answer it opens
+    // a service focuses the map on it; without a map or an answer it opens
     void focusService(h.name).then((ok) => { if (ok) document.getElementById('cv')?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
   }
   function keydown(e: KeyboardEvent) {

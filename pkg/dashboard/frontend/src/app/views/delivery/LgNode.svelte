@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lgNode(): one environment of the layered graph. Each upstream step arrives as a port with its gates and
+  // lgNode(): one environment of the layered graph. Each upstream step arrives as a port with its gates and
   // the changes moving along it or parked at it; inside, the targets as dots and the changes verifying there.
   import GateBtn from './GateBtn.svelte';
   import TokChip from './TokChip.svelte';

@@ -1,7 +1,6 @@
-// The arrives-with gate (#600, M10). On the real build (REAL=1) a job whose jobs.yaml row has an `arrives:` block asserts
-// that block instead of the mockup's checks: each route it names opens and shows the arrives-with state of the owning
-// story ([data-arrives="<plan id>"]), with no page error. The owning story deletes the block from jobs.yaml when it lands,
-// and the job's own checks run again. Against the approved HTML (REAL unset) nothing changes.
+// The arrives-with gate (#600, M10). A job whose jobs.yaml row has an `arrives:` block asserts that block instead of its
+// own checks: each route it names opens and shows the arrives-with state of the owning story ([data-arrives="<plan id>"]),
+// with no page error. The owning story deletes the block from jobs.yaml when it lands, and the job's own checks run again.
 // Usage, first line after a job's imports: await arrivesGate('<job>'); (exits the process on the real build)
 import fs from 'fs';
 import * as ENV from './env.mjs';

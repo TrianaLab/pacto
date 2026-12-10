@@ -3,7 +3,7 @@
 # fixed the run prints FIXED? and the entry is deleted. Journey specs reference the same ids through known() in
 # journeys/lib.ts, which turns green by itself when the fix lands.
 #   crawler[]    defect: a DEFECTS.md row, or spec: the use case whose journeys assert the control when the crawler cannot
-#                (the mockup and the demo name the same field differently); match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw.
+#; match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw.
 #                One entry per missing control or behaviour (a coarse finding is split into its D-nn.k rows).
 #                A spec: entry must also name asserts: '<literal>', a literal its use case's journeys contain (gate.mjs);
 #                a row from D-105 on names its blind-audit finding as finding: <area>-<n>.
@@ -13,10 +13,10 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
-  # a declared service draws its neighbourhood in isometric; the mockup's second service is one it draws flat, so its Fit
+  # a declared service draws its neighbourhood in isometric; the baseline's second service is one it draws flat, so its Fit
   # (a no-op on a scene already fitted, as the copy's on the first service page) has no baseline (entity.spec.ts UC-SERVICE)
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2@1440 button:Fit$', got: 'nothing happened' }
-  # a ladder zoomed on Build and a contract stand in isometric where the working mockup draws them flat (the 3D copy draws
+  # a ladder zoomed on Build and a contract stand in isometric where the baseline draws them flat (the 3D copy draws
   # them in isometric): their Fit, a no-op on a scene already fitted, has no baseline (entity.spec.ts UC-ENVIRONMENTS, UC-CONTRACT)
   - { spec: UC-ENVIRONMENTS, asserts: 'Fit brings the whole ladder back', match: '^x-build-ladder@(1440|390) button:Fit$', got: 'nothing happened' }
   - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2)@(1440|390) button:Fit$', got: 'nothing happened' }
@@ -24,7 +24,7 @@ crawler:
   # outside the view the crawler reads (crud.spec.ts UC-AGENT opens it and revokes one identity)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass)@1440 button:More actions$', got: 'nothing happened' }
   # the crawler opens every overflow menu before it clicks (unfold); on a desktop an open menu floats on its own layer outside
-  # the view, so pressing its button closes it with no change the crawler reads. The mockup draws no menu on an interface or
+  # the view, so pressing its button closes it with no change the crawler reads. The baseline draws no menu on an interface or
   # adapter page to record the same way; crud.spec.ts CRUD: interfaces and adapters opens it and picks its items
   - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface)@1440 button:More actions$', got: 'nothing happened' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
@@ -32,7 +32,7 @@ crawler:
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
-  # mockup's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
+  # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
   - { spec: UC-OWNERS, asserts: 'Edit owner', match: '^(service|x-service-2) extra button:Edit owner( > .+)?$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'Edit offering', match: '^offering extra button:Edit( > .+)?$' }
   - { spec: UC-GP-ACCEPT, asserts: 'Edit golden path', match: '^golden-path extra button:Edit( > .+)?$' }
@@ -43,14 +43,14 @@ asymmetry:
   - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
-  # every source inspector connects another instance of its kind; the mockup's Crossplane card has none
+  # every source inspector connects another instance of its kind; the baseline's Crossplane card has none
   - { spec: UC-CONNECT-SOURCE, asserts: 'Connect another', match: '^x-sources-crossplane extra link:Connect another$' }
   # the upgrade's confirm publishes only a plan the kernel answered with no refusal: disabled while the typed package is refused
-  - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(mockup [^,]+, real disabled\)$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(baseline [^,]+, real disabled\)$' }
   # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
-  # manifests at the govern level, the agent's prompt and Install it where it is missing); the mockup's names are sw words
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt: Producer .+|Close|Code|Install it))?|effect button:<data rows> \(mockup [^,]+, real open[^)]*\))$' }
-  # an upgrade names the package it moves to: the mockup's dialog upgrades to a version its seeded catalog knows, the kernel
+  # manifests at the govern level, the agent's prompt and Install it where it is missing); the baseline's names are sw words
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt: Producer .+|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
+  # an upgrade names the package it moves to: the baseline's dialog upgrades to a version its seeded catalog knows, the kernel
   # reads no catalog of package versions, so the person names it by reference
   - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
   - { spec: UC-GITOPS-GATE, asserts: 'Adopt', match: '^x-sources-touched extra button:(Adopt|Change step|Release)( > .+)?$' }
@@ -59,13 +59,13 @@ asymmetry:
   - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
-  # the summary names the demo's offerings where the mockup names its seeded ones; UC-OWNERS asserts it matches the chips
+  # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips
   - { spec: UC-OWNERS, asserts: 'Offerings it uses', match: '^owner extra button:Offerings it uses' }
   - { spec: UC-SECURITY-LENS, asserts: 'Notify \d+ owners?', match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
   - { spec: UC-SECURITY-LENS, asserts: ': vulnerabilities$', match: '^(build|build-code) extra button:vulnerabilities$|^build-envs copy button:Gate into <env>: readiness # => button:Gate into <env>: vulnerabilities$' }
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
-  # waves gate where the mockup's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
+  # waves gate where the baseline's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
   - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
@@ -78,8 +78,8 @@ asymmetry:
   # menu (crud.spec.ts CRUD: interfaces and adapters)
   - { spec: UC-INTERFACES, asserts: 'Import an interface plans the copy by digest', match: '^(offerings|x-offerings-cat) extra button:Import an interface( > .+)?$' }
   # a block's published version rows fold into <published versions> (asym.mjs): the demo's offerings carry revisions where
-  # the mockup's routes draw none, the real settings rows stay named (UC-SETTINGS lists them), and the Crossplane inspector
-  # names each producer by its pinned reference where the mockup lists its versions
+  # the baseline's routes draw none, the real settings rows stay named (UC-SETTINGS lists them), and the Crossplane inspector
+  # names each producer by its pinned reference where the baseline lists its versions
   # the golden paths tab is the catalog page too: its Audit log chain names the same published versions
   - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^(offering|offerings|x-offerings-cat|golden-paths) extra button:<published versions>$' }
   - { spec: UC-SETTINGS, asserts: 'is current', match: '^(settings|x-settings-breakglass) missing button:<published versions>$' }
@@ -91,23 +91,23 @@ asymmetry:
   - { spec: UC-INTERFACES, asserts: 'Import an adapter on an interface page plans the copy', match: '^x-interface extra button:Import an adapter( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^x-(adapter|interface) extra button:Edit( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface) extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
-  # the List fold's table numbers its pages only past 50 services: the mockup's fleet passes one page, the demo's fits one,
+  # the List fold's table numbers its pages only past 50 services: the baseline's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
-  # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the mockup's second service is drawn flat
+  # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the baseline's second service is drawn flat
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
-  # a contract with a dependency open stands in isometric as the contract page does (the 3D copy); the working mockup draws
+  # a contract with a dependency open stands in isometric as the contract page does (the 3D copy); the baseline draws
   # the 2D figure there, whose completeness list links each section: the real page keeps those sections as its folds
   - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2) extra button:(Fit|Models|Zoom in|Zoom out)$' }
   - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
-  # a history that fits one page draws no page numbers (the mockup's longer history pages)
+  # a history that fits one page draws no page numbers
   - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
-  # Accept as golden path asks for a fresh sign-in, then signs: the mockup toasts at once
-  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^golden-paths effect button:Accept as golden path \(mockup toast, real [^)]*\)$' }
-  # an agent access row with more than one identity revokes each one from the row's menu; the mockup's rows hold one
+  # Accept as golden path asks for a fresh sign-in, then signs: the baseline toasts at once
+  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^golden-paths effect button:Accept as golden path \(baseline toast, real [^)]*\)$' }
+  # an agent access row with more than one identity revokes each one from the row's menu; the baseline's rows hold one
   # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }
-  # the demo's postgresql offering declares a class enum the mockup's does not, and the form words the check with the
+  # the demo's postgresql offering declares a class enum the baseline's does not, and the form words the check with the
   # schema term (offerings.spec.ts UC-OFFER-REQUEST)
   - { spec: UC-OFFER-REQUEST, asserts: 'checked against the offering schema', match: '^offering-create extra (select:class \*|button:schema)$' }
   # an offering's changes page folds what moves with a rebind (catalog.spec.ts UC-INTERFACES)
@@ -119,18 +119,18 @@ asymmetry:
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
   - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
-  # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
+  # the server serves no CI caller text and the baseline's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
-  # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
+  # (the baseline's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
   # so asym folds it into <data rows>; it is this fold, not a record row the page lacks)
   # the Retire dialog counts the consumers only when the kernel read what uses the version: the demo's fleet is read in part
-  # (a cluster publishes to the hub's repository without joining), so it says Consumers unknown where the mockup's fleet counts
+  # (a cluster publishes to the hub's repository without joining), so it says Consumers unknown where the baseline's fleet counts
   - { spec: UC-CONTRACT, asserts: 'an unread list claims no count', match: '^service missing button:Retire version # > opens-heading:Consumers #$' }
-  # a run row links to its record in Metrics as the mockup's does; the external CI run is its secondary link
+  # a run row links to its record in Metrics; the external CI run is its secondary link
   - { spec: UC-REPO-BADGE, asserts: 'CI run', match: '^repository extra link:CI run$' }
   - { spec: UC-REPO-BADGE, asserts: 'pacto ci init', match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  # the real chart's keys the mockup's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
+  # the real chart's keys the baseline's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
   # Secret and trusted-root names typed as text) and the settings declarations' chain blocks; UC-SETTINGS asserts them
   - { spec: UC-SETTINGS, asserts: 'Every chart value', match: '^(settings|x-settings-breakglass) extra (button:(\*@settings-#published · .*|AdvancedReplicas, leader election and metrics · |Every chart valuethe rest of \* · # settin|SecurityWhat admission refuses and where the vul)|link:The gates on the Build map|select:(\*|Argo CD|Cloud inventory|Flux|installationKeyAlgorithm)|text:(\*|\*#key|\*#secretName|\*\.\*|Agent groups|Backstage token|Public badges|Trusted root|delivery\.\*\.retireAfter|fullnameOverride|insecureRegistries|nameOverride|platform\.\*\.[A-Za-z]+|registryPullSecret))$' }
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)

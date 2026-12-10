@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewTarget: one running workload against the revision it runs. Findings name the contract path they
+  // viewTarget: one running workload against the revision it runs. Findings name the contract path they
   // contradict; coverage says how many checks ran, and unknown never counts as compliant.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';

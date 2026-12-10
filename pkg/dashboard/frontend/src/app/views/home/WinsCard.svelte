@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's winsCard(): what Pacto did for you in the last 24 hours, outcomes before asks, each one opening its
+  // winsCard(): what Pacto did for you in the last 24 hours, outcomes before asks, each one opening its
   // list. The counts are the run records' (get-stats); without run records the card says so.
   import type { Win } from '../../data/api/home.ts';
   let { wins, id = 'h', compact = false, max = 4 }: { wins: Win[] | null; id?: string; compact?: boolean; max?: number } = $props();

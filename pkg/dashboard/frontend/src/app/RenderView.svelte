@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's renderView (#600, phase M3): the page for the address. A ported area's chunk loads, its data loads, then
+  // renderView (#600, phase M3): the page for the address. A ported area's chunk loads, its data loads, then
   // the page renders with it; a change of query or a live update re-reads and patches the same page in place (it stays
   // mounted while its pageKey holds, so open panels, focus and scroll survive). An unported address shows the not-yet
   // state with a link to the same place on the current dashboard. Nothing renders data that did not come from the API.

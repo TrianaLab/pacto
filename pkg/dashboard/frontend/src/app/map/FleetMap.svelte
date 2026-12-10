@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The mockup's fleet map (#mapwrap, its canvas, HUD, zoom, minimap and full-screen button), markup character for
+  // The fleet map (#mapwrap, its canvas, HUD, zoom, minimap and full-screen button), markup character for
   // character apart from Svelte syntax. The canvas draws the server's layout (bounds and group positions from fleet-map,
-  // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap already ports from the map
-  // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
+  // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap:
+  // render, the minimap and the view math. Zoom, pan, the level ladder and fit are the handlers.
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import { FleetMapStore, type GroupBy, type MapScope } from '../data/api/map.ts';
   import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
@@ -26,7 +26,7 @@
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
   // scope is the address's Showing (home.ts scopeQuery): the page passes it so the map reloads when the picker moves it
-  // hi is the item the queue beside the map highlights (the mockup's meHi): its service and direct neighbours stand out,
+  // hi is the item the queue beside the map highlights: its service and direct neighbours stand out,
   // and pan (a new number each time) flies to the service; onclearhi drops it (Whole fleet, Escape)
   type Hi = { name: string; label: string; pan: number };
   type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; gaps?: ReadonlySet<GapKind> | null; security?: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void; pick?: string };
@@ -50,7 +50,7 @@
   let placed: PlacedNode[] = [];
   let pedges: PlacedEdge[] = [];
   let drawnOnce = false;
-  // the mockup's selection panel (showPanel/hidePanel) and hover tip (hoverAt/showTip/hideTip)
+  // the selection panel (showPanel/hidePanel) and hover tip (hoverAt/showTip/hideTip)
   let sel = $state<PlacedNode | null>(null);
   let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
   let hoverGroup: string | null = null;
@@ -62,7 +62,7 @@
   const neighbours = (p: PlacedNode) => ({ out: pedges.filter((e) => e.a === p).map((e) => e.b), inc: pedges.filter((e) => e.b === p).map((e) => e.a) });
   const openNode = (n: PlacedNode['node']) => (location.hash = svcLink({ name: nameOf(n), external: n.external }));
   const openSvc = (p: PlacedNode) => openNode(p.node);
-  // the mockup's nodeAt and groupAt: the Groups level draws no service, so a service is hit from Services on (the nearest
+  // nodeAt and groupAt: the Groups level draws no service, so a service is hit from Services on (the nearest
   // drawn one), and a group bubble only on Groups, where a click zooms into it
   const hitAt = (sx: number, sy: number) => {
     if (level(gapOf(cam.view.k)) < 1) return null;
@@ -75,7 +75,7 @@
   function flyToGroup(g: MapGroup) { cam.go(viewFor(vp, g.x, g.y, clampK(Math.max(Math.min((vp.w - 80) / (2 * g.r), (vp.h - 120) / (2 * g.r)), kForGap(L1 * 1.3)), fitk))); request(); }
   const groupMatch = (g: MapGroup) => { const s = g.match?.services, d = g.match?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; };
 
-  // focus mode (the mockup's focusService/exitFocus): the diagram has its own space, so entering saves the map's view
+  // focus mode: the diagram has its own space, so entering saves the map's view
   // and leaving puts it back; the cards fade in from the centre over 240 ms
   let ffr: FocusFrame | null = null;
   let ft0 = 0;
@@ -88,7 +88,7 @@
   const FL = $derived(focus.L);
   let ctxPend = '';
   $effect(() => { const c = q().get('ctx') ?? ''; ctxPend = c.startsWith('svc:') ? c.slice(4) : ''; if (ctxPend) request(); });
-  // Details with a declared service selected (the 3D mockup copy's isoAuto): its neighbourhood fades in over the map in
+  // Details with a declared service selected (isoAuto): its neighbourhood fades in over the map in
   // isometric; zooming out, the crumb back to the map, another level or Escape fades back to the 2D map
   const isoKey = $derived(lv === 3 && !FL && sel && !sel.node.external && !sel.node.inferred ? nameOf(sel.node) : '');
   let isoSvc = $state<ServiceModel | null>(null);
@@ -157,10 +157,10 @@
       edges.push(...placeEdges(pg, ns));
     }
     pedges = edges;
-    // the mockup's meHi: the highlighted service and its direct neighbours, flown to (kForGap(56)) once its node is drawn
+    // meHi: the highlighted service and its direct neighbours, flown to (kForGap(56)) once its node is drawn
     const subj = hi ? placed.find((p) => nameOf(p.node) === hi.name) : undefined;
     if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
-    // the mockup's syncMap: the context bar's service (?ctx=svc:<name>) is selected and flown to once its node is drawn
+    // syncMap: the context bar's service (?ctx=svc:<name>) is selected and flown to once its node is drawn
     const cs = ctxPend ? placed.find((p) => nameOf(p.node) === ctxPend) : undefined;
     if (cs) { ctxPend = ''; sel = cs; cam.go(viewFor(vp, cs.x, cs.y, Math.max(cam.view.k, kForGap(60)))); request(); }
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
@@ -168,7 +168,7 @@
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
-    // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
+    // centreGroup: the group under the middle of the canvas once services are drawn
     const [mx, my] = toWorld(cam.view, vp.w / 2, vp.h / 2);
     const g = inView.length === 1 ? inView[0] : lv >= 1 ? circleAt(a.groups ?? [], mx, my) : null;
     const c = g ? g.label || g.key : '';
@@ -207,19 +207,19 @@
     if (!gs.length) return a.bounds;
     return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
   }
-  // a new grouping or scope starts on the Groups level, as the mockup's does: a team's scope grouped by team is one group,
+  // a new grouping or scope starts on the Groups level: a team's scope grouped by team is one group,
   // whose fit alone would land on its services (home-18)
   function regroup() { const b = drawnBounds(); if (focus.L || !b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
   // the Fit the whole fleet button and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer, as
-  // the mockup's fit of its layout does: a team's scope grouped by team is one group, whose own fit lands on its services
+  // the fit of its layout does: a team's scope grouped by team is one group, whose own fit lands on its services
   function fit(whole = false) { const b = drawnBounds(); if (focus.L) cam.go(focusView(focus.L, vp)); else if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
-  // the buttons and keys glide; the wheel jumps (animate false), as the mockup's zoomAt does: an animated move restarted
+  // the buttons and keys glide; the wheel jumps (animate false): an animated move restarted
   // by every wheel event from where the last one had got to kept only a sliver of each step, so a burst barely zoomed
   function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk), animate); request(); }
   function ladder(l: number) {
     const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
-    // unclamped, as the mockup's ladder: one group fits closer than the Groups level, which half the fit cannot reach
+    // unclamped: one group fits closer than the Groups level, which half the fit cannot reach
     cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
     request();
   }
@@ -254,7 +254,7 @@
     if (!d || d.moved) return;
     const r = cv.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    // the mockup's clickAt: in focus a click opens the card and Shift moves the focus to it; on the map a click opens the
+    // clickAt: in focus a click opens the card and Shift moves the focus to it; on the map a click opens the
     // service and Shift focuses it; on the Groups level a click on a group zooms into it; a click on nothing deselects
     if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) { if (e.shiftKey && n.key !== focus.L.focus.key) void focusService(n.key, { hops: focus.L.hops }); else openNode(n); } return; }
     const n = hitAt(x, y);
@@ -264,7 +264,7 @@
     sel = null;
   }
   function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) openNode(n); return; } const n = hitAt(x, y); if (n) openSvc(n); }
-  // the mockup's wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
+  // the wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
   function wheel(e: WheelEvent) {
     e.preventDefault();
     const r = cv.getBoundingClientRect();
@@ -313,7 +313,7 @@
   $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
 
   let ro: ResizeObserver | undefined;
-  // the mockup's bench: frames zooming from the fitted fleet into the largest group and back, timed per level
+  // the bench: frames zooming from the fitted fleet into the largest group and back, timed per level
   function bench(frames = 240) {
     const a = store.answer;
     if (!a?.bounds || !a.groups?.length) return null;
@@ -344,7 +344,7 @@
   const fsHash = () => (fs ? '#/' : '#/graph') + (location.hash.includes('?') ? '?' + location.hash.split('?')[1] : '');
   const toggleFs = () => (location.hash = fsHash());
   const escFs = (e: KeyboardEvent) => { if (e.key === 'Escape' && fs && !e.defaultPrevented && !focus.L && !document.querySelector('.drill, [role=dialog][aria-modal=true], #search .spal')) { e.preventDefault(); toggleFs(); } };
-  // entering full screen brings the map to the top of the window, its summary line above it, as the mockup does
+  // entering full screen brings the map to the top of the window, its summary line above it
   $effect(() => { if (fs) requestAnimationFrame(() => document.getElementById('summary')?.scrollIntoView?.({ block: 'start' })); });
   onDestroy(() => { exitFocus(false); if (focus.store === store) focus.store = null; if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
 </script>

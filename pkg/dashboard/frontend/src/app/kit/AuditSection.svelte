@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's audSection() (frontend-01): a page's compact Audit log section about its objects only, the newest five
+  // audSection() (frontend-01): a page's compact Audit log section about its objects only, the newest five
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load) and its newest object's chain. The
   // server answers within the viewer's view, so what a role may not read is a hidden count; a registry that did not
   // answer makes the answer partial, and an answer Pacto could not read says unknown, never none.

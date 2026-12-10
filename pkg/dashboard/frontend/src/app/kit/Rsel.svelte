@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's rselMount(): one range selector for every volume strip, a window with two grip handles, the outside
+  // rselMount(): one range selector for every volume strip, a window with two grip handles, the outside
   // dimmed. Drag a handle to resize (snaps to buckets, shows the date while dragging), drag the window to pan,
   // double-click the strip resets. Keyboard: the handles are sliders; arrows move one bucket, Shift+arrows big buckets,
   // Home and End. Place it as the last child of the strip it selects on.

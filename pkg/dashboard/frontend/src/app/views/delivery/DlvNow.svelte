@@ -1,6 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
-  // The mockup's dlvNow(): Delivery as a live map. The answer line, the environments in promotion order with the gates on
+  // dlvNow(): Delivery as a live map. The answer line, the environments in promotion order with the gates on
   // each step and the changes moving through, Pacto's own services folded apart, what needs you and what just happened.
   import DlvHead from './DlvHead.svelte';
   import LmSum from './LmSum.svelte';
@@ -26,7 +26,7 @@
   // back from the signing login a draft's publish asked for: publish it once
   $effect(() => { if (route.query.get('draft')) void resumeDraft(route.query); });
   const F = $derived(mFocus(route.query.get('focus') || ''));
-  // the mockup's lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
+  // lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
   // Only a live update of the same page glides: a route change (Now to Stages, a new focus) lays the map out afresh, and a
   // 1.1 s glide across a new layout draws chips over one another.
   let play: (() => void) | null = null;
@@ -47,7 +47,7 @@
   const ontok = (t: Tok) => { open = { kind: 'tok', t }; openDialog({ kind: 'custom', label: `${t.svc} ${t.ver}`, body: panel }); };
   const onenv = (id: string, why: boolean) => { open = { kind: 'env', id, why }; openDialog({ kind: 'custom', label: id === 'temporary' ? 'Temporary environments' : id, body: panel }); };
 
-  // the mockup's lmPreview: hover or focus previews a chip, gate or environment in the line under the map
+  // lmPreview: hover or focus previews a chip, gate or environment in the line under the map
   let pv = $state('');
   function lmPreview(e: Event) {
     const el = (e.target as Element).closest?.<HTMLElement>('[data-tok], [data-gate], .lm-nb[data-envd]');
@@ -62,7 +62,7 @@
 
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} />{/if}{/snippet}
 
-<!-- Now (no tab): the Showing filter in the header row and the Pacto itself fold; the Stages and autonomy tabs are the map alone, as the mockup's -->
+<!-- Now (no tab): the Showing filter in the header row and the Pacto itself fold; the Stages and autonomy tabs are the map alone, as the -->
 <DlvHead cur="inbox" purpose="Where every change is, live." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
 <p class="lm-sum" id="dl-ans" data-tour="delivery-answer"><LmSum {M} /></p>
 {#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; ${M.unreadable.length} could not be read` : ''}. A change missing here is unknown, not absent.</p>{/if}

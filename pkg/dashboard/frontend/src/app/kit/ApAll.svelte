@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's apAll: one prompt to fix every item of a list (fixAllSpec), the biggest payoff first.
+  // apAll: one prompt to fix every item of a list (fixAllSpec), the biggest payoff first.
   import { openDialog, prompts, apId, type PromptSpec } from '../ui.svelte.ts';
   let { spec }: { spec: PromptSpec } = $props();
   const id = apId();

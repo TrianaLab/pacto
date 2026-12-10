@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's shape(): an offering's figure, parts its contract fixes beside the parameters a consumer may set, each
+  // shape(): an offering's figure, parts its contract fixes beside the parameters a consumer may set, each
   // tunable one with its values or range. big writes the names in the cells.
   import type { Off } from '../../data/api/offerings.ts';
   let { o, big = false }: { o: Pick<Off, 'fixed' | 'tune'>; big?: boolean } = $props();

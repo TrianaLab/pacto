@@ -1,5 +1,5 @@
-// The dashboard's router (#600): the mockup's hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>, …).
-// route() resolves an address to a redirect, a page of an area or the mockup's "Nothing at this address". Each area is
+// The dashboard's router (#600): the hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>, …).
+// route() resolves an address to a redirect, a page of an area or the "Nothing at this address". Each area is
 // its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
@@ -34,7 +34,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
 // The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
 export const DRILL = () => import('./views/home/RenderDrill.svelte');
 
-// The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
+// The REDIRECTS: old routes and the superseded #/fleet scheme land on the addresses (its ovHref and
 // listRedirect: the old list pages land on Home with their grouping).
 export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
@@ -56,7 +56,7 @@ export const viewKey = (hash = location.hash) => {
   return pathOf(hash) + '?' + p.toString();
 };
 
-// A redirect keeps the address's own query beside the target's (the target's wins), as the mockup's list redirects do.
+// A redirect keeps the address's own query beside the target's (the target's wins), as the list redirects do.
 function keepQuery(to: string, q: URLSearchParams): string {
   const i = to.indexOf('?');
   const m = new URLSearchParams(i < 0 ? '' : to.slice(i + 1));
@@ -71,7 +71,7 @@ function redirectOf(hash: string): string | null {
   for (const [re, to] of REDIRECTS) if (re.test(path)) return '#' + keepQuery(path.replace(re, to), queryOf(hash));
   return null;
 }
-// appHref turns a server href (/fleet/<kind>/<key>, or an address already in the mockup's scheme) into the address the
+// appHref turns a server href (/fleet/<kind>/<key>, or an address already in the scheme) into the address the
 // app shows, through the same redirect table an old link takes. A revision has no page of its own: it opens the service
 // the caller names, else Home.
 export function appHref(h?: string | null, o: { parentService?: string } = {}): string {
@@ -109,7 +109,7 @@ export function route(hash = location.hash): Resolved {
   const path = pathOf(hash);
   // an in-page anchor after the address (#/settings#breakglass) opens that part of the page: ?open=<anchor> (build-29)
   if (path.includes('#')) { const [p, frag] = path.split('#'); const q = queryOf(hash); q.set('open', frag); return { kind: 'redirect', to: '#' + (p || '/') + '?' + q }; }
-  // the mockup's old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
+  // the old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
   const sq = queryOf(hash), sp = sq.get('scope');
   if (sp === 'me' || sp === 'team' || sp === 'fleet') {
     sq.delete('scope');

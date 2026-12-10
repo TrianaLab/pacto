@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's drawer() (frontend-15): a side panel whose open state is the address. Closing goes to closeHref: the ✕,
+  // drawer() (frontend-15): a side panel whose open state is the address. Closing goes to closeHref: the ✕,
   // a Cancel in the foot, or the backdrop, which the Frame closes through its data-close (one hash write).
   // hint: the title's tooltip (a run record's id); foot: the actions, when the drawer has some.
   import type { Snippet } from 'svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The one screen a dashboard people sign in to shows before they do (#600 M15c, the retired SignInScreen in the
-  // mockup's frame): the logo and the button, which names the identity provider (OIDC unless the dashboard is told its
+  // The one screen a dashboard people sign in to shows before they do (#600 M15c, in the dashboard's frame): the logo
+  // and the button, which names the identity provider (OIDC unless the dashboard is told its
   // name). Signing in comes back to the page asked for. Where token sign-in is on, a field takes a Kubernetes bearer
   // token too, and a sign-in link from the chart's NOTES (#token=) signs in with the token it carried.
   import { api } from '../lib/api.ts';

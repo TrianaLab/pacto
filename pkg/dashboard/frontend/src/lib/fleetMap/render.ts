@@ -1,6 +1,5 @@
 /**
- * Draws the fleet map on a 2D canvas, ported from the approved mockup
- * (docs/superpowers/mockups/fleet-graph-semantic-zoom.html, rendering).
+ * Draws the fleet map on a 2D canvas.
  *
  * Groups level: one neutral bubble per group with its match ring, attention
  * pills and a centred label, and one thin, low-contrast ribbon per group pair
@@ -511,7 +510,7 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
     ctx.setLineDash(rpx > 2.5 ? [...dash] : []);
     ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
   }
-  // The Security lens's Unknown (the mockup's secDot): a hatched disc with a dotted ring, never a clean colour.
+  // The Security lens's Unknown: a hatched disc with a dotted ring, never a clean colour.
   if (unknown.length) {
     const r = rpx + 1.5;
     path(unknown, r); ctx.fill();

@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Every native select must be replaced by the themed dropdown; open each, screenshot, run axe on it, and check keyboard behaviour.
 // Migrated to the goal flow (#/build/new?goal=…&use=…&step=N); backup in dd-test.pre-goalflow.mjs.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const { default: AxeBuilder } = await import(NM + '@axe-core/playwright/dist/index.mjs');
@@ -37,5 +37,5 @@ await Promise.all(([[1440, 900], [390, 844]]).flatMap((v0) => (['light', 'dark']
   if (errs.length) fail(`${w} ${theme} errors: ${[...new Set(errs)].join(' | ')}`);
   await ctx.close();
 })); /* parallel: each iteration has its own page */
-out.push((dds >= (ENV.REAL ? 20 : 70) /* 80 seen on the approved HTML on 2026-11-27, 20 on the real build on 2026-12-09 (its create flows ask fewer enums, as their schemas do); a big drop means routes lost their dropdowns */ ? 'ok   ' : 'FAIL ') + `dropdowns checked: ${dds}, native selects visible: ${nativeLeft}, screenshots: ${shots}`);
+out.push((dds >= (ENV.REAL ? 20 : 70) /* 20 seen on 2026-12-09 (the create flows ask as many enums as their schemas do); a big drop means routes lost their dropdowns */ ? 'ok   ' : 'FAIL ') + `dropdowns checked: ${dds}, native selects visible: ${nativeLeft}, screenshots: ${shots}`);
 const nf = out.filter((x) => x.startsWith('FAIL')).length; console.log(out.join('\n')); console.log(nf ? `DROPDOWN FAILS ${nf}` : 'dropdowns: ALL PASS'); await b.close(); process.exit(nf ? 1 : 0);

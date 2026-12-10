@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's confirm dialog for an action (its data-act handler): what will happen, the impact, why you may do it
+  // The confirm dialog for an action (its data-act handler): what will happen, the impact, why you may do it
   // and whether it signs a record, all from the server's plan.
   import Dialog from '../Dialog.svelte';
   import { confirmAct } from './acting.ts';

@@ -1,9 +1,7 @@
-// The mockup's entity names mapped to the demo organization's (examples/demo). Against the real build (REAL=1, see env.mjs)
-// data-bound jobs open demo-named routes: vqa-routes.mjs derives REAL_ROUTES through real(), and parity-map.yaml's
-// `dashboard:` column is the same translation of each `mock:` hash. A job that still holds a literal mockup name is listed
-// under `names:` in jobs.yaml; it reads N or real() once its area is ported.
+// The entity names the detector jobs are written with, mapped to the demo organization's (examples/demo): data-bound
+// jobs open demo-named routes, and vqa-routes.mjs derives REAL_ROUTES through real().
 //
-// Keys are whole path or query tokens of a mockup hash, longest first, so 'invoices' never rewrites 'invoices-x'.
+// Keys are whole path or query tokens of a hash, longest first, so 'invoices' never rewrites 'invoices-x'.
 // Versions travel with their service: shipping-quote-3 4.0.0 is shipping-rates 2.0.0 (a major step in both).
 export const N = {
   // services
@@ -27,10 +25,10 @@ export const N = {
   'us-west': 'staging-west',
   'hub': '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11',
   'team-billing': 'prod',
-  // offerings and golden paths: the mockup's inferred kafka-topic is the demo's inferred s3-bucket (the offering waiting for
+  // offerings and golden paths: kafka-topic is the demo's inferred s3-bucket (the offering waiting for
   // review); its declared starter offerings bucket and queue and its second card set are the demo's other declared ones
   'postgresql': 'postgresql',
-  'dns-record': 'shared-config', // the mockup's offering no service requests (deletable): the demo's shared-config
+  'dns-record': 'shared-config', // the offering no service requests (deletable): the demo's shared-config
   'kafka-topic': 's3-bucket',
   'bucket': 'objectstore',
   'queue': 'redis',

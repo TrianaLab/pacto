@@ -1,7 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // The mockup's viewSource(): one data source of the snapshot (its SourceState from fleet-providers' meta), what it
+  // viewSource(): one data source of the snapshot (its SourceState from fleet-providers' meta), what it
   // reads and what it feeds, its state, the namespaces it read, what Pacto cannot see through it and its Audit log
   // section. Every figure is the source's own; a source that is not available makes a missing result unknown.
   import Crumb from '../../kit/Crumb.svelte';
@@ -25,7 +25,7 @@
   const s = $derived(S?.s);
   const tone = $derived(s?.status === 'available' ? 'ok' : s?.status === 'unavailable' ? 'unknown' : 'warn');
   const read = $derived(s?.lastSuccessfulSync ? asOfText(s.lastSuccessfulSync) : 'never');
-  // the fold's summary reads the time of day, as the mockup's; the date is in the fold
+  // the fold's summary reads the time of day; the date is in the fold
   const readAt = $derived(s?.lastSuccessfulSync ? new Date(s.lastSuccessfulSync).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'never');
   const nsN = $derived(s ? s.namespacesTotal || (s.namespaces ?? []).length : 0);
   const left = $derived<FocusNode[]>(S?.rows.length ? S.rows.map((r) => ({ label: r.name, sub: 'detected system', tone: 'inferred', edge: { label: 'reads', style: 'dash' } })) : [{ label: s?.cluster?.name || s?.ref || s?.kind || id, sub: s?.cluster ? 'cluster' : 'what it reads', tone: 'inferred', edge: { label: 'reads', style: 'dash' } }]);

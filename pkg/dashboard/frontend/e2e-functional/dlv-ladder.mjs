@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Several ladders on the Delivery map: the filter highlights exactly one path and dims the rest; chips park on their own ladder's
 // connection; the live demo change travels along its ladder's path; token and service show which ladder they follow and why.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const b = await chromium.launch(); const fails = []; const ok = (c, w) => { console.log((c ? 'ok   ' : 'FAIL ') + w); if (!c) fails.push(w); };
@@ -14,7 +14,7 @@ const SVC = ENV.REAL ? 'payments-worker' : 'invoices';
 // the real build's Delivery shows the reader's team by default (Showing); the ladders and search-indexer's live climb are
 // the whole organization's, so the real build reads Showing everything
 const DLV = ENV.REAL ? '#/delivery?show=all' : '#/delivery';
-// a ladder's name: one word on the approved HTML, the stations it joins on the real read
+// a ladder's name: the stations it joins on the read
 const FOLLOWS = ENV.REAL ? /Follows the .+? ladder \((rule: |declared |the upstream links)/ : /Follows the \S+ ladder \(rule: /;
 const rx = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]]) {

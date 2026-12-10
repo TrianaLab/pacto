@@ -6,7 +6,7 @@ import * as ENV from './env.mjs';
 // Also runs the Audit/Sources agent's explicit cases (route, item selector, which item), folded in here so
 // there is one zoom test: the .mt-card detail must be on screen with focus on its heading, and zoom-out must restore y and focus.
 // Usage: node zoom-in-viewport.mjs   [ROUTES="#/audit ..."] [CAP=3] [W=1440] [BASE=...]
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs');

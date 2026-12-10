@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's renderBelow(): what the contracts give you, in three pillars under Home when it shows the whole fleet:
+  // renderBelow(): what the contracts give you, in three pillars under Home when it shows the whole fleet:
   // context (who declares what), impact (what the gate holds) and delivery (what waits for a decision). Every count is
   // the server's; one it does not answer says unknown.
   import Cli from '../../kit/Cli.svelte';
@@ -11,7 +11,7 @@
   const cat = (c: string) => attention.categories?.find((x) => x.category === c)?.count ?? 0;
   const inf = $derived(extra.inflight);
   const decs = $derived((inf?.decisions ?? []).filter((d) => d.mayDecide));
-  // the mockup's "contract <name> · Compare revisions" and "<external> · What if it changes?": the first service with a
+  // the "contract <name> · Compare revisions" and "<external> · What if it changes?": the first service with a
   // dependency out of range and the external most services call, when the server names them
   const oor = $derived(attention.items?.find((it) => it.category === 'out-of-range')?.service ?? '');
   const ext = $derived(extra.externals?.rows[0]);

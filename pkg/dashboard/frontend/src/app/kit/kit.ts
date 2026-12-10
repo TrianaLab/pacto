@@ -1,5 +1,5 @@
-// The approved mockup's kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
-// builders share. Same names and bodies as the mockup, typed; markup lives in the kit's components.
+// The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
+// builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
 
 export { pathOf };
@@ -13,7 +13,7 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
-// The mockup's asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
+// asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
@@ -35,7 +35,7 @@ export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/
 export const short = (s: string) => { const i = s.indexOf(':'); return i > 0 && s.length - i - 1 > 12 ? s.slice(0, i + 13) + '…' : s; };
 
 export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
-// The mockup sets reference to "Not judged" once statusOf lands; the list state of a service reads that way everywhere.
+// Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
 export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], warn: ['warn', 'Warning'], err: ['err', 'Not compliant'], unknown: ['unk', 'Unknown'], reference: ['info', 'Reference'], external: ['info', 'External'] };
@@ -44,7 +44,7 @@ export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], w
 const COMPLIANCE: Record<string, [State, string]> = { Compliant: ['ok', 'compliant'], NonCompliant: ['err', 'not compliant'], Invalid: ['err', 'invalid'], Warning: ['warn', 'warning'], Unknown: ['unknown', 'unknown'], Reference: ['reference', 'not judged'], NotEvaluated: ['reference', 'not evaluated'] };
 export const complianceTone = (s?: string | null): State => COMPLIANCE[s ?? '']?.[0] ?? 'unknown';
 export const complianceWord = (s?: string | null) => COMPLIANCE[s ?? '']?.[1] ?? 'unknown';
-// The mockup's sw() tones: the status words a glyph can take; anything it does not know reads unknown.
+// sw() tones: the status words a glyph can take; anything it does not know reads unknown.
 const SW: Record<string, string> = { ok: 'ok', verified: 'ok', done: 'ok', 'in-range': 'ok', pass: 'ok', warn: 'warn', warning: 'warn', partial: 'warn', expired: 'warn', err: 'err', error: 'err', unverified: 'err', 'out-of-range': 'err', 'not-done': 'err', unresolved: 'err', fail: 'err', unknown: 'unknown', unsigned: 'unknown', deferred: 'unknown', skip: 'unknown' };
 export const swTone = (s: string) => SW[s] || 'unknown';
 export const PV: Record<string, [string, string]> = { declared: ['decl', 'D'], observed: ['obs', 'O'], inferred: ['', 'I'], external: ['ext', 'E'], contributed: ['', 'C'], linked: ['obs', 'L'] };
@@ -143,7 +143,7 @@ export function contactLink(c: { type?: string; value?: string; purpose?: string
   const v = c.value ?? '', t = (c.type ?? '').toLowerCase();
   const href = /^(https:|slack:|mailto:)/i.test(v) ? v : t === 'email' || /^[^@\s/]+@[^@\s/]+$/.test(v) ? 'mailto:' + v : undefined;
   if (href?.startsWith('mailto:')) return { href, label: v.replace(/^mailto:/i, '') };
-  // a page (docs, wiki, a URL) is named by its kind, as the mockup's Docs chip
+  // a page (docs, wiki, a URL) is named by its kind, as the Docs chip
   if (href && PAGE.has(t)) return { href, label: CONTACT[t] };
   return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
 }

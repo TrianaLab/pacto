@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The mockup's createMenu() and menuOpen()/menuClose(): one Create button whose menu is an overlay anchored under it
-  // (fixed, so it shifts no layout), one item per create goal plus Change settings. The keyboard follows the mockup:
+  // createMenu() and menuOpen()/menuClose(): one Create button whose menu is an overlay anchored under it
+  // (fixed, so it shifts no layout), one item per create goal plus Change settings. The keyboard:
   // the first item takes focus, arrows and Home/End move, Escape closes and returns focus, Tab and a hash change close.
   import { tick } from 'svelte';
   import { CF_GOALS, cfHref } from '../../data/api/arrives.ts';

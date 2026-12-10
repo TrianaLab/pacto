@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's selfBanner() on Build (#600, M10b): Pacto is one more service of the platform, and its dashboard one UI
+  // selfBanner() on Build (#600, M10b): Pacto is one more service of the platform, and its dashboard one UI
   // a team may expose. Its settings are the installation's chart values, read on the Settings page.
   // Exposing the UI is declared on the pacto offering: the toggle previews that declaration, the offering page applies it.
   // On Settings (settings) it is the full card: how the installation is governed (the settings declaration's version),

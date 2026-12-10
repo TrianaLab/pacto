@@ -41,7 +41,7 @@ async function read(page: Page, path: string): Promise<{ status: number; body: a
   }, path);
 }
 
-export const RICH_TITLE = 'the demo fleet is as full as the mockup: services, domains, moving changes, decisions, feed pages and audit events';
+export const RICH_TITLE = 'the demo fleet is as full as a real organization: services, domains, moving changes, decisions, feed pages and audit events';
 
 // checkRichFleet asserts every count not in skip, then that Home draws them.
 // at is the dashboard page, login a Dex user to sign in as first.

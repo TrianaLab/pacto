@@ -1,7 +1,6 @@
-// The Agent prompt text, word for word: each case gives the port the inputs the mockup's own spec builder read from its
-// seeded fleet (team, consumers, version, repository, payoff, plan), and the prompt has to be the one the mockup wrote
-// (prompts.fixtures.json, recorded by scripts/mockup-fixtures.mjs). The signed-in person, asOf and completeness are
-// set to the mockup's.
+// The Agent prompt text, word for word: each case gives the spec builder its inputs (team, consumers, version,
+// repository, payoff, plan), and the prompt has to be the one recorded in prompts.fixtures.json. The signed-in person,
+// asOf and completeness are set to the recorded ones.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fixtures from './prompts.fixtures.json';
 import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
@@ -23,7 +22,7 @@ beforeEach(() => {
   history.replaceState(null, '', '#/');
 });
 
-describe('Agent prompts match the mockup word for word', () => {
+describe('Agent prompts match the recorded prompts word for word', () => {
   P.forEach((p, i) => it(`probSpec ${p.pk}`, () => expect(apText(probSpec(p))).toBe(rec('probspec-' + i).text)));
 
   it('probSpec of the attention list\'s range key, which names the service only, reads no undefined', () => {

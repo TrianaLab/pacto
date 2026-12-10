@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's glossary tooltip: one #gloss-tip for the page. Hovering or focusing a Term shows its sentence under it;
+  // The glossary tooltip: one #gloss-tip for the page. Hovering or focusing a Term shows its sentence under it;
   // leaving for anything but the tip, focusing elsewhere or Escape hides it.
   import { GLOSS } from './kit.ts';
   let g = $state<[string, string] | null>(null);

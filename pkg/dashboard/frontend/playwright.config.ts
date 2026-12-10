@@ -3,7 +3,7 @@ import { APP_PORT, DOC_PORT } from './e2e/ports';
 
 // Browser E2E for the dashboard, run against the BUILT WASM demo (the real bundle + the real Huma dashboard compiled to
 // wasm, serving from embedded data): the closest thing to the operator-managed dashboard that runs with no cluster.
-// The approved mockup's detector suite (e2e-mockup/) and the functional checks (e2e-functional/) are the page gates;
+// The detector suite and the functional checks (e2e-functional/) are the page gates;
 // these specs cover what they do not: the CSP, WebKit, the vulnerability evidence, the offline export and scale.
 //
 // A second server carries the offline `pacto doc --format html` export (offline-export.spec.ts).

@@ -76,7 +76,7 @@ describe('FleetMap scope', () => {
   });
 });
 
-// The mockup's clickAt (#600): a click on a service opens it, Shift focuses it, a double click opens it, and on the Groups
+// clickAt (#600): a click on a service opens it, Shift focuses it, a double click opens it, and on the Groups
 // level (which draws no service) a click on a group zooms into it. The port used to select a hidden service at the Groups
 // level and only ever open the side panel, so a click on the Home map's default view did nothing a reader could see.
 describe('FleetMap click', () => {
@@ -143,7 +143,7 @@ describe('FleetMap click', () => {
   });
 });
 
-// The mockup's breadcrumb (#600, D-46): Whole fleet is plain text only while the map shows the whole fleet. Zoomed in on
+// The breadcrumb (#600, D-46): Whole fleet is plain text only while the map shows the whole fleet. Zoomed in on
 // the gap between groups (two clusters side by side put the fitted centre on nothing) it stays a button back to the fit.
 describe('FleetMap breadcrumb', () => {
   it('offers Whole fleet once the view leaves the fit, even with no group under the centre', async () => {
@@ -167,7 +167,7 @@ describe('FleetMap breadcrumb', () => {
   });
 });
 
-// The mockup's meHi (#600, D-46/D-49): the queue's highlighted item flies the map to its service at the Names zoom and
+// meHi (#600, D-46/D-49): the queue's highlighted item flies the map to its service at the Names zoom and
 // the breadcrumb names it; a hover (the same pan) never moves the map; Whole fleet hands the highlight back.
 describe('FleetMap highlighted item', () => {
   it('flies to the highlighted service once, names it and clears it from Whole fleet', async () => {

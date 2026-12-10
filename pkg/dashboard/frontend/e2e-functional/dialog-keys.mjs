@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // dialog-keys: keyboard traps. Every script-opened dialog/drawer/panel (OVERLAYS in vqa-routes) keeps Tab inside itself,
 // cycles through more than one element, closes on Escape and hands focus back (never to <body>); every zoomed metro map
 // lets Tab walk out of it (no trap in the zoom).
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const { OVERLAYS } = await import('./vqa-routes.mjs');

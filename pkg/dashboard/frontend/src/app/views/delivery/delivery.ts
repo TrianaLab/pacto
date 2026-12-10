@@ -1,4 +1,4 @@
-// Delivery's page logic (#600, phase M8): the mockup's helpers for the live map, verbatim where they only read the model.
+// Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import { withQ, plural, localStamp } from '../../kit/kit.ts';
@@ -7,7 +7,7 @@ import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
-// passed: per environment, the changes History lists as verified into it on the map's day (the mockup's "✓ 2 passed")
+// passed: per environment, the changes History lists as verified into it on the map's day
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
 export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => {
   const day = localStamp(asOf).slice(0, 10); const out: Record<string, number> = {};
@@ -26,7 +26,7 @@ export const envSummary = (envs: { st: string }[]) => { const c: Record<string, 
 // the reason a held change shows on its chip, in one or two words
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/^held: breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/held by you/.test(w)) return 'held by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
-// the gates on the step from `from` into r (the mockup's edgeGate): the ladder's own when one is asked, else the first ladder's with that step
+// the gates on the step from `from` into r: the ladder's own when one is asked, else the first ladder's with that step
 export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
   const k = `${from}>${r.id}`;
   return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
@@ -52,7 +52,7 @@ export function lgCols(rungs: Rung[]): number[][] {
 }
 
 export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', null, 'inbox'], ['History', '#/delivery/history', null, 'history'], ['Published', '#/delivery/published', null, 'published']];
-// Where Delivery groups an environment's targets (the mockup's tgPref): '' is not grouped (the default), 'place' by cluster
+// Where Delivery groups an environment's targets: '' is not grouped (the default), 'place' by cluster
 // or namespace, 'label:<key>' by that cluster label; only this browser's view.
 export const TG_KEY = 'pacto-tgroup';
 export const tgPref = () => { try { return localStorage.getItem(TG_KEY) ?? ''; } catch { return ''; } };
@@ -66,7 +66,7 @@ export const targetGroups = (ts: Target[]) => {
   const groups = new Map<string, Target[]>(); ts.forEach((e) => { const g = of(e); (groups.get(g) || groups.set(g, []).get(g)!).push(e); }); return [...groups];
 };
 
-// The mockup's flipFirst/flipPlay: when the live poll moves a change, its chip glides from where it was (never under
+// flipFirst/flipPlay: when the live poll moves a change, its chip glides from where it was (never under
 // reduced motion). First is read before the update lands, play after.
 const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A chip glides only when it changed station: one that merely reflows inside its station (a neighbour came or went, the map
@@ -77,7 +77,7 @@ const stationOf = (el: Element) => el.closest<HTMLElement>('.mt-st[data-mh]')?.d
 type Flip = Map<string, { r: DOMRect; at: string[] }>;
 export const flipFirst = (): Flip => { const m: Flip = new Map(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const k = el.dataset.tok!; const f = m.get(k); if (f) f.at.push(stationOf(el)); else m.set(k, { r: el.getBoundingClientRect(), at: [stationOf(el)] }); }); return m; };
 export const flipPlay = (m: Flip | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const f = m.get(el.dataset.tok!); if (!f || f.at.includes(stationOf(el)) || typeof el.animate !== 'function') return; const a = f.r; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
-// The mockup's lmTick on the real poll: every poll that lands re-reads the model and the map redraws in place. Call it
+// lmTick on the real poll: every poll that lands re-reads the model and the map redraws in place. Call it
 // before the update lands; the function it returns, after it, glides each moved chip from where it was.
 export const lmTick = () => { const first = flipFirst(); return () => flipPlay(first); };
 
@@ -92,7 +92,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source
   const at = M.decl && M.ladders.some((l) => /^the chart values? /.test(l.source)) ? M.decl.indexOf('@') : -1;
   const ref = at > 0 ? `oci://${M.decl!.slice(0, at)}` : 'the delivery environments read (/api/delivery/environments)';
-  // the change at the head of the map, as the delivery reads answer it (the mockup's Code: delivery lists the ladder beside
+  // the change at the head of the map, as the delivery reads answer it (the Code: delivery lists the ladder beside
   // the Promotion that moves along it); every operation is read in full with pacto delivery get
   const t = (M.toks ?? []).find((x) => x.ver && x.name && !/^(frozen|paused|blocked):/.test(x.key));
   const env = t ? M.rungs[t.k]?.name ?? '' : '';
@@ -102,12 +102,12 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
 }
 
-// ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a
+// ── The metro map: environments are stations drawn once, each ladder a
 // coloured line with its own dash, the gates markers on the segments, the same legend, semantic zoom and list fallback.
 export type MetroG = { rungs: { id: string; name: string }[]; lads: { id: string; name: string; path: string[] }[] };
 export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
 export const LINE_DASH = ['', '10 5', '2 4', '12 4 2 4', '6 3', '1 3'];
-// the mockup's mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
+// mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
 // the zoom inside an environment is /gate:…; an environment's own name may hold a slash (edge-cluster/staging)
 export const mFocus = (f: string): MFocus => { if (!f) return null; const i = f.indexOf('/gate:'); const a = i < 0 ? f : f.slice(0, i), b = i < 0 ? undefined : f.slice(i + 1); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
 export const mFHref = (f: string | null) => withQ(pathOf(), { focus: f || '' });
@@ -206,12 +206,12 @@ export function mtPlace(root: ParentNode = document) {
 }
 // neighbours under the zoomed card keep their shape but not their text
 export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
-// the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
+// the services a ladder takes, in words: the read names how many follow it, not the rule
 // where the ladders were read from, in words: a chart value's path stays in the tooltip, never in the line
 export const ladSrc = (src: string) => (/^the chart values? /.test(src) ? 'declared in the installation settings' : src);
 export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
 
-// The mockup's targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
+// targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
 // Stage a person or Pacto wrote, the GitOps source already applying it, or an inference from names. null when the read
 // gives no placement (unknown, never guessed).
 const DECIDED: Record<string, string> = {
@@ -224,7 +224,7 @@ export function targetWhy(t: Target): { kind: string; text: string; by: string; 
   const kind = p.source === 'policy' ? 'placement' : /inferred|environment-name/.test(p.source) || p.provenance === 'inferred' ? 'namespace' : 'declared';
   return { kind, text: p.evidence || `${p.provenance}: ${p.source || 'source unknown'}`, by: DECIDED[p.source] ?? `${p.provenance} placement`, confirmed: p.confirmedBy };
 }
-// The mockup's ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
+// ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
 export const ladderOf = (svc: string, X: Pick<MapX, 'toks' | 'ladders'>) => { const id = X.toks.find((t) => t.svc === svc && t.lad)?.lad; return X.ladders.find((l) => l.id === id) ?? null; };
 
 // Where a service runs, as Delivery's map draws it (delivery-25): every environment a Stage runs any of its versions in,

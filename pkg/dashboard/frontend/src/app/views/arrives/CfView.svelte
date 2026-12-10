@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  // The mockup's cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
+  // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from what Pacto found, a release that runs or
   // a reference you point to, and Review and publish plans the draft through POST /api/block/plan and publishes the plan
   // you reviewed through POST /api/block/publish. Environments, gates and agent access walk the same four steps in CfOther and plan as their own kinds.
@@ -27,7 +27,7 @@
   $effect(() => { if (d.goal !== k) d = cfLoad(k); });
   $effect(() => cfSave($state.snapshot(d)));
   let touched = $state<Record<string, boolean>>({});
-  // the steps a Continue was tried on live in the draft, as the mockup's do, so a reload keeps the errors it showed
+  // the steps a Continue was tried on live in the draft, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});
 
   const found = $derived(cfFound(k, cat, where, releases ?? []));
@@ -38,7 +38,7 @@
   const useIt = $derived(use && !d.pick ? found.find(named) ?? starters.find(named) : undefined);
   $effect(() => { const it = useIt; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
 
-  // a later step with nothing picked opens step 1 and says why, as the mockup's gate note does (a ?use= pick lands first)
+  // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   const gated = $derived(builds && step > 1 && !d.pick && !useIt);
   const at = $derived(gated ? 1 : step);
   $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
@@ -65,7 +65,7 @@
   const rels = $derived([...new Map((releases ?? []).filter((r) => r.cluster === (nlCluster || clusters[0]) && r.ns === (nlNs || nss[0])).map((r) => [r.name, r])).values()]);
 
   function pick(it: CfPick) { d.pick = it; if (!d.name || !touched.name) d.name = it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63); flow.reset(); }
-  // a step change (Continue, Back, a step link) starts the new step at its heading, as the mockup's cfGo does: the page at
+  // a step change (Continue, Back, a step link) starts the new step at its heading: the page at
   // the top and focus on the heading the live region names
   let shownStep = 0;
   $effect(() => { const st = published ? 5 : at; if (shownStep && st !== shownStep) queueMicrotask(() => { scrollTo(0, 0); document.getElementById('cf-h')?.focus(); }); shownStep = st; });
@@ -99,12 +99,12 @@
     files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan?.declarations) }] } : null);
   const ownSpec = $derived(promptOf({ kind: 'offering (draft)', name: d.name || 'a new offering', goal: 'Help me offer something to teams in Pacto: find out whether it is already packaged and draft the offering', ev: ['I am not a platform engineer; explain each choice in plain words.'], cmd: 'pacto block plan -f draft.yaml', mcp: 'pacto_block_list, then pacto_block_plan',
     steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
-  // the mockup's cfSpec: the whole draft, for an agent
+  // cfSpec: the whole draft, for an agent
   const kw = $derived(k === 'golden-path' ? 'golden path' : k === 'offer' ? 'offering' : kind);
   const spec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
     ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan?.declarations).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',
     steps: ['Run pacto_block_plan with the draft and fix every refusal at its field.', 'Run pacto_block_test and report what one request creates.', 'Stop before pacto_block_publish: a person reviews.'] }));
-  // the mockup's narrow summary sheet: a modal dialog while open, its first control focused, Escape closes it and Tab stays in
+  // the narrow summary sheet: a modal dialog while open, its first control focused, Escape closes it and Tab stays in
   let other = $state<CfOtherRail | null>(null);
   let sheet = $state(false);
   let rail = $state<HTMLElement>();

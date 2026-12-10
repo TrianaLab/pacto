@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
+  // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
   import Fig from '../../kit/Fig.svelte';

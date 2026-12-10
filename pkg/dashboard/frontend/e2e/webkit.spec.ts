@@ -33,8 +33,8 @@ async function watch(page: Page): Promise<string[]> {
 const engineFailures = (errors: string[]) =>
   errors.filter((e) => /RangeError|engine failed|unhandled rejection/.test(e));
 
-/** fits asserts the page at rest: no sideways scroll and every touch target at WCAG 2.5.8's 24px (the approved
- *  mockup's controls are 32px tall, under the 44px of the retiring Svelte spec). */
+/** fits asserts the page at rest: no sideways scroll and every touch target at WCAG 2.5.8's 24px (the
+ *  dashboard's controls are 32px tall). */
 async function fits(page: Page, where: string) {
   await loaded(page);
   await settle(page);

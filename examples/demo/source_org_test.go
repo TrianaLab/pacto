@@ -11,12 +11,12 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// TestDemoOrgIsAsFullAsTheMockup: the default demo carries the approved
-// mockup's density (#600, maintainer amendment 2026-12-01): about 90 services
+// TestDemoOrgIsAsFullAsARealOrganization: the default demo carries a real
+// organization's density (#600, maintainer amendment 2026-12-01): about 90 services
 // over about 18 domains, alice's team with work to fix and to decide, changes
 // moving, held and promoted in the last day, a feed that pages, run records
 // with wins and Audit events on services, sources and clusters.
-func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
+func TestDemoOrgIsAsFullAsARealOrganization(t *testing.T) {
 	snap := demoFleet(t)
 	q := fleet.NewQuery(snap)
 	checkOrgDensity(t, snap)
@@ -43,7 +43,7 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	checkHeldMajor(t, q)
 }
 
-// checkHeldMajor: the showcase's next major is held, as the mockup's revision
+// checkHeldMajor: the showcase's next major is held
 // page draws it: it breaks what its targets run and nothing runs it.
 func checkHeldMajor(t *testing.T, q *fleet.Query) {
 	t.Helper()

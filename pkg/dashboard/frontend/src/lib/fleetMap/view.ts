@@ -1,7 +1,6 @@
 /**
  * The fleet map's camera: world and screen transforms, the semantic zoom levels
- * and the animated moves between views. Ported from the approved mockup
- * (docs/superpowers/mockups/fleet-graph-semantic-zoom.html, view math).
+ * and the animated moves between views.
  *
  * The zoom is read as the on-screen distance between two neighbouring
  * services, `gap = GAP_WORLD * k`, so a small fleet opens further down the

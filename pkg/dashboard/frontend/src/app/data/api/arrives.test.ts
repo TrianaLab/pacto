@@ -296,7 +296,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
     expect(b.querySelector('#set-pend')).toBeNull();
     // Promote an earlier version: its whole document is the change
-    // Promote an earlier version opens the mockup's settings-rollback confirm, which plans that version (installSettingsActs)
+    // Promote an earlier version opens the settings-rollback confirm, which plans that version (installSettingsActs)
     expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.dataset.act).toBe('settings-rollback:1');
     unmount(app); document.body.innerHTML = '';
   });
@@ -339,7 +339,7 @@ describe('the arrives-with routes (M10)', () => {
   const CAT = { offerings: [{ n: 'xbucket', key: 'offering:xbucket', v: '', prov: 'inferred', pub: 'crossplane', src: 'xbuckets.acme.io', xrd: true, fixed: [], tune: [{ k: 'class', kind: 'enum', vals: ['s', 'm'] }], life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: 'ghcr.io/acme/xbucket@sha256:aa' }],
     offTotal: 1, inferredOff: 1, golden: [{ n: 'springboot', key: 'template:default/springboot', v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true }], gpTotal: 1, asOf: meta.asOf, partial: false, limits: [] };
 
-  it('groups the starter offerings as the mockup does, every one of them once, an unnamed one under Other (build-23)', () => {
+  it('groups the starter offerings, every one of them once, an unnamed one under Other (build-23)', () => {
     const all = cfStarters('offer');
     const g = starterGroups([...all, { ...all[0], id: 'brand-new' }]);
     expect(g.map((x) => x[1])).toEqual(['Network', 'Data', 'Security', 'Runtime', 'Operations', 'Other']);
@@ -395,7 +395,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).avail).toEqual({ [t.dataset.maddto!.slice(4)]: ['postgresql'] });
     unmount(b);
     sessionStorage.clear();
-    // D-88.1 (build-30): a station whose environment a plan refusal names carries the mockup's ✕ refusal
+    // D-88.1 (build-30): a station whose environment a plan refusal names carries the ✕ refusal
     api.blockPlan.mockResolvedValue({ kind: 'ladder', refusals: [{ code: 'OfferingNotAccepted', message: 'x', path: 'spec.environments.prod.offerings[0]', cli: '' }] } as never);
     const im = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?cv=impact'), map: mapOf({ ...ENV, ...meta } as never), cat: CAT } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-mst="prod"] .mt-rw')?.textContent).toContain('refusal'));
@@ -444,7 +444,7 @@ describe('the arrives-with routes (M10)', () => {
     expect((g.map as NonNullable<PlatformMap>).ladders.map((l) => l.name)).toEqual(['web']);
   });
 
-  // build-03..06, D-43.5..7: the environment, gate and agent goals walk the mockup's four steps and plan as their own
+  // build-03..06, D-43.5..7: the environment, gate and agent goals walk the four steps and plan as their own
   // block kind; the kernel's answer is shown with its code, never a success it did not give
 
   it('walks a gate to Review and publish and plans it as a policy block', async () => {
@@ -798,7 +798,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(web()).toEqual(['staging', 'dev', 'prod']);
     (document.body.querySelector('[data-edl="web"] [data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
-    // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays (the mockup's data-ld-del)
+    // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays
     expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');
     expect(document.body.querySelector('[data-edl="web"]')).not.toBeNull();
     expect(document.body.querySelector('[data-edk="staging"] [data-env-open="staging"]')?.getAttribute('aria-haspopup')).toBe('dialog');

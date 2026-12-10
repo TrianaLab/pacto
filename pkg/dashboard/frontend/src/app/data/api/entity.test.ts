@@ -50,7 +50,7 @@ const code = arrivesCode('payments-service', 'pacto fleet get service:payments-s
 const text = (sel: string) => document.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 describe('the entity data', () => {
-  it("serviceCode: the contract, the Pacto resource the operator reconciles, then the Stages (the mockup's codeFor)", async () => {
+  it("serviceCode: the contract, the Pacto resource the operator reconciles, then the Stages (codeFor)", async () => {
     vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (kind) => (kind === 'service' ? svcDetail : { meta, entity: { kind: 'revision', key: 'payments-service@sha256:acc9' }, revision: { identity: { requestedRef: 'oci://demo.pacto.local/payments-service:2.1.0' } } }) as never);
     vi.spyOn(api, 'fleetRevisionDocument').mockResolvedValue({ revision: { label: 'payments-service 2.1.0' }, document: { path: 'pacto.yaml', content: 'service: {}' } } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
@@ -69,7 +69,7 @@ describe('the entity data', () => {
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
   });
 
-  it('resolves a mockup name by label, by key or by an inferred workload key\'s last step', () => {
+  it('resolves a name in the address by label, by key or by an inferred workload key\'s last step', () => {
     const list = [{ kind: 'service', key: 'payments-service', label: 'payments-service' }, { kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing' }, { kind: 'service', key: 'payments-service-v2', label: 'payments-service-v2' }];
     expect(matchName('payments-service', list as never).map((e) => e.key)).toEqual(['payments-service']);
     expect(matchName('legacy-billing', list as never)).toHaveLength(1);
@@ -348,7 +348,7 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(9);
-    // Declare it is a header action, never the primary (the mockup's header has none, so it carries no second Agent
+    // Declare it is a header action, never the primary (the header has none, so it carries no second Agent
     // prompt); a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
     expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn:not(.primary)')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
@@ -471,9 +471,9 @@ describe('the entity pages', () => {
   });
 });
 
-// The mockup's frame stays on every entity page, filled from the answers or saying what is unknown: claims, what Pacto
+// The frame stays on every entity page, filled from the answers or saying what is unknown: claims, what Pacto
 // did, the Audit log, security, the delete menu, decisions waiting on a team, drafts and the compare.
-describe('the mockup frame on every entity page', () => {
+describe('the frame on every entity page', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; history.replaceState(null, '', '#/'); });
   const heads = () => [...document.querySelectorAll('main h2, body h2')].map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
@@ -564,7 +564,7 @@ describe('the mockup frame on every entity page', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'revision', key: 'payments-service@sha256:acc9', label: 'payments-service 2.1.0' }, revision: { version: '2.1.0', current: true, valid: true } };
     const hist = { revisions: 2, matching: 2, completeness: 'complete', groups: [{ label: '2.1', steps: [{ key: 'a', version: '2.0.0', class: 'compatible' }, { key: 'b', version: '2.1.0', class: 'compatible' }] }] };
     const m = contractModel(d as never, 'payments-service', hist as never, code, undefined, aud(0, 'payments-service 2.1.0') as never);
-    // the history section is the mockup's historySection over the history read for the address
+    // the history section is historySection over the history read for the address
     app = mount(ViewContract, { target: document.body, props: { m: { ...m, hread: { full: hist, win: hist, a: 0, b: 0 } } as never } });
     flushSync();
     expect(heads()).toContain('How has this contract changed over time?');

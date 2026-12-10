@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
+  // viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
   // changes to no reviewer; Take ownership plans the claim and a person signs it (the acting kit asks first).
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';

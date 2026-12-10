@@ -6,7 +6,7 @@ import * as ENV from './env.mjs';
 //   reduced-motion (with prefers-reduced-motion: reduce nothing animates forever or for longer than 200 ms),
 //   and the detector's copy / no-name / empty-error / hscroll categories.
 // Usage: COMBO=dark1440 node route-rules.mjs   [ROUTES="#/ #/build"]  [BASE=file:///path/to/page.html?live=0]
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;

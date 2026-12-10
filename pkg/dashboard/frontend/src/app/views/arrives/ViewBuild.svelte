@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  // The mockup's viewBuild() and cvInner() (#600, M10b): Your platform, the metro builder. Stations are environments and
+  // viewBuild() and cvInner() (#600, M10b): Your platform, the metro builder. Stations are environments and
   // lines are ladders, drawn from the environments read with the gates on each step; the palette holds the gate types the
   // ladders use, the recipes and the catalog's offerings; the golden paths shelf sits under the map. Code mode shows the
   // map as declarations, and Preview the impact plans it through POST /api/block/plan; Publish sends the reviewed plan to
@@ -37,7 +37,7 @@
   const F = $derived(mFocus(route.query.get('focus') || ''));
   const go = (q: Record<string, string>) => (location.hash = withQ(pathOf(), q));
 
-  // the mockup's recipes: product copy, each a composite of offerings a team requests in one go
+  // the recipes: product copy, each a composite of offerings a team requests in one go
   const RECIPES: [id: string, t: string, g: string, needs: string[]][] = [
     ['public-web', 'Public web service', 'a route with TLS and a DNS record', ['route', 'TLS', 'hostname']],
     ['service-db', 'Database for a service', 'a database and an optional cache', ['database', 'cache']],
@@ -49,7 +49,7 @@
   const found = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'inferred'));
   const golden = $derived(cat?.golden ?? []);
   // the starter catalog's offerings your catalog does not publish yet
-  // (vcluster is an environment kind, offered from New environment, never dropped on a station: the mockup's palette)
+  // (vcluster is an environment kind, offered from New environment, never dropped on a station: the palette)
   const starters = $derived(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !offered.some((o) => o.n === x.name)));
   const built = $derived(map ? map.rungs.length + map.ladders.length + map.gates.length + (cat?.offTotal ?? 0) + (cat?.gpTotal ?? 0) : null);
   const foundN = $derived(cat ? found.length + golden.filter((g) => g.prov === 'inferred').length : null);
@@ -60,7 +60,7 @@
   let sel = $state<Sel | null>(null);
   const pick = (s: Sel) => { addMsg = ''; sel = sel?.key === s.key ? null : s; };
 
-  // the ladder draft Build > Environments edits (the mockup's edState): the map and a ladder's card draw it, so a step
+  // the ladder draft Build > Environments edits: the map and a ladder's card draw it, so a step
   // moved, added or taken off here shows at once and stays a draft until Preview the impact plans it and a person publishes
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
@@ -88,7 +88,7 @@
   const yaml = $derived(M ? mapYaml(M, d) : '');
   let draft = $state<string | null>(null);
   const src = $derived(draft ?? yaml);
-  // Code reflects the focused environment or ladder: its name and the line under it are marked (the mockup's cvInner)
+  // Code reflects the focused environment or ladder: its name and the line under it are marked
   const focNm = $derived(!code || !M ? '' : F?.env ? nmOf(F.env) : F?.ladder ? M.ladders.find((l) => l.id === F.ladder)?.name ?? '' : '');
   const focL = $derived.by(() => { const s = new Set<number>(); if (focNm) src.split('\n').forEach((l, i) => { if (l.trim() === `- name: ${slugName(focNm)}`) { s.add(i); s.add(i + 1); } }); return s; });
   // the plan of the map draft, and the publish of exactly the declarations it planned
@@ -97,13 +97,13 @@
   const busy = $derived(flow.busy);
   const published = $derived(flow.published[0]?.ref ?? '');
   const preview = () => flow.preview();
-  // code mode checks as you type, the mockup's live cv-errs: the kernel plans the edited declarations a moment after the last key
+  // code mode checks as you type, the live cv-errs: the kernel plans the edited declarations a moment after the last key
   let checkT: ReturnType<typeof setTimeout> | undefined;
   const publish = () => flow.publish();
   $effect(() => { if (impact && map && !flow.plans.length && !flow.refused && !flow.busy) void preview(); });
   const errs = $derived(flow.errs);
 
-  // the offerings available in an environment (the mockup's d.avail): the draft's list, else what the published platform
+  // the offerings available in an environment: the draft's list, else what the published platform
   // map lists for it, else the declared offerings the catalog reports available there by its label; null when neither
   // knows (no map lists it, and the catalog does not hold every offering or one offering's availability is unknown), so
   // nothing can be added there without dropping what Pacto could not see
@@ -111,30 +111,30 @@
   // when the labels and the Stage environments differ
   const catIn = (r: Rung): string[] | null => (!whole || offered.some((o) => !o.envs || o.envsPartial) ? null : offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).map((o) => o.n));
   const availIn = (r: Rung): string[] | null => d.avail?.[r.id] ?? map?.avail?.[slugName(r.name)] ?? catIn(r);
-  // the mockup's "N offerings" on a station
+  // the "N offerings" on a station
   const offIn = (r: Rung) => { const a = availIn(r); return a ? plural(a.length, 'offering') : 'offerings unknown'; };
   let addMsg = $state('');
-  // the mockup's mDrop(env:<id>): the offering joins that environment's offerings in the draft; Preview the impact plans it
+  // mDrop(env:<id>): the offering joins that environment's offerings in the draft; Preview the impact plans it
   const addTo = (r: Rung, name: string) => {
     const have = availIn(r); if (!have || have.includes(name)) return;
     const x = $state.snapshot(d) as EdDraft; x.avail = { ...(x.avail ?? {}), [r.id]: [...have, name] }; d = x; edSave(x); flow.reset();
     addMsg = `${name} is available in ${r.name} in this draft.`;
   };
-  // the mockup's ✕ refusal on a station: a refusal of the last plan whose path names that environment
+  // the ✕ refusal on a station: a refusal of the last plan whose path names that environment
   const refusedAt = (r: Rung) => (plan?.refusals ?? []).some((x) => x.path.split(/[.[\]"]+/).some((seg) => seg === r.id || seg === r.name));
   const ladIn = (r: Rung) => map?.ladders.filter((l) => l.path.includes(r.id)) ?? [];
   const gatesAt = (l: Ladder, a: string, b: string) => l.gates[`${a}>${b}`] ?? [];
-  // the changes waiting at a step's gates now: what they would hold (the mockup's gateHeldN over the step)
+  // the changes waiting at a step's gates now: what they would hold
   const heldAt = (l: Ladder, a: string, b: string) => l.held?.[`${a}>${b}`] ?? 0;
   // one gate's share of a step's waiting changes: a holding gate holds them, a clear one none, an unknown verdict is unknown
   const gateHeld = (g: { state: string }, l: Ladder, a: string, b: string): number | 'unknown' => (g.state === 'holding' ? heldAt(l, a, b) : g.state === 'unknown' ? 'unknown' : 0);
   // a gate focus is <ladder>:<from>><to>; the ladder id may itself hold a colon, so the segment is after the last one
   const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, l: M?.ladders.find((x) => x.id === lid) }; };
-  // the mockup's mList(): every block on one list with its kind and what it gives, a found one tagged and opened in its
+  // mList(): every block on one list with its kind and what it gives, a found one tagged and opened in its
   // create flow; Find a block filters it and keeps the words in ?lq= (replaceState: typing re-routes nothing)
   type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
-  // the mockup's platformBlocks(): its groups and words. The environments are one block (the map they promote through),
-  // a gate is named by what it asks where the mockup names it, and the integrations are what Pacto detected running.
+  // platformBlocks(): its groups and words. The environments are one block (the map they promote through),
+  // a gate is named by what it asks, and the integrations are what Pacto detected running.
   const GATE_N: Record<string, string> = { impact: 'Production gate', readiness: 'Readiness minimum', person: 'Who approves what' };
   const blocks = $derived<Blk[]>(map ? [
     { n: 'Environments', gt: 'Environments', gives: `your environments, in promotion order: ${map.ladders.map((l) => `${l.name}: ${l.path.map(nmOf).join(" → ")}`).join("; ") || "no ladder yet"}`, h: '#/build/environments' },
@@ -152,7 +152,7 @@
   const listed = $derived(blocks.filter((b) => !lq.trim() || `${b.n} ${b.gt} ${b.gives}`.toLowerCase().includes(lq.trim().toLowerCase())));
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
-  // The kernel's delete, retire and remove for what the map draws (the mockup's mDelItems): each plans the ladder
+  // The kernel's delete, retire and remove for what the map draws: each plans the ladder
   // document of the draft with the change made, through the same dialog every page's delete opens
   let dm = $state<ReturnType<typeof DelMenu>>();
   const planOf = (fn: (x: EdDraft) => void) => { if (!map) return undefined; const x = $state.snapshot(d) as EdDraft; fn(x); const g = edGraph(map, x); const c = ladderChange(g, x, mapYaml(g, x)); return 'code' in c ? undefined : c; };
@@ -168,8 +168,8 @@
   };
   const availDel = (r: Rung, n: string): DelItem => ({ key: `avail:${r.id}:${n}`, label: `Remove from ${r.name}`, verb: 'Remove', kind: 'offering', name: n, uses: [], usesLabel: 'Impact',
     change: planOf((x) => { x.avail = { ...(x.avail ?? {}), [r.id]: (availIn(r) ?? []).filter((o) => o !== n) }; }) });
-  // what each declared golden path bundles (the mockup's d.gp), read once per path; Remove plans its next version
-  // without that dependency (the mockup's bundle:<path>:<offering>)
+  // what each declared golden path bundles, read once per path; Remove plans its next version
+  // without that dependency
   let bundles = $state<Record<string, Bundle[] | null | undefined>>({});
   $effect(() => { for (const g of golden) if (g.prov === 'declared' && !(g.key in untrack(() => bundles))) { bundles[g.key] = undefined; void readBundles(g.key).then((b) => (bundles[g.key] = b)); } });
   const bundleDel = (gp: string, b: Bundle): DelItem => ({ key: `bundle:${gp}:${b.offering}`, label: `Remove from ${gp}`, verb: 'Remove', kind: 'offering', name: b.offering, uses: ['new services from this golden path no longer request it'], usesLabel: 'Impact',

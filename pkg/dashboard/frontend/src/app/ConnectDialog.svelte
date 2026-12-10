@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's openConnect: connect an agent once; the optional ?scope= only narrows the agent's grant.
+  // openConnect: connect an agent once; the optional ?scope= only narrows the agent's grant.
   import Dialog from './Dialog.svelte';
   import { copyText } from './ui.svelte.ts';
   import { connJSON } from './kit/prompts.ts';

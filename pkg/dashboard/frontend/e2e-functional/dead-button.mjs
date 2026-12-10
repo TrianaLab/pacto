@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // dead-button: every visible enabled button, [role=button] and in-page jump link must do something observable within 400ms:
 // a hash change, a DOM change in the page or an overlay, focus moving, scrolling, aria-expanded/pressed toggling or a download.
 // Each click runs on a freshly loaded route, so a destructive confirm never leaks into the next one.
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const { ROUTES, REPS } = await import('./vqa-routes.mjs'); const DET = (await import('fs')).readFileSync(ENV.DET, 'utf8');

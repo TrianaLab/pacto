@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  // The mockup's cfStep1..cfStep4 for the goals beyond offerings and golden paths (#600, M12d): add an environment,
-  // control promotions with a gate and let agents act. Each step draws the mockup's fields over what Pacto reads (the
+  // cfStep1..cfStep4 for the goals beyond offerings and golden paths (#600, M12d): add an environment,
+  // control promotions with a gate and let agents act. Each step draws the fields over what Pacto reads (the
   // joined clusters, the ladders and their steps, the gate types the ladders use) and Review and publish plans the draft
   // through POST /api/block/plan as its block kind: environment-offering, policy or agent-access. The kernel answers
   // each plan; a refusal is shown with its code, never as a success.
@@ -15,7 +15,7 @@
   import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
-  // What the page's rail and Code show for this draft (the mockup's cfRail and codeFor): CfView draws them beside the steps.
+  // What the page's rail and Code show for this draft: CfView draws them beside the steps.
   export type CfOtherRail = { code: CodeSpec; sum: string; sees: string; creates: string[]; createsHead: string; avail: string; checks: [string, boolean][]; errs: { step: number; f: string; msg: string }[]; spec: PromptSpec };
   type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null; rail?: CfOtherRail | null };
   let { goal, kind, step, map = null, clusters = null, rail = $bindable(null) }: Props = $props();
@@ -35,7 +35,7 @@
   const ladders = $derived(map?.ladders ?? []);
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
   $effect(() => { if (!d.cluster && clusters?.length) d.cluster = clusters[0]; });
-  // the mockup's default promotion, into production: the last step of the longest ladder (the deepest promotion)
+  // the default promotion, into production: the last step of the longest ladder (the deepest promotion)
   $effect(() => { const l = ladders.reduce<typeof ladders[number] | undefined>((a, x) => (!a || x.path.length > a.path.length ? x : a), undefined); if (goal === 'gate' && !d.seg && l && l.path.length > 1) { d.segLad = l.id; d.seg = l.path.at(-1)!; } });
   const segLadder = $derived(ladders.find((l) => l.id === d.segLad));
   const segFrom = $derived(segLadder ? segLadder.path[segLadder.path.indexOf(d.seg) - 1] ?? '' : '');
@@ -44,11 +44,11 @@
   const MAP_TYPE: Record<string, string> = { person: 'approval', vuln: 'vulnerability', vulnerabilities: 'vulnerability', waves: 'progressive' };
   const onStep = $derived(new Map((segLadder?.gates[`${segFrom}>${d.seg}`] ?? []).map((g) => [MAP_TYPE[g.type] ?? g.type, g.label || g.type])));
 
-  // the gate types a gate block takes (policy.schema.json, one type per block), in the mockup's order and words
+  // the gate types a gate block takes (policy.schema.json, one type per block), in the order and words
   const GATE_TYPES: [string, string][] = [['policy', 'Policy'], ['impact', 'Impact'], ['readiness', 'Readiness'], ['approval', 'Approval'], ['runtime', 'Runtime match'], ['window', 'Change window'], ['progressive', 'Progressive'], ['external', 'External check'], ['vulnerability', 'Vulnerability check']];
   const NEW_RULE: Record<string, Rule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100', wait: '', budget: null }, external: { t: 'external', prov: '' } };
   const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  // the tools each agent mode grants (tools/list names, the mockup's read-only and authoring grants)
+  // the tools each agent mode grants (tools/list names, the read-only and authoring grants)
   const AGENT_TOOLS: Record<string, string[]> = { read: ['pacto_block_list', 'pacto_block_get', 'pacto_fleet_search'], propose: ['pacto_block_list', 'pacto_block_get', 'pacto_block_plan', 'pacto_fleet_search'] };
 
   // the mistakes a draft has, each with the step that fixes it
@@ -139,7 +139,7 @@
     : goal === 'gate' ? `Promotions into ${d.seg || '<environment>'} pass ${plural(d.rules.length, 'rule')}: ${d.rules.map((r) => ruleWords(r)).join('; ') || 'none yet'}. Publishing needs a second person to approve.`
     : `Agents with ${d.name || '<name>'} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   function ruleWords(r: Rule) { return r.t === 'approval' ? `${plural(r.n ?? 1, 'approval')}, never the author` : r.t === 'readiness' ? `Readiness ${r.min} or more` : r.t === 'progressive' ? `Waves of ${waves(r).join(', ')}%${r.wait ? `, ${r.wait} apart` : ''}${r.budget != null ? `, ${r.budget}% error budget` : ''}` : GATE_TYPES.find((x) => x[0] === r.t)?.[1] ?? r.t; }
-  // the rail: what teams see, what Pacto creates, where it is available and the checks, as the mockup's cfRail words them
+  // the rail: what teams see, what Pacto creates, where it is available and the checks, as cfRail words them
   const kw = $derived(goal === 'agent' ? 'agent access' : goal);
   const checks = $derived<[string, boolean][]>(goal === 'gate' ? [['At least one rule', d.rules.length > 0], ['Every rule is complete', !errs.some((e) => /^r\d/.test(e.f))], ['Targets a promotion segment', !!d.seg], ['A second person approves publishing', true]]
     : goal === 'environment' ? [['Name is free', !errs.some((e) => e.f === 'name')], ['Cluster is one Pacto reads', !errs.some((e) => e.f === 'cluster')], ["Limits inside the cluster's range", true], ['Ladders it joins come from the platform map', true]]

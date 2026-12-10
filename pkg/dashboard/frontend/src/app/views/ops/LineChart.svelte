@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lineChart(): percent series on one axis with a crosshair and a tip per bucket. A bucket the server has
+  // lineChart(): percent series on one axis with a crosshair and a tip per bucket. A bucket the server has
   // no figure for is a gap in the line, never a 0.
   type Series = { name: string; col: string; dash?: boolean; pts: (number | null)[] };
   let { series, labels, id = 'lc', yfmt = (v: number) => v + '%' }: { series: Series[]; labels: string[]; id?: string; yfmt?: (v: number) => string } = $props();

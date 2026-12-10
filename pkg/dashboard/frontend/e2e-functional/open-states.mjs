@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // open-states: every popover, listbox, dialog and disclosure, opened one at a time, passes the detectors and axe while open.
 // For each route: open each trigger ([aria-haspopup], [aria-expanded=false], summary) in turn (capped), run __vqa + axe, close.
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;

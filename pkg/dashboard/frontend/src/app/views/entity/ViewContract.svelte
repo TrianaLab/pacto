@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewContract for a service's current contract and for one revision (v/<version>): what it offers and
+  // viewContract for a service's current contract and for one revision (v/<version>): what it offers and
   // needs with its completeness ring, how it changed over time, then every section folded. The Code view is the
   // revision's own pacto.yaml from the server, byte for byte. Compare two revisions picks A and B from the revisions
   // read and opens the compare; the full history strip arrives with the change history. The Audit log about the
@@ -53,7 +53,7 @@
   const opi = $derived(p.get('opi') || ''), opq = $derived((p.get('opq') || '').toLowerCase()), opm = $derived(p.get('opm') || '');
   const opsF = $derived(m.operations.filter((o) => (!opi || o.iface === opi) && (!opm || (opm === 'mutating' ? o.mutating : o.method === opm)) && (!opq || `${o.method} ${o.path} ${o.summary}`.toLowerCase().includes(opq))));
   const capped = (arr: FocusNode[], more: string): FocusNode[] => (arr.length > 7 ? arr.slice(0, 6).concat([{ label: `${arr.length - 6} more`, sub: more, tone: 'none', more: true, href: withQ(pathOf(), { table: '1' }) }]) : arr);
-  // the mockup's lead names the services it needs; an offering it claims is infrastructure, not a provider to select
+  // the lead names the services it needs; an offering it claims is infrastructure, not a provider to select
   const svcDeps = $derived(m.deps.filter((d) => !d.offering));
   const spec = $derived({
     center: { label: `${m.name} ${m.version}`, sub: `${declared} of ${plural(m.completeness.length, 'section')} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status?.wd ? 'warn' : 'accent' },
@@ -63,7 +63,7 @@
   });
   const answer = $derived(`${plural(m.ifaces.length, 'interface')}${m.ifaces.length ? ` (${[...new Set(m.ifaces.map((i) => i.type))].join(', ')})` : ''} with ${fmt(nOps)} known ${nOps === 1 ? 'operation' : 'operations'}; ${plural(svcDeps.length, 'dependency', 'dependencies')}, ${svcDeps.filter((d) => !d.required).length} optional${m.hiddenDeps ? `, ${m.hiddenDeps} hidden by your permissions` : ''}.`);
   const dpf = $derived(p.get('dpf') || '');
-  // the mockup's dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
+  // the dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
   const dsel = $derived(m.deps.find((d) => d.name === p.get('dep')) ?? null);
   const dclose = $derived(withQ(pathOf(), { dep: '' }));
   const cnt = (f: (d: ContractModel['deps'][number]) => boolean) => m.deps.filter(f).length;
@@ -76,7 +76,7 @@
   const secName = (k: string) => (k === 'runtime' ? 'workload' : k);
   const sigTone = $derived(m.prov.sig?.status === 'verified' ? 'ok' : m.prov.sig?.status === 'unverified' ? 'err' : 'unknown');
   const nSecret = $derived(m.keys.filter((k) => k.secretRef).length);
-  // the mockup's keys list: a search over the key names and the required or secret-ref filter
+  // the keys list: a search over the key names and the required or secret-ref filter
   const cfq = $derived((p.get('cfq') || '').toLowerCase()), cff = $derived(p.get('cff') || '');
   const keysF = $derived(m.props.filter((k) => (!cfq || k.key.toLowerCase().includes(cfq)) && (!cff || (cff === 'required' ? k.required : cff === 'secret' ? !!k.secretRef : true))));
   const envf = $derived(p.get('envf') || '');

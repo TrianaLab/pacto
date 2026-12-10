@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's nuRow(): one Needs-you line, the item and its actions; only the first row's first action is filled. A held
+  // nuRow(): one Needs-you line, the item and its actions; only the first row's first action is filled. A held
   // line offers who breaks and the cause, never a decision.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';

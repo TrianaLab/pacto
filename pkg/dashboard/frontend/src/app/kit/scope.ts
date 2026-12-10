@@ -1,4 +1,4 @@
-// The approved mockup's scope (#600, phase M2): Me, My teams or Everything, kept in the address as ?show= on the pages
+// The scope (#600, phase M2): Me, My teams or Everything, kept in the address as ?show= on the pages
 // that scope (Home, Delivery, Metrics, Me). Which teams are "mine" is the data layer's answer (the session's teams from
 // /api/me); with none, the scope is the whole fleet. keys are the same teams as canonical owner keys, which the API reads.
 export const scope = { teams: [] as string[], keys: [] as string[] };

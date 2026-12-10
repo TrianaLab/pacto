@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The mockup's envChip(): one target of an environment, its state glyph and name, linking to its cluster; when the read
-  // says why it runs there (its placement), a "?" opens the reason (the mockup's targetWhy dialog).
+  // envChip(): one target of an environment, its state glyph and name, linking to its cluster; when the read
+  // says why it runs there (its placement), a "?" opens the reason.
   import { ENV_G, targetWhy } from './delivery.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import type { Target } from '../../data/api/delivery.ts';

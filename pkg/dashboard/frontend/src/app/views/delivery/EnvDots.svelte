@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's envDots(): an environment's targets as dots grouped by the org's label; more than 4 groups fold into
+  // envDots(): an environment's targets as dots grouped by the org's label; more than 4 groups fold into
   // "+n groups". A change rolling out marks the targets that have it.
   import { envSummary, targetGroups } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';

@@ -326,8 +326,8 @@ window.__opened = function () {
   return { name, heading: `${h.tagName.toLowerCase()} "${(h.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`, top: Math.round(r.top), bottom: Math.round(r.bottom), tb: Math.round(tb), vh: innerHeight, inView: r.bottom > tb + 4 && r.top < innerHeight - 4, focusIn: !!a && a !== document.body && (c.contains(a) || h.contains(a)), focusOnHeading: !!a && (a === h || h.contains(a)), y: Math.round(scrollY) };
 };
 // settle: resolve once the DOM has been quiet for `quiet` ms (or after `max` ms), then two frames. Replaces fixed sleeps.
-// the real build boots its data before it draws (the demo's engine can take seconds under load): settling starts once the
-// page has a heading, so DOM quiet before the first paint never counts as settled; the approved HTML has one at once
+// the dashboard boots its data before it draws (the demo's engine can take seconds under load): settling starts once the
+// page has a heading, so DOM quiet before the first paint never counts as settled
 window.__settle = function (quiet = 120, max = 1500) { if (document.querySelector('h1')) return settleNow(quiet, max);
   return new Promise((res) => { const go = () => { mo.disconnect(); clearTimeout(cap); settleNow(quiet, max).then(res); };
     const mo = new MutationObserver(() => document.querySelector('h1') && go()); mo.observe(document.documentElement, { subtree: true, childList: true }); const cap = setTimeout(go, 20000); }); };

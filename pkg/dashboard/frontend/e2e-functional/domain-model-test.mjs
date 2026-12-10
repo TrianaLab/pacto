@@ -1,9 +1,9 @@
-// domain-model-test on the real build (#600 M15c): the relations of domain-model.yaml, read from the page the real build
-// draws over the demo engine and from the answers it reads (fetched from the page, through the demo's fetch shim), never
-// from the mockup's seed model. Each check type below states how the real product stores and offers the relation; where
-// the real product keeps a relation in another document than the mockup did (a golden path's ladder lives in the platform
-// map's assignments, an offering's environments in the platform map's availability), the check reads that one store.
-//   DM_ONLY=gate,environment ...   a subset of kinds (as the mockup half)
+// domain-model-test (#600 M15c): the relations of domain-model.yaml, read from the page the dashboard draws over the demo
+// engine and from the answers it reads (fetched from the page, through the demo's fetch shim). Each check type below
+// states how the product stores and offers the relation; where the product keeps a relation in another document than the
+// kind's own (a golden path's ladder lives in the platform map's assignments, an offering's environments in the platform
+// map's availability), the check reads that one store.
+//   DM_ONLY=gate,environment ...   a subset of kinds
 import fs from 'fs';
 import * as ENV from './env.mjs';
 import { real } from './names.mjs';
@@ -22,7 +22,7 @@ const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { 
 const p = await ctx.newPage(); p.setDefaultTimeout(10000); const pageErrs = []; p.on('pageerror', (e) => pageErrs.push(e.message));
 const res = []; const out = (ok, kind, name, detail) => res.push({ ok, line: `${ok ? 'ok  ' : 'FAIL'} ${kind.padEnd(18)} ${name}${detail ? ' :: ' + detail : ''}` });
 
-// a mockup route in the demo's names ('/services/invoices' is '#/services/payments-service')
+// a route in the demo's names (names.mjs: '/services/invoices' is '#/services/payments-service')
 const R = (route) => real('#' + route.replace(/^#/, ''));
 async function go(route) {
   await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${R(route)}`, { timeout: 30000 });
@@ -278,7 +278,7 @@ const CHECK = {
     return [!bad.length, bad.length ? `${bad.slice(0, 5).join('; ')} — ${c.why}` : `${routes.length} routes say none of ${c.forbids.join(', ')}`]; },
 };
 
-// Where the real product keeps a relation in another store than the mockup's documents, the check reads that store: the
+// Where the product keeps a relation in another store than the kind's documents, the check reads that store: the
 // vulnerability threshold and scan age are each Stage's own (Settings points to the platform map instead of holding a
 // copy), a golden path is a template contract with no ladder or gate in it (its services follow the platform map's
 // assignment) and the gate zooms are the demo's gate blocks on the test → prod step.

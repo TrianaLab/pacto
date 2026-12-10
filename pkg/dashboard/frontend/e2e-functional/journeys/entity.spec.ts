@@ -60,7 +60,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 });
 
 test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
-  // the mockup's delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
+  // delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
   test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
     const acts = view(page).locator('.ph-actions');
@@ -102,7 +102,7 @@ test.describe('UC-ASK-OWNER', () => {
     await open(page, `#/owners/payments`);
     const m = btn(page, 'Message owner');
     await expect(m).toBeVisible({ timeout: 3000 });
-    await expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
+    await expect(m, 'Message owner opens the owning team, not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
   });
 });
 
@@ -187,15 +187,14 @@ test.describe('UC-CONTRACT', () => {
     await expect(view(page)).toContainText('How has this contract changed over time?');
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
     await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
-    // the revision's Audit log draws the chain of its published bundle (the mockup draws one only when its fleet published
-    // that version): a block opens the Audit log listing exactly that event, as the mockup's data-aev does
+    // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
     await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash), { message: 'the contract chain block opens its event' }).toMatch(/^#\/audit\?q=sha256/);
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
-    // every Pacto revision is a published bundle: its digest copies whole and the page never draws the mockup's held,
+    // every Pacto revision is a published bundle: its digest copies whole and the page never draws a held,
     // unpublished release (Copy: not published), a state Pacto has no data for
     await open(page, '#/services/shipping-rates/v/1.1.0');
     await expect(view(page).getByRole('button', { name: /^Copy .*sha256:[0-9a-f]{64}$/ }).first(), 'the revision copies its full digest').toBeVisible({ timeout: 3000 });
@@ -231,7 +230,7 @@ test.describe('UC-CONTRACT isometric', () => {
 });
 
 test.describe('UC-CONTRACT sections', () => {
-  // the mockup's contract page: every section folds under a summary of what it holds, and the completeness list links each
+  // the contract page: every section folds under a summary of what it holds, and the completeness list links each
   // section to its fold; a figure Pacto cannot read says unknown, never a seeded value
   for (const hash of [`#/services/${SVC}/contract`, '#/services/shipping-rates/v/2.0.0']) {
     test(`[UC-CONTRACT] happy: ${hash} folds every section under its summary`, async ({ page }) => {
@@ -247,7 +246,7 @@ test.describe('UC-CONTRACT sections', () => {
       await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
       await sum('Workload, state and capabilities').click();
       await expect(view(page).locator('#c-runtime')).toContainText(/workload[\s\S]*declared[\s\S]*state/);
-      // every completeness row links to a fold of this page, the runtime section under the mockup's word workload
+      // every completeness row links to a fold of this page, the runtime section under the word workload
       const links = view(page).locator('.rlist a');
       expect(await links.allTextContents()).toEqual(expect.arrayContaining(['owner', 'domain', 'workload', 'interfaces', 'readiness']));
       for (const h of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')!))) expect(await view(page).locator(h).count(), `${h} is a fold of the page`).toBe(1);
@@ -281,7 +280,7 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/owners/payments'); await pagesIfLong(page);
   });
   test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
-    // the mockup's summary names its own seeded offerings; the port draws the same "<offering> <n>" summary from the demo's
+    // the summary names each offering as "<offering> <n>", from the demo's
     const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
     await open(page, '#/owners/payments');
     const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services?$/, ' $1').trim());

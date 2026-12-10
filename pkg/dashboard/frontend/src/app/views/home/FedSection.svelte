@@ -1,6 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
-  // The mockup's fedSection(): installations are the top grouping when Home shows everything (installation › domain ›
+  // fedSection(): installations are the top grouping when Home shows everything (installation › domain ›
   // service): this one with its match, then each child installation it reads (fleet-status) with its services and asOf.
   // A child that does not answer is Unknown as of its last read, never fine.
   import { fmt, plural, asOfText } from '../../kit/kit.ts';

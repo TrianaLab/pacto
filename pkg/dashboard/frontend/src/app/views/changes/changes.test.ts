@@ -1,5 +1,4 @@
-// The changes area (#600, phase M6): the sankey draws the mockup's own markup (changes.fixtures.json, recorded from the
-// approved mockup by scripts/mockup-fixtures.mjs), and every page draws what the API answered and nothing else: a
+// The changes area (#600, phase M6): the sankey draws its recorded markup (changes.fixtures.json), and every page draws what the API answered and nothing else: a
 // breaking change lists its affected consumers with their confidence, unknown is never counted as compatible, a name
 // resolves to a key or to nothing, and the history and the compare read fleet-history and fleet-compare.
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -57,7 +56,7 @@ describe('the sankey', () => {
     'sankey-compare': { left: { label: 'billing <2>.0.0' }, mids: [{ k: 'b', label: 'removes PUT /orders/{id}/cancel', tone: 'err' }, { k: 'a', label: 'adds POST cancellations & retryBudget', tone: 'ok' }], rights: [{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }], flows: [{ from: 'b', to: 'inc', n: 3 }, { from: 'b', to: 'unk', n: 1 }, { from: 'a', to: 'ok', n: 5 }] },
     'sankey-empty-lane': { left: { label: 'stripe 0.0.2' }, mids: [{ k: 'm', label: 'OpenAPI document moved', tone: 'info' }], rights: [{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }], flows: [{ from: 'm', to: 'att', n: 2 }, { from: 'm', to: 'unk', n: 0 }] },
   };
-  for (const [id, props] of Object.entries(cases)) it(`draws the mockup's markup: ${id}`, () => {
+  for (const [id, props] of Object.entries(cases)) it(`draws the recorded markup: ${id}`, () => {
     expect(canonAll(draw(Sankey, props))).toBe(canonHtml(fx[id].html));
   });
 });

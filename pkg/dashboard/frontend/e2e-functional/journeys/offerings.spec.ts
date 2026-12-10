@@ -2,7 +2,7 @@
 // create a service from a golden path, accept a template (#600 M12b; use-cases.yaml UC-OFFER-*, UC-GP-*).
 import { test, expect, open, view, title, api, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
 
-const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: the mockup's postgresql)
+const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: postgresql)
 const INFERRED = 's3-bucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)
 const GP = 'http-service'; // the demo's golden path (names.mjs: go-http-postgres)
 

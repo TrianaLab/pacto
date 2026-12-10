@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
+  // viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
   // and filters (a verdict, a bucket of the window); ?run= opens one record in the drawer.
   import PageHeader from '../../PageHeader.svelte';
   import Drawer from '../../kit/Drawer.svelte';
@@ -22,7 +22,7 @@
   const one = $derived(p.get('run') ? R.find((r) => r.id === p.get('run')) ?? null : null);
   const verdict = (r: RunRecord) => r.gate?.verdict || '';
   const consumers = (r: RunRecord) => { const c = r.consumers; return c ? c.compatible + c.incompatible + c.blocking + c.unclassified + c.unknown : null; };
-  // a revision that is a bundle digest shows its first 12 hex digits, as the mockup's short revisions; the title keeps it whole
+  // a revision that is a bundle digest shows its first 12 hex digits, as the short revisions; the title keeps it whole
   const rev = (r: RunRecord) => { const x = r.newRevision || ''; return /^sha256:[0-9a-f]{64}$/.test(x) ? x.slice(7, 19) : x; };
   const runName = (r: RunRecord) => [r.type || r.kind, r.service, rev(r)].filter(Boolean).join(' ');
   // the classification enum in words: NON_BREAKING reads non-breaking

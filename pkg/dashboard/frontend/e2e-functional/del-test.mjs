@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Delete / retire / expire / withdraw: a secondary ⋯ menu in the header (never primary), the common lifecycle dialog (impact,
 // refusal code when unsafe, second person when sensitive, agent prompt, Code), confirm with undo, undo restores.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 /* 'Remove the wrap' dropped: accepted UI decision, nothing to remove until the wrap is published (coordinator, 2026-11-27) */

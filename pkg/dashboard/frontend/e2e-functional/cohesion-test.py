@@ -1,4 +1,4 @@
-# Mockup cohesion gate: literals only inside :root/[data-theme] tokens; bounded type scale; no !important.
+# Visual cohesion gate: literals only inside :root/[data-theme] tokens; bounded type scale; no !important.
 import re,sys
 import os
 def _src():  # the page source: SRC (a file, or a directory read as one text), F kept as an alias
@@ -24,7 +24,7 @@ if imp: bad.append(f'!important: {imp}')
 inl=re.findall(r'style="[^"]*(?:color|background|font-size)[^"]*"',h)
 if inl: bad.append(f'inline style with color/font: {len(inl)}')
 # Layers: page content never uses the top-bar layer or anything above it. Only fixed overlays (dialogs, drawers, toasts,
-# portaled menus and tooltips) and the app chrome (top bar, sidebar, scrim, skip link, mockup bar) may.
+# portaled menus and tooltips) and the app chrome (top bar, sidebar, scrim, skip link) may.
 ABOVE={'topbar','scrim','nav','pop','tip','dropdown','popover','drawer','overlay','toast','mock','palette','dialog','tooltip','skip'}
 CHROME=re.compile(r'^\s*(\.topbar|\.side\b|.*\.side-col|.*\.side a|\.scrim|\.skip:focus|\.drawer-bg|#search|#mock-|#dlg-root|#toast|#chart-tip|#gloss-tip|\.dd-lb)')
 for sel,body in [(m.group(1),m.group(2)) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}',rest) if re.search(r'z-index:\s*var\(--z-([a-z]+)\)',m.group(2))]:  # one linear pass (the old findall pre-check backtracked for minutes on large CSS)

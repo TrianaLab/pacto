@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The ported dashboard (#600): the mockup's frame with the page for the address, fed by the data layer. Home and the
-  // full-screen map draw in the overview section, every other page in the app section, as the mockup's renderView does.
+  // The ported dashboard (#600): the frame with the page for the address, fed by the data layer. Home and the
+  // full-screen map draw in the overview section, every other page in the app section.
   import Frame from './Frame.svelte';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';

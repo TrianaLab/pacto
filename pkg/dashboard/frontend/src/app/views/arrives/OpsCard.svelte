@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's opsCard(): what changes for a platform engineer when the registry, not Git, holds the platform.
+  // opsCard(): what changes for a platform engineer when the registry, not Git, holds the platform.
   import { OCIOPS } from '../../data/api/arrives.ts';
 </script>
 

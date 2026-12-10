@@ -27,7 +27,7 @@ describe('sankeyLayout, the impact figure', () => {
     });
   }
 
-  it('keeps the mockup geometry when the column fits', () => {
+  it('keeps the recorded geometry when the column fits', () => {
     const { mids, rights, flows } = impact(2, 3);
     expect(sankeyLayout(mids, rights, flows).H).toBe(SK.minH);
   });

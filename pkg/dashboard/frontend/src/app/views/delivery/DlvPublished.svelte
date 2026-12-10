@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's dlvPublished(): every published version, who signed it and where it runs, and the publishes and
+  // dlvPublished(): every published version, who signed it and where it runs, and the publishes and
   // promotes Pacto refused.
   import DlvHead from './DlvHead.svelte';
   import Pager from '../../kit/Pager.svelte';

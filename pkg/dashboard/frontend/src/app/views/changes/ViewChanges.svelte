@@ -1,6 +1,6 @@
 <script lang="ts">
   import PortLines from './PortLines.svelte';
-  // The mockup's viewChanges() for a service: who a change would break, before it ships, in every cluster. Two revisions
+  // viewChanges() for a service: who a change would break, before it ships, in every cluster. Two revisions
   // (or "if it becomes unavailable") go to fleet-impact; the gate, the sankey, the verdict lanes and the consumers table
   // all read that one answer. A consumer on a cluster Pacto cannot see counts as unknown, never as compatible.
   import Crumb from '../../kit/Crumb.svelte';

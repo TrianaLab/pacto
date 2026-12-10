@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The 3D mockup copy's mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
+  // mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.

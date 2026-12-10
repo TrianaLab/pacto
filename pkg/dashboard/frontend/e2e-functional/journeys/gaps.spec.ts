@@ -1,5 +1,5 @@
-// The unfinished paths, specified against the full approved mockup (#600 M12b, 2026-12-02): every control and
-// behaviour the mockup has on a route that is a stub or only partly built. Each missing control or behaviour is its
+// The unfinished paths (#600 M12b, 2026-12-02): every control and behaviour a route that is a stub or only partly built
+// still owes. Each missing control or behaviour is its
 // own known('<DEFECTS.md id>', ...) check, so a fix turns exactly one check green, and everything that already works
 // on the same route is asserted outside known(), so a regression there fails at once.
 // Use cases: UC-DAY2-OP, UC-BREAK-GLASS, UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER, UC-VERSION-HISTORY,
@@ -14,7 +14,7 @@ import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act,
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
 
-const SVC = 'payments-service'; // declared, with a postgresql claim and consumers (the mockup's invoices)
+const SVC = 'payments-service'; // declared, with a postgresql claim and consumers
 const INF = 'legacy-billing'; // inferred, with saved drafts
 const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
@@ -27,7 +27,7 @@ const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3
 const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
-// ---- day-2 operations: the mockup's dialogs, field by field (#/services/<svc>, More actions) ----
+// ---- day-2 operations: the dialogs, field by field (#/services/<svc>, More actions) ----
 async function day2(page: Page, op: string, svc = SVC) {
   await open(page, `#/services/${svc}`);
   await act(page, new RegExp(`^${op}$`));
@@ -104,7 +104,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
     await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
     { await act(page, /^Delete claim/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
-    // the mockup's delDialog dismisses with Close
+    // delDialog dismisses with Close
     { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }
   });
 });
@@ -182,7 +182,7 @@ test.describe('UC-VERSION-HISTORY', () => {
   });
 });
 
-// ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page the mockup draws them ----
+// ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
   ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
@@ -239,12 +239,12 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   });
 });
 
-// ---- search suggestions: every input the mockup suggests on (mock-controls.json, suggest: true) ----
+// ---- search suggestions: every input that suggests (controls-baseline.json, suggest: true) ----
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'mock-controls.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
+const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'controls-baseline.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
 const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-cluster': '#/?group=cluster', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
 const SUGGEST_DEFECT: Record<string, string> = {};
-// the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the mockup
+// the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
 const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {
@@ -276,7 +276,7 @@ test.describe('UC-SETTINGS', () => {
     const level = view(page).locator('[data-sg=profile]');
     await selects(level.getByRole('combobox', { name: /^Level$/ }));
     await selects(level.getByRole('combobox', { name: /^Scope$/ }));
-    // the mockup's switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
+    // the switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
     const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
     for (const v of ['Code', 'Form']) await sw.getByRole('button', { name: new RegExp(`^${v}$`) }).click({ timeout: 3000 });
     await view(page).locator('[data-sg=history] summary').click({ timeout: 3000 }); await expect(view(page).locator('[data-sg=history]')).toContainText(/version \d+ is current/);
@@ -313,12 +313,12 @@ test.describe('UC-REPO-BADGE', () => {
     await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
     await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
-    // a run row leads to its record in Metrics, the mockup's link; the external CI run is a secondary link in a new tab
+    // a run row leads to its record in Metrics; the external CI run is a secondary link in a new tab
     await expect(view(page).locator('#r-runs li .k a[href^="#/metrics/runs"]').first()).toBeVisible();
     await expect(view(page).locator('#r-runs a[target="_blank"]', { hasText: 'CI run' }).first()).toHaveAttribute('rel', /noopener/);
     await view(page).locator('#r-runs button[aria-label="Next page"]').click({ timeout: 3000 });
     await expect(view(page).locator('#r-runs .pager')).toContainText('page 2 of');
-    // the Badges fold opens closed, as the mockup's does; the demo opts the payments team's services in, so it reads on
+    // the Badges fold opens closed; the demo opts the payments team's services in, so it reads on
     await view(page).locator('#r-badges summary').click();
     await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible();
     await btn(view(page), /^Copy https:/).click({ timeout: 3000 });

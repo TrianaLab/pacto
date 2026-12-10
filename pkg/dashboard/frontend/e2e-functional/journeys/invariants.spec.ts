@@ -55,7 +55,7 @@ test.describe('UC-FEED', () => {
   test('[UC-FEED] edge: the History pager range equals the rows on the page and counts changes (delivery-09)', async ({ page }) => {
     await open(page, '#/delivery/history');
     const t = await text(page);
-    // the range alone, as the mockup's History pager reads it, or with the word it counts
+    // the range alone, as the History pager reads it, or with the word it counts
     const m = t.match(/(\d+)–(\d+) of (\d+)(?: (\w+))?/);
     expect(m, 'History shows a pager range').toBeTruthy();
     const rows = moves(t).length + [...t.matchAll(/^[a-z][\w-]* → [\w./-]+/gm)].length;

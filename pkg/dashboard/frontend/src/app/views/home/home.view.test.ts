@@ -179,14 +179,14 @@ describe('Home', () => {
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [{ key: 'domain:commerce', kind: 'domain', label: 'commerce', href: '', services: 4 }, { key: 'service:orders', kind: 'service', label: 'orders', href: '', domain: 'commerce' }] } as never);
     show(mapAnswer(), attention(), '#/', full);
     const q = document.querySelector('#q') as HTMLInputElement;
-    q.value = 'o'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    q.value = 'comm'; q.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 250)); flushSync();
     expect([...document.querySelectorAll('#q-list [role=option] .nm')].map((x) => x.textContent)).toEqual(['commerce', 'orders']);
     q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and Both is not pressed under ?show=all, where it leads back to the default scope (the mockup\'s ?show= carries the scope)', () => {
+  it('ends the whole fleet on the pillars with their links and More details, and Both is not pressed under ?show=all, where it leads back to the default scope (?show= carries the scope)', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));

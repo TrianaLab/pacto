@@ -1,4 +1,4 @@
-// The approved mockup's "acting safely" (#600, phase M2): an action button (data-act) opens a confirm dialog with the
+// The "acting safely" (#600, phase M2): an action button (data-act) opens a confirm dialog with the
 // plan and its impact; confirming writes it, with the signed-in person's identity, and a toast offers Undo until it is
 // signed. The plan, the write and the undo are the data layer's (delivery plan, decide and cancel, block plan and
 // publish); the kit only asks and shows. Nothing is done client-side: until the data layer answers, the plan is empty

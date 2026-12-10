@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's gateBtn(): one gate on a step, its icon and short label; selecting it opens the gate's rule.
+  // gateBtn(): one gate on a step, its icon and short label; selecting it opens the gate's rule.
   import Gico from './Gico.svelte';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   let { g, r, from = '', hideLabel = false, onopen }: { g: Gate; r: Rung; from?: string; hideLabel?: boolean; onopen?: (g: Gate, r: Rung, from: string) => void } = $props();

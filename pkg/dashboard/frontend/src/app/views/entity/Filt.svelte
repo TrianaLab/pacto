@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's filt(): a search box whose text lives in the URL.
+  // filt(): a search box whose text lives in the URL.
   import { q, withQ, pathOf } from '../../kit/kit.ts';
   let { key, ph }: { key: string; ph: string } = $props();
 </script>

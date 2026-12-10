@@ -1,6 +1,6 @@
 <script lang="ts">
   import { latest } from '../../kit/resource.svelte.ts';
-  // The mockup's viewCreateInfra() as it ships (its later "one consumer path" form): use an offering in a service, step
+  // viewCreateInfra() as it ships (its later "one consumer path" form): use an offering in a service, step
   // by step. Picking the offering and its closed parameters come from the catalog: the service field suggests the
   // services a person may request for, and every parameter is a control within its schema field, checked as the server
   // checks it (the refusal code shows inline). Review the change previews the contract change from the server's snippet
@@ -31,7 +31,7 @@
   let { off, picker, name, route }: { off: Off | null; picker: PickPage | null; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
   const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', null, 'See evidence', null];
-  // the service the request is for: the address's, else the first choice (yours first), as the mockup starts on one
+  // the service the request is for: the address's, else the first choice (yours first)
   let mineFirst = $state('');
   $effect(() => { if (!route.query.get('svc')) untrack(() => serviceChoices('').then((l) => (mineFirst = l[0]?.n ?? ''), () => {})); });
   const svc = $derived(route.query.get('svc') || mineFirst);
@@ -73,8 +73,8 @@
   const setVal = (k: string, v: string) => (location.hash = withQ(pathOf(), { ['p.' + k]: v.trim() }));
   const cfgs = $derived(off ? configsOf(off).map((c) => ({ ...c, schema: inputSchemaOf(c.tune) })) : []);
   const checker = (ref: string) => (ref ? (values: Record<string, unknown>) => checkValues(ref, values) : null);
-  // The mockup's Environments picker: the environments the service is declared or placed in, staging first picked as the
-  // mockup's is (else the first). The values above are set once for all of them; each one picked gets its own form
+  // The Environments picker: the environments the service is declared or placed in, staging picked first
+  // (else the first). The values above are set once for all of them; each one picked gets its own form
   // ("Values in <env>"), whose tunable values go to the values file its environments[] entry names (e.<env>.<path> in the
   // address). A service in no environment keeps one set of values for wherever it runs.
   const envQ = $derived(route.query.get('env') || '');

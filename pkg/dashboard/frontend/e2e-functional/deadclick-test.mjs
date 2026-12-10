@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Every visible in-app link must navigate to its href when clicked (catches handlers that swallow clicks, e.g. a
 // closest('.pick') that ate every a.dcard.pick). Fast: one page load per route, each distinct href clicked once in-page.
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 import { chromium } from 'playwright';
 const U = process.env.U || `${ENV.PAGE}?live=0`;
 const T0 = Date.now(), BUDGET = +(process.env.BUDGET || 600000), MAXR = +(process.env.MAXR || 240); /* a fixed route count keeps coverage the same however loaded the machine is; the time budget is only a safety stop */

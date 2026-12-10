@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's showHelp: the keyboard shortcuts.
+  // showHelp: the keyboard shortcuts.
   import Dialog from './Dialog.svelte';
 </script>
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's contactLinks: an owner's contact points as real links (contactLink maps the ones a contract declares).
+  // contactLinks: an owner's contact points as real links (contactLink maps the ones a contract declares).
   let { links }: { links: { href?: string; label: string; title?: string }[] } = $props();
 </script>
 

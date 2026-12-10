@@ -11,8 +11,7 @@ import (
 )
 
 // rolloutService is the simulated service that keeps moving on Delivery's
-// map while the tab is open (#600 M8), as the approved mockup's changes do:
-// its CI publishes a new version whenever its test Stage is free, and the
+// map while the tab is open (#600 M8): its CI publishes a new version whenever its test Stage is free, and the
 // promoter carries each one region by region, test then prod-eu then
 // prod-us, one Stage at a time. Its Stages are autonomous and run no person
 // gate, so nothing waits for the reader. It takes no part in the story, and

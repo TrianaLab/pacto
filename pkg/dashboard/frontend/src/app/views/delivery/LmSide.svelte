@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The mockup's lmSide(): the temporary environments, one box beside the order, soonest to expire first, and each
-  // environment the promoter proposes from what it found (the mockup's perf box), until a person confirms it; it opens the
+  // lmSide(): the temporary environments, one box beside the order, soonest to expire first, and each
+  // environment the promoter proposes from what it found, until a person confirms it; it opens the
   // proposal's decision page, where the confirmation is.
   import { envSummary } from './delivery.ts';
   import type { Temp } from '../../data/api/delivery.ts';

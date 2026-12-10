@@ -7,7 +7,7 @@ test.describe.configure({ timeout: 120_000 });
 
 test('Settings lists the vulnerability gates the Stages declare, and opens from the advisory link', async ({ page }) => {
   const errs = await openPort(page, '#/settings?open=security');
-  // one Security group, as in the mockup: its two settings, then where the gates sit
+  // one Security group: its two settings, then where the gates sit
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
   const s = view(page).locator('details[data-sg="security"]');
   await expect(s).toHaveAttribute('open', '');

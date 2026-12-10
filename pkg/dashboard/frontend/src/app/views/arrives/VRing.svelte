@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The mockup's vRing(): the package at the centre; the revisions that carry it on a ring, grouped by where they run (a
+  // vRing(): the package at the centre; the revisions that carry it on a ring, grouped by where they run (a
   // band per group); the consumers that call them as the outer ring, the consumers it reaches. VEX not affected is muted; Unknown
-  // is hatched, never safe. Same geometry as the mockup; the labels are text nodes, never markup from the API.
+  // is hatched, never safe. Same geometry; the labels are text nodes, never markup from the API.
   import { TONE, GL, fitTxt, measure } from '../../kit/focus.ts';
   export type RingHit = { svc: string; rev: string; st: 'affected' | 'notAffected' | 'unknown'; where: 'production' | 'running' | 'none'; ver: string; on: string; owner: string; exc: boolean; why: string };
   export type RingCons = { name: string; owner: string; via: string };

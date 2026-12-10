@@ -20,7 +20,7 @@ describe('public Live Demo links open Home', () => {
   }
 });
 
-// The dashboard opens Home on the reader's team, as the approved mockup does: boot.js leaves every address as it is (the
+// The dashboard opens Home on the reader's team: boot.js leaves every address as it is (the
 // app lands a bare one on #/), so Showing starts on alice's team and moves to everything from the picker.
 describe('demo boot.js keeps the address', () => {
   const boot = readFileSync(resolve(repoRoot, 'examples/demo/boot.js'), 'utf8');

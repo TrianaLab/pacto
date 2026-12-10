@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's svcInfra(): what the service claims from the platform's offerings and the phase its provider reports.
+  // svcInfra(): what the service claims from the platform's offerings and the phase its provider reports.
   // A phase no provider reported is unknown, never ready.
   import Sw from '../../kit/Sw.svelte';
   import Term from '../../kit/Term.svelte';

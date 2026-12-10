@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewCreateService(): the first contract of a new service from a declared golden path, under your
+  // viewCreateService(): the first contract of a new service from a declared golden path, under your
   // identity. Publish asks the server for the plan (fleet-create-service), then publishes it signed by a fresh login or,
   // where the host has no signing login, saves it as a draft a person signs later (fleet-create-service-accept). Every
   // refusal shows with its code. The commands and the Code view are the server's.
@@ -32,10 +32,10 @@
   const del = $derived(gpDel(name, (t?.createdServices?.items ?? []).map((v) => v.label), t?.createdServices?.total, gp?.d.service.currentRevision?.version ?? ""));
   const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
 
-  // a name to start from, as the mockup's form starts on one: the person renames it before publishing
+  // a name to start from, as the form starts on one: the person renames it before publishing
   let svc = $state('my-service');
-  // the owner is your team, as the mockup takes it from who you are; only when Pacto cannot tell your one team does the
-  // form ask for it. The namespace is the service's name (the mockup derives it, it never asks)
+  // the owner is your team, taken from who you are; only when Pacto cannot tell your one team does the
+  // form ask for it. The namespace is the service's name
   const oneTeam = untrack(() => (scope.teams.length === 1 ? scope.teams[0] : ''));
   let owner = $state(untrack(() => scope.teams[0] ?? ''));
   let nsKept = $state('');

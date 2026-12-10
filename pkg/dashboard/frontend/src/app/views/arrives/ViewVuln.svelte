@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewVuln() (#600, M10c) on fleet-affected (515-S15): one advisory, the revisions that carry it grouped
+  // viewVuln() (#600, M10c) on fleet-affected (515-S15): one advisory, the revisions that carry it grouped
   // by where they run, their owners and consumers, what to do, the vulnerability gate into production and the table.
   // Every row is the server's verdict from signed evidence: a revision with no SBOM or no fresh scan is Unknown, never
   // safe. Pacto writes no VEX statement or notification here: each action shows the exact declaration or command and
@@ -50,7 +50,7 @@
   const owner = (it: AffectedItem) => it.owner || 'no owner declared';
   const where = (it: AffectedItem) => whereOf(it) || 'published, not deployed';
   const svcHref = (it: AffectedItem) => '#/services/' + encodeURIComponent(it.service);
-  // the rows grouped as the mockup groups them: Runs in production, Runs in <environment> for each other place, Not running,
+  // the rows grouped: Runs in production, Runs in <environment> for each other place, Not running,
   // Not affected (VEX), then Unknown by why (the first three of each reason), in that order
   const vgroups = $derived.by(() => {
     const m = new Map<string, AffectedItem[]>(); const put = (k: string, it: AffectedItem) => m.set(k, [...(m.get(k) ?? []), it]);
@@ -67,7 +67,7 @@
       edge: it.status === 'unknown' ? { label: `Unknown: ${reasonWords(it.reason)}`, style: 'dot' } : it.status === 'notAffected' ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: st(it) } })),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
   });
-  // the mockup's ring: the same revisions and consumers as the focus diagram, which draws them below 760 px
+  // the ring: the same revisions and consumers as the focus diagram, which draws them below 760 px
   const ring = $derived(S.concat(perService(unk).slice(0, 3)).map((it): RingHit => ({ svc: it.service, rev: revOf(it), st: it.status === 'unknown' ? 'unknown' : it.status === 'notAffected' ? 'notAffected' : 'affected', where: !(it.runsIn ?? []).length ? 'none' : (it.runsIn ?? []).some((r) => isProd(r.environment)) ? 'production' : 'running', ver: pkgOf(it), on: whereOf(it), owner: owner(it), exc: it.coveredBy === 'exception', why: reasonWords(it.reason) })));
   const seg = (n: number, cls: string, t: string) => ({ n, cls, t });
   const segs = $derived(c ? [seg(c.prod ?? 0, 'vl-prod', 'in production'), seg(c.run - (c.prod ?? 0), 'vl-stg', c.prod == null ? 'running, environment unknown' : 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(Math.min(c.unk, 3), 'vl-unk', 'Unknown')] : []);
@@ -88,7 +88,7 @@
   const fit = $derived(/^(svc|edge):/.test(f) ? L.find((it) => it.service === f.slice(f.indexOf(':') + 1)) : undefined);
   const dep = $derived.by(() => { if (!f.startsWith('dep:')) return null; const [cn, via] = f.slice(4).split('>'); const c0 = cons.find((x) => x.name === cn && x.via === via); const h = L.find((it) => it.service === via); return c0 && h ? { c: c0, h } : null; });
   const owners = $derived(c?.owners.length ?? 0);
-  // the Code view (the mockup's vCode): the same answer pacto fleet affected prints (JSON is YAML), read-only, beside what
+  // the Code view: the same answer pacto fleet affected prints (JSON is YAML), read-only, beside what
   // each action writes: the VEX statement, the exception's plan and the gate the Stages declare
   const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [
     { name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) },
@@ -113,7 +113,7 @@
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
   <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
-    <!-- the mockup's grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
+    <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.items.length}</span></h3><ul class="rows">{#each g.items as it (it.service)}{#if it.status === 'unknown'}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={it.status === 'notAffected' ? 'ok' : st(it) === 'err' ? 'err' : 'warn'} word={it.status === 'notAffected' ? 'not affected (VEX)' : it.status === 'underInvestigation' ? 'under investigation' : 'affected'} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · an exception covers it until ${it.exception.until}` : it.coveredBy === 'exception' ? ' · an exception covers it' : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>
   <section class="sec" aria-labelledby="v-act"><h2 class="h4" id="v-act">What to do</h2>

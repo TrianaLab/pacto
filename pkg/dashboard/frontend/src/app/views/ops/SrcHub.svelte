@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
+  // srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
   // Pacto manages, adopts, wraps or observes (TouchedLens). The Provisioning card lists the producers Pacto installs (Producers).
@@ -34,7 +34,7 @@
   const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');
   const f = $derived((p.get('focus') || '').startsWith('src:') ? p.get('focus')!.slice(4) : '');
   const K = $derived(srcModel(src));
-  // the zoom's instance list: six rows, then a search narrows the rest (the mockup's srcInstList)
+  // the zoom's instance list: six rows, then a search narrows the rest
   let iq = $state('');
   $effect(() => { void f; iq = ''; });
   const instHits = (k: SrcKind) => { const q = iq.trim().toLowerCase(); return q ? k.I.filter((x) => `${x.n} ${x.ep} ${x.scope.join(' ')}`.toLowerCase().includes(q)) : k.I; };
@@ -66,7 +66,7 @@
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
   // the touched lens (and its tab) counts what Pacto manages and observes on each cluster the inventory names, by its id (the
-  // mockup's node sub); an object whose cluster the inventory could not read lives on the cluster it reads, the hub. A
+  // node sub); an object whose cluster the inventory could not read lives on the cluster it reads, the hub. A
   // cluster no object names holds none only when the page was read whole; otherwise its count is unknown and not drawn
   // ponytail: cluster is read through a cast until the regenerated SDK names it (pkg/block TouchedObject.Cluster)
   type TN = { m: number; o: number };
@@ -85,7 +85,7 @@
     clAud = null;
     if (n) void loadCluster(n).then((r) => { if (f === 'cl:' + n && 'model' in r && r.model) clAud = r.model.aud; }, () => {});
   });
-  // the mockup's srcLines(): a line from Pacto to each group, drawn after layout and again when the page resizes
+  // srcLines(): a line from Pacto to each group, drawn after layout and again when the page resizes
   function lines() {
     zoomUnder();
     for (const m of document.querySelectorAll<HTMLElement>('#app .srcmap')) {
@@ -104,7 +104,7 @@
     // the card's heading takes focus when the card opens or changes, never on a live tick that only brings new data
     if (f && f !== focused) requestAnimationFrame(() => document.querySelector<HTMLElement>('#app #mtc-h')?.focus({ preventScroll: true }));
     focused = f;
-    // the mockup's Z_RO: the card and the nodes settle after fonts and data, so what the card covers is measured again
+    // the Z_RO: the card and the nodes settle after fonts and data, so what the card covers is measured again
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => lines());
     requestAnimationFrame(() => document.querySelectorAll('#app .src-zoom .mt-card, #app .srcmap .src-c, #app .srcmap .src-n, #app .srcmap .sm-core').forEach((x) => ro.observe(x)));
@@ -126,7 +126,7 @@
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
       {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{/if}
     {:else if f.startsWith('fed:')}{@const x = (byId.pacto?.I ?? []).find((y) => fedName(y.n) === f.slice(4))}
-      <!-- the mockup's child installation card: what the hub reads of it, read-only; what it did not read is Unknown -->
+      <!-- the child installation card: what the hub reads of it, read-only; what it did not read is Unknown -->
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(4)} <span class="more">child installation, read-only</span></h2>
       {#if x}<dl class="kv"><dt>state</dt><dd><Sw status={x.st === 'ok' ? 'ok' : 'unknown'} word={x.st === 'ok' ? 'read-only, federated' : 'Unknown'} /></dd>{#if x.ep}<dt>endpoint</dt><dd class="mono">{x.ep}</dd>{/if}<dt>last read</dt><dd>{x.read ? ago(x.read) : 'Unknown'}</dd>{#if x.why}<dt>why</dt><dd>{x.why}</dd>{/if}</dl>
       {:else}<p class="more">Pacto reads no installation called {f.slice(4)}.</p>{/if}
@@ -146,10 +146,10 @@
 {/snippet}
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
-<!-- the mockup's second action group: What Pacto found at install sits on its own line -->
+<!-- the second action group: What Pacto found at install sits on its own line -->
 <PageHeader title="Data sources" n="{conn} of {plural(K.length, 'kind')} connected{frame.sources ? ` · ${frame.sources.current} of ${frame.sources.total} sources current` : ''}" asOf={src.providers.meta.asOf} {actions} purpose="Where this knowledge comes from.">{#snippet actions2()}<a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}</PageHeader>
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
-<!-- one suggestion, as the mockup draws it: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
+<!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev?.revisions ?? 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{fmt(ev.scanned)} of {fmt(n)}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{Object.entries(ev.unknownByReason ?? {}).map(([r, k]) => `${k} ${r}`).join(', ') || 'none'}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}

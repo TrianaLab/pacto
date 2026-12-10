@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewFeed(): every change in your scope over a window, filtered by type and paged; the counts per type and
+  // viewFeed(): every change in your scope over a window, filtered by type and paged; the counts per type and
   // the hidden count are the server's, so a change you may not see is counted, never named. A window the dashboard does
   // not fully remember says so, and so does a delivery history it could not read.
   import PageHeader from '../../PageHeader.svelte';

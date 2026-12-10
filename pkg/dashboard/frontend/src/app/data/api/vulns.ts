@@ -90,7 +90,7 @@ export function vCount(a: ProductAffected): Counts {
   return { aff: A.length, run: A.filter((it) => (it.runsIn ?? []).length).length, prod: known ? A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length : null, none: A.filter((it) => !(it.runsIn ?? []).length).length,
     vex: L.filter((it) => it.status === 'notAffected').length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
 }
-// vLine: the mockup's summary line over the answer
+// vLine: the summary line over the answer
 export function vLine(a: ProductAffected): string {
   const c = vCount(a);
   return `${plural(c.aff, 'service')} affected, ${c.prod == null ? `${c.run} running` : `${c.prod} in production`}${c.vex ? `; ${c.vex} not affected (VEX)` : ''}${c.unk ? `; ${plural(c.unk, 'revision')} Unknown (no SBOM or no fresh scan)` : ''}`;

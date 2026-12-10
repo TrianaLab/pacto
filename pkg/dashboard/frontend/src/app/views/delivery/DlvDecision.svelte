@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DAY2 } from '../entity/OpsGroup.svelte';
-  // The mockup's viewDecision (its decision-page wrapper): where the change sits on its ladder, the facts it rests on,
+  // viewDecision (its decision-page wrapper): where the change sits on its ladder, the facts it rests on,
   // then the action, the facts right above the buttons. Approve, Hold and Withdraw go through the kit's confirm and
   // undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it for a person.
   import Crumb from '../../kit/Crumb.svelte';
@@ -18,7 +18,7 @@
   const spec = $derived(D && promptOf(decSpec({ title: D.title, ev: D.facts.map(([k, v]) => `${k}: ${v}`).join('; '), why: D.whyYou, act: D.acts[0]?.[0], outcome: D.acts[0]?.[1], cmd, mcp: D.op ? 'pacto_delivery_get' : 'pacto_delivery_inbox' })));
   // the Code view: the Operation as the server answered it
   const code = $derived<CodeSpec | null>(D && (D.code ?? (D.op && { title: D.name, ref: `the Operation ${D.ns}/${D.name}`, ...(D.op.spec.intentDigest ? { digest: D.op.spec.intentDigest } : {}), cmd: `pacto delivery get ${D.name} -n ${D.ns}`, mcp: 'pacto_delivery_inbox', files: [{ name: `${D.name}.yaml`, kind: 'Operation', text: toYaml({ apiVersion: 'delivery.pacto.trianalab.io/v1', kind: 'Operation', metadata: { name: D.op.metadata.name, namespace: D.op.metadata.namespace }, spec: D.op.spec, status: { phase: D.op.status.phase, outcome: D.op.status.outcome, question: D.op.status.question } }).trimStart(), nodiff: true }] })) || null);
-  // Withdraw request in the delete-lifecycle dialog (the mockup's delItems/delDialog row for a decision): plan, impact, the
+  // Withdraw request in the delete-lifecycle dialog: plan, impact, the
   // change as Code, then the kit's confirm and undo window; the Operation is deleted (delivery-cancel) once the window ends.
   const USES = ['the request closes; nothing promotes', 'the signed record shows who withdrew it'];
   const delCode = $derived(D && code ? `# withdraw request ${D.name}: the Operation is deleted\n${code.files[0].text}\n# the same through the CLI and MCP (one write path)\npacto delivery cancel ${D.name} -n ${D.ns}\npacto_delivery_cancel ${JSON.stringify({ namespace: D.ns, name: D.name })}` : '');

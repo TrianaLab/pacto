@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's offPicker(): every offering a service could use, the ones it may use first, each other one with why
+  // offPicker(): every offering a service could use, the ones it may use first, each other one with why
   // not. Search narrows the list in place. The groups are what the catalog read knows: declared offerings the viewer may
   // consume, declared ones they may not and inferred ones that wait for review.
   // A catalog of more declared offerings than one page holds states its total and pages (?pk=); search narrows the page.

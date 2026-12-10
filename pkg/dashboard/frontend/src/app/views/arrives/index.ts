@@ -1,5 +1,5 @@
 // The area module the router loads for build, welcome, settings, vulnerabilities and repositories (#600, M10): the
-// mockup's router lines for each, drawing its view with what data/api/arrives.ts read for the address.
+// router lines for each, drawing its view with what data/api/arrives.ts read for the address.
 import ViewBuild from './ViewBuild.svelte';
 import CfChooser from './CfChooser.svelte';
 import CfView from './CfView.svelte';

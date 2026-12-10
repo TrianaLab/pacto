@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's tokDialog(): one change, the ladder it follows, why it is where it is, its facts and, when it waits for
+  // tokDialog(): one change, the ladder it follows, why it is where it is, its facts and, when it waits for
   // you, your actions.
   import LadLine from './LadLine.svelte';
   import { TKG, type MapX } from './delivery.ts';

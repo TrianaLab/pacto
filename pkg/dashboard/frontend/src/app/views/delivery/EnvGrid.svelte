@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's envGrid(): an environment's targets grouped by the org's label, with a find box that filters in place.
+  // envGrid(): an environment's targets grouped by the org's label, with a find box that filters in place.
   import EnvChip from './EnvChip.svelte';
   import { targetGroups } from './delivery.ts';
   import type { Target } from '../../data/api/delivery.ts';
@@ -7,7 +7,7 @@
   let { id, envs, env = null, own = false }: { id: string; envs: Target[]; env?: { name: string; prov: string } | null; own?: boolean } = $props();
   let s = $state('');
   const byOwn = (ts: Target[]) => { const m = new Map<string, Target[]>(); for (const e of ts) (m.get(e.group) || m.set(e.group, []).get(e.group)!).push(e); return [...m]; };
-  // the find box hides what does not match, as the mockup's does: every chip stays in the page, so a control in it keeps its place
+  // the find box hides what does not match: every chip stays in the page, so a control in it keeps its place
   const hit = (e: Target) => !s.trim() || e.name.includes(s.trim().toLowerCase());
   const groups = $derived(own ? byOwn(envs) : targetGroups(envs));
 </script>

@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-  // The mockup's pagedList(): a list a page at a time with the pager under it. Items are either the whole list (sliced
+  // pagedList(): a list a page at a time with the pager under it. Items are either the whole list (sliced
   // here) or one page the server already cut (total says how many there are). The row gets each item and its index in
   // the whole list.
   import type { Snippet } from 'svelte';

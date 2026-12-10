@@ -2,7 +2,7 @@
 
 Found on feat/600-dashboard at 07ce30f63, re-run and split per assertion on 2026-12-02 after merging feat/600-dashboard at 480e98297 (the rich WASM demo, `make -C examples/demo build`). The checks run them as
 expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, the crawler through
-`known-defects.yaml` (`crawler:` for crawler failures, `asymmetry:` for the controls `asym.mjs` finds the mockup and the real build do not share; its list is `.out/asymmetry.txt`). Fixing a defect turns its check green with a "fixed" note; then delete its row here, its
+`known-defects.yaml` (`crawler:` for crawler failures, `asymmetry:` for the controls `asym.mjs` finds the baseline and the page do not share; its list is `.out/asymmetry.txt`). Fixing a defect turns its check green with a "fixed" note; then delete its row here, its
 `known-defects.yaml` entry and the `known()` wrapper. Ids are never reused. A row is one missing control or behaviour; a coarse finding is split into `D-nn.k` rows, one per check, so a partial fix turns exactly its own checks green. `gate.mjs` fails on a known() or known-defects.yaml id with no row here, and on a row nothing checks.
 
 | id | area | defect | found by |
@@ -33,7 +33,7 @@ a finding a journey title names that is neither in a row nor here.
 - [home-18] Grouped by Team and fitted, every team bubble carries its whole title, wrapped after a space or a dash when it is too wide: audit `[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles`.
 - [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
 - [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
-- [contracts-03] The default Compare (running against latest) draws its changes as the mockup's chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
+- [contracts-03] The default Compare (running against latest) draws its changes as chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
 - [contracts-04] Every option of the version picker is unique and opens a compare: invariants `[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare`.
 - [contracts-05] Every version the Audit log's publishes name opens its revision: invariants `[UC-CONTRACT] edge: every version the Audit log names opens its revision`.
 - [contracts-06] The history strip starts and ends where the window does: audit `[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history`.

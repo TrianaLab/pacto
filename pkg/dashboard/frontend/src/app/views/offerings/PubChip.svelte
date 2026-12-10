@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's pubChip(): how an offering reached the catalog. An inferred one is marked and never requestable; a
+  // pubChip(): how an offering reached the catalog. An inferred one is marked and never requestable; a
   // declared one names who accepted it, or its owner when the viewer cannot read its acceptance.
   import type { Off } from '../../data/api/offerings.ts';
   let { o }: { o: Off } = $props();

@@ -41,7 +41,7 @@ describe('home data: the change feed', () => {
     // chosen teams go out as owner keys, a key of the reader's own kept as it is
     location.hash = '#/?show=ana,orders,inst:eu';
     expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'dri:ana,team:orders' });
-    // the mockup's "me" is the reader's first team, never the API's me (only what names the person)
+    // the "me" is the reader's first team, never the API's me (only what names the person)
     location.hash = '#/';
     expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
     // the map lens shares ?show=; expected is no team
@@ -49,7 +49,7 @@ describe('home data: the change feed', () => {
     expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
   });
 
-  it('maps the API hrefs onto the mockup scheme and leaves an entity with no page without a link', () => {
+  it('maps the API hrefs onto the dashboard scheme and leaves an entity with no page without a link', () => {
     expect(hrefOf('/fleet/owners/team-a')).toBe('#/owners/team-a');
     expect(hrefOf('/fleet/revisions/x')).toBe('#/');
     expect(hrefOf('/fleet/externals/stripe')).toBe('#/externals/stripe');
@@ -121,7 +121,7 @@ describe('home data: sections', () => {
     expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });
   });
 
-  it('opens the bare range alias of the mockup on the first dependency outside its range, and reads its callers by service key', async () => {
+  it('opens the bare range alias on the first dependency outside its range, and reads its callers by service key', async () => {
     const range = { category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
     expect(drillItems('range', [range])).toMatchObject({ svc: 'billing', dim: 'deps', items: [range] });
     expect(drillItems('range', [])).toBeNull();
@@ -142,7 +142,7 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
-    // the palette's commands (the mockup's paletteIndex actions) stay, the hits follow them
+    // the palette's commands stay, the hits follow them
     expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
     vi.useRealTimers();

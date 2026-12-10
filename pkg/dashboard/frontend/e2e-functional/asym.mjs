@@ -1,10 +1,10 @@
-// Asymmetry report (#600 M12b). For each parity route the crawler checked, it diffs the approved mockup's controls
-// (controls-baseline.json) with the real build's (the crawler's .out/crawl-real-*.json) and lists:
-//   missing  a control the mockup has that the real build lacks
+// Asymmetry report (#600 M12b). For each parity route the crawler checked, it diffs the baseline's controls
+// (controls-baseline.json) with the page's (the crawler's .out/crawl-real-*.json) and lists:
+//   missing  a control the baseline has that the page lacks
 //   copy     a missing control paired with a real control of the same kind whose label differs (different copy)
 //   effect   a control both have whose effect differs: navigates vs acts in place, downloads, disabled, does nothing,
-//            a field the mockup edits or that suggests there and does not on the real build
-//   extra    a control the real build has that the mockup does not
+//            a field the baseline edits or that suggests there and does not on the page
+//   extra    a control the page has that the baseline does not
 // Widths are folded: an item is "<route> <type> <key>" with the widths it was seen at. Every item must be covered by
 // an entry of known-defects.yaml `asymmetry:`, a regex over that line naming either a DEFECTS.md row (defect: D-nn)
 // or a use case whose journeys assert the control (spec: UC-...). An item with neither fails the run.
@@ -28,27 +28,27 @@ if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
   if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
-  // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data, as the mockup's rows,
+  // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data,
   // whose counts and versions fold them into <data rows>
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
   // an entity page's Audit log draws the Chain only when the newest object about it was published or imported (the
-  // mockup's audSection rule, the build's AuditSection): the demo's newest object about a service is its publish, the mockup's
-  // fleet's is not, so its blocks are the fleet's data where the mockup's route draws no Chain at all (D-103)
-  // ponytail: presence-only, the Chain's own controls are compared on the routes whose mockup draws one (cluster, source)
+  // baseline's audSection rule, the build's AuditSection): the demo's newest object about a service is its publish, the baseline's
+  // fleet's is not, so its blocks are the fleet's data where the baseline's route draws no Chain at all (D-103)
+  // ponytail: presence-only, the Chain's own controls are compared on the routes whose baseline draws one (cluster, source)
   // The Audit log's own Chain view (audit*) is no entity page, and a ghost (a referrer whose subject the read lacks) is
   // drawn by both whatever block is newest, so neither is skipped
   if (!/^audit/.test(x.route) && !/\bch-ghost\b/.test(x.sel || '') && /\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
   ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens, envs: x.envs });
 }
-// Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
-// each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
+// Controls whose label is the fleet's data cannot be matched one by one between the baseline's fleet and the demo's, so
+// each route folds them into one class per kind, compared by presence:
 //   <data rows>       links labelled by entity names, versions or counts (a row of a list, a node of a figure), and
 //                     buttons labelled by a digest or a bare name
 //   <agent prompts>   every "Agent prompt: …" button and its editable prompt text (the prompt names the fleet's data)
 //   <problem marks>   the ▲ ? ✕ ✓ marks and their explanation text
 // ponytail: presence-only for these classes; compare counts if a route ever loses half its rows silently
 //   environment and ladder names, in the ladder controls ("Gate into edge: waves", "Move dev later", "Open the web
-//                     ladder", a bare "staging" chip), become <env>: the mockup's ladders are not the demo's
+//                     ladder", a bare "staging" chip), become <env>: the baseline's ladders are not the demo's
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
 const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 // a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
@@ -57,8 +57,8 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // "N change(s) · N target(s)" (the narrow layout's environment rows), "the N consumer(s)", "N parameter(s)" and a contract's
 // "N interface(s) · N operation(s)" count the fleet's data: the
 // plural follows the count
-// a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
-// a readiness gate names the minimum of its Stages, one (the mockup's "readiness 75") or a range over them ("readiness
+// a date names the fleet's clock: the baseline's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
+// a readiness gate names the minimum of its Stages, one or a range over them ("readiness
 // 80–90"): the fleet's data
 // a Build map station counts its offerings and ladders ("1 offering · 2 ladders"); on a narrow screen it names its
 // ladders instead, the fleet's ("test → prod, edge-cluster/staging → prod"): <ladders>. Its ✕ refusal mark follows the
@@ -66,7 +66,7 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // a list of names the crawler took for the fleet's data ("apply to eu-prod and us-west", the demo's one "apply to prod-eu")
 // is one name: how many clusters a placement spans is the fleet's data
 // a folded gate chip on a Delivery step adds ", N changes waiting" only when changes wait at that step (MetroCore's fold,
-// as the working mockup's): whether any wait is the fleet's state, so the chip is one control with or without it
+// as the baseline's): whether any wait is the fleet's state, so the chip is one control with or without it
 const counts = (k) => k.replace(/^button:Audit log(# events? )?about /, 'button:Audit log about ').replace(/\b(toggle|text):[a-z0-9*-]+ \(control plane\)/, '$1:<hub> (control plane)').replace(/select:(\S+) on \S+ binds to/, 'select:$1 on <cluster> binds to').replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
@@ -88,7 +88,7 @@ const isoModel = (l) => ISO_RES.some(([w, re]) => re.test(l) && (/[(:]/.test(w) 
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
-  // a federated installation's node reads its name, its state mark and the words "read-only, federated": the mockup's name
+  // a federated installation's node reads its name, its state mark and the words "read-only, federated": the baseline's name
   // folds to *, the demo's retail stays a word, so one class for the node
   if (k === 'button' && !key.includes(' > ') && /^[a-z0-9*-]+[✓?▲✕]\*, federated$/.test(l)) return 'button:<installation>, federated';
   if (ENV_MAP && k === 'button' && (l === '*' || l === 'Why *?')) return key.replace(/^button:(Why )?\*/, 'button:$1<env>');
@@ -97,20 +97,20 @@ const fold = (key0) => {
   // "Service *, Needs attention", "Environment *, now: Select to open this Stage", "Gate check +#"): a node of a figure,
   // as the 2D figure's links it stands in for, so a row of the fleet's data
   if (k === 'button' && !key.includes(' > ') && (isoModel(l) || /, (OK|Needs attention|Unknown|Breaking)$/.test(l) || /^(Environment \S+(, (reached|now|ahead))?(: |$)|(Next gate|Gate) |# more clusters in )/.test(l))) return 'link:<data rows>';
-  // the map toolbar's #only-problems reads "Only problems" on both; the mockup's page links an address with problems= in it,
+  // the map toolbar's #only-problems reads "Only problems" on both; the baseline's page links an address with problems= in it,
   // so the crawler took the word for an entity name and recorded "Only *": product copy, never a row of the fleet
   if (k === 'button' && !key.includes(' > ') && l === 'Only *') return 'button:Only problems';
-  // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
+  // the control plane's node names the fleet's hub: the baseline's hub, the demo's production (names.mjs maps the hub by id)
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   // a Data sources map node reads its kind, then the state, counts and age of what it read: the fleet's data, so one
-  // control per kind ("Argo CD · 2✕Refused: ApplierOverlap▲1 connected" on the mockup, "Argo CD✓1 connected" here)
+  // control per kind ("Argo CD · 2✕Refused: ApplierOverlap▲1 connected" on the baseline, "Argo CD✓1 connected" here)
   { const m = k === 'button' && !key.includes(' > ') && l.match(SRC_NODE); if (m) return 'button:<source> ' + m[1]; }
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // an offering chip's × names the offering and where it is available or bundled (an environment, a golden path): the
   // fleet's offerings, one class with the dialog it opens
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
-  // a block's published version row names its version (the mockup's numbers, the demo's check-N), its date, signer and
+  // a block's published version row names its version, its date, signer and
   // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them)
   if (k === 'button' && !key.includes(' > ') && /^\*@(?!settings-)[a-z-]*#published · /.test(l)) return 'button:<published versions>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
@@ -132,17 +132,17 @@ const fold = (key0) => {
   if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\bsha#|\*#[a-f]{2,}\b/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
-  // a README badge's Markdown names the host that serves it, the fleet's data like a copied URL: the mockup's
+  // a README badge's Markdown names the host that serves it, the fleet's data like a copied URL: the baseline's
   // pacto.acme.io, the demo's own address; its alt text stays
   if (k === 'button' && !key.includes(' > ') && /^Copy \[!\[[^\]]*\]\(/.test(l)) return 'button:' + l.match(/^Copy \[!\[[^\]]*\]\(/)[0] + '*';
   if (key.includes(' > ')) return key;
-  // a finding row names its code and environment, the fleet's findings: the mockup's CONFIG_KEY_UNKNOWN in staging, the
+  // a finding row names its code and environment, the fleet's findings: the baseline's CONFIG_KEY_UNKNOWN in staging, the
   // demo's INTERFACE_ABSENT in staging; a figure wraps a long code after an underscore, so its text may hold a space there
   if (k === 'link' && /^[A-Z][A-Z0-9]*(_ ?[A-Z0-9]+)+ in ?[a-z]/.test(l)) return 'link:<data rows>';
   const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
-  // a Stage history link opens with the Stage's environment, the mockup's "Production", the demo's "prod"
+  // a Stage history link opens with the Stage's environment, the baseline's "Production", the demo's "prod"
   if (k === 'link' && /^\S+ Stage history: what ran when$/.test(l)) return 'link:<env> Stage history: what ran when';
-  // the further Stage links name only the environment: the mockup's capitalised "Staging", the demo's "test" (already <env>)
+  // the further Stage links name only the environment: the baseline's capitalised "Staging", the demo's "test" (already <env>)
   if (k === 'link' && /^(Staging|Production)$/.test(l)) return 'link:<env>';
   if (k === 'link' && /[*#]/.test(l)) return 'link:<data rows>';
   if (k === 'button' && /[*#]/.test(l) && words.length < 2) return 'button:<data rows>';
@@ -151,13 +151,13 @@ const fold = (key0) => {
 const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'external', 'download'];
 // a class folds a control and the controls of what it opens (a mark and its dialog's Close); on a tie the control itself
 // stands for the class, so what it opens is compared
-// keys in one order on both sides, so a tie picks the same control of a class on the mockup and the real build
-// what a real class opens is what any of its members opens (titles, buttons and headings together), so the mockup's
-// member that stands for the class is matched whichever demo row the page's order puts first (the mockup's order of its
+// keys in one order on both sides, so a tie picks the same control of a class on the baseline and the page
+// what a real class opens is what any of its members opens (titles, buttons and headings together), so the baseline's
+// member that stands for the class is matched whichever demo row the page's order puts first (the baseline's order of its
 // fleet's rows is not the demo's)
 const union = (a, b) => (!a ? b : !b ? a : { title: a.title, titles: [...new Set([...(a.titles || [a.title]), ...(b.titles || [b.title])])], buttons: [...new Set([...a.buttons, ...b.buttons])], headings: [...new Set([...a.headings, ...b.headings])] });
 // on an environment map (each node has its "Why <env>?" button) a node named by a word the crawler took for the fleet's data
-// ("*": the mockup's production, the demo's edge-cluster/staging, both linked elsewhere on the page) is an environment
+// ("*": the baseline's production, the demo's edge-cluster/staging, both linked elsewhere on the page) is an environment
 // node like the others, one <env> class with them, never a row of a list
 let ENV_MAP = false;
 const merge = (d, all) => { ENV_MAP = Object.keys(d).some((k) => /^button:Why \S+\?$/.test(k)); const o = {}, op = {}; for (const [k, v] of Object.entries(d).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) { const f = fold(k); if (f === k) { o[k] = v; continue; } if (!k.includes(' > ')) op[f] = union(op[f], v.opens); const c = o[f], r = RANK.indexOf(cls(v.eff)), rc = c ? RANK.indexOf(cls(c.eff)) : -1, sub = k.includes(' > '); if (!c || r > rc || (r === rc && c.sub && !sub)) o[f] = { ...v, editable: undefined, suggest: undefined, sub }; } if (all) for (const f of Object.keys(op)) if (op[f] && o[f]) o[f].opens = op[f]; return o; };
@@ -181,20 +181,20 @@ const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(
   return b.every((y, i) => { const x = a[i]; return x === y || x === '*' || y === '*' || (a[i - 1] === '#' && x.replace(/s$/, '') === y.replace(/s$/, '')) || (i === n && cut(x, y)); }); };
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 
-// what a control opens names the fleet's data too (the mockup's billing and dev → staging, the demo's own services and
+// what a control opens names the fleet's data too (the baseline's billing and dev → staging, the demo's own services and
 // test → prod): environment names and the words the crawler took for data (*) match any one word, on either side, and a
 // long label matches without its last few characters (cut at 48 before a name was folded to *, so its folded length varies)
 const VOCAB = /^(the|a|an|and|or|of|in|on|to|for|by|with|all|every|its|this|that|no|not|new|claim|claims|stage|stages|cluster|clusters|service|services|contract|contracts|offering|offerings|team|teams|owner|owners|environment|environments|revision|revisions|version|versions|change|changes|gate|gates|ladder|ladders|target|targets|domain|domains|person|people|agent|agents|path|paths|template|templates|source|sources|record|records|policy|operation|operations|consumer|consumers|provider|providers|registry|repository|plan|draft|drafts|request|requests|approval|approve|reject|publish|delete|retire|deprecate|rollback|restore|scale|pause|resume|open|close|copy|code|prompt)$/;
 // the crawler folds a fleet name inside a dotted or slashed value before the value itself, so the same value folds to
-// another shape by which of its parts some link names (the mockup's spiffe://*.*/*, its acme a publisher link; the
-// demo's spiffe://*/*/sa/*, its payments a team link; the mockup's app.*.enabled, the demo's app.queue.enabled folded
+// another shape by which of its parts some link names (the baseline's spiffe://*.*/*, its acme a publisher link; the
+// demo's spiffe://*/*/sa/*, its payments a team link; the baseline's app.*.enabled, the demo's app.queue.enabled folded
 // whole to *): a chain holding a * is one *
 const coarse = (x) => x.replace(/[\w*#]+(?:[-.@/][\w*#]+)+/g, (c) => (c.includes('*') ? '*' : c));
 const same = (a, b) => {
   if (a === b) return true;
   // a fold whose list is empty says "none" where one that lists says how many ("What Pacto cannot see# limitation"): the
   // count is the fleet's data
-  // a target's label may carry where it runs in parentheses (the mockup's "production (eu-prod-dev)"): the fleet's names
+  // a target's label may carry where it runs in parentheses (the baseline's "production (eu-prod-dev)"): the fleet's names
   const n = (x) => x.replace(/^(Why is \S+) \([^)]*\) here\?$/, '$1 here?').replace(/readiness #–#/g, 'readiness #').replace(ENV, '*').replace(/(?<=[a-z])none$/, '# *');
   const re = (x) => { const cut = x.length >= 36 && cutOk(x), c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
   const A = n(a), B = n(b);
@@ -205,7 +205,7 @@ const same = (a, b) => {
   const pre = (x) => new RegExp('^' + x.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S*'));
   const [s1, l1] = A.length <= B.length ? [A, B] : [B, A];
   if (s1.length >= 20 && cutOk(s1) && pre(s1).test(l1)) return true;
-  // one service name the crawler did not take for data (the mockup's payments, the demo's receipts): the same copy with one
+  // one service name the crawler did not take for data: the same copy with one
   // other lower-case name in it, never its first word
   const x = A.split(' '), y = B.split(' '), d = x.map((w, i) => (w === y[i] ? -1 : i)).filter((i) => i >= 0);
   // the product's own nouns are copy, never a fleet's name: "Open the cluster" and "Open the stage" differ
@@ -217,7 +217,7 @@ dropNotInChart(MOCK);
 const items = new Map(); // line -> Set(widths)
 const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
 const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();
-// an offering request's values form names each field by the offering's parameter, the fleet's data (the mockup's
+// an offering request's values form names each field by the offering's parameter, the fleet's data (the baseline's
 // postgresql sets size, storageGiB and backupRetentionDays, the demo's size, storageGi, highAvailability and
 // backups.retentionDays): its fields of one kind are one class, compared by presence and by whether they edit
 const PARAMS = /^(offering-create|x-request-step\d)$/;
@@ -234,59 +234,59 @@ for (const rk of Object.keys(REAL).sort()) {
   // (a label cut at 48 characters is compared without its last few, which the longer word pushed out)
   const wild = (k, cut) => new RegExp('^' + (cut ? k.slice(0, -8) : k).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$'));
   // an environment chip whose word the crawler took for the fleet's data (its own href carries it, ?env=test) is still an
-  // environment chip: a bare * whose real label is an environment name pairs with the mockup's <env>
+  // environment chip: a bare * whose real label is an environment name pairs with the baseline's <env>
   const ENV1 = new RegExp('^(?:' + ENV.source + ')$');
   const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && [v.label || '', ...(v.envs || [])].some((l) => ENV1.test(l)));
-  // the mockup's control whose name the crawler kept (its fleet's bucket, a claim no link of that page names) and whose
+  // the baseline's control whose name the crawler kept (its fleet's bucket, a claim no link of that page names) and whose
   // class it folded too (Delete claim *, from a claim a link does name): the fleet has more such rows than the demo, and
   // the class both draw is compared below
   const inClass = (k) => Object.keys(m).some((c) => c !== k && c.includes('*') && c.split(' > ')[0].replace(/^[a-z-]+:|[*#\s]/g, '') && c in r && kindOf(c) === kindOf(k) && wild(c).test(k));
-  // a control paired with its twin keeps the pairing for what it opens: the mockup's Delete claim postgresql (a claim no link
+  // a control paired with its twin keeps the pairing for what it opens: the baseline's Delete claim postgresql (a claim no link
   // of that page names) and the demo's Delete claim objectstore (folded to *) open the same dialog, whose Close is no copy
   const twins = new Map();
   for (const k of missing) { // sorted: a parent comes before what it opens
     if (envChip(k) || inClass(k)) continue;
-    // a pager is drawn when the fleet's list outgrows a page: the mockup's longer list pages where the demo's shorter one
+    // a pager is drawn when the fleet's list outgrows a page: the baseline's longer list pages where the demo's shorter one
     // does not (the same rule as an extra pager below)
     if (/^button:(Next page|Previous page|Page #)$/.test(k)) continue;
     // the same control under the same parent whose label differs only in the fleet's data (a name, a cut, an environment)
     const twin = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && (pre(e) === pre(k) || pre(e) === twins.get(pre(k))) && same(label(k), label(e)));
     if (twin) { used.add(twin); twins.set(k, twin); continue; }
-    // the same value class the real build draws too (its own value folded whole to the * this one's chain folds to)
+    // the same value class the page draws too (its own value folded whole to the * this one's chain folds to)
     if (label(k).includes('*') && coarse(label(k)) !== label(k) && fold(`${pre(k) ? pre(k) + ' > ' : ''}${kindOf(k)}:${coarse(label(k))}`) in r) continue;
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
-    // two promoter gates of the fleet's own types paired by their likeness (the mockup's impact into production, the
+    // two promoter gates of the fleet's own types paired by their likeness (the baseline's impact into production, the
     // demo's soak into prod): each fleet gates its own environments, as an extra gate below
     const pg = (x) => /^button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(x.split(' > ').pop());
     if (best && pg(k) && pg(best)) { used.add(best); continue; }
-    // a dialog's furniture (Close, Code) under a control the real build lacks: the missing control is reported itself,
+    // a dialog's furniture (Close, Code) under a control the page lacks: the missing control is reported itself,
     // and the same button under another dialog is no copy of it
     if (best && k.includes(' > ') && (label(k) === label(best) || [k, best].every((x) => /^Agent prompt: /.test(label(x)))) && !(pre(k) in r)) { used.add(best); add(route, 'missing', k, w); continue; }
     if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
-  // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
+  // the baseline's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
   // with the same copy and a real word there is the same control, not an extra (a pattern with no copy besides * never pairs)
   const raw = Object.keys(MOCK[rk] || {}).filter((k) => k.includes('*') && !k.includes(' > ') && fold(k) !== k && label(k).replace(/[*#\s]/g, ''));
   const sameCopy = (e) => raw.some((k) => kindOf(k) === kindOf(e) && wild(k, label(k).length >= 48).test(e));
-  // a gate the demo's Stages declare and the mockup's ladders do not (a promoter gate type, and what its mark opens) is the
+  // a gate the demo's Stages declare and the baseline's ladders do not (a promoter gate type, and what its mark opens) is the
   // fleet's data: each fleet gates its own environments
-  // a pager is drawn when the fleet's list outgrows a page (the mockup's pagedList, the same page sizes): the demo's longer
-  // list pages where the mockup's shorter one did not
+  // a pager is drawn when the fleet's list outgrows a page: the demo's longer
+  // list pages where the baseline's shorter one did not
   const pager = (e) => /^button:(Next page|Previous page|Page #)$/.test(e);
-  // only on a route where the mockup draws gates too: a gate on a page whose mockup draws none is a real extra
+  // only on a route where the baseline draws gates too: a gate on a page whose baseline draws none is a real extra
   const gated = Object.keys(m).some((k) => /^button:Gate into <env>: /.test(k));
   const fleetGate = (e) => gated && /^(button:.+? > )?button:Gate into <env>: (check|impact|readiness|person|verify|soak|vulnerabilities)\b/.test(e);
-  // a control whose click failed on the mockup recorded nothing under it: what the real one opens cannot be extra
-  // (the mockup's key may name with * what the real one folds to <env>: "*/*", "<env>/<env>")
+  // a control whose click failed on the baseline recorded nothing under it: what the real one opens cannot be extra
+  //
   const star = (x) => x.replace(/<env>/g, '*');
   const blind = (e) => e.includes(' > ') && Object.entries(MOCK[rk] || {}).some(([mk, v]) => v.eff === 'error' && (mk === pre(e) || star(mk) === star(pre(e))));
-  // a gate block the demo's Stages run that the mockup's fleet does not (a row of the Build list, named by its type),
-  // on a list whose mockup names its own gate blocks
+  // a gate block the demo's Stages run that the baseline's fleet does not (a row of the Build list, named by its type),
+  // on a list whose baseline names its own gate blocks
   const fleetGateRow = (e) => 'link:Who approves what' in m && /^link:(check|verify|soak|vuln|vulnerabilities|budget|waves)$/.test(e); // budget and waves: the demo's progressive rollout gate
   // a Delivery step folds its gates into one chip ("N gates into <env>") only when its ladders' gates do not fit beside the
-  // stations (mtPlace, the working mockup's): how many ladders share a step is the fleet's, so on a route whose mockup draws
+  // stations (mtPlace, the baseline's): how many ladders share a step is the fleet's, so on a route whose baseline draws
   // gates the chip may be drawn by one side only; its gates are compared one by one wherever they are drawn unfolded
   const stepChip = (e) => gated && /^button:# gates into [^>]+$/.test(e);
   for (const e of extra) if (!used.has(e) && !sameCopy(e) && !fleetGate(e) && !fleetGateRow(e) && !blind(e) && !pager(e) && !stepChip(e)) add(route, 'extra', e, w);
@@ -295,13 +295,13 @@ for (const rk of Object.keys(REAL).sort()) {
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);
     // a control an earlier click replaced (a Code dialog's Download follows the file shown) was never clicked: no effect to compare
     if (b.eff === 'unexercised') continue;
-    // the mockup is one file with no docs site, so its links to the docs open its own page (the glossary's "Read more in
-    // the docs" is #/glossary there); the real build opens the docs site
+    // the baseline is one file with no docs site, so its links to the docs open its own page (the glossary's "Read more in
+    // the docs" is #/glossary there); the page opens the docs site
     const docs = ca === 'self' && cb === 'external' && /^link:Read more in the docs$/.test(k.split(' > ').pop());
-    if (ca !== 'none' && ca !== cb && !docs) add(route, 'effect', k, w, `mockup ${a.eff}, real ${b.eff}`);
-    else if (a.editable && b.editable === false && ca === cb) add(route, 'effect', k, w, 'mockup edits, real does not');
-    if (a.suggest && !b.suggest && b.editable) add(route, 'effect', k, w, 'mockup suggests, real does not');
-    // what the control opens: the mockup's dialog title, buttons and section headings (blind audit suite change 2)
+    if (ca !== 'none' && ca !== cb && !docs) add(route, 'effect', k, w, `baseline ${a.eff}, real ${b.eff}`);
+    else if (a.editable && b.editable === false && ca === cb) add(route, 'effect', k, w, 'baseline edits, real does not');
+    if (a.suggest && !b.suggest && b.editable) add(route, 'effect', k, w, 'baseline suggests, real does not');
+    // what the control opens: the baseline's dialog title, buttons and section headings (blind audit suite change 2)
     if (a.opens) {
       const o = b.opens || { title: '', buttons: [], headings: [] };
       if (!b.opens) add(route, 'missing', `${k} > opens`, w);

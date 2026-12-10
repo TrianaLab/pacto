@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lmNode(): one environment of an organization with no promotion order, its gates, targets and changes.
+  // lmNode(): one environment of an organization with no promotion order, its gates, targets and changes.
   import GateBtn from './GateBtn.svelte';
   import TokChip from './TokChip.svelte';
   import EnvDots from './EnvDots.svelte';

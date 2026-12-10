@@ -134,7 +134,7 @@ describe('the day-2 operations dialog', () => {
 });
 
 describe('backupLabel', () => {
-  it("names a backup as the mockup's Snapshot options do", () => {
+  it("names a backup as the Snapshot options do", () => {
     const now = new Date(2026, 11, 6, 9, 0);
     expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (VolumeSnapshot p-data-0600)');
     expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');

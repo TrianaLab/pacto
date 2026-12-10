@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's kind-detail History section: the Audit log filtered to the item, and the labels Pacto writes on every
+  // The kind-detail History section: the Audit log filtered to the item, and the labels Pacto writes on every
   // object it creates for it. The source annotation names the item's own reference when the fleet serves it.
   import { withQ } from '../../kit/kit.ts';
   let { kind, id, source = '' }: { kind: string; id: string; source?: string } = $props();

@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 
-// The 3D mockup copy's overlap check (iso3d-explore-assets/overlap-check.mjs, #600 M15e): every visible label of an
+// The isometric overlap check (#600 M15e): every visible label of an
 // isometric stage (node plates, conduit labels, engraved platform names and the HTML controls laid over the stage) is a
 // convex quad in screen pixels. It fails when two quads intersect, including conduit labels where several conduits run
-// together, or when a label is clipped by its stage or by the drawing area. The port adds that a label's text stays on
+// together, or when a label is clipped by its stage or by the drawing area. It also checks that a label's text stays on
 // its plate, pill or flag and clear of its state badge.
 export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promise<{ count: number; problems: string[] }> {
   return page.evaluate((tol: number) => {

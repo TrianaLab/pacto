@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // ?org=large on the map: environments from data in order, prod dots grouped, wave progress, held/unknown targets, details panel with
 // 60 grouped targets and a filter, temporary as one box, Code shows the ladder, fits without horizontal scroll at 1440 and 390, flat has no arrows.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';

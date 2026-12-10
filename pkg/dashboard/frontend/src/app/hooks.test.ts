@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { installHooks } from './hooks.ts';
 
-// Every global installHooks writes is one the mockup suite calls (vqa-routes.mjs OVERLAYS or a job's evaluate).
+// Every global installHooks writes is one the detector suite calls (vqa-routes.mjs OVERLAYS or a job's evaluate).
 describe('suite hooks', () => {
   it('writes only globals the suite calls', () => {
     const before = new Set(Object.keys(window));

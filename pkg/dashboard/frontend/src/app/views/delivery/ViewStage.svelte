@@ -1,5 +1,5 @@
 <script module lang="ts">
-  // The mockup's viewStage (#600, phase M8): one service in one environment. Where its changes come from, where it is
+  // viewStage (#600, phase M8): one service in one environment. Where its changes come from, where it is
   // placed and each target's own state, then its changes (promotions and rollbacks). Its Operations plan and propose a promotion, a
   // rollback or a day-2 operation on the Stage as you; its Agent prompt plans the same through pacto delivery plan. The page's data loads before it renders.
   import { readStage } from '../../data/api/delivery.ts';

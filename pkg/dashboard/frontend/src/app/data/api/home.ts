@@ -1,4 +1,4 @@
-// Home's data (#600, phase M4): the getters the mockup's Home, feed and drill builders read, filled from the generated SDK
+// Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
 import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
@@ -14,9 +14,9 @@ import { fmt, plural, withQ, complianceTone } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 
-// The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
+// The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 
-// The scope a read asks for, always as owner keys: the reader's team (the mockup's "me" is the first of their teams, not
+// The scope a read asks for, always as owner keys: the reader's team (the "me" is the first of their teams, not
 // the API's me, which keeps only the services naming the person), the teams they chose, or everything (fleet).
 export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
   const s = SCOPE.get();
@@ -54,7 +54,7 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
   };
 }
 
-// ── Home's sections (the mockup's homeNow, wfyMount, renderOvLead, winsOf, ovFolds and showOpts) ──
+// ── Home's sections ──
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
@@ -69,9 +69,9 @@ export type HomeExtra = {
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
   clusters: { hub: string; members: number; pending: string } | null;
-  // what the signed-in person did today, from the Audit log by actor (the mockup's Done today); no person, no list
+  // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
-  // the mockup's platformBlocks() on Home showing everything: each kind of block Build draws, built and found; null when
+  // platformBlocks() on Home showing everything: each kind of block Build draws, built and found; null when
   // Pacto reads neither the environments nor the catalog
   blocks?: { t: string; built: number; found: number }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
@@ -101,7 +101,7 @@ async function readBlocks(): Promise<HomeExtra['blocks']> {
 }
 
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
-// the action a person takes, so the button reads the mockup's per-type verb: a promote asks to confirm its placement.
+// the action a person takes, so the button reads the per-type verb: a promote asks to confirm its placement.
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
 export const decisionAction = (type: string) => (type === PROMOTE ? 'Confirm placement' : 'Approve');
@@ -160,7 +160,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   };
 }
 
-// ── The teams list and the List fold (the mockup's groupRows('team') and ovList, on the map's tallies and fleet-entities) ──
+// ── The teams list and the List fold (groupRows('team') and ovList, on the map's tallies and fleet-entities) ──
 type MapAns = Awaited<ReturnType<typeof api.fleetMap>>;
 type MapGrp = NonNullable<MapAns['groups']>[number];
 const SPECIAL_KINDS = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
@@ -192,7 +192,7 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
   };
 }
 
-// The Repositories fold (the mockup's reposFacet, 508-S9): the repositories of the address's scope with the CI that
+// The Repositories fold: the repositories of the address's scope with the CI that
 // calls Pacto in each and its last plan, filtered by a segment (?rf) and a search (?rq), and the tally the segments count.
 export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number; owners: string[] };
 export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean; asOf: string };
@@ -213,9 +213,9 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
   };
 }
 
-// ── Problems and the drill (the mockup's problemOfSvc and drillModel over fleet-attention and fleet-neighborhood) ──
+// ── Problems and the drill ──
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
-// the dimension of a finding, as the mockup's drill keys name it (checks:<service>:<dimension>)
+// the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>)
 export const DIM: Record<string, [dim: string, label: string]> = {
   'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'], health: ['health', 'Health'], 'out-of-range': ['deps', 'Dependencies in range'],
   undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
@@ -225,7 +225,7 @@ export const DIM: Record<string, [dim: string, label: string]> = {
 const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
 export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
-// payoffText: why fixing it pays, in the mockup's payoffOf words for the service, then the server's next step
+// payoffText: why fixing it pays, in payoffOf words for the service, then the server's next step
 const PAYOFF: Record<string, (n: string) => string> = {
   runtime: (n) => `Fix this so what runs matches what ${n} agreed with its callers`,
   contract: (n) => `Fix this so ${n} can publish again and its callers get checked on every change`,
@@ -235,8 +235,8 @@ export function payoffText(name: string, dim: string, pk: string, next?: string)
   const why = pk.startsWith('range:') ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
   return [why, next ?? ''].filter(Boolean).join('. ');
 }
-// problemsOf: one row per service and dimension, worst first, as the mockup's probRows reads them; the payoff (the
-// mockup's payoffOf) is the server's next step and the source that found it
+// problemsOf: one row per service and dimension, worst first, as probRows reads them; the payoff
+// (payoffOf) is the server's next step and the source that found it
 export function problemsOf(items: AttItem[]): Problem[] {
   const seen = new Map<string, Problem>();
   for (const it of items) {
@@ -254,7 +254,7 @@ export function problemsOf(items: AttItem[]): Problem[] {
 const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 'knowledge' };
 export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
   const [type, s0, d0] = key.split(':');
-  // the mockup's short alias: a bare range opens the first service with a dependency outside its range
+  // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
   if (!['checks', 'range', 'undecl', 'gap'].includes(type) || !svc) return null;
   const dim = DRILL_DIM[type] ?? d0;
@@ -263,7 +263,7 @@ export function drillItems(key: string, items: AttItem[]): { svc: string; dim: s
   return { svc, dim: dim ?? '', label: lbl, items: hit };
 }
 // The drill reads its own service's attention, not the page's: a drill opened from a link can name a service outside the
-// page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>"), as the mockup's checks
+// page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>")
 // drill does; a target Pacto cannot read adds none.
 export async function drillAttention(svc: string) {
   // a service in a domain is keyed <domain>/<name>: the name resolves to its key first
@@ -282,15 +282,15 @@ export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
     return (t?.findings?.items ?? []).slice(0, 2).map((f) => { const e = f.evidenceRefs?.items?.[0]; return { code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning', by: e?.collector || e?.source || '', at: e?.observedAt ?? '' }; });
   }).slice(0, 6);
 }
-// the drill's fleet level is the domains as discs (the mockup's fleetLevel) and Show impact names the service's Stages
+// the drill's fleet level is the domains as discs and Show impact names the service's Stages
 // (its impactLevel): the domain map and the delivery environments, each read once per snapshot
 export const drillDomains = () => cached('drill:dom', () => api.fleetMap({ groupBy: 'domain' }));
 export const drillStages = (svc: string) => readEnvironments({ service: svc });
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
-// ── The palette's index (the mockup's paletteIndex over the server's entity search) ──
-// Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under the
-// mockup's groups (PAL_G) and replace the previous search's hits. Actions and recent items stay as they are.
+// ── The palette's index ──
+// Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under its
+// groups (PAL_G) and replace the previous search's hits. Actions and recent items stay as they are.
 const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering' };
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => ({
@@ -299,7 +299,7 @@ export const paletteItem = (e: Ref): PaletteItem => ({
 });
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
-// each decision you may take, as the mockup words it ("Approve: raise ...", "Confirm placement: promote ..."); it opens
+// each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
   const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote' }));
@@ -332,7 +332,7 @@ export function installPalette(wait = 200) {
   };
 }
 
-// ── Accept range (the mockup's actionSpec/openDialog over fleet-accept, then fleet-accept-execute) ──
+// ── Accept range ──
 // accept:range:<service> plans "accept the proposed ranges" for that service; confirming signs the reviewed plan by its
 // intent digest, with the signed-in person's identity. A refusal (from the answer or an ApiError) names its code and the
 // command and MCP tool that do it instead; nothing is accepted client-side.

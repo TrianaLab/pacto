@@ -114,8 +114,7 @@ export async function suggest(text: string): Promise<Suggestion[]> {
 const rank = (vs: Svc[], nm: string) => vs.filter((v) => v.name.toLowerCase().includes(nm))
   .sort((a, b) => (a.name.toLowerCase().startsWith(nm) ? 0 : 1) - (b.name.toLowerCase().startsWith(nm) ? 0 : 1) || a.name.length - b.name.length).slice(0, 8);
 const sugOf = (v: Svc): Suggestion => ({ name: v.name, key: v.key, why: `${v.version || 'no version'} · ${v.owner || 'no owner'}` });
-// The first page of declared services, read with the page, so a typed name lists matches at once (as the mockup's
-// in-memory list does) while the server's answer for the text is on its way. A version (name@…) waits for the server.
+// The first page of declared services, read with the page, so a typed name lists matches at once while the server's answer for the text is on its way. A version (name@…) waits for the server.
 // total: how many declared services there are in all, which the field states.
 export const suggestPool = (): Promise<Svc[] & { total?: number }> => cached('chg:pool', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 200 })).then((p) => Object.assign((p.entities ?? []).map(svcOf), { total: p.total }));
 export function suggestNow(pool: Svc[], text: string): Suggestion[] | null {

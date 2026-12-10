@@ -2,7 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 // The accessibility gate for the DOCUMENTATION SITE, the counterpart to
-// the mockup suite's axe jobs (which audit the dashboard bundle). The two are separate
+// the detector suite's axe jobs (which audit the dashboard bundle). The two are separate
 // products with separate stylesheets, and the docs site had four real defects
 // no Markdown check could see: prose links distinguished from body text by
 // colour alone (2.56:1 light / 1.83:1 dark, WCAG 1.4.1), comment and variable

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's secSection(): the service's software inventory and its vulnerabilities. sec is the worst running
+  // secSection(): the service's software inventory and its vulnerabilities. sec is the worst running
   // revision's vulnerability state read from the signed SBOMs, scans and VEX statements attached to its images; with no
   // such evidence the SBOM is the current revision's own and every advisory reads unknown, which the production gate
   // never counts as safe. Rescan runs in the service's CI.
@@ -22,7 +22,7 @@
   const vulnWord = $derived(!sec ? 'vulnerabilities unknown' : sec.status !== 'scanned' ? `vulnerabilities unknown (${sec.reason || 'no reason given'})` : counts || 'no open vulnerabilities');
   const summary = $derived(sec && sec.status === 'unknown' && sec.reason === 'noSbom' ? 'Unknown: no SBOM'
     : [sec?.format || sbom ? `SBOM ${sec?.format || sbom?.format}` : '', sec || sbom ? plural(sec?.packages || sbom?.packages || 0, 'package') : '', vulnWord, scan].filter(Boolean).join(' · '));
-  // the mockup's VSEV strip and VTONE_D diagram tones: severity as colour
+  // the VSEV strip and VTONE_D diagram tones: severity as colour
   const VSEV = [['critical', 'Critical'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const;
   const VT: Record<string, string> = { critical: 'err', high: 'warn', medium: 'reference', low: 'none' };
   const vHref = (id: string) => withQ('#/vulnerabilities/' + encodeURIComponent(id), {});

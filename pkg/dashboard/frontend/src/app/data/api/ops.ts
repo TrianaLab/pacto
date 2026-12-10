@@ -23,7 +23,7 @@ export const windowOf = (w: string | null): Window => (WINDOWS.includes((w || ''
 export const readStats = (window: Window) => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.stats({ window, ...sq })); };
 
 // The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
-// one bucket of the window when week names it. Paged on the server, 25 to a page as the mockup's list.
+// one bucket of the window when week names it. Paged on the server, 25 to a page
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
@@ -39,7 +39,7 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
 }
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
-// with a cursor. A filter the mockup names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
+// with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
 export const AUD_PER = 25;
 export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
 export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['custom', 'Custom…', 0]];
@@ -89,7 +89,7 @@ export type Cost = S['Fleet.CostResult'];
 export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
 // the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
 export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
-// the grouping the address asks; with none, by service when the scope covers one team and by team otherwise (the mockup's)
+// the grouping the address asks; with none, by service when the scope covers one team and by team otherwise
 export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
 // owners: the teams the Showing filter names (none: the whole fleet you can read)
 export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d', owners: string[] = []) => cached(`cost:${by}:${window}:${owners.join(',')}`, () => api.fleetCost({ by, window, limit: 100, ...(owners.length ? { owner: owners } : {}) }));
@@ -110,18 +110,18 @@ export const readSources = () =>
 export const readEvidence = () => cached('sources:evidence', () => api.fleetOverview().then((o) => o.evidence, () => null));
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
-// ── Data sources: the mockup's model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
+// ── Data sources: the model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
 export type SrcData = Awaited<ReturnType<typeof readSources>>;
 type Caps = S['CapabilitiesOutputBody'];
 // One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
 export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string; src?: string };
 // A node of the map is a kind with its instances.
 export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; pc?: boolean };
-// The mockup's SRC_GROUPS: each role and the kinds it holds.
+// The SRC_GROUPS: each role and the kinds it holds.
 export const SRC_GROUPS: [gid: string, title: string, ids: string[]][] = [['clu', 'Clusters', ['k8s']], ['reg', 'Registry', ['oci']], ['ci', 'CI', ['ci']], ['dlv', 'Delivery', ['flux', 'argocd']], ['por', 'Portals', ['backstage']], ['prv', 'Provisioning', ['crossplane']], ['inv', 'Inventory', ['tfstate', 'cloud']], ['obs', 'Observability', ['traces', 'opencost']], ['ins', 'Pacto installations', ['pacto']]];
 // Which snapshot source kinds each node reads.
 export const KIND_OF: Record<string, string> = { kubernetes: 'k8s', 'kubernetes-workloads': 'k8s', 'kubernetes-linked': 'k8s', mesh: 'k8s', observation: 'k8s', 'target-snapshot': 'k8s', detection: 'k8s', oci: 'oci', local: 'oci', 'evidence-http': 'oci', 'backstage-catalog': 'backstage', traces: 'traces', 'otlp-receiver': 'traces', opencost: 'opencost', 'pacto-installation': 'pacto' };
-// The tools installed per cluster (the mockup's SRC_PERCL).
+// The tools installed per cluster.
 const PERCL = ['opencost'];
 const SRC_META: Record<string, [string, string]> = { k8s: ['Kubernetes cluster', 'workloads, mesh edges and egress'], oci: ['Registry (OCI)', 'contracts, blocks and evidence'], ci: ['CI', 'a plan and a publish on every push'], argocd: ['Argo CD', 'what it applies, and candidate clusters'], flux: ['Flux', 'what a Stage applies'], backstage: ['Backstage', 'catalog links and inferred owners'], crossplane: ['Crossplane', 'offerings created as cloud resources'], tfstate: ['Terraform state', 'managed cloud resources and their owners'], cloud: ['Cloud inventory', 'resources no contract declares'], traces: ['Grafana', 'observed calls between services'], opencost: ['OpenCost', 'cost per namespace, workload and label'], pacto: ['Pacto installation', 'other installations read into this one'] };
 const stOf = (s: string): SrcInst['st'] => (s === 'available' ? 'ok' : s === 'partial' || s === 'stale' ? 'partial' : 'unknown');
@@ -146,7 +146,7 @@ export function srcModel(d: SrcData): SrcKind[] {
     const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
     if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
   }
-  // the mockup's SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
+  // the SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
   // source of it reads that cluster and missing elsewhere; a source of a cluster that has not joined is listed too
   const joined = d.clusters ? [d.clusters.hub.name || 'hub', ...(d.clusters.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)] : [];
   for (const id of PERCL) {

@@ -2,13 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { appReady, loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 
-// The isometric states of the 3D mockup copy (#600 M15e, 452-post-C-dashboard.iso3d-explore.html) on the WASM demo, at
-// 1440 and 390: each draws its stage in place of the 2D figure, nothing in it overlaps or is clipped (the copy's own
-// overlap check), the Models list scrolls by wheel and keys without moving the scene, and Home's Details fades the
+// The isometric states (#600 M15e) on the WASM demo, at 1440 and 390: each draws its stage in place of the 2D figure,
+// nothing in it overlaps or is clipped (iso-overlap.ts), the Models list scrolls by wheel and keys without moving the scene, and Home's Details fades the
 // neighbourhood in over the map and back out. Overviews, owner, impact, compare and history charts stay 2D.
 
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
-// the focused entity pages whose focus figure is drawn in isometric, at their demo names (e2e-mockup/parity-map.yaml)
+// the focused entity pages whose focus figure is drawn in isometric, at their demo names (e2e-functional/route-map.yaml)
 const PAGES = [
   '#/services/payments-reconciler', '#/services/payments-reconciler/contract', '#/services/payments-reconciler/v/2.0.0', '#/stages/payments/prod',
   '#/offerings/postgresql', '#/golden-paths/http-service', '#/domains/payments', '#/clusters/eu-prod', '#/externals/stripe',

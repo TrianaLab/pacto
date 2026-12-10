@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
-// bench (#600, M4): the fleet map's draw time stays within the approved mockup's. window.__perf.bench(240) zooms from the
+// bench (#600, M4): the fleet map's draw time stays within its budget. window.__perf.bench(240) zooms from the
 // fitted fleet into its largest group and back and reports p50, p95 and max per level; the job fails when the p95 of
-// all frames passes BUDGET ms (default 18, the approved mockup's p95 at its 3000-service profile on a laptop).
+// all frames passes BUDGET ms (default 18, a p95 at a 3000-service profile on a laptop).
 // Usage: node bench.mjs [frames]; ORG=large opens the demo engine's large profile (M11).
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const BUDGET = +(process.env.BUDGET || 18);

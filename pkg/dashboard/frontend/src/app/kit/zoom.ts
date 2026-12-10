@@ -1,4 +1,4 @@
-// The mockup's zoom memory, for every page that zooms through ?focus= (Build, Delivery, Audit log, Data sources, an
+// The zoom memory, for every page that zooms through ?focus= (Build, Delivery, Audit log, Data sources, an
 // offering's History) or opens a problem's drill through ?drill=: a zoom opens on screen with focus on its heading, Escape closes it, and closing it brings back
 // the scroll position and the focus of the item that opened it. One place, so no page has to remember it on its own.
 

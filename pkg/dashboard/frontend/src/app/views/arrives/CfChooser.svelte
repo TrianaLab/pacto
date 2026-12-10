@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The mockup's cfChooser(): Create, one goal per kind of block, each walking four short steps.
+  // cfChooser(): Create, one goal per kind of block, each walking four short steps.
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import { CF_GOALS, cfHref } from '../../data/api/arrives.ts';
   let { unknown = '' }: { unknown?: string } = $props();
-  // the mockup's codeFor on the chooser: what you can create, one block kind per goal
+  // codeFor on the chooser: what you can create, one block kind per goal
   const code = { title: 'What you can create', ref: 'pacto block list --kinds', cmd: 'pacto block list --kinds', mcp: 'pacto_block_list', files: [{ name: 'kinds.yaml', kind: 'what you can create', text: CF_GOALS.map(([, l, w, kid]) => `- goal: ${l}\n  kind: ${kid}\n  means: ${w}`).join('\n') + '\n' }] };
 </script>
 

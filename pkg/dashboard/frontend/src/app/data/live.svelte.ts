@@ -1,4 +1,4 @@
-// Live data from the real poll (#600, phase M3): the mockup's liveTick, fed by fleet-overview instead of simulated events.
+// Live data from the real poll (#600, phase M3): liveTick, fed by fleet-overview instead of simulated events.
 // Every 10 s (2 s while Pacto is still discovering) the poll reads the overview, keyed on meta.snapshotId and meta.asOf.
 // A new snapshot empties the answer cache; the page re-reads in place when the reader is not touching a live region,
 // otherwise the update waits behind the "n updates waiting" bar (lib/live.svelte.ts holds that state and the 30 s

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lmMap() with a ladder order: the metro map in live mode. A station holds its targets as dots, the changes
+  // lmMap() with a ladder order: the metro map in live mode. A station holds its targets as dots, the changes
   // verifying there and the changes parked at the gate into it. Each ladder's marker on a step sits on its own line and holds
   // that ladder's gates there (more than MT_GFIT fold into one "N gates" chip) and how many of its changes wait; a step shared
   // by several ladders also carries one step chip that mtPlace shows instead when their markers do not fit. Zoomed, the card

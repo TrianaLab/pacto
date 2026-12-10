@@ -1,8 +1,8 @@
 import { REAL } from './env.mjs';
 import { real } from './names.mjs';
-// MOCK_ROUTES: the mockup's routes. REAL_ROUTES: the same routes with demo names (names.mjs), minus the mockup-only ones
-// (the about page, ?variant= explorations and the ?demo= ?load= ?org= fixture switches, which only the demo engine reads).
-// Every parity-map.yaml route is one of them, so its `dashboard:` hash is in REAL_ROUTES too. ROUTES is the set the run uses.
+// MOCK_ROUTES: the routes as the jobs write them. REAL_ROUTES: the same routes with demo names (names.mjs), minus the
+// ?variant= explorations and the ?demo= ?load= ?org= fixture switches, which only the demo engine reads. Every
+// route-map.yaml route is one of them, so its `dashboard:` hash is in REAL_ROUTES too. ROUTES is the set the run uses.
 export const MOCK_ROUTES = `#/
 #/audit
 #/audit?act=promoted&range=7d
@@ -185,9 +185,8 @@ export const MOCK_ROUTES = `#/
 #/services/payments-api/contract
 #/metrics?lens=cost&window=30
 #/offerings?as=viewer
-#/audit?env=production
-#/about-mockup`.split(/\s+/).filter((r, i, a) => r && a.indexOf(r) === i); // one route per token, deduplicated
-export const MOCK_ONLY = /^#\/about-mockup|[?&](variant|demo|load|org)=/;
+#/audit?env=production`.split(/\s+/).filter((r, i, a) => r && a.indexOf(r) === i); // one route per token, deduplicated
+export const MOCK_ONLY = /[?&](variant|demo|load|org)=/;
 export const REAL_ROUTES = MOCK_ROUTES.filter((r) => !MOCK_ONLY.test(r)).map(real).filter((r, i, a) => a.indexOf(r) === i);
 export const ROUTES = REAL ? REAL_ROUTES : MOCK_ROUTES;
 // overlays opened by script on a base route
@@ -219,7 +218,7 @@ export const MOCK_OVERLAYS = [
   ['#/services/invoices', 'palette-cve', "openSearch(); const i = document.querySelector('#sq'); i.value = 'CVE-2026'; i.dispatchEvent(new Event('input'))"],
   ['#/services/invoices', 'undo-toast', "toastAct('Approved promote invoices to production. Signing in 10 s.', 'x1')"],
 ];
-// against the real build an overlay opens on its demo-named route; its script still calls mockup globals until its area is ported
+// an overlay opens on its demo-named route
 export const OVERLAYS = REAL ? MOCK_OVERLAYS.map(([r, ...x]) => [real(r), ...x]) : MOCK_OVERLAYS;
 // representative routes: the first route of each distinct path (query variants dropped) — the per-area sample for the costly checks
 export const REPS = ROUTES.filter((r, i, a) => a.findIndex((x) => x.split('?')[0] === r.split('?')[0]) === i);

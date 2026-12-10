@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
+  // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
   import PageHeader from '../../PageHeader.svelte';
@@ -85,7 +85,7 @@
       toast((err as Error).message);
     }
   }
-  // the Code view: the referrers query the log is, for the zoomed event or the newest one (the mockup's codeFor)
+  // the Code view: the referrers query the log is, for the zoomed event or the newest one
   const code = $derived.by(() => {
     const e = ev ?? page.events?.[0];
     // no event in this view: the query is the same, over the first registry Pacto reads

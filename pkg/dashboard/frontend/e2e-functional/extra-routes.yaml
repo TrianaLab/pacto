@@ -1,9 +1,9 @@
-# Crawl routes beyond e2e-mockup/parity-map.yaml (#600 M12c, blind audit 2026-12-03 suite change 6): the URLs that
+# Crawl routes beyond route-map.yaml (#600 M12c, blind audit 2026-12-03 suite change 6): the URLs that
 # open a team scope, a focus or inspector, a lens, a later wizard step, a source or cluster flow, or a second entity,
 # so the suite no longer passes only on the first step of each flow and on payments-service.
-# crawl.mjs appends them to the parity routes; gate.mjs checks each id is unique and names a use case (uc).
+# crawl.mjs appends them to the mapped routes; gate.mjs checks each id is unique and names a use case (uc).
 #   id    crawl route id (the key in controls-baseline.json and in known-defects.yaml matches)
-#   mock  the same URL on the approved mockup (its names); dashboard  the URL on the demo (its names)
+#   dashboard  the URL on the demo (its names)
 #   uc    the use case whose journeys own the route
 routes:
   # Home under a team scope and a lens
@@ -32,8 +32,8 @@ routes:
   - { id: x-request-step4, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=4' }
   - { id: x-request-step5, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=5' }
   - { id: x-request-step6, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=6' }
-  # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The mockup prefills
-  # each Connect endpoint; the port invents none, so its flows open with the endpoint a person typed (the same state)
+  # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
+  # invents no Connect endpoint, so its flows open with the endpoint a person typed
   - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }
   - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example' }
   - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=k8s&step=2' }
@@ -47,19 +47,16 @@ routes:
   - { id: x-metrics-runs, uc: UC-METRICS, dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, dashboard: '#/metrics?lens=cost' }
   - { id: x-delivery-env, uc: UC-PROMOTE, dashboard: '#/delivery?focus=env:prod' }
-  # the Showcase's contract, payments-reconciler, which the demo shapes as the mockup's invoices (no readiness yet, the
-  # object store claimed), asked for a dependency it does not have: the mockup's ledger is no dependency of invoices, so
-  # its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
+  # the Showcase's contract, payments-reconciler (no readiness yet, the object store claimed), asked for a dependency it
+  # does not have, so its drawer stays closed, and payments-ledger, which calls the Showcase, is none of payments-reconciler's either
   - { id: x-contract-dep, uc: UC-CONTRACT, dashboard: '#/services/payments-reconciler/contract?dep=payments-ledger' }
-  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on
-  # Settings, so both open Settings: at #breakglass itself the break-glass row's link to the card would point at the page
-  # it is on, where the mockup's navigates
+  # the break-glass card is on Settings, so the route opens Settings: at #breakglass itself the break-glass row's link to
+  # the card would point at the page it is on
   - { id: x-settings-breakglass, uc: UC-SETTINGS, dashboard: '#/settings' }
   - { id: x-clusters, uc: UC-ADD-CLUSTER, dashboard: '#/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, dashboard: '#/services/orders-service' }
-  # the second contract is the demo's Second, sms-gateway, which the demo shapes as the mockup's shipping-quote-3 (failing
-  # its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref
+  # the second contract is the demo's Second, sms-gateway (failing its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref
   # and the tier metadata)
   - { id: x-contract-2, uc: UC-CONTRACT, dashboard: '#/services/sms-gateway/contract' }
   # Interfaces and adapters (#600 M15a): the catalog filtered by category, an interface and an adapter page

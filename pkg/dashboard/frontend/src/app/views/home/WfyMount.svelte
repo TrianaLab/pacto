@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's wfyMount(): Waiting for you, always on top of Home whatever the filter: the delivery decisions you may
+  // wfyMount(): Waiting for you, always on top of Home whatever the filter: the delivery decisions you may
   // take, three at a time, each with its Agent prompt.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { decSpec, promptOf } from '../../kit/prompts.ts';

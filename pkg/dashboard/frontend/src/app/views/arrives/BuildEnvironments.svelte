@@ -2,7 +2,7 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import PageHeader from '../../PageHeader.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  // #/build/environments, the mockup's viewLadderEditor() (#600, M10b): the combined graph of the draft (the same layered
+  // #/build/environments, viewLadderEditor() (#600, M10b): the combined graph of the draft (the same layered
   // graph Delivery draws), one card per ladder with its path to reorder, extend or trim, one card per environment, how
   // Delivery groups targets, and the ladder's history. Step 3 plans the draft's declarations through POST /api/block/plan
   // and shows what changes and every refusal as it comes; step 4 publishes the reviewed plan through /api/block/publish.
@@ -28,7 +28,7 @@
   import type { Route } from '../../router.ts';
 
   let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
-  // the installation ladder's open proposal (the mockup's "perf: proposed"): its decision page confirms it
+  // the installation ladder's open proposal: its decision page confirms it
   const proposed = $derived(ladder && !ladder.unread && ladder.proposal?.length ? { names: ladder.proposal.map((r) => r.name).join(', '), href: ladderHrefOf(ladder) } : null);
   const NAME = 'platform-map';
   const step = $derived(Math.max(2, Math.min(4, Number(route.query.get('step')) || 2)));
@@ -112,7 +112,7 @@
   const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(unErr ? [unErr] : []), ...flow.errs]);
 
   let tg = $state(tgPref());
-  // the cluster label keys to group by (the mockup's LKEYS), read from the clusters the hub matched; the chosen one stays listed
+  // the cluster label keys to group by, read from the clusters the hub matched; the chosen one stays listed
   let lkeys = $state<string[]>([]);
   readLabelKeys().then((k) => (lkeys = k));
   const keys = $derived(tg.startsWith('label:') && !lkeys.includes(tg.slice(6)) ? [...lkeys, tg.slice(6)] : lkeys);

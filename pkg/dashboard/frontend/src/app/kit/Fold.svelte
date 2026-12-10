@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's fold() and sec(): essentials visible, the rest folded under its title and summary. The address opens a
+  // fold() and sec(): essentials visible, the rest folded under its title and summary. The address opens a
   // fold and never closes one, so a fold the reader opened stays open across a new query.
   import type { Snippet } from 'svelte';
   import type { HTMLDetailsAttributes } from 'svelte/elements';

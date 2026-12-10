@@ -1,5 +1,5 @@
-// The kit's interaction logic, ported from the mockup's document handlers into the components: the pager, the listbox,
-// the glossary tip and the range selector behave as the mockup does, in place (nothing remounts).
+// The kit's interaction logic, ported from the document handlers into the components: the pager, the listbox,
+// the glossary tip and the range selector behave, in place (nothing remounts).
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick, type Component } from 'svelte';
 import Table from './Table.svelte';
@@ -29,7 +29,7 @@ describe('Table pager', () => {
 
 describe('ProbRows Message owner', () => {
   const run = { v: { name: 'svc-a', team: 'team-a' }, pk: 'checks:svc-a:runtime', text: 'svc-a runtime: PROBE_MISSING in staging', sev: 'warn', dim: 'runtime' };
-  it("opens the owning team's page, as the mockup does", () => {
+  it("opens the owning team's page", () => {
     put(ProbRows, { list: [run] });
     const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
     expect(a.getAttribute('href')).toBe('#/owners/team-a');

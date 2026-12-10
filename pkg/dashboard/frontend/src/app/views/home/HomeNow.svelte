@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The mockup's homeNow(): what moves right now (the delivery in-flight tally) and the three newest changes of the
+  // homeNow(): what moves right now (the delivery in-flight tally) and the three newest changes of the
   // feed. A host without delivery or a feed says so; it never reads as nothing moving.
   import type { HomeExtra } from '../../data/api/home.ts';
   import { localStamp, plural } from '../../kit/kit.ts';
   let { inflight, now, sec = null }: Pick<HomeExtra, 'inflight' | 'now'> & { sec?: HomeExtra['sec'] } = $props();
-  // the mockup's homeAdv: the critical advisory a running revision carries takes the oldest row of Now, on every scope
+  // homeAdv: the critical advisory a running revision carries takes the oldest row of Now, on every scope
   const adv = $derived(sec?.critical ? (sec.advisories ?? []).find((a) => a.severity === 'critical') ?? null : null);
   const rows = $derived(adv && now ? now.slice(0, 2) : now);
 </script>

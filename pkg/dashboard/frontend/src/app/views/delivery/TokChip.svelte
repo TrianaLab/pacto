@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's tokChip(): one change on the map, its state glyph, service, version, the short reason it is held and how
+  // tokChip(): one change on the map, its state glyph, service, version, the short reason it is held and how
   // far its verify gates got. Selecting it opens the change. A filter on another ladder dims it.
   import Gico from './Gico.svelte';
   import { shortWhy, TKG } from './delivery.ts';
@@ -7,7 +7,7 @@
   let { t, ladder = '', from = false, onopen }: { t: Tok; ladder?: string; from?: boolean; onopen?: (t: Tok) => void } = $props();
   const g = $derived(t.st === 'held' ? (t.g === 'err' ? ['err', '✕'] : ['warn', '▲']) : TKG[t.st] || ['ok', '·']);
   const dim = $derived(!!ladder && !!t.lad && t.lad !== ladder);
-  // on its own past this step (the mockup's autoReach): drawn only from the Stages' levels, never guessed
+  // on its own past this step: drawn only from the Stages' levels, never guessed
   const auto = $derived(t.st !== 'held' && t.reach >= t.pi + (t.at === 'c' ? 0 : 1));
   const pct = $derived(t.prog ? Math.round((100 * t.prog.done) / Math.max(1, t.prog.total)) : 0);
 </script>

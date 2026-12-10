@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's avatar(): two letters on a hue from the id.
+  // avatar(): two letters on a hue from the id.
   let { id, big = false }: { id: string; big?: boolean } = $props();
 </script>
 

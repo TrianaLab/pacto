@@ -1,5 +1,5 @@
-// The kit is the approved mockup's builders as components: mounted with a case's inputs, each serialises to the markup
-// the mockup's own builder returned for them (kit.fixtures.json, recorded by scripts/mockup-fixtures.mjs). Markup a
+// The kit is the builders as components: mounted with a case's inputs, each serialises to the markup
+// its builder returned for them (kit.fixtures.json). Markup a
 // builder took as an HTML string arrives here as a snippet; <x-raw> wraps it and the comparison unwraps it.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
@@ -43,7 +43,7 @@ const rawCell = <T,>(f: (r: T) => string) => createRawSnippet((r: () => T) => ({
 const tiles = Array.from({ length: 14 }, (_, i) => ({ name: 'team-' + i, v: 40 - i * 2, href: '#/owners/team-' + i, tip: 'tip ' + i, sub: i + ' services', c: i % 3 ? { ok: 3, err: i % 2 } : undefined, err: i % 4, warn: i % 5 ? 1200 : 0, cls: i === 1 ? 'hot' : '', ent: i % 2 ? 'team:team-' + i : undefined }));
 const rselProps = { id: 'r1', n: 10, lo: 2, hi: 5, x0: (i: number) => i / 10, x1: (i: number) => (i + 1) / 10, at: (f: number) => Math.floor(f * 10), text: (i: number) => 'd' + i, big: 3, commit() {}, reset() {} };
 
-// the problems the mockup's probRows case drew, with the payoff its payoffOf gave each and the source it says is not answering
+// the problems probRows case drew, with the payoff its payoffOf gave each and the source it says is not answering
 const pf = pfx as Record<string, { html: string }>;
 const probs: Problem[] = [0, 1, 2, 3].map((i) => {
   const raw = [
@@ -126,7 +126,7 @@ const CASES: Record<string, Case> = {
 const fx = fixtures as Record<string, { hash?: string; call: string; html: string }>;
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
-describe('the kit renders the mockup builders, character for character', () => {
+describe('the kit renders the recorded builders, character for character', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 

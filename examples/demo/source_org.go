@@ -202,7 +202,7 @@ func orgAudit(q *fleet.Query) []auditDemoObject {
 }
 
 // orgProvisioning is what the platform adapters report about orgShowcase's
-// claims, as the mockup's invoices shows each claim's phase: postgresql, redis
+// claims, each claim's phase: postgresql, redis
 // and the object store are Ready in production for the revision production
 // runs and in staging for the next one, which test runs, and Requested for the
 // held major, the newest revision, whose phase a claim shows. Dated off the
@@ -232,8 +232,7 @@ func orgProvisioning() []fleet.RawProvisioning {
 
 // orgProvenance is the signature check of a generated service's bundle: each
 // team publishes from its own repository's release workflow, which the
-// installation's publisher rule for github.com/acme covers, as the mockup's
-// invoices reads (signed by https://github.com/acme/invoices/...). So every
+// installation's publisher rule for github.com/acme covers. So every
 // generated service names its repository, a person can filter its history
 // by who signed it, and Home lists the organization's repositories.
 func orgProvenance(name, digest string) *fleet.BundleProvenance {

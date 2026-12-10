@@ -15,22 +15,22 @@ export function bucketLabels(B: Bucket[]): string[] {
 // Seconds as hours, one decimal under ten.
 export const hours = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
 
-// The mockup's ago(): how long since an ISO time, in the largest whole unit.
+// ago(): how long since an ISO time, in the largest whole unit.
 export function ago(iso?: string, now = Date.now()): string {
   if (!iso) return 'never';
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  // the mockup's ago(): minutes, then hours (and days beyond)
+  // ago(): minutes, then hours (and days beyond)
   return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
 
-// A run record's gate verdict as the mockup's status word key.
+// A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
 export { kindWord, actWord, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
 import { actWord } from '../../data/api/audit.ts';
-// The mockup's AUD_ACTS colour groups for the volume strip.
+// The AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'held'], ['err', 'refused'], ['neutral', 'retired or deleted']];
@@ -51,7 +51,7 @@ export function audRetireOf(e: Ev): [label: string, href: string] | null {
 }
 export const audSupersededBy = (e: Ev, wide: Ev[]): Ev | undefined => (!e.subject ? undefined
   : wide.filter((x) => x.subject === e.subject && x.kind === e.kind && x.digest !== e.digest && x.time > e.time).sort((a, b) => a.time.localeCompare(b.time))[0]);
-// The export's file name from the filters, as the mockup's audFile().
+// The export's file name from the filters
 export function audFile(p: URLSearchParams, ext: string, now = new Date()): string {
   const slug = (x: string) => x.toLowerCase().replace(/^agent:/, 'agent-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
   const lst = (k: string, n: string, f = slug) => { const v = (p.get(k) || '').split(',').filter(Boolean); return v.length ? `${n}-${v.map(f).join('+')}` : ''; };
@@ -63,7 +63,7 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
 export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
 import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
-// The mockup's srcAgg(): a kind's instances in one line, its worst state and its newest read.
+// srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
   const c = (s: string) => k.I.filter((x) => x.st === s).length;
   const words: [number, string][] = k.pc ? [[c('ok') + c('partial') + c('unknown'), 'installed'], [c('none'), 'missing']] : [[c('ok'), 'connected'], [c('partial'), 'partial'], [c('unknown'), 'Unknown'], [c('none') + c('found'), 'not connected']];
@@ -72,7 +72,7 @@ export function srcAgg(k: SrcKind) {
   return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
 }
 export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
-// The mockup's srcSt(): one instance's state in words.
+// srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
 // One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected
 // providers it reported and every limitation it carries.
@@ -104,7 +104,7 @@ export function sourceCode(s: SourceState) {
   return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
 }
 
-// The Code view of a Connect form (the mockup's codeFor on #/sources/connect): the source block the form describes, as
+// The Code view of a Connect form: the source block the form describes, as
 // pacto block plan reads it. JSON values are valid YAML scalars.
 export function connectCode(kind: string, name: string, values: Record<string, unknown>) {
   const text = `kind: source\nname: ${name}\nvalues:\n${Object.entries(values).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n')}`;
@@ -161,12 +161,12 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
   return doc;
 }
-// The instance's name, as the mockup derives it: the one the address names, else k8s-<member> for a cluster, else the
+// The instance's name: the one the address names, else k8s-<member> for a cluster, else the
 // first label of the endpoint's host, else the kind's type (a slug Pacto checks).
 export const sourceName = (kind: string, p: URLSearchParams, member = '') => (p.get('name')
   || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
   || SRC_DOC[kind]?.type || kind).trim();
-// The mockup's SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
+// The SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
 // source reads yet, with the cluster it was found in.
 const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];
 export function srcFound(d: SrcData): { id: string; t: string; where: string }[] {
@@ -183,7 +183,7 @@ export function srcFound(d: SrcData): { id: string; t: string; where: string }[]
 }
 
 // ── Zoom ──
-// The mockup's srcUnder(): what the zoom card covers in the map or log under it is hidden (.under), the rest stays as
+// srcUnder(): what the zoom card covers in the map or log under it is hidden (.under), the rest stays as
 // context. Run after layout and on resize.
 export function zoomUnder() {
   for (const [card, sel] of [['.src-zoom .mt-card', '.src-zoom .srcmap .sg > .h4, .src-zoom .srcmap .src-c, .src-zoom .srcmap .src-n, .src-zoom .srcmap .sm-core'], ['.aud-zoom .mt-card', '.aud-zoom .aud-under .aud-e, .aud-zoom .aud-under h2, .aud-zoom .aud-under h3, .aud-zoom .aud-under .ch-b, .aud-zoom .aud-under .ch-br, .aud-zoom .aud-under .pager, .aud-zoom .aud-under .ch-keys > *']]) {
@@ -191,7 +191,7 @@ export function zoomUnder() {
     for (const el of document.querySelectorAll(sel)) { const r = el.getBoundingClientRect(); el.classList.toggle('under', r.right > R.left - 8 && r.left < R.right + 8 && r.bottom > R.top - 8 && r.top < R.bottom + 8); }
   }
 }
-// The mockup's Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
+// The Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
 export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   const t = e.target as HTMLElement;
   if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
@@ -200,7 +200,7 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));
 }
 
-// The mockup's Remove from the fleet on a member cluster: the kernel plans deleting the cluster-member block; a member
+// The Remove from the fleet on a member cluster: the kernel plans deleting the cluster-member block; a member
 // with environments placed on it is refused until they move.
 // uses: the environments placed on it, which keep it in the fleet until they move
 // Disconnect a data source: the delete of its source block (#600 M13c2), on its page and on its row in the Data sources zoom

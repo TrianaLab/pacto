@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's redesigned command palette (Ctrl or Cmd+K, and "/"): grouped, eight per group, recent first. Navigation
+  // The redesigned command palette (Ctrl or Cmd+K, and "/"): grouped, eight per group, recent first. Navigation
   // runs here; every other command goes to the data layer's palette.run.
   import { palette, closeSearch, openDialog, copyText } from './ui.svelte.ts';
   import { pageSpec, promptOf } from './kit/prompts.ts';

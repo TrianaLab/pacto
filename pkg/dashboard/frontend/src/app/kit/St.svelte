@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's st(): a status with its glyph slot and label.
+  // st(): a status with its glyph slot and label.
   import { ST } from './kit.ts';
   let { s, label }: { s: string; label?: string } = $props();
   const [c, l] = $derived(ST[s] || ['unk', s]);

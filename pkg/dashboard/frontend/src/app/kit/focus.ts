@@ -1,5 +1,5 @@
-// The mockup's focus diagram measures (#600, phase M2): labels fit their box by the width the label's CSS font draws,
-// cut with an ellipsis or wrapped onto two lines at a word boundary. Same names and bodies as the mockup.
+// The focus diagram measures (#600, phase M2): labels fit their box by the width the label's CSS font draws,
+// cut with an ellipsis or wrapped onto two lines at a word boundary. Same names and bodies.
 export type Tone = 'ok' | 'warn' | 'err' | 'unknown' | 'inferred' | 'reference' | 'accent' | 'none';
 export const TONE: Record<string, string> = { ok: 'var(--c-ok)', warn: 'var(--c-warn)', err: 'var(--c-err)', unknown: 'var(--c-neutral)', inferred: 'var(--c-neutral)', reference: 'var(--c-info)', accent: 'var(--c-accent)', none: 'var(--c-edge)' };
 export const GL: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', inferred: '◌', reference: 'i', accent: '', none: '' };

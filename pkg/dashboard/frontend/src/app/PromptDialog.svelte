@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's apPreview: the prompt, editable before copying; the dashboard sends it nowhere.
+  // apPreview: the prompt, editable before copying; the dashboard sends it nowhere.
   import Dialog from './Dialog.svelte';
   import { untrack } from 'svelte';
   import { copyText, type PromptSpec } from './ui.svelte.ts';

@@ -1,9 +1,9 @@
 // The entity pages' data (#600, phase M5): services, inferred services, contract revisions, targets, externals, owners,
-// people, domains and clusters, read through the facade over the generated SDK and mapped into the props the ported
-// mockup pages take. One truth per entity: the page header, the status strip and the body read the same statusOf answer
+// people, domains and clusters, read through the facade over the generated SDK and mapped into the props the entity
+// pages take. One truth per entity: the page header, the status strip and the body read the same statusOf answer
 // (the server's entityStatus). A figure the API does not answer stays out or reads unknown; nothing is seeded.
 //
-// Mockup addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
+// The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -26,7 +26,7 @@ type EntityStatus = components['schemas']['Fleet.EntityStatus'];
 export type Resolved = { key: string; ref?: ProductEntityRef } | { candidates: ProductEntityRef[] } | null;
 
 const lastStep = (key: string) => decodeURIComponent(key).split('/').pop() ?? key;
-// matchName keeps the entities a mockup name names exactly: its key (a key always wins), else its label, else an inferred
+// matchName keeps the entities a name in the address names exactly: its key (a key always wins), else its label, else an inferred
 // workload's last key step.
 export const matchName = (name: string, list: ProductEntityRef[]) => {
   for (const f of [(e: ProductEntityRef) => e.key === name, (e: ProductEntityRef) => e.label === name, (e: ProductEntityRef) => lastStep(e.key) === name]) { const hit = list.filter(f); if (hit.length) return hit; }
@@ -54,13 +54,13 @@ export async function detail(kind: EntityKind, key: string): Promise<NarrowedEnt
 }
 
 // ── one truth: the status strip ──────────────────────────────────────────────
-// The server's states map to the mockup's tones; anything unrecognised is unknown, never fine.
+// The server's states map to the tones; anything unrecognised is unknown, never fine.
 export const tone = (s?: string): Dim['s'] => (s === 'ok' ? 'ok' : s === 'warn' || s === 'warning' ? 'warn' : s === 'err' || s === 'error' ? 'err' : 'unknown');
 const RANK: Record<string, number> = { err: 3, warn: 2, unknown: 1, ok: 0 };
 const worse = (a: Dim, b: Dim) => (RANK[b.s] > RANK[a.s] ? b : a);
 
-// statusOf folds the server's entityStatus into the mockup's four dimensions. Readiness is part of Contract valid, as
-// the mockup says under its completeness ring; a dimension the server does not report is unknown.
+// statusOf folds the server's entityStatus into the four dimensions. Readiness is part of Contract valid, as
+// the page says under its completeness ring; a dimension the server does not report is unknown.
 export function statusOf(es: EntityStatus | undefined): Status | null {
   if (!es?.parts?.length) return null;
   const part = (n: string): Dim | null => { const p = es.parts!.find((x) => x.name === n); return p ? { s: tone(p.state), r: p.reason || '' } : null; };
@@ -78,7 +78,7 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
 type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', unknown: 'unknown', info: 'unknown' };
 const DIM: Record<string, string> = { 'non-compliant': 'runtime', stale: 'runtime', drift: 'runtime', lifecycle: 'deps', range: 'deps', dependency: 'deps', readiness: 'contract', invalid: 'contract' };
-// toProblem turns one attention item into the mockup's problem row: the reason in words, its drill and its next step.
+// toProblem turns one attention item into the problem row: the reason in words, its drill and its next step.
 export function toProblem(it: AttentionItem, team?: string): Problem {
   const svc = it.service || it.entity?.parentService || it.entity?.label || '';
   const reason = it.reason || it.summary || it.label || '';
@@ -107,7 +107,7 @@ export async function codeFor(title: string, revKey: string | undefined, cmd: st
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
   return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }, ...docs.flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []))] };
 }
-// The mockup's read-only entity export: a page with no declaration of its own (a cluster, a domain, an external system, a
+// The read-only entity export: a page with no declaration of its own (a cluster, a domain, an external system, a
 // person) exports what Pacto reads of it as YAML, titled by its kind.
 const yv = (v: string | number) => (typeof v === 'number' || /^[\w./@:-]+$/.test(v) ? String(v) : JSON.stringify(v));
 export const entityCode = (k: string, n: string, cmd: string, fields: [string, string | number | string[]][]): CodeSpec => ({
@@ -117,7 +117,7 @@ export const entityCode = (k: string, n: string, cmd: string, fields: [string, s
 export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto read ${title} from what runs; no declaration of it is published yet.` }] });
 
 // ── what every entity page shares: its Audit log, its claims, what Pacto did ─────────────
-// The mockup's audSection: the newest five events of the Audit log about the object (a service by name, a team, domain or
+// audSection: the newest five events of the Audit log about the object (a service by name, a team, domain or
 // cluster through its services). A failed read is null, which the section says is unknown; never an empty log.
 export type Aud = { page: AuditPage | null; objs: string[]; label: string; match?: string };
 export async function audAbout(objs: string[], label: string, match?: string): Promise<Aud> {
@@ -126,7 +126,7 @@ export async function audAbout(objs: string[], label: string, match?: string): P
   return { page, objs: o.length ? o : [label], label, match };
 }
 
-// A claim is a dependency on a provider of a platform offering (the mockup's offUse). Its phase is the provisioning status
+// A claim is a dependency on a provider of a platform offering. Its phase is the provisioning status
 // that provider reports for this consumer (fleet-entities consumes= and phase=); none reported is unknown.
 // pin: the provider's current version and digest, the revision the claim resolves to ('' when Pacto read none)
 export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string; version?: string; digest?: string };
@@ -143,7 +143,7 @@ export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promi
   }));
 }
 
-// The mockup's winsOf: what Pacto did in the last 24 hours, each line opening the real record. Promotions and approvals
+// winsOf: what Pacto did in the last 24 hours, each line opening the real record. Promotions and approvals
 // come from the fleet feed; a golden path and a claimed offering from the contract. Nothing here is estimated.
 export type Win = { t: string; s: string; h: string };
 export async function feedAbout(names: string[]): Promise<FeedEvent[] | null> {
@@ -177,7 +177,7 @@ export const targetParts = (key: string, label = '') => { const [cl = '', ns = '
 
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
-// owner and version: the provider's owner and current version (the mockup's svcNode sub), read on the service page only
+// owner and version: the provider's owner and current version, read on the service page only
 export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string; owner?: string; version?: string; domain?: string;
   // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
   claim?: components['schemas']['Fleet.DeclaredClaim'] };
@@ -279,28 +279,28 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
 export type InferredModel = {
   kind: 'inferred'; name: string; key: string; label: string; scope: string; workload: string; image: string; meta: Meta;
   sources: { key: string; label: string; status: string }[]; fields: { path: string; accept: string; value: string; source: string; accepted: boolean }[];
-  // what Pacto saw, by kind of evidence (the mockup's Workload, Backstage ...): the workload a cluster source observed and
+  // what Pacto saw, by kind of evidence: the workload a cluster source observed and
   // each catalog record a source outside every contract reports, with the source that read it
   seen: { label: string; sub: string; src: string; how: 'observed' | 'inferred' }[];
   declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec; aud: Aud; consumers?: number;
 };
-// a proposed service field as the mockup names it: service.owner team:x is owner.team x; it stays out of the contract
-// until accepted, so it reads proposed (on) by default as the mockup shows
+// a proposed service field as the page names it: service.owner team:x is owner.team x; it stays out of the contract
+// until accepted, so it reads proposed (on) by default
 const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | 'service.domain') => (declare?.plan?.fields ?? []).filter((f) => f.field === field).map((f) => {
   const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
   return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
 });
 // a catalog source's id names its tool (backstage-catalog), an owner file's its file (acme-billing-codeowners): the
-// figure names the tool or the file, as the mockup does
+// figure names the tool or the file
 const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : /codeowners$/i.test(id) ? 'CODEOWNERS' : id);
 function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string, tools: Map<string, string>): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
-  // each observed call, by the tool that saw it (the mockup's "Istio caller → service", "Traces ... calls it"): the
+  // each observed call, by the tool that saw it: the
   // source's provider row that reads observed edges, else the source's own name
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
   // an edge to or from a workload no contract describes is inferred from what was seen, so it draws dashed; one node per
-  // source (the mockup's one Istio and one Traces node), naming its first call and how many more it saw
+  // source, naming its first call and how many more it saw
   const end = (r: Parameters<typeof refName>[0]) => { const l = refName(r); return l.startsWith('k8s:') ? l.slice(l.lastIndexOf('/') + 1) : l; };
   const by = new Map<string, { first: string; n: number; observed: boolean }>();
   for (const e of s.relationships?.items ?? []) if (e.observed || e.inferred) for (const o of e.observationSources?.items ?? []) {
@@ -308,7 +308,7 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
     if (g) { g.n++; g.observed ||= e.observed; } else by.set(o.source, { first: `${end(e.from)} → ${end(e.to)}`, n: 1, observed: e.observed });
   }
   for (const [src, g] of by) out.push({ label: tools.get(src) ?? lab.get(src) ?? src, sub: g.n > 1 ? `${g.first} and ${plural(g.n - 1, 'more edge')}` : g.first, src, how: g.observed ? 'observed' : 'inferred' });
-  // the owner a source outside every contract reports, by the source that read it (the mockup's "CODEOWNERS line 7"),
+  // the owner a source outside every contract reports, by the source that read it,
   // then the business domain a catalog reports
   const o = s.ownership?.inferred;
   if (o) out.push({ label: srcKind(o.source), sub: o.where || o.value, src: o.source, how: 'inferred' });
@@ -324,7 +324,7 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })),
     seen: seenOf(s, name, ref, w?.kind ?? ref?.secondary ?? '', tools),
     // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
-    // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
+    // domain a catalog proposes, in their order; a range nobody proposes stays unknown and comes first, so the
     // figure's cap never hides its mark
     fields: [...svcFields(declare, 'service.owner'), ...[...(declare?.plan?.ranges ?? [])].sort((a, b) => +!!a.proposed - +!!b.proposed).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no version observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
     // its consumers: those a contract declares, else the callers Pacto saw (a service nobody declared has no declared ones)
@@ -378,7 +378,7 @@ export async function loadService(name: string) {
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
-  // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
+  // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
   const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
@@ -402,7 +402,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
   return isoModel(d, await readEnvironments({ service: name }).catch(() => null));
 }
 
-// The service's Code as its page and its Changes page show it (the mockup's codeFor(['services', name]) on both): the
+// The service's Code as its page and its Changes page show it (codeFor(['services', name]) on both): the
 // current revision's contract with its drift, then its Stages. null for a key that is not a declared service.
 export async function serviceCode(name: string, key: string): Promise<CodeSpec | null> {
   const d = await detail('service', key).catch(() => null);
@@ -415,7 +415,7 @@ export async function serviceCode(name: string, key: string): Promise<CodeSpec |
   return withDrift(withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
 }
 
-// The mockup's service.yaml: the Pacto resource the operator reconciles for the service, its contract by the reference
+// The service.yaml: the Pacto resource the operator reconciles for the service, its contract by the reference
 // Pacto read it from and its first workload as the target (none: a reference-only contract). A contract read from no
 // reference has no resource to show.
 function withPactoCR(code: CodeSpec, name: string, ref: string, target?: string): CodeSpec {
@@ -426,9 +426,9 @@ function withPactoCR(code: CodeSpec, name: string, ref: string, target?: string)
   return { ...code, files: [f0, { name: 'service.yaml', kind: 'Pacto CR', text }, ...code.files.slice(1)] };
 }
 
-// the mockup's Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
+// the Code of a service and of its contract: the contract, then the Stages of its first two environments (one per
 // environment: a Stage placed on several clusters is listed once per cluster), as the delivery read reports them
-// The mockup's Code diff: the contract against what runs, read from the first target of the service that reports a
+// The Code diff: the contract against what runs, read from the first target of the service that reports a
 // finding (its workload and cluster, what the contract asks at the finding's path and what the cluster reports); a
 // service whose targets all conform has nothing to diff, and a failed read leaves the diff out rather than invent one.
 async function withDrift(code: CodeSpec, deployments: { key: string; label?: string; status?: string }[]): Promise<CodeSpec> {
@@ -479,16 +479,16 @@ export type ContractModel = {
 // One environment of a revision: its values file, lifetime and owner, and the configuration paths the file sets (paths only,
 // never values). Its status is the server's check of the file.
 export type Env = { name: string; file: string; lifetime: string; expires: string; expired: boolean; status: string; findings: number; owner: { team: string; dri: string }; sets: string[] };
-// A configuration key with its declared value; a value that is a ${...} reference or a secret store path (the mockup's
+// A configuration key with its declared value; a value that is a ${...} reference or a secret store path (such as
 // vault://secret/acme/<service>/password) is a secret ref, never shown resolved.
 export type CfgKey = { key: string; block: string; value: string; secretRef: boolean };
-// the SBOM format as its specification names it (the mockup's "SBOM SPDX"); the server answers spdx or cyclonedx
+// the SBOM format as its specification names it; the server answers spdx or cyclonedx
 const SBOM_FORMAT: Record<string, string> = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
 export type Prov = { source: string; sig: components['schemas']['Fleet.BundleSignature'] | null; ownerRight: { allowed: boolean; message: string } | null; signers: string[]; referrers: { type: string; digest: string }[] | null; referrersWhy: string; checkedAt: string; sbom: { format: string; packages: number; licenses: { id: string; n: number }[]; other: number } | null };
 export type Field = { path: string; prov: 'declared' | 'accepted' | 'attested' | 'inferred'; by: string; asOf: string; value: string };
 const ENV_ST: Record<string, string> = { pass: 'ok', fail: 'err', unverified: 'warn', skip: 'unknown' };
 export const isSecretRef = (v: string) => /^(\$\{[^}]+\}|vault:\/\/\S+)$/.test(v);
-// A configuration key as the configuration's schema describes it (the mockup's keys list): its type, schema default,
+// A configuration key as the configuration's schema describes it: its type, schema default,
 // whether it is required and what it is for, with the secret reference its value names (metadata only, never resolved).
 export type CfgProp = { key: string; block: string; type: string; def: string; required: boolean; description: string; secretRef: string };
 export function cfgProps(r: { configurations?: { items?: unknown[] | null } }): CfgProp[] {
@@ -580,7 +580,7 @@ export async function loadContract(name: string, version?: string) {
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
-  // the mockup's Code view of a contract is titled by the service and carries the whole bundle
+  // the Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
   const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), readEnvironments({ service: name }).catch(() => null)]);
   const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
@@ -690,7 +690,7 @@ export async function loadOwner(name: string) {
   const nextEnv = Object.fromEntries((dlv?.ladders ?? []).flatMap((l) => (l.stations ?? []).slice(0, -1).map((st, i) => [st, l.stations![i + 1]])));
   return { model: { ...ownerModel(d, team, problems, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null), stageEnv, placement, nextEnv, code: await ownerCode(d.entity.label, d.entity.key, team) } };
 }
-// The mockup's ownerpolicy.yaml: who counts as the team and what its owner policy lets them do, as Pacto reads them (the
+// The ownerpolicy.yaml: who counts as the team and what its owner policy lets them do, as Pacto reads them (the
 // team answer). Its digest is the SHA-256 of that text, so two reads that differ show different digests.
 export async function ownerCode(team: string, key: string, ans: TeamAnswer | null): Promise<CodeSpec> {
   const ms = ans?.members ?? [];
@@ -698,7 +698,7 @@ export async function ownerCode(team: string, key: string, ans: TeamAnswer | nul
   const digest = crypto.subtle ? 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('') : undefined;
   return { title: team, ref: ans ? "the installation's owner policy and the team's contracts" : 'nothing Pacto could read', digest, cmd: `pacto fleet get owner:${key} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'ownerpolicy.yaml', kind: 'OwnerPolicy', text }] };
 }
-// probs: each team's worst open problem (the mockup's problemFor on a team), by owner key, read as the one worst item; a
+// probs: each team's worst open problem, by owner key, read as the one worst item; a
 // team whose read fails has none
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
 export async function loadPerson(id: string) {
@@ -744,7 +744,7 @@ export async function loadDomain(name: string) {
   return { model: domainModel(d, await audAbout((d.domain.services?.items ?? []).map(refName), d.entity.label)) };
 }
 
-// The mockup's "Coverage by kind of evidence": what a cluster's sources report, in the words of the evidence (workloads,
+// The "Coverage by kind of evidence": what a cluster's sources report, in the words of the evidence (workloads,
 // edges, traces, egress, evidence, catalog) rather than the source kinds; a kind Pacto has no word for keeps its name.
 const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', 'kubernetes-linked']], ['edges', ['mesh']], ['traces', ['traces', 'otlp-receiver', 'mira']], ['egress', ['observation']], ['evidence', ['evidence-http', 'target-snapshot', 'target-state']], ['catalog', ['backstage-catalog']], ['targets', ['kubernetes']], ['detected tools', ['detection']]];
 export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
@@ -776,7 +776,7 @@ export async function loadCluster(name: string) {
 }
 
 // ── the owners and domains lists ─────────────────────────────────────────────
-// The mockup's viewOwners and viewDomains, read from fleet-map's groups: a group's attention counts its findings (errors
+// viewOwners and viewDomains, read from fleet-map's groups: a group's attention counts its findings (errors
 // and warnings), its match percent is the declared and observed ring, and a ribbon is the calls from one group into
 // another. Past 40 teams the server nests teams in their domain, so a team's own findings are not in the answer.
 type MapGroup = components['schemas']['Fleet.MapGroup'];

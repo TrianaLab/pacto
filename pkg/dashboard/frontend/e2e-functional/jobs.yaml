@@ -443,7 +443,7 @@ jobs:
     file: ops-test.mjs
     class: data-bound
     checks: >-
-      the day-2 Operations group of a service a Stage delivers, in the mockup's order; Scale's revert, policy, Stage and
+      the day-2 Operations group of a service a Stage delivers, in a fixed order; Scale's revert, policy, Stage and
       CLI with no kubectl, its required replica count and reason, and the signed operation it lands on the Stage; the
       Delivery zoom's group; Settings' write scale and Scope and the sidebar level
     routes:
@@ -839,6 +839,6 @@ jobs:
   - job: bench
     file: bench.mjs
     class: generic
-    checks: 'window.__perf.bench(240) on #/graph: the p95 draw time stays within BUDGET ms (the approved mockup p95)'
+    checks: 'window.__perf.bench(240) on #/graph: the p95 draw time stays within BUDGET ms'
     routes:
       - graph

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
+  // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
   // are the drill path (dp): the fleet, the service in context (its callers on the left, its failing findings on the
   // right), then Explain cause (each finding's reason, check, code and next step from fleet-attention) or Show impact (who
   // calls it and who owns it, from fleet-neighborhood). A drill key Pacto cannot match says so; it never invents a cause.
@@ -56,14 +56,14 @@
     if (!M) return null;
     const center = { label: M.svc, sub: `${M.label}: ${M.items.length ? 'no' : 'unknown'}`, tone: worst, href: svcLink({ name: M.svc }) };
     if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(items.filter((i) => i.severity === 'error').length, 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
-    // the mockup's checks story: Show impact is who calls it; the service level names its owner and the failing checks
+    // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: owner, sub: 'team', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } } : { label: 'no owner', sub: 'nobody is asked to fix it', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
     return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: M.dim === 'runtime' && finds.length ? finds.map((f) => ({ label: `${f.code} in ${f.env}`, sub: f.message, tone: FT[f.severity] ?? 'warn', drill: 'finding', mark: true, edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it) => ({ label: it.code || it.check || it.label, sub: it.summary, tone: TONE[it.severity], drill: 'finding', mark: true, edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);
-  // the mockup's renderDrill: the page behind is inert while the drill is open, so its controls leave the tab order and
+  // renderDrill: the page behind is inert while the drill is open, so its controls leave the tab order and
   // the accessibility tree; the drill lives outside #shell-wrap (on body) to stay usable
   $effect(() => { document.body.classList.toggle('drilling', !!key); ui.drill = !!key; return () => { document.body.classList.remove('drilling'); ui.drill = false; }; });
   const onBody = (n: HTMLElement) => { document.body.append(n); return { destroy: () => n.remove() }; };

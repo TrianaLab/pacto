@@ -1,8 +1,7 @@
 // set-test on the real build (#600 M15f): Settings as the chart's values schema draws them. Ctrl K opens it; the search
 // narrows the rows; a list setting (the default approvers) takes a chip, the change is pending with Preview the impact and
 // Discard the change, and Discard drops it; a number out of its range says the plan refuses it; Code shows the values;
-// detectors and axe at 1440 in both themes and at 390. The mockup's keys (retry-after, delivery.automaticStaging) are the
-// approved HTML's, checked there only.
+// detectors and axe at 1440 in both themes and at 390.
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 900);

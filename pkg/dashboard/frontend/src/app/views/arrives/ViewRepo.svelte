@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
+  // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
   // unsigned statistics, so a plan Pacto could not read stays unknown, never checked.
   import AgentPrompt from '../../AgentPrompt.svelte';

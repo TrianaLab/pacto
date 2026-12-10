@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // Copy paths after the single-path pass: one prompt button per item opens the prompt; Agents (top bar) is the one home for connecting.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0';

@@ -7,7 +7,7 @@
 (function () {
   "use strict";
 
-  // The demo's reader, like the approved mockup's alice, last opened the dashboard ten days ago, before the newest version
+  // The demo's reader last opened the dashboard ten days ago, before the newest version
   // of each service (published a week before the demo loads): the line Home, the feed and the contract history's "Since
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
   try { window.localStorage.setItem("pacto.lastVisit", new Date(Date.now() - 10 * 864e5).toISOString()); } catch (e) { /* private mode: a first visit */ }

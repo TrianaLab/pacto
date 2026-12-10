@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's dlvEntry(): one line of History, how it ended when it did not verify (or that it has not ended yet: a change
+  // dlvEntry(): one line of History, how it ended when it did not verify (or that it has not ended yet: a change
   // still in flight never reads as shipped), who signed it and its record.
   import { G } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';

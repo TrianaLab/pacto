@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// The layout constants of the approved fleet map mockup: the distance between
+// The layout constants of the fleet map: the distance between
 // neighbouring nodes, the sunflower spacing, the golden angle, the node radius
 // and the gap between two groups, all in world units.
 const (

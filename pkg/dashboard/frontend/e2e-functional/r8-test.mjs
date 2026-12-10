@@ -2,8 +2,7 @@
 // and Home opens it (Full screen, Esc, the f key); the Showing listbox orders Everything, your teams, the other teams, and
 // typing narrows it; Build and Delivery draw one metro component that zooms the same way; the live parts start in the
 // first screen; Data sources is one diagram with Pacto in the middle, a zoom per kind whose instances show six at a time
-// with a search, each source with Fix and Disconnect and a link to its page. The mockup's Argo CD · 3, acme-labs, CI · 2 and
-// ApplierOverlap fixture are the approved HTML's, checked there only; the demo connects one Argo CD and no CI.
+// with a search, each source with Fix and Disconnect and a link to its page; the demo connects one Argo CD and no CI.
 import * as ENV from './env.mjs';
 import { pageKit } from './kit.mjs';
 const AxeBuilder = (await import(ENV.NM + '@axe-core/playwright/dist/index.mjs')).default;

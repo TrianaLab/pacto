@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's treemapN(): groups frame their items; one level of drill shown at once. A tile too small for its name
+  // treemapN(): groups frame their items; one level of drill shown at once. A tile too small for its name
   // keeps only its strip and is reached from the ranked list.
   import { squarify, tileSize, fmt } from './kit.ts';
   import Strip from './Strip.svelte';

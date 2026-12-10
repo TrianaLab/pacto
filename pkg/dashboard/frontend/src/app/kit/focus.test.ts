@@ -1,5 +1,4 @@
-// The focus diagram draws what the mockup's drawFocus draws for the same spec and width (focus.fixtures.json, recorded
-// in the mockup page by scripts/mockup-fixtures.mjs). Both sides measure text with the same stand-in, a width
+// The focus diagram draws what drawFocus draws for the same spec and width (focus.fixtures.json). Both sides measure text with the same stand-in, a width
 // proportional to the font size, so the label fitting and wrapping compare exactly; ids are numbered per page and
 // compared as one placeholder.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
@@ -13,7 +12,7 @@ const fx = fixtures as Record<string, { hash: string; width: number; spec: Focus
 const ids = (s: string) => s.replace(/\bf\d+\b/g, 'fX');
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
-describe('Focus renders the mockup focus diagram', () => {
+describe('Focus renders the recorded focus diagram', () => {
   beforeAll(() => { measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6; });
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });

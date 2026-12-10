@@ -182,11 +182,11 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
   await s.getByRole('button', { name: 'Cancel' }).click();
 });
 
-// maintainer preview 2026-12-04: Settings as the mockup draws it: one Agent prompt in the header, one Security group (its
+// maintainer preview 2026-12-04: Settings draws one Agent prompt in the header, one Security group (its
 // settings, then where the gates sit), the settings declaration's version and its History (pacto block list --kind
 // settings), each row's value from it with where it comes from; the demo's writer plans settings for its caller
-// (settingsWrite), so the page edits as the mockup's platform-admin and links the reader's view
-test('[UC-SETTINGS] happy: Settings matches the mockup', async ({ page }) => {
+// (settingsWrite), so the page edits as a platform admin and links the reader's view
+test('[UC-SETTINGS] happy: Settings draws its header, Security group, version and rows', async ({ page }) => {
   await open(page, '#/settings');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
@@ -199,7 +199,7 @@ test('[UC-SETTINGS] happy: Settings matches the mockup', async ({ page }) => {
   await hist.locator('summary').click();
   await expect(hist.locator('summary')).toContainText('version 3 is current · 3 versions');
   await expect(hist).toContainText('replicaCount: 1 → 2');
-  // beyond the mockup's rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
+  // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();

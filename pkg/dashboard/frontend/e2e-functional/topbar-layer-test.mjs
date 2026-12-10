@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // After scrolling, nothing may paint over the top bar: sample points across it and require hits inside it.
 // Each route is checked twice: plain, and after opening and closing the page header's Agent prompt (focus returns to the
 // button, its label shows) with the page scrolled so the header actions sit right under the top bar (the user's case).
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 import { chromium } from 'playwright';
 const { ROUTES, REPS } = await import('./vqa-routes.mjs');
 const U = process.env.U || ENV.PAGE;

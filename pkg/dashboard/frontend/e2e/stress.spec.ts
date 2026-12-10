@@ -7,18 +7,18 @@ import { loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
-// (e2e-functional/use-cases.yaml, opened at its e2e-mockup/parity-map.yaml address, the story's own names) at 1440 and
+// (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1440 and
 // 390, on the WASM demo grown by its one multiplier (?scale=, examples/demo/source_scale.go) at x1, x10, x100 and x1000.
 // Per route and width:
 //   - nothing overlaps, no text is clipped without an ellipsis and its full value on hover or focus, and the page never
-//     scrolls sideways: the approved mockup's own detectors (e2e-mockup/vqa-detect.js, the parity suite's), their
+//     scrolls sideways: the detector suite's own detectors (e2e-functional/vqa-detect.js), their
 //     overlap, overflow and truncation families;
 //   - no list draws more than MAX_ITEMS at once (it pages, groups or virtualises), and no read is asked twice;
 //   - every read the server paged, whatever page size it asked, states its true total in a list's label (a limit=1 facts
 //     read and an answer that holds its whole collection are not paged);
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error;
-//   - every isometric stage on the route (#600 M15e) passes the 3D mockup copy's overlap check: no label, conduit label,
+//   - every isometric stage on the route (#600 M15e) passes the isometric overlap check: no label, conduit label,
 //     platform name or control overlaps another or is clipped (e2e/iso-overlap.ts).
 // One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
 // at 400 and 3000 generated services (the former fleet-map-scale.spec.ts) run here too, on the same multiplier.
@@ -32,7 +32,7 @@ const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const ROUTE_BUDGET = 2500;
 // The largest list a page may draw at once; past it, it pages, groups or virtualises.
 const MAX_ITEMS = 200;
-// The mockup detector families that cardinality breaks: boxes on boxes, sideways scroll, clipped text, content spilling
+// The detector families that cardinality breaks: boxes on boxes, sideways scroll, clipped text, content spilling
 // out of its card or cut by its scroller.
 const VQA = new Set(['overlap', 'hscroll', 'xscroll', 'trunc-no-title', 'outside-card', 'scroll-cut']);
 const DETECT = readFileSync(join(process.cwd(), 'e2e-functional', 'vqa-detect.js'), 'utf8');
@@ -160,7 +160,7 @@ function readProblems(served: Served[]): string[] {
   return [...out];
 }
 
-/** geometryProblems: the mockup detectors' cardinality families, the list bound and the isometric overlap check, at the
+/** geometryProblems: the detectors' cardinality families, the list bound and the isometric overlap check, at the
  *  current width. */
 async function geometryProblems(page: Page, width: number): Promise<string[]> {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

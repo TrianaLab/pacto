@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's renderRail(): what needs attention beside the map, worst first, by severity; infos fold until asked for
+  // renderRail(): what needs attention beside the map, worst first, by severity; infos fold until asked for
   // and each severity shows 30 at a time. The items are the server's attention list for the address's scope.
   import { fmt } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
@@ -9,7 +9,7 @@
   type Item = NonNullable<ProductAttentionList['items']>[number];
   let { items, by, open = $bindable(true) }: { items: Item[]; by: Record<string, Item[]>; open?: boolean } = $props();
   const SEV = [['error', 'err', '✕', 'Error'], ['warning', 'warn', '▲', 'Warning'], ['info', 'info', 'i', 'Info']] as const;
-  // the mockup's blastItem: an item focuses its service with the item named; the current item again leaves the focus
+  // blastItem: an item focuses its service with the item named; the current item again leaves the focus
   const cur = (it: Item) => !!focus.item && focus.item.code === it.code && focus.item.entity?.key === it.entity?.key;
   async function pick(it: Item) {
     if (cur(it)) { exitFocus(); return; }

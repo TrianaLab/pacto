@@ -3,8 +3,7 @@
 //   - more than listed (or a file not listed): a new violation, printed, exit 1;
 //   - fewer than listed: the list is stale, exit 1 until `--write` lowers it.
 // `--write` only lowers counts and drops entries, so the list can never grow by hand
-// through this script. The baseline is the approved mockup's stylesheet and markup at the
-// cutover (#600 M12).
+// through this script. The baseline is the stylesheet and markup at the cutover (#600 M12).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import stylelint from 'stylelint';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's openAgents: what an agent can do on this page through Pacto's MCP server. The page picks the tools for
+  // openAgents: what an agent can do on this page through Pacto's MCP server. The page picks the tools for
   // its area; the server says which tools this version registers (/api/agent-tools), so the dialog lists only those.
   // Until the server answers, nothing is listed as available.
   import { api } from '../lib/api.ts';

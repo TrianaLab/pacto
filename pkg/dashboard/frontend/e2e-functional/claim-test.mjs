@@ -1,6 +1,6 @@
 import * as ENV from './env.mjs';
 // One consumer path: "Use in a service" on offerings and golden paths, "Use an offering" + Infrastructure on services, Ctrl K, Home; metrics figures equal and open
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0';

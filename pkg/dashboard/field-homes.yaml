@@ -11,8 +11,8 @@
 #   TestFieldHomesNoLossFromToday  an entry rendered today has a home
 #   TestFieldHomesPagesKnown     every home names a known page and a section
 # The page-by-page DOM check of these homes ran over the Svelte views the #600 cutover
-# (M12) removed; the approved mockup's pages render them now, and the mockup suite's
-# parity and domain-model jobs (e2e-mockup/) hold those pages to the mockup.
+# (M12) removed; the dashboard's pages render them now, and the detector suite's
+# landmarks and domain-model jobs (frontend/e2e-functional/) hold those pages.
 #
 # Paths: dotted, [] for array items and {} for map values, as in field-coverage.yaml.
 # Keys of an entry:

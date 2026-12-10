@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's term(): a glossary term in context; GlossTip shows its sentence on hover or focus.
+  // term(): a glossary term in context; GlossTip shows its sentence on hover or focus.
   import { GLOSS } from './kit.ts';
   let { k, text }: { k: string; text?: string } = $props();
 </script>

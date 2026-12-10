@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's cli(): one pattern for agent affordances on every page, the command and its MCP tool.
+  // cli(): one pattern for agent affordances on every page, the command and its MCP tool.
   let { s, mcp }: { s: string; mcp?: string } = $props();
 </script>
 

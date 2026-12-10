@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's tv(): the table is the accessible, searchable alternative to a figure: present, collapsed, never the
+  // tv(): the table is the accessible, searchable alternative to a figure: present, collapsed, never the
   // default (open when the address carries ?table). A count reads as rows, one row in the singular.
   import type { Snippet } from 'svelte';
   import { q, plural } from './kit.ts';

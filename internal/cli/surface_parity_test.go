@@ -569,7 +569,7 @@ func auditRows() []surfaceRow {
 	return slices.Concat(
 		alike("fleet audit", "pacto_fleet_audit", "GET /api/audit", "", append(filters, "limit", "cursor")...),
 		[]surfaceRow{{"", "pacto_fleet_audit.page_size", "", "covered by pacto_fleet_audit: agents read it by cursor and page_size; the CLI and dashboard take limit"},
-			{"fleet audit --env", "pacto_fleet_audit.env", "GET /api/audit?environment", "the events about an environment: the mockup's short env, the API's spelled-out parameter"}},
+			{"fleet audit --env", "pacto_fleet_audit.env", "GET /api/audit?environment", "the events about an environment: the dashboard's short env, the API's spelled-out parameter"}},
 		alike("", "", "GET /api/audit/export", whyExport, append(filters, "environment")...),
 		[]surfaceRow{
 			{"fleet audit --format", "", "GET /api/audit/export?format", whyExport},

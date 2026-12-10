@@ -1,8 +1,6 @@
 <script lang="ts">
-  // The approved mockup's shell (452-post-C-dashboard.approved-2026-11-27.html, lines 1845-2004), markup character for
-  // character apart from Svelte syntax; frame.test.ts holds it to frame.fixture.html. The frame's own behaviour (theme,
-  // sidebar collapse, the phone drawer, Start here, Live, the keyboard shortcuts, the dialog focus trap) is ported from the
-  // mockup's top-level handlers. Figures arrive as props from the data layer; a figure it cannot answer is left out.
+  // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (theme,
+  // sidebar collapse, the phone drawer, Start here, Live, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
   import { ui, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
@@ -125,7 +123,7 @@
     }
     if (e.key === 'g') { gPrefix = Date.now(); return; }
     if (Date.now() - gPrefix < 1200 && 'mof'.includes(e.key)) { location.hash = ({ m: '#/?scope=me', o: '#/', f: '#/feed' } as Record<string, string>)[e.key]; gPrefix = 0; return; }
-    // on Home with your team (me-mode) j and k walk the queue beside the map, from its highlighted item, as the mockup's do
+    // on Home with your team (me-mode) j and k walk the queue beside the map, from its highlighted item
     if ((e.key === 'j' || e.key === 'k') && document.body.classList.contains('me-mode') && !ui.drill) {
       const L = [...document.querySelectorAll<HTMLElement>('#me-queue .mq-main')];
       if (!L.length) return;

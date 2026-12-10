@@ -1,5 +1,5 @@
 /**
- * What each lens shows (mockup, computeVisibility). The lens only decides
+ * What each lens shows. The lens only decides
  * visibility: it never moves a node, so switching it keeps the reader's place.
  * Both shows everything; Expected shows what contracts declare (inferred
  * services hidden); Observed shows what Pacto can see (a service it cannot

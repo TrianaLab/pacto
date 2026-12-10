@@ -3,7 +3,7 @@ import * as ENV from './env.mjs';
 // picker, the builder palette, Ctrl K and Home; a draft is marked and never requestable. Plus the picker itself: every offering, grouped, searchable.
 // Migrated to the goal flow (#/build/new?goal=offer&step=1..4); backup in cat-test.pre-goalflow.mjs. Publishing without a producer is
 // retired here: create-flow-test.mjs "visual rules: pick gate" asserts steps 2-4 need the step-1 pick.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;

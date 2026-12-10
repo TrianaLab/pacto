@@ -1,9 +1,7 @@
-// cv-test on the real build (#600 M15f): Build's platform map as a metro map, read through the page instead of the mockup's
-// model (mGet, M_SEL, cvRender). Each environment is one station with its counts; each ladder one line with one dash
+// cv-test (#600 M15f): Build's platform map as a metro map, read through the page. Each environment is one station with its counts; each ladder one line with one dash
 // pattern, highlighted from its legend chip; a station, a gate and a ladder zoom with the focus in the address, and every way
 // out of a zoom works (Esc, the corner button, the breadcrumb, Back); List searches the blocks; Code marks the focused item
-// and the kernel refuses a step twice; axe and detectors at 1440, 1024 and 390 in both themes. Drag and drop and the
-// mockup's seed (staging, regulated, public-web) are the approved HTML's, checked there only.
+// and the kernel refuses a step twice; axe and detectors at 1440, 1024 and 390 in both themes.
 import * as ENV from './env.mjs';
 import { pageKit } from './kit.mjs';
 const AxeBuilder = (await import(ENV.NM + '@axe-core/playwright/dist/index.mjs')).default;

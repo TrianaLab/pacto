@@ -1,4 +1,4 @@
-// The mockup's linked selection (#600, phase M2): one selection for the whole dashboard, kept in the address
+// The linked selection (#600, phase M2): one selection for the whole dashboard, kept in the address
 // (?ctx=kind:name for an explicit filter, the detail route itself otherwise). Every mark carries data-ent="kind:name";
 // selecting or hovering one highlights what relates to it (rel, hrel) and dims the rest (dim, hdim) on every visual of
 // the page. Shift-click pins up to four marks for comparison (?pin=). What relates to what is the data layer's answer

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lgMap() and lgDraw(): the environments as a layered flow graph, one column per depth in promotion order,
+  // lgMap() and lgDraw(): the environments as a layered flow graph, one column per depth in promotion order,
   // shared environments drawn once; the arrows between them are drawn after layout, from each upstream to its port.
   import LgNode from './LgNode.svelte';
   import { lgCols, type MapX } from './delivery.ts';

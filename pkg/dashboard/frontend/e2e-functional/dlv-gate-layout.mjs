@@ -6,8 +6,7 @@ import * as ENV from './env.mjs';
 // With 1, 4 and 40 ladders at 1440 and 390 it checks the first load, then the same page after each change to the demo state
 // without a reload (a change moves through a gate, a change is held, a ladder is added), after a full reload, after Back and
 // after Forward. Then the first load of every org and ?ladder= variant at five widths (the old gate-overlap job).
-// Ladders: the mockup reads ?scale=ladders:N and its demo state is changed in place; the real build (REAL=1) gets the same N,
-// and the same changes, through the engine's serve seam: the environments read is rewritten and __liveTick(true) re-reads it.
+// Ladders: the page gets N ladders and the changes through the engine's serve seam: the environments read is rewritten and __liveTick(true) re-reads it.
 // Crossing ladders (the former e2e/gate-stacks.spec.ts "parallel ladders", folded here): LADDERS=x4 draws 4 ladders, every second
 // one with its second and third stations swapped, so lines cross between two columns and their gates still sit on their own line.
 // Usage: node dlv-gate-layout.mjs   [LADDERS=1,4,40,x4] [W=1440,390] [VW=390,1024,1280,1440,1920] [VARIANTS=0 skips the variants]
@@ -33,7 +32,7 @@ function realSeam({ n, cross }) {
   };
   Object.defineProperty(window, '__pactoServe', { configurable: true, get() { return real ? wrapped : undefined; }, set(v) { real = v; } });
 }
-// the mockup: the same three changes to its own demo state, drawn by its live refresh (lmRefresh)
+// the same three changes to an in-page demo state, drawn by its live refresh (lmRefresh)
 const MOCK = {
   move: () => { DONE.add('approve:promote-billing'); for (let i = 0; i < 3; i++) window.__liveTick(true); },
   hold: () => { const t = orgLadder().rungs.flatMap((r) => r.envs || []).find((e) => e.st !== 'held'); if (t) Object.assign(t, { st: 'held', why: 'held: dlv-gate-layout' }); lmRefresh(); },
@@ -73,7 +72,7 @@ const report = (tag, res, w, lads) => {
 const open = async (w) => { const c = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 } }); await memServe(c); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); return { c, p, errs }; };
 const go = async (p, url) => { for (let i = 0; i < 4; i++) { try { await p.goto(url); break; } catch { await p.waitForTimeout(400); } } await settle(p); };
 for (const w of W) for (const { n, cross } of LADS) {
-  if (cross && !ENV.REAL) continue; // the mockup's ?scale=ladders: has no crossing shape
+  if (cross && !ENV.REAL) continue; // ?scale=ladders: has no crossing shape
   const { c, p, errs } = await open(w); const tag = (s) => `${w} ${n}${cross ? ' crossing' : ''} ladder${n === 1 ? '' : 's'} ${s}`;
   if (ENV.REAL) await p.addInitScript(realSeam, { n, cross });
   await go(p, ENV.REAL ? `${BASE}#/delivery` : `${BASE}&scale=ladders:${n}#/delivery`);
@@ -87,7 +86,7 @@ for (const w of W) for (const { n, cross } of LADS) {
   ok(!errs.length, `${tag('')}: no page errors ${errs.slice(0, 2).join(' | ')}`);
   await c.close();
 }
-// every org and ladder variant on first load (the mockup's fixture profiles; the real build has its one demo organization)
+// every org and ladder variant on first load
 const VAR = ENV.REAL ? { '': [''] } : { '': ['', 'web', 'data', 'regulated', 'edge'], large: ['', 'standard', 'batch', 'partner'], flat: [''] };
 if (process.env.VARIANTS !== '0') for (const w of VW) { const { c, p, errs } = await open(w);
   for (const [org, lads] of Object.entries(VAR)) for (const lad of lads) {

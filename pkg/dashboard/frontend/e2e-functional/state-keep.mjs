@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // Changing a filter, grouping, scope, tab, toggle or mode keeps the reader's place: scroll (±40px), focus, open folds and
 // the other filters, and the URL reflects the change. Overview, Delivery, Offerings, Metrics, Data sources and Build.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0';

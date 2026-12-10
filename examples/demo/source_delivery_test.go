@@ -1337,7 +1337,7 @@ func TestDemoDay2Facts(t *testing.T) {
 }
 
 // TestDemoOrgReadinessHold: the organization holds one change for its
-// readiness, as the mockup's production does: payments-batch's next version
+// readiness: payments-batch's next version,
 // verified in test and prod refuses it, missing its runbook claim, while
 // its prod Stage earned the next step up.
 func TestDemoOrgReadinessHold(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
-// The demo's vulnerability evidence, the advisories the approved mockup draws:
+// The demo's vulnerability evidence, the advisories the dashboard draws:
 // CVE-2026-48213 (critical, jsonkit < 1.9.4) and CVE-2026-39120 (high,
 // httpkit >= 2.0.0 < 2.4.2). Each is a signed SBOM, a signed scan and, where
 // the owner says so, a VEX statement attached to a generated service's image.
@@ -26,7 +26,7 @@ import (
 //   - payments-webhooks carries jsonkit 1.9.1 up to production, and
 //     refunds-service only in the revision test runs next: with
 //     payments-reconciler, the critical advisory reaches three services, two
-//     in production, as the mockup's does.
+//     in production.
 var (
 	vulnJSONKit      = vuln.Package{Name: "jsonkit", Version: "1.9.1", PURL: "pkg:golang/github.com/jsonkit/jsonkit@1.9.1", Ecosystem: "golang"}
 	vulnJSONKitFixed = vuln.Package{Name: "jsonkit", Version: "1.9.4", PURL: "pkg:golang/github.com/jsonkit/jsonkit@1.9.4", Ecosystem: "golang"}
@@ -38,7 +38,7 @@ var (
 )
 
 // withBundleEvidence attaches the evidence of the published bundles that have
-// any: orders-service, the mockup's second service, ships a CycloneDX 1.5 SBOM
+// any: orders-service, the second service, ships a CycloneDX 1.5 SBOM
 // and a scan with one medium advisory (yamlkit 3.1.0), so its Security section
 // reads a CycloneDX inventory the way payments-reconciler reads an SPDX one.
 func withBundleEvidence(revs []fleet.RawRevision) {

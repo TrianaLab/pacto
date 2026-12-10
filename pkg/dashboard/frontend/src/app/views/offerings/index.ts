@@ -1,4 +1,4 @@
-// The catalog area's chunk (#600, phase M7), as the mockup's router picks its pages: an interface or adapter page,
+// The catalog area's chunk (#600, phase M7), as the router picks its pages: an interface or adapter page,
 // Offerings and its golden paths tab, Use an offering, an offering's page (with its ?accept=1 drawer), Create service
 // from a golden path and a golden path's page; each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lbxChips(): the selected values of a filter row as removable chips under it.
+  // lbxChips(): the selected values of a filter row as removable chips under it.
   import { nav } from '../ui.svelte.ts';
   import { lbxSel, withQ, pathOf } from './kit.ts';
   let { items }: { items: [key: string, label: string, name?: (v: string) => string][] } = $props();

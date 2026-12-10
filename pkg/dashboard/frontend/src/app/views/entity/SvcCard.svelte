@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's svcCard: one service of a team as a card, its state glyph, name and domain.
+  // svcCard: one service of a team as a card, its state glyph, name and domain.
   import { G, detailHref } from '../../kit/kit.ts';
   let { v }: { v: { name: string; state: string; domain: string } } = $props();
 </script>

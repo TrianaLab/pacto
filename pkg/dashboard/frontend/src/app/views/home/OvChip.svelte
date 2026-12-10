@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's ovChip()/ovFilters(): the filters of the address (domain, team, cluster, lens, related to, matching) as
+  // ovChip()/ovFilters(): the filters of the address (domain, team, cluster, lens, related to, matching) as
   // one "Showing … ✕ clear" chip each above the map.
   import { withQ, pathOf } from '../../kit/kit.ts';
   let { hash }: { hash: string } = $props();

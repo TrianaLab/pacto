@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's meQueueHTML(): beside the map when Home shows your team, every item waiting for you in one list: what
+  // meQueueHTML(): beside the map when Home shows your team, every item waiting for you in one list: what
   // to fix (fleet-attention, the biggest payoff first) and what to decide (delivery decisions you may take), with one
   // prompt for all of them.
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -10,7 +10,7 @@
   import type { Problem } from '../../kit/prompts.ts';
   import { reposOf, listPage, type Decision } from '../../data/api/home.ts';
   import { live } from '../../../lib/live.svelte.ts';
-  // onhi is the mockup's meHi: the queue highlights its most important item on the map on arrival, hovering an item
+  // onhi is meHi: the queue highlights its most important item on the map on arrival, hovering an item
   // highlights it and focusing one flies to it (pan); a decision has no service to show, so it clears the highlight
   let { probs, decisions, done = null, onhi }: { probs: Problem[]; decisions: Decision[] | null; done?: { t: string; at: string }[] | null; onhi?: (pk: string | null, pan: boolean) => void } = $props();
   const fix = $derived(probs.slice().sort(byPayoff));
@@ -22,11 +22,11 @@
     cur = +li.dataset.mq!;
     sent = fix[cur]?.pk ?? null;
     onhi?.(sent, pan);
-    // the mockup's meHi: moving through the queue says where you are, "2 of 5: payments-service ..."
+    // meHi: moving through the queue says where you are, "2 of 5: payments-service ..."
     if (pan) live.announced = `${cur + 1} of ${rows}: ${li.querySelector('.mq-t')?.textContent ?? ''}`;
   };
   const rows = $derived(Math.min(fix.length, 3) + dec.length);
-  // the mockup's goal gradient over the visible queue: what was done today against it plus what is left
+  // the goal gradient over the visible queue: what was done today against it plus what is left
   const nd = $derived(done?.length ?? 0);
   // a decision's title already starts with its service; the bold name is not repeated
   const rest = (name: string, t: string) => (t.startsWith(name + ' ') ? t.slice(name.length + 1) : t);
@@ -36,7 +36,7 @@
   $effect(() => {
     if (fix.length && (!started || (sent && !fix.some((p) => p.pk === sent)))) { started = true; cur = 0; sent = fix[0].pk; onhi?.(sent, true); }
   });
-  // Review: the mockup's adoption gap, the repositories of this scope with a pacto.yaml but no CI run (the Repositories
+  // Review: the adoption gap, the repositories of this scope with a pacto.yaml but no CI run (the Repositories
   // fold's ▲ No CI run segment); a read that fails leaves the item out, never a zero
   // gapN is the read's true total: the read holds at most its first page of names
   let gap = $state<string[] | null>(null);
@@ -45,7 +45,7 @@
   const gapSpec = $derived(promptOf({ kind: 'repositories', name: (gap ?? []).slice(0, 5).join(', ') + (gapN > 5 ? ` and ${gapN - 5} more` : ''), goal: `Connect Pacto CI in ${plural(gapN, 'repository', 'repositories')} that have a contract but no CI run`,
     ev: (gap ?? []).slice(0, 8).map((k) => `${k}: pacto.yaml present, no CI run`), cmd: 'pacto fleet search --kind repository', mcp: 'pacto_fleet_search, pacto_check',
     steps: ['For each repository, add the five-line CI step trianalab/pacto-actions/.github/workflows/pacto.yml@v2 in a pull request.', 'Verify with pacto_check that the contract passes before the pull request merges.'] }));
-  // the mockup's mq-use: a way into the catalog for the first declared service of this scope; a failed read leaves it out
+  // the mq-use: a way into the catalog for the first declared service of this scope; a failed read leaves it out
   let useSvc = $state('');
   $effect(() => { let gone = false; listPage('', 1).then((r) => { if (!gone) useSvc = r.rows.find((x) => !x.inferred)?.name ?? ''; }, () => {}); return () => { gone = true; }; });
   const kd = (d: Decision): KitDecision => ({ title: d.title, ev: d.why, why: d.why, act: d.act, outcome: d.outcome });

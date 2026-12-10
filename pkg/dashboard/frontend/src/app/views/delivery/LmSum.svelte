@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's lmSum(): the map's answer in one line, how many changes move, wait at a gate or are held, and how many
+  // lmSum(): the map's answer in one line, how many changes move, wait at a gate or are held, and how many
   // need you. A change the host could not list (past the read's bound) still counts in the moving total.
   import type { DlvModel } from '../../data/api/delivery.ts';
   let { M }: { M: DlvModel } = $props();

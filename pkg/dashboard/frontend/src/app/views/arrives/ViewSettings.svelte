@@ -1,7 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
-  // The mockup's viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
-  // audSection() (#600, build-07) on the settings kind (511-S9): Pacto's chart values in the mockup's groups with Find a
+  // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
+  // audSection() (#600, build-07) on the settings kind (511-S9): Pacto's chart values in the groups with Find a
   // setting, Form or Code, the pending change, its plan (POST /api/block/plan) and publish (POST /api/block/publish),
   // the History of signed settings declarations with Promote, Export as chart, Agents with break-glass, and the Audit
   // log about the settings declaration. A row reads the newest declaration; with none, what the host reads, else
@@ -80,7 +80,7 @@
     if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
     el.value = '';
   };
-  // Fix re-applies the declaration as the mockup's does, at once: the current version is published again, with Undo
+  // Fix re-applies the declaration, at once: the current version is published again, with Undo
   const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
@@ -100,7 +100,7 @@
   const yaml = $derived(cur ? `# settings version ${ver}, ${cur.ref}\n${setYaml(current)}` : `# No settings declaration is published yet: what the host reads, every other key unknown\n${setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v])))}`);
   const spec = promptOf({ kind: 'installation settings', name: 'pacto', goal: 'Explain and change how this Pacto installation runs', cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}', scope: 'read-only',
     steps: ['Read the newest settings declaration with pacto_block_list (kind settings) and the keys it may carry with pacto_block_get (ref settings, detail input_schema).', 'Plan a change with pacto_block_plan (kind settings); a person publishes it, and a sensitive key needs a second person.'] });
-  // the mockup's codeFor('settings'): the values and the snippet for each tool that may apply them, as the CLI's
+  // codeFor('settings'): the values and the snippet for each tool that may apply them, as the CLI's
   // settingsAsCode writes them (pacto block plan settings)
   const ind = (t: string, n: number) => t.split('\n').map((l) => ' '.repeat(n) + l).join('\n');
   const vals = $derived(cur ? setYaml(current) : setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))));
@@ -109,11 +109,11 @@
       { name: 'helm-upgrade.sh', kind: 'Helm', text: 'helm upgrade pacto oci://ghcr.io/trianalab/charts/pacto-operator --reuse-values -f settings.yaml' },
       { name: 'helmrelease.yaml', kind: 'Flux HelmRelease', text: `# the HelmRelease that applies Pacto's release\nspec:\n  values:\n${ind(vals, 4)}` },
       { name: 'application.yaml', kind: 'Argo CD Application', text: `# the Application that applies Pacto's release\nspec:\n  source:\n    helm:\n      valuesObject:\n${ind(vals, 8)}` }] });
-  // the mockup's delItems for settings: Reset overrides to default plans an empty declaration, every key back to the chart
+  // delItems for settings: Reset overrides to default plans an empty declaration, every key back to the chart
   // default; the dialog shows what the server answers (pacto block plan settings --values settings.yaml)
   const dels = $derived<DelItem[]>(cur && Object.keys(current).length ? [{ key: 'settings:overrides', label: 'Reset overrides to default', verb: 'Reset', kind: 'settings', name: 'overrides',
     uses: diffOf(current, {}).map(([k, a]) => `${k} ${show(a)} → default ${fields.get(k)?.def === undefined ? 'unknown' : show(fields.get(k)?.def)}`), usesLabel: 'What goes back to the default', sensitive: true, change: { kind: 'settings', values: {} } }] : []);
-  // the mockup's agent-scope delItems: Revoke plans that agent access without the one identity a row names, or the whole
+  // the agent-scope delItems: Revoke plans that agent access without the one identity a row names, or the whole
   // document (pacto block plan agent-access/<name> --action delete, the name an identity it lists or the document's own);
   // a person decides it, and the dialog shows what the kernel answers
   const scopeOf = (g: BlockView) => `${g.name.charAt(0).toUpperCase()}${g.name.slice(1)} scope`;
@@ -125,14 +125,14 @@
   const applyPrompt = $derived(promptOf({ kind: 'installation settings', name: 'pacto', goal: `Apply ${plural(pending.length, 'settings change')} to the installation`, cmd: 'pacto block plan settings --values settings.yaml && pacto block publish settings', mcp: 'pacto_block_plan {kind: settings}, then pacto_block_publish', scope: 'plan',
     steps: [`Changes: ${pending.map(([k, a, b]) => `${k} ${show(a)} -> ${show(b)}`).join('; ')}`, 'Run pacto_block_plan (kind settings) and show the diff and its impact.', 'Publish with pacto_block_publish only after a person reviewed it; sensitive settings wait for a second person.'] }));
 
-  // Find a setting: the mockup's live filter over each row's label, key and help; a group with no match hides
+  // Find a setting: the live filter over each row's label, key and help; a group with no match hides
   // ?q= (the frame's Level link opens #/settings?q=level) starts the filter
   let find = $state(untrack(() => route.query.get('q') ?? ''));
   const hit = (it: SetItem) => { const s = find.trim().toLowerCase(); return !s || (it.label + ' ' + it.key + ' ' + it.help).toLowerCase().includes(s); };
   const matches = $derived(shownItems.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0));
   let restOpen = $state(false);
 
-  // Export as chart: the mockup's form. pacto export helm reads every cluster with the caller's own kubeconfig, which
+  // Export as chart: the form. pacto export helm reads every cluster with the caller's own kubeconfig, which
   // the dashboard does not hold, so the form writes that command (the agent runs the same) instead of a chart
   let xscope = $state('all'), xto = $state('folder'), xrepo = $state(''), xerr = $state<[string, string] | null>(null), xsaid = $state('');
   const xcmd = $derived(`pacto export helm ${xto === 'oci' ? `--push ${xrepo}` : '-o pacto-installation'}${xscope === 'all' ? '' : ` --context ${xscope} --cluster ${xscope}`}`);
@@ -143,7 +143,7 @@
     if (!xerr) copyText(xcmd, 'pacto export helm copied: run it where your kubeconfig reaches the clusters');
   };
 
-  // Break-glass: the mockup's request form; requesting a grant arrives with the declarative platform update
+  // Break-glass: the request form; requesting a grant arrives with the declarative platform update
   let bgWho = $state(''), bgDur = $state('60'), bgReason = $state(''), bgErr = $state(''), bgSaid = $state('');
   let bgIn = $state<HTMLInputElement>();
   // the agent identities the agent access documents name: the identities a grant may be for

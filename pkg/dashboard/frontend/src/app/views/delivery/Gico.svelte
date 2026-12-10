@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's gico(): a gate type's icon (GI). A type the map has no icon for draws the contract check's.
+  // gico(): a gate type's icon (GI). A type the map has no icon for draws the contract check's.
   let { k }: { k: string } = $props();
 </script>
 

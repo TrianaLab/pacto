@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
+  // audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
   // and what refers to it, read from the log. Verify again asks the server to check the signature now.
   import Sw from '../../kit/Sw.svelte';
   import Term from '../../kit/Term.svelte';
@@ -31,7 +31,7 @@
   const sig = $derived(checked ?? audSigOf(e));
   const retire = $derived(audRetireOf(e));
   const newer = $derived(audSupersededBy(e, wide));
-  // the zoom opens where the reader is: the card's heading takes focus and comes into view (the mockup's postRender)
+  // the zoom opens where the reader is: the card's heading takes focus and comes into view
   // only a new event moves the reader: a live refresh hands the same event in a new object, and the page stays where it is
   let h: HTMLElement;
   let shown = '';

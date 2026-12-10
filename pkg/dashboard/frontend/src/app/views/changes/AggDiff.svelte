@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's aggDiff(): what changed from A to B, every change by section with the revision that introduced it, then
+  // aggDiff(): what changed from A to B, every change by section with the revision that introduced it, then
   // the same changes as a table. One fleet-compare answer; a change no compared step shows is listed as not comparable.
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -15,7 +15,7 @@
   const all = $derived(cmp.changes ?? []);
   const known = $derived(all.filter((c) => c.introducedBy));
   const of = (cat: string, type?: string) => known.filter((c) => c.category === cat && (!type || c.type === type));
-  // [heading, changes, chip class, glyph, drill]: the mockup's eleven sections, then policies and other when they hold any
+  // [heading, changes, chip class, glyph, drill]: the eleven sections, then policies and other when they hold any
   const sections = $derived.by(() => {
     const s: [string, C[], string, string, string][] = [
       ['Operations removed', of('operations', 'removed'), 'del', '✕', `held:${name}`],

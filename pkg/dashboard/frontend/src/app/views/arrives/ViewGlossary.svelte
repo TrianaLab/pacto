@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewGlossary: every term of the dashboard in one sentence (kit GLOSS, the same words the Term tooltips
+  // viewGlossary: every term of the dashboard in one sentence (kit GLOSS, the same words the Term tooltips
   // show), each linking to the glossary of the docs.
   import PageHeader from '../../PageHeader.svelte';
   import { GLOSS } from '../../kit/kit.ts';

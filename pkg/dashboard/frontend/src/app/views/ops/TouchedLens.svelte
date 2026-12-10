@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
+  // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
   // that fails is unknown, never "nothing touched"; a partial page says a missing object is unknown.
   import { untrack } from 'svelte';

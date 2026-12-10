@@ -97,7 +97,7 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toContain('ParameterRequired');
   });
-  it('marks a required field only when it has no default, as the mockup marks hostname and not its tunables', () => {
+  it('marks a required field only when it has no default: hostname, not the tunables', () => {
     const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
     const el = show({ schema, vals: held({}), check: null });
     const lab = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('label')!.querySelector('span')!.textContent;

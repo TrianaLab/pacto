@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's agentLine(): the MCP tools that do the same as the page, with a note for who may use them.
+  // agentLine(): the MCP tools that do the same as the page, with a note for who may use them.
   let { tools, note = '' }: { tools: string[]; note?: string } = $props();
 </script>
 

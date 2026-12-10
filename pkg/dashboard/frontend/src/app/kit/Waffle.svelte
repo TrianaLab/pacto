@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's waffle(): a unit chart grouped by state, one square per service, labelled groups, paged past 400.
+  // waffle(): a unit chart grouped by state, one square per service, labelled groups, paged past 400.
   // A square opens its service; the squares are hidden from assistive tech (the table view carries the list).
   import { ORDER, G, STL, fmt, detailHref, navTo, withQ, pathOf } from './kit.ts';
   type Unit = { name: string; state: string; items: number };

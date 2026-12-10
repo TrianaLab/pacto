@@ -2,7 +2,7 @@
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Drawer from '../../kit/Drawer.svelte';
-  // The mockup's viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
+  // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
   // accepts it (?accept=1, through fleet-declare and fleet-declare-accept). The engine that provisions it comes from the
@@ -103,7 +103,7 @@
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">What if it becomes unavailable?</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}{#if !inferred}<ContractEdit kind="offering" name={o.n} summary={o.summary} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   <p class="purpose">What platform teams offer.</p>
-  <!-- the mockup's wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
+  <!-- the wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
   {#snippet why()}{#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="provider" text="provider" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}{/snippet}
   <Fig tour="offering-users" question="Who uses {name}, and where do its resources run?" {answer} {why}>
     <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />

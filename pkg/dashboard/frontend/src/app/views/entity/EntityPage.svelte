@@ -3,8 +3,8 @@
   import { plural } from '../../kit/kit.ts';
   import PageHeader from '../../PageHeader.svelte';
   import NotYet from '../../NotYet.svelte';
-  // The entity area's page: the ported mockup page for the answer, the search list when a name names more than one
-  // entity, or the mockup's not-found state.
+  // The entity area's page: the entity page for the answer, the search list when a name names more than one
+  // entity, or the not-found state.
   import ViewService from './ViewService.svelte';
   import ViewInferred from './ViewInferred.svelte';
   import ViewContributed from './ViewContributed.svelte';

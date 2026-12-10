@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's audStrip(): events per day for the log's span, stacked by kind of action, with the shared range
+  // audStrip(): events per day for the log's span, stacked by kind of action, with the shared range
   // selector over it. The per-day counts are the server's buckets for the filters (every filter but time).
   import Fig from '../../kit/Fig.svelte';
   import Rsel from '../../kit/Rsel.svelte';

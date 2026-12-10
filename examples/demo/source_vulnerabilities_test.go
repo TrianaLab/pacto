@@ -7,7 +7,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
-// The demo answers the mockup's critical advisory with every status: the
+// The demo answers the critical advisory with every status: the
 // showcase affected in production, payments-ledger not affected by its
 // owner's VEX statement and payments-worker unknown for want of an SBOM.
 func TestDemoAdvisoryReadsAffectedNotAffectedAndUnknown(t *testing.T) {

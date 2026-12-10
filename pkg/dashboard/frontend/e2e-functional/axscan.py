@@ -1,4 +1,4 @@
-# ax-names: every pacto_* tool and `pacto <cmd>` literal in the mockup is a tool or command the plans build (AX parity audit 2026-11-27, s.3e).
+# ax-names: every pacto_* tool and `pacto <cmd>` literal the dashboard shows is a registered tool or command (AX parity audit 2026-11-27, s.3e).
 import re,sys,os,json
 def _src():  # the page source: SRC (a file, or a directory read as one text), F kept as an alias
   p=os.environ.get('SRC') or os.environ.get('F')

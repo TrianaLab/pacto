@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // The global scope switch is gone: Home starts by role; Home, Delivery and Metrics carry a local "Showing" filter in the URL with clear;
 // Waiting for you stays on top of Home whatever the filter; other pages show no filter.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;
 const BASE = ENV.PAGE + '?live=0';
@@ -11,7 +11,7 @@ const p = await (await (async () => { const c = await b.newContext({ viewport: {
 const go = async (h) => { await p.goto(BASE + h); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(1200); };
 await go('#/'); ok(!(await p.locator('#scope, #scope-sel').count()), 'no scope switch in the top bar');
 ok(new RegExp(R('payments-edge') + ' \\(your team\\)').test(await p.textContent('#show-row')) && (await p.isVisible('#me-queue')), 'Home starts on the person\'s team, with Waiting for you');
-// another team than the person's: the mockup reads its seed model; the real build reads the filter's own Other teams group
+// another team than the person's, read from the filter's own Other teams group
 const other = ENV.REAL ? await (async () => { await p.click('#show-row .show-btn'); await p.waitForTimeout(400); const t = await p.$$eval('#show-lb .lbx-g', (g) => { const o = g.find((x) => /Other teams/.test(x.textContent)); let n = o?.nextElementSibling; while (n && !n.matches('[role=option]')) n = n.nextElementSibling; return n?.getAttribute('data-v') || ''; }); await p.keyboard.press('Escape'); return t; })()
   : await p.evaluate(() => groupRows('team').map((r) => r.k).find((k) => k !== '(no owner)' && !myTeams().includes(k)));
 await p.click('#show-row .show-btn'); await p.keyboard.type(other); await p.keyboard.press('Enter'); await p.waitForTimeout(1300);

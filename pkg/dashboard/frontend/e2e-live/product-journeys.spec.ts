@@ -11,7 +11,7 @@ import { fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET } fr
 // link, and the journey checks the page drew the entity the fixture discovered. Judgements the backend makes
 // (reconciliation, compliance, retrievability) are read from the same API the page drew from, never recomputed.
 //
-// Boundary with the offline suites: e2e-functional/ and e2e-mockup/ drive the same app against the in-browser WASM
+// Boundary with the offline suites: e2e-functional/ and e2e/ drive the same app against the in-browser WASM
 // backend and own exhaustive interaction, layout and a11y coverage on seeded data. This suite owns what only a live
 // deployment can prove: the real bundle, the real HTTP API, the operator's status path and real observed evidence render
 // as one coherent product.

@@ -1,5 +1,5 @@
-// The frame is the approved mockup's shell, character for character apart from Svelte syntax: Frame.svelte, mounted with
-// the mockup's own figures, serialises to the same DOM as frame.fixture.html after the mockup's boot script ran on it.
+// The frame is the shell, character for character apart from Svelte syntax: Frame.svelte, mounted with
+// its own figures, serialises to the same DOM as frame.fixture.html after the boot script ran on it.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixture from './frame.fixture.html?raw';
@@ -16,8 +16,8 @@ function canon(n: Node): string {
 }
 const canonAll = (root: ParentNode) => [...root.childNodes].map(canon).join('');
 
-// The mockup's boot script on its static shell, at 1440 with nothing saved, on Home: setNavC(false), the first-visit hint,
-// refreshCounts(), renderView('/'). The Live button's title drops the mockup-only "Simulated live data" wording.
+// The boot script on its static shell, at 1440 with nothing saved, on Home: setNavC(false), the first-visit hint,
+// refreshCounts(), renderView('/'). The Live button's title never says "Simulated live data".
 function booted() {
   const t = document.createElement('template');
   t.innerHTML = fixture;
@@ -47,7 +47,7 @@ describe('Frame', () => {
     ui.palette = false;
   });
 
-  it('renders the mockup shell, character for character', () => {
+  it('renders the shell, character for character', () => {
     app = mount(Frame, { target: document.body, props });
     flushSync();
     expect(canonAll(document.body)).toBe(booted());

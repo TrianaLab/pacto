@@ -1,5 +1,5 @@
 // The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages, as the
-// mockup's router picks viewMetrics, viewRuns, viewAudit, the Data sources pages and viewCluster. Each page's load reads
+// router picks viewMetrics, viewRuns, viewAudit, the Data sources pages and viewCluster. Each page's load reads
 // what it shows before it renders.
 import ViewMetrics from './ViewMetrics.svelte';
 import ViewRuns from './ViewRuns.svelte';

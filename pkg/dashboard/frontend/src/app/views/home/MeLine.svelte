@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's meLine(): one line saying how many things need you across your services, as of the poll.
+  // meLine(): one line saying how many things need you across your services, as of the poll.
   import { plural, asOfText } from '../../kit/kit.ts';
   let { n, services, asOf }: { n: number; services: number; asOf: string } = $props();
 </script>

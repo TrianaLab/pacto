@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's drawStrip(): a contract's whole history as one strip. fleet-history's bins are the bars, the first
+  // drawStrip(): a contract's whole history as one strip. fleet-history's bins are the bars, the first
   // revision of each major a line, every breaking (✕) and held (▲) revision a mark, unknown ones (?) at most once per
   // 12 px, and a pin per environment for the revision its targets run. The range selector brushes a span of bins.
   import Rsel from '../../kit/Rsel.svelte';

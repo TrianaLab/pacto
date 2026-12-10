@@ -1,7 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // The mockup's viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
+  // viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
   // requests and the requirements its template leaves unresolved) and the services created from it, how a developer
   // uses it, its Audit log and its History. Everything reads fleet-entity-detail of the template service; the command a
   // developer runs is the server's.

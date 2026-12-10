@@ -13,7 +13,7 @@ describe('the service Security section (D-15.11)', () => {
     const t = draw({ sec: sec() });
     expect(t).toContain('1 critical');
     expect(t).not.toContain('vulnerabilities unknown');
-    // the mockup's severity strip and the package each open one is in, linking its advisory
+    // the severity strip and the package each open one is in, linking its advisory
     expect(document.querySelector('.sev-strip')!.getAttribute('aria-label')).toBe('Critical 1, High 0, Medium 0, Low 0');
     expect(t).toContain('Packages with an advisory');
   });

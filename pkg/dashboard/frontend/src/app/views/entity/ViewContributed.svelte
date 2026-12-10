@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewContributed: a service a platform producer reports as a signed inferred record. Who told Pacto,
+  // viewContributed: a service a platform producer reports as a signed inferred record. Who told Pacto,
   // the signed record in the registry, then the inferred service and what it calls. It never clears a gate.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';

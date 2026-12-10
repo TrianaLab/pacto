@@ -1,5 +1,5 @@
-// The mockup's settings (SETG, setRow, setCode, setHist; #600, build-07) on the settings kind (511-S9): Pacto's chart
-// values in the mockup's groups, each row a key of the chart's values.schema.json (GET /api/block/get?ref=settings
+// The settings (SETG, setRow, setCode, setHist; #600, build-07) on the settings kind (511-S9): Pacto's chart
+// values in the groups, each row a key of the chart's values.schema.json (GET /api/block/get?ref=settings
 // &detail=input_schema), its value from the newest signed settings declaration (GET /api/block/list?kind=settings).
 // Every other chart key sits under "Every chart value". Before any declaration is published a value the host reads
 // (capabilities) is shown with its provenance and every other one is unknown, never the chart default.
@@ -13,7 +13,7 @@ export type SetGroup = { k: string; t: string; q: string; own?: { text: string; 
 export type SetValue = { v: unknown; prov: string; tip: string; src: string };
 export type SetDecl = { schema: Schema | null; history: BlockView[]; write: boolean; agents: BlockView[] | null };
 
-// The mockup's groups over the chart's own keys. A mockup row whose key the chart does not carry (vulnerability
+// The groups over the chart's own keys. A setting whose key the chart does not carry (vulnerability
 // thresholds, registry retention, request limits, log level) has no row: it arrives with the chart key that holds it.
 export const SETG: SetGroup[] = [
   { k: 'profile', t: 'Level', q: 'How much Pacto writes', items: [
@@ -109,7 +109,7 @@ export const setShow = (it: Pick<SetItem, 'labels' | 'unit'>, x: SetValue | null
   return s + (it.unit && typeof x.v === 'number' ? ' ' + it.unit : '');
 };
 
-// The mockup's setCode(): a values document as YAML; with no declaration a header says every absent key is unknown.
+// setCode(): a values document as YAML; with no declaration a header says every absent key is unknown.
 export function setYaml(doc: Values, ind = ''): string {
   const one = (v: unknown) => (typeof v === 'string' && (!/^[\w./@:-]+$/.test(v) || /^(true|false|null|~|\d[\d.]*)$/.test(v)) ? JSON.stringify(v) : Array.isArray(v) || (v && typeof v === 'object') ? JSON.stringify(v) : String(v));
   return Object.entries(doc).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? `${ind}${k}:\n${setYaml(v as Values, ind + '  ')}` : `${ind}${k}: ${one(v)}`)).join('\n');

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's showChip(): the Showing filter on Home, one multi listbox over your teams and the other teams, in the
+  // showChip(): the Showing filter on Home, one multi listbox over your teams and the other teams, in the
   // address as ?show=. Child installations are listed under Installations on Home; the map cannot scope to one, so they
   // are not offered here.
   import Lbx from '../../kit/Lbx.svelte';
@@ -7,12 +7,12 @@
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
   import { scope, showCur, LENS_SHOW } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
-  // row: on its own row (Home); false in a page header row, as the mockup's showMount puts it on Delivery and Metrics
+  // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
   let { teams, row = true }: { teams: string[]; row?: boolean } = $props();
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
   const mine = $derived(scope.teams);
   const cur = $derived(sh.length ? sh : mine.slice(0, 1));
-  // the mockup's showRefocus: the clear link goes away, so focus lands on the filter it reset
+  // showRefocus: the clear link goes away, so focus lands on the filter it reset
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
   const groups = $derived([['Your teams', mine.map((t) => [t, t])], ['Other teams', teams.filter((t) => !mine.includes(t)).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
 </script>

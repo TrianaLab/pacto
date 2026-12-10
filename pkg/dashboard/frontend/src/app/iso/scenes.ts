@@ -1,4 +1,4 @@
-// The isometric scenes of the 3D mockup copy (#600 M15e) on real data: the service neighbourhood (service, contract and
+// The isometric scenes (#600 M15e) on real data: the service neighbourhood (service, contract and
 // revision pages, Home's Details), one service's delivery ladder (ladderStack, shared by those scenes and the Stage
 // page), one ladder on Build and a focused entity page's own focus() spec. Each reads what the page already read; a
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot

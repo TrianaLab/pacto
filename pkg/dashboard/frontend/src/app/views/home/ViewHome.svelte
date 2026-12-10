@@ -1,10 +1,10 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // The mockup's Home and full-screen map (#v-overview .page: header, answer, headline tiles, map controls, summary, the
+  // The Home and full-screen map (#v-overview .page: header, answer, headline tiles, map controls, summary, the
   // fleet map and its legend), markup character for character apart from Svelte syntax. The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
-  // figure the server cannot answer says unknown, never zero. Controls write the address (the mockup's ovGo), so reload,
+  // figure the server cannot answer says unknown, never zero. Controls write the address, so reload,
   // back and share keep the view.
   import FleetMap from '../../map/FleetMap.svelte';
   import QSuggest from '../../map/QSuggest.svelte';
@@ -45,15 +45,15 @@
   // an old link's ?show=expected still reads as the lens, and a lens click clears it
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
   const layerGo = (v: string) => ovGo({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
-  // show also carries the scope (Showing: everything is show=all), as in the mockup: Both is the pressed choice only on
-  // the default scope, and pressing it under another scope leads back to the default, as the mockup does
+  // show also carries the scope (Showing: everything is show=all): Both is the pressed choice only on
+  // the default scope, and pressing it under another scope leads back to the default
   const scoped = $derived(!!p.get('show') && !LENS_SHOW.has(p.get('show') ?? ''));
   const only = $derived(p.get('only') === '1');
-  // the mockup's setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
-  // not declared and what lacks evidence, on the Both lens, in place (the mockup's S.emph, never the address); a second
+  // setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
+  // not declared and what lacks evidence, on the Both lens, in place; a second
   // press clears it, and Only problems replaces it
   let gapsOn = $state(false);
-  // the gap kinds the mode bar's chips keep (the mockup's S.gapKinds): the last one stays, so the mode always shows something
+  // the gap kinds the mode bar's chips keep: the last one stays, so the mode always shows something
   let gapKinds = $state<Set<GapKind>>(new Set(GAP_KINDS));
   const gaps = $derived(gapsOn && lens === 'both' && !only);
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
@@ -72,7 +72,7 @@
   const f = $derived.by(() => { const s = M?.services, d = M?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; });
   const KSEG = [['matched', 'var(--c-ok)', 'Matched'], ['eno', 'var(--c-info)', 'Expected, not observed'], ['one', 'var(--c-warn)', 'Observed, not expected'], ['ins', null, 'Insufficient evidence']] as const;
   const T = $derived(map.totals);
-  // the mockup's afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
+  // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
   const SECT: Record<string, string> = { interfaces: 'interface documents', configuration: 'configuration schema' };
   const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${SECT[m.section] ?? m.section} ${fmt(m.count)}`).join(' · '));
@@ -85,7 +85,7 @@
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   const groups = $derived((map.groups ?? []).filter((g) => !isSpecial(g)).length);
-  // the mockup's summary line: services, external, dependencies (every judged dependency of the match) and the groups
+  // the summary line: services, external, dependencies (every judged dependency of the match) and the groups
   const GN: Record<string, [string, string]> = { domain: ['domain', 'domains'], team: ['team', 'teams'], cluster: ['cluster', 'clusters'], env: ['environment', 'environments'] };
   const sumParts = $derived.by((): [number, string][] => {
     const w = (n: number, one: string, many: string) => [n, n === 1 ? one : many] as [number, string];
@@ -93,19 +93,19 @@
     return [w(T?.services ?? 0, 'service', 'services'), w(T?.externals ?? 0, 'external', 'external'), ...(deps == null ? [] : [w(deps, 'dependency', 'dependencies')]), w(groups, ...GN[group])];
   });
   // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
-  // the platform and its decisions first, coverage folded), as the mockup's renderView does
+  // the platform and its decisions first, coverage folded)
   const hash = $derived('#' + route.path + '?' + route.query.toString());
   const sc = $derived((void hash, SCOPE.get()));
   const sq = $derived((void hash, scopeQuery()));
   const fleet = $derived(sc === 'fleet');
-  // the mockup's meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
+  // meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
   // the answer, the tiles, the legend and the rail under body.me-mode, and the class never outlives Home
   $effect(() => {
     document.body.classList.toggle('me-mode', !fs && !fleet);
     return () => document.body.classList.remove('me-mode');
   });
   const probs = $derived(problemsOf(items));
-  // the queue's highlighted item on the map (the mockup's meHi): pan counts the moves that fly to it
+  // the queue's highlighted item on the map: pan counts the moves that fly to it
   let hiPk = $state<string | null>(null);
   let hiPan = $state(0);
   const hi = $derived.by(() => {
@@ -117,7 +117,7 @@
   const fi = $derived(focus.item);
 </script>
 
-<!-- Esc leaves Gaps only, as the mockup's mode bar says -->
+<!-- Esc leaves Gaps only, as the mode bar says -->
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) gapsOn = false; }} />
 
 <div class="page">
@@ -130,11 +130,11 @@
   <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
   {#if fleet}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
-  <!-- full screen hides the lead, never the installations (the mockup's body.fs #ov-lead) -->
+  <!-- full screen hides the lead, never the installations -->
   {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead {extra} />{/if}
   {#snippet answerTiles()}
-  <!-- the mockup's setLayout('graph') hides the answer and the tiles: full screen is the map -->
+  <!-- setLayout('graph') hides the answer and the tiles: full screen is the map -->
   <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
   {/snippet}
   {#snippet tilesBlock()}

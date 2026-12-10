@@ -8,7 +8,7 @@ import * as ENV from './env.mjs';
 //   label-inconsistency   app-wide: the shared actions (Code, Agent prompt) labelled differently anywhere (other data-* actions carry
 //                         live counts and names, so only on-page duplicates of those are compared, by the detector)
 // Usage: node create-flow.mjs   [GOALS="offer gate"] [W=1440,390] [T=light,dark] [P=4] [BASE=...]
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs');

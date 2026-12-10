@@ -1,7 +1,7 @@
-// The mockup's overflow menus (details.ovm): they close on an outside click, Escape, choosing an item or opening another
+// The overflow menus (details.ovm): they close on an outside click, Escape, choosing an item or opening another
 // (menus behave like menus). An open menu floats on its own layer: moved to the end of the page, fixed under its button,
 // so it never collides with the map or the card it belongs to; focus moves into it and leaving it closes it (menu button
-// pattern). Phones keep it inline. Same handlers as the mockup's script.
+// pattern). Phones keep it inline. Same handlers
 type D = HTMLDetailsElement & { _l?: HTMLElement | null };
 type L = HTMLElement & { _d?: D };
 export function installOvm() {

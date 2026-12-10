@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewOwners: teams sized by the services they own, framed by domain once the server nests them, with
+  // viewOwners: teams sized by the services they own, framed by domain once the server nests them, with
   // their errors and warnings. A nested answer carries no per-team findings, so those cells read unknown.
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';

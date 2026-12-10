@@ -1,5 +1,5 @@
 <script module lang="ts">
-  // The mockup's DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
+  // The DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
   // service's Stage (pkg/delivery day-2 types).
   export const DAY2: [id: string, label: string, what: string, type: string][] = [
     ['promote', 'Promote', 'ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
@@ -15,10 +15,10 @@
   export const opCmd = (type: string, stage = '<stage>', extra = '') => `pacto delivery propose --stage ${stage} --type ${type}${extra} --reason "<why>"`;
   // the replica bounds the scale-override contract admits (delivery.AdmitDay2); the namespace's pod quota lowers the top
   export const REPLICAS = [0, 1000] as const;
-  // the break-glass windows of the mockup, in minutes (a break-glass asks for minutes, at most the installation's window)
+  // the break-glass windows, in minutes (a break-glass asks for minutes, at most the installation's window)
   export const BG_MIN: Record<string, number> = { '15 min': 15, '1 hour': 60, '4 hours': 240 };
   const KIND: Record<string, string> = { VolumeSnapshot: 'VolumeSnapshot', 'Backup.velero.io': 'Velero backup', 'Backup.postgresql.cnpg.io': 'CNPG backup' };
-  // the mockup's "today 06:00 (VolumeSnapshot <service>-data-0600)": the day relative to now, the time and what it is
+  // the "today 06:00 (VolumeSnapshot <service>-data-0600)": the day relative to now, the time and what it is
   export const backupLabel = (b: { name: string; kind: string; taken?: string }, now = new Date()) => {
     const t = b.taken ? new Date(b.taken) : null;
     const days = t ? Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5) : -1;
@@ -32,7 +32,7 @@
 <script lang="ts">
   import { whyText } from '../../data/errors.ts';
   import { readEnvironments } from '../../data/api/fleet.ts';
-  // The mockup's opsGroup and opDialog: the governed day-2 operations of a service in one environment, with the mockup's
+  // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
   // proposes it as you (delivery-propose) with the plan's intent digest; the operation policy and the Stage's approvals
@@ -48,7 +48,7 @@
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
   import { readCaller } from '../../data/api/delivery.ts';
-  // claims: the offerings the service's claims request (the mockup's offUse), for the day-2 facts line; ns: a namespace it
+  // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   let { svc, env = 'production', consumers: given, claims = [], ns = '' }: { svc: string; env?: string; consumers?: number; claims?: string[]; ns?: string } = $props();
   // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
@@ -85,9 +85,9 @@
   // production, or the Stage's environment whose tier the server infers from its name as prod
   const prod = $derived((at || env) === 'production' || tiers[at || env] === 'prod');
   const runs = (o: Op) => (o[0] !== 'rollback' || !!undo?.ok) && (o[0] !== 'promote' || !!cand?.ok);
-  // the installation level (the mockup's LEVEL): observe shows the command and the prompt and runs nothing
+  // the installation level: observe shows the command and the prompt and runs nothing
   const level = $derived(frame.level || 'govern');
-  // the mockup's PITR: only a postgresql claim keeps a point-in-time window; its length is the retention policy of the
+  // the PITR: only a postgresql claim keeps a point-in-time window; its length is the retention policy of the
   // namespace's CloudNativePG cluster (delivery-day2-facts), unknown until read
   const pt = $derived(claims.includes('postgresql'));
   const ptDays = $derived(facts?.pointInTimeDays ?? null);
@@ -156,7 +156,7 @@
     void findStage();
   };
 
-  // the mockup's field checks, before anything is asked of the server
+  // the field checks, before anything is asked of the server
   function check(o: Op): boolean {
     const e: Record<string, string> = {};
     if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
@@ -178,7 +178,7 @@
     ...(o[0] === 'restore' ? { restore: f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {} } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });
-  // The mockup's one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),
+  // The one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),
   // and proposes it with the plan's intent digest unless the plan refuses it; a refused plan stays in the dialog with its
   // verdicts. The operation policy and the Stage's approvals decide what happens next.
   async function go(o: Op) {

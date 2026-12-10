@@ -1,7 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // The mockup's viewCluster: what Pacto sees in one cluster, who reports it and what it hosts.
+  // viewCluster: what Pacto sees in one cluster, who reports it and what it hosts.
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
@@ -27,7 +27,7 @@
     lt: 'Reported by', rt: 'Hosts',
     left: [{ label: m.role === 'hub' ? 'kubernetes reader' : 'member channel', sub: m.asOf ? `as of ${asOfText(m.asOf)}` : 'no snapshot yet', tone, edge: { label: m.status === 'available' ? 'live' : 'no live channel', style: (m.status === 'available' ? 'solid' : 'dot') as 'solid' | 'dot' } },
       ...(m.srcs ?? []).map((x) => ({ label: x.label, sub: x.kind, tone: srcTone(x.status), ent: 'src:' + x.id, href: '#/sources/' + encodeURIComponent(x.id), edge: { label: 'reads', style: 'dash' as const } }))],
-    // the hosted services' mark opens the worst of them (the mockup's problemFor on a cluster)
+    // the hosted services' mark opens the worst of them
     right: [{ label: plural(m.servicesTotal, 'service'), sub: `✕ ${err} ▲ ${warn}`, tone: err ? 'err' : warn ? 'warn' : 'ok', pk: worst ? 'checks:' + worst : undefined, href: `#/services?ctx=cl:${encodeURIComponent(m.name)}`, edge: { label: 'runs' } }],
   });
 </script>

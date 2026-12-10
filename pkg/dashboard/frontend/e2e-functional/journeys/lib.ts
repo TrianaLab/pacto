@@ -56,7 +56,7 @@ export const test = base.extend<{ guard: void }>({
   }, { auto: true }],
 });
 
-// open(page, '#/offerings'): load the dashboard on a mockup-scheme hash (live polling off) and wait until the page
+// open(page, '#/offerings'): load the dashboard on a hash (live polling off) and wait until the page
 // region has drawn and no area read is pending. Page errors are collected and fail the test at the end (see guard).
 export async function open(page: Page, hash: string) {
   const errs: string[] = ((page as unknown as { __errs?: string[] }).__errs ??= []);
@@ -148,7 +148,7 @@ export async function pagesIfLong(page: Page, scope: Locator = view(page)) {
 // ctl(page, name): a visible control by its text or label (button, link, summary, menu item), whatever its role
 export const ctl = (page: Page, name: string | RegExp) => view(page).locator('a, button, summary, [role=button], [role=menuitem], [role=tab]').filter({ hasText: name }).filter({ visible: true }).first();
 // act(page, name): click an action, opening the page's "More actions" menu first when the action lives in it
-// (an open menu floats on its own layer at the end of the page on a wide screen, as the mockup's does: body > .ovm-l)
+// (an open menu floats on its own layer at the end of the page on a wide screen: body > .ovm-l)
 export const menuItem = (page: Page, name: string | RegExp) => page.locator('body > .ovm-l, main .view.on .ovm-l').locator('button, a, [role=menuitem]').filter({ hasText: name }).filter({ visible: true }).first();
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);

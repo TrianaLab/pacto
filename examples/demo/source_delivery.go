@@ -1787,8 +1787,8 @@ func (d *demoDelivery) Quota(_ context.Context, ns string, w delivery.WorkloadRe
 	return &delivery.NamespaceQuota{Name: ns, Namespace: ns, Pods: 40, Used: 28 + len(ns+w.Name)%9, Running: &running}, nil
 }
 
-// Backups are the backups of a Stage's namespace a restore can name, as the
-// mockup lists them: this morning's volume snapshot, yesterday's Velero
+// Backups are the backups of a Stage's namespace a restore can name: this
+// morning's volume snapshot, yesterday's Velero
 // backup and a database base backup three days old, at the demo's clock.
 func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup, error) {
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)

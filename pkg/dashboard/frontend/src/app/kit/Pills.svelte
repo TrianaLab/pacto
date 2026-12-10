@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's pills(): error and warning counts, compact.
+  // pills(): error and warning counts, compact.
   import { compact } from './kit.ts';
   let { err = 0, warn = 0 }: { err?: number; warn?: number } = $props();
 </script>

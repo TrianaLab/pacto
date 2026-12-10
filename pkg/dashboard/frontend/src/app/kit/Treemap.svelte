@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's treemap(): tiles are links, keyboard reachable, name and counts in words; colour only repeats what the
+  // treemap(): tiles are links, keyboard reachable, name and counts in words; colour only repeats what the
   // glyphs say. The ranked list under it is the same set as text.
   import { squarify, tileSize, fmt } from './kit.ts';
   import Strip from './Strip.svelte';

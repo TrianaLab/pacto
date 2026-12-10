@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's setupPanel() (#600, C0 F14/F18): how to set a block up, one tab per provider its bundle ships steps for,
+  // setupPanel() (#600, C0 F14/F18): how to set a block up, one tab per provider its bundle ships steps for,
   // read from GET /api/block/get?detail=setup (the kernel's one setup loader). Steps are shown as text, never as markup.
   // The post-setup check names the readiness claims; whether they hold is unknown until their evidence arrives.
   import { api } from '../../lib/api.ts';

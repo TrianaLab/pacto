@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's dlvHistoryView(): what shipped where and who signed it, newest first, grouped by day, filtered by
+  // dlvHistoryView(): what shipped where and who signed it, newest first, grouped by day, filtered by
   // environment; the table is the searchable alternative.
   import DlvHead from './DlvHead.svelte';
   import DlvEntry from './DlvEntry.svelte';

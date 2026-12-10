@@ -1,4 +1,4 @@
-// The changes area's helpers (#600, phase M6): the mockup's chgHref and the words a change and a verdict read as. The
+// The changes area's helpers (#600, phase M6): chgHref and the words a change and a verdict read as. The
 // words come from the answer's own fields (a change's type and path, the gate, an effect), never invented.
 import type { ProductImpact } from '../../../lib/api.ts';
 

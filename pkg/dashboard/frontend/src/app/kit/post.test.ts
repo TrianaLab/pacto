@@ -1,4 +1,4 @@
-// The page post-processors and acting safely, as the mockup behaves: a themed popup for every select, problem marks that
+// The page post-processors and acting safely: a themed popup for every select, problem marks that
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';

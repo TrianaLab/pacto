@@ -18,7 +18,7 @@ describe('ops helpers', () => {
     expect(windowOf('7')).toBe('7d');
     expect(windowOf('x')).toBe('90d');
   });
-  it('maps the mockup filters onto the audit API', () => {
+  it('maps the address filters onto the audit API', () => {
     const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
@@ -104,7 +104,7 @@ describe('Metrics', () => {
     const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
     expect(parseFloat(dot.style.left)).toBeLessThan(90);
     expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);
-    // the Showing filter sits in the header row, as the mockup's showMount places it
+    // the Showing filter sits in the header row, as showMount places it
     expect(document.querySelector('.ph .show-f')).not.toBeNull();
     expect(document.querySelector('#show-row')).toBeNull();
   });

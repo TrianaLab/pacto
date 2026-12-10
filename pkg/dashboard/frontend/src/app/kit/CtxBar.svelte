@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's ctxBar(): no implicit context. Only an explicit filter in the address (?ctx=) filters a page, and then
+  // ctxBar(): no implicit context. Only an explicit filter in the address (?ctx=) filters a page, and then
   // the page says so with a chip at its top; pinned marks (?pin=) list beside it. A detail page shows none: the page
   // itself is the selection. Place it after the page's tabs, purpose line or header.
   import { nav } from '../ui.svelte.ts';

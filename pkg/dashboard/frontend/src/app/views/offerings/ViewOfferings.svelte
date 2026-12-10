@@ -1,7 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import Drawer from '../../kit/Drawer.svelte';
-  // The mockup's viewOfferings(): the catalog teams request from, offerings and golden paths in two tabs. Each offering is
+  // viewOfferings(): the catalog teams request from, offerings and golden paths in two tabs. Each offering is
   // its shape figure; each golden path says how many services were created from it. Inferred items are muted and never
   // requestable. Everything comes from the catalog read (data/api/offerings.ts); a partial read says a missing item is unknown.
   import PageHeader from '../../PageHeader.svelte';
@@ -54,7 +54,7 @@
   // a catalog template Pacto may accept, for a person who may accept it: the drawer plans the declaration (fleet-declare,
   // serviceKey template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
   const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: g.key }) : '');
-  // Accept as golden path signs in place, as the mockup's button does, and toasts what it wrote; a shared ?accept= opens
+  // Accept as golden path signs in place, and toasts what it wrote; a shared ?accept= opens
   // the drawer that says the same
   const accepting = $derived(gp ? G.find((g) => g.key === route.query.get('accept') && g.prov === 'inferred') : undefined);
   let busy = $state(false);

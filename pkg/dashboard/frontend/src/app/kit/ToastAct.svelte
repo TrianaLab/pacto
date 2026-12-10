@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's toastAct: the action just done, with Undo until it is signed.
+  // toastAct: the action just done, with Undo until it is signed.
   import { undoAct } from './acting.ts';
   let { msg, id }: { msg: string; id: string } = $props();
 </script>

@@ -1,5 +1,5 @@
 // The routes that arrive with other stories (#600, phase M10): Build (its map, Code mode, the create flow, the registry
-// and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
+// and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
@@ -27,7 +27,7 @@ import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 export type Adopt = components['schemas']['AdoptionPage'] | null;
 export const readAdopt = (): Promise<Adopt> => soft(cached('arr:adopt', () => api.deliveryAdoptions({ limit: 200 })));
 
-// The mockup's create goals and steps: the same words, each goal a kind of block.
+// The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
@@ -42,7 +42,7 @@ export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.ge
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
 
-// From GitOps to OCIOps, the mockup's comparison: product copy, no data.
+// From GitOps to OCIOps, the comparison: product copy, no data.
 export const OCIOPS: [what: string, git: string, oci: string][] = [
   ['Source of truth', 'a Git repository', 'your OCI registry'], ['Change', 'a commit or pull request', 'a signed publish through the gate'],
   ['Review', 'pull request review', 'impact preview and approval in the Inbox'], ['History', 'git log', 'signed OCI history with referrers'],
@@ -67,8 +67,8 @@ export function cfLoad(goal: string): CfDraft {
 }
 export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSON.stringify(d)); } catch { /* storage full or off: the draft lives for this page */ } };
 
-// An inferred offering's card says what it gives (its summary) and where its producer found it, the mockup's
-// "Crossplane · <cluster>"; where names the cluster each producer reads, by producer.
+// An inferred offering's card says what it gives (its summary) and where its producer found it
+// ("Crossplane · <cluster>"); where names the cluster each producer reads, by producer.
 export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
   if (!cat) return [];
   const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
@@ -81,7 +81,7 @@ export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<st
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
 export type Starter = { name: string; kind: 'offering' | 'template'; version: string };
 export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
-// What runs behind each starter offering, the mockup's STARTER src: the producer its Crossplane package composes
+// What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names
 export const STARTER_SRC: Record<string, string> = {
   'http-route': 'Envoy Gateway', certificate: 'cert-manager', 'dns-record': 'external-dns', 'oidc-auth': 'Dex',
@@ -95,9 +95,9 @@ export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.ki
 }));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
 export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
-// The mockup's "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
+// The "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
 // into the kernel's helm wrap (chart, chartVersion, repository). This only reads the words: whether the chart exists and
-// comes from a trusted source is the plan's answer. A version is required, as the mockup says: Pacto never follows latest.
+// comes from a trusted source is the plan's answer. A version is required: Pacto never follows latest.
 export function cfChartPick(ref: string): CfPick | { code: string; message: string } {
   const r = ref.trim();
   const m = r.match(/^((?:oci:\/\/)?[^\s:@]+)\/([a-z0-9][a-z0-9._-]*)(?::v?([\w.+-]+))?$/i);
@@ -108,7 +108,7 @@ export function cfChartPick(ref: string): CfPick | { code: string; message: stri
 }
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: r.kind, name: r.name, namespace: r.ns } }, params: [] });
-// The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
+// The STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
 // new one in catalog/starter shows up before this list learns it.
 const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
 export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
@@ -143,7 +143,7 @@ export type CfErr = { step: number; f: string; code: string; msg: string };
 export function cfErrs(d: CfDraft, first = false): CfErr[] {
   const out: CfErr[] = [];
   if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
-  // the name follows the pick, as the mockup's draft does: nothing picked is the one thing to do
+  // the name follows the pick: nothing picked is the one thing to do
   if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
@@ -176,17 +176,17 @@ export type Found = { services: number; inferred: number; goldenPaths: number; p
 export const readRegistry = (): Promise<RegistryData> => soft(cached('arr:registry', () => api.audit({ limit: 1 }).then((a) => ({
   registries: a.registries ?? [], kinds: a.facets?.kinds ?? [], total: a.total, hidden: a.hidden, asOf: a.asOf ?? '', completeness: a.completeness,
 }))));
-// What the registry holds, the mockup's regRepos(): one repository per kind of artifact the Audit log read, and the
+// What the registry holds, regRepos(): one repository per kind of artifact the Audit log read, and the
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
 // obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>);
 // rest: the objects split out of it into their own
 export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string; rest?: string[] };
-// what a repository holds, in the mockup's words (regRepos' q)
+// what a repository holds, in its words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
-// The kind an artifact type names, in the mockup's words: a Pacto bundle is a contract, a sigstore bundle a signature,
+// The kind an artifact type names, in its words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
 // (the repository it belongs in: data/api/audit.ts kindWord is what an event is, in words)
 function repoKind(t: string): string {
@@ -210,7 +210,7 @@ export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; to
 // ponytail: the offerings' own repository (rest) still lists the split-out offerings' events too; the Audit log reads no
 // object exclusion yet
 export const readRepo = (r: Repo): Promise<RepoEvents> => soft(cached(`arr:repo:${r.k}`, () => api.audit({ kind: r.kinds, ...(r.obj ? { object: [r.obj] } : {}), limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
-// Each declared offering keeps its own repository (the mockup's "Offering postgresql"): the first two the catalog
+// Each declared offering keeps its own repository: the first two the catalog
 // declares that the Audit log names, each counted on its own, and the offerings' other artifacts stay together;
 // unread, it stays one repository
 export async function splitOfferings(repos: Repo[], declared: string[]): Promise<Repo[]> {
@@ -223,7 +223,7 @@ export async function splitOfferings(repos: Repo[], declared: string[]): Promise
   const left = o.count - each.reduce((n, r) => n + r.count, 0);
   return repos.flatMap((r) => (r === o ? [...each, ...(left > 0 && seen.size > objs.length ? [{ ...o, count: left, rest: objs }] : [])] : [r]));
 }
-// One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
+// One version's events, the version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => soft(cached(`arr:ver:${digest}`, () => api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
 export function repoPath(e: { registry: string; repository: string; object?: string; kind: string }[]): string {
@@ -260,12 +260,12 @@ export const readBreaks = (): Promise<Breaks> => cached('arr:breaks', async () =
   return { name: top.label, version, next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
 });
 
-// The platform map (#600, M10b): the mockup's metro builder over the environments read. Stations are environments, each
+// The platform map (#600, M10b): the metro builder over the environments read. Stations are environments, each
 // ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
 // and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
 // (515-S13): the map never draws a guess.
 export type MapGate = { type: string; label: string; steps: number; rule: string };
-// What a gate holds, in plain words (the mockup's gateWords), from the promoter's own rule for its type: the words a
+// What a gate holds, in plain words, from the promoter's own rule for its type: the words a
 // palette tile's title and a gate's card name
 export function gateWords(g: { type: string; label: string; rule: string }): string {
   const vuln = g.rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
@@ -326,7 +326,7 @@ export function availOf(blocks: { name: string; values?: Record<string, unknown>
   if (!Array.isArray(envs)) return undefined;
   return Object.fromEntries(envs.filter((e) => e && typeof e.name === 'string' && Array.isArray(e.offerings)).map((e) => [e.name as string, (e.offerings as unknown[]).map(String)]));
 }
-// Where each version runs, the mockup's "in prod, staging": the environments whose Stage runs a digest, by digest: the
+// Where each version runs, the "in prod, staging": the environments whose Stage runs a digest, by digest: the
 // deploy artifact (EnvironmentRow.pointer) and the digest-pinned contract it names (contractRef); partial when the Stages
 // read is, so a version with no environment may still run somewhere
 export type Runs = { by: Record<string, string[]>; partial: boolean } | null;
@@ -351,7 +351,7 @@ export const PINNED = /^[^@\s]+@sha256:[a-f0-9]{64}$/;
 // the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
 export const readLabelKeys = (): Promise<string[]> => readClusters().then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
-// What a golden path bundles (the mockup's d.gp): the offerings its current revision's dependencies request, each with
+// What a golden path bundles: the offerings its current revision's dependencies request, each with
 // the dependency that requests it (the path its next version drops); null when Pacto could not read the revision.
 export type Bundle = { offering: string; dep: string };
 export function readBundles(key: string): Promise<Bundle[] | null> {
@@ -403,18 +403,18 @@ export function selMatch(sel: string, clusters: string[], labels: ClusterLabels)
 }
 // the clusters' labels, by name and UID, from the candidates the hub matched (inferred); null when unread
 export const readClusterLabels = (): Promise<ClusterLabels> => readClusters().then(clusterLabels, () => null);
-// The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
+// The ladder editor's draft (#600, M10b), edState(): the environments and ladders the read answers, edited
 // here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans
 // the draft's declarations through POST /api/block/plan and Publish sends the reviewed plan to /api/block/publish.
-// rule is which services follow a ladder (the mockup's Services that follow it), written as the platform map's
+// rule is which services follow a ladder, written as the platform map's
 // assignments. The read does not name it for a published ladder, so an unset rule keeps what is published and only a
 // rule set here is written.
 export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
-// avail is an environment's whole offerings list once the draft adds one there (the mockup's Add to…): what the catalog
+// avail is an environment's whole offerings list once the draft adds one there: what the catalog
 // says is available plus what was added, written as the platform map's environments[].offerings. It is only set where
 // the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
-// gates are the gate types the draft puts on a ladder's step (<from>><to>), on top of the ones the read gives it (the
-// mockup's gateAttach: dragged from the Gates palette or picked under + Add gate), written as the ladder's gates.
+// gates are the gate types the draft puts on a ladder's step (<from>><to>), on top of the ones the read gives it
+// (gateAttach: dragged from the Gates palette or picked under + Add gate), written as the ladder's gates.
 // drop are the gate types the draft takes off a step the read gives them (the step card's Remove), written as the ladder
 // without them.
 // sel is an environment's Runs on, a cluster label selector (region=eu): the clusters whose labels match run it, each
@@ -428,7 +428,7 @@ export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
   try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
   return edFrom(m);
 }
-// A new ladder in the draft, the mockup's + New ladder (Build map and Environments alike): ladder-<n> over the first two
+// A new ladder in the draft, the + New ladder (Build map and Environments alike): ladder-<n> over the first two
 // steps of the first ladder, followed by a domain rule to fill in. Returns its id.
 export function edNewLadder(x: EdDraft): string {
   let n = 1; while (x.ladders.some((l) => l.id === `ladder-${n}`)) n++;
@@ -628,7 +628,7 @@ export async function readSettingsDecl(): Promise<SetDecl> {
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
 }
 
-// The mockup's settings-rollback (Promote version N): the confirm plans that version's values as the next signed
+// The settings-rollback (Promote version N): the confirm plans that version's values as the next signed
 // settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
 let setActs = false;
 export function installSettingsActs() {
@@ -681,7 +681,7 @@ export function repoRows(r: RepoDetail): RepoRow[] {
   return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 // The README Markdown of one service's plan badge, served by this dashboard at /badge/<service>/ci-plan.svg and linked to
-// the repository page. Its alt text is the mockup's "Pacto plan", naming the service only when the repository publishes
+// the repository page. Its alt text is the "Pacto plan", naming the service only when the repository publishes
 // several (one: the repository's plan is its service's).
 export const badgeLine = (base: string, svc: string, repo: string, one = false) => `[![Pacto plan${one ? '' : ` for ${svc.replace(/([[\]\\])/g, '\\$1')}`}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
 
@@ -703,7 +703,7 @@ export async function readBuildPage() {
   // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
   // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
   // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
-  // the portal every entity page links to (the mockup's Backstage: catalog links) is one too, as configured
+  // the portal every entity page links to is one too, as configured
   const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
   // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
   const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
@@ -717,7 +717,7 @@ export async function readCreatePage(r: Route) {
   // New offering starts from what Pacto found: it reads that, never the whole catalog
   const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
     offer ? soft(readClusters()) : null]);
-  // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
+  // the cluster each producer reads, which a found offering's card names: the hub is the control plane
   const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
   // the registry the block publishes to: the one the Audit log reads
   const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
@@ -736,7 +736,7 @@ export async function readRegistryPage(r: Route) {
 export async function readEnvironmentsPage() { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
 export async function readWelcomePage() { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }
 export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
-// the mockup's audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
+// audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
   if (!id) return { id, adv: null, gates: null };

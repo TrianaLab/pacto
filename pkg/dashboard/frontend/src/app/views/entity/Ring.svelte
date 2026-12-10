@@ -1,6 +1,6 @@
 <script lang="ts">
   import { plural } from '../../kit/kit.ts';
-  // The mockup's ring(): equal segments, one per contract section, toned by its state.
+  // ring(): equal segments, one per contract section, toned by its state.
   let { parts }: { parts: [string, string][] } = $props();
   const R = 46, C = 2 * Math.PI * R;
   const seg = $derived(C / Math.max(1, parts.length));

@@ -1,10 +1,10 @@
-// The mockup's redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
+// The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
 
 export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
-// The mockup's paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
+// paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
 // Showing scope. s holds the words a command also answers to; they are matched, never shown. The decisions waiting for
 // the person join them from the Delivery inbox (data layer).
 const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });

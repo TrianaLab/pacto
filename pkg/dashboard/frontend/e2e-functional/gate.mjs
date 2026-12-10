@@ -6,7 +6,7 @@
 //     unknown use case;
 //   - a parity route is missing from the crawler's route list (crawl.mjs crawls every parity route, both widths).
 //   - a known() check or a known-defects.yaml entry names an id with no DEFECTS.md row, or a row is checked by nothing;
-//   - when a crawl has run (.out/crawl-real-*.json), asym.mjs finds a mockup/real asymmetry no spec and no row covers.
+//   - when a crawl has run (.out/crawl-real-*.json), asym.mjs finds a baseline/page asymmetry no spec and no row covers.
 // Usage (from pkg/dashboard/frontend): node e2e-functional/gate.mjs   (PLANS=<dir> re-derives the pinned story list)
 import fs from 'fs';
 import path from 'path';
@@ -83,7 +83,7 @@ const crawlSrc = rd(path.join(HERE, 'crawl.mjs'));
 if (!/MAP\.routes\.filter\(\(r\) => !ONLY/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls every route-map.yaml route');
 if (!/MAP\.routes\.push\(\.\.\.yaml\.load\(fs\.readFileSync\(path\.join\(HERE, 'extra-routes\.yaml'\)/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls extra-routes.yaml');
 const EXTRA = yaml.load(rd(path.join(HERE, 'extra-routes.yaml'))).routes;
-for (const r of EXTRA) { if (routes.includes(r.id) || EXTRA.filter((x) => x.id === r.id).length > 1) bad.push(`extra route ${r.id} is declared twice`); if (!ids.has(r.uc)) bad.push(`extra route ${r.id} names ${r.uc}, which is not a use case`); if (!r.mock || !r.dashboard) bad.push(`extra route ${r.id} needs a mock and a dashboard hash`); }
+for (const r of EXTRA) { if (routes.includes(r.id) || EXTRA.filter((x) => x.id === r.id).length > 1) bad.push(`extra route ${r.id} is declared twice`); if (!ids.has(r.uc)) bad.push(`extra route ${r.id} names ${r.uc}, which is not a use case`); if (!r.dashboard) bad.push(`extra route ${r.id} needs a dashboard hash`); }
 
 // ---- every expected failure points at one DEFECTS.md row, and every row is still checked ----
 const DEFROWS = new Set([...rd(path.join(HERE, 'DEFECTS.md')).matchAll(/^\| (D-[\d.]+) \|/gm)].map((m) => m[1]));

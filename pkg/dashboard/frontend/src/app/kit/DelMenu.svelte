@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's delMenu and delDialog (frontend-06): one lifecycle for everything a person can remove, beside the header
+  // delMenu and delDialog (frontend-06): one lifecycle for everything a person can remove, beside the header
   // actions and never the primary. Opening the dialog plans the change through the kernel (data/blockFlow); its refusals
   // (VersionInUse, a person needed, a change the kind does not take) show with their code, and a plan with no refusal
   // publishes the plan you reviewed by its intent digest, signed as you or saved as a draft a person accepts. Then the

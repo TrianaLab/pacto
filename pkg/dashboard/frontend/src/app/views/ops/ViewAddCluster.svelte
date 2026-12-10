@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewAddCluster(): a member joins through the registry and a person approves it. The clusters Pacto
+  // viewAddCluster(): a member joins through the registry and a person approves it. The clusters Pacto
   // found come from the hub's candidates (Argo CD, Flux, CAPI…), the install comes from the server
   // (get-fleet-clusters-install, applied with Argo CD or Flux), and the join lifecycle is the member's real state.
   import Crumb from '../../kit/Crumb.svelte';

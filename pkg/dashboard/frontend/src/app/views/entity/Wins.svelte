@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's winsCard(): outcomes before asks. Each line opens the real record; with none on record the frame says so.
+  // winsCard(): outcomes before asks. Each line opens the real record; with none on record the frame says so.
   import type { Win } from '../../data/api/entity.ts';
   let { W, id, max = 4, of }: { W: Win[]; id: string; max?: number; of: string } = $props();
 </script>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's mapList()/ovGroupSection(): the answer under the map follows the grouping, worst first: domains with the
+  // mapList()/ovGroupSection(): the answer under the map follows the grouping, worst first: domains with the
   // links between them that have problems and the strongest ones, teams, clusters or environments. Every figure is the
   // fleet map's own tally for the address's scope.
   import { fmt, plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
@@ -11,7 +11,7 @@
   import type { HomeExtra } from '../../data/api/home.ts';
   import PagedList from '../../kit/PagedList.svelte';
   let { map, group, clusters, hash = '' }: { map: FleetMapAnswer; group: string; clusters: HomeExtra['clusters']; hash?: string } = $props();
-  // teams: eight a page on ?olp=, the most errors first (the mockup's pagedList over groupRows('team'), the entity pages' PagedList)
+  // teams: eight a page on ?olp=, the most errors first (pagedList over groupRows('team'), the entity pages' PagedList)
   const T = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel) : []);
   const tMax = $derived(Math.max(1, ...T.map((x) => x.n)));
   const none = $derived((void hash, SCOPE.get() === 'fleet' ? unownedOf(map) : 0));

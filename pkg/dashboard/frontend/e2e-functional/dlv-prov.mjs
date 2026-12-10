@@ -2,7 +2,7 @@ import * as ENV from './env.mjs';
 // Provenance and the ladder block editor (Build › Environments): Why? panels, per-edge gate rules, target reasons; the builder stepper;
 // rename, add environment with live target preview, refusals at the field (EnvironmentSelfUpstream, LadderNotLinear, LadderCycle,
 // EnvironmentInUse), new ladder with a rule and live matches, reorder by button and drag, impact preview, publish → Delivery, Code.
-const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';

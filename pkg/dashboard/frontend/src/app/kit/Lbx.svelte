@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's lbx(): one listbox for every filter, searchable, single or multi (checkboxes), the same look everywhere.
+  // lbx(): one listbox for every filter, searchable, single or multi (checkboxes), the same look everywhere.
   // Single: choosing applies. Multi: Space or click toggles, "Only this" (mouse) picks one, "Select all matching" takes
   // every visible match, Enter or a click outside applies, Esc closes without applying. Values go to the URL as one
   // comma-separated parameter; "Everything" clears it.
@@ -29,7 +29,7 @@
 
   let open = $state(false);
   let query = $state('');
-  let picked = $state<Set<string> | null>(null); // a multi selection not applied yet (the mockup's data-dirty)
+  let picked = $state<Set<string> | null>(null); // a multi selection not applied yet
   let navKeys = $state(false);
   let active = $state('');
   let popStyle = $state('');

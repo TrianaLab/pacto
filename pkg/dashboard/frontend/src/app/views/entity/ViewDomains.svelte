@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewDomains: a dependency map between domains. Each disc is a domain sized by its services, its ring the
+  // viewDomains: a dependency map between domains. Each disc is a domain sized by its services, its ring the
   // declared and observed match (no ring when Pacto observes none); lines are calls from one domain into another.
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';

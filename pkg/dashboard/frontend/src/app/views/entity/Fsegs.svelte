@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's fsegs(): filter segments in the URL; selecting the current one clears it and its page.
+  // fsegs(): filter segments in the URL; selecting the current one clears it and its page.
   import { fmt, q, withQ, pathOf } from '../../kit/kit.ts';
   import { nav } from '../../ui.svelte.ts';
   let { key, opts }: { key: string; opts: [value: string, label: string, n?: number][] } = $props();

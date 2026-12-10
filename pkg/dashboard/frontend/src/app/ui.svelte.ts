@@ -1,5 +1,5 @@
 // The frame's overlay state: which dialog is open (#dlg-root), whether the palette is open (#search), the toast.
-// The approved mockup's openDialog/closeDialog/openSearch/closeSearch/toast, as state the Frame renders.
+// openDialog/closeDialog/openSearch/closeSearch/toast, as state the Frame renders.
 import type { Snippet } from 'svelte';
 import type { ActionPlan } from './kit/prompts.ts';
 
@@ -19,7 +19,7 @@ export type Dialog =
   | { kind: 'act'; id: string; plan: ActionPlan }
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 
-// act is the toast of an action just confirmed, with its Undo (the mockup's toastAct)
+// act is the toast of an action just confirmed, with its Undo
 // drill is true while Home's drill (?drill=) covers the page: the shell behind it is inert, as under a dialog
 export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', act: null });
 
@@ -82,7 +82,7 @@ export function toast(msg: string, ms = 2200) {
   toastT = setTimeout(() => (ui.toast = ''), ms);
 }
 
-// The mockup's copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
+// The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.
 export async function copyRaw(text: string): Promise<boolean> {
   try {
@@ -108,7 +108,7 @@ export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/'
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
 
-// Which sidebar entry a route belongs to (the mockup's renderView navKey table).
+// Which sidebar entry a route belongs to.
 const NAV: Record<string, string> = {
   welcome: 'build', services: 'home', owners: 'home', domains: 'home', externals: 'home', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery',
   clusters: 'sources', people: 'home', targets: 'home', repositories: 'home', feed: 'home', me: 'home', glossary: 'home', changes: 'home',

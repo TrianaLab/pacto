@@ -173,7 +173,7 @@ describe('the Delivery data layer', () => {
     document.body.innerHTML = '';
   });
 
-  it('says the gate in the mockup words', () => {
+  it('says the gate in its short words', () => {
     expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
     expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
     expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
@@ -397,7 +397,7 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('draws Now with the mockup markup: the answer line, the map, gates on their steps, chips, Needs you and Just now', async () => {
+  it('draws Now: the answer line, the map, gates on their steps, chips, Needs you and Just now', async () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery') } });
     await settle();
     expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
@@ -450,7 +450,7 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod Environment · 2 targets');
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
-    // the mockup's opsGroup: the first changing service's Operations are requested from the card
+    // opsGroup: the first changing service's Operations are requested from the card
     expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod · level govern');
     expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
   });
@@ -476,7 +476,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.lm.flat .lm-flow')!.getAttribute('data-n')).toBe('3');
   });
 
-  it('draws the decision page with the mockup markup and the facts right above its actions', async () => {
+  it('draws the decision page with the facts right above its actions', async () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
     await settle();
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
@@ -586,7 +586,7 @@ describe('grouping targets by a cluster label (D-16.9)', () => {
     localStorage.setItem(TG_KEY, 'label:tenant');
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['tenant none', 'tenant unknown']);
   });
-  it('keeps one group by default, as the mockup, and groups by cluster when chosen', () => {
+  it('keeps one group by default, and groups by cluster when chosen', () => {
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['not grouped']);
     localStorage.setItem(TG_KEY, 'place');
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);

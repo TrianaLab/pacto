@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's teamCard: who is on the team and where each membership comes from, how to reach it and who may approve
+  // teamCard: who is on the team and where each membership comes from, how to reach it and who may approve
   // what. Members, contacts and approval rights come from fleet-team; a provenance word carries its source in the tooltip.
   import Avatar from './Avatar.svelte';
   import Copyable from '../../kit/Copyable.svelte';

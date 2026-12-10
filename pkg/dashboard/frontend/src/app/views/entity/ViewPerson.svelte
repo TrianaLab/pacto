@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
+  // viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
   // group mapping and the contracts that name them.
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';

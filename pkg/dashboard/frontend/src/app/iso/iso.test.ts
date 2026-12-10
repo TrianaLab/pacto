@@ -1,5 +1,4 @@
-// The isometric scenes draw what the 3D mockup copy draws for the same input (iso.fixtures.json, recorded from the copy's
-// own ladderStack and scene() by scripts/iso-fixtures.mjs), the nested delivery ladder keeps its order, and the scenes on
+// The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
@@ -43,7 +42,7 @@ let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const stage = (sc: () => Scene, more: Record<string, unknown> = {}) => { const host = document.createElement('div'); document.body.append(host); app = mount(IsoStage, { target: host, props: { build: sc, label: 'Test', ...more } }); flushSync(); return host; };
 
-describe('IsoStage draws the 3D mockup copy character for character', () => {
+describe('IsoStage draws the recorded scenes character for character', () => {
   for (const [id, c] of Object.entries(fx)) it(id, () => {
     expect(scene(build(id, c)).vb.join(' ')).toBe(c.vb);
     const host = stage(() => build(id, c));

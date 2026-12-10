@@ -1,4 +1,4 @@
-// Take ownership of an external system (the mockup's actionSpec claim): the acting kit's claim:<identity> plans the
+// Take ownership of an external system: the acting kit's claim:<identity> plans the
 // claim through POST /api/fleet/declare (serviceKey external:<identity>, owner your first team) and confirming signs it as
 // you, or saves a draft when this host cannot sign. Every other id passes on to whatever planned it before.
 import { whyText } from '../errors.ts';

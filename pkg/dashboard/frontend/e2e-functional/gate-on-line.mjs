@@ -1,7 +1,7 @@
 import * as ENV from './env.mjs';
 // gate-on-line: every gate marker on the metro maps (Build and Delivery, 1440 and 390) sits ON its own ladder's line:
 // the distance from the marker centre to its segment's path is <= 2px (path sampled every ~2px), and no two markers overlap.
-const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
+const { memServe } = await import('./serve-mem.mjs'); // the page from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';

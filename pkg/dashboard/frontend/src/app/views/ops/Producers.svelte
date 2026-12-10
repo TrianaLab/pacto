@@ -1,7 +1,7 @@
 <script lang="ts">
   import { refusalOf } from '../../data/errors.ts';
   import { readClusters } from '../../data/api/fleet.ts';
-  // The Crossplane inspector's provider management, the mockup's producersPanel() (#600 M13c2, D-205), on the kernel:
+  // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
   // detail=install: whether the member holds it, the cloud identity it runs under and the policy generated from the
   // offerings that use it). Every write is a block plan (POST /api/block/plan, the call pacto block plan and

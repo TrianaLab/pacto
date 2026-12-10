@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's strip4(): one truth per entity, four named dimensions (contract valid, runtime conforms, dependencies
+  // strip4(): one truth per entity, four named dimensions (contract valid, runtime conforms, dependencies
   // fit, health) and the headline, the worst dimension with its reason. A glyph that is not fine opens its drill.
   import { G } from './kit.ts';
   let { name, status }: { name: string; status: Status | null } = $props();

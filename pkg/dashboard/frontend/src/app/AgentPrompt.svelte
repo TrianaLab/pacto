@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's ap(): one affordance everywhere, a quiet icon button that opens the prompt to paste into an agent.
+  // ap(): one affordance everywhere, a quiet icon button that opens the prompt to paste into an agent.
   // The prompt text comes from the server's template set; the button only carries it.
   import { openDialog, prompts, apId, type PromptSpec } from './ui.svelte.ts';
   let { spec }: { spec: PromptSpec } = $props();

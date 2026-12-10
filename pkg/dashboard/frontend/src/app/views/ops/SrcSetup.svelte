@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // The mockup's SETUP entries for the sources that read through a cloud identity (SRC_SETUP): the reader's namespace and
+  // The SETUP entries for the sources that read through a cloud identity (SRC_SETUP): the reader's namespace and
   // ServiceAccount, the policy or role it needs on each cloud, and the checks that say the setup holds.
   type Setup = { tool: string; ns: string; sa: string; aws: string; gcp: string; az: string; install?: [string, string][]; checks: string[] };
   export const SRC_SETUP: Record<string, Setup> = {
@@ -9,7 +9,7 @@
     opencost: { tool: 'OpenCost', ns: 'opencost', sa: 'opencost', aws: 'opencost-cost-report-read', gcp: 'roles/billing.viewer', az: 'Cost Management Reader', install: [['Install OpenCost', 'helm install opencost oci://ghcr.io/opencost/charts/opencost -n opencost --create-namespace']], checks: ['OpenCost answers /allocation', 'Prometheus reachable', 'cloud costs readable'] },
   };
   const PROVS: [string, string][] = [['aws', 'AWS'], ['gcp', 'Google Cloud'], ['azure', 'Azure'], ['generic', 'Generic']];
-  // The mockup's setupSteps(): only the commands for one provider, federated identity unless an admin allowed static keys.
+  // setupSteps(): only the commands for one provider, federated identity unless an admin allowed static keys.
   // account is the cloud account the source reads (its endpoint's provider:account), a placeholder when it names another
   // cloud; point is the plan that points the source block at the identity.
   export function setupSteps(c: Setup, prov: string, stat: boolean, account: string, project: string, point: string): [string, string][] {
@@ -24,7 +24,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's setupPanel() on Connect a data source: how the source's reader gets its cloud identity. One provider at
+  // setupPanel() on Connect a data source: how the source's reader gets its cloud identity. One provider at
   // a time, each command with its own Copy, an agent prompt with the same steps; federated identity is the default and
   // static keys an option an admin allows, marked as a risk. Whether a check holds is unknown until Pacto reads the source.
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -32,7 +32,7 @@
   import { copyText } from '../../ui.svelte.ts';
   let { kind, ep, point }: { kind: string; ep: string; point: string } = $props();
   const c = $derived(SRC_SETUP[kind]);
-  // the endpoint's own cloud (aws:<account>) picks the first provider; the reader's pick is remembered as on the mockup
+  // the endpoint's own cloud (aws:<account>) picks the first provider; the reader's pick is remembered
   const epProv = $derived(({ aws: 'aws', gcp: 'gcp', azure: 'azure' } as Record<string, string>)[ep.split(':')[0]] ?? '');
   let picked = $state((() => { try { return localStorage.getItem('pacto-setup-prov') ?? ''; } catch { return ''; } })());
   const prov = $derived(epProv && !picked ? epProv : picked || 'aws');

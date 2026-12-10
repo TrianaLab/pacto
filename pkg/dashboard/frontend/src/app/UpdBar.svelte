@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's updBar (#600, phase M3): updates that arrived while the reader was touching a live region wait here.
+  // updBar (#600, phase M3): updates that arrived while the reader was touching a live region wait here.
   // Apply lands them now (the page re-reads in place); Later hides the bar until the next change.
   import { live, applyUpdates, later } from '../lib/live.svelte.ts';
   import { asOfText, plural } from './kit/kit.ts';

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
-  // The mockup's ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
+  // ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
   // in this view, the repositories (the repository kind, 508-S9) and the outside systems and who owns them.
   // ?fold=externals|repos|needs|list opens its fold, as the old list addresses land here. The List fold is the fine
   // search: the services page by page from fleet-entities, then the teams, clusters or links of the grouping.
@@ -26,16 +26,16 @@
   let { items, externals, group, hash, map, truncated = false, total = 0, clusters = null, carriers = null }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
-  // who needs someone, as the mockup's worstP: each service once, by its worst problem, errors first; the lens narrows
-  // it as the mockup's ovList does, to services with no owner or whose running revision carries an open advisory (the
+  // who needs someone: each service once, by its worst problem, errors first; the lens narrows
+  // it, to services with no owner or whose running revision carries an open advisory (the
   // overview's carriers; none read is no service)
   const probs = $derived.by(() => {
     const ln = p.get('lens'), cs = new Set(carriers ?? []), seen = new Set<string>();
     const all = problemsOf(items).filter((x) => (ln === 'unowned' ? !x.v.team : ln === 'security' ? cs.has(x.v.name) : true));
     return [...all.filter((x) => x.sev === 'err'), ...all.filter((x) => x.sev !== 'err')].filter((x) => !seen.has(x.v.name) && !!seen.add(x.v.name));
   });
-  // the address opens a fold and never closes one, so a fold the reader opened stays open across a new query (the
-  // mockup's keep()); a bound open would be re-set by every update of the template
+  // the address opens a fold and never closes one, so a fold the reader opened stays open across a new query
+  // (keep()); a bound open would be re-set by every update of the template
   const opens = (node: HTMLDetailsElement, v: boolean) => { if (v) node.open = true; return { update: (w: boolean) => { if (w) node.open = true; } }; };
   const needsOpen = $derived(fo === 'needs' || p.get('lens') === 'problems');
   const reposOpen = $derived(fo === 'repos' || !!p.get('rf'));

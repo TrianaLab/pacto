@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sigOf } from '../../kit/vocab.ts';
-  // The mockup's viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
+  // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
   // forks the registry into one repository per kind of artifact it holds, and the records and evidence that attach as
   // referrers; the card under it is the picked repository's newest signed versions, each opening its events in the Audit
   // log. A registry Pacto could not read is unknown, never empty.
@@ -22,7 +22,7 @@
   import { repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
   let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [] }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
-  // the mockup's delItems for build/registry: remove each catalog a block was imported from; the kernel answers what
+  // delItems for build/registry: remove each catalog a block was imported from; the kernel answers what
   // from it is in use (CatalogInUse), the same plan pacto block plan catalog/<name> --action delete makes. The catalogs are
   // the catalog blocks, every one, and any other an offering names; what uses one is listed from the offerings read only when that read holds every
   // offering, and past one page the kernel's plan counts it, so a partial list never reads as the whole

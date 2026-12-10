@@ -1,8 +1,7 @@
-// The isometric scene of the 3D mockup copy (#600 M15e, 452-post-C-dashboard.iso3d-explore.html): the projection, one
-// hand-built model per product kind, the scene layout with its one label collision pass, grid packing and the nested
-// delivery ladder (ladderStack). The mockup builds SVG strings; here every primitive is a shape record and the layout is
-// a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an HTML sink.
-// Geometry, class names and copy are the mockup's.
+// The isometric scene (#600 M15e): the projection, one hand-built model per product kind, the scene layout with its one
+// label collision pass, grid packing and the nested delivery ladder (ladderStack). Every primitive is a shape record and
+// the layout is a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an
+// HTML sink.
 import { measure } from '../kit/focus.ts';
 
 /* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */

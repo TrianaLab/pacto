@@ -8,8 +8,8 @@
 # What this file is for: every audit so far checked PROPERTIES of each kind (schema, codes, parity, layout).
 # This file states each kind's RELATIONS: what it points at, how many, in which direction, in which
 # document the relation is stored, where a person or an agent chooses it, where the options come from,
-# and which choices must never appear for that kind. mockup-suite/domain-model-test.mjs reads `checks:`
-# under each kind and drives the mockup against it.
+# and which choices must never appear for that kind. domain-model-test.mjs reads `checks:`
+# under each kind and drives the dashboard against it.
 #
 # Conventions
 # - id: the kernel kind id (KindSpec.Kind, KB-S7-1). code_kind: the `kind:` line the Code view prints.
@@ -590,7 +590,7 @@ global_checks:
   - {type: vocab, route: '/sources/connect?step=1', selector: 'ol.pipe, .pipe, nav ol', forbids: ['Preview the impact'], why: "same step vocabulary for data sources"}
 
 decisions:
-  D1: "Environment targets: Placement documents (N per environment) are the one store. KB-S9-2's ladder-document `target` and the mockup's ClusterJoin/PlacementRule lists become proposals that produce Placements. Recommended; needs the maintainer."
+  D1: "Environment targets: Placement documents (N per environment) are the one store. KB-S9-2's ladder-document `target` and the ClusterJoin/PlacementRule lists become proposals that produce Placements. Recommended; needs the maintainer."
   D2: "Offering availability: the Ladder document's environments[].offerings is the one store (A4). The Offering document carries no availableIn. 26k acceptance check 1 asks for `availableIn: [staging, production]` in the published declaration: amend it to read the Ladder patch."
   D3: "Gate placement: the Ladder document's ladders[].gates holds gate refs per segment (27b). The gate document carries no target. 26k acceptance check 2 ('a segment target' in the gate YAML) is amended to read the Ladder patch."
   D4: "Golden-path ladder reaches services as an assignment rule `origin: <golden path>` placed before domain/team/label rules, so no contract edit is needed and precedence is explicit."

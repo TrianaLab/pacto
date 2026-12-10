@@ -13,7 +13,7 @@ describe('paletteGroups', () => {
     const { groups } = paletteGroups('', items, ['#/services/billing'], () => []);
     expect(groups.map((g) => [g.g, g.list.map((r) => r.t)])).toEqual([['Recent', ['billing']], ['Actions', ['Check a change']], ['Services', ['payments-service']]]);
   });
-  it('groups matches in the mockup order and matches action keywords', () => {
+  it('groups matches in the palette order and matches action keywords', () => {
     expect(paletteGroups('pay', items, [], () => []).groups.map((g) => g.g)).toEqual(['Services', 'Teams']);
     expect(paletteGroups('impact', items, [], () => []).groups[0].list[0].s).toBe('');
   });

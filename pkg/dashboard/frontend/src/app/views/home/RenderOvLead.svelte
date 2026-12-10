@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The mockup's renderOvLead(): Home showing everything leads with the platform and what needs a decision. The platform
+  // renderOvLead(): Home showing everything leads with the platform and what needs a decision. The platform
   // blocks are the kinds Build draws, built and found; the decisions are delivery's, each with its action and prompt.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import WinsCard from './WinsCard.svelte';

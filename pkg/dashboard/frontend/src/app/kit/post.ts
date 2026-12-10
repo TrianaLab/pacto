@@ -1,4 +1,4 @@
-// The approved mockup's page post-processors (#600, phase M2): what its renderFoci ran over every page after it drew.
+// The page post-processors (#600, phase M2): what its renderFoci ran over every page after it drew.
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
@@ -116,8 +116,8 @@ export function enhanceDatalists(root: ParentNode = document) {
 const SCROLLERS = '.tabs, #ctx, .tw, .lad.wide';
 export function markScrollers() { for (const el of document.querySelectorAll(SCROLLERS)) { const more = el.scrollWidth > el.clientWidth + 1; el.classList.toggle('fade-end', more && el.scrollLeft + el.clientWidth < el.scrollWidth - 2); el.classList.toggle('fade-start', more && el.scrollLeft > 2); } }
 
-// The entity each isometric model draws (IsoStage registers it without an attribute, so the scene's markup stays the 3D
-// mockup copy's): its state badge is the model's problem mark, as a glyph on a [data-ent] row is in 2D.
+// The entity each isometric model draws (IsoStage registers it without an attribute, so the scene's markup stays the
+// recorded one): its state badge is the model's problem mark, as a glyph on a [data-ent] row is in 2D.
 export const isoEnts = new WeakMap<Element, { ent: string; pk?: string }>();
 const isoOf = (el: Element) => { const g = el.closest('.iso-n'); return g ? isoEnts.get(g) ?? { ent: '' } : null; };
 const isoEnt = (el: Element) => isoOf(el)?.ent ?? null;
@@ -143,7 +143,7 @@ const isoProblem = (el: Element) => { const o = isoOf(el); return o ? o.pk || (o
 export function problemFor(el: HTMLElement) {
   if (el.dataset.drill) return el.dataset.drill;
   const iso = isoOf(el); if (iso) return isoProblem(el); // a model's badge opens its own problem's cause, never the page's
-  // a figure's glyph sits beside the node it marks (the mockup's focus draws it after the node's link): that node is its host
+  // a figure's glyph sits beside the node it marks: that node is its host
   const host = el.closest<HTMLElement>('[data-ent]') ?? (el.classList.contains('fn-g') ? (el.previousElementSibling as HTMLElement | null)?.closest<HTMLElement>('[data-ent]') : null); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';
   return ek ? problems.of(ek) : null;
 }
@@ -173,10 +173,10 @@ export function decorateAP(root: ParentNode = document) {
   }
 }
 
-// Run the post-processors whenever the page's DOM changes (the mockup ran them after every render), plus the popups'
+// Run the post-processors whenever the page's DOM changes, plus the popups'
 // and the scrollers' page-wide handlers. Returns the uninstaller.
 // Side-by-side catalog cards: the action rows sit at the bottom and share the tallest row's height, so they line up
-// (the mockup's eqActions, run after every render and on resize)
+//
 export function eqActions(root: ParentNode = document) {
   for (const g of root.querySelectorAll('#app .offcards, #app .gpcards, #app .cards')) {
     const A = [...g.querySelectorAll<HTMLElement>(':scope > .dcard > .actions')]; A.forEach((a) => (a.style.minBlockSize = ''));
@@ -200,7 +200,7 @@ export function installPost() {
   const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); eqActions(); }, 200); };
   // the popup follows its field while the page scrolls; a sideways scroller updates its fades
   const onscroll = (e: Event) => { const t = e.target as Element; if (DD_OPEN && !t.closest?.('.dd-lb')) DD_PLACE?.(); if (t.matches?.(SCROLLERS)) markScrollers(); };
-  // the mockup's mark handlers: a problem mark (or a mark inside a link or button) opens the drill for its cause instead of
+  // the mark handlers: a problem mark (or a mark inside a link or button) opens the drill for its cause instead of
   // what it sits in; inside the drill only a mark with its own drill moves. Enter and Space press a focused mark.
   const onmark = (e: MouseEvent) => {
     const m = (e.target as Element).closest?.<HTMLElement>('.pmark, .pmark-in'); if (!m) return;

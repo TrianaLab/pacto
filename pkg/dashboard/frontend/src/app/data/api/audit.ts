@@ -12,7 +12,7 @@ export type AuditEvent = components['schemas']['Auditlog.Event'];
 // What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
 const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
-// The action ids the registry index writes for vulnerability evidence, in the mockup's words; any other action reads as written.
+// The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
 const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX recorded' };
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
 // When, on the reader's clock with its zone (D6).
@@ -32,12 +32,12 @@ export function audObjHref(e: AuditEvent): string {
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
-// The status word of an event's signature, as the mockup's audSig(): only a verified one is fine.
+// The status word of an event's signature: only a verified one is fine.
 export function audSigOf(e: AuditEvent): [tone: string, word: string] {
   if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
   return sigOf(e);
 }
-// The mockup's chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
+// The chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
 // its referrers, newest object first. The Audit log's Chain view draws them all; a page's Audit log section the first.
 export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: AuditEvent[]; refs: AuditEvent[]; last: string };
 export function chainObjs(events: AuditEvent[]): ChainObj[] {

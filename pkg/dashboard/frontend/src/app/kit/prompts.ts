@@ -1,7 +1,6 @@
-// The approved mockup's Agent prompts (#600, phase M2): every action the dashboard asks of a person offers a prompt to
+// The Agent prompts (#600, phase M2): every action the dashboard asks of a person offers a prompt to
 // paste into an agent. apText writes the prompt from a spec; the spec builders (probSpec, decSpec, actSpec, ...) make a
-// spec from what the page shows. Same names, bodies and copy as the mockup; where the mockup read its seeded fleet, a
-// builder takes the item the API answered instead (its team, version, consumers, repository, plan, next command), and
+// spec from what the page shows. A builder takes the item the API answered (its team, version, consumers, repository, plan, next command), and
 // the signed-in person, asOf and completeness come from the data layer through promptCtx. A fact the API did not give is
 // left out or named as a placeholder, never invented.
 import { plural, q, pathOf } from './kit.ts';
@@ -22,7 +21,7 @@ export type Spec = {
 };
 // A decision waiting for a person (a delivery inbox item): cmd, mcp and entity are the server's, held names the held service.
 export type Decision = { title: string; ev: string; why: string; act?: string; outcome?: string; held?: Svc; pk?: string; heldText?: string; entity?: string; cmd?: string; mcp?: string; payoff?: string };
-// What the server says an action will do, before you confirm it (the mockup's actionSpec).
+// What the server says an action will do, before you confirm it.
 // refused: the server's plan predicts a refusal, in words; the confirm button is disabled and the refusal shows instead
 export type ActionPlan = { title: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
@@ -173,7 +172,7 @@ export function emptySpec(el: { textContent: string | null }): Spec | null {
   return null;
 }
 
-// The mockup's costSpec: read who spends what through Pacto, quoting OpenCost and the as-of time, never estimating.
+// costSpec: read who spends what through Pacto, quoting OpenCost and the as-of time, never estimating.
 export const costSpec = (scope: string, src: string, cmd: string, mcp: string): Spec => ({ kind: 'cost', name: scope, goal: `Read the cost of ${scope} from OpenCost through Pacto`, payoff: 'who spends what, attributed through Pacto labels', ev: [src, 'managed services are Unknown unless Cloud costs is configured'], codes: [], cmd, mcp, scope: 'read-only',
   steps: [`Read the cost through ${mcp.split(' ')[0]}; quote the source and the as-of time with every figure.`, 'Call Unknown what OpenCost does not price; never estimate it.'] });
 export const ownerPolicySpec = (team: string): Spec => ({ kind: 'owner', name: team, goal: `Review the owner policy of ${team} and propose changes`, ev: ['Default approvers and the rule prod-two-eyes come from the owner policy (OwnerPolicy in namespace pacto)', 'Membership also comes from the IdP group mapping and Backstage (inferred, never used to approve)'], codes: [], cmd: `pacto fleet get owner:${team}`, mcp: 'pacto_fleet_get',
@@ -208,7 +207,7 @@ export function writeSpec(row: Element): Spec {
 // answers GET /llms.txt and the WASM demo ships the file in its folder, so the link answers offline too.
 export const LLMS_URL = new URL('llms.txt', location.href).href;
 
-// Agents on this page: the registered MCP tools for each area of the dashboard, the mockup's AGT (internal/cli
+// Agents on this page: the registered MCP tools for each area of the dashboard, the AGT (internal/cli
 // TestUIToolNamesAreRegistered holds every name to a tool the widest server registers); agtFor picks the area of a route.
 export const agentTools: Record<string, AgentTool[]> = {
   me: [['pacto_fleet_status', 'what needs you, with asOf and completeness', 'read-only'], ['pacto_delivery_inbox', 'the decisions waiting, with what each rests on', 'read-only'], ['pacto_check', 'verify a fix', 'read-only'], ['pacto_edit', 'draft a contract fix', 'authoring']],

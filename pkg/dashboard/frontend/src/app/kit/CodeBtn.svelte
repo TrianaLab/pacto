@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The page header's Code button (the mockup's routeCode registry): it opens the Code view with the server's YAML.
+  // The page header's Code button: it opens the Code view with the server's YAML.
   import { openDialog, type CodeSpec } from '../ui.svelte.ts';
   let { code }: { code: CodeSpec } = $props();
 </script>

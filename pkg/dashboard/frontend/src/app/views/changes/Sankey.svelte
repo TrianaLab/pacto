@@ -12,9 +12,9 @@
     const rTot = Object.fromEntries(rights.map((r) => [r.k, flows.filter((f) => f.to === r.k).reduce((a, f) => a + f.n, 0)]));
     const tot = Object.values(midTot).reduce((a, b) => a + b, 0) || 1;
     const n = Math.max(mids.length, rights.length, 1);
-    // the mockup's scale when its column fits the figure; past that (many verdicts) the figure grows, the nodes that keep
+    // the scale when its column fits the figure; past that (many verdicts) the figure grows, the nodes that keep
     // the minimum height take their room first and the rest share what is left by consumers
-    // (a node kept at the minimum height may push its column past the figure by those few pixels, as in the mockup)
+    // (a node kept at the minimum height may push its column past the figure by those few pixels)
     const fits = (sc: number) => sc > 0 && [mids.map((m) => midTot[m.k]), rights.map((r) => rTot[r.k])].every((c) => c.reduce((a, t) => a + Math.max(4, t * sc), 0) + gap * (c.length - 1) <= SK.minH + 4 * c.length);
     const sc0 = (SK.minH - gap * (n - 1)) / tot;
     const H = fits(sc0) ? SK.minH : n * (SK.row + gap) + SK.minH / 2;
@@ -31,7 +31,7 @@
 </script>
 
 <script lang="ts">
-  // The mockup's sankey(): bands from the change (left) to what it does (mids) to each verdict (rights), sized by
+  // sankey(): bands from the change (left) to what it does (mids) to each verdict (rights), sized by
   // consumers. A verdict with no consumer keeps a 4 px node so it is still named.
   let { left, mids, rights, flows }: { left: { label: string }; mids: SkNode[]; rights: SkNode[]; flows: SkFlow[] } = $props();
   const { W, nw, xL, xM, xR } = SK;

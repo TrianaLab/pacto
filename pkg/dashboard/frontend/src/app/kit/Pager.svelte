@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The mockup's pager (pagedList and the History pager): the range shown, previous and next, written to the address. A
+  // The pager (pagedList and the History pager): the range shown, previous and next, written to the address. A
   // page past either end reads the nearest page there is.
   import { fmt, withQ, pathOf, clampPage } from './kit.ts';
-  // unit: the word after the range, the label unless given (the mockup's History pager reads the range alone)
+  // unit: the word after the range, the label unless given
   let { k, n, per, p, label, unit = label }: { k: string; n: number; per: number; p: number; label: string; unit?: string } = $props();
   const pages = $derived(Math.max(1, Math.ceil(n / per)));
   const pc = $derived(clampPage(p, pages));

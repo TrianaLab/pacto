@@ -1,4 +1,4 @@
-// The mockup's focus mode state (focusService, exitFocus): one service and its neighbourhood from fleet-map-focus,
+// The focus mode state (focusService, exitFocus): one service and its neighbourhood from fleet-map-focus,
 // laid out by lib/fleetMap/focus. The map draws it, the mode bar names it, the rail and the find box start it.
 import { layoutFocus, type FocusLayout } from '../../lib/fleetMap/focus';
 import type { FleetMapStore } from '../data/api/map.ts';
@@ -9,7 +9,7 @@ export type FocusItem = NonNullable<ProductAttentionList['items']>[number];
 class Focus {
   L = $state.raw<FocusLayout | null>(null);
   item = $state.raw<FocusItem | null>(null);
-  /** Exit back to the view before the focus (the mockup's S.restore) or stay where the map is. */
+  /** Exit back to the view before the focus or stay where the map is. */
   restore = true;
   store: FleetMapStore | null = null;
 }

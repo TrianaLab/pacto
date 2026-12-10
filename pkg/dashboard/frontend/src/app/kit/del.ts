@@ -21,7 +21,7 @@ export const removal = (kind: string, name: string, verb: string, version = ''):
   return { kind: kind.replace(/ /g, '-'), name, action: retire ? 'retire' : 'delete', ...(retire && version ? { version } : {}) };
 };
 
-// The mockup's delItems for a service page and its contract: retire the current version, deprecate the service (its next
+// delItems for a service page and its contract: retire the current version, deprecate the service (its next
 // version sets service.lifecycle.deprecated), delete each claim (its next version drops the dependency). Pacto cannot
 // tell which offering is stateful, so a claim's impact names the default deletionPolicy Orphan.
 export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
