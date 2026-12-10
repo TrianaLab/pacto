@@ -214,8 +214,8 @@ e2e-otel: test-acceptance-local
 #
 # PW_SHARD=i/n runs one Playwright slice (CI shards the suite to fit its timeout).
 # PW_SPECS runs only those spec files (ci.yml narrows a spec-only change to them).
-# PW_LEG=scale|rest picks the cardinality stress harness with its time budgets (one
-# worker) or everything else (playwright.config.ts), so CI shards each leg by its own
+# PW_LEG=scale|rest picks the cardinality stress harness and the demo story's timing with
+# their time budgets (one worker) or everything else (playwright.config.ts), so CI shards each leg by its own
 # weight; unset runs the whole suite.
 # Every shard builds the demo and the doc export it needs; the engine smoke runs
 # only in the rest leg when PW_SHARD is unset or names shard 1, so it is neither
@@ -232,9 +232,10 @@ test-browser:
 # makes the browser failures downstream noise, so it runs before Playwright. Its
 # fleet impact check -- `impact <old>→<new> is BREAKING` -- is the fixture tripwire.
 	$(if $(filter scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
-# WebKit too outside the scale leg, for the webkit project's demo smoke (Safari's
-# smaller worker stack); on a CI runner it needs its system libraries as well.
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(filter scale,$(PW_LEG)),,$(if $(CI),--with-deps )webkit) && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
+# WebKit too, for the webkit project's demo smoke and story walk (Safari's smaller worker
+# stack) and the scale leg's iPhone timing of the demo story; on a CI runner it needs its
+# system libraries as well.
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(CI),--with-deps )webkit && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
 e2e-dashboard-wasm: test-browser
 
 # The full resolution pass of the detector suite (e2e-functional/run.sh): the vqa matrix at

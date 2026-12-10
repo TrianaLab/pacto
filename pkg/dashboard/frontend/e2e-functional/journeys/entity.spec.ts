@@ -15,7 +15,7 @@ test.describe('UC-DECLARE', () => {
     await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible();
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
-    await expect(view(page).locator('[data-tour="declare"] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
     await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();

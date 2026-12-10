@@ -35,6 +35,6 @@ describe('Contract changes', () => {
     fold.open = true; fold.dispatchEvent(new Event('toggle'));
     await settle();
     expect(document.querySelectorAll('.t1')).toHaveLength(3);
-    expect(document.querySelector('[data-tour="service-change-reached"]')!.textContent).toMatch(/^reached test 2026-12-09/);
+    expect(document.querySelector('.svc-reached')!.textContent).toMatch(/^reached test 2026-12-09/);
   });
 });

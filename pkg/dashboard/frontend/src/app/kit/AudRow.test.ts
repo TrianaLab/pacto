@@ -6,7 +6,8 @@ import AudRow from './AudRow.svelte';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; location.hash = ''; });
 const e = { digest: 'sha256:abc', time: '2026-12-05T10:00:00Z', actor: 'alice', action: 'published', object: 'postgresql', kind: 'application/vnd.pacto.block.offering.v1', registry: 'r', repository: 'offerings/postgresql', tags: ['1.2.0'] } as never;
-const href = () => { const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e, c: true, mini: true } })); flushSync(); return u.querySelector('.aud-l1 a')!.getAttribute('href'); };
+const row = (ev: never = e) => { const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e: ev, c: true, mini: true } })); flushSync(); return u; };
+const href = (ev: never = e) => row(ev).querySelector('.aud-l1 a')!.getAttribute('href');
 
 describe('AudRow', () => {
   it('links the object page from elsewhere and the event on the object page itself', () => {
@@ -14,5 +15,12 @@ describe('AudRow', () => {
     expect(href()).toBe('#/offerings/postgresql');
     location.hash = '#/offerings/postgresql';
     expect(href()).toMatch(/^#\/audit\?focus=sha256(%3A|:)abc$/);
+  });
+  it('opens a proposal on its impact and names the code a refusal cites', () => {
+    const p = { ...(e as object), action: 'proposed', object: 'payments-api', kind: 'application/vnd.pacto.bundle.v1+tar', repository: 'acme/payments-api' };
+    location.hash = '#/services/payments-api';
+    expect(href(p as never)).toBe('#/services/payments-api/changes?proposal=oci%3A%2F%2Fr%2Facme%2Fpayments-api%40sha256%3Aabc');
+    const r = row({ ...p, action: 'refused', kind: 'application/vnd.pacto.decision.v1', subject: 'sha256:abc', code: 'DependencyRangeBroken' } as never);
+    expect(r.querySelector('.aud-code')!.textContent).toBe('DependencyRangeBroken');
   });
 });

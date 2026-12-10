@@ -1,0 +1,19 @@
+openapi: 3.1.0
+info:
+  title: payments-api
+  version: 4.0.0
+paths:
+  /v1/payments:
+    get:
+      operationId: listPayments
+      summary: List payments
+      responses:
+        '200':
+          description: The payments
+  /v1/refunds:
+    post:
+      operationId: createRefund
+      summary: Refund a payment
+      responses:
+        '201':
+          description: The refund was created

@@ -261,6 +261,6 @@ test.describe('UC-BUILD-WRITE', () => {
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     const s = page.locator('#pacto-signin');
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page.getByRole('dialog').locator('[data-tour="declare-done"]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
+    await expect(page.getByRole('dialog').locator('[data-declare-done]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
   });
 });

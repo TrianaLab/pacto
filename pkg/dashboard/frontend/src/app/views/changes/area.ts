@@ -21,6 +21,20 @@ async function refOf(key: string): Promise<string> {
 
 const pageOf = (r: Route) => pageParam('page', Infinity, r.query);
 
+// ?proposal=<oci ref>: who a proposed contract (content no fleet source names yet) would break, against what runs. The To
+// side is the proposal, named by the version its contract declares; the CLI line names both references.
+async function proposed(svc: D.Svc, revs: D.Rev[], proposal: string, page: number, offset: number) {
+  const from = D.runningOf(revs, svc);
+  const [imp, landed, code, ref] = await Promise.all([
+    from ? D.impactProposal(svc, from, proposal, offset).catch(() => null) : Promise.resolve(null),
+    D.landed(),
+    serviceCode(svc.name, svc.key),
+    from ? refOf(from.key) : Promise.resolve(''),
+  ]);
+  const to: D.Rev = { key: proposal, v: imp?.newRevision?.version || 'the proposal', tag: 'proposed' };
+  return { svc, revs, pair: from ? ([from, to] as [D.Rev, D.Rev]) : null, mode: '' as const, rev: '', imp, landed, code, page, refs: [ref, proposal], proposal };
+}
+
 
 export const pages = [
   page({
@@ -57,8 +71,9 @@ export const pages = [
       const name = r.seg[1] ?? '', page = pageOf(r), offset = (page - 1) * PAGE;
       const svc = await D.resolve('service', name);
       if (!svc || svc === 'ambiguous') return { pick: { miss: name, several: svc === 'ambiguous', list: await D.suggest(name).catch(() => []), pool: await D.suggestPool().catch(() => []) } };
-      const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '';
+      const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '', proposal = mode ? '' : r.query.get('proposal') ?? '';
       const revs = await D.revisionsOf(svc);
+      if (proposal) return { changes: await proposed(svc, revs, proposal, page, offset) };
       const pair = mode ? null : D.pairOf(revs, svc, r.query.get('compare'));
       // a regression names the revision it is about; with none named yet the page asks for one
       const [imp, landed, code] = await Promise.all([

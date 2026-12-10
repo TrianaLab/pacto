@@ -94,11 +94,13 @@ func fleetAuditHandler(src FleetQuerySource, view FleetView, rd *auditlog.Reader
 		if err != nil {
 			return nil, nil, err
 		}
-		// nextCursor is the page's next under the name every paged tool uses.
+		// nextCursor is the page's next under the name every paged tool uses;
+		// the shadowing Next drops the embedded "next" so the cursor is reported once.
 		r, err := jsonResult(struct {
 			auditlog.Page
+			Next       string `json:"next,omitempty"`
 			NextCursor string `json:"nextCursor,omitempty"`
-		}{p, p.Next})
+		}{Page: p, NextCursor: p.Next})
 		return r, nil, err
 	}
 }

@@ -97,6 +97,8 @@ const (
 	AnnAction = "io.pacto.action"
 	AnnActor  = "io.pacto.actor"
 	AnnObject = "io.pacto.object"
+	// AnnCode is the refusal code a refused record cites.
+	AnnCode = "io.pacto.code"
 	// AnnName is the object of a record written before AnnObject existed.
 	AnnName = "io.pacto.name"
 	// AnnEnvironment is the environment a record is about, when it is about
@@ -140,6 +142,8 @@ type Fields struct {
 	Verdict string
 	// Environment is the environment the record is about (AnnEnvironment), or "".
 	Environment string
+	// Code is the refusal code a refused record cites (AnnCode).
+	Code string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -156,8 +160,8 @@ type Options struct {
 	// Classify reads the filter fields of a descriptor. The default reads the
 	// kind from the artifact type (or media type), the time from AnnCreated,
 	// action, actor and object from AnnAction, AnnActor and AnnObject
-	// (AnnName when AnnObject is absent), and the environment from
-	// AnnEnvironment.
+	// (AnnName when AnnObject is absent), the environment from
+	// AnnEnvironment and the refusal code from AnnCode.
 	Classify func(Descriptor) Fields
 	// Verdict, when set, is the signature verdict of an entry inside the
 	// window: the caller's verifier, which may read the registry. It replaces
@@ -247,7 +251,7 @@ var evidenceActions = map[string]string{
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
 	kind := cmp.Or(d.ArtifactType, d.MediaType)
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Code: a[AnnCode]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

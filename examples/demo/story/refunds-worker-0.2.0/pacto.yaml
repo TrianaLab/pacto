@@ -1,0 +1,35 @@
+pactoVersion: '2.4'
+service:
+  name: refunds-worker
+  version: 0.2.0
+  domain: payments
+  owner:
+    team: payments-ops
+    contacts:
+    - type: email
+      value: payments-ops@acme.io
+      purpose: ownership
+configurations:
+- configuration: provisioning
+  name: database
+  ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
+  required: true
+  values:
+    size: small
+    storageGi: 20
+dependencies:
+- name: postgresql
+  ref: oci://ghcr.io/trianalab/pacto/postgresql
+  compatibility: ^16.0.0
+  required: true
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+metadata:
+  tier: domain
+  criticality: medium
+  summary: Works through queued refunds

@@ -124,7 +124,7 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'Retire offering opens a confirm', match: '^offering (missing|extra|effect) button:((Retire|Delete) (offering|\*)( > .+)?|\{ \} Code > button:.+)$' }
   # a service page counts the environments it was observed in and folds the rest of a long change list
   - { spec: UC-SERVICE, asserts: 'Environments counts where it runs', match: '^(service|service-changes|x-service-2) (extra|copy) (button:(More details \(#\)|Contract changes# change · partial|Environments# · # expired => button:Environments# observed · # declared)|link:\S+: no Stage delivers it; open its target)$' }
-  # a Stage page carries the same governed day-2 Operations group as its service (the guided tour promotes from it)
+  # a Stage page carries the same governed day-2 Operations group as its service
   - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^(stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)|(service|service-declare|service-inferred|x-service-2|x-delivery-env) extra button:Promote)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it

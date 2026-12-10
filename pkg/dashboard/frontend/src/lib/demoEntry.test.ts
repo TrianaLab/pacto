@@ -1,6 +1,7 @@
 /**
- * Entry-point guard: the public "Live Demo" CTAs launch the WASM demo at Home (/demo/#/), the dashboard's canonical
- * entry. Paths resolve from this file's location, so the check is cwd-independent.
+ * Public "Live demo" entry points. The docs landing button, the README and the demo page open the
+ * demo story at a bare /demo/ (its opening screen); the demo page also offers the dashboard without
+ * the story at /demo/#/ (Home). Paths resolve from this file's location, so the check is cwd-independent.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -8,16 +9,23 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const read = (rel: string) => readFileSync(resolve(repoRoot, rel), 'utf8');
 
-describe('public Live Demo links open Home', () => {
-  for (const rel of ['README.md', 'docs/examples/dashboard-demo.md']) {
-    it(`${rel} links the demo to /demo/#/ (Home)`, () => {
-      const txt = readFileSync(resolve(repoRoot, rel), 'utf8');
-      expect(txt).toMatch(/demo\/#\/[)"]/);
-      // the superseded #/fleet entry is gone from the CTAs
-      expect(txt).not.toMatch(/demo\/#\/fleet/);
-    });
-  }
+describe('public Live demo links open the story', () => {
+  it('the docs landing button opens the story', () => {
+    expect(read('overrides/home.html')).toMatch(/href="\{\{ 'demo\/' \| url \}\}" class="md-button md-button--primary">Try the live demo</);
+  });
+
+  it('the README links the demo to its opening screen', () => {
+    expect(read('README.md')).toMatch(/\[Live demo\]\(https:\/\/pacto\.run\/latest\/demo\/\)/);
+  });
+
+  it('the demo page starts the story first and offers the dashboard without it', () => {
+    const links = [...read('docs/examples/dashboard-demo.md').matchAll(/href="([^"]*demo\/[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toEqual(['../../demo/', '../../demo/#/']);
+    // the superseded #/fleet entry is gone
+    expect(read('docs/examples/dashboard-demo.md')).not.toMatch(/demo\/#\/fleet/);
+  });
 });
 
 // The dashboard opens Home on the reader's team: boot.js leaves every address as it is (the

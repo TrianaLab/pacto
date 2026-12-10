@@ -13,12 +13,16 @@ const DIST = '../../../examples/demo/dist';
 const DOC_DIST = '../../../examples/demo/.doc-export';
 
 // PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): `scale` runs only the cardinality stress
-// harness (stress.spec.ts) with its time budgets asserted, alone on one worker (wall-clock budgets do not survive a
-// neighbour), and `rest` runs everything else; unset runs the whole suite. The two legs partition the suite.
-const SCALE = /[\\/]stress\.spec\.ts$/;
+// harness (stress.spec.ts) and the demo story's timing (desktop and iPhone WebKit) with their time budgets asserted,
+// alone on one worker (wall-clock budgets do not survive a neighbour), and `rest` runs everything else; unset runs
+// the whole suite (the story's timing on desktop only). The two legs partition the suite.
+const SCALE = /[\\/](stress|story-timing)\.spec\.ts$/;
+const TIMING = /[\\/]story-timing\.spec\.ts$/;
 // The WebKit demo run: the engine has to boot in Safari's smaller worker stack and the main pages have to work by
 // touch, on a phone (webkit) and a tablet (webkit-tablet, which also turns to landscape inside the spec).
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
+// The demo story walks on desktop Chromium and again on the iPhone and the iPad.
+const STORY = /[\\/]story\.spec\.ts$/;
 const leg = process.env.PW_LEG;
 if (leg && leg !== 'rest' && leg !== 'scale') throw new Error(`PW_LEG=${leg}: want scale or rest`);
 const scaleOnly = leg === 'scale';
@@ -53,10 +57,10 @@ export default defineConfig({
       ...(scaleOnly ? { testMatch: SCALE } : { testIgnore: leg === 'rest' ? [WEBKIT, SCALE] : [WEBKIT] }),
     },
     ...(scaleOnly
-      ? []
+      ? [{ name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: TIMING }]
       : [
-          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: WEBKIT },
-          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: WEBKIT },
+          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: [WEBKIT, STORY] },
+          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: [WEBKIT, STORY] },
         ]),
   ],
   webServer: [

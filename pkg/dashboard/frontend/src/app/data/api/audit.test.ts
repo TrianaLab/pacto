@@ -1,7 +1,7 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref } from './audit.ts';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
@@ -29,6 +29,13 @@ describe('the Audit log vocabulary', () => {
   it('links a settings referrer to its record and an event with no object to the log', () => {
     expect(audObjHref(ev('application/vnd.dev.sigstore.bundle.v0.3+json', 'x', 'acme/pacto-settings'))).toBe('#/audit?view=chain&focus=sha256%3Ad');
     expect(audObjHref(ev('application/vnd.pacto.bundle.v1+tar', ''))).toBe('#/audit');
+  });
+  it('opens a proposed contract on its service\'s Changes by reference, and nothing else', () => {
+    const p = { ...(ev('application/vnd.pacto.bundle.v1+tar', 'payments-api', 'acme/payments-api') as object), action: 'proposed' } as never;
+    expect(proposalHref(p)).toBe('#/services/payments-api/changes?proposal=oci%3A%2F%2Freg%2Facme%2Fpayments-api%40sha256%3Ad');
+    expect(proposalHref({ ...(p as object), subject: 'sha256:s' } as never)).toBe('');
+    expect(proposalHref({ ...(p as object), action: 'published' } as never)).toBe('');
+    expect(proposalHref({ ...(p as object), kind: 'application/vnd.pacto.decision.v1' } as never)).toBe('');
   });
   it('says when on the reader clock with its zone', () => {
     expect(audWhen('2026-12-08T10:00:00Z')).toMatch(/^2026-12-08 \d\d:00 \S+$/);

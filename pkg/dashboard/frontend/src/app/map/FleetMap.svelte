@@ -145,7 +145,7 @@
 {@render head?.()}
 <div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''}>
   <MeQueueHTML {probs} decisions={decs} {done} {onhi} />
-  <div class="graph" data-tour="fleet-map">
+  <div class="graph">
     {#if answer || S}<IsoStage cls="iso-fleet" {label} up="Whole fleet" crumb={crumb || undefined} onUp={crumb ? (S ? leaveFocus : () => go({ [group]: '' })) : undefined} {build} {onPick}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else}<p class="empty">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive}</div>

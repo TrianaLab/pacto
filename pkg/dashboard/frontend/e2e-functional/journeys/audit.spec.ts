@@ -107,8 +107,8 @@ test.describe('UC-DECLARE', () => {
     const n0 = await waiting();
     // the one Declare dialog (M15l services P3): it plans as it opens; Save draft leaves it for a person who may update it
     const d = page.getByRole('dialog');
-    await view(page).locator('[data-tour="declare"] [data-declare]').click({ timeout: 3000 });
-    await d.locator('[data-tour="declare-draft"]').click({ timeout: 8000 });
+    await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
+    await d.locator('[data-declare-save]').click({ timeout: 8000 });
     await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
     await d.locator('[data-dclose]').click();
     // the demo keeps its writes in the page: the view redraws with the new draft, no reload

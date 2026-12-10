@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -119,5 +121,37 @@ func TestRangePolicyIsRangePolicyFailed(t *testing.T) {
 	if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
 		got[0].Message != res.GateReason || got[0].MCP != "pacto_impact" {
 		t.Fatalf("refusals = %+v", got)
+	}
+}
+
+// TestResultRefusalsMatchesCIRow: a blocked row's refusals are impact's one
+// emitter with the row's CLI, byte for byte, so the PR comment, the
+// dashboard and the demo give the same codes and words.
+func TestResultRefusalsMatchesCIRow(t *testing.T) {
+	t.Parallel()
+	res := &impact.Result{Service: "payments", NewVersion: "2.0.0", Classification: "BREAKING", Consumers: []impact.AffectedConsumer{
+		{Service: "web", Compatibility: "^1.0.0", CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"prod/k8s/web"},
+			Unmet: []contract.Mismatch{{Interface: "api", Guarantee: "idempotent", Required: "true"}}},
+		{Service: "batch", CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"prod/k8s/batch"}}}}
+	got, err := json.Marshal(rowRefusals(blockedRow, res))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(res.Refusals("pacto impact oci://r.example/acme/payments@sha256:abc payments"))
+	if string(got) != string(want) || !strings.Contains(string(got), `"code":"DependencyRangeBroken","subject":"web"`) {
+		t.Fatalf("row refusals\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestRowRefusalsHasNoLoopOfItsOwn: the row reads impact's emitter, so the
+// consumer loop lives in one place (plan P7 acceptance).
+func TestRowRefusalsHasNoLoopOfItsOwn(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("ci_refusals.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "range res.Consumers") || strings.Contains(string(raw), "refusal.DependencyRangeBroken") {
+		t.Fatal("ci_refusals.go walks the consumers itself; call (*impact.Result).Refusals")
 	}
 }

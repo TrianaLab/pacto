@@ -87,7 +87,7 @@ test.describe('UC-DECLARE', () => {
     { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
-    await expect(view(page).locator('[data-tour="declare"] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
     { await ctl(page, 'Withdraw draft').click({ timeout: 3000 }); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);

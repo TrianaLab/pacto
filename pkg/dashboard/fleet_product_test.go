@@ -366,6 +366,34 @@ func TestProductImpactPost_Errors(t *testing.T) {
 	postJSON(t, baseErr+"/api/fleet/impact", impactRequest{FromRevisionKey: revKey, ToRevisionKey: revKey}, http.StatusUnprocessableEntity, nil)
 }
 
+// TestProductImpactPost_Proposal: a proposal no fleet source names yet is
+// compared by its digest-pinned reference, as a revision of the old one's
+// service, with the version its contract declares.
+func TestProductImpactPost_Proposal(t *testing.T) {
+	q := demoFleetQuery(t)
+	revKey := firstRevKey(t, q)
+	proposal := "oci://ghcr.io/acme/proposed@sha256:" + strings.Repeat("ab", 32)
+	var gotNew string
+	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return q, nil },
+		func(_ context.Context, _ *fleet.FleetSnapshot, _, newRef string, _ bool) (*impact.Result, error) {
+			gotNew = newRef
+			return &impact.Result{SchemaVersion: impact.SchemaVersion, SnapshotID: q.SnapshotID(), NewVersion: "9.0.0"}, nil
+		})
+	defer cancel()
+	var out ProductImpact
+	postJSON(t, base+"/api/fleet/impact", impactRequest{FromRevisionKey: revKey, ToRef: proposal}, http.StatusOK, &out)
+	if gotNew != proposal || out.NewRevision == nil || out.NewRevision.Version != "9.0.0" || !strings.HasSuffix(out.NewRevision.Key, "@sha256:"+strings.Repeat("ab", 32)) {
+		t.Fatalf("provider got %q; new revision %+v", gotNew, out.NewRevision)
+	}
+	for _, bad := range []impactRequest{
+		{FromRevisionKey: revKey, ToRevisionKey: revKey, ToRef: proposal}, // one of the two
+		{FromRevisionKey: revKey, ToRef: "ghcr.io/acme/proposed:latest"},  // not digest-pinned
+		{FromRevisionKey: "nope@x", ToRef: proposal},                      // no old revision
+	} {
+		postJSON(t, base+"/api/fleet/impact", bad, http.StatusUnprocessableEntity, nil)
+	}
+}
+
 func TestProductImpactPost_NotRegisteredWithoutImpactProvider(t *testing.T) {
 	q := demoFleetQuery(t)
 	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return q, nil }, nil)

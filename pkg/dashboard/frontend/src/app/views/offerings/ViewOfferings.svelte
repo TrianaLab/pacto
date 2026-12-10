@@ -75,7 +75,7 @@
   <div class="actions"><a class="btn" href={cfHref(ifc ? 'interface' : 'adapter', 1)} data-cat-import={ifc ? 'interface' : 'adapter'}>Import an {ifc ? 'interface' : 'adapter'}</a></div>
   <Cli s="pacto fleet entities --kind {ifc ? 'interface' : 'adapter'}" mcp="pacto_fleet_entities" />
 {:else if gp}
-  <Fig tour="golden-paths" question="Which golden paths created the services in the fleet?" answer="Each path and how many services were created from it. Inferred paths are never offered by Create service.">
+  <Fig question="Which golden paths created the services in the fleet?" answer="Each path and how many services were created from it. Inferred paths are never offered by Create service.">
     {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard {g.prov === 'inferred' ? 'muted' : ''}" data-ent="gp:{g.n}"><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p>{#if g.prov === 'inferred'}inferred from {g.pub}{:else}declared{g.pub ? `, owner ${g.pub}` : ''} · {#if g.sig === 'signed'}<span class="g g-ok">✓</span> signed{:else}<span class="g g-unknown">?</span> {g.sig}{/if}{/if}</p>
       <div class="tree"><span class="troot">{g.n}</span><span class="tkids">{#if !g.created}<span class="more">no services yet</span>{/if}</span></div>
       <p class="more">{plural(g.created, 'service')} created</p>

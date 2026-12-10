@@ -39,6 +39,46 @@
           ]
         }
       ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "checkout-api"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "name": "POST /v1/refunds",
+              "kind": 3,
+              "attributes": [
+                {"key": "peer.service", "value": {"stringValue": "payments-api"}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "support-portal"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "name": "POST /v1/refunds",
+              "kind": 3,
+              "attributes": [
+                {"key": "peer.service", "value": {"stringValue": "payments-api"}}
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -7,6 +7,18 @@
 (function () {
   "use strict";
 
+  // Story mode: a bare URL (the opening, or the frame a story the tab started was
+  // at) or a ?frame deep link opens the demo story (story.js mounts it), which boots
+  // the engine at the agent's first request and runs the rest as the story reaches
+  // them. Any hash route is a deep link into the full dashboard and keeps its
+  // behaviour, even mid-story: the whole world, no story chrome, the default person.
+  var storyMode = (function () {
+    var h = window.location.hash;
+    return new URLSearchParams(window.location.search).has("frame") || h === "" || h === "#";
+  })();
+  // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
+  window.__pactoStoryMode = storyMode;
+
   // The demo's reader last opened the dashboard ten days ago, before the newest version
   // of each service (published a week before the demo loads): the line Home, the feed and the contract history's "Since
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
@@ -24,97 +36,6 @@
   var resolveReady, rejectReady;
   window.__pactoReady = new Promise(function (resolve, reject) { resolveReady = resolve; rejectReady = reject; });
 
-  // The guided tours (tour.js runs them, tours.js holds them). The dashboard's shell gives their controls a place: it calls
-  // __pactoDemoSlot with the slot inside its Start here strip, and with the strip that takes its place once a reader has
-  // dismissed Start here, as each mounts. The controls are drawn into the slot at once and stay invisible until the engine
-  // lands (a tour of an empty dashboard is a dead tour), so they never push the page down. Nothing starts until a button
-  // is pressed.
-  (function demoTour() {
-    var T = window.__pactoTour;
-    var tours = window.__pactoTours;
-    if (!T || !tours) { return; }
-    var DOCS_HREF = "../examples/dashboard-demo/";
-    var HIDE_KEY = "pacto-demo-tour-hidden";
-    // Every record in the tab. The delivery story describes the world the engine plays at load, so a story started after
-    // anything moved it reloads first and starts again from there: a signed record cannot be undone in place.
-    var REPLAY_KEY = "pacto-demo-delivery-tour";
-    var worldAtLoad = null;
-    function make(tag, parent, text, cls) {
-      var n = document.createElement(tag);
-      if (text) { n.textContent = text; }
-      if (cls) { n.className = cls; }
-      if (parent) { parent.appendChild(n); }
-      return n;
-    }
-    // The controls, moved between the two slots as Start here shows or hides.
-    var ctl = make("span");
-    ctl.id = "pacto-demo-tour";
-    ctl.style.visibility = "hidden";
-    var fleet = make("button", ctl, "Take the guided tour", "btn sm primary");
-    fleet.type = "button";
-    fleet.setAttribute("data-testid", "demo-tour-start");
-    var delivery = make("button", ctl, "Play the delivery story", "btn sm");
-    delivery.type = "button";
-    delivery.setAttribute("data-testid", "demo-delivery-start");
-    make("a", ctl, "About this demo").href = DOCS_HREF;
-
-    var last = null;
-    function bubbleRoom(bubble) {
-      // The bubble floats over the foot of the page, so the page reserves its height while a tour runs.
-      document.body.style.paddingBottom = bubble ? bubble.getBoundingClientRect().height + 24 + "px" : "";
-    }
-    function start(tour, btn) {
-      if (T.running()) { return; }
-      last = btn;
-      T.start(tour, {
-        docsHref: DOCS_HREF,
-        onStart: bubbleRoom,
-        onExit: function () { bubbleRoom(null); if (last && last.isConnected) { last.focus(); } }
-      });
-    }
-    // The delivery story is told as pay-agent, an agent that may propose and not decide, on the world as it was at load.
-    function startDelivery() {
-      if (T.running()) { return; }
-      tours.world().then(function (w) {
-        if (worldAtLoad !== null && w !== worldAtLoad) {
-          try { window.sessionStorage.setItem(REPLAY_KEY, "1"); } catch (e) { /* the reader presses it again after the reload */ }
-          window.location.reload();
-          return;
-        }
-        return tours.setPersona("pay-agent", false).then(function () { start(tours.delivery, delivery); });
-      });
-    }
-    fleet.addEventListener("click", function () { start(tours.fleet, fleet); });
-    delivery.addEventListener("click", startDelivery);
-
-    window.__pactoDemoSlot = function (el, where) {
-      if (where === "hint") { el.appendChild(ctl); return; }
-      // The strip of its own: the fixture notice and the controls, dismissed for the tab only.
-      var hidden = false;
-      try { hidden = !!window.sessionStorage.getItem(HIDE_KEY); } catch (e) { /* no storage: show it */ }
-      el.hidden = hidden;
-      make("b", el, "Demo");
-      make("span", el, tours.notice);
-      el.appendChild(ctl);
-      var hide = make("button", el, "Hide", "btn sm");
-      hide.type = "button";
-      hide.addEventListener("click", function () {
-        try { window.sessionStorage.setItem(HIDE_KEY, "1"); } catch (e) { /* hidden until the next load */ }
-        el.hidden = true;
-      });
-    };
-    window.__pactoReady.then(function () {
-      ctl.style.visibility = "";
-      delivery.hidden = typeof window.__pactoPersona !== "function";
-      tours.world().then(function (w) {
-        worldAtLoad = w;
-        var replay = false;
-        try { replay = !!window.sessionStorage.getItem(REPLAY_KEY); window.sessionStorage.removeItem(REPLAY_KEY); } catch (e) { /* no storage, no replay */ }
-        if (replay) { startDelivery(); }
-      });
-    }, function () { /* the engine did not load: no tour */ });
-  })();
-
   // The engine runs in a Web Worker (engine.js), so its boot and its heavier
   // answers never stall the page. Calls go over postMessage and come back as promises; the worker
   // gets this script's own cache-busting query.
@@ -126,6 +47,8 @@
   if (org) { engineURL.searchParams.set("org", org); }
   var scale = new URLSearchParams(window.location.search).get("scale"); // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
+  // The story boots the engine at the agent's first request (engine.js, __pactoStoryStart).
+  if (storyMode) { engineURL.searchParams.set("story", "1"); }
   var worker;
   var down = false;
   var calls = {};
@@ -168,16 +91,21 @@
         window.dispatchEvent(new Event("pacto:refresh"));
       } else if (m.type === "ready") {
         window.__pactoDeliveryKey = m.deliveryKey;
-        window.__pactoPactifyPlan = m.pactifyPlan;
         // __pactoPersona(name, fresh) resolves to "" or the reason it was refused.
         if (m.persona) { window.__pactoPersona = function (name, fresh) { return call("persona", [name, !!fresh]); }; }
         // __pactoServe(method, path, body?, headers?) resolves to { status, body,
         // contentType }. A test may wrap it; the fetch shim reads it at call time.
         window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
+        // __pactoStoryWorld(k) runs the agent's requests 1..k the engine has not run
+        // (story.js calls it as the story reaches them); it resolves to "" or an error.
+        window.__pactoStoryWorld = function (k) { return call("story", [k]); };
+        // The story's timing budget (e2e/story-timing.spec.ts) reads this mark.
+        if (window.performance && performance.mark) { performance.mark("pacto:engine-ready"); }
         // The dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
-        // chip is never the demo default (?as=pay-agent or carol picks another persona).
+        // chip is never the demo default (?as=pay-agent or carol picks another persona). In story mode the visitor
+        // is alice@acme.io, the person the story's agent works for.
         if (m.persona) {
-          var as = new URLSearchParams(window.location.search).get("as") || "alice";
+          var as = storyMode ? "acme-alice" : new URLSearchParams(window.location.search).get("as") || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
           window.__pactoAs = as;
@@ -191,7 +119,8 @@
           var PEOPLE = [
             ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
             ["carol", "Carol", "team orders; asked when a change breaks orders"],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"]
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
+            ["acme-alice", "alice@acme.io", "team payments-ops; the person the story's agent works for"]
           ];
           // The simulated sign-in the dashboard opens instead of leaving for /auth/login (signIn in lib/session.svelte.ts):
           // leaving would reload the page and lose the tab's whole simulation. A write that asks for a fresh sign-in signs
@@ -222,7 +151,6 @@
               b.type = "submit";
               b.value = p[0];
               b.setAttribute("data-testid", fresh ? "demo-signin-submit" : "demo-persona-" + p[0]);
-              if (!fresh) { b.setAttribute("data-tour", "persona-" + p[0]); }
             });
             var cancel = el("button", el("p", form), "Cancel", "btn");
             cancel.type = "submit";

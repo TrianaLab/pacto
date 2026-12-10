@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // richFleetQuery builds a fleet exercising every product-detail surface: two
@@ -308,4 +310,34 @@ func TestProductImpact_OutcomeFilter(t *testing.T) {
 		t.Errorf("unknown page = matching %d, total %d, items %+v", c.Matching, c.Total, c.Items)
 	}
 	postJSON(t, base+"/api/fleet/impact", impactRequest{SnapshotID: q.SnapshotID(), FromRevisionKey: from, ToRevisionKey: from, Outcome: "refused"}, http.StatusUnprocessableEntity, nil)
+}
+
+// TestImpactAnswerCarriesRefusals: a blocked change answer carries impact's
+// refusals, each with the command that compares the two revisions again,
+// bounded with their total; an answer that is not blocked carries none.
+func TestImpactAnswerCarriesRefusals(t *testing.T) {
+	q := twoDomainDashboardQuery(t)
+	from := revKeyForDomain(t, q, "domain-a")
+	consumers := make([]impact.AffectedConsumer, maxImpactRefusals+10)
+	for i := range consumers {
+		consumers[i] = impact.AffectedConsumer{Service: fmt.Sprintf("c%02d", i), Compatibility: "^1.0.0", CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"prod/k8s/c"}}
+	}
+	res := &impact.Result{SnapshotID: q.SnapshotID(), Service: "a", NewVersion: "2.0.0", Classification: "BREAKING", Gate: impact.GateBlocked, Consumers: consumers}
+	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return q, nil }, staticImpact(res))
+	defer cancel()
+	var out ProductImpact
+	postJSON(t, base+"/api/fleet/impact", impactRequest{SnapshotID: q.SnapshotID(), FromRevisionKey: from, ToRevisionKey: from}, http.StatusOK, &out)
+	if len(out.Refusals) != maxImpactRefusals || out.RefusalsTotal != len(consumers) {
+		t.Fatalf("refusals = %d of %d", len(out.Refusals), out.RefusalsTotal)
+	}
+	r := out.Refusals[0]
+	if r.Code != refusal.DependencyRangeBroken || r.Subject != "c00" || r.Message != "c00 runs and its range ^1.0.0 rejects a 2.0.0" || !strings.HasPrefix(r.CLI, "pacto impact oci://") {
+		t.Fatalf("refusal = %+v", r)
+	}
+	res.Gate = impact.GateUnverified
+	out = ProductImpact{}
+	postJSON(t, base+"/api/fleet/impact", impactRequest{SnapshotID: q.SnapshotID(), FromRevisionKey: from, ToRevisionKey: from}, http.StatusOK, &out)
+	if out.Refusals != nil || out.RefusalsTotal != 0 {
+		t.Fatalf("an unverified answer refuses: %+v", out.Refusals)
+	}
 }

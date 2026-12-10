@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"io/fs"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -212,28 +211,6 @@ func TestDemoAcceptOfferingSignsNothing(t *testing.T) {
 		if a.Refusal == nil || a.Published != "" || a.Refusal.Command == "" {
 			t.Errorf("%+v: answer = %+v", in, a)
 		}
-	}
-}
-
-// TestDemoTourAcceptOfferingStep: after the Stripe step the fleet tour opens the
-// page of s3-bucket, the inferred offering the cluster's operator read, as a
-// reading step on the figure that says nobody can request it yet.
-func TestDemoTourAcceptOfferingStep(t *testing.T) {
-	steps := tourSteps(t, "FLEET_TOUR")
-	claim, accept := -1, -1
-	for i, s := range steps {
-		if s.hash == "#/externals/stripe" {
-			claim = i
-		}
-		if s.title == "Accept an inferred offering" {
-			accept = i
-		}
-	}
-	if accept < 0 || accept != claim+1 || steps[accept].gated || steps[accept].target != `'[data-tour="offering-users"]'` {
-		t.Fatalf("accept step at %d after the Stripe step at %d: %+v", accept, claim, steps)
-	}
-	if _, name := fleet.ParseServiceKey(demoXBucketKey); steps[accept].hash != "#/offerings/"+url.PathEscape(name) {
-		t.Errorf("the accept step opens %s, not the page of %s", steps[accept].hash, name)
 	}
 }
 
