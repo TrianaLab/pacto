@@ -64,7 +64,8 @@ entry reads `agent:refunds-agent on behalf of alice@acme.io`.
    own approval, refused with `AgentsMayNotApprove`. Open the offering: **What
    a consumer may set** lists the only fields the agent could choose.
 2. **The approval.** Dev and staging applied on their own. Production waits
-   for a person. Approve as `alice@acme.io`. You have 10 seconds to undo
+   for a person, and the decision page shows that the agent tried to approve
+   and was refused with `AgentsMayNotApprove`. Approve as `alice@acme.io`. You have 10 seconds to undo
    before the decision is signed, and the Audit log records your approval.
 
 ## After the story

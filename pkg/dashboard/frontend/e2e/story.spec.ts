@@ -124,6 +124,8 @@ test.describe('the demo story', () => {
     await held(page, 'request', 'approve');
     // 7: alice approves production, which the agent could not.
     expect((await auditOf(page, 'refunds-worker')).some((e) => e.action === 'refused' && e.code === 'AgentsMayNotApprove' && e.actor.startsWith(AGENT))).toBe(true);
+    // the decision itself says the agent tried to approve, who and when, not only the service's Audit log
+    await expect(app(page).locator('[data-refused]')).toContainText(/tried to approve.*AgentsMayNotApprove/, { timeout: T });
     await approve(page);
     await held(page, 'approve', 'explore');
     await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });

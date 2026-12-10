@@ -134,7 +134,7 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'approve', act: 'deliver', world: 3, pace: 'hold',
-    narration: 'Dev and staging applied on their own. The agent could not approve production; a person does. Approve as alice@acme.io.',
+    narration: 'Dev and staging applied on their own. An agent tried to approve production and Pacto refused it with AgentsMayNotApprove: a person decides. Approve as alice@acme.io.',
     action: 'Approve as alice@acme.io.', detected: 'production approved', thumb: 'Approve as alice@acme.io',
     route: () => facts.decision,
     target: approve,

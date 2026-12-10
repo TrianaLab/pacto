@@ -527,7 +527,19 @@ export type DecisionM = {
   code?: CodeSpec; cmd?: string;
   // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
   breaks: string;
+  // the attempts Pacto refused on this change since it was asked (an agent's approval, #600 M15r); null when the Audit
+  // log does not answer (unknown, never none); absent before it is read
+  refused?: Refused[] | null;
 };
+export type Refused = { who: string; at: string; code: string };
+// refusedOn: the refused events about the change's service since the change was asked, who and when, newest first as the
+// Audit log answers them; null when it does not answer
+export async function refusedOn(op: NonNullable<DeliveryOperation['operation']>, svc: string): Promise<Refused[] | null> {
+  if (!svc) return [];
+  const since = op.metadata?.creationTimestamp;
+  const p = await api.audit({ object: [svc], action: ['refused'], ...(since ? { since } : {}), limit: 20 }).catch(() => null);
+  return p ? (p.events ?? []).map((e) => ({ who: e.actor || 'someone unnamed', at: e.time, code: e.code ?? '' })) : null;
+}
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
 // a gate verdict in words; an unknown one always says why, never a bare unknown (delivery-28)
 // the cause (the failed call kept apart from the message) closes the proof; a restricted caller is served none
@@ -672,7 +684,8 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
   if (!A?.operation) return null;
   const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
-  return decisionOf(A, model, env, blame, { caller, trust, item: inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null });
+  const D = decisionOf(A, model, env, blame, { caller, trust, item: inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null });
+  return D && { ...D, refused: await refusedOn(A.operation, D.svc) };
 }
 
 // ── a Stage's page: one service in one environment, where it comes from, where it is placed and its promotions ─────────

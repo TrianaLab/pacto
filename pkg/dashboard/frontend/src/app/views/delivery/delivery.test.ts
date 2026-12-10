@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, historyBucket, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, historyBucket, refusedOn, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -477,6 +477,25 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments, no promotion order');
     expect(document.querySelector('.lm.flat .lm-flow')!.getAttribute('data-n')).toBe('3');
+  });
+
+  it('lists the refused attempts on a decision, who and when, from the Audit log about its service (#600 M15r)', async () => {
+    const op = { metadata: { name: 'ref-prod', namespace: 'prod', creationTimestamp: '2026-12-10T10:00:00Z' }, spec: { stage: 'refunds-worker' } } as never;
+    const audit = vi.spyOn(api, 'audit').mockResolvedValue({ events: [{ action: 'refused', actor: 'agent:refunds-agent on behalf of alice@acme.io', code: 'AgentsMayNotApprove', time: '2026-12-10T10:01:00Z', digest: 'sha256:e1', object: 'refunds-worker' }] } as never);
+    expect(await refusedOn(op, 'refunds-worker')).toEqual([{ who: 'agent:refunds-agent on behalf of alice@acme.io', at: '2026-12-10T10:01:00Z', code: 'AgentsMayNotApprove' }]);
+    expect(audit).toHaveBeenCalledWith({ object: ['refunds-worker'], action: ['refused'], since: '2026-12-10T10:00:00Z', limit: 20 });
+    audit.mockRejectedValue(new Error('down'));
+    expect(await refusedOn(op, 'refunds-worker')).toBeNull();
+    audit.mockRestore();
+    const D = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!, refused: [{ who: 'agent:refunds-agent on behalf of alice@acme.io', at: '2026-12-10T10:01:00Z', code: 'AgentsMayNotApprove' }] };
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle();
+    const r = document.querySelector('[data-refused]')!;
+    expect(r.textContent).toContain('agent:refunds-agent on behalf of alice@acme.io tried to approve');
+    expect(r.textContent).toContain('AgentsMayNotApprove');
+    expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-10T10:01:00Z');
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D, refused: [] }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-refused]')).toBeNull();
   });
 
   it('draws the decision page with the facts right above its actions', async () => {
