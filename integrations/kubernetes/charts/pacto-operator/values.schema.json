@@ -3235,8 +3235,7 @@
               }
             },
             "allowInlineContracts": {
-              "type": "boolean",
-              "description": "Admit a Pacto resource whose spec.contractRef.inline holds the contract (development only); off, only break-glass and system:masters write one."
+              "type": "boolean"
             }
           },
           "x-pacto-tier": "sensitive-person"
