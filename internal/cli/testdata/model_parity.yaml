@@ -45,7 +45,7 @@ enums:
       core: [producer.RendersOnWorkload, producer.RendersOnControlPlane]
       cli: "n/a: an offering's producers file sets it; pacto block get prints block.BlockView"
       mcp: "n/a: pacto_block_get answers block.BlockView, the type the api homes are generated from"
-      api: [BlockDetail.rendersOn, BlockView.rendersOn, Delivery.ProvisionChange.rendersOn]
+      api: [Block.ClaimPlace.rendersOn, BlockDetail.rendersOn, BlockView.rendersOn, Delivery.ProvisionChange.rendersOn]
       chart: "n/a: no installation setting picks where an offering renders"
       dashboard: "pending: #600"
       docs: [docs/producers.md]

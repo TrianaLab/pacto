@@ -1814,6 +1814,20 @@ export interface components {
             /** @description Why it reaches it and what happens to it */
             why: string;
         };
+        "Block.ClaimPlace": {
+            /** @description For a workload offering, the member the environment is placed on; absent for control-plane, or when the placements or the environment are not read */
+            cluster?: string;
+            /** @description The environment the claim is made in; absent when the consumer declares none */
+            environment?: string;
+            offering: string;
+            /**
+             * @description workload renders on the member the environment is placed on, control-plane on the hub
+             * @enum {string}
+             */
+            rendersOn: "workload" | "control-plane";
+            /** @description The consuming service */
+            service: string;
+        };
         "Block.CloudIdentity": {
             account?: string;
             /** @description The command that compares the policy you exported from the identity with the generated one */
@@ -1927,6 +1941,8 @@ export interface components {
         };
         "Block.InstallDetail": {
             asOf: string;
+            /** @description Where each claim on an offering the producer makes renders, from the fleet's uses of each offering and the placements */
+            claims?: components["schemas"]["Block.ClaimPlace"][] | null;
             /** @description One entry per member the producer installs on, or the one cluster names */
             clusters: components["schemas"]["Block.ClusterInstall"][] | null;
             /**
@@ -1948,7 +1964,7 @@ export interface components {
             producer: string;
             /** @description Who signed the declaration, when its signature verified */
             signer?: string;
-            /** @description The members the producer names that do not hold it or whose inventory was not read */
+            /** @description Who to install the producer on next: the members the placements put an environment the offerings name it in on that do not hold it or whose inventory was not read; with no placements read, the members the producer names that do */
             suggestions?: string[] | null;
             /** @description provider, function, configuration, chart or hosted */
             type: string;

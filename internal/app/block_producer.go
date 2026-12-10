@@ -329,13 +329,16 @@ func producerNeedsPerson(installs []producer.Install, members []delivery.Cluster
 
 // installation is what the cluster of the caller's kubeconfig holds: its
 // producer packages keyed by its UID, and profile platform while Pacto's
-// producer installer runs there; none read when it cannot be read.
+// producer installer runs there; none read when it cannot be read. The
+// placements published under the caller's registry say where each
+// environment runs.
 // ponytail: the current context only, keyed by UID; a member named by name,
 // or another context, reads unread until the hub's members are read too.
 func (s *Service) installation(ctx context.Context) block.Facts {
+	f := block.Facts{Placements: s.environmentMembers(ctx)}
 	dyn, err := s.env().newDynamic()
 	if err != nil {
-		return block.Facts{}
+		return f
 	}
 	files := func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
 		_, f, err := s.store(BlockCallerOf(ctx).Declare).Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
@@ -343,13 +346,41 @@ func (s *Service) installation(ctx context.Context) block.Facts {
 	}
 	inv, err := producerpkg.Installed(ctx, dyn, files)
 	if err != nil {
-		return block.Facts{}
+		return f
 	}
-	f := block.Facts{Producers: map[string][]block.InstalledProducer{inv.UID: inv.Held}}
+	f.Producers = map[string][]block.InstalledProducer{inv.UID: inv.Held}
 	if inv.Installer {
 		f.Profile = block.ProfilePlatform
 	}
 	return f
+}
+
+// environmentMembers is the members each environment is placed on, from
+// the placements published under the caller's registry (a cluster target,
+// or a namespace on one); nil when no registry is named or they cannot be
+// read.
+func (s *Service) environmentMembers(ctx context.Context) map[string][]string {
+	reg := BlockCallerOf(ctx).Declare.Registry
+	if reg == "" {
+		return nil
+	}
+	ps, err := s.InstalledPlacements(ctx, reg)
+	if err != nil {
+		return nil
+	}
+	return placedMembers(ps)
+}
+
+// placedMembers is the members each environment of ps is placed on, in
+// placement name order; an environment offering target names no member.
+func placedMembers(ps map[string]block.Placement) map[string][]string {
+	out := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(ps)) {
+		if p := ps[name]; p.Target.Cluster != "" && !slices.Contains(out[p.Environment], p.Target.Cluster) {
+			out[p.Environment] = append(out[p.Environment], p.Target.Cluster)
+		}
+	}
+	return out
 }
 
 // producerYAML is d as the YAML its declaration file holds.
