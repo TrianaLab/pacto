@@ -16,6 +16,7 @@
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import DraftsHere from '../../kit/DraftsHere.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { plural, withQ, navTo } from '../../kit/kit.ts';
@@ -31,6 +32,7 @@
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
   import { ageWords, type VGate } from '../../data/api/vulns.ts';
+  import { AGENT_LEVELS, agentLevelOf, draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
 
   type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; grants?: DeliveryBreakGlass['grants'] | null };
   let { route, inst = null, audit = null, clusters = null, gates = null, decl = null, grants = null }: Props = $props();
@@ -116,12 +118,12 @@
   // the agent-scope delItems: Revoke plans that agent access without the one identity a row names, or the whole
   // document (pacto block plan agent-access/<name> --action delete, the name an identity it lists or the document's own);
   // a person decides it, and the dialog shows what the kernel answers
-  const scopeOf = (g: BlockView) => `${g.name.charAt(0).toUpperCase()}${g.name.slice(1)} scope`;
+  const scopeOf = (g: BlockView) => `agent access ${g.name}`;
   const revokeOf = (g: BlockView): DelItem[] => [
     ...(idsOf(g).length > 1 ? idsOf(g).map((id): DelItem => ({ key: `agent-id:${g.name}|${id}`, label: `Revoke ${id.replace(/^agent:/, "")}`, verb: 'Revoke', kind: 'agent access', name: `${id} from ${scopeOf(g)}`, short: 'Revoke', sensitive: true, usesLabel: 'Impact',
-      uses: [`${id} loses this scope's tools at its next call; the other identities keep them`, 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: id, action: 'delete' } })) : []),
+      uses: [`${id} loses this agent access's tools at its next call; the other identities keep them`, 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: id, action: 'delete' } })) : []),
     { key: 'agent-scope:' + g.name, label: 'Revoke agent access', verb: 'Revoke', kind: 'agent access', name: scopeOf(g), short: 'Revoke', sensitive: true, usesLabel: 'Impact',
-      uses: ['agents with this scope lose its tools at their next call', 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: g.name, action: 'delete' } }];
+      uses: ['the agents it names lose its tools at their next call', 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: g.name, action: 'delete' } }];
   const applyPrompt = $derived(promptOf({ kind: 'installation settings', name: 'pacto', goal: `Apply ${plural(pending.length, 'settings change')} to the installation`, cmd: 'pacto block plan settings --values settings.yaml && pacto block publish settings', mcp: 'pacto_block_plan {kind: settings}, then pacto_block_publish', scope: 'plan',
     steps: [`Changes: ${pending.map(([k, a, b]) => `${k} ${show(a)} -> ${show(b)}`).join('; ')}`, 'Run pacto_block_plan (kind settings) and show the diff and its impact.', 'Publish with pacto_block_publish only after a person reviewed it; sensitive settings wait for a second person.'] }));
 
@@ -143,25 +145,15 @@
     if (!xerr) copyText(xcmd, 'pacto export helm copied: run it where your kubeconfig reaches the clusters');
   };
 
-  // Break-glass: the request form; requesting a grant arrives with the declarative platform update
-  let bgWho = $state(''), bgDur = $state('60'), bgReason = $state(''), bgErr = $state(''), bgSaid = $state('');
-  let bgIn = $state<HTMLInputElement>();
-  // the agent identities the agent access documents name: the identities a grant may be for
-  // Edit (#600 M13c2): the agent access form prefilled with the document as published, named as it is, so its plan is
-  // the next version of the same document
+  // the agent identities the agent access documents name
+  // Edit (#600 M13c2, M15l): the agent access form prefilled with the document as published, named as it is, so its plan
+  // is the next version of the same document; the address names what is edited and the page to return to
   const editAgent = (g: BlockView) => {
-    const v = g.values ?? {}; const tools = Array.isArray(v.tools) ? (v.tools as unknown[]).map(String) : [];
-    try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: tools.includes('pacto_block_plan') ? 'propose' : 'read', ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens empty */ }
-    location.hash = cfHref('agent', 1);
+    const v = g.values ?? {};
+    try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens with the name alone */ }
+    location.hash = cfHref('agent', 1, { edit: g.name, back: '#/settings?open=set-agents' });
   };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
-  const agentIds = $derived([...new Set((D.agents ?? []).flatMap(idsOf))]);
-  $effect(() => { if (!bgWho && agentIds.length) bgWho = agentIds[0]; });
-  const bgReq = () => {
-    if (!bgWho.trim()) { bgErr = 'Name the agent identity the grant is for.'; bgSaid = ''; return; }
-    if (!bgReason.trim()) { bgErr = 'Say why: the incident and why Pacto operations are not enough.'; bgSaid = ''; bgIn?.focus(); return; }
-    bgErr = ''; bgSaid = `Requesting break-glass for ${bgWho} arrives with the declarative platform update: nothing was requested.`;
-  };
   // #/settings#breakglass lands here as ?open=breakglass: the part it names scrolls into view
   $effect(() => { const o = q.get('open'); if (o) document.getElementById(o)?.scrollIntoView?.({ block: 'start' }); });
   const dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([yaml], { type: 'text/yaml' })); a.download = 'settings.yaml'; a.click(); URL.revokeObjectURL(a.href); toast('Downloaded settings.yaml'); };
@@ -182,6 +174,7 @@
 {/snippet}
 
 <PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
+<DraftsHere page="#/settings" />
 <p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/installation/" target="_blank" rel="noopener">Reference</a></p>
 <p class="more">{#if cur}Values from settings version {ver}{cur.signer ? `, signed by ${cur.signer}` : ''} · <span class="mono">{cur.ref}</span>{:else}No settings declaration is published yet: values from the installation facts Pacto reads, {Object.keys(host).length} read, every other one unknown{/if}</p>
 <div class="set-ctx">
@@ -207,7 +200,7 @@
       {#if plan.declarations}<details class="lbl"><summary>Code</summary><pre class="code">{plan.declarations}</pre></details>{/if}</section>{/if}
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
-{#if published}<p class="callout info" role="status">{published.draft ? 'Written as a draft a person accepts with their own signature' : 'Published and signed'}: <span class="mono">{published.ref}</span></p>{/if}
+{#if published}<p class="callout info" role="status">{#if published.draft}{draftSaid(published.ref)} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published and signed: <span class="mono">{published.ref}</span>{/if}</p>{/if}
 <SelfBanner settings version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />
 <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label={viewer ? 'Show as' : 'Edit as'}><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>
 {#if code}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="settings.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'settings.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
@@ -234,9 +227,9 @@
   <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status">The export reads each cluster with your own credentials, so it runs where your kubeconfig reaches them: <span class="mono">{xsaid}</span></p>{/if}
 </section>
 
-<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}<li class="src-i"><span class="t1"><b>{scopeOf(g)}</b></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'} · operates through Pacto</span><span class="actions"><button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
+<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1"><b>{g.name}</b> <span class="more" data-aglevel={agentLevelOf(g.values?.tools)}>{AGENT_LEVELS[agentLevelOf(g.values?.tools)][0]}</span></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {plural(Array.isArray(g.values?.tools) ? (g.values.tools as unknown[]).length : 0, 'tool')} · {ev.length ? `acts in ${ev.join(', ')}` : 'no environment named'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'}</span><span class="actions"><button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
   <section class="card bg" id="breakglass" aria-labelledby="bg-h"><h3 class="h4" id="bg-h">Break-glass <span class="more">elevated cluster access, time-boxed</span></h3><p class="more">Agents operate through Pacto. When nothing else works, request elevated access: a person approves it, it revokes itself and every step lands in the Audit log.</p>
-    <div class="form bg-f"><label class="fld"><span>Agent identity</span>{#if agentIds.length}<select bind:value={bgWho}>{#each agentIds as a (a)}<option value={a}>{a}</option>{/each}</select>{:else}<input bind:value={bgWho} autocomplete="off" spellcheck="false" placeholder="system:serviceaccount:agents:reviewer">{/if}</label><label class="fld"><span>For</span><select bind:value={bgDur}><option value="15">15 min</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><label class="fld bg-r"><span>Reason</span><input bind:this={bgIn} bind:value={bgReason} autocomplete="off" placeholder="the incident and why Pacto operations are not enough" aria-invalid={bgErr ? 'true' : undefined} aria-describedby="bg-err"></label></div><div class="actions"><button type="button" class="btn" data-bg-req="1" onclick={bgReq}>Request break-glass</button></div>{#if bgErr}<p class="ferr" id="bg-err"><b>ParameterRequired</b> {bgErr}</p>{/if}{#if bgSaid}<p class="more" role="status" data-arrives="511-S9">{bgSaid}</p>{/if}
+    <p class="more" data-bg-where="1">A break-glass request is a day-2 operation on the service it is for: open the service, then <b>Ops › Break-glass</b> asks for the window and the reason and proposes it for a person to approve. <a href="#/services">Open a service</a></p>
     {#if grants}<h4 class="h4">Open grants <span class="more">{grants.length}</span></h4><ul class="rows bg-grants">{#each grants as g (g.namespace + '/' + g.name)}<li><span class="t1">{g.asker} <span class="more">{g.role} in {g.in} for {g.minutes} min{g.reason ? ` · ${g.reason}` : ''}</span></span><span class="r">{#if g.state === 'waiting'}<Sw status="wait" word="waits for a person" /> <button type="button" class="btn sm" data-act="approve:{g.namespace}/{g.name}">Approve</button> <button type="button" class="btn sm" data-act="withdraw:{g.namespace}/{g.name}">Revoke</button>{:else}<Sw status="warn" word="active · {left(g)}" /> <span class="more">revokes itself</span>{/if}</span></li>{:else}<li class="more">None.</li>{/each}</ul>
     {:else}<h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto could not read the break-glass operations, so whether one is open is unknown.</p>{/if}<Cli s="pacto delivery inbox" mcp="pacto_delivery_inbox" /></section>
 </section>

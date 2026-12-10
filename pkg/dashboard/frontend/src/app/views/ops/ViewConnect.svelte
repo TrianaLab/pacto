@@ -13,13 +13,14 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode } from './ops.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode, sourceQueryOf } from './ops.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
+  import { draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string | number>) => withQ(b, o); });
@@ -60,6 +61,19 @@
     api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
   });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
+  // Edit opens the source block as published: an endpoint or Secret the address does not carry is read from the newest
+  // version of the block it names, so Review and publish replans the same document (#600 M15l)
+  let filled = '';
+  $effect(() => {
+    if (!p.get('edit') || !k || !doc || step !== 2 || filled === k.id + '/' + name) return;
+    const want = name, kind = k.id; filled = kind + '/' + want;
+    void api.blockList({ kind: 'source', q: want }).then((l) => {
+      const v = (l.blocks ?? []).find((b) => b.name === want)?.values as Record<string, unknown> | undefined;
+      if (!v || want !== name || kind !== k?.id) return;
+      const add = sourceQueryOf(kind, v, p);
+      if (Object.keys(add).length) location.replace(withQ(pathOf(), add));
+    }, () => {});
+  });
   // ap() on the flow: plan the connection, show what it reads, a person publishes
   const spec = $derived(promptOf({ kind: 'data source', name: k ? k.t : 'a data source', goal: `Connect ${k ? k.t : 'a data source'} to Pacto`, payoff: k ? k.g : 'Pacto sees more of what runs', ev: [k ? (ep ? `endpoint ${ep}` : `source/${name}`) : 'pick a kind'], codes: bad ? [bad.code] : [], cmd: `pacto block plan source/${k ? name : '<type>'} --values-json '${JSON.stringify(values)}'`, mcp: 'pacto_block_plan (kind source), then pacto_block_publish', steps: ['Plan the connection with pacto_block_plan, kind source.', 'Show what Pacto will read and what changes for services.', 'A person publishes; credentials stay in the cluster.'] }));
   const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (el?.dataset?.f) location.hash = withQ(pathOf(), { [el.dataset.f]: el.value, page: '' }); };
@@ -92,7 +106,7 @@
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a></li>{/each}</ol>
 {#if done && k}
-  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{p.get('draft') ? 'Saved as a draft' : 'Published'} as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>
+  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{#if p.get('draft')}{draftSaid(p.get('ref') || 'the source block')} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.{/if}</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>
 {:else if step === 1 || !k}
   <section class="sec">{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p>found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
 {:else if step === 2 && doc}

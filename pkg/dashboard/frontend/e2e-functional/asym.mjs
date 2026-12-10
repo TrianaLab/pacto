@@ -78,7 +78,8 @@ const CAT_SRC = [...fs.readFileSync(path.join(HERE, '../src/app/data/api/arrives
 // the starter catalog's offerings by name (an environment's Add… lists those it does not offer yet: the fleet's data)
 const STARTERS = new Set([...fs.readFileSync(path.join(HERE, '../../../../catalog/starter/catalog.yaml'), 'utf8').matchAll(/\{name: ([a-z0-9-]+), kind: offering/g)].map((m) => m[1]));
 const catTile = (l) => CAT_SRC.includes(l) || STARTERS.has(l) || /^(provided by |XRD |no provider declares )/.test(l);
-const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
+// the CI node reads "CI publisher trust" (#600 M15l P12): the same node as the baseline's "CI"
+const SRC_NODE = /^(Kubernetes cluster|Registry \(OCI\)|CI publisher trust|CI|Argo CD|Flux|Backstage|Crossplane|Terraform state|Cloud inventory|Pacto installation|Grafana|OpenCost)(?: · [^▲?✕✓]*)?[▲?✕✓]/;
 // the isometric models' plain words (src/app/iso/geo.ts M): a model's button reads its word, the fleet's name and its state
 const ISO_WORDS = [...fs.readFileSync(path.join(HERE, '../src/app/iso/geo.ts'), 'utf8').matchAll(/\['[^']+', '([^']+)', '(?:Block kinds|Offering families|Fleet entities|Delivery)'/g)].map((m) => m[1]);
 // a word of the model's own text may be one the crawler folds as the fleet's data (the demo's team "platform" makes
@@ -104,7 +105,7 @@ const fold = (key0) => {
   if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   // a Data sources map node reads its kind, then the state, counts and age of what it read: the fleet's data, so one
   // control per kind ("Argo CD · 2✕Refused: ApplierOverlap▲1 connected" on the baseline, "Argo CD✓1 connected" here)
-  { const m = k === 'button' && !key.includes(' > ') && l.match(SRC_NODE); if (m) return 'button:<source> ' + m[1]; }
+  { const m = k === 'button' && !key.includes(' > ') && l.match(SRC_NODE); if (m) return 'button:<source> ' + m[1].replace(/^CI publisher trust$/, 'CI'); }
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // an offering chip's × names the offering and where it is available or bundled (an environment, a golden path): the
   // fleet's offerings, one class with the dialog it opens

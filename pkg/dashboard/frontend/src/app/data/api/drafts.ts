@@ -15,11 +15,18 @@ import type { NeedsYou } from './delivery.ts';
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
 // a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
-export const readDrafts = (): Promise<BlockDraftList | null> => api.blockDrafts({}).catch(() => null);
+export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).catch(() => null);
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
-// the page a draft's block has: a service or an offering opens its own; any other kind opens Build
-const hrefOf = (d: Draft) => (d.kind === 'service' && d.name ? `#/services/${encodeURIComponent(d.name)}` : d.kind === 'offering' && d.name ? `#/offerings/${encodeURIComponent(d.name)}` : '#/build');
+// the page that owns a draft's kind, which lists it with Review and publish too (DraftsHere): a service, an offering or a
+// golden path opens its own; settings and agent access open Settings, a source Data sources, a gate, a ladder or a
+// placement Build; any other kind stays in Needs you on Delivery (#600 M15l)
+const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings?open=set-agents', source: '#/sources', policy: '#/build', ladder: '#/build', placement: '#/build', 'environment-offering': '#/build' };
+export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && d.kind === 'service' ? `#/services/${encodeURIComponent(d.name)}` : d.name && d.kind === 'offering' ? `#/offerings/${encodeURIComponent(d.name)}`
+  : d.name && d.kind === 'golden-path' ? `#/golden-paths/${encodeURIComponent(d.name)}` : OWNER[d.kind] ?? '#/delivery');
+// the draft kinds each owning page lists (DraftsHere), from OWNER
+export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
+const hrefOf = draftHref;
 
 // One Needs-you line per draft, newest first, as the server orders them; the drafts the view hides are counted on the last.
 export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
@@ -94,7 +101,10 @@ export async function resumeDraft(q: URLSearchParams): Promise<void> {
 }
 
 // installDrafts chains draft-publish:<id> and draft-withdraw:<id> in front of whatever plans the other actions.
+let installed = false;
 export function installDrafts() {
+  if (installed) return;
+  installed = true;
   const plan = actions.plan, confirm = actions.confirm;
   actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
   actions.confirm = async (id) => {

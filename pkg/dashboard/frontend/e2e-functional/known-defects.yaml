@@ -38,6 +38,20 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
+  # P1: one break-glass request flow, the service's Ops operation; Settings keeps the open grants and links there
+  - { spec: UC-SETTINGS, asserts: 'data-bg-where', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Agent identity|select:For|text:Reason|button:Request \*|link:Open a service)( > .+)?$' }
+  # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
+  - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
+  # P9: one word, agent access, and one pair of levels: the row names its document, Revoke names the agent access
+  - { spec: UC-SETTINGS, asserts: 'Revoke agent access ', match: '^(settings|x-settings-breakglass) (missing|copy|extra) button:Revoke (\*|Authoring|agent access \*|agent access [a-z-]+) ?(scope)?( > .+)?$' }
+  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^welcome (missing|copy|extra) (link:Use (Authoring scope|Propose changes \* access|Propose changes agent access)|button:Agent prompt: Build the block (Authoring scope|Propose changes) .*)( > .+)?$' }
+  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^x-build-list (missing|copy|extra) link:(Authoring scope|Read-only scope|Agent access|\* access)$' }
+  # P11, P12: who may show a badge is dashboard.badges, linked from the fold; CI publisher trust is linked by its name
+  - { spec: UC-REPO-BADGE, asserts: 'data-badgeset', match: '^repository (missing|copy|extra) (link:Turn \* \*|link:Change who may show badges|button:Badges.*)( > .+)?$' }
+  # P13: connecting a source is named one way, Connect a data source, in the create chooser as on Data sources
+  - { spec: UC-CONNECT-SOURCE, asserts: 'Connect a data source', match: '^build-new (missing|copy|extra) link:(Connect a tool|Connect a data source).*$' }
+  - { spec: UC-REPO-BADGE, asserts: 'Connect CI publisher trust', match: '^repository (missing|copy|extra) (link:Connect CI publisher trust|button:CI connection.*)$' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
   # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
   - { spec: UC-OWNERS, asserts: 'Edit owner', match: '^(service|x-service-2) extra button:Edit owner( > .+)?$' }

@@ -1,3 +1,4 @@
+import { CI_STEP } from '../../kit/vocab.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -224,7 +225,13 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
-    expect(location.hash).toBe('#/build/new?goal=agent&step=1');
+    // the address names what is edited and where it returns (#600 M15l P8)
+    expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%3Fopen%3Dset-agents');
+    // the row names the document, its level in the one pair of words, its tools and where it acts (P7, P9)
+    const row = document.body.querySelector('#set-agents .src-i')!;
+    expect(row.querySelector('b')!.textContent).toBe('reviewers');
+    expect(row.querySelector('[data-aglevel]')!.textContent).toBe('Propose changes');
+    expect(row.textContent).toContain('2 tools · acts in dev');
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
@@ -233,6 +240,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'agent-access', name: 'reviewers', values: expect.objectContaining({ identities: ['sa:agents:reviewer'], environments: ['dev'] }) }));
     expect(document.body.textContent).toContain('Editing agent access reviewers');
     unmount(four);
+    // the form asks only what the document carries: no expiry and no role it would never write (P7)
+    const two = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=2&edit=reviewers'), map: null, clusters: null } });
+    flushSync();
+    expect(document.body.querySelector('[data-cff="expDays"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/expires in|Role, read-only/);
+    unmount(two);
   });
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
@@ -256,8 +269,13 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector<HTMLElement>('[data-skey="registry"]')!.hidden).toBe(true);
     qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
-    (b.querySelector('[data-bg-req]') as HTMLButtonElement).click(); flushSync();
-    expect(b.querySelector('#bg-err')!.textContent).toContain('ParameterRequired');
+    // one break-glass request flow: the service's Ops operation; Settings keeps the open grants and says where (P1)
+    expect(b.querySelector('[data-bg-req]')).toBeNull();
+    expect(b.querySelector('[data-bg-where] a')!.getAttribute('href')).toBe('#/services');
+    expect(b.querySelector('#breakglass')!.textContent).toContain('Open grants');
+    // Integrations turns Pacto's reads on and sends the connection itself to Data sources; no Backstage URL or token row (P2)
+    expect(b.querySelector('details[data-sg="integrations"] .set-own a')!.getAttribute('href')).toBe('#/sources');
+    expect(b.querySelector('[data-skey="dashboard.backstage.url"]')).toBeNull();
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
     expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
@@ -327,6 +345,13 @@ describe('the arrives-with routes (M10)', () => {
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
     expect(repo).toContain('What does r publish, and for whom?');
     expect(repo).toContain('Move to trianalab/pacto@v5');
+    // badges: who may show one is dashboard.badges, linked, never a toggle of the address (#600 M15l P11)
+    expect(repo).not.toContain('Turn badges');
+    expect(repo).toContain('href="#/settings?q=dashboard.badges"');
+    expect(repo).not.toContain('shown in the README');
+    // the CI step is one instruction shared with Home, and CI publisher trust is linked by its own name (P12)
+    expect(repo).toContain(CI_STEP);
+    expect(repo).toContain('href="#/sources/connect?kind=ci&amp;step=2"');
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');
     expect(draw('#/build/new?goal=gate&step=2')).not.toContain('data-arrives');
@@ -589,6 +614,7 @@ describe('the arrives-with routes (M10)', () => {
     const map = mapOf({ ...ENV, ...meta } as never);
     api.blockPlan.mockResolvedValue({ kind: 'policy', name: 'readiness', declarations: 'type: readiness\nminScore: 90', intentDigest: 'sha256:g', changed: ['minScore'], refusals: [] });
     sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: 'readiness', edit: 'readiness', seg: 'prod', segLad: 'web', rules: [{ t: 'readiness', min: 90 }] }));
+    location.hash = '#/build/new?goal=gate&step=4&edit=readiness';
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
     await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
     expect(api.blockPlan).toHaveBeenCalledTimes(1);
@@ -599,6 +625,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(four);
     document.body.innerHTML = '';
     sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: 'readiness', edit: 'readiness', seg: 'prod', segLad: 'web', rules: [{ t: 'readiness', min: 90 }, { t: 'impact' }] }));
+    location.hash = '#/build/new?goal=gate&step=4&edit=readiness';
     const two = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
     flushSync();
     expect(document.body.querySelector('#cf-blk')?.textContent).toContain('ParameterOutOfRange');
@@ -606,6 +633,14 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-gate')!).edit).toBe('');
     unmount(two);
+    // a new gate never opens as the stored edit: the address names no edit, so the flow starts empty (P8)
+    sessionStorage.setItem('pacto-cf-gate', JSON.stringify({ name: 'readiness', edit: 'readiness', rules: [{ t: 'readiness', min: 90 }] }));
+    location.hash = '#/build/new?goal=gate&step=1';
+    const fresh = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=gate&step=1'), map, clusters: ['hub'] } });
+    flushSync();
+    expect(document.body.textContent).not.toContain('Editing gate');
+    expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).readOnly).toBe(false);
+    unmount(fresh);
   });
 
   it('holds an environment at step 1 until it has a name and plans it as an entry of the platform map and a placement', async () => {
@@ -687,7 +722,7 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/welcome'), found: { services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta }, cat: CAT,
       breaks: { name: 'ledger', version: '2.1.0', next: '3.0.0', key: 'service:ledger', consumers: [{ name: 'billing', href: '#/services/billing' }], total: 1 } } });
     flushSync();
-    expect([...document.body.querySelectorAll('.welcome-sug a.btn')].map((a) => a.textContent)).toEqual(['Use xbucket', 'Use Production gate', 'Use Authoring scope']);
+    expect([...document.body.querySelectorAll('.welcome-sug a.btn')].map((a) => a.textContent)).toEqual(['Use xbucket', 'Use Production gate', 'Use Propose changes agent access']);
     expect(document.body.querySelector('.welcome-sug a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
     expect(document.body.textContent).toContain('ledger 3.0.0');
     (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();

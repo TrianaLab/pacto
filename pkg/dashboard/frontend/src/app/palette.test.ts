@@ -33,5 +33,5 @@ describe('palette commands', async () => {
   const { paletteGroups: pg, PAL_ACTIONS } = await import('./palette.ts');
   const first = (q: string) => pg(q, PAL_ACTIONS, [], () => []).groups.find((g) => g.g === 'Actions')?.list.map((r) => r.h) ?? [];
   it('lists actions on an empty query', () => expect(first('').length).toBe(6));
-  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics']])('answers %s', (q, h) => expect(first(q)).toContain(h));
+  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics'], ['connect', '#/sources/connect?step=1'], ['add a cluster', '#/sources/add-cluster'], ['agent access', '#/build/new?goal=agent&step=1']])('answers %s', (q, h) => expect(first(q)).toContain(h));
 });

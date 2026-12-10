@@ -11,6 +11,8 @@ const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action'
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1),
   A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
+  A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
+  A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
   A('Use an offering in a service', '#/offerings', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),

@@ -34,10 +34,17 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
   ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
-  ['source', 'Connect a tool', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
+  ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
 ];
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
-export const cfHref = (goal: string, step: number | string) => '#/build/new?' + new URLSearchParams({ goal, step: String(step) }).toString();
+// extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
+export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
+// The stored draft of a create flow, for the edit the address names: the same edit keeps it, another edit starts from
+// that name alone, and a new flow never inherits an edit (#600 M15l).
+export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T, edit: string): Partial<T> {
+  if ((stored.edit ?? '') === edit) return stored;
+  return (edit ? { name: edit, edit } : {}) as Partial<T>;
+}
 export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal'));
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
@@ -545,8 +552,8 @@ export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders
 }
 // The gate block a gate on a step is (the block the published platform map names, else the type's name, as mapDoc writes
 // a new one) and the rule its edit starts from, read from the rule the step states; null for a gate no block sets: the
-// contract check runs on every promotion, verify and soak are each Stage's own verify gates, the vulnerability gate is a
-// setting, and waves or an error budget only a Stage declares (no block) are changed in its delivery declaration.
+// contract check runs on every promotion, verify and soak are each Stage's own verify gates, the vulnerability gate is
+// each Stage's own (spec.gates.vulnerabilities), and waves or an error budget only a Stage declares (no block) are changed in its delivery declaration.
 export type EditRule = { t: string; n?: number; who?: string; min?: number; waves?: string; wait?: string; budget?: number | null };
 export function gateEdit(g: { type: string; rule: string; block?: string }): { name: string; rule: EditRule } | null {
   const name = g.block || slugName(g.type), rule = g.rule;

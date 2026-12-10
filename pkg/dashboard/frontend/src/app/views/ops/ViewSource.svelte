@@ -32,7 +32,7 @@
   // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a
   // source block does not declare (a source the installation reads on its own), with its code
   const editHref = $derived(s ? sourceEditHref(s) : '');
-  const dels = $derived<DelItem[]>(s ? [sourceDel(id)] : []);
+  const dels = $derived<DelItem[]>(s ? [sourceDel(id, s.kind)] : []);
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 

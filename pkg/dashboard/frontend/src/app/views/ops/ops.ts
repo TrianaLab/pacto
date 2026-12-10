@@ -87,10 +87,13 @@ export function sourceOf(d: SrcData, id: string) {
 }
 // Edit a source (#600 M13c2): the Connect flow's Choices, prefilled from what the source states and named as it is, so
 // Review and publish plans the next version of the same source block; empty for a source no source block declares.
+// A snapshot source's id is its kind and its source block's name (pacto-installation:labs is the block labs); the
+// block name is what an edit replans and a disconnect deletes.
+export const sourceBlockName = (id: string, kind = '') => (kind && id.startsWith(kind + ':') ? id.slice(kind.length + 1) : id);
 export function sourceEditHref(s: { id: string; kind: string; ref?: string; cluster?: { name?: string }; namespaces?: string[] | null }): string {
   const kind = KIND_OF[s.kind] ?? (SRC_DOC[s.kind] ? s.kind : '');
   if (!kind) return '';
-  const q: Record<string, string> = { kind, step: '2', name: s.id, edit: '1' };
+  const q: Record<string, string> = { kind, step: '2', name: sourceBlockName(s.id, s.kind), edit: '1' };
   if (SRC_DOC[kind].ep && s.ref) q.ep = s.ref;
   if (s.cluster?.name) q.scl = s.cluster.name;
   if (s.namespaces?.length === 1) q.sns = s.namespaces[0];
@@ -161,6 +164,17 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
   return doc;
 }
+// The Connect address fields a published source block fills that the address p does not carry yet: its endpoint and its
+// Secret reference (sourceDoc read backwards), so an edit opens the document as it is.
+export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSearchParams): Record<string, string> {
+  const d = SRC_DOC[kind], out: Record<string, string> = {};
+  if (!d) return out;
+  const ep = d.ep === 'account' ? (v.provider && v.account ? `${v.provider}:${v.account}` : '') : d.ep ? String(v[d.ep] ?? '') : '';
+  if (ep && !p.get('ep')) out.ep = ep;
+  const ref = (v.token as { secretKeyRef?: { name?: string; key?: string } } | undefined)?.secretKeyRef;
+  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.as = 'static'; }
+  return out;
+}
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the
 // first label of the endpoint's host, else the kind's type (a slug Pacto checks).
 export const sourceName = (kind: string, p: URLSearchParams, member = '') => (p.get('name')
@@ -204,6 +218,6 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 // with environments placed on it is refused until they move.
 // uses: the environments placed on it, which keep it in the fleet until they move
 // Disconnect a data source: the delete of its source block (#600 M13c2), on its page and on its row in the Data sources zoom
-export const sourceDel = (id: string): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: id, usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: id, action: 'delete' },
+export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
 export const memberDel = (name: string, envs: string[] = []): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete') });

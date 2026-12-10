@@ -1,6 +1,7 @@
 // The queue beside the map highlights its most important item once, on arrival; when that item leaves the list (the
 // scope resolved after the first answer) the new top item is highlighted, so the map never keeps a stale highlight.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from './MeQueueHTML.svelte';
 import type { Problem } from '../../kit/prompts.ts';
@@ -21,5 +22,17 @@ describe('MeQueueHTML', () => {
     flushSync();
     expect(calls).toEqual(['checks:catalog:contract', 'checks:payments:contract']);
     unmount(app);
+  });
+
+  it('lists the agent drafts waiting for a person under Decide, linked to the page that owns them (#600 M15l P10)', async () => {
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd-1', kind: 'settings', name: 'pacto-settings', author: 'claude@acme', authorSource: 'reviewed', actorClass: 'agent', intentDigest: 'sha256:a', createdAt: '2026-12-07T10:00:00Z', expiresAt: '2026-12-14T10:00:00Z' }], hidden: 0, asOf: '2026-12-07T10:00:00Z' } as never);
+    const app = mount(MeQueueHTML, { target: document.body, props: { probs: [], decisions: [] } });
+    await vi.waitFor(() => expect(document.querySelector('[data-mqdraft="draft:d-1"]')).not.toBeNull());
+    const li = document.querySelector('[data-mqdraft="draft:d-1"]')!;
+    expect(li.querySelector('a')!.getAttribute('href')).toBe('#/settings');
+    expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1', 'draft-withdraw:d-1']);
+    expect(document.querySelector('#mq-decide')!.textContent).toBe('Decide 1');
+    unmount(app);
+    vi.restoreAllMocks();
   });
 });
