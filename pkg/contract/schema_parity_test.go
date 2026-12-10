@@ -115,7 +115,9 @@ func docH2Headings(t *testing.T, root string) []string {
 			continue
 		}
 		if m := fieldPattern.FindStringSubmatch(line); in && m != nil {
-			out = append(out, strings.Trim(strings.TrimSpace(m[1]), "`"))
+			// A field folded under a part of the same name reads "`readiness` field"
+			// so its table-of-contents landmark differs from the part's.
+			out = append(out, strings.Trim(strings.TrimSuffix(strings.TrimSpace(m[1]), " field"), "`"))
 		}
 	}
 	for _, name := range sectionCatalogue {
