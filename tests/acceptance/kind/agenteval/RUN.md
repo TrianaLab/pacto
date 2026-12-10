@@ -1,7 +1,7 @@
 # Run kit: the blind agent evaluation (#625)
 
 One person runs this once, by hand, on one machine. It takes the cluster up,
-runs the 21 tasks one blind Claude Code session at a time, grades them and
+runs the 22 tasks one blind Claude Code session at a time, grades them and
 sends the results back. `README.md` explains what is graded and why.
 
 ## Prerequisites
