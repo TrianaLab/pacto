@@ -401,6 +401,10 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery') } });
     await settle();
     expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
+    // "1 need you" jumps to the Needs you list and focuses its heading, even when the page is already Delivery
+    Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
+    (document.querySelector('#dl-ans [data-jump="nu-h"]') as HTMLAnchorElement).click();
+    expect(document.activeElement?.id).toBe('nu-h');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments in promotion order · 2 ladders');
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
