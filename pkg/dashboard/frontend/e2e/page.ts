@@ -51,10 +51,11 @@ export async function loaded(page: Page) {
  * touchProblems is the SPEC 23 touch rule: on a coarse pointer every visible control and
  * every link outside running text is at least 44x44px. A link inside a sentence keeps its
  * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer. min lowers the size for the
- * dashboard, which draws 32px controls: there it is WCAG 2.5.8's 24px.
+ * dashboard, which draws 32px controls: there it is WCAG 2.5.8's 24px. scope narrows it to one part of the page (the
+ * demo story's chrome).
  */
-export async function touchProblems(page: Page, min = 44): Promise<string[]> {
-  return page.evaluate((min) => {
+export async function touchProblems(page: Page, min = 44, scope = 'body'): Promise<string[]> {
+  return page.evaluate(([min, scope]) => {
     if (!matchMedia('(pointer: coarse)').matches) return [];
     const out: string[] = [];
     const hidden = (el: Element) => {
@@ -79,7 +80,7 @@ export async function touchProblems(page: Page, min = 44): Promise<string[]> {
       return !!blk && (blk.textContent ?? '').replace(/\s+/g, '').length > (a.textContent ?? '').replace(/\s+/g, '').length;
     };
     const sel = 'a[href], button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), summary, [role=button]';
-    for (const el of document.querySelectorAll(`body :is(${sel})`)) {
+    for (const el of document.querySelectorAll(`${scope} :is(${sel})`)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || hidden(el) || el.closest('[popover]:not(:popover-open), dialog:not([open])')) continue;
       if (el.tagName === 'A' && inSentence(el)) continue;
@@ -89,5 +90,56 @@ export async function touchProblems(page: Page, min = 44): Promise<string[]> {
       }
     }
     return [...new Set(out)];
-  }, min);
+  }, [min, scope] as const);
+}
+
+/** storyAtRest waits until the demo story stops scrolling the window to keep what it points at in view. */
+export async function storyAtRest(page: Page): Promise<void> {
+  let y = -1;
+  for (let still = 0, i = 0; still < 3 && i < 20; i++) {
+    const now = await page.evaluate(() => scrollY);
+    still = now === y ? still + 1 : 0;
+    y = now;
+    await page.waitForTimeout(200); // the sampling interval, not a guess at an end
+  }
+}
+
+/**
+ * storyProblems is the demo story's rule that its chrome never covers what it points at: the coach line and the phone
+ * thumb bar stay clear of the spotlit control, then of its result. An element taller than the room left above the
+ * chrome needs only its top edge in that room. The story brings the element into view on each frame, detection and
+ * window size, so the rule gives it a moment before it reports.
+ */
+export async function storyProblems(page: Page): Promise<string[]> {
+  const read = () => page.evaluate(() => {
+    const spot = document.querySelector('[data-testid="story-spotlight"]');
+    if (!spot) return [];
+    const PAD = 6; // Spotlight.svelte draws its outline 6px outside the element
+    const s = spot.getBoundingClientRect();
+    const el = { top: s.top + PAD, bottom: s.bottom - PAD, left: s.left + PAD, right: s.right - PAD };
+    const chrome = [...document.querySelectorAll('[data-testid="story-coach"], [data-testid="story-thumb"]')]
+      .filter((c) => getComputedStyle(c).display !== 'none' && c.getClientRects().length > 0);
+    const fixed = chrome.filter((c) => getComputedStyle(c.closest('.dock') ?? c).position === 'fixed').map((c) => c.getBoundingClientRect().top);
+    const room = Math.min(innerHeight, ...fixed);
+    const out: string[] = [];
+    if (el.bottom - el.top > room) {
+      if (el.top < 0 || el.top >= room) out.push(`the spotlit element starts at ${Math.round(el.top)}px, outside the ${Math.round(room)}px above the story chrome`);
+      return out;
+    }
+    for (const c of chrome) {
+      const r = c.getBoundingClientRect();
+      if (r.left < el.right && r.right > el.left && r.top < el.bottom && r.bottom > el.top) {
+        out.push(`<${c.getAttribute('data-testid')}> (${Math.round(r.top)} to ${Math.round(r.bottom)}px) covers the spotlit element (${Math.round(el.top)} to ${Math.round(el.bottom)}px)`);
+      }
+    }
+    return out;
+  });
+  if (!(await page.getByTestId('story-spotlight').count())) return [];
+  await storyAtRest(page);
+  let out = await read();
+  for (let i = 0; i < 10 && out.length; i++) {
+    await page.waitForTimeout(200);
+    out = await read();
+  }
+  return out;
 }

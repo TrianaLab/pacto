@@ -33,17 +33,17 @@
 
 <svelte:window onpointerdown={down} onpointerup={up} onpointercancel={() => (from = null)} />
 
-<div class="thumb" data-testid="story-thumb">
-  {#if canSkip && action}<button type="button" class="btn primary grow" onclick={onskip}>{action}</button>
+<div class="sx-thumb" data-testid="story-thumb">
+  {#if canSkip && action}<button type="button" class="btn primary sx-grow" onclick={onskip}>{action}</button>
   {:else if canSkip}<button type="button" class="btn" onclick={onskip}>Skip</button>{/if}
-  {#if canNext}<button type="button" class="btn primary grow" onclick={onnext}>Next</button>{/if}
+  {#if canNext}<button type="button" class="btn primary sx-grow" onclick={onnext}>Next</button>{/if}
 </div>
 
 <style>
-  .thumb { display: none; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border-top: 1px solid var(--c-border); }
-  .thumb :global(.btn) { min-height: 44px; min-width: 44px; }
-  .thumb :global(.grow) { flex: 1; }
+  .sx-thumb { display: none; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border-top: 1px solid var(--c-border); }
+  .sx-thumb :global(.btn) { min-height: 44px; min-width: 44px; }
+  .sx-thumb :global(.sx-grow) { flex: 1; }
   @media (max-width: 640px) {
-    .thumb { display: flex; }
+    .sx-thumb { display: flex; }
   }
 </style>

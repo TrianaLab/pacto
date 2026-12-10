@@ -265,11 +265,17 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 			t.Errorf("member source %s: signer %q cluster %+v", st.ID, st.Signer, st.Cluster)
 		}
 	}
+	hub := map[string]bool{}
+	for _, tg := range snap.Targets {
+		if tg.Cluster == demoClusterID {
+			hub[tg.Scope] = true
+		}
+	}
 	for _, tg := range snap.Targets {
 		if tg.Cluster == demoClusterID && (tg.ClusterName != "production" || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
 			t.Errorf("%s: name %q source %q, want the hub", tg.Key, tg.ClusterName, tg.ClusterNameSource)
 		}
-		if tg.Cluster != demoClusterID && !strings.HasPrefix(tg.Scope, "eu-") && !strings.HasPrefix(tg.Scope, "us-") && !strings.HasPrefix(tg.Scope, demoPreviewEnv+"-") {
+		if tg.Cluster != demoClusterID && hub[tg.Scope] {
 			t.Errorf("%s: a member target in a namespace the hub uses", tg.Key)
 		}
 	}

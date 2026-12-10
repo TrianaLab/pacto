@@ -9,18 +9,12 @@ import { test, expect, type Page } from '@playwright/test';
 // (the iPhone) runs unthrottled. The spec runs in the scale leg, alone on one worker, so
 // a wall-clock budget never shares a CPU (playwright.config.ts).
 //
-// Measured locally on 2026-11-30 (app.wasm 7.27 MB at gzip -6, a laptop at load 25-30):
-//   desktop, 10 runs  download at 10 Mbit/s               p50 6.21 s, p95 6.70 s
-//                     open-ready after DOMContentLoaded     p50   46 ms, p95   50 ms
-//                     engine-ready after the wasm response  p50 1.06 s, p95 1.20 s
-//                     frame 1 after the wasm response       p50 2.49 s, p95 2.90 s
-//                     Start (pressed at once) to frame 1    p50 8.62 s, p95 9.03 s
-//   iPhone, 13 runs   open-ready after DOMContentLoaded     p50   97 ms, p95  240 ms
-//                     frame 1 after the wasm response       p50 2.21 s, p95 5.4 s
-// One desktop run (3.6 s) and the iPhone's p95 came from runs beside other suites. Of the
-// 1.4 s from engine-ready to frame 1 on desktop, about 1.1 s is the dashboard's lazy route
-// chunks fetched over the throttled link once the story opens the route; unthrottled it
-// is 0.3 s. The budgets are the plan's and are never loosened silently.
+// Measured locally on 2026-12-10 over the redesigned dashboard (app.wasm 8.9 MB at gzip -6), one run each:
+//   desktop at 10 Mbit/s  download 8.28 s; open-ready 391 ms after DOMContentLoaded; engine-ready 1.85 s and
+//                         frame 1 2.22 s after the wasm response; Start (pressed at once) to frame 1 9.08 s
+//   iPhone                open-ready 38 ms after DOMContentLoaded; frame 1 2.33 s after the wasm response
+// Measured on 2026-11-30 before the redesign: desktop frame 1 p50 2.49 s and p95 2.90 s after the wasm response, the
+// iPhone's p50 2.21 s and p95 5.4 s. The budgets are never loosened silently.
 const OPEN_MS = 1_500;
 const FRAME1_MS = { desktop: 3_000, webkit: 6_000 } as const;
 // Start to frame 1: what is left of the download when Start is pressed, plus the boot

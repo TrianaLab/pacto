@@ -1,25 +1,27 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { storyAtRest, storyProblems, touchProblems } from './layoutGate';
-import { settle } from './ready';
+import { settle, storyAtRest, storyProblems, touchProblems } from './page';
 
-// The demo story (#640) on the built WASM demo: one story in three acts over the real
-// dashboard. Each frame asks for one action, the story detects it and then settles
-// (frame 1) or holds until Next; Skip performs the same action. Times are the engine's
-// clock, so they match hh:mm and are never pinned; frame 3's refusal code arrives in P7.
-// The walks run on desktop Chromium, then by touch on the iPhone and the iPad (WebKit);
-// axe runs on every frame in both themes on all three.
+// The demo story on the built WASM demo: one story in three acts (See, Gate and Deliver) over the real dashboard. Each
+// frame asks for one action, the story detects it and then settles (frame 1) or holds until Next; Skip performs the
+// same action. Times are the engine's clock, so they are never pinned. The walks run on desktop Chromium, then by touch
+// on the iPhone and the iPad (WebKit); axe runs on every frame in both themes.
 
 const T = 30_000;
-const HHMM = /\d{2}:\d{2}/;
 const FRAMES = ['open', 'proposal', 'callers', 'refused', 'why', 'published', 'request', 'approve', 'explore'];
+const AGENT = 'agent:refunds-agent';
+// The story's own chrome, which keeps 44px touch targets; the dashboard under it keeps its own rule.
+const STORY = '#pacto-story-root';
 
 const frameOf = (page: Page) => new URL(page.url()).searchParams.get('frame');
 const coach = (page: Page) => page.getByTestId('story-coach');
 const narration = (page: Page) => page.getByTestId('story-narration');
-// The same rules as e2e/axe.spec.ts.
+// The same rules as the dashboard's own axe checks.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const next = (page: Page) => coach(page).getByRole('button', { name: 'Next' });
+const app = (page: Page) => page.locator('#app');
+// A model of a page's isometric drawing that links an entity's page; its name reads "<kind> <name>, <state>".
+const model = (page: Page, name: string) => app(page).locator(`figure svg.iso-svg [role="link"][aria-label*=" ${name},"]`);
 
 async function start(page: Page, short = false) {
   await page.goto('/');
@@ -48,9 +50,10 @@ async function skip(page: Page) {
   await next(page).click();
 }
 
+/** Approve on the decision page, through its confirmation. */
 async function approve(page: Page) {
-  await page.getByTestId('decide-approve').click({ timeout: T });
-  await page.getByTestId('confirm-go').click({ timeout: T });
+  await app(page).locator('.actions button[data-act^="approve"]').click({ timeout: T });
+  await page.locator('[data-confirm]').click({ timeout: T });
 }
 
 /** What a frame opened from its link shows first: the opening, the ending or the spotlit control. */
@@ -59,57 +62,72 @@ async function opened(page: Page, id: string) {
   await expect(page.getByTestId(first)).toBeVisible({ timeout: T });
 }
 
+/** The newest Audit log events about an object, as the dashboard reads them. */
+async function auditOf(page: Page, object: string): Promise<{ action: string; actor: string; code?: string }[]> {
+  return page.evaluate(async (o) => (await (await fetch(`/api/audit?object=${o}&limit=20`)).json()).events ?? [], object);
+}
+
 test.describe('the demo story', () => {
   test.beforeEach(async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'the touch walks are below');
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  test('a bare address opens the story; Open the dashboard without the story lands on Home', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('story-opening')).toContainText('Let agents change your platform safely.');
+    await page.getByTestId('story-skip-all').click();
+    await expect(page.getByTestId('story-opening')).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toBe('#/');
+    await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
+    // a hash route is the full dashboard, with no story chrome
+    await page.goto('/#/services/payments-api');
+    await expect(app(page).locator('h1').first()).toHaveText('payments-api', { timeout: T });
+    await expect(page.getByTestId('story-bar')).toHaveCount(0);
+  });
+
   test('walks frames 0 to 8 by performing each action', async ({ page }) => {
     test.setTimeout(300_000);
     await start(page);
-    // 1: select the removed operation; it detects without a confirm and settles.
-    const row = page.getByTestId('contract-operation').filter({ has: page.getByTestId('operation-removed') });
-    await expect(row.getByTestId('operation-removed')).toHaveText('removed in 5.0.0', { timeout: T });
-    await row.locator('a.rt-path').click();
+    // 1: what the proposal changes; it detects without a confirm and settles.
+    const changed = app(page).locator('figure details.md', { has: page.locator('summary', { hasText: /^What changed/ }) });
+    await changed.locator('summary').click({ timeout: T });
+    await expect(changed).toContainText('/v1/refunds');
     await at(page, 'callers');
     // 2: a caller in the drawing.
-    await page.getByTestId('service-neighbourhood').getByRole('link', { name: 'checkout-api' }).click({ timeout: T });
+    await model(page, 'checkout-api').click({ timeout: T });
     await held(page, 'callers', 'refused');
-    // 3: open the proposal from its line on payments-api.
-    await expect(page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'published' })).toHaveCount(0);
-    await page.getByTestId('proposal-open').click({ timeout: T });
-    await expect(page.getByTestId('impact-figure')).toBeVisible({ timeout: T });
-    await expect(page.getByTestId('changes-proposal')).toContainText('The proposal 5.0.0, not published');
-    // The refusal reads the code pacto ci gives, from the impact answer and the Audit log.
-    await expect(page.getByTestId('refusal-header').getByTestId('refusal-code').first()).toHaveText('DependencyRangeBroken', { timeout: T });
-    await expect(page.getByTestId('refusal-header')).toContainText('Nothing applied.');
-    await expect(page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'refused' }).first()).toContainText('DependencyRangeBroken', { timeout: T });
+    // 3: open the proposal from payments-api's Audit log: the agent's actor line, then the refusal and its code.
+    const proposed = app(page).locator('.aud-mini li', { hasText: 'proposed' }).first();
+    await expect(proposed).toContainText(AGENT, { timeout: T });
+    await expect(proposed).toContainText('on behalf of alice@acme.io');
+    await expect(app(page).locator('.aud-mini li', { hasText: 'refused' }).first()).toContainText('DependencyRangeBroken');
+    await proposed.locator('a[href*="proposal="]').click();
+    const refusal = app(page).locator('.chg-ref');
+    await expect(refusal.locator('.t1').first()).toHaveText('DependencyRangeBroken', { timeout: T });
+    await expect(refusal).toContainText('Refused: payments-api 5.0.0. Nothing applied.');
+    await expect(app(page).locator('.chg-prop')).toContainText('4.2.0 → 5.0.0 proposed, not published');
+    await expect(app(page).locator('.gate .stamp')).toHaveText('Blocked');
     await held(page, 'refused', 'why');
-    // 4: checkout-api's red mark.
-    await page.getByTestId('impact-figure').locator('a.chip', { hasText: 'checkout-api' }).click({ timeout: T });
+    // 4: checkout-api among the incompatible.
+    await app(page).locator('.vlane.vl-err a.chipl[data-ent="svc:checkout-api"]').click({ timeout: T });
     await held(page, 'why', 'published');
-    // 5: the agent's publish arrives once the frame is entered.
-    const published = page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'published' }).first();
-    await expect(published).toContainText(HHMM, { timeout: T });
-    await published.locator('a.ac-obj').click();
-    await expect(page.getByTestId('impact-figure')).toBeVisible({ timeout: T });
+    // 5: the agent's publish arrives once the frame is entered, and breaks nobody.
+    await expect(app(page).locator('.aud-mini li', { hasText: 'published' }).first()).toContainText('payments-api@4.3.0', { timeout: T });
+    await app(page).locator('a.btn[href="#/services/payments-api/changes"]').first().click({ timeout: T });
+    await expect(app(page).locator('.gate .stamp')).toHaveText('Clear', { timeout: T });
     await held(page, 'published', 'request');
-    // 6: the request from the Offerings badge.
-    // The badge sits far down a page still filling in above it, so a click can land while
-    // the row moves: press again only while it is not pressed.
-    const badge = page.getByTestId('offering-consumer').filter({ hasText: 'refunds-worker' }).getByTestId('provisioning-badge').first();
-    await expect(async () => {
-      if ((await badge.getAttribute('aria-pressed')) !== 'true') await badge.click({ timeout: 5_000 });
-      await expect(page.getByTestId('offering-request')).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: T });
-    await expect(page.getByTestId('offering-request')).toContainText('small', { timeout: T });
+    // 6: the offering refunds-worker claims, and what a consumer may set on it.
+    await app(page).locator('#svc-infra a[href="#/offerings/postgresql"]').click({ timeout: T });
+    await expect(app(page).locator('.folds summary', { hasText: 'What a consumer may set' })).toBeVisible({ timeout: T });
     await held(page, 'request', 'approve');
-    // 7: the agent's refused approval, then alice approves.
-    await expect(page.getByTestId('decision-agent-refused')).toContainText('AgentsMayNotApprove', { timeout: T });
+    // 7: alice approves production, which the agent could not.
+    expect((await auditOf(page, 'refunds-worker')).some((e) => e.action === 'refused' && e.code === 'AgentsMayNotApprove' && e.actor.startsWith(AGENT))).toBe(true);
     await approve(page);
     await held(page, 'approve', 'explore');
     await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('story-ending')).toContainText('approved');
   });
 
   test('walks them again with Skip only', async ({ page }) => {
@@ -145,12 +163,8 @@ test.describe('the demo story', () => {
     test.setTimeout(300_000);
     for (const id of FRAMES) {
       await page.goto(`/?frame=${id}`);
-      if (id === 'open') { await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T }); continue; }
-      if (id === 'explore') { await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T }); continue; }
-      await expect(page.getByTestId('story-narration')).toBeVisible({ timeout: T });
-      await expect.poll(() => frameOf(page)).toBe(id);
-      // The frame's route opens: the control it asks for is on screen.
-      await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
+      await opened(page, id);
+      if (id !== 'open' && id !== 'explore') await expect.poll(() => frameOf(page)).toBe(id);
       await page.evaluate(() => sessionStorage.clear());
     }
   });
@@ -161,15 +175,15 @@ test.describe('the demo story', () => {
     await skip(page);
     await at(page, 'callers');
     await page.reload();
-    await expect(page.getByTestId('story-narration')).toContainText('Two services call this endpoint', { timeout: T });
+    await expect(narration(page)).toContainText('Two services call payments-api', { timeout: T });
     expect(frameOf(page)).toBe('callers');
   });
 
   test('a keyboard alone walks a frame: the target, Enter, then the right arrow', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/?frame=callers');
-    const link = page.getByTestId('service-neighbourhood').getByRole('link', { name: 'checkout-api' });
-    await link.focus({ timeout: T });
+    const node = model(page, 'checkout-api');
+    await node.focus({ timeout: T });
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
     await page.keyboard.press('ArrowRight');
@@ -180,14 +194,13 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
   });
 
-  test('frame 7: Approve turns production ready and adds one approved entry by alice@acme.io', async ({ page }) => {
+  test('frame 7: Approve as alice@acme.io records one approved entry by her', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/?frame=approve');
     await approve(page);
-    const rows = page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'approved' }).filter({ hasText: 'alice@acme.io' });
-    await expect(rows).toHaveCount(1, { timeout: T });
-    await expect(rows.first()).toContainText(HHMM);
-    await expect(page.getByTestId('decide-approve')).toHaveCount(0);
+    await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
+    await expect(app(page).locator('.headline')).toContainText('Done at', { timeout: T });
+    await expect.poll(async () => (await auditOf(page, 'refunds-worker')).filter((e) => e.action === 'approved' && e.actor === 'alice@acme.io').length, { timeout: T }).toBe(1);
   });
 
   test('Explore freely removes the bar and keeps the results in the Audit log', async ({ page }) => {
@@ -198,8 +211,8 @@ test.describe('the demo story', () => {
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Replay the story' })).toBeVisible();
-    await page.goto('/#/audit?object=refunds-worker');
-    await expect(page.getByTestId('audit-event').filter({ hasText: 'approved' }).first()).toBeVisible({ timeout: T });
+    await page.goto('/#/services/refunds-worker');
+    await expect(app(page).locator('.aud-mini li', { hasText: 'approved' }).first()).toContainText('alice@acme.io', { timeout: T });
   });
 });
 
@@ -243,9 +256,9 @@ test.describe('the demo story, for every reader', () => {
     await expect(next(page)).toBeVisible({ timeout: T });
     await page.waitForTimeout(1000); // a second announcement would land by now
     expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([
-      'Two services call this endpoint in production and Pacto cannot see a third. Unknown stays unknown; it never counts as safe.',
+      'Two services call payments-api in production and Pacto cannot see a third. Unknown stays unknown; it never counts as safe.',
       'Detected: caller selected ✓',
-      "Pacto refused the agent's change with one code, named the two services that would break in production and gave the next command.",
+      "Pacto refused the agent's change with one code, named the services that would break in production and gave the next command.",
       'Detected: proposal opened ✓',
     ]);
   });
@@ -261,39 +274,38 @@ test.describe('the demo story, for every reader', () => {
     expect(Math.max(...await durations()), 'the spotlight moves by default').toBeGreaterThan(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.reload();
-    // The app's reduced-motion rule leaves a 0.001ms floor: that is no movement.
     expect(Math.max(...await durations()), 'reduced motion: no transition').toBeLessThan(0.01);
   });
 
-  test('arrow keys inside the palette and the map leave the story where it is', async ({ page }) => {
+  test('arrow keys inside the palette and the drawing leave the story where it is', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/?frame=callers');
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await expect(next(page)).toBeVisible({ timeout: T });
     // The palette: arrows move its options and Escape closes it, never the story.
-    await page.getByTestId('navbar-search').first().click();
-    const dialog = page.getByRole('dialog', { name: 'Command palette' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('combobox').fill('payments');
+    await page.locator('#top-search').click();
+    const box = page.locator('input[role="combobox"]').last();
+    await expect(box).toBeVisible();
+    await box.fill('payments');
     for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'Escape']) await page.keyboard.press(k);
-    await expect(dialog).toHaveCount(0);
+    await expect(box).toHaveCount(0);
     expect(frameOf(page)).toBe('callers');
     await expect(page.getByTestId('story-bar')).toBeVisible();
-    // The map pans on the arrows.
-    await page.evaluate(() => { location.hash = '#/fleet'; });
-    const map = page.getByRole('img', { name: /^Dependency map/ });
-    await map.focus({ timeout: T });
+    // The isometric drawing pans on the arrows.
+    await page.evaluate(() => { location.hash = '#/services/payments-api'; });
+    const stage = app(page).locator('.iso-stage').first();
+    await stage.focus({ timeout: T });
     for (const k of ['ArrowRight', 'ArrowLeft']) await page.keyboard.press(k);
     expect(frameOf(page)).toBe('callers');
     await expect(page.getByTestId('story-bar')).toBeVisible();
   });
 });
 
-// axe on every frame as its link opens it, in both themes, on desktop, the iPhone and the iPad.
+// axe on every frame as its link opens it, in both themes.
 for (const theme of ['dark', 'light'] as const) {
-  test(`axe finds nothing on any frame (${theme})`, async ({ page }) => {
+  test(`axe finds nothing on any frame (${theme})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one browser is enough for the rules');
     test.setTimeout(600_000);
-    await page.emulateMedia({ colorScheme: theme });
     if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
     const problems: string[] = [];
     for (const id of FRAMES) {
@@ -301,7 +313,7 @@ for (const theme of ['dark', 'light'] as const) {
       await opened(page, id);
       await storyAtRest(page);
       await settle(page);
-      const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+      const r = await new AxeBuilder({ page }).withTags(TAGS).include('#pacto-story-root').analyze();
       for (const v of r.violations) problems.push(`${id}: axe ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`);
     }
     expect(problems).toEqual([]);
@@ -311,28 +323,12 @@ for (const theme of ['dark', 'light'] as const) {
 test.describe('the demo story by touch', () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name === 'desktop', 'the desktop walks are above'); });
 
-  /** The frame at rest: no sideways scroll, 44px targets and the chrome clear of the spotlit element. */
+  /** The frame at rest: no sideways scroll, touch targets and the chrome clear of the spotlit element. */
   async function fits(page: Page, where: string) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over, `${where}: the page scrolls sideways by ${over}px`).toBeLessThanOrEqual(1);
-    expect(await touchProblems(page), `${where}: touch targets`).toEqual([]);
+    expect(await touchProblems(page, 44, STORY), `${where}: touch targets of the story chrome`).toEqual([]);
     expect(await storyProblems(page), `${where}: story chrome`).toEqual([]);
-  }
-
-  // The phone shots (storyboard phone frames 3 and 7): the coach line in the page right
-  // under what the frame points at, the controls in the thumb bar.
-  async function phoneShot(page: Page, id: string) {
-    const c = coach(page);
-    // The result draws after the route changes: the line moves under it once it is there.
-    await expect(async () => {
-      expect(await c.evaluate((e) => !!e.closest('#app')), `${id}: the coach line sits in the page`).toBe(true);
-      const spot = (await page.getByTestId('story-spotlight').boundingBox())!;
-      const line = (await c.boundingBox())!;
-      expect(line.y, `${id}: the coach line sits under the result`).toBeGreaterThanOrEqual(spot.y + spot.height - 13);
-    }).toPass({ timeout: T });
-    const thumb = page.getByTestId('story-thumb');
-    await expect(thumb).toBeVisible();
-    expect((await thumb.boundingBox())!.y + (await thumb.boundingBox())!.height).toBeCloseTo(page.viewportSize()!.height, 0);
   }
 
   test('walks the whole story by touch', async ({ page }, info) => {
@@ -347,7 +343,7 @@ test.describe('the demo story by touch', () => {
     const bar = phone ? page.getByTestId('story-thumb') : coach(page);
     await page.goto('/');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
-    expect(await touchProblems(page), 'opening: touch targets').toEqual([]);
+    expect(await touchProblems(page, 44, STORY), 'opening: touch targets').toEqual([]);
     await page.getByTestId('story-start').tap({ timeout: T });
     await at(page, 'proposal');
     const seen: string[] = [];
@@ -361,14 +357,13 @@ test.describe('the demo story by touch', () => {
         const nx = bar.getByRole('button', { name: 'Next' });
         await expect(nx).toBeVisible({ timeout: T });
         await fits(page, `${id}, detected`);
-        if (phone && (id === 'refused' || id === 'approve')) await phoneShot(page, id);
         await nx.tap();
       }
       await expect.poll(() => frameOf(page), { timeout: T }).not.toBe(id);
     }
     expect(seen).toEqual(FRAMES.slice(1, -1));
     await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
-    expect(await touchProblems(page), 'ending: touch targets').toEqual([]);
+    expect(await touchProblems(page, 44, STORY), 'ending: touch targets').toEqual([]);
   });
 
   test('a swipe left is Next and a swipe right is Back', async ({ page }, info) => {

@@ -11,7 +11,7 @@
 
 {#if rect}
   <div
-    class="spot"
+    class="sx-spot"
     aria-hidden="true"
     data-testid="story-spotlight"
     style:top="{rect.top - PAD}px"
@@ -23,7 +23,7 @@
 {/if}
 
 <style>
-  .spot {
+  .sx-spot {
     position: fixed; z-index: var(--z-sticky); pointer-events: none;
     border: 2px solid var(--c-accent); border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);

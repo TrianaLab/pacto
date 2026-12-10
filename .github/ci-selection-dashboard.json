@@ -181,7 +181,8 @@
         "offerings"
       ],
       "specs": [
-        "e2e/iso3d.spec.ts"
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "owners": {
@@ -217,6 +218,7 @@
         "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",
         "e2e/service-security.spec.ts",
+        "e2e/story.spec.ts",
         "e2e/webkit.spec.ts"
       ]
     },
@@ -225,7 +227,8 @@
         "changes"
       ],
       "specs": [
-        "e2e/iso3d.spec.ts"
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "settings": {
@@ -280,7 +283,7 @@
   },
   "anyRoute": [
     "e2e/rich-fleet.spec.ts",
-    "e2e/tour.spec.ts"
+    "e2e/story-timing.spec.ts"
   ],
   "journeys": {
     "arrives": [

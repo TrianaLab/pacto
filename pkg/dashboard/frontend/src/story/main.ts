@@ -33,7 +33,7 @@ async function changes(): Promise<StoryChanges> {
   return {
     changed: [...(page.events ?? [])].reverse().map((e) => ({
       action: e.action ?? '',
-      what: [e.object, e.tags?.find((t) => /^\d/.test(t))].filter(Boolean).join(' '),
+      what: [e.object, e.tags?.find((t) => /^\d+\.\d+\.\d+$/.test(t))].filter(Boolean).join(' '),
     })),
     services: overview.summary.services,
     domains: overview.summary.domains,

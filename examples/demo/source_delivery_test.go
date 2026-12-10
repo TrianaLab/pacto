@@ -1148,14 +1148,15 @@ func TestSessionGroupsNameTheTeam(t *testing.T) {
 	}
 }
 
-// TestDemoFiveLadders: the metro map's demo draws five ladders (#600 P37d):
-// the installation ladder test then prod, notification-worker's, which starts
+// TestDemoSixLadders: the metro map's demo draws six ladders (#600 P37d):
+// the installation ladder test then prod, the demo story's dev, staging then
+// production (source_story_seed.go), notification-worker's, which starts
 // at the edge cluster's staging Stage it reads records from, checkout's
 // two region forks, which pay-agent shares, and search-indexer's climb
 // through both regions (source_delivery_rollout.go), each step with its gates;
 // checkout 1.9.0 waits for a person at the gate into prod-us, and pay-agent
 // 1.0.0 at the gates into both regions.
-func TestDemoFiveLadders(t *testing.T) {
+func TestDemoSixLadders(t *testing.T) {
 	_, h := demoServer(t)
 	var out struct {
 		Ladders []dashboard.DeliveryLadder `json:"ladders"`
@@ -1168,10 +1169,10 @@ func TestDemoFiveLadders(t *testing.T) {
 	for _, l := range out.Ladders {
 		ids = append(ids, l.ID)
 	}
-	if !slices.Equal(ids, []string{"test>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+	if !slices.Equal(ids, []string{"test>prod", "dev>staging>production", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
 		t.Fatalf("ladders %v", ids)
 	}
-	edge := out.Ladders[3].Segments[0]
+	edge := out.Ladders[4].Segments[0]
 	var types []string
 	for _, g := range edge.Gates {
 		types = append(types, g.Type)
@@ -1232,7 +1233,7 @@ func TestDemoOrgProfiles(t *testing.T) {
 	if got := ladders("flat"); len(got) != 0 {
 		t.Fatalf("flat: ladders %+v", got)
 	}
-	if got := ladders(""); len(got) != 5 {
+	if got := ladders(""); len(got) != 6 {
 		t.Fatalf("default: %d ladders", len(got))
 	}
 }
@@ -1250,7 +1251,7 @@ func TestDemoReplayIsPast(t *testing.T) {
 }
 
 // TestOrgStagesRideTheLadders: the organization's Stages (orgDelivery) join
-// the M8 ladders: the default profile still draws its five ladders, with every
+// the M8 ladders: the default profile still draws its six ladders, with every
 // org service on test then prod, and ?org=large adds Globex's beside them.
 func TestOrgStagesRideTheLadders(t *testing.T) {
 	ladders := func(withOrg bool, org string) map[string]dashboard.DeliveryLadder {
@@ -1277,7 +1278,7 @@ func TestOrgStagesRideTheLadders(t *testing.T) {
 		return by
 	}
 	plain, def, large := ladders(false, ""), ladders(true, ""), ladders(true, "large")
-	if len(def) != 5 {
+	if len(def) != 6 {
 		t.Fatalf("default with the org: %d ladders %v", len(def), slices.Collect(maps.Keys(def)))
 	}
 	if got, base := def["test>prod"].Services, plain["test>prod"].Services; got < base+len(orgDelivered) {

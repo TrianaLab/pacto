@@ -278,7 +278,7 @@
 <div class="visually-hidden" role="status" aria-live="polite">{announce}</div>
 {#if view && frame && prog}
   {#if view.phase === 'done'}
-    <div class="replay"><button type="button" onclick={replay}>Replay the story</button></div>
+    <div class="sx-replay"><button type="button" onclick={replay}>Replay the story</button></div>
   {:else if frame.act === 'open'}
     <Opening {downloadBytes} {waiting} onstart={start} onleave={() => story.leave()} />
   {:else}
@@ -290,8 +290,8 @@
       <Ending narration={frame.narration} {changes} onexplore={() => story.leave()} onreplay={replay} />
     {:else}
       <Spotlight {rect} {reduced} />
-      <div class="dock" bind:this={dock}>
-        <div class="coach-host" bind:this={coachHost}>
+      <div class="sx-dock" bind:this={dock}>
+        <div class="sx-coach-host" bind:this={coachHost}>
           <Coach
             narration={frame.narration} detected={view.detected ? frame.detected : null} {canSkip} {canNext}
             bind:sentence onskip={() => story.skip()} onnext={next}
@@ -304,14 +304,14 @@
 {/if}
 
 <style>
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky); display: grid; padding: 0 var(--sp-4) var(--sp-4); pointer-events: none; }
-  .dock > :global(*) { pointer-events: auto; width: 100%; max-width: 72rem; justify-self: center; }
-  :global(.coach-host[data-inline='true']) { margin: var(--sp-3) 0; }
-  .replay { display: flex; justify-content: flex-end; padding: var(--sp-1) var(--sp-4); background: var(--c-bg); }
-  .replay button { appearance: none; border: 0; background: none; padding: 0; min-height: var(--touch-min); color: var(--c-accent); font: inherit; font-size: var(--text-xs); text-decoration: underline; cursor: pointer; }
-  .replay button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+  .sx-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky); display: grid; padding: 0 var(--sp-4) var(--sp-4); pointer-events: none; }
+  .sx-dock > :global(*) { pointer-events: auto; width: 100%; max-width: 72rem; justify-self: center; }
+  :global(.sx-coach-host[data-inline='true']) { margin: var(--sp-3) 0; }
+  .sx-replay { display: flex; justify-content: flex-end; padding: var(--sp-1) var(--sp-4); background: var(--c-bg); }
+  .sx-replay button { appearance: none; border: 0; background: none; padding: 0; min-height: var(--touch-min); color: var(--c-accent); font: inherit; font-size: var(--text-xs); text-decoration: underline; cursor: pointer; }
+  .sx-replay button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   @media (max-width: 640px) {
-    .dock { padding: 0; }
+    .sx-dock { padding: 0; }
   }
   /* The coach's room at the foot of the dashboard's page (--story-dock, set above). */
   :global(#main::after) { content: ''; display: block; block-size: var(--story-dock, 0); }

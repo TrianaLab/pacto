@@ -103,7 +103,7 @@ describe('story chrome', () => {
     byText('Shorter story')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal&short=1');
-    expect(q('[data-act="gate"]')?.querySelectorAll('.dot').length).toBe(2);
+    expect(q('[data-act="gate"]')?.querySelectorAll('.sx-dot').length).toBe(2);
   });
 
   it('TestNextHiddenWhileActingOnHoldFrames', async () => {
@@ -123,10 +123,10 @@ describe('story chrome', () => {
   it('TestDotsGroupedByAct', () => {
     history.replaceState(null, '', '/demo/?frame=refused');
     open();
-    const dots = (act: string) => q(`[data-act="${act}"]`)!.querySelectorAll('.dot');
+    const dots = (act: string) => q(`[data-act="${act}"]`)!.querySelectorAll('.sx-dot');
     expect([dots('see').length, dots('gate').length, dots('deliver').length]).toEqual([2, 3, 2]);
-    expect(q('[data-act="see"]')!.querySelectorAll('.dot.done').length).toBe(2);
-    expect(q('[data-act="gate"]')!.querySelectorAll('.dot.current').length).toBe(1);
+    expect(q('[data-act="see"]')!.querySelectorAll('.sx-dot.sx-done').length).toBe(2);
+    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot.sx-current').length).toBe(1);
     expect(q('[data-act="gate"]')!.getAttribute('aria-current')).toBe('step');
     expect(q('[data-testid="story-compact"]')?.textContent?.trim()).toBe('Pacto · Gate · 3 of 8');
   });
@@ -247,7 +247,7 @@ describe('story chrome', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'published', short: true }));
     open();
     expect(q('[data-testid="story-narration"]')?.textContent).toBe('Narration of published.');
-    expect(q('[data-act="gate"]')!.querySelectorAll('.dot').length).toBe(2);
+    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot').length).toBe(2);
   });
 
   it('the ending lists what changed and the platform, then Explore freely leaves', async () => {

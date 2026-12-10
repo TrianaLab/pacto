@@ -22,26 +22,26 @@
   const NAME: Record<Act, string> = { open: 'Opening', see: 'See', gate: 'Gate', deliver: 'Deliver', end: 'Explore' };
 </script>
 
-<div class="bar" role="region" aria-label="Pacto demo" data-testid="story-bar">
-  <span class="brand"><Logo /> Pacto demo</span>
-  <nav class="acts" aria-label="Story acts">
+<div class="sx-bar" role="region" aria-label="Pacto demo" data-testid="story-bar">
+  <span class="sx-brand"><Logo /> Pacto demo</span>
+  <nav class="sx-acts" aria-label="Story acts">
     {#each acts as a (a.act)}
-      <button type="button" class="act" data-act={a.act} aria-current={a.current ? 'step' : undefined} onclick={() => onjump(a.act)}>
+      <button type="button" class="sx-act" data-act={a.act} aria-current={a.current ? 'step' : undefined} onclick={() => onjump(a.act)}>
         {NAME[a.act]}
-        <span class="dots" aria-hidden="true">
-          {#each { length: a.total } as _, i (i)}<span class="dot" class:done={i < a.done} class:current={a.current && i === a.done}></span>{/each}
+        <span class="sx-dots" aria-hidden="true">
+          {#each { length: a.total } as _, i (i)}<span class="sx-dot" class:sx-done={i < a.done} class:sx-current={a.current && i === a.done}></span>{/each}
         </span>
         <span class="visually-hidden">, {a.done} of {a.total} done</span>
       </button>
     {/each}
   </nav>
-  <span class="compact" data-testid="story-compact"><Logo /> Pacto · {NAME[act]} · {at} of {total}</span>
-  <span class="end">
+  <span class="sx-compact" data-testid="story-compact"><Logo /> Pacto · {NAME[act]} · {at} of {total}</span>
+  <span class="sx-end">
     {#if ended}
-      <span class="fine">Story complete</span>
+      <span class="sx-fine">Story complete</span>
       <button type="button" class="btn sm" onclick={onreplay}>Replay the story</button>
     {:else}
-      <button type="button" class="leave" onclick={onleave}>Leave the story (Esc)</button>
+      <button type="button" class="sx-leave" onclick={onleave}>Leave the story (Esc)</button>
       <button type="button" class="btn sm" onclick={onback}>Back</button>
       {#if canNext}<button type="button" class="btn primary sm" onclick={onnext}>Next</button>{/if}
     {/if}
@@ -49,30 +49,30 @@
 </div>
 
 <style>
-  .bar {
+  .sx-bar {
     display: flex; align-items: center; gap: var(--sp-4);
     padding: var(--sp-2) var(--sp-4);
     background: var(--c-surface); color: var(--c-text);
     border-bottom: 1px solid var(--c-border);
     font-size: var(--text-xs);
   }
-  .brand, .compact { display: inline-flex; align-items: center; gap: var(--sp-2); font-family: var(--font-display); font-weight: var(--weight-bold); font-size: var(--text-sm); }
-  .acts { display: flex; flex: 1; gap: var(--sp-2); }
-  .act { appearance: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--touch-min); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--c-text-3); font: inherit; cursor: pointer; }
-  .act[aria-current] { color: var(--c-text); font-weight: var(--weight-semibold); }
-  .act:hover { background: var(--c-surface-hover); }
-  .act:focus-visible, .leave:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
-  .dots { display: inline-flex; gap: var(--sp-1); }
-  .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--c-border); }
-  .dot.done { background: var(--c-text-3); }
-  .dot.current { background: var(--c-accent); }
-  .compact { display: none; }
-  .end { display: inline-flex; align-items: center; gap: var(--sp-2); }
-  .fine { color: var(--c-text-3); }
-  .leave { appearance: none; min-height: var(--touch-min); padding: 0 var(--sp-2); border: 0; background: none; color: var(--c-text-3); font: inherit; cursor: pointer; }
-  .leave:hover { color: var(--c-text); }
+  .sx-brand, .sx-compact { display: inline-flex; align-items: center; gap: var(--sp-2); font-family: var(--font-display); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .sx-acts { display: flex; flex: 1; gap: var(--sp-2); }
+  .sx-act { appearance: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--touch-min); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--c-text-3); font: inherit; cursor: pointer; }
+  .sx-act[aria-current] { color: var(--c-text); font-weight: var(--weight-semibold); }
+  .sx-act:hover { background: var(--c-surface-hover); }
+  .sx-act:focus-visible, .sx-leave:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+  .sx-dots { display: inline-flex; gap: var(--sp-1); }
+  .sx-dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--c-border); }
+  .sx-dot.sx-done { background: var(--c-text-3); }
+  .sx-dot.sx-current { background: var(--c-accent); }
+  .sx-compact { display: none; }
+  .sx-end { display: inline-flex; align-items: center; gap: var(--sp-2); }
+  .sx-fine { color: var(--c-text-3); }
+  .sx-leave { appearance: none; min-height: var(--touch-min); padding: 0 var(--sp-2); border: 0; background: none; color: var(--c-text-3); font: inherit; cursor: pointer; }
+  .sx-leave:hover { color: var(--c-text); }
   @media (max-width: 640px) {
-    .brand, .acts, .end { display: none; }
-    .compact { display: inline-flex; }
+    .sx-brand, .sx-acts, .sx-end { display: none; }
+    .sx-compact { display: inline-flex; }
   }
 </style>
