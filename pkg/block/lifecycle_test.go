@@ -51,6 +51,11 @@ func TestLifecycleDraft(t *testing.T) {
 	if !LifecycleChange(Change{Action: ActionRetire}) || LifecycleChange(Change{Edit: &Edit{Values: map[string]any{"a": 1}}}) {
 		t.Error("LifecycleChange: a retire or a set path, never values")
 	}
+}
+
+// TestLifecycleChangeTakesOnlyLifecyclePaths: a set path outside
+// ServiceLifecyclePaths, such as a pacto_edit field, is the revision edit's.
+func TestLifecycleChangeTakesOnlyLifecyclePaths(t *testing.T) {
 	set := func(m map[string]any) Change { return Change{Edit: &Edit{Set: m}} }
 	if !LifecycleChange(set(map[string]any{"service.owner.team": "a", "dependencies.ledger": nil})) ||
 		LifecycleChange(set(map[string]any{"summary": "x"})) || LifecycleChange(set(map[string]any{"service.summary": "x", "summary": "x"})) {
