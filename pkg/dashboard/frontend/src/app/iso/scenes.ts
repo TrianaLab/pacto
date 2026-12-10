@@ -299,6 +299,8 @@ export type FleetIn = {
   hi?: string;
   // Show inferred: false leaves the services no contract declares out
   inferred?: boolean;
+  // a cluster's name by the id its target keys carry (the answer's meta.clusters); absent, the id
+  clusterName?: (id: string) => string | undefined;
 };
 const MAXG = 20;
 // the models a group draws: more when few groups share the drawing, never fewer than nine
@@ -366,7 +368,7 @@ export function fleetScene(f: FleetIn): Scene {
     // each environment: its clusters packed as a block on the environment's base, then the environments shelf-packed
     const envs = drawn.map((g) => {
       const list = f.page(g.key)?.nodes; const cl = new Map<string, MapNode[]>();
-      (list ?? []).forEach((n) => { const c = clusterOfKey(n.key); (cl.get(c) || cl.set(c, []).get(c)!).push(n); });
+      (list ?? []).forEach((n) => { const id = clusterOfKey(n.key), c = f.clusterName?.(id) || id; (cl.get(c) || cl.set(c, []).get(c)!).push(n); });
       const ps: IPlat[] = []; const ns0 = nodes.length;
       // an environment shares its models among its clusters, worst first; past eight clusters the rest share one platform
       const rank = (l: MapNode[]) => Math.min(...l.map((n) => RANK[nodeSt(n)]));

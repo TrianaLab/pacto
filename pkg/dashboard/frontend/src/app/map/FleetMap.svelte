@@ -108,7 +108,7 @@
       return mine?.note ? { ...sc, note: mine.note } : sc;
     }
     void rev;
-    return fleetScene({ groups, ribbons: answer?.ribbons ?? [], groupBy, lens, mode, hi: hiName, inferred: inf, page: (k) => { const pg = store.page(k); return pg && { nodes: pg.nodes, total: pg.total }; } });
+    return fleetScene({ groups, ribbons: answer?.ribbons ?? [], groupBy, lens, mode, hi: hiName, inferred: inf, clusterName: (id) => answer?.meta?.clusters?.find((c) => c.id === id)?.name, page: (k) => { const pg = store.page(k); return pg && { nodes: pg.nodes, total: pg.total }; } });
   };
   // the bench (window.__perf.bench): the time to lay out the drawing the view shows, p50, p95 and max over the runs
   function bench(runs = 240) {

@@ -351,6 +351,9 @@ describe('fleetScene', () => {
     const a = sc.nodes.find((n) => n.name === 'a')!, eu = cls.find((c) => c.label === 'eu-prod')!;
     expect(a.x! >= eu.x && a.x! <= eu.x + eu.w && a.y! >= eu.y && a.y! <= eu.y + eu.d).toBe(true);
     expect(clusterOfKey('ns/k8s/a')).toBe('this cluster');
+    // a cluster reads by its name, never the id its target keys carry (#600 M15r: copy a person can read)
+    const named = fleetScene({ groups: [grp('prod', 2, 'environment')], groupBy: 'environment', lens: 'both', page, clusterName: (id) => (id === 'eu-prod' ? 'Europe' : undefined) });
+    expect(named.plats.map((p) => p.label)).toEqual(expect.arrayContaining(['Europe', 'us-prod']));
   });
 
   it('leaves out what the lens and Show inferred hide, and dims what a mode does not emphasise', () => {
