@@ -25,7 +25,7 @@ test('an advisory names the affected, the not affected (VEX) and the Unknown rev
 test('the actions open their panels and the drawing drills to a revision', async ({ page }) => {
   const errs = await openPort(page, `#/vulnerabilities/${CVE}`);
   const v = view(page);
-  for (const [name, title] of [['Plan the upgrade', 'Plan the upgrade off jsonkit'], ['Record a VEX statement', `Record a VEX statement for ${CVE}`], ['Add an exception', `Add an exception for ${CVE}`]]) {
+  for (const [name, title] of [['Plan the upgrade', 'Plan the upgrade off jsonkit'], ['Download a VEX document', `Download a VEX document for ${CVE}`], ['Add an exception', `Add an exception for ${CVE}`]]) {
     await v.getByRole('link', { name, exact: true }).first().click();
     await expect(page.getByRole('dialog', { name: title })).toBeVisible();
     await page.getByRole('dialog', { name: title }).getByRole('link', { name: 'Close' }).first().click();

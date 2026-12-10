@@ -10,10 +10,10 @@ export type AuditPage = components['schemas']['Auditlog.Page'];
 export type AuditEvent = components['schemas']['Auditlog.Event'];
 
 // What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
-const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
+const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX statement'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
-const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX recorded' };
+const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
 // When, on the reader's clock with its zone (D6).
 export const audWhen = (t: string) => stamp(t, 'long');

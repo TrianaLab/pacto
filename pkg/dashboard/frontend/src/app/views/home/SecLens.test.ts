@@ -1,0 +1,40 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import SecLens from './SecLens.svelte';
+
+// #600 M15l: the Security lens lists every open advisory and the exceptions in force (the soonest to expire first), and
+// its toggle promises only what the map does.
+const V = {
+  total: 2, critical: 1, services: 3, unknown: 1, carriers: ['pay'],
+  advisories: [{ id: 'CVE-2026-1', package: 'jsonkit', severity: 'critical', services: 2, production: 1, productionKnown: true }, { id: 'CVE-2026-2', severity: 'high', services: 1, production: 0, productionKnown: false }],
+  exceptions: [{ id: 'CVE-2026-3', service: 'pay', version: '1.0.0', expires: '2026-12-03T00:00:00Z', signer: 'ana', reason: 'not reachable' }, { id: 'CVE-2026-4', service: 'web', expires: '2026-12-25T00:00:00Z', signer: 'bo' }],
+};
+let app: Record<string, unknown> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+const draw = (exc = '') => { app = mount(SecLens, { target: document.body, props: { V: V as never, base: '#/?show=all&lens=security', asOf: '2026-12-01T00:00:00Z', exc } }); flushSync(); return document.body; };
+
+describe('the Security lens lists (M15l)', () => {
+  it('lists every open advisory, each opening its page, with its package', () => {
+    const b = draw();
+    expect([...b.querySelectorAll('[data-secadv] a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['CVE-2026-1', '#/vulnerabilities/CVE-2026-1'], ['CVE-2026-2', '#/vulnerabilities/CVE-2026-2']]);
+    expect(b.querySelector('[data-secadv="CVE-2026-1"]')!.textContent).toContain('in jsonkit');
+    expect(b.querySelector('[data-secadv="CVE-2026-2"]')!.textContent).toContain('production unknown');
+  });
+  it('lists the exceptions in force, each opening its own exception, and filters the ones that expire soon or one service', () => {
+    let b = draw();
+    expect(b.querySelector('#sec-exc-h')!.textContent).toContain('1 expires within 7 days');
+    expect(b.querySelector('[data-secexc="pay"] a')!.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-3?do=exception&exc=update%3Apay');
+    expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('expires 2026-12-03 (in 2 days)');
+    unmount(app!); app = undefined; b = draw('soon');
+    expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['pay']);
+    unmount(app!); app = undefined; b = draw('web');
+    expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['web']);
+  });
+  it('promises in its toggle only what the map draws', () => {
+    const src = readFileSync(join(__dirname, 'ViewHome.svelte'), 'utf8');
+    expect(src).not.toMatch(/Colour services by their highest open vulnerability/);
+    expect(src).toMatch(/title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability"/);
+  });
+});

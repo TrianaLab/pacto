@@ -247,10 +247,10 @@ usecases:
     stories: [510-S1, 510-S2, 510-S4, 510-S6, 510-S7, 511-S9, 513-S4]
     docs: [Install and upgrade, Access and security]
   - id: UC-SECURITY-LENS
-    title: Drill the security lens to an advisory and see who it affects; plan the upgrade, record VEX, add an exception
+    title: Drill the security lens to an advisory and see who it affects; plan the upgrade, download a VEX document, add an exception
     kind: write
     routes: [home-security, vulnerability]
-    actions: [Security, Plan the upgrade, Record a VEX statement, Add an exception]
+    actions: [Security, Plan the upgrade, Download a VEX document, Add an exception]
     sections: ['Vulnerabilities']
     ops: [fleet-affected]
     cli: [pacto fleet affected, pacto ci scan]

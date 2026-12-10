@@ -7,7 +7,7 @@
   import { plural, withQ } from './kit.ts';
   import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord } from '../data/api/audit.ts';
   // mini: inside an entity's Audit log section, as audSection turns every data-ev into data-aev there, a block
-  // or referrer opens the Audit log listing exactly that event (by its digest); in the Chain view it zooms the chain
+  // or referrer opens its zoom card in the chain view, as one in the Chain view does
   // filtered: the read is narrowed by a filter (an entity's Audit log by its object), so a missing subject is first hidden
   // by the filters, which the reader can clear, before it is outside the window the read stopped at
   let { o, max = 8, window = false, mini = false, filtered = false }: { o: ChainObj; max?: number; window?: boolean; mini?: boolean; filtered?: boolean } = $props();
@@ -16,7 +16,8 @@
   const short = (d?: string) => (d || '').replace('sha256:', '').slice(0, 12);
   const ver = (x: AuditEvent) => x.tags?.[0] ?? short(x.digest);
   const of = (r: AuditEvent) => (r.dangling ? null : o.subj.find((x) => x.digest === r.subject) ?? null);
-  const zoom = (e: AuditEvent) => (mini ? withQ('#/audit', { q: e.digest }) : withQ('#/audit', { view: 'chain', focus: e.digest }));
+  // every click on an event opens its zoom card, from a chain in the chain view (#600 M15l): a section's mini chain too
+  const zoom = (e: AuditEvent) => withQ('#/audit', { view: 'chain', focus: e.digest });
   const R = $derived.by(() => { const shown = o.subj.slice(-max); const rows: AuditEvent[][] = []; for (let i = 0; i < shown.length; i += ROW) rows.push(shown.slice(i, i + ROW)); return { shown, off: o.subj.length - shown.length, rows }; });
   const orphans = $derived(o.refs.filter((r) => !of(r)));
 </script>

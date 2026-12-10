@@ -506,8 +506,8 @@ kinds:
     reached_from: ["Home attention", "search (CVE id or package name)", "service Security section", "Audit log events", "the Security lens of the fleet map"]
     checks:
       - {type: page_text, route: '/vulnerabilities/CVE-2026-48213', requires: ['Runs in production', 'Runs in staging', 'Not running', 'Not affected \(VEX\)', 'Unknown: no SBOM', 'consumers', 'never safe'], why: "#639: revisions grouped by where they run, VEX muted, Unknown never safe, consumers (blast radius)"}
-      - {type: page_text, route: /vulnerabilities, selector: '#modebar', requires: ['Security', 'critical', 'not affected \(VEX\)', 'Unknown: no SBOM', 'CVE-2026-48213'], why: "#639 maintainer: no list page; #/vulnerabilities opens the fleet map with the Security lens (severity colour, VEX muted, Unknown hatched)"}
-      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213', selector: '.aud-mini', requires: ['Audit log', 'VEX recorded', 'Open in Audit log'], why: "600 amendment 2026-11-29: every entity view has an Audit log section filtered to the object"}
+      - {type: page_text, route: /vulnerabilities, selector: '#modebar', requires: ['Security', 'critical', 'not affected \(VEX\)', 'Unknown: no SBOM', 'CVE-2026-48213'], why: "#639 maintainer: no list page; #/vulnerabilities opens the fleet map with the Security lens, which lists the open advisories and the exceptions in force; the map does not colour services by vulnerability (#600 M15l)"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213', selector: '.aud-mini', requires: ['Audit log', 'VEX statement recorded', 'Open in Audit log'], why: "600 amendment 2026-11-29: every entity view has an Audit log section filtered to the object"}
       - {type: page_text, route: /services/invoices, selector: '.aud-mini', requires: ['Audit log', 'Open in Audit log'], why: "600 amendment 2026-11-29: the service page has its Audit log section"}
       - {type: page_text, route: '/vulnerabilities/CVE-2099-00001', requires: ['AdvisoryNotFound'], why: "one code per mistake: an advisory no SBOM carries"}
       - {type: page_text, route: /, selector: '#home-adv', requires: ['critical advisory affects 4 services, 2 in production'], why: "#639: Home attention names the advisory and its reach"}
@@ -545,12 +545,12 @@ kinds:
     id: vex-statement
     code_kind: VexStatement
     word: VEX statement
-    identity: "oci referrer of the image (OpenVEX), signed by a trusted publisher"
+    identity: "OpenVEX document in the contract directory's vex/ folder; pacto ci scan attaches it to the image as an OCI referrer, signed by a trusted publisher"
     created_by: {persona: "developer (the owner) or security", level: "any", note: "an untrusted signer is refused BlockPublisherNotTrusted"}
     schema_source: "vex-statement (status notAffected | affected | fixed | underInvestigation; justification lowerCamelCase)"
     relations:
-      subject: {to: "image (service revision)", card: "1", dir: "out", stored_in: "VexStatement.spec.subject (digest)", chosen_in: ["Vulnerabilities \"Record a VEX statement\"", "pacto block plan vex-statement"], options_from: "the revisions the advisory matches"}
-      vulnerability: {to: "vulnerability", card: "1", dir: "out", stored_in: "VexStatement.spec.vulnerability"}
+      subject: {to: "image (service revision)", card: "1", dir: "out", stored_in: "the OpenVEX document's product (the package purl); the referrer's subject is the image digest pacto ci scan attaches it to", chosen_in: ["Vulnerabilities \"Download a VEX document\" (the dashboard downloads the document; nothing changes until it is committed and pacto ci scan runs)", "the contract directory's vex/ folder"], options_from: "the revisions the advisory matches", note: "no vex-statement block kind exists: the dashboard writes no file and signs nothing (#600 M15l)"}
+      vulnerability: {to: "vulnerability", card: "1", dir: "out", stored_in: "the OpenVEX statement's vulnerability.name"}
     must_not_offer: ["a free-text revision", "a VEX statement without a justification when the status is notAffected"]
     checks:
       - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: vex/cve-2026-48213.openvex.json, requires: ['"@context": "https://openvex.dev', '"status": "not_affected"', '"justification": ', '"@id": '], why: "#600 M15a: a VEX statement is an OpenVEX document in the contract directory's vex/ folder that pacto publish attaches to the image digest; the format's own values"}
@@ -558,17 +558,17 @@ kinds:
 
   vulnerability-exception:
     id: vulnerability-exception
-    code_kind: VulnerabilityException
+    code_kind: "service block plan with acceptVulnerability (exception.yaml)"
     word: exception
     identity: "oci referrer of the image, approved by a person"
     created_by: {persona: "developer or agent prepares; approver decides", level: "any", note: "an agent that approves gets ExceptionNeedsPerson"}
     relations:
-      subject: {to: "image (service revision)", card: "1", dir: "out", stored_in: "VulnerabilityException.spec.subject (digest)", options_from: "the affected revisions"}
-      expires: {to: "date", card: "1", stored_in: "VulnerabilityException.spec.expires", note: "required, at most 30 days"}
+      subject: {to: "service revision", card: "1", dir: "out", stored_in: "the acceptance record on the service's newest published version (acceptVulnerability.id)", options_from: "the affected revisions"}
+      expires: {to: "date", card: "1", stored_in: "acceptVulnerability.until (the dashboard says expires)", note: "required, at most 30 days"}
       approved_by: {to: "person", card: "1", options_from: "directory.teams (team | role | person)", note: "never an agent"}
     must_not_offer: ["an exception with no expiry", "an approve button for an agent"]
     checks:
-      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: exception.yaml, requires: ['^kind: VulnerabilityException', 'expires:', 'agents: prepareOnly'], why: "#639: an exception expires and an agent only prepares it"}
+      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: exception.yaml, requires: ['^kind: service', 'acceptVulnerability:', 'until:', 'a person who owns the service signs it'], why: "#639 and #600 M15l: the Code file is the block plan body it names; an exception expires and only a person who owns the service signs it"}
       - {type: page_text, route: '/vulnerabilities/CVE-2026-48213?do=exception', selector: '.drawer', requires: ['person', 'ExceptionNeedsPerson', 'Expires'], why: "#639: an exception needs a person"}
 
   audit-event:
@@ -576,9 +576,9 @@ kinds:
     code_kind: "audit log row"
     word: event
     relations:
-      security_events: {to: "image referrer", card: "0..N", note: "SBOM attached, scan attached, VEX recorded, exception approved"}
+      security_events: {to: "image referrer", card: "0..N", note: "SBOM attached, scan attached, VEX statement recorded, exception approved"}
     checks:
-      - {type: page_text, route: '/audit?act=SBOM%20attached,scan%20attached,VEX%20recorded,exception%20approved', requires: ['SBOM attached', 'scan attached', 'VEX recorded', 'exception approved'], why: "#639: the security evidence appears in the audit log as event types"}
+      - {type: page_text, route: '/audit?act=SBOM%20attached,scan%20attached,VEX%20statement%20recorded,exception%20approved', requires: ['SBOM attached', 'scan attached', 'VEX statement recorded', 'exception approved'], why: "#639: the security evidence appears in the audit log as event types"}
 
 global_checks:
   # one word per concept, and one step vocabulary for every create and edit flow (600 vocabulary 2026-11-27, 26k)

@@ -753,14 +753,14 @@ test.describe('CRUD: vulnerability exceptions', () => {
     await d.locator('[data-excreason]').fill('the vulnerable client path is unused');
     await excPublished(page, /"kind":"vulnerability".*"until":"\d{4}-\d\d-\d\d"/);
   });
-  test('[UC-SECURITY-LENS] happy: the exceptions in force name their last day, signer and reason', async ({ page }) => {
+  test('[UC-SECURITY-LENS] happy: the exceptions in force name when they expire, their signer and reason', async ({ page }) => {
     await open(page, EXC);
     const row = excDrawer(page).locator('[data-excrow="payments-batch"]').first();
-    await expect(row, 'payments-batch carries an exception').toContainText(/until \d{4}-\d\d-\d\d/);
+    await expect(row, 'payments-batch carries an exception').toContainText(/expires \d{4}-\d\d-\d\d/);
     await expect(row).toContainText('signed by');
     await expect(row).toContainText('unused');
   });
-  test('[UC-SECURITY-LENS] edge: Change until plans a newer record that supersedes the exception', async ({ page }) => {
+  test('[UC-SECURITY-LENS] edge: Change expiry plans a newer record that supersedes the exception', async ({ page }) => {
     await open(page, EXC);
     const d = excDrawer(page);
     await d.locator('[data-excedit="payments-batch"]').first().click();
@@ -781,6 +781,27 @@ test.describe('CRUD: vulnerability exceptions', () => {
   });
 });
 
+// #600 M15l: the exception is reachable where a person looks for it: the revision drawer and the Security lens open it
+test.describe('CRUD: vulnerability exceptions, where they are found', () => {
+  test('[UC-SECURITY-LENS] happy: the revision drawer shows its exception and opens Change expiry on it', async ({ page }) => {
+    await open(page, '#/vulnerabilities/CVE-2026-39120?focus=svc:payments-batch');
+    const d = excDrawer(page);
+    await expect(d.locator('[data-fitexc]'), 'the drawer names the exception that covers payments-batch').toContainText(/expires \d{4}-\d\d-\d\d, signed by/);
+    await d.locator('[data-fitexc]').getByRole('link', { name: 'Change expiry' }).click();
+    await expect(excDrawer(page).locator('[data-excform="update"]')).toBeVisible();
+    await expect(excDrawer(page)).toContainText('Change the expiry on payments-batch');
+  });
+  test('[UC-SECURITY-LENS] happy: the Security lens lists the open advisories and the exceptions in force', async ({ page }) => {
+    await open(page, '#/?show=all&lens=security');
+    const l = view(page).locator('#sec-list');
+    await expect(l.locator('[data-secadv="CVE-2026-48213"] a')).toHaveAttribute('href', '#/vulnerabilities/CVE-2026-48213');
+    const row = l.locator('[data-secexc]').first();
+    await expect(row, 'an exception in force names when it expires').toContainText(/expires \d{4}-\d\d-\d\d/);
+    await row.locator('a').first().click();
+    await expect(excDrawer(page).locator('[data-excform="update"]')).toBeVisible();
+  });
+});
+
 // ---- VEX statements: the owner's statement is a vex/ document pacto ci scan attaches signed; the newest trusted one wins ----
 const VEXP = '#/vulnerabilities/CVE-2026-48213?do=vex';
 // vexDownloads: the drawer downloads the OpenVEX document and says where it goes
@@ -793,7 +814,7 @@ const vexDownloads = async (page: Page, text: RegExp) => {
   await expect(d.locator('[role=status]').filter({ hasText: 'pacto ci scan attaches it' })).toBeVisible();
 };
 test.describe('CRUD: VEX statements', () => {
-  test('[UC-SECURITY-LENS] happy: Record a VEX statement downloads the vex/ document pacto ci scan attaches', async ({ page }) => {
+  test('[UC-SECURITY-LENS] happy: Download a VEX document saves the vex/ document pacto ci scan attaches', async ({ page }) => {
     await open(page, VEXP);
     const d = excDrawer(page);
     await expect(d.locator('[data-vexform="add"]')).toBeVisible();
@@ -806,7 +827,7 @@ test.describe('CRUD: VEX statements', () => {
     await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('notAffected');
     await expect(row).toContainText('vulnerable_code_not_in_execute_path');
   });
-  test('[UC-SECURITY-LENS] edge: Change status downloads a newer statement that supersedes the last', async ({ page }) => {
+  test('[UC-SECURITY-LENS] edge: Download a new status saves a newer statement that supersedes the last', async ({ page }) => {
     await open(page, VEXP);
     const d = excDrawer(page);
     await d.locator('[data-vexedit="payments-ledger"]').first().click();
@@ -814,7 +835,7 @@ test.describe('CRUD: VEX statements', () => {
     await pick(page, d, 'Status', /^fixed$/);
     await vexDownloads(page, /"status": "fixed"/);
   });
-  test('[UC-SECURITY-LENS] edge: Withdraw downloads a statement under investigation that ends the last', async ({ page }) => {
+  test('[UC-SECURITY-LENS] edge: Download a withdrawal saves a statement under investigation that ends the last', async ({ page }) => {
     await open(page, VEXP);
     const d = excDrawer(page);
     await d.locator('[data-vexwd="payments-ledger"]').first().click();

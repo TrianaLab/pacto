@@ -8,7 +8,7 @@ const G = { into: 'prod', min: 'critical', age: '168h', rule: '' };
 describe('vulns', () => {
   it('reads a scan age in hours, and how old a scan was at the snapshot', () => {
     expect([ageWords('168h'), ageWords('72h30m'), ageWords('1h0m0s'), ageWords('7d')]).toEqual(['168 hours', '72 hours 30 minutes', '1 hour', '7d']);
-    expect(vulnRuleWords('No open vulnerability at or above critical in a signed scan no older than 168h (on 4 of 28 Stages)')).toBe('No confirmed critical vulnerability unless a VEX statement or an approved exception covers it; no SBOM or a scan older than 168 hours reads Unknown and waits for a person.');
+    expect(vulnRuleWords('No open vulnerability at or above critical in a signed scan no older than 168h (on 4 of 28 Stages)')).toBe('No confirmed critical vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than 168 hours reads Unknown and waits for a person.');
     expect(vulnRuleWords('a person approves')).toBe('');
     expect(scanAge('2026-12-06T10:00:00Z', '2026-12-07T16:30:00Z')).toBe('30 hours old');
     expect([scanAge('2026-12-08T10:00:00Z', '2026-12-07T16:30:00Z'), scanAge('2026-12-06T10:00:00Z', '')]).toEqual(['', '']);

@@ -190,7 +190,7 @@ test.describe('UC-CONTRACT', () => {
     // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
     await view(page).locator('.aud-mchain .ch-blk').first().click();
-    await expect.poll(() => page.evaluate(() => location.hash), { message: 'the contract chain block opens its event' }).toMatch(/^#\/audit\?q=sha256/);
+    await expect.poll(() => page.evaluate(() => location.hash), { message: 'the contract chain block opens its zoom card' }).toMatch(/^#\/audit\?view=chain&focus=sha256/);
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
@@ -240,7 +240,7 @@ test.describe('UC-CONTRACT sections', () => {
       await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks? · \d+ findings?/);
       await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
       await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
-      await expect(sum('Provenance, signature and software inventory')).toContainText(/^Provenance, signature and software inventory(verified|unverified|unsigned|unknown) · /);
+      await expect(sum('Provenance, signature and SBOM')).toContainText(/^Provenance, signature and SBOM(verified|unverified|unsigned|unknown) · /);
       await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges? · \d+ breaks?/);
       await expect(sum('Field provenance')).toContainText(/\d+ fields? · \d+ declared|unknown for this revision/);
       await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);

@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -137,6 +137,7 @@ describe('home data: the palette index', () => {
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
@@ -164,6 +165,23 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
     resetCore();
     vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('down'));
     expect(await stageItems('stage')).toEqual([]);
+  });
+});
+
+describe('home data: the palette finds an advisory by id or package (#600 M15l)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); });
+  const sec = { total: 2, critical: 1, services: 3, unknown: 0, carriers: [], exceptions: [], advisories: [{ id: 'CVE-2026-48213', package: 'jsonkit', severity: 'critical', services: 2, production: 1, productionKnown: true }, { id: 'GHSA-abcd-1234-wxyz', package: 'yamlite', severity: 'high', services: 1, production: 0, productionKnown: true }] };
+  it('matches the open advisories by id and by package, and opens the page of a typed id the overview does not name', async () => {
+    vi.spyOn(api, 'fleetOverview').mockResolvedValue({ security: sec } as never);
+    expect((await advisoryItems('cve')).map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Advisory', 'CVE-2026-48213', 'jsonkit · critical', '#/vulnerabilities/CVE-2026-48213']]);
+    expect((await advisoryItems('yamlite')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
+    expect((await advisoryItems('cve-2099-00001')).map((x) => [x.t, x.h])).toEqual([['CVE-2099-00001', '#/vulnerabilities/CVE-2099-00001']]);
+    expect((await advisoryItems('CVE-2026-48213')).map((x) => x.t)).toEqual(['CVE-2026-48213']);
+  });
+  it('still opens a typed id when the overview cannot be read', async () => {
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('down'));
+    expect((await advisoryItems('ghsa-ABCD-1234-wxyz')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
+    expect(await advisoryItems('jsonkit')).toEqual([]);
   });
 });
 

@@ -174,6 +174,16 @@ test.describe('UC-SEARCH', () => {
     await hit.click(); await settled(page);
     await expect(page).toHaveURL(new RegExp(`#/stages/${encodeURIComponent(s!.service!)}/${encodeURIComponent(s!.environment)}$`));
   });
+  test('[UC-SEARCH] happy: the palette finds an advisory by its id and opens its page (M15l)', async ({ page }) => {
+    await open(page, '#/');
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially('CVE-2026-48213', { delay: 30 });
+    const hit = page.locator('[role=option]').filter({ hasText: 'CVE-2026-48213' }).first();
+    await expect(hit).toBeVisible();
+    await hit.click(); await settled(page);
+    await expect(page).toHaveURL(/#\/vulnerabilities\/CVE-2026-48213$/);
+  });
   test('[UC-SEARCH] edge: a query matching nothing says so', async ({ page }) => {
     await open(page, '#/');
     await page.keyboard.press('Control+k');

@@ -19,7 +19,7 @@ describe('the Audit log vocabulary', () => {
       ['application/vnd.pacto.source.v1', 'data source', '#/sources/x'],
       ['application/vnd.cyclonedx+json', 'SBOM', '#/services/x'],
       ['application/sarif+json', 'scan', '#/services/x'],
-      ['application/vnd.openvex+json', 'VEX', '#/services/x'],
+      ['application/vnd.openvex+json', 'VEX statement', '#/services/x'],
       ['application/vnd.pacto.run.v1', 'run record', '#/services/x'],
       ['application/vnd.oci.image.manifest.v1+json', 'image', '#/services/x'],
       ['text/plain', 'text/plain', '#/services/x'],

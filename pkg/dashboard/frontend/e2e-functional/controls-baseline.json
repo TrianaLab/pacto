@@ -6026,7 +6026,7 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -6656,7 +6656,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -7261,7 +7261,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -7947,7 +7947,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -26813,7 +26813,7 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -27347,7 +27347,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -34912,7 +34912,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Record a VEX statement": {
+  "link:Download a VEX document": {
    "kind": "link",
    "eff": "nav"
   },
@@ -35213,7 +35213,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Record a VEX statement": {
+  "link:Download a VEX document": {
    "kind": "link",
    "eff": "nav"
   },
@@ -41914,7 +41914,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -42496,7 +42496,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -43037,7 +43037,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -43667,7 +43667,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Provenance, signature and software inventoryveri": {
+  "button:Provenance, signature and SBOMveri": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
