@@ -121,6 +121,18 @@ placement, so a direct write is put back on its next pass. A block no longer
 published at all retires its Stage, and `helm uninstall` deletes the Stages
 blocks created.
 
+### Appliers
+
+The Flux objects the promoter creates are an output of the service block:
+it derives them from the deploy artifact of the accepted version, signed in
+OCI, and admission lets only the promoter or break-glass change them. A
+Stage block names its applier in `spec.applyRef`. An applier a GitOps tool
+already runs, such as an Argo CD Application or a Flux Kustomization, keeps
+applying from Git. The managed Stage beside it starts at observe and moves
+nothing until a person raises its level with an operation. To switch that
+applier to OCI, plan its adoption
+([From GitOps to OCIOps](../../gitops-to-ociops.md)).
+
 The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its
 first Stage was created, even when the contract's `expires` is later.
