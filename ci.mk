@@ -770,7 +770,8 @@ ci-test:
 	echo "    total coverage: 100.0%"
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
-	@go test -race ./examples/...
+# The demo package alone ran 597 s under -race on a CI runner, against go test's 10 m default.
+	@go test -race -timeout 30m ./examples/...
 	@echo "==> Validating demo contracts (offline, full validator over the closure)..."
 	@$(MAKE) -C examples/demo validate
 endif
