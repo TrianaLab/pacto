@@ -192,6 +192,14 @@ func main() {
 	handler = demoHandler(opts)
 
 	js.Global().Set("__pactoServe", js.FuncOf(serve))
+	// A grown fleet (?scale=) builds the snapshot's derived answers (the session, the map with its attention, the
+	// overview) before the page is told the engine is ready: wasm answers one read at a time, so building them on the
+	// first reads holds the first paint behind them. The story's fleet builds them in milliseconds on first read.
+	if len(scale) > 0 {
+		for _, p := range []string{"/api/me", "/api/delivery/inflight", "/api/fleet/map?groupBy=domain", "/api/fleet/overview"} {
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
+		}
+	}
 	// The garbage of the build is collected before the page is told the engine is ready: wasm runs one thread, so a
 	// collection the first reads set off stalls every answer of the first paint with it (half a second at 3000 services).
 	runtime.GC()
