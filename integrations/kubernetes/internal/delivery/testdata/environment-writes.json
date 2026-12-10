@@ -231,10 +231,11 @@
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
   ],
-  "TestDomainlessHandWrittenStageNeverDuplicated": [
+  "TestDomainlessStageBlockStageNeverDuplicated": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
-    "create *v1.Stage payments-production/payments-production"
+    "create *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestEnsureAppliersRepairsTamperedRoot": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -461,16 +462,12 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "update status *v1.Stage payments-staging/payments-staging"
   ],
-  "TestHandWrittenStageNeverTouched": [
+  "TestHandWrittenStageRefusedUntilAdopted": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
-    "create *v1.Stage payments-production/payments-production",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
-  ],
-  "TestHandWrittenStageRowIsPlaced": [
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestIDPNeverSelectsAnUnservedApplier/cannot_tell": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -865,7 +862,11 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
-  "TestReconcilerOwnsEveryStageField": [
+  "TestReconcilerReadsIndexBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestReconcilerRestoresDerivedFieldsKeepsApproval": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "create *v1.Stage payments-production/payments-production",
@@ -873,10 +874,6 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
-  ],
-  "TestReconcilerReadsIndexBounded": [
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestRecordListingFailureKeepsLastLadder": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -1172,6 +1169,14 @@
     "create *v1.Stage payments-staging/payments-staging",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestStageBlockAndHandWrittenStagesNeverTouched": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],

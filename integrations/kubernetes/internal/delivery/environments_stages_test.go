@@ -159,10 +159,10 @@ func TestAdoptedGuardedStartsApprovalGatedInCluster(t *testing.T) {
 	}
 }
 
-// TestReconcilerOwnsEveryStageField: the promoter owns every field of the
-// spec of a Stage it created, so a direct write to approval or applyRef is
-// put back; labels and annotations others add are kept.
-func TestReconcilerOwnsEveryStageField(t *testing.T) {
+// TestReconcilerRestoresDerivedFieldsKeepsApproval: the promoter puts back
+// the fields the placement derives (applyRef here) but keeps approval, which
+// the autonomy ramp lifts; labels and annotations others add are kept.
+func TestReconcilerRestoresDerivedFieldsKeepsApproval(t *testing.T) {
 	pe := twoRungs(t, nil)
 	pe.pass(t)
 	s := pe.stage(t, "payments-staging", "payments-staging")
@@ -175,7 +175,7 @@ func TestReconcilerOwnsEveryStageField(t *testing.T) {
 	}
 	pe.pass(t)
 	s = pe.stage(t, "payments-staging", "payments-staging")
-	if s.Spec.ApplyRef.Name != "payments" || s.Spec.Approval.Always || s.Labels["team"] != "kept" ||
+	if s.Spec.ApplyRef.Name != "payments" || !s.Spec.Approval.Always || s.Labels["team"] != "kept" ||
 		s.Annotations["delivery.pacto.trianalab.io/placement-source"] != delivery.PlacementFromPacto {
 		t.Fatalf("staging %+v %+v", s.Spec, s.Labels)
 	}

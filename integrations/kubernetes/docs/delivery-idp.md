@@ -116,8 +116,9 @@ Stage is open.
 
 Admission holds every Stage to its block: only the promoter writes one
 (`stage-writes` in [the security model](delivery-security.md#what-each-admission-policy-checks)).
-The promoter owns every field of the Stages it applies or creates from a
-placement, so a direct write is put back on its next pass. A block no longer
+The promoter owns every field of a Stage block's Stage, so a direct write is
+put back on its next pass. On a Stage it creates from a placement it puts back
+the fields the placement derives and keeps the approval the autonomy ramp lifts. A block no longer
 published at all retires its Stage, and `helm uninstall` deletes the Stages
 blocks created.
 

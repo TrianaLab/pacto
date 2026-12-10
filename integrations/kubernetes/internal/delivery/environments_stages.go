@@ -233,10 +233,13 @@ func handWrittenRef(st *placementState, svc delivery.ServiceRef, environment str
 	return &delivery.StageRef{Name: s.Metadata.Name, Namespace: s.Metadata.Namespace}
 }
 
-// applyManaged creates the managed Stage of e, or restores every field of
-// the one it created, its labels (the labelling contract's among them) and
-// annotations: startLevel only at creation, as the CRD fixes it. It never touches a Stage whose UID the state does
-// not hold. It returns the Stage, or nil with the reason in e's row.
+// applyManaged creates the managed Stage of e, or restores the fields the
+// placement derives on the one it created (service, environment, applyRef,
+// candidates, workload), its labels (the labelling contract's among them)
+// and annotations. startLevel, approval, autonomy and gates are set only at
+// creation: the autonomy ramp lifts approval, and admission (stage-writes)
+// holds every other write to the promoter and break-glass. It never touches
+// a Stage whose UID the state does not hold. It returns the Stage, or nil with the reason in e's row.
 func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv, refs map[string]*delivery.StageRef) *delivery.StageRef {
 	row, p := e.row, e.row.Placement
 	ns, name := p.Namespace, svc.Name+"-"+row.Environment
@@ -266,12 +269,9 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	}
 	next := cur.DeepCopy()
 	next.Labels, next.Annotations = merged(next.Labels, want.Labels), merged(next.Annotations, want.Annotations)
-	// The reconciler owns every field: a direct write to the gates,
-	// approval, deadlines or records is put back. startLevel is fixed at
-	// creation (the CRD refuses a change), and approval follows it as
-	// ManagedStageSpec pairs them.
-	spec.StartLevel, spec.Approval = cur.Spec.StartLevel, delivery.ApprovalPolicy{Always: cur.Spec.StartLevel == delivery.LevelAutonomous}
-	next.Spec = spec
+	// Restoring approval would undo the autonomy ramp, which lifts it.
+	next.Spec.Service, next.Spec.Environment, next.Spec.ApplyRef = spec.Service, spec.Environment, spec.ApplyRef
+	next.Spec.Candidates, next.Spec.Workload = spec.Candidates, spec.Workload
 	if !equality.Semantic.DeepEqual(next, cur) {
 		if err := r.Client.Patch(ctx, next, client.MergeFrom(cur)); err != nil {
 			st.missed = append(st.missed, "the Stage "+ns+"/"+name+" could not be updated: "+err.Error())
