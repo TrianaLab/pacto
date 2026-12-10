@@ -59,9 +59,12 @@
   let clusters = $state<string[] | null>(null);
   let labels = $state<ClusterLabels>(null);
   let offs = $state<Record<string, string> | null>({});
-  void readClusterNames().then((c) => (clusters = c));
-  void readClusterLabels().then((l) => (labels = l));
-  void readEnvOfferings().then((o) => (offs = o));
+  // the panel says it is busy until these reads answer, so nothing it draws is replaced while a reader waits on it
+  let reading = $state(3);
+  const done = () => { reading -= 1; };
+  void readClusterNames().then((c) => (clusters = c)).finally(done);
+  void readClusterLabels().then((l) => (labels = l)).finally(done);
+  void readEnvOfferings().then((o) => (offs = o)).finally(done);
   const offOf = (rid: string) => offs?.[M?.rungs.find((x) => x.id === rid)?.name ?? rid];
   const off = $derived(r && e && !e.sel ? e.off ?? offOf(r.id) : undefined);
   const on = $derived(e?.sel ? selMatch(e.sel, clusters ?? [], labels) : []);
@@ -91,7 +94,7 @@
 </script>
 
 {#snippet head(t: string, sub: string)}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
-<div class="envp" data-envp={id} aria-busy={!M && !X && id !== 'temporary' ? 'true' : undefined}>
+<div class="envp" data-envp={id} aria-busy={(reading > 0 || (!M && !X)) && id !== 'temporary' ? 'true' : undefined}>
 <!-- one heading for every state, so the dialog's focus stays on it while the platform map is read -->
 {@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? `${T.length}` : r ? `Environment · ${plural(r.envs.length, 'target')}` : 'Environment')}
 {#if id === 'temporary'}
