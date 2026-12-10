@@ -56,6 +56,10 @@
 #            TargetNotAllowed; pr-9 on dev-eu, outside unattendedTargets,
 #            waits for a person; dropping the persistent qa-1 (a person
 #            approved its create) waits with EnvironmentDeleteNeedsPerson.
+#            Dropping the temporary pr-9 (a person approved its create too)
+#            waits for a person whose plan names pacto-env-pr-9 and the
+#            volume claim in it; once approved, the composite, the namespace
+#            and the claim are gone while pacto-env-qa-1 stays.
 #            The cluster inventory (claim, composite, managed) is the same
 #            before and after each.
 #   ci       the pull request's build: pacto ci --publish --environment
@@ -68,10 +72,7 @@
 #            while pr-482 is alive, payments 0.9.1 declares a second
 #            environment pr-483: the promoter creates it in its own
 #            namespace (pacto-env-pr-483) and both read Ready, two members
-#            joined. Then payments 0.10.0 drops pr-483: its delete waits for
-#            a person, the plan names pacto-env-pr-483 and its volume claims,
-#            and once carol approves it the composite, the namespace and its
-#            claims are gone while pr-482 stays Ready.
+#            joined.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
@@ -952,6 +953,24 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev
   # carol, of team-payments (the environment's owner), may approve in the
   # delivery namespace through the chart's aggregated -edit role.
   kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # pr-9 is temporary: carol approves its create too, so its retire below
+  # deletes its namespace.
+  local pr9 ns9
+  ns9="$(envns pr-9)"
+  pr9="$(wait_env_op pr-9 create)"
+  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$pr9" -n "$DNS" --keyless=false \
+    --decision "$(field "$DNS" "$pr9" plan.floor.decision)" --note "the kind run approves pr-9" >/dev/null \
+    || fail "carol could not approve $DNS/$pr9"
+  wait_concluded "$DNS" "$pr9" Succeeded/Unverified
+  has_pr9() { [ -n "$(composite "$CLOUD_XRD" pr-9)" ]; }
+  eventually 100 has_pr9 || fail "the adapter wrote no composite for pr-9"
+  # A volume claim in pr-9's namespace, as a stateful composition leaves one.
+  kubectl apply -f - >/dev/null <<YAML || fail "creating a volume claim in $ns9 failed"
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data-e2e, namespace: $ns9}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Mi}}}
+YAML
   op="$(wait_env_op qa-1 create)"
   eventually 60 held "$DNS" "$op" || fail "the create of the persistent qa-1 was not held for a person"
   reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
@@ -972,6 +991,25 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev
   echo "  qa-1: EnvironmentDeleteNeedsPerson"
   unchanged "$before" EnvironmentDeleteNeedsPerson
   pass "$op: dropping qa-1 waits for a person with EnvironmentDeleteNeedsPerson"
+
+  section "REFUSALS (retire): a person retires the temporary pr-9 and its namespace goes with its volume claim"
+  op="$(wait_env_op pr-9 delete)"
+  eventually 60 held "$DNS" "$op" || fail "the retire of pr-9 was not held for a person: $(eop "$op" | jq -c .status)"
+  eop "$op" | jq -e --arg n "$ns9" '(.status.plan.provision.changes | length == 1 and .[0].deletesNamespace == true and .[0].destructive == true)
+    and (.status.plan.verdicts | tostring | contains("then namespace " + $n + " and every volume claim in it"))
+    and (.status.plan.verdicts | tostring | contains("the volume claims there now: data-e2e"))' >/dev/null \
+    || fail "$op does not name $ns9 and its volume claim as deleted: $(eop "$op" | jq -c '{changes: .status.plan.provision.changes, verdicts: .status.plan.verdicts}')"
+  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
+    --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires pr-9" >/dev/null \
+    || fail "carol could not approve $DNS/$op"
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
+  eventually 100 composite_gone "$CLOUD_XRD" pr-9 || fail "the composite of pr-9 is still there after $op"
+  ns_gone() { ! kubectl get namespace "$ns9" >/dev/null 2>&1; }
+  eventually 200 ns_gone || fail "the namespace $ns9 is still there after $op: $(kubectl get namespace "$ns9" -o json | jq -c .status)"
+  [ -z "$(kubectl get persistentvolumeclaims -A -o json | jq -r --arg n "$ns9" '.items[] | select(.metadata.namespace == $n) | .metadata.name')" ] \
+    || fail "the volume claim of $ns9 outlived its namespace"
+  kubectl get namespace "$(envns qa-1)" >/dev/null || fail "the namespace of the persistent qa-1 was deleted"
+  pass "$op: carol retired pr-9; its composite, $ns9 and data-e2e are gone, $(envns qa-1) stays"
 }
 
 # --- the pull request's CI publishes into its environment -------------------------
@@ -1041,41 +1079,6 @@ phase_ci() {
   TIMING_PHASE=second
   second_environment "$entry"
 
-  section "CI (retire): a person retires the temporary $ENV2 and its namespace goes with its volume claims"
-  TIMING_PHASE=retire
-  retire_second "$entry"
-}
-
-# retire_second ENTRY — payments 0.10.0 declares only ENV (ENTRY): the
-# delete of the temporary ENV2 waits for a person, its plan names the
-# namespace and the volume claims there, and once carol approves it the
-# composite, the namespace and every claim in it are gone; ENV stays Ready.
-retire_second() {
-  local ns2 op claims
-  ns2="$(envns "$ENV2")"
-  claims="$(kubectl -n "$ns2" get persistentvolumeclaims -o name 2>/dev/null | tr '\n' ' ')"
-  echo "  volume claims in $ns2 before the retire: ${claims:-none}"
-  payments_publish 0.10.0 "$1" "$(payments_route)"
-  ci_sign "acme/payments@$BUNDLE_0_10_0" "acme/apps/payments@$DEPLOY_0_10_0"
-  trust
-  op="$(wait_env_op "$ENV2" delete)"
-  eventually 60 held "$DNS" "$op" || fail "the retire of $ENV2 was not held for a person: $(eop "$op" | jq -c .status)"
-  eop "$op" | jq -e --arg n "$ns2" '(.status.plan.provision.changes | length == 1 and .[0].deletesNamespace == true and .[0].destructive == true)
-    and (.status.plan.verdicts | tostring | contains("then namespace " + $n + " and every volume claim in it"))
-    and (.status.plan.verdicts | tostring | test("the volume claims there now: |it holds no volume claim now"))' >/dev/null \
-    || fail "$op does not name $ns2 and its volume claims as deleted: $(eop "$op" | jq -c '{changes: .status.plan.provision.changes, verdicts: .status.plan.verdicts}')"
-  kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
-    --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires $ENV2" >/dev/null \
-    || fail "carol could not approve $DNS/$op"
-  wait_concluded "$DNS" "$op" Succeeded/Unverified
-  eventually 200 composite_gone "$VCXRD" "$ENV2" || fail "the VCluster of $ENV2 is still there after $op"
-  ns_gone() { ! kubectl get namespace "$ns2" >/dev/null 2>&1; }
-  eventually 200 ns_gone || fail "the namespace $ns2 is still there after $op: $(kubectl get namespace "$ns2" -o json | jq -c .status)"
-  [ -z "$(kubectl get persistentvolumeclaims -A -o json | jq -r --arg n "$ns2" '.items[] | select(.metadata.namespace == $n) | .metadata.name')" ] \
-    || fail "volume claims of $ns2 outlived its namespace"
-  composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV no longer reads Ready after $ENV2 retired"
-  pass "$op: carol retired $ENV2; its composite, $ns2 and its volume claims (${claims:-none}) are gone, $ENV stays Ready"
 }
 
 # second_environment ENTRY — while ENV is alive, payments 0.9.1 declares
