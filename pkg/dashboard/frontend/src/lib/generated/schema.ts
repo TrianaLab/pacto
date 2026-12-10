@@ -2283,6 +2283,8 @@ export interface components {
             files?: {
                 [key: string]: string;
             };
+            /** @description For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration */
+            gitOpsPath?: string;
             /**
              * @description How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded
              * @enum {string}
@@ -2298,7 +2300,7 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
-            /** @description For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing */
+            /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
@@ -4713,6 +4715,8 @@ export interface components {
             files?: {
                 [key: string]: string;
             };
+            /** @description For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration */
+            gitOpsPath?: string;
             /**
              * @description How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded
              * @enum {string}
@@ -4730,7 +4734,7 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
-            /** @description For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing */
+            /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             path: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */

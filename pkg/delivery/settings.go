@@ -135,3 +135,12 @@ func NewestTag(tags []string, prefix string) (string, int) {
 	}
 	return newest, high
 }
+
+// SettingsGitOpsPath is how a GitOps tool that applies Pacto's release
+// reads the settings Pacto publishes (OCIOps): the operator writes the
+// newest verified declaration to the <deployment>-settings ConfigMap, and a
+// Flux HelmRelease takes its chart values from there, never from Git.
+func SettingsGitOpsPath(namespace, deployment string) string {
+	return "a Flux HelmRelease reads the chart keys from spec.valuesFrom [{kind: ConfigMap, name: " + deployment +
+		"-settings, valuesKey: values.yaml}] in " + namespace + ", which the operator writes from the signed declaration in OCI; Git holds no setting"
+}

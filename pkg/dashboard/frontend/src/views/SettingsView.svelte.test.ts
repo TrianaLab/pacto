@@ -106,17 +106,17 @@ describe('SettingsView', () => {
     expect(by(t, 'settings-published').textContent).toContain('Published and signed');
   });
 
-  it('gitopsOwnedShowsCode: a release Argo CD applies gets its code open and no apply button', async () => {
+  it('gitopsOwnedStillPublishes: a release Argo CD applies names how it reads the values and keeps the apply button', async () => {
     const t = await render({ capabilities: { settingsWrite: true } });
     edit(t, 'replicaCount', '3');
-    blockPlan.mockResolvedValue({ kind: 'settings', declarations: 'ownedBy: Argo CD Application argocd/pacto\nargocd:\n  spec: {}\n', changed: ['replicaCount'],
-      ownedBy: 'Argo CD Application argocd/pacto', intentDigest: 'sha256:g' });
+    blockPlan.mockResolvedValue({ kind: 'settings', declarations: 'replicaCount: 3\n', changed: ['replicaCount'],
+      ownedBy: 'Argo CD Application argocd/pacto', gitOpsPath: 'a Flux HelmRelease reads the chart keys from spec.valuesFrom', intentDigest: 'sha256:g' });
     by(t, 'settings-preview').click();
     await settle();
     expect(by(t, 'settings-gitops').textContent).toContain('Argo CD Application argocd/pacto applies');
-    expect((by(t, 'settings-code') as HTMLDetailsElement).open).toBe(true);
-    expect(by(t, 'settings-declarations').textContent).toContain('argocd:');
-    expect(by(t, 'settings-apply')).toBeNull();
+    expect(by(t, 'settings-gitops').textContent).toContain('published to OCI');
+    expect(by(t, 'settings-gitops').textContent).toContain('spec.valuesFrom');
+    expect(by(t, 'settings-apply')).not.toBeNull();
   });
 
   it('a change of profile says what the next level adds before anything is applied', async () => {

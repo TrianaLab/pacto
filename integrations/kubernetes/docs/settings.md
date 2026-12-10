@@ -41,10 +41,26 @@ applied: the last good one stays and the ConfigMap says why.
 
 ## When Argo CD or Flux applies Pacto
 
-When a GitOps tool applies Pacto's own Helm release, `--detected` lets the
-plan see it. The plan is then the change as code: the values, the keys it
-changes and the Helm, Flux and Argo CD snippets to commit. Publishing it
-writes nothing, so Pacto never fights the tool that owns its release.
+The settings block still wins when a GitOps tool applies Pacto's own Helm
+release: Git holds no setting. `--detected` lets the plan see the tool, and
+the plan and its publish work as above: the declaration is signed into
+`<registry>/pacto-settings` and the operator applies it to the ConfigMap
+`<deployment>-settings`.
+
+The keys the operator cannot apply itself, such as `profile`, reach the
+release through that ConfigMap. Point the Flux HelmRelease at it once:
+
+```yaml
+spec:
+  valuesFrom:
+    - kind: ConfigMap
+      name: pacto-operator-settings
+      valuesKey: values.yaml
+```
+
+Flux reads `valuesFrom` in the HelmRelease's own namespace, so keep the
+HelmRelease in the release namespace. The plan's `gitOpsPath` and the
+ConfigMap's state name the same wiring.
 
 ## History and rollback
 
@@ -53,5 +69,5 @@ published declaration, newest first. To roll back, plan an earlier one again
 with `--start revision:<digest>` and publish that plan: it becomes the next
 `settings-<n>`, naming the digest it restores.
 
-The dashboard's Settings page shows the same form, the plan and the code to
-commit, and keys that need a second person.
+The dashboard's Settings page shows the same form, the plan, its code and
+keys that need a second person.

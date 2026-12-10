@@ -63,14 +63,13 @@ test('a sensitive key needs a second person: the page prepares the decision and 
   await expect(page.getByTestId('settings-apply')).toHaveCount(0);
 });
 
-test('a GitOps-owned release shows the code to commit and no apply button', async ({ page }) => {
+test('a GitOps-owned release still publishes to OCI and names how the tool reads the values', async ({ page }) => {
   await open(page, 'gitops');
   await setValue(page, 'replicaCount', '4');
   await page.getByTestId('settings-preview').click();
   await expect(page.getByTestId('settings-gitops')).toContainText('Argo CD Application argocd/');
-  await expect(page.getByTestId('settings-declarations')).toBeVisible();
-  await expect(page.getByTestId('settings-declarations')).toContainText('helm upgrade');
-  await expect(page.getByTestId('settings-apply')).toHaveCount(0);
+  await expect(page.getByTestId('settings-gitops')).toContainText('spec.valuesFrom');
+  await expect(page.getByTestId('settings-apply')).toBeVisible();
 });
 
 test('a reader reads every setting and changes none', async ({ page }) => {

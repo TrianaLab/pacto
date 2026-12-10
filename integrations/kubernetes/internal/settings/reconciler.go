@@ -9,10 +9,11 @@ See LICENSE file in the project root for full license text.
 // declaration into the operator's own config: the newest declaration in
 // <registry>/pacto-settings that verifies, written to the <deployment>-settings
 // ConfigMap, with the operator Deployment rolled when a key the settings
-// schema marks x-pacto-restart changed. A declaration that does not verify,
-// changes a sensitive key no person signed, or targets a release a GitOps
-// tool applies is never applied: the last good one stays and the ConfigMap
-// says why.
+// schema marks x-pacto-restart changed. A declaration that does not verify
+// or changes a sensitive key no person signed is never applied: the last
+// good one stays and the ConfigMap says why. A release a GitOps tool applies
+// takes its settings the same way (OCIOps): the declaration in OCI wins, and
+// the tool reads the chart keys from the ConfigMap, never from Git.
 package settings
 
 import (
@@ -122,7 +123,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	var was map[string]any
 	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
 	values, tag, changed, why := r.open(ctx, bundle, was)
-	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]), gitopsOwned(deploy))
+	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]))
 	if why != "" {
 		r.write(ctx, deploy, cm, "refused "+digest+": "+why+keep)
 		return nil
@@ -130,7 +131,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	cm.Data = map[string]string{ValuesKey: string(doc)}
 	cm.Annotations = map[string]string{DigestAnnotation: digest, TagAnnotation: tag}
-	if !r.write(ctx, deploy, cm, "applied "+digest+r.levelPending(deploy, values)) {
+	if !r.write(ctx, deploy, cm, "applied "+digest+r.pending(deploy, values)) {
 		return nil
 	}
 	if restart := block.Covered(block.RestartKeys(block.DocumentOf(block.KindSettings)), changed); len(restart) > 0 {
@@ -216,14 +217,21 @@ const chartRef = "oci://ghcr.io/trianalab/charts/pacto-operator"
 // declaration is published: it adopts its own release only through a
 // person, since the values it reads are inferred and an inferred
 // declaration never clears the settings gate. A release a GitOps tool
-// applies is never taken over: its settings are code to commit there.
+// applies is adopted the same way.
 func (r *Reconciler) proposal(deploy *appsv1.Deployment) string {
-	if why := gitopsOwned(deploy); why != "" {
-		return "proposed: no settings declaration is published, and " + why + "; Pacto does not take the release over"
-	}
-	return "proposed: no settings declaration is published, so Pacto does not manage its own release yet. A person adopts the values " +
-		"it runs with by publishing them: pacto block publish settings --detected k8s:" + r.Namespace + "/" + r.Deployment +
+	return "proposed: no settings declaration is published, so Pacto does not manage its own release yet" + gitopsOwned(deploy) +
+		". A person adopts the values it runs with by publishing them: pacto block publish settings --detected k8s:" + r.Namespace + "/" + r.Deployment +
 		" --registry " + cmp.Or(r.Registry, "<registry>")
+}
+
+// pending is, appended to an applied state, what the declaration still
+// needs from whoever applies Pacto's release: how a GitOps tool reads it,
+// else the write level a person raises or lowers with helm.
+func (r *Reconciler) pending(deploy *appsv1.Deployment, values map[string]any) string {
+	if g := gitopsOwned(deploy); g != "" {
+		return g + ": " + core.SettingsGitOpsPath(r.Namespace, r.Deployment)
+	}
+	return r.levelPending(deploy, values)
 }
 
 // levelPending is, appended to an applied state, the write level the
@@ -243,14 +251,13 @@ func (r *Reconciler) levelPending(deploy *appsv1.Deployment, values map[string]a
 		chartRef + " -n " + r.Namespace + " --reuse-values --set profile=" + want
 }
 
-// gitopsOwned is why a release Argo CD or Flux applies takes no settings
-// from Pacto, "" when neither does: the change is code to commit there.
+// gitopsOwned names, as a clause, the GitOps tool that applies Pacto's
+// release, "" when none does.
 func gitopsOwned(deploy *appsv1.Deployment) string {
 	o := workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: deploy.Namespace, Name: deploy.Name,
 		Labels: deploy.Labels, Annotations: deploy.Annotations}
-	switch m := workloadmanager.Detect(o); m.Name {
-	case workloadmanager.ArgoCD, workloadmanager.FluxHelmRelease, workloadmanager.FluxKustomization:
-		return string(refusal.SourceOwnedByParent) + ": " + m.Product + " applies Pacto's release: commit the change there"
+	if m, ok := workloadmanager.GitOps(o); ok {
+		return "; " + m.Product + " applies Pacto's release"
 	}
 	return ""
 }

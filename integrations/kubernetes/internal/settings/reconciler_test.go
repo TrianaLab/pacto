@@ -132,8 +132,8 @@ func settingsOf(t *testing.T, c client.Client) (*corev1.ConfigMap, string) {
 // On a real API server: a person's declaration is applied to the settings
 // ConfigMap; a key the schema marks x-pacto-restart rolls the operator,
 // another key does not; an agent's sensitive change, a declaration no
-// approver signed, an unreadable registry and a release Argo CD applies
-// keep the last good declaration and say why.
+// approver signed and an unreadable registry keep the last good
+// declaration and say why; a release Argo CD applies takes it too.
 func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	c := apiServer(t)
 	ctx := t.Context()
@@ -185,6 +185,15 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	_ = r.Sync(ctx) // the same state is not written again
 	keptB(t, r, c, "an unreadable registry", "unknown:")
 
+	gitopsApplies(t, r, c, n, s)
+}
+
+// gitopsApplies: a release Argo CD applies takes the declaration too
+// (OCIOps): the state names how the tool reads the chart keys, never a Git
+// commit.
+func gitopsApplies(t *testing.T, r *Reconciler, c client.Client, n *newest, s *sigstore) {
+	t.Helper()
+	ctx := t.Context()
 	d := &appsv1.Deployment{}
 	_ = c.Get(ctx, client.ObjectKey{Namespace: "default", Name: "pacto-operator"}, d)
 	d.Annotations = map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:default/pacto-operator"}
@@ -192,7 +201,11 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n", Tag: "settings-3"}), "sha256:d")
-	keptB(t, r, c, "a release Argo CD applies", "SourceOwnedByParent")
+	_ = r.Sync(ctx)
+	if cm, _ := settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:d" || cm.Data[ValuesKey] != "replicaCount: 4\n" ||
+		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:d; Argo CD applies Pacto's release: a Flux HelmRelease reads the chart keys from spec.valuesFrom") {
+		t.Fatalf("a release Argo CD applies: %v %v", cm.Annotations, cm.Data)
+	}
 }
 
 // keptB syncs r and checks declaration sha256:b stays applied and rolled,
@@ -337,8 +350,8 @@ func TestStartSyncsUntilStopped(t *testing.T) {
 
 // TestSettingsReconcilerProposesAdoptingItsOwnRelease: on first start, with
 // no declaration published, the operator publishes nothing and says how a
-// person adopts the values its release runs with; a release Argo CD
-// applies is never taken over; once a declaration was applied, a registry
+// person adopts the values its release runs with, a release Argo CD
+// applies included; once a declaration was applied, a registry
 // that answers none changes nothing.
 func TestSettingsReconcilerProposesAdoptingItsOwnRelease(t *testing.T) {
 	ctx := t.Context()
@@ -358,8 +371,8 @@ func TestSettingsReconcilerProposesAdoptingItsOwnRelease(t *testing.T) {
 	c = fake.NewClientBuilder().WithObjects(argo).Build()
 	r.Reader, r.Writer = c, c
 	_ = r.Sync(ctx)
-	if cm, _ = settingsOf(t, c); !strings.Contains(cm.Annotations[StateAnnotation], "SourceOwnedByParent") ||
-		!strings.HasSuffix(cm.Annotations[StateAnnotation], "Pacto does not take the release over") {
+	if cm, _ = settingsOf(t, c); !strings.Contains(cm.Annotations[StateAnnotation], "; Argo CD applies Pacto's release. A person adopts") ||
+		!strings.HasSuffix(cm.Annotations[StateAnnotation], "pacto block publish settings --detected k8s:default/pacto-operator --registry zot.acme/pacto") {
 		t.Fatalf("argo: %v", cm.Annotations)
 	}
 
