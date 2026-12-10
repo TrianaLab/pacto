@@ -635,6 +635,10 @@
     "cluster",
     "Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised beside the level in the detected ConfigMap."
   ],
+  "self-contracts": [
+    "",
+    "Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off"
+  ],
   "stabilization-window": [
     "2m0s",
     "The stabilization window duration for compliance assertions before they trigger a false condition. Assertions must remain unsatisfied for this entire window before being considered a failure."

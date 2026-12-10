@@ -202,6 +202,9 @@ Controller arguments derived from values
 {{- with .Values.registry }}
 - --registry={{ . }}
 {{- end }}
+{{- with .Values.selfContracts }}
+- --self-contracts={{ . }}
+{{- end }}
 {{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
 - --installation-key-algorithm={{ . }}
 {{- end }}{{ end }}

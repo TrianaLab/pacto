@@ -73,6 +73,17 @@ rules:
     resources: [deployments]
     verbs: [get]
     resourceNames: [{{ include "pacto-operator.fullname" . }}]
+  {{- if .Values.selfContracts }}
+  # Self-observation: the operator applies the Pactos of its own components
+  # here, also under profile observe, whose ClusterRole writes no Pacto.
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: [create]
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: [get, patch, delete]
+    resourceNames: [pacto-operator, pacto-dashboard, pacto-evidence]
+  {{- end }}
   {{- if .Values.registry }}
   # The installation key: the operator creates
   # {{ include "pacto-operator.fullname" . }}-installation-key once and never

@@ -353,8 +353,9 @@ the gauges name every contract and namespace you have bound.
 ## Bind your first contract
 
 A `Pacto` resource points at a contract and at the Service to observe. The
-dashboard the operator just deployed publishes its own contract, so you can bind
-a real one without pushing anything. Save this as `pacto-dashboard.yaml`:
+operator applies one for itself, the dashboard and the Evidence Server, each
+pinned to the bundle of the running version (`selfContracts`; empty turns it
+off). The dashboard's:
 
 ```yaml
 apiVersion: pacto.trianalab.io/v1
@@ -364,25 +365,28 @@ metadata:
   namespace: pacto-operator-system
 spec:
   contractRef:
-    oci: ghcr.io/trianalab/pacto/dashboard-contract
+    oci: ghcr.io/trianalab/pacto/dashboard-contract:3.2.1
   target:
     serviceName: pacto-dashboard
+    workloadRef:
+      name: pacto-dashboard
+      kind: Deployment
 ```
 
 ```bash
-kubectl apply -f pacto-dashboard.yaml
 kubectl get pactos -n pacto-operator-system
 ```
 
 ```text
 NAME              STATUS    SERVICE           VERSION   ERRORS   WARNINGS   LAST RECONCILED   AGE
 pacto-dashboard   Unknown   pacto-dashboard   3.2.1     0        0          19s               30s
+pacto-operator    Unknown   pacto-operator    6.6.0     0        0          19s               30s
 ```
 
-The reference carries no tag, so the operator resolved the highest semver tag
-(`3.2.1`). It snapshotted every tag it saw as an immutable `PactoRevision`
+The operator snapshotted each as an immutable `PactoRevision`
 (`kubectl get pactorevisions -n pacto-operator-system`), observed the Deployment
-and Service behind `pacto-dashboard` and wrote `status.contractStatus`.
+and Service behind it and wrote `status.contractStatus`. Bind your own services
+the same way; a reference with no tag tracks the highest semver tag.
 
 **`Unknown` is the expected first result.** Zero errors
 and zero warnings means nothing contradicted the contract; the operator could

@@ -4,7 +4,8 @@
     "*detection.Detector",
     "*dashboard.Reconciler",
     "*dashboard.FleetReadMinter",
-    "*evidence.Reconciler"
+    "*evidence.Reconciler",
+    "*selfobserve.Observer"
   ],
   "platform": [
     "*idpinstalls.Installer",
@@ -15,6 +16,7 @@
     "*dashboard.FleetReadMinter",
     "*evidence.Reconciler",
     "*installerworkload.Installer",
-    "*nodeagent.Reconciler"
+    "*nodeagent.Reconciler",
+    "*selfobserve.Observer"
   ]
 }

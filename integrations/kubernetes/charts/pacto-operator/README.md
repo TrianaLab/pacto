@@ -557,6 +557,7 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | resources.requests.memory | string | `"128Mi"` | Memory request of the controller |
 | scope | string | `"cluster"` | Where Pacto acts: cluster, or namespace (only controller.watchNamespaces: no ClusterRole, no managed dashboard, no node agent, no Pacto delivery and no namespace created). Combines with any profile level; namespace wins where they disagree. |
 | securityContext | object | `{}` | Container securityContext of the controller (defaults to `global.securityContext`) |
+| selfContracts | string | `"ghcr.io/trianalab/pacto"` | Registry prefix of Pacto's own contract bundles. The operator applies a Pacto in the release namespace for itself, the dashboard and the Evidence Server, each pointing at the bundle of the version that runs (`<selfContracts>/operator-contract`, `dashboard-contract`, `evidence-contract`), so the installation observes its own namespace. Point it at a mirror for an air-gapped install; empty turns it off. |
 | serviceAccount.annotations | object | `{}` | Annotations to add to the ServiceAccount |
 | serviceAccount.automount | bool | `true` | Automount API credentials |
 | serviceAccount.create | bool | `true` | Create a ServiceAccount for the controller |

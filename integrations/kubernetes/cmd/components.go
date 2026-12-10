@@ -11,10 +11,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
@@ -22,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/selfobserve"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -90,6 +93,31 @@ var components = []operatorComponent{
 	{"producer installer", func(fs *flag.FlagSet, o *options) { bindInstallerFlags(fs, &o.producerInstaller) },
 		writing(func(w *wiring) error { return addProducerInstaller(w.mgr, w.o, w.namespace, w.evidenceCfg) })},
 	{"node agent", nil, writing(func(w *wiring) error { return addNodeAgent(w.mgr, w.o, w.namespace) })},
+	{"self-observation", func(fs *flag.FlagSet, o *options) {
+		fs.StringVar(&o.selfContracts, "self-contracts", "",
+			"Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto "+
+				"in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off")
+	}, func(w *wiring) error { return w.mgr.Add(selfObserver(w.mgr.GetClient(), w.o, w.namespace)) }},
+}
+
+// selfObserver is the Observer of the operator's own components. A dev build, a component that is off or an
+// empty --self-contracts leaves its Pacto out (and removes one an earlier start applied).
+func selfObserver(c client.Client, o *options, namespace string) *selfobserve.Observer {
+	ref := func(on bool, repo, tag string) string {
+		if !on || o.selfContracts == "" || tag == "" || tag == "dev" {
+			return ""
+		}
+		return strings.TrimSuffix(o.selfContracts, "/") + "/" + repo + ":" + tag
+	}
+	image, _, _ := strings.Cut(dashboardImage[strings.LastIndex(dashboardImage, "/")+1:], "@")
+	_, dashTag, _ := strings.Cut(image, ":")
+	operator := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	return &selfobserve.Observer{Client: c, Namespace: namespace, Components: []selfobserve.Component{
+		{Service: "pacto-operator", Deployment: operator, Contract: ref(operator != "", "operator-contract", version)},
+		{Service: dashboard.Name, Deployment: dashboard.Name,
+			Contract: ref(o.enableDashboard, "dashboard-contract", dashTag)},
+		{Service: evidence.Name, Deployment: evidence.Name, Contract: ref(o.enableEvidence, "evidence-contract", version)},
+	}}
 }
 
 // writing skips add under profile observe.

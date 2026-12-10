@@ -41,6 +41,14 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
+# -- Registry prefix of Pacto's own contract bundles. The operator applies a
+# Pacto in the release namespace for itself, the dashboard and the Evidence
+# Server, each pointing at the bundle of the version that runs
+# (`<selfContracts>/operator-contract`, `dashboard-contract`,
+# `evidence-contract`), so the installation observes its own namespace. Point
+# it at a mirror for an air-gapped install; empty turns it off.
+selfContracts: ghcr.io/trianalab/pacto
+
 # -- Algorithm of the installation key the operator creates, which signs the
 # target snapshot, the provider adapter's reports and the member link hello:
 # `ed25519` or a post-quantum ML-DSA key (FIPS 204), `mlDsa44`, `mlDsa65`

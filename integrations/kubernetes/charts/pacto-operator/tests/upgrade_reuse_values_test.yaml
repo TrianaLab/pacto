@@ -25,6 +25,8 @@ set:
   fingerprints: null
   # 6.x values carry no clusterInventory key either (514-S5).
   clusterInventory: null
+  # Nor selfContracts (#632): a reused release observes no Pacto of its own.
+  selfContracts: null
 tests:
   - it: should render the 6.x arguments for 6.x default values
     template: templates/deployment.yaml

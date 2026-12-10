@@ -151,6 +151,7 @@ type options struct {
 	dashboardDeclare dashboard.Config
 
 	enableEvidence            bool
+	selfContracts             string // --self-contracts, the registry prefix of Pacto's own bundles
 	evidenceAuto              bool
 	idpRecorder               string
 	idpNamespaceGuard         string
