@@ -25,7 +25,7 @@ await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
 await p.go('#/build/new'); const cards = await p.$$eval('.cf-goal', (L) => L.map((a) => [a.querySelector('b').textContent.trim(), a.querySelector('.more').textContent.trim()]));
-ok(cards.length === 6 && JSON.stringify(menu.slice(0, 6)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 6).every(([l]) => /^(Offer|Add|Control|Start|Let|Connect) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same six verb goals (${menu.map((m) => m[0]).join(', ')})`);
+ok(cards.length === 7 && JSON.stringify(menu.slice(0, 7)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 7).every(([l]) => /^(Offer|Add|Control|Start|Let|Connect) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same seven verb goals, a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from a starter, through plan and publish
 let decisions = 0; const D = async (f) => { decisions++; await f(); await p.waitForTimeout(250); };
@@ -78,7 +78,7 @@ ok(rf, 'refusalSentenceFirst: a plain sentence, then the code, at the field');
 
 // unknownKindNotFallback
 await p.go('#/build/new?goal=nope'); const uk = await p.locator('#app').innerText();
-ok(/nothing called "nope"/.test(uk) && (await p.locator('.cf-goal').count()) === 6, 'unknownKindNotFallback: the goal chooser with a notice');
+ok(/nothing called "nope"/.test(uk) && (await p.locator('.cf-goal').count()) === 7, 'unknownKindNotFallback: the goal chooser with a notice');
 
 // p3: one gate, two rules, on its step
 await fresh('#/build/new?goal=gate&step=1'); await p.click('[data-cfnext="1"]'); await step(2);
@@ -86,7 +86,7 @@ const free = await p.$$eval('[data-cfaddrule]:not([disabled])', (B) => B.map((b)
 for (const t of free) { await p.click(`[data-cfaddrule="${t}"]`); await p.waitForTimeout(150); }
 if (free.includes('approval')) await p.fill('.cf-rule input[aria-label="Who approves"]', 'role:release-manager');
 const total = await p.locator('.cf-total').innerText(); await p.click('main .code-btn'); await p.waitForSelector('pre.codeview'); const code = await p.locator('pre.codeview').innerText(); await p.keyboard.press('Escape');
-ok(free.length === 2 && /2 rules/.test(total) && (code.match(/^kind: policy/gm) || []).length === 2 && /^kind: ladder/m.test(code) && /GateAlreadyOnStep/.test(code), `p3OneGateTwoRules: ${free.join(' + ')}, "${total}", one gate block per rule and the step in the platform map`);
+ok(free.length === 2 && /2 rules/.test(total) && (code.match(/^kind: policy/gm) || []).length === 2 && !/^kind: ladder/m.test(code) && /GateAlreadyOnStep/.test(code), `p3OneGateTwoRules: ${free.join(' + ')}, "${total}", one gate block per rule; the step goes into the shared platform map draft once they publish (#600 M15l)`);
 
 // railSheetOnMobile and the first field at 390
 const m = await open(390, 844);

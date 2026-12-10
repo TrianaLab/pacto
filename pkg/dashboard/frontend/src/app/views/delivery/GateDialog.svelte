@@ -97,7 +97,7 @@
 </script>
 
 {#snippet head()}{#if G}<Gico k={G.type} /> {from && G.type !== 'readiness' ? gateName(G.type) : G.label === G.type ? gateName(G.type) : G.label} <span class="more">{r ? `${from ? `${nm(from)} → ` : 'into '}${r.name}` : `gate · ${gateName(G.type)}`}</span>{:else}Gates on the way into {r?.name ?? ''} <span class="more">from {nm(from)}</span>{/if}{/snippet}
-{#snippet review()}{#if err}<p class="mp-ref" role="alert"><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{err[0]}</b> {err[1]}</p>{/if}<p class="more" role="status">{said}</p>{#if pending}<p class="actions"><a class="btn primary" href="#/build/environments?step=3" data-greview="1" onclick={() => closeDialog()}>{MAP_WORDS.review} <span class="more">{plural(pending, 'change')}</span></a></p>{/if}{/snippet}
+{#snippet review()}{#if err}<p class="mp-ref" role="alert"><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{err[0]}</b> {err[1]}</p>{/if}<p class="more" role="status">{said}</p>{#if pending}<p class="actions"><a class="btn primary" href="#/build/environments?step=3" data-greview="1" onclick={() => closeDialog()}>{MAP_WORDS.review} · {plural(pending, 'change')}</a></p>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
   {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const other = types.filter((t) => !gs.some((x) => x.type === t))}

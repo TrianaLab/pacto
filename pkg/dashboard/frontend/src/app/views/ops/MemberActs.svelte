@@ -18,7 +18,11 @@
   let err = $state<{ code: string; message: string } | null>(null);
   async function approve() {
     busy = true; err = null;
-    try { await api.fleetClusterApprove(uid, 'sha256:' + keyID); forget(); closeDialog(); toast(`${name} approved: Pacto reads the record on its next snapshot.`); }
+    try {
+      await api.fleetClusterApprove(uid, 'sha256:' + keyID); forget(); closeDialog(); toast(`${name} approved: Pacto reads the record on its next snapshot.`);
+      // a pending member goes on to its join, which ends at Joined; a joined one reads again in place
+      if (pending) location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(name); else window.dispatchEvent(new Event('pacto:refresh'));
+    }
     catch (e) { const x = e as Error & { code?: string }; err = { code: x.code || 'Unknown', message: x.message }; } finally { busy = false; }
   }
   const ask = () => { err = null; openDialog({ kind: 'custom', label: `${verb} ${name}`, body: confirm }); };
@@ -26,5 +30,5 @@
 
 {#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<p class="callout err" role="alert"><b class="mono">{err.code}</b> {err.message}</p>{/if}
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>
-  <p class="more">A person signs it; agents never approve.</p><div class="actions"><button type="button" class="btn primary" data-clsign="1" disabled={busy} onclick={approve}>{verb} and sign</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
+  <p class="more">A person signs it; agents never approve.</p><div class="actions"><button type="button" class="btn primary" data-clsign="1" data-confirm="1" disabled={busy} onclick={approve}>{verb} and sign</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
 <span class="mem-acts">{#if canApprove}<button type="button" class="btn{pending ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</button>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs)]} /></span>{/if}</span>

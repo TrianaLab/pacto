@@ -45,7 +45,7 @@
   const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
   const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
   // an old ?approve=<name> link opens that member's zoom, where its one lifecycle is (MemberActs)
-  $effect(() => { const a = p.get('approve'); if (a) location.replace(wq('#/sources', { approve: '', focus: 'cl:' + a })); });
+  $effect(() => { const a = p.get('approve'); if (a) location.replace(wq('#/sources', { approve: '', focus: 'src:cl:' + a })); });
   const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
   // a federated installation's name, without the source kind its instance carries
   const fedName = (n: string) => n.replace(/^pacto-installation:/, '');

@@ -23,7 +23,7 @@ const meta = { asOf: '2026-12-10T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }] }] }] };
 // the published platform map with what the read alone does not carry: limits, interfaces and the cap on temporary environments
-const DOC = { maxLifetime: '14d', environments: [{ name: 'dev' }, { name: 'prod', interfaces: { postgresql: 'pg' }, limits: { defaultDeny: true, nodeSelector: { pool: 'a' }, resourceQuota: { hard: { 'requests.cpu': '8' } } } }], ladders: [] };
+const DOC = { maxLifetime: '14d', environments: [{ name: 'dev' }, { name: 'prod', upstreams: ['dev'], interfaces: { postgresql: 'pg' }, limits: { defaultDeny: true, nodeSelector: { pool: 'a' }, resourceQuota: { hard: { 'requests.cpu': '8' } } } }], ladders: [] };
 const map = (): NonNullable<PlatformMap> => ({ ...mapOf(ENV as never), doc: DOC });
 
 describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {

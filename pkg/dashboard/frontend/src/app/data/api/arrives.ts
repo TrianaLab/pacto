@@ -377,18 +377,19 @@ export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
 const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
-// The published entry of an environment in the platform map, without the name and offerings the draft writes itself
+// The published entry of an environment in the platform map, without what the draft writes itself: its name, its
+// offerings and its upstreams (the promotion order the ladders' paths give; a published list would contradict a reorder,
+// LadderNotLinear)
 export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): Record<string, unknown> | undefined {
   const e = (m.doc?.environments as Record<string, unknown>[] | undefined)?.find((x) => x?.name === slugName(name));
   if (!e) return undefined;
-  const { name: _n, offerings: _o, ...rest } = e; void _n; void _o; return Object.keys(rest).length ? rest : undefined;
+  const { name: _n, offerings: _o, upstreams: _u, ...rest } = e; void _n; void _o; void _u; return Object.keys(rest).length ? rest : undefined;
 }
 export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   // what the draft does not change is written as published: an environment's limits and interfaces, and maxLifetime
   const ml = d && d.maxLifetime !== undefined ? d.maxLifetime : (m.doc?.maxLifetime as string | undefined);
-  // ponytail: a published upstreams list keeps the names it was published with; a rename in the draft does not rewrite it
   const extra = (r: Rung) => { const e = d?.envs.find((x) => x.id === r.id); return e && 'doc' in e ? e.doc : docEnv(m, r.name); };
   return {
     ...(ml ? { maxLifetime: ml } : {}),

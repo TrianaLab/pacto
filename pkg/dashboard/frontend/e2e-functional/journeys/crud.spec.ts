@@ -441,7 +441,7 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 
 test.describe('CRUD: clusters and members', () => {
   // one member lifecycle on the cluster page and the Data sources zoom alike (#600 M15l)
-  for (const at of ['#/clusters/eu-prod', '#/sources?focus=cl:eu-prod']) {
+  for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
     test(`[UC-ADD-CLUSTER] edge: Re-approve on a member signs the approval as you, the command beside it (${at})`, async ({ page }) => {
       await open(page, at);
       await view(page).locator('[data-clact="approve"]').click();
@@ -454,7 +454,7 @@ test.describe('CRUD: clusters and members', () => {
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
       await open(page, at);
-      await view(page).locator('[data-clact="remove"] button').click();
+      await view(page).locator('[data-clact="remove"] [data-del]').click();
       await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
       await closes(page);
     });

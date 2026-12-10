@@ -659,7 +659,7 @@ crud:
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
       # Approve on a pending member, the one member lifecycle its cluster page and the Data sources zoom share (#600 M15l)
-      dashboard: {route: "#/sources?focus=cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
+      dashboard: {route: "#/sources?focus=src:cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: Add a cluster gives the install command"
     read:
       api: get-fleet-clusters
