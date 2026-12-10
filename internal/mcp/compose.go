@@ -47,6 +47,9 @@ type Modes struct {
 	// SessionID, when set, is the id of the one HTTP session this server
 	// answers: the session guard picks it before the session opens.
 	SessionID string
+	// ToolGrant, when set, narrows each caller to the tools the
+	// agent-access grant that names them lists (ToolNotGranted).
+	ToolGrant ToolGrant
 	// publish is set by NewPublishServer, the one server that serves it.
 	publish bool
 }
@@ -136,6 +139,9 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	server = newBareServer(version, opts)
 	serveRemote(server, m.Transport)
+	if m.ToolGrant != nil {
+		server.AddReceivingMiddleware(grantedTools(m.ToolGrant))
+	}
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))

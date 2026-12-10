@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,12 +17,14 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
@@ -386,6 +389,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 	}
 	// This path always answers over HTTP.
 	rm.modes.Transport = "http"
+	rm.modes.ToolGrant = agentAccessGrant(flagString(cmd)("agent-access"))
 	rm.authoring = remoteAuthoring(svc)
 	if rm.delivery != nil {
 		policy := rm.delivery(nil) // only its trust and policy namespace are read
@@ -638,5 +642,29 @@ func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot strin
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
 			ServedVersions: versions, Members: members, PeerStages: peers, TrustedRoot: trustedRoot, Provisioned: provisioned,
 			ClusterID: clusterID, Namespaces: namespaces}).CheckOfferings()
+	}
+}
+
+// agentAccessGrant is /mcp's ToolGrant over the agent-access grant the
+// operator applied from OCI, mounted at path ("" governs nobody). It is read
+// on every request, so a newer grant narrows at once. A missing file is no
+// grant; a grant that cannot be read governs every caller with no tool.
+func agentAccessGrant(path string) pactomcp.ToolGrant {
+	if path == "" {
+		return nil
+	}
+	return func(ctx context.Context) ([]string, bool) {
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false
+		}
+		var values map[string]any
+		if err == nil {
+			err = yaml.Unmarshal(raw, &values)
+		}
+		if err != nil {
+			return nil, true
+		}
+		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx))
 	}
 }

@@ -1228,6 +1228,7 @@ pacto dashboard [sources...] [flags]
 **Flags:**
 
 ```
+      --agent-access string               with --mcp: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists (also PACTO_DASHBOARD_AGENT_ACCESS)
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --allowed-hosts strings             with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
@@ -3301,6 +3302,7 @@ pacto mcp [bundle-ref] [flags]
 
 ```
       --adapter-silence duration             read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
+      --agent-access string                  over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists
       --allow-self-api[=true|false]          generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's
       --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
       --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)

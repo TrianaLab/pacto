@@ -285,6 +285,7 @@ CallFailed
 CursorExpired
 CursorInvalid
 FeedbackRateLimited
+ToolNotGranted
 FederationCycle
 FederationDepthExceeded
 ALLOWED_LIST_UNCHECKED

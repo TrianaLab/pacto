@@ -122,3 +122,13 @@ func listOf(v any) []string {
 	}
 	return out
 }
+
+// AgentAccessTools is the tools the applied grant values let user call
+// over MCP, and whether the grant names user at all: an identity it names
+// calls only its tools, and a caller it does not name is no concern of it.
+func AgentAccessTools(values map[string]any, user string) ([]string, bool) {
+	if user == "" || !slices.Contains(listOf(values["identities"]), user) {
+		return nil, false
+	}
+	return listOf(values["tools"]), true
+}

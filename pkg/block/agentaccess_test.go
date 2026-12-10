@@ -56,3 +56,20 @@ func TestAgentAccessBindings(t *testing.T) {
 		t.Fatal("a grant with no identity binds nothing")
 	}
 }
+
+// TestAgentAccessToolsNarrowOnlyTheNamedIdentities: an identity the grant
+// names calls only its tools; anyone else is not the grant's to narrow.
+func TestAgentAccessToolsNarrowOnlyTheNamedIdentities(t *testing.T) {
+	grant := map[string]any{"identities": []any{"agent@acme.io"}, "tools": []any{"pacto_fleet_get", "pacto_block_plan"}}
+	if tools, governed := AgentAccessTools(grant, "agent@acme.io"); !governed || len(tools) != 2 || tools[1] != "pacto_block_plan" {
+		t.Fatalf("named identity: %v %v", tools, governed)
+	}
+	for _, user := range []string{"alice@acme.io", ""} {
+		if _, governed := AgentAccessTools(grant, user); governed {
+			t.Fatalf("%q is not named, yet governed", user)
+		}
+	}
+	if _, governed := AgentAccessTools(nil, "agent@acme.io"); governed {
+		t.Fatal("no grant governs nobody")
+	}
+}

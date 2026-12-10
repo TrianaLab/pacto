@@ -234,6 +234,10 @@ func (w *wiring) addDashboard() error {
 	if w.detector != nil {
 		dashCfg.DetectedConfigMap = w.detector.Name
 	}
+	// The agent-access reconciler runs under the same conditions (addAgentAccess).
+	if d := os.Getenv("OPERATOR_DEPLOYMENT_NAME"); o.registry != "" && d != "" && !o.readOnly() {
+		dashCfg.AgentAccessConfigMap = d + "-agent-access"
+	}
 	dashCfg.Auth.ExtraScopes = o.dashboardExtraScopes
 	if err := dashCfg.Validate(); err != nil {
 		return fmt.Errorf("invalid dashboard configuration: %w", err)
