@@ -41,6 +41,10 @@
 #   5. argo_tracked: once ledger's XR carries an Argo CD tracking id, an
 #      approved update is left alone ("managed by Argo CD") and the XR spec
 #      stays;
+#  12. earned_production: payroll runs in production on a Stage with every
+#      autonomy a service can earn (autonomous, approval.always off); its
+#      provision Operation is still Held for a person, it is in carol's
+#      pacto delivery inbox and no XR is written;
 #  10. adapter_provision: orders consumes postgres-adapted, an offering that
 #      implements the postgres interface (core storageGi, its XRD the fixture
 #      XRD) through the adapter e2e (target XPostgreSQL, classes small and
@@ -179,6 +183,11 @@ apiVersion: v1
 kind: Secret
 metadata: {name: apps-orders, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
 stringData: {name: orders, type: oci, url: "oci://${REG_HOST}/acme/apps/orders", insecureOCIForceHttp: "true"}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: apps-payroll, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
+stringData: {name: payroll, type: oci, url: "oci://${REG_HOST}/acme/apps/payroll", insecureOCIForceHttp: "true"}
 YAML
 infra "roll out Argo CD's repo server" kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s
 infra "roll out Argo CD's controller" kubectl -n "$ARGO_NS" rollout status statefulset/argocd-application-controller --timeout=300s
@@ -223,9 +232,9 @@ ADAPTED_REF="oci://$REG_HOST/acme/postgres-adapted@$ADAPTED_DIGEST"
 # $WORK/NAME-VERSION: with STORAGE_GI it consumes the offering USE (default
 # xpostgresql) small, pinned by digest (USE_REF, default $OFFERING_REF), and
 # with STAGING_GI its staging values set storageGi; with neither it uses no
-# offering.
+# offering. ENVS replaces the environments line (staging alone).
 consumer() {
-  local d="$WORK/$1-$2" uses="" env="environments: [{name: staging}]" use="${USE:-xpostgresql}"
+  local d="$WORK/$1-$2" uses="" env="${ENVS:-environments: [{name: staging}]}" use="${USE:-xpostgresql}"
   mkdir -p "$d/environments"
   if [ -n "${3:-}" ]; then
     uses="dependencies:
@@ -258,7 +267,8 @@ YAML
   echo "$d"
 }
 # manifests NAME VERSION CONTRACT_REF — the Deployment of NAME and its Pacto,
-# labelled with the staging environment, as a tarball; prints its path.
+# labelled with the environment PACTO_ENV (default staging), as a tarball;
+# prints its path.
 manifests() {
   local tree tgz
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
@@ -277,7 +287,7 @@ YAML
   cat > "$tree/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: ${PACTO_ENV:-staging}}}
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$3"}
@@ -318,6 +328,9 @@ done
 # orders consumes postgres-adapted, which provisions through the adapter.
 C_orders_1_0_0="oci://$REG_HOST/acme/orders@$(bundle "$(USE=postgres-adapted USE_REF="$ADAPTED_REF" consumer orders 1.0.0 20)" orders:1.0.0)"
 artifact orders 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_orders_1_0_0" >/dev/null
+# payroll declares production too and consumes xpostgresql there (STEP 12).
+C_payroll_1_0_0="oci://$REG_HOST/acme/payroll@$(bundle "$(ENVS="environments: [{name: staging}, {name: production}]" consumer payroll 1.0.0 20)" payroll:1.0.0)"
+PACTO_ENV=production artifact payroll 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_payroll_1_0_0" >/dev/null
 KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
 "$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" -attester "$ATTESTER_SUBJECT" \
@@ -327,7 +340,7 @@ mkdir -p "$KEYDIR"
   || fail "signing the deploy artifacts of invoices, the two offerings, the interface and the adapter, and attesting the adapter's proof, failed"
 # release VERSION — tag the deploy artifact of invoices VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
-pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0 and orders 1.0.0"
+pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0, orders 1.0.0 and payroll 1.0.0"
 
 section "helm install pacto: profile platform, its Flux and Crossplane, the Evidence Server and the recorder"
 RECORDER_KEY="$KEYDIR/recorder.pem"
@@ -615,6 +628,47 @@ left_alone() { kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'led
 eventually 60 left_alone || fail "the adapter did not report ledger-database-staging managed by Argo CD: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=50)"
 always 10 storage_is ledger-database-staging 20 || fail "the adapter changed the Argo CD-tracked XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
 pass "the approved update $L2 left the Argo CD-tracked XR at 20Gi: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'managed by Argo CD' | tail -1)"
+
+section "STEP 12 (earned_production): an earned service's production provision still waits for a person"
+# payroll-production holds every autonomy a service can earn: autonomous
+# with approval.always off, which the service-wide raise never grants a
+# production Stage. Production provisioning asks a person whatever the level.
+kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: payroll, labels: {delivery.pacto.trianalab.io/apply-ref: payroll-production}}
+spec:
+  project: default
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/payroll", targetRevision: "1.0.0", path: .}
+  destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
+  syncPolicy: {automated: {}}
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: payroll-production}
+spec:
+  service: {name: payroll}
+  environment: production
+  applyRef: {kind: Application, name: payroll}
+  workload: {kind: Deployment, name: payroll}
+  startLevel: autonomous
+YAML
+payroll_evaluated() { [ "$(kubectl -n "$APP_NS" get pacto payroll -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "$(digest_of "$C_payroll_1_0_0")" ]; }
+eventually 120 payroll_evaluated || fail "the payroll Pacto Argo CD applied never evaluated payroll 1.0.0: $(kubectl -n "$APP_NS" get pacto payroll -o jsonpath='{.status}' 2>&1)"
+PP="$(wait_prov payroll-production "$C_payroll_1_0_0")"
+kubectl -n "$APP_NS" get stage payroll-production -o json | jq -e '.status.level == "autonomous" and (.spec.approval.always // false) == false' >/dev/null \
+  || fail "payroll-production is not autonomous with approval.always off: $(kubectl -n "$APP_NS" get stage payroll-production -o json | jq -c '{level: .status.level, approval: .spec.approval}')"
+eventually 60 held "$APP_NS" "$PP" || fail "$PP was never held: $(field "$APP_NS" "$PP" phase) $(plan_of "$PP")"
+kubectl -n "$APP_NS" get operation "$PP" -o json | jq -e '.status.plan.floor.human == true and (.status.plan.question | contains("production is production"))
+  and (.status.plan.provision.changes | any(.action == "create" and .name == "payroll-database-production"))' >/dev/null \
+  || fail "$PP does not ask a person because production is production: $(plan_of "$PP")"
+# carol_inbox — carol's pacto delivery inbox in $APP_NS, as JSON.
+carol_inbox() { reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery inbox -n "$APP_NS" --output-format json 2>&1; }
+in_inbox() { carol_inbox | jq -e --arg op "$PP" '.held | any(.name == $op)' >/dev/null 2>&1; }
+eventually 60 in_inbox || fail "$PP is not in carol's pacto delivery inbox: $(carol_inbox | head -c 600)"
+no_xr() { held "$APP_NS" "$PP" && [ -z "$(xr payroll-database-production)" ]; }
+always 10 no_xr || fail "$PP left Held or the XR payroll-database-production was written: $(field "$APP_NS" "$PP" phase)"
+pass "$PP is Held for a person on autonomous payroll-production and waits in carol's inbox: $(field "$APP_NS" "$PP" question)"
 
 section "STEP 10 (adapter_provision): orders consumes postgres-adapted, which provisions through the adapter e2e"
 kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
