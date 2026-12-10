@@ -177,8 +177,8 @@ finding. The control that bounds it is named.
 
 The maintainer delegated release C to the orchestrator until 2026-12-09.
 The orchestrator ran the audit, its fix phases and PR #648 under that
-delegation. The sign-off block below is left for the maintainer.
+delegation. The maintainer signed off on 2026-12-09.
 
 ## Sign-off
 
-Signed off by: ______ Date: ______ Commit: ______
+Signed off by: Eduardo Díaz Asencio Date: 2026-12-09 Commit: 1c8b47135
