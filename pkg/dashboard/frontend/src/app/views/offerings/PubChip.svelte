@@ -9,4 +9,4 @@
   const signer = $derived(o.requestable && o.pub && o.pub !== o.owner ? who : '');
 </script>
 
-{#if o.prov === 'inferred'}<span class="tag dash">inferred</span>{:else}<span class="tag" data-tour={signer ? 'offering-pub' : undefined} title={signer ? `Signed by ${o.pub}` : 'Who signed it is not visible to you'}>declared{o.owner ? `, owner ${o.owner}` : !signer && o.pub ? `, owner ${o.pub}` : ''}{signer ? ` · signed by ${signer}` : ''}</span>{/if}
+{#if o.prov === 'inferred'}<span class="tag dash">inferred</span>{:else if signer}<span class="tag" data-tour="offering-pub" title="Signed by {o.pub}">declared{o.owner ? `, owner ${o.owner}` : ''} · signed by {signer}</span>{:else}<span class="tag" title="Who signed it is not visible to you">declared{o.owner ? `, owner ${o.owner}` : o.pub ? `, owner ${o.pub}` : ''}</span>{/if}
