@@ -8,23 +8,30 @@ export const DIM: Record<string, [dim: string, label: string]> = {
   undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
   stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
   lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
+  vulnerability: ['security', 'No open vulnerability'],
 };
 export const svcOf = (it: AttItem) => it.service || it.entity?.parentService || it.entity?.label || it.label;
-export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
+// an item about an entity that is no service (an external system, a source, a cluster) opens a drill keyed by its kind
+// and key (ent:<kind>:<key>), so its findings are read by that key and never matched by a name another entity shares
+const SVC_KINDS = new Set(['service', 'target', 'revision']);
+export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComponent(key)}`;
+export const itemPk = (it: AttItem) => (!it.service && it.entity?.kind && !SVC_KINDS.has(it.entity.kind) ? entPk(it.entity.kind, it.entity.key)
+  : it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 
-export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery';
+export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery' | 'security';
 
 // the finding catalog: every attention category the server sends (ProductAttentionItem.category) and its family
 export const FAMILY: Record<AttItem['category'], Family> = {
   lifecycle: 'lifecycle', 'out-of-range': 'range', undeclared: 'range', unresolved: 'range',
   unowned: 'ownership', 'non-compliant': 'compliance', invalid: 'compliance', 'cross-environment': 'compliance',
   readiness: 'readiness', health: 'health', stale: 'evidence', unknown: 'evidence', knowledge: 'knowledge',
-  cluster: 'cluster', provisioning: 'delivery', 'golden-path': 'delivery', adoption: 'delivery',
+  cluster: 'cluster', provisioning: 'delivery', 'golden-path': 'delivery', adoption: 'delivery', vulnerability: 'security',
 };
 // what each family is about, in a reader's words: the heading over the cause
 export const FAMILY_TITLE: Record<Family, string> = {
   lifecycle: 'A provider it uses is being retired', range: 'A dependency does not fit', ownership: 'Nobody owns it',
   compliance: 'What runs or what is declared is wrong', readiness: 'It is not ready for production', health: 'Its health check fails',
   evidence: 'Pacto cannot confirm it', knowledge: 'Its contract leaves something out', cluster: 'A cluster needs attention', delivery: 'Its delivery needs attention',
+  security: 'It runs a version with an open vulnerability',
 };
 

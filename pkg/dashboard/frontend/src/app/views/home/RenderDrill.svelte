@@ -7,9 +7,9 @@
   // evidence, next step, fix and Agent prompt; selecting another finding (?df=) opens its cause instead. The drill is a
   // panel sized to its content; full screen is a choice.
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
-  import { withQ, pathOf, G, plural, compact } from '../../kit/kit.ts';
+  import { withQ, pathOf, G, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
+  import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
   import DrillCause from './DrillCause.svelte';
   import { causeOf, worstFirst } from './cause.ts';
   import { nav, ui } from '../../ui.svelte.ts';
@@ -22,8 +22,10 @@
   const p = $derived((nav.hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const key = $derived(p.get('drill') || '');
   // the service's own findings once read; until then (or if the read fails) the page's
-  const svc0 = $derived(key.split(':')[1] || '');
-  const ownL = latest(() => (svc0 ? drillAttention(svc0) : null), () => svc0);
+  // an entity that is no service (ent:<kind>:<key>) reads its own findings by kind and key
+  const ent0 = $derived(key.startsWith('ent:') ? key : '');
+  const svc0 = $derived(ent0 ? '' : key.split(':')[1] || '');
+  const ownL = latest(() => { if (ent0) { const [, k, x] = ent0.split(':'); return x ? drillEntAttention(k, decodeURIComponent(x)) : null; } return svc0 ? drillAttention(svc0) : null; }, () => ent0 || svc0);
   const own = $derived(ownL.value ? ownL.value.items ?? [] : null);
   const findsR = latest(() => (own ? drillFindings(own) : null), () => own);
   const finds = $derived(findsR.value ?? []);
@@ -37,7 +39,8 @@
   const df = $derived(Math.max(0, +(p.get('df') || 0) || 0));
   let full = $state(false);
   const FT: Record<string, string> = { error: 'err', warning: 'warn' };
-  const nbR = latest(() => (M?.svc ? drillNeighborhood(M.svc) : null), () => M?.svc);
+  // an external system's callers come from its neighbourhood; a source has none to read
+  const nbR = latest(() => (M?.ent ? (M.ent.kind === 'external' ? drillNeighborhood(M.ent.key, 'external') : null) : M?.svc ? drillNeighborhood(M.svc) : null), () => (M?.ent ? M.ent.kind + M.ent.key : M?.svc));
   const nb = $derived(nbR.value ?? null);
   const nbErr = $derived(nbR.error !== undefined);
 
@@ -46,16 +49,16 @@
   const domsR = latest(() => (key ? drillDomains().then((a) => (a.groups ?? []).filter((g) => g.kind !== 'external' && g.services > 0).map((g): Dom => ({ key: g.key, name: g.label || g.key, n: g.services, err: g.attention.errors }))) : null), () => !!key);
   const doms = $derived(domsR.error !== undefined ? [] : (domsR.value ?? null));
   const stR = latest(() => {
-    const s = M?.svc;
+    const s = M?.ent ? '' : M?.svc;
     return s ? drillStages(s).then((r) => (r.environments ?? []).filter((e) => e.service === s).map((e) => ({ label: `Stage ${e.namespace}/${e.stage}`, sub: [e.environment, e.version].filter(Boolean).join(' · '), href: `#/stages/${encodeURIComponent(s)}/${encodeURIComponent(e.environment)}` }))) : null;
-  }, () => M?.svc);
+  }, () => (M?.ent ? '' : M?.svc));
   const stages = $derived(stR.value ?? null);
   const stErr = $derived(stR.error !== undefined);
   const domHi = $derived(nb?.focusService ? (nb.focusService.businessDomain || (nb.focusService.businessDomainUnknown ? '(unknown)' : '(none)')) : '');
   const bubMax = $derived(Math.max(1, ...(doms ?? []).map((d) => d.n)));
   const TONE: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
   const worst = $derived(M?.items.some((i) => i.severity === 'error') ? 'err' : M?.items.length ? 'warn' : 'unknown');
-  const title = $derived(M ? (M.items.length ? `Why does ${M.svc} show ${G[worst]} on ${M.label}?` : `Pacto has no open finding for ${M.svc} on ${M.label}`) : 'Pacto cannot read this drill');
+  const title = $derived(M ? (M.ent ? (M.items.length ? `Why does ${M.svc} need attention?` : `Pacto has no open finding for ${M.svc}`) : M.items.length ? `Why does ${M.svc} show ${G[worst]} on ${M.label}?` : `Pacto has no open finding for ${M.svc} on ${M.label}`) : 'Pacto cannot read this drill');
   const callers = $derived((nb?.edges ?? []).filter((e) => e.to?.label === M?.svc && e.relation === 'dependency').map((e) => e.from));
   const owner = $derived(nb?.focusService?.owner || M?.items[0]?.entity?.owner || '');
   const LEVELS: Record<string, { crumb: string; dir?: 'in' | 'out' }> = { fleet: { crumb: 'fleet' }, svc: { crumb: '' }, finding: { crumb: 'the cause', dir: 'in' }, reach: { crumb: 'what it affects', dir: 'out' } };
@@ -73,7 +76,8 @@
   const node = (r: { label: string; href?: string; owner?: string }, edge: FocusNode['edge'], tone = 'none'): FocusNode => ({ label: r.label, sub: r.owner ? `owner ${r.owner}` : undefined, href: svcLink({ name: r.label }), tone, edge });
   const spec = $derived.by((): FocusSpec | null => {
     if (!M) return null;
-    const center = { label: M.svc, sub: `${M.label}: ${M.items.length ? 'no' : 'unknown'}`, tone: worst, href: svcLink({ name: M.svc }) };
+    const ENT: Record<string, string> = { external: 'ext', source: 'src', repository: 'src', offering: 'off' };
+    const center = M.ent ? { label: M.svc, sub: `${M.ent.kind}: ${plural(M.items.length, 'finding')}`, tone: worst, href: M.ent.kind === 'repository' ? '#/repositories' : detailHref(ENT[M.ent.kind] ?? 'src', M.ent.key) } : { label: M.svc, sub: `${M.label}: ${M.items.length ? 'no' : 'unknown'}`, tone: worst, href: svcLink({ name: M.svc }) };
     if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(items.filter((i) => i.severity === 'error').length, 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
@@ -101,8 +105,8 @@
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
    <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>
-    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${plural(M.items.length, 'finding')}, each with its cause, its evidence and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p>{#if M.items.length}<div class="dcauses">{#if runtime}{#each finds as f, i (i)}<DrillCause it={M.items[0]} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} />{/each}{:else}{#each M.items as it, i (i)}<DrillCause {it} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} />{/each}{/if}</div>{/if}
+    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${plural(M.items.length, 'finding')}, each with its cause, its evidence and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p>{#if M.items.length}<div class="dcauses">{#if runtime}{#each finds as f, i (i)}<DrillCause it={M.items[0]} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{:else}{#each M.items as it, i (i)}<DrillCause {it} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{/if}</div>{/if}
     {:else if cur === 'svc'}<p class="lede">{runtime ? `${plural(finds.length, 'conformance check')} fail${finds.length === 1 ? 's' : ''}.${finds.length > 1 ? ' The first is open beside the drawing; select another check to open its cause.' : ''}` : M.items.length ? `${plural(M.items.length, 'finding')} fail${M.items.length === 1 ? 's' : ''}.${M.items.length > 1 ? ' The worst is open beside the drawing; select another to open its cause.' : ''}` : 'No finding is open; a source that does not answer stays unknown.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>
-     <div class="dgrid"><div class="dfig">{#if spec}<Focus {spec} {dp} fit />{/if}{#if ev}<Focus spec={ev} fit />{/if}</div>{#if sel}<DrillCause it={sel} edges={nb?.edges ?? []} {callers} {nbErr} find={selFind} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} drawEvidence={false} />{/if}</div>
+     <div class="dgrid"><div class="dfig">{#if spec}<Focus {spec} {dp} fit />{/if}{#if ev}<Focus spec={ev} fit />{/if}</div>{#if sel}<DrillCause it={sel} edges={nb?.edges ?? []} {callers} {nbErr} find={selFind} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} drawEvidence={false} />{/if}</div>
     {:else}<p class="lede">{cur === 'reach' ? `${plural(callers.length, 'service')} call${callers.length === 1 ? 's' : ''} ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}${stErr ? '; its Stages are unknown' : stages?.length ? `; ${plural(stages.length, 'Stage')} deliver${stages.length === 1 ? 's' : ''} it` : stages ? '; Pacto sees no Stage of it' : ''}.` : domHi ? `The problem sits in the ${doms?.find((d) => d.key === domHi)?.name ?? domHi} domain. Each disc is a domain sized by its services; ✕ counts its errors.` : 'Select the service to zoom in.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if cur === 'fleet' && doms?.length}<div class="bubs">{#each doms as b (b.key)}{@const hi = b.key === domHi}{#snippet inner()}<span class="disc" style="--s:{(40 + Math.sqrt(b.n / bubMax) * 70).toFixed(0)}px">{compact(b.n)}</span><span class="cn">{b.name}</span>{#if b.err}<span class="pill e">✕ {b.err}</span>{/if}{#if hi}<span class="here">the problem is here</span>{/if}{/snippet}{#if hi}<a class="bub hi" href={dpHref(dp.concat('svc'))}>{@render inner()}</a>{:else}<span class="bub">{@render inner()}</span>{/if}{/each}</div>{/if}{#if spec && !(cur === 'fleet' && doms?.length)}<Focus {spec} {dp} fit />{/if}{/if}
     <p class="more dhint">Select a finding to open its cause. + and − move one level; Escape steps back to where you started, then closes.</p></div></div></div>{/if}</div>

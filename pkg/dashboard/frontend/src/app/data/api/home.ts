@@ -254,8 +254,16 @@ export function problemsOf(items: AttItem[]): Problem[] {
 // (an undeclared call and a contract gap open the service's dependency and completeness findings)
 const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 'knowledge' };
 const STRIP: Record<string, string[]> = { deps: ['deps', 'lifecycle'], contract: ['contract', 'readiness'], runtime: ['runtime', 'evidence'] };
-export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
+export type DrillMatch = { svc: string; dim: string; label: string; items: AttItem[]; ent?: { kind: string; key: string } };
+export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
   const [type, s0, d0] = key.split(':');
+  // an entity that is no service (ent:<kind>:<key>): its own findings, by kind and key
+  if (type === 'ent') {
+    const k = s0 && d0 ? decodeURIComponent(d0) : '';
+    if (!k) return null;
+    const hit = items.filter((it) => it.entity?.kind === s0 && it.entity.key === k);
+    return { svc: hit[0]?.entity?.label || k, dim: '', label: 'its findings', items: hit, ent: { kind: s0, key: k } };
+  }
   // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
   if (!['checks', 'range', 'undecl', 'gap'].includes(type) || !svc) return null;
@@ -269,6 +277,8 @@ export function drillItems(key: string, items: AttItem[]): { svc: string; dim: s
 // The drill reads its own service's attention, not the page's: a drill opened from a link can name a service outside the
 // page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>")
 // drill does; a target Pacto cannot read adds none.
+// drillEntAttention: the findings of an entity that is no service, read by its kind and key (fleet-attention kind/key)
+export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 export async function drillAttention(svc: string) {
   // a service in a domain is keyed <domain>/<name>: the name resolves to its key first
   const r = await resolve('service', svc).catch(() => null);
@@ -290,7 +300,7 @@ export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
 // (its impactLevel): the domain map and the delivery environments, each read once per snapshot
 export const drillDomains = () => cached('drill:dom', () => api.fleetMap({ groupBy: 'domain' }));
 export const drillStages = (svc: string) => readEnvironments({ service: svc });
-export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
+export const drillNeighborhood = (svc: string, kind = 'service') => cached(`drill:nb:${kind}:${svc}`, () => api.fleetNeighborhood({ kind: kind as never, key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index ──
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under its

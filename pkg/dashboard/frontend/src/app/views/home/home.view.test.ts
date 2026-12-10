@@ -139,7 +139,7 @@ describe('Home', () => {
     ] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
-    expect(c.querySelector('.dc-why')?.textContent).toBe('Orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
+    expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
     expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in orders's contract to accept 17.0.0, then run pacto ci.");
     expect(c.querySelector('.dc-acts a')?.getAttribute('href')).toBe('#/services/orders/contract');
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();

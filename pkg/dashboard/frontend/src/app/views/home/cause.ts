@@ -5,6 +5,7 @@
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
+import { plural } from '../../kit/kit.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };
@@ -13,31 +14,55 @@ export type Cause = { family: Family; title: string; sentence: string; code: str
 
 // the successor a provider's lifecycle names, as a reader says it: oci://…/postgresql:17.0.0 is "postgresql 17.0.0"
 export const refName = (ref: string) => { const last = ref.replace(/^oci:\/\//, '').split('/').pop() || ref; const i = last.search(/[:@]/); if (i < 0) return last; const v = last.slice(i + 1); return `${last.slice(0, i)} ${v.startsWith('sha256:') ? v.slice(0, 19) : v}`; };
-// the provider a dependency finding names: the edge from the service to the one its label or reason names
+// the provider a dependency finding names: the edge from the service to the provider the item names by key (the key the
+// fleet graph uses, so an inferred provider's undeclared call finds its edge), else by the name its label or reason says
 function providerEdge(it: AttItem, edges: Edge[]): Edge | undefined {
-  const s = svcOf(it), text = `${it.label} ${it.reason}`;
-  const out = edges.filter((e) => e.from?.label === s && e.relation === 'dependency' && e.to?.label && e.to.label !== s);
-  return out.filter((e) => text.includes(e.to.label)).sort((a, b) => b.to.label.length - a.to.label.length)[0];
+  const s = svcOf(it), pk = it.provider?.key;
+  const out = edges.filter((e) => e.from?.label === s && e.to?.label && e.to.label !== s);
+  if (pk) { const hit = out.find((e) => e.to.key === pk); if (hit) return hit; }
+  const text = `${it.label} ${it.reason}`;
+  return out.filter((e) => e.relation === 'dependency' && text.includes(e.to.label)).sort((a, b) => b.to.label.length - a.to.label.length)[0];
 }
 const SAY_RANGE: Record<string, string> = { satisfied: 'fits', unsatisfied: 'does not fit', unknown: 'fit unknown' };
+const TONE_OF = (sev: string) => (sev === 'error' ? 'err' : 'warn');
+const MAX_VERSIONS = 4;
 
-// the evidence a dependency family draws: the service, the range it accepts, the provider and the version that range
-// leaves out, each a node with its version
+// the evidence a dependency family draws from the item's own fields (provider, accepts, providerVersions, successor):
+// the service, the range it accepts, the provider and each version the range leaves out, each a node with its version.
+// The neighbourhood edge only adds the lifecycle dates and a range the item does not carry.
 function depEvidence(it: AttItem, e: Edge | undefined): FocusSpec | null {
-  if (!e) return null;
-  const s = svcOf(it), p = e.to.label, claim = e.declaredClaims?.items?.find((c) => c.compatibility) ?? e.declaredClaims?.items?.[0];
-  const range = claim?.compatibility || '';
-  const consumer: FocusNode = { label: s, sub: range ? undefined : 'declares no range', tone: 'none', edge: { label: range ? `accepts ${range}` : it.category === 'undeclared' ? 'calls, undeclared' : 'uses', style: it.category === 'undeclared' ? 'dash' : undefined } };
-  const l = e.providerLifecycle;
-  if (it.category === 'lifecycle' && l) {
-    const succ = l.successor ? refName(l.successor) : '';
-    const excluded = it.code === 'SUCCESSOR_OUT_OF_RANGE';
-    return { lt: 'Consumer', rt: succ ? 'Successor' : '', center: { label: `${p}${e.to.version ? ' ' + e.to.version : ''}`, sub: l.sunset ? `sunset ${l.sunset}` : `deprecated ${l.deprecated}`, tone: excluded ? 'warn' : it.severity === 'error' ? 'err' : 'warn' }, left: [consumer],
+  const p = it.provider?.label || e?.to.label;
+  if (!p) return null;
+  const s = svcOf(it), claim = e?.declaredClaims?.items?.find((c) => c.compatibility) ?? e?.declaredClaims?.items?.[0];
+  const range = it.accepts || claim?.compatibility || '', vs = it.providerVersions ?? [];
+  const undecl = it.category === 'undeclared', inferred = !!it.provider?.declaration && it.provider.declaration !== 'declared';
+  const consumer: FocusNode = { label: s, sub: range || undecl ? undefined : 'declares no range', tone: 'none', edge: { label: range ? `accepts ${range}` : undecl ? 'calls, undeclared' : 'uses', style: undecl ? 'dash' : undefined } };
+  const l = e?.providerLifecycle;
+  if (it.category === 'lifecycle') {
+    const succ = it.successor ? `${p} ${it.successor}` : l?.successor ? refName(l.successor) : '';
+    const excluded = it.code === 'SUCCESSOR_OUT_OF_RANGE', ver = vs[0] || e?.to.version || '';
+    return { lt: 'Consumer', rt: succ ? 'Successor' : '', center: { label: `${p}${ver ? ' ' + ver : ''}`, sub: l?.sunset ? `sunset ${l.sunset}` : l?.deprecated ? `deprecated ${l.deprecated}` : 'deprecated', tone: excluded ? 'warn' : TONE_OF(it.severity) }, left: [consumer],
       right: succ ? [{ label: succ, sub: excluded ? `outside ${range || 'its range'}` : 'next version', tone: excluded ? 'err' : 'none', edge: { label: excluded ? 'excluded' : 'successor', tone: excluded ? 'err' : undefined } }] : [] };
   }
+  if (it.category === 'out-of-range' && vs.length) {
+    const right: FocusNode[] = vs.slice(0, MAX_VERSIONS).map((v) => ({ label: `${p} ${v}`, sub: `outside ${range || 'its range'}`, tone: 'err', edge: { label: 'held', tone: 'err' } }));
+    if (vs.length > MAX_VERSIONS) right.push({ label: `${vs.length - MAX_VERSIONS} more versions`, sub: 'all outside the range', tone: 'none', more: true });
+    return { lt: 'Consumer', rt: 'Versions the fleet holds', center: { label: p, sub: 'range does not fit', tone: TONE_OF(it.severity) }, left: [consumer], right };
+  }
   const st = claim?.rangeStatus;
-  return { lt: 'Consumer', rt: '', center: { label: `${p}${e.to.version ? ' ' + e.to.version : ''}`, sub: it.category === 'undeclared' ? 'observed, not declared' : st ? `range ${SAY_RANGE[st] ?? st}` : 'provider', tone: it.severity === 'error' ? 'err' : 'warn' }, left: [consumer], right: [] };
+  return { lt: 'Consumer', rt: '', center: { label: `${p}${e?.to.version ? ' ' + e.to.version : ''}`, sub: undecl ? (inferred ? 'inferred, observed calls' : 'observed, not declared') : st ? `range ${SAY_RANGE[st] ?? st}` : 'provider', tone: inferred ? 'inferred' : TONE_OF(it.severity) }, left: [consumer], right: [] };
 }
+
+// the evidence of an open advisory: the running revision that carries it, the package and version it is in, and the
+// version that fixes it (or that none is published, which is unknown, never fine)
+function advisoryEvidence(it: AttItem): FocusSpec | null {
+  const a = it.advisory;
+  if (!a) return null;
+  return { lt: 'Runs', rt: a.fixedIn ? 'Fix' : '', center: { label: `${a.package}${a.version ? ' ' + a.version : ''}`, sub: `${a.id}, ${a.severity}`, tone: TONE_OF(it.severity) },
+    left: [{ label: `${svcOf(it)} ${a.revision}`, sub: 'running revision', tone: 'none', edge: { label: 'carries' } }],
+    right: [a.fixedIn ? { label: `${a.package} ${a.fixedIn}`, sub: 'fixes it', tone: 'ok', edge: { label: 'fixed in' } } : { label: 'no fixed version', sub: 'none is published yet', tone: 'unknown', edge: { label: 'no fix', style: 'dash' } }] };
+}
+const vexSum = (v: { notAffected: number; underInvestigation: number; affected: number; fixed: number }) => v.notAffected + v.underInvestigation + v.affected + v.fixed;
 
 // causeOf: the cause of one finding in words, the code as secondary text, the facts that back it and the evidence drawn
 export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
@@ -49,14 +74,24 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   if (it.caller?.label) facts.push(['Caller', it.caller.label]);
   const l = e?.providerLifecycle;
   if (l) facts.push(['Deprecated since', l.deprecated], ...(l.sunset ? [['Sunset', l.sunset] as [string, string]] : []));
+  const a = it.advisory;
+  if (a) facts.push(['Advisory', `${a.id}, ${a.severity}`], ['Package', `${a.package}${a.version ? ' ' + a.version : ''}`], ['Fixed in', a.fixedIn || 'no fixed version is published'], ['Revision', a.revision],
+    ['In force on the revision', `${plural(a.exceptions, 'exception')} and ${plural(vexSum(a.vex), 'VEX statement')}, none of them for ${a.id}`]);
   facts.push(['Seen by', it.source || 'not stated']);
+  const names = [svcOf(it), it.provider?.label, it.entity?.label, it.caller?.label].filter((x): x is string => !!x);
   return {
-    family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label), code: it.code || '',
-    next: it.nextStep || '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: depEvidence(it, e), provider: e?.to.label ?? '',
+    family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
+    next: it.nextStep || '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
-// a reason reads as a sentence: capitalised, with a full stop
-export const sentenceOf = (s: string) => { const t = s.trim(); return t ? t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
+// a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
+// keeps the name's case
+export const sentenceOf = (s: string, names: string[] = []) => {
+  const t = s.trim();
+  if (!t) return '';
+  const keep = names.some((n) => t.startsWith(n) && !/[A-Za-z0-9]/.test(t[n.length] ?? ' '));
+  return (keep ? t : t[0].toUpperCase() + t.slice(1)) + (/[.!?]$/.test(t) ? '' : '.');
+};
 // worst first, so the cause the drill opens on is the one that matters most
 const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
 export const worstFirst = (a: AttItem[]) => a.slice().sort((x, y) => (RANK[x.severity] ?? 3) - (RANK[y.severity] ?? 3));

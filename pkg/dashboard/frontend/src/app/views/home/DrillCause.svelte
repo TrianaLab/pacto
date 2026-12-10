@@ -11,8 +11,9 @@
   import type { ProductNeighborhood } from '../../../lib/api.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
-  let { it, edges = [], callers = [], nbErr = false, find, asOf = '', partial = false, impactHref, drawEvidence = true }: {
-    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean;
+  // kind: the entity kind of a drill on something that is no service; a source has no callers to name
+  let { it, edges = [], callers = [], nbErr = false, find, asOf = '', partial = false, impactHref, drawEvidence = true, kind }: {
+    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string;
   } = $props();
   const c = $derived(causeOf(it, edges));
   const svc = $derived(it.service || it.entity?.label || it.label);
@@ -36,7 +37,7 @@
     {:else if c.verb === 'edit-contract' || c.verb === 'declare'}<a class="btn sm primary" href="#/services/{encodeURIComponent(svc)}/contract">Fix it in the contract</a>{/if}
     <AgentPrompt {spec} />
   </div>
-  <p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>
+  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
   {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code">{c.code || 'none'}</dd></dl></details>

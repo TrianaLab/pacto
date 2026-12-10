@@ -58,10 +58,13 @@ type Win = Window & { __pactoServe: (m: string, p: string) => Promise<{ body: st
 export async function oneOfEachFamily(page: Page): Promise<Item[]> {
   const items = await page.evaluate(async () => JSON.parse((await (window as unknown as Win).__pactoServe('GET', '/api/fleet/attention?limit=500')).body).items as Item[]);
   const seen = new Map<string, Item>();
-  // a finding that names its service, worst first (an info finding only where a family has nothing worse): the drill
-  // is a service's, so an external system and a cluster explain their findings on their own pages
+  // worst first (an info finding only where a family has nothing worse), one per family for services and one per family
+  // and kind for an entity that is no service (an external system, a source: its drill is keyed by kind and key)
   const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
-  for (const it of items.filter((i) => i.service).sort((a, b) => RANK[a.severity] - RANK[b.severity])) if (!seen.has(FAMILY[it.category])) seen.set(FAMILY[it.category], it);
+  for (const it of items.slice().sort((a, b) => RANK[a.severity] - RANK[b.severity])) {
+    const k = it.service ? FAMILY[it.category] : `${FAMILY[it.category]}:${it.entity?.kind}`;
+    if (!seen.has(k)) seen.set(k, it);
+  }
   return [...seen.values()];
 }
 

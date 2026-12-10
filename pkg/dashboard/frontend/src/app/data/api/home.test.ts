@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -129,6 +129,19 @@ describe('home data: sections', () => {
     expect(drillItems('checks:billing:deps', [lc])?.items).toEqual([lc]);
     expect(drillItems('checks:billing:runtime', [tg])?.items).toEqual([tg]);
     expect(drillItems('checks:billing:lifecycle', [lc, tg])?.items).toEqual([lc]);
+  });
+
+  // an external system or a source is no service: its drill is keyed by kind and key and reads its findings that way
+  it('keys a finding on an entity that is no service by its kind and key', async () => {
+    const ext = { category: 'unowned', severity: 'info', code: 'UNOWNED_EXTERNAL', summary: 's', label: 'stripe: 2 services use it', reason: '', entity: { key: 'ext/stripe:api', kind: 'external', label: 'stripe', href: '' } } as never;
+    const svc = { category: 'unowned', severity: 'info', code: 'UNOWNED_SERVICE', summary: 's', label: 'stripe', reason: '', service: 'stripe', entity: { key: 'stripe', kind: 'service', label: 'stripe', href: '' } } as never;
+    expect(itemPk(ext)).toBe('ent:external:ext%2Fstripe%3Aapi');
+    expect(itemPk(svc)).toBe('checks:stripe:owner');
+    expect(drillItems(itemPk(ext), [ext, svc])).toMatchObject({ svc: 'stripe', items: [ext], ent: { kind: 'external', key: 'ext/stripe:api' } });
+    expect(drillItems('ent:external:', [ext])).toBeNull();
+    const spy = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
+    await drillEntAttention('external', 'ext/stripe:api');
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'external', key: 'ext/stripe:api' }));
   });
 
   it('opens the bare range alias on the first dependency outside its range, and reads its callers by service key', async () => {
