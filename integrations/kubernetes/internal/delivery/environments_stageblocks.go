@@ -44,6 +44,11 @@ type stageBlock struct {
 	UID       types.UID `json:"uid"`
 }
 
+// ownsBlock reports whether a Stage block created or adopted the Stage uid.
+func (s managedState) ownsBlock(uid types.UID) bool {
+	return uid != "" && slices.ContainsFunc(s.StageBlocks, func(b stageBlock) bool { return b.UID == uid })
+}
+
 // stageBlockPass applies the Stage blocks before the placements are read,
 // whether or not the organization index is: it reads the private state and
 // the Stages, applies each block (applyStageBlocks) and writes the state

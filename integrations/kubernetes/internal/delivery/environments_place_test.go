@@ -547,17 +547,31 @@ func TestUnreadableStateActsOnNothing(t *testing.T) {
 	}
 }
 
-func TestHandWrittenStageRowIsPlaced(t *testing.T) {
+// TestHandWrittenStageRefusedUntilAdopted: a hand-written Stage of the
+// service refuses its environment, with nothing created beside it, until a
+// Stage block adopts it; then it places.
+func TestHandWrittenStageRefusedUntilAdopted(t *testing.T) {
 	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
-	if err := pe.c.Create(t.Context(), &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "payments-production"},
-		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Domain: pe.root, Name: "payments"}, Environment: "production"}}); err != nil {
+	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "payments-production", UID: "uid-hand"},
+		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Domain: pe.root, Name: "payments"}, Environment: "production"}}
+	if err := pe.c.Create(t.Context(), hand); err != nil {
 		t.Fatal(err)
 	}
 	pe.publish(t, "payments", delivered("payments"), nil)
 	pe.pass(t)
 	p := rowOf(t, pe.rows(t), "payments", "production").Placement
+	if p.Source != delivery.PlacementFromHandWritten || p.Placed() || !strings.Contains(p.Refused, "adopts names its uid") {
+		t.Fatalf("hand-written %+v", p)
+	}
+	st := pe.state(t)
+	st.StageBlocks = append(st.StageBlocks, stageBlock{Block: hand.Name, Namespace: hand.Namespace, Name: hand.Name, UID: hand.UID})
+	if err := pe.r.store().writeState(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	pe.pass(t)
+	p = rowOf(t, pe.rows(t), "payments", "production").Placement
 	if p.Namespace != "team-a" || p.Source != delivery.PlacementFromStage || !p.Placed() {
-		t.Fatalf("placement %+v", p)
+		t.Fatalf("adopted %+v", p)
 	}
 }
 

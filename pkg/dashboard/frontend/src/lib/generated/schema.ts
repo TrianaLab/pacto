@@ -4932,10 +4932,10 @@ export interface components {
             /** @description On an observe Stage: what Pacto would have done with each candidate and what GitOps did, newest first. Advisory, not signed */
             shadow?: components["schemas"]["ShadowDecision"][] | null;
             /**
-             * @description Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), or a Stage a person wrote (hand-written); empty where the promoter publishes no installation ladder
+             * @description Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), a Stage block's Stage (stage-block), or a Stage a person wrote that no block adopted (hand-written); empty where the promoter publishes no installation ladder
              * @enum {string}
              */
-            source?: "declared" | "ladder" | "inferred-confirmed" | "hand-written";
+            source?: "declared" | "ladder" | "inferred-confirmed" | "stage-block" | "hand-written";
             /** @description The source revision pacto publish stamped on the running artifact (org.opencontainers.image.revision). An annotation, not signed */
             sourceRevision?: string;
             stage: string;

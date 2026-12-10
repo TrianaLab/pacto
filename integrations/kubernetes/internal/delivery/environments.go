@@ -360,12 +360,15 @@ type placementState struct {
 	namespaces map[string]bool
 	pactos     []delivery.PactoView
 	stages     []delivery.StageObject
-	byName     map[string]*dv1.Stage
-	state      managedState
-	gitops     []delivery.GitOpsTarget
-	policy     []delivery.PlacementRule
-	occupants  map[string][]delivery.NamespaceOccupant
-	unread     []string
+	// handWritten are the Stages neither a placement nor a Stage block
+	// created: they refuse their environment until a block adopts them.
+	handWritten []delivery.StageObject
+	byName      map[string]*dv1.Stage
+	state       managedState
+	gitops      []delivery.GitOpsTarget
+	policy      []delivery.PlacementRule
+	occupants   map[string][]delivery.NamespaceOccupant
+	unread      []string
 	// missed are the objects of delivered services this pass could not
 	// read, update or retire. They name services and namespaces, so they go
 	// to PlacementsConfigMap alone; the view counts them.
@@ -637,7 +640,7 @@ func (st *placementState) undeployable(svc delivery.ServiceRef, c *contract.Cont
 func (r *EnvironmentReconciler) placementInput(st *placementState, svc delivery.ServiceRef, c *contract.Contract,
 	bundleRepo string, rec *contract.InferredRecord, v *delivery.PublisherVerdict) delivery.PlacementInput {
 	in := delivery.PlacementInput{Service: svc, Owner: c.Service.Owner.Team, HostedRungs: st.hosted, ClusterUID: r.ClusterID,
-		Policy: st.policy, Pactos: st.pactos, Stages: st.stages, BundleRepository: bundleRepo, GitOps: st.gitops,
+		Policy: st.policy, Pactos: st.pactos, Stages: st.stages, HandWritten: st.handWritten, BundleRepository: bundleRepo, GitOps: st.gitops,
 		Namespaces: st.namespaces, SystemNamespaces: []string{r.Namespace, "flux-system", "argocd"}, Taken: map[string]string{},
 		CreateNamespaces: r.CreateNamespaces, Unread: st.unreadSteps}
 	if rec != nil && rec.Declaration != nil {
@@ -699,7 +702,7 @@ func (st *placementState) hosts(name string) bool {
 func (r *EnvironmentReconciler) resolve(ctx context.Context, st *placementState, in delivery.PlacementInput) (delivery.Placement, workloadmanager.Manager, *delivery.WorkloadRef) {
 	p := delivery.ResolvePlacement(in)
 	ns := p.Namespace
-	if ns == "" || p.Source == delivery.PlacementFromStage {
+	if ns == "" || p.Source == delivery.PlacementFromStage || p.Source == delivery.PlacementFromHandWritten {
 		return p, workloadmanager.Manager{}, nil
 	}
 	in.Managers = map[string]workloadmanager.Manager{}
@@ -806,7 +809,8 @@ func (r *EnvironmentReconciler) occupants(ctx context.Context, st *placementStat
 
 // readStages lists the cluster's Stages live, so a Stage this pass or the
 // last created is never missed: the ones whose UID the state holds are
-// Pacto's, every other is hand-written, whatever its labels say. A Stage the
+// Pacto's, a Stage block's place as declared, every other is hand-written,
+// whatever its labels say. A Stage the
 // state holds that is gone leaves the state (noteStages).
 func (r *EnvironmentReconciler) readStages(ctx context.Context, st *placementState) error {
 	list := &dv1.StageList{}
@@ -818,8 +822,13 @@ func (r *EnvironmentReconciler) readStages(ctx context.Context, st *placementSta
 	for i := range list.Items {
 		s := &list.Items[i]
 		st.byName[s.Namespace+"/"+s.Name], live[s.UID] = s, s
-		if !st.state.owns(s.UID) {
-			st.stages = append(st.stages, delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, Labels: s.Labels}, Spec: s.Spec})
+		o := delivery.StageObject{Metadata: delivery.ObjectMeta{Name: s.Name, Namespace: s.Namespace, Labels: s.Labels}, Spec: s.Spec}
+		switch {
+		case st.state.owns(s.UID):
+		case st.state.ownsBlock(s.UID):
+			st.stages = append(st.stages, o)
+		default:
+			st.handWritten = append(st.handWritten, o)
 		}
 	}
 	st.noteStages(live)
