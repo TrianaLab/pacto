@@ -1,7 +1,7 @@
 <script lang="ts">
   // mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
-  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1); a scene opens at the fit floor, never lod-far. The Models list scrolls on its own
+  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, defs, M, EDGE_CLS, EDGE_COL, ST_WORD, U, type Scene, type INode, type Shape, type St } from './geo.ts';
   import type { Snippet } from 'svelte';
@@ -45,12 +45,6 @@
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
-  // the fit floor (#600 M15r): a scene opens no smaller than plates and platform names are drawn (lod-far ends at 0.5 px per
-  // unit), centred, so a whole fleet reads at its default; 0 and the fit button still show all of it. A resize keeps the
-  // floor until the reader zooms or pans.
-  const FIT_FLOOR = 0.52;
-  let atDefault = true;
-  const floor = () => { const { s } = unit(); if (atDefault && s * k < FIT_FLOOR) { zoomAt(FIT_FLOOR / (s * k)); atDefault = true; } };
   // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   $effect(() => {
     const v = L.vb; vb = v;
@@ -61,7 +55,7 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
-        fit(); atDefault = true; floor();
+        fit();
       });
     });
   });
@@ -70,7 +64,7 @@
     const k2 = Math.min(8, Math.max(0.4, k * f));
     // semantic zoom: past the threshold out, the scene moves one level up
     if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
-    tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; atDefault = false; apply();
+    tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
   }
   const go = (h: string) => navTo(h);
   function closeLeg() { leg = false; legBtn?.focus(); }
@@ -105,7 +99,7 @@
     on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg')) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
-    on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; atDefault = false; apply(); });
+    on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
     on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
     on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
@@ -122,9 +116,9 @@
       if (t.closest('input, .iso-leg')) return;
       const kz = ({ '+': 1.25, '=': 1.25, '-': 0.8 } as Record<string, number>)[e.key]; if (kz) { e.preventDefault(); zoomAt(kz); return; }
       if (e.key === '0') { fit(); return; }
-      const pan = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, number[]>)[e.key]; if (pan && t === host) { e.preventDefault(); tx += pan[0]; ty += pan[1]; atDefault = false; apply(); }
+      const pan = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, number[]>)[e.key]; if (pan && t === host) { e.preventDefault(); tx += pan[0]; ty += pan[1]; apply(); }
     });
-    on(window, 'resize', () => { apply(); floor(); });
+    on(window, 'resize', apply);
     return () => ac.abort();
   });
   // the entity a model draws and its problem's drill, for its badge's mark (kit/post.ts markProblems); no attribute, so the
@@ -138,7 +132,7 @@
 {#snippet mini(kind: string, st: St)}<svg width="64" height="54" viewBox="{-1.45 * U} {-1.75 * U} {2.9 * U} {2.45 * U}" aria-hidden="true"><g class="iso-n s-{st}{kind === 'external' ? ' ext' : ''}"><use href="#iso-m-{kind}" /></g></svg>{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="iso-stage {cls}" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
-  <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} data-zoom={k > 1.001 ? f1(k) : undefined} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
+  <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <defs>{#each defs() as [kk, list] (kk)}<g id="iso-m-{kk}">{@render shapes(list)}</g>{/each}{#each EDGE_CLS as c (c)}<marker id="iso-a-{c}" class="iso-mk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" style="--ec:{EDGE_COL[c]}"><path d="M0,0L10,5L0,10z" /></marker>{/each}</defs>
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}

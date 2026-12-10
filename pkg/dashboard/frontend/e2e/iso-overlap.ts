@@ -25,11 +25,7 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       svg.querySelectorAll('.pl > rect:first-child, .lb > rect, text.eng').forEach((el) => { const host = el.closest('.pl, .lb') || el; if (!vis(el)) return; L.push({ q: quadSvg(el), what: (host.classList.contains('pl') ? 'plate ' : host.classList.contains('lb') ? 'conduit label ' : 'platform name ') + name(host), clip: true }); });
       stage.querySelectorAll(':scope > .iso-ui > *, :scope > .iso-note, :scope > .zoom').forEach((el) => { if (vis(el) && el.getBoundingClientRect().width) L.push({ q: quadHtml(el), what: 'control ' + name(el), clip: false }); });
       count += L.length; const id = stage.getAttribute('aria-label') || 'stage';
-      // the fit floor (#600 M15r): a drawing opens with its plates and platform names drawn, never lod-far
-      if (svg.classList.contains('lod-far')) problems.push(`${id}: drawn too small to read at its default fit (lod-far)`);
-      // zoomed past fit (the fit floor of a large drawing), what lies past the stage's edge is reached by panning, not clipped
-      const zoomed = svg.hasAttribute('data-zoom');
-      for (const l of L) if (l.clip && !zoomed && !(inside(l.q, sr) && inside(l.q, dr))) problems.push(`${id}: ${l.what} is clipped`);
+      for (const l of L) if (l.clip && !(inside(l.q, sr) && inside(l.q, dr))) problems.push(`${id}: ${l.what} is clipped`);
       // a label's own text stays on its plate, pill or flag and clear of its state badge (the copy checks the boxes only)
       const box = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
       svg.querySelectorAll('.pl, .lb').forEach((g) => { const r = g.querySelector(':scope > rect'); if (!r || !vis(g)) return; const host = g.closest('.pl, .lb'); const what = (host.classList.contains('lb') ? 'conduit label ' : 'plate ') + name(host); const rb = box(quadSvg(r)); const badges = [...g.querySelectorAll(':scope > .bdg circle')].map(quadSvg);
