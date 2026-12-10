@@ -15,7 +15,7 @@ import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Lad
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
-import { readAffected, readVGates, ageWords } from './vulns.ts';
+import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -268,13 +268,12 @@ export type MapGate = { type: string; label: string; steps: number; rule: string
 // What a gate holds, in plain words, from the promoter's own rule for its type: the words a
 // palette tile's title and a gate's card name
 export function gateWords(g: { type: string; label: string; rule: string }): string {
-  const vuln = g.rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
   switch (g.type) {
     case 'check': return 'Contracts entering the environment must pass pacto check; teams see it at pacto check and on publish, before promotion.';
     case 'impact': return /waits for a person/.test(g.rule) ? 'No breaking change for consumers; an unknown impact holds.' : 'No breaking change for declared consumers.';
     case 'readiness': { const m = g.label.match(/\d+/); return m ? `Readiness ${m[0]} or more.` : `${g.rule}.`; }
     case 'person': return 'A person approves; never the author, never the person an agent acts for; an agent may prepare, not approve.';
-    case 'vuln': case 'vulnerabilities': return vuln ? `No confirmed ${vuln[1]} vulnerability unless a VEX statement or an approved exception covers it; no SBOM or a scan older than ${ageWords(vuln[2])} reads Unknown and waits for a person.` : `${g.rule}.`;
+    case 'vuln': case 'vulnerabilities': return vulnRuleWords(g.rule) || `${g.rule}.`;
   }
   return g.rule ? `${g.rule}.` : g.label;
 }

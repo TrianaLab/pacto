@@ -19,6 +19,11 @@ export function ageWords(d: string): string {
   if (!m || (!m[1] && !m[2])) return d;
   return [+(m[1] ?? 0) ? plural(+m[1], 'hour') : '', +(m[2] ?? 0) ? plural(+m[2], 'minute') : ''].filter(Boolean).join(' ') || d;
 }
+// A vulnerability gate's rule in plain words, with what an unknown does; '' when the rule names no threshold and age.
+export function vulnRuleWords(rule: string): string {
+  const v = rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
+  return v ? `No confirmed ${v[1]} vulnerability unless a VEX statement or an approved exception covers it; no SBOM or a scan older than ${ageWords(v[2])} reads Unknown and waits for a person.` : '';
+}
 // How old a scan was at the snapshot's time, in hours ("30 hours old"); '' when either time is unknown or the scan is newer.
 export function scanAge(last: string, asOf: string): string {
   const h = Math.floor((Date.parse(asOf) - Date.parse(last)) / 36e5);
