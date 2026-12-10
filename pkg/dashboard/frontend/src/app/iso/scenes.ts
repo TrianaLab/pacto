@@ -3,10 +3,10 @@
 // page), one ladder on Build and a focused entity page's own focus() spec. Each reads what the page already read; a
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
-import { pack, ladderStack, kindOfOffering, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
+import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
 import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
-import type { ServiceModel } from '../data/api/entity.ts';
+import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import type { Gate } from '../data/api/delivery.ts';
 
 const enc = encodeURIComponent;
@@ -77,47 +77,93 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
 }
 
 /* ── Service neighbourhood: callers, the service, its dependencies, the offerings it consumes and who provides them,
-   delivery, clusters. Conduits run in lanes between node columns, so a conduit never crosses a model and a label never
-   sits on one. ── */
-type X = { name: string; state?: string; domain?: string; external?: boolean };
+   delivery, clusters, and on request one more hop on each side. Callers and callees group by domain on compact platforms
+   (blocks: a grid per platform, the platforms in rows and columns), worst first; past MAXC a side draws an aggregate
+   "+N more" model that lists the rest in the side panel. Conduits run in the lanes between model rows and between
+   blocks, so a conduit never crosses a model; a label another conduit of its side already says waits for hover. ── */
+type X = RingNode & { external?: boolean; group?: string; compatibility?: string; recon?: string };
 // a call's label and class: the range it accepts, and a call a source observed that no contract declares is inferred
 // (dotted, muted), never drawn as a declared one
 const callOf = (c: { compatibility?: string; recon?: string }, cls: string) => (c.recon === 'observed' ? { cls: `${cls} inferred`, label: 'inferred' } : { cls, label: c.compatibility ? `accepts ${c.compatibility}` : 'calls' });
-export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets'] } = {}): Scene {
+const MAXC = 16;
+const RANK: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
+// the models a side draws, worst first when it overflows, and the rest its aggregate lists
+function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest: T[] } {
+  if (list.length <= max) return { shown: list, rest: [] };
+  const s = [...list].sort((a, b) => RANK[st(a)] - RANK[st(b)]);
+  return { shown: s.slice(0, max - 1), rest: s.slice(max - 1) };
+}
+// groups by domain; past four groups, the domains with one model share one platform
+function domainGroups(list: X[], nodeOf: (x: X) => INode): Group[] {
+  const g = new Map<string, X[]>(); list.forEach((x) => { const k = x.group ?? (x.domain || 'no domain'); (g.get(k) || g.set(k, []).get(k)!).push(x); });
+  let gs = [...g].map(([label, l]) => ({ label, l }));
+  if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: `${one.length} ${one.length === gs.length ? '' : 'other '}domains`, l: one.flatMap((x) => x.l) }]; }
+  return gs.map(({ label, l }) => ({ label, ns: l.map(nodeOf), extra: { count: l.length } }));
+}
+export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean } = {}): Scene {
   const { nodes, plats, edges, add } = builder();
-  const SP = 2.9, PAD = 1.3, GAP = 3.2;
-  const sv = (x: X, extra: Partial<INode> = {}) => add({ kind: x.external ? 'external' : 'service', name: x.name, state: x.external ? 'ok' : toneSt(x.state), sub: x.external ? 'external system' : x.domain || 'no domain', href: detailHref(x.external ? 'ext' : 'svc', x.name), ...extra });
-  const byDom = (list: X[]) => { const g = new Map<string, X[]>(); list.forEach((x) => { const k = x.domain || 'no domain'; (g.get(k) || g.set(k, []).get(k)!).push(x); }); return [...g]; };
-  const stack = (groups: [string, INode[], Partial<IPlat>][], x0: number, cols: number) => { let y = 0, w = 0; for (const [label, ns, extra] of groups) { const p = pack(ns, x0, y, cols); plats.push({ ...p, label, ...extra }); y += p.d + 1.2; w = Math.max(w, p.w); } return { h: y, w }; };
-  const MAXC = 12; const consAll = m.consumers; const cons = consAll.slice(0, MAXC);
+  const SP = 2.9, PAD = 1.3, GAP = 3.2, H = SP / 2;
+  const more: NonNullable<Scene['more']> = {};
+  const domOf = (x: X) => x.domain || (x.group && x.group !== 'Outside your fleet' ? 'domain not read' : 'no domain');
+  const stOf = (x: X): St => (x.external ? 'ok' : toneSt(x.inferred ? 'inferred' : x.state));
+  const sv = (x: X, extra: Partial<INode> = {}) => add({ kind: x.external ? 'external' : 'service', name: x.name, state: stOf(x), sub: x.external ? 'external system' : x.inferred ? `${domOf(x)} · inferred: no contract yet` : domOf(x), href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), ...extra });
+  // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
+  const block = (list: X[], x0: number, what: string, note = '', y0 = 0) => {
+    const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
+    const gs = domainGroups(shown, (x) => { const n = sv(x); at.set(x.name, n); return n; });
+    if (rest.length) {
+      const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
+      const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });
+      rest.forEach((x) => at.set(x.name, agg));
+      more[key] = { title: `${plural(rest.length, 'more ' + what.replace(/s$/, ''), 'more ' + what)}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
+      gs.push({ label: `More ${what}`, ns: [agg] });
+    }
+    const b = blocks(gs, x0, y0, SP, PAD); plats.push(...b.plats); return { ...b, at, x0, y0 };
+  };
+  // a label another conduit of the same side already says waits for hover
+  const said = new Set<string>(); const once = (side: string, e: IEdge) => { const k = `${side}:${e.label}`; if (e.label && said.has(k)) e.hover = true; said.add(k); edges.push(e); };
+  // a model the graph read names no domain for has its domain unread, never "no domain": it groups under what it is
+  const unread = (l: RingNode[], group: string): X[] => l.map((x) => (x.domain ? x : { ...x, group }));
+  const consAll: X[] = [...m.consumers, ...unread(m.seenCallers ?? [], 'Observed callers')];
   const unres = m.deps.filter((d) => d.unresolved); const depsAll = m.deps.filter((d) => !d.unresolved);
-  const deps = depsAll.filter((d) => !d.ext).slice(0, MAXC); const exts = depsAll.filter((d) => d.ext);
-  const cols0 = cons.length > 3 ? 2 : 1, cols2 = deps.length > 3 ? 2 : 1;
-  // column 0: the callers, grouped by domain
-  const consN = cons.map((c) => ({ ...c, n: sv(c) }));
-  const c0 = stack(byDom(cons).map(([d, l]): [string, INode[], Partial<IPlat>] => [d, l.map((c) => consN.find((x) => x.name === c.name)!.n), { count: consAll.filter((c) => (c.domain || 'no domain') === d).length }]), 0, cols0);
-  const W0 = Math.max(c0.w, (cols0 - 1) * SP + 2 * PAD);
-  // column 1: the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
+  const deps = depsAll.filter((d) => !d.ext); const exts = depsAll.filter((d) => d.ext);
+  const F = opt.far && m.far ? m.far : null;
+  const hidden = m.hiddenConsumers ? `${plural(m.hiddenConsumers, 'more caller')} you cannot see.` : '';
+  // the callers, and in front of them the callers of its callers (one more hop), so the drawing grows in depth, not in a line
+  const xC = 0;
+  const c0 = block(consAll, xC, 'callers', hidden);
+  const fc = F?.callers.length ? block(unread(F.callers, 'Callers of callers'), xC, 'callers of callers', F.callersTotal > F.callers.length ? `${(F.callersTotal - F.callers.length).toLocaleString('en-US')} more Pacto does not list here: open a caller to see its callers.` : '', c0.h + GAP) : null;
+  const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
+  // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
   const C1 = W0 + GAP;
   const me = sv({ name: m.name, state: m.state, domain: m.domain }, { sel: true, sub: `${m.team || 'no owner'} · ${m.domain || 'no domain'}`, kl: opt.ver ? `revision ${opt.ver}${opt.ver === m.version ? ' · running' : ''}` : `contract v${m.version || '?'}`, ...(opt.state ? { state: opt.state, kind: 'revision', name: `${m.name} ${opt.ver}` } : {}) }); me.x = C1 + PAD; me.y = -1.2;
   const team = add({ kind: 'owner', name: m.team || 'no owner', state: m.team ? 'ok' : 'attention', sub: 'owner', href: detailHref('team', m.team), kl: 'owner', x: me.x, y: me.y + SP });
   const gp = m.origin ? add({ kind: 'golden-path', name: m.origin.path, state: 'ok', sub: `created from ${m.origin.revision}`, href: `#/golden-paths/${enc(m.origin.path)}`, kl: 'golden path', x: me.x + SP, y: me.y + SP }) : null;
-  plats.push({ x: C1, y: me.y - PAD, w: SP + 2 * PAD, d: SP + 2 * PAD + 0.5, label: m.domain || 'no domain' });
-  // column 2: dependencies by domain; column 3: outside the fleet
-  const C2 = C1 + SP + 2 * PAD + GAP;
-  const depX = deps.map((d) => ({ d, x: { name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain } as X }));
-  const depN = new Map<string, INode>();
-  const c2 = stack(byDom(depX.map((e) => e.x)).map(([dm, l]): [string, INode[], Partial<IPlat>] => [dm, l.map((x) => { const n = sv(x); depN.set(x.name, n); return n; }), { count: l.length }]), C2, cols2);
-  const W2 = Math.max(c2.w, (cols2 - 1) * SP + 2 * PAD); const C3 = C2 + W2 + GAP;
-  const out = [...exts.map((d) => sv({ name: d.name, external: true })), ...unres.map((d) => add({ kind: 'service', name: d.name, state: 'breaking', sub: 'unresolved: no service in your fleet provides it', kl: 'unresolved' }))];
-  const c3 = out.length ? stack([['Outside your fleet', out, { out: true }]], C3, 1) : { h: 0 };
-  // lanes: callers climb a lane beside their column to the bus row and enter the service from the left
-  const laneOf = (n: INode) => (cols0 === 2 && n.x! < PAD + 0.1 ? n.x! + SP / 2 : W0 + GAP / 2); // between the two caller columns, or in the gap
-  consN.forEach((c) => { const { n } = c; const L = laneOf(n); edges.push({ path: [[n.x!, n.y!], [L, n.y!], [L, me.y!], [me.x!, me.y!]], ...callOf(c, 'called'), ids: `${n.id} ${me.id}` }); });
-  // dependencies leave along the bus row, drop down a lane and enter from the left
-  const depLane = (n: INode) => (cols2 === 2 && n.x! > C2 + PAD + 0.1 ? n.x! - SP / 2 : C2 - GAP / 2);
-  depX.forEach(({ d }) => { const n = depN.get(d.name); if (!n) return; const L = depLane(n); const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; edges.push({ path: [[me.x!, me.y!], [L, me.y!], [L, n.y!], [n.x!, n.y!]], ...callOf(d, brk ? 'breaking' : 'calls'), ids: `${me.id} ${n.id}` }); });
-  out.forEach((n) => { const L = C3 - GAP / 2; edges.push({ path: [[me.x!, me.y!], [L, me.y!], [L, n.y!], [n.x!, n.y!]], cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }); });
+  plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')), d: SP + 2 * PAD + 0.5, label: m.domain || 'no domain' });
+  // its dependencies, then one more hop, then what is outside the fleet
+  const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')) + GAP;
+  const depX: (X & { d: (typeof deps)[number] })[] = deps.map((d) => ({ d, name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain, compatibility: d.compatibility, recon: d.recon }));
+  const c2 = block(depX, C2, 'dependencies');
+  const fe = F?.callees.length ? block(unread(F.callees, 'Dependencies of dependencies'), C2, 'dependencies of dependencies', F.calleesTotal > F.callees.length ? `${(F.calleesTotal - F.callees.length).toLocaleString('en-US')} more Pacto does not list here: open a dependency to see its dependencies.` : '', c2.h + GAP) : null;
+  const C3 = C2 + Math.max(c2.w, fe?.w ?? 0) + GAP;
+  const outX: X[] = [...exts.map((d) => ({ name: d.name, external: true, group: 'Outside your fleet' })), ...unres.map((d) => ({ name: d.name, state: 'err', group: 'Outside your fleet', href: '' }))];
+  const c3 = outX.length ? block(outX, C3, 'outside the fleet') : null;
+  c3?.plats.forEach((p) => (p.out = true));
+  // unresolved: no service provides it, so it opens nothing
+  unres.forEach((d) => { const n = c3!.at.get(d.name)!; if (n.more) return; Object.assign(n, { sub: 'unresolved: no service in your fleet provides it', kl: 'unresolved', href: null, state: 'breaking' }); });
+  // routes: a model leaves along the lane under its row, so a conduit never crosses a model
+  const rowL = (n: INode) => n.y! + H;
+  const fromLeft = (n: INode, L: number, to: INode) => [[n.x!, n.y!], [n.x!, rowL(n)], [L, rowL(n)], [L, to.y!], [to.x!, to.y!]];
+  const toRight = (L: number, n: INode) => [[me.x!, me.y!], [L, me.y!], [L, rowL(n)], [n.x!, rowL(n)], [n.x!, n.y!]];
+  const drawnOnce = (at: Map<string, INode>) => { const seen = new Set<INode>(); return [...at].filter(([, n]) => !seen.has(n) && seen.add(n)); };
+  drawnOnce(c0.at).forEach(([name, n]) => { const c = consAll.find((x) => x.name === name)!; once('in', { path: fromLeft(n, W0 + GAP / 2, me), ...(n.more ? { cls: 'called', label: '' } : callOf(c, 'called')), ids: `${n.id} ${me.id}` }); });
+  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name)!; const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
+  if (c3) drawnOnce(c3.at).forEach(([, n]) => once('ext', { path: toRight(C3 - GAP / 2, n), cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.more ? '' : n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }));
+  // one more hop: a caller's caller leaves along its row lane to the lane outside the callers' left edge and enters its
+  // caller from the lane under that caller's row; a dependency's dependency is reached the same way on the right
+  const LF = xC - GAP / 2, LG = C3 - GAP / 2;
+  if (F && fc) F.links.forEach(([a, b]) => { const f = fc.at.get(a), n = c0.at.get(b); if (!f || !n) return; once('far-in', { path: [[f.x!, f.y!], [f.x!, rowL(f)], [LF, rowL(f)], [LF, rowL(n)], [n.x!, rowL(n)], [n.x!, n.y!]], cls: 'called', label: 'calls', ids: `${f.id} ${n.id}` }); });
+  if (F && fe) F.links.forEach(([a, b]) => { const n = c2.at.get(a), g = fe.at.get(b); if (!n || !g) return; once('far-out', { path: [[n.x!, n.y!], [n.x!, rowL(n)], [LG, rowL(n)], [LG, rowL(g)], [g.x!, rowL(g)], [g.x!, g.y!]], cls: 'calls', label: 'calls', ids: `${n.id} ${g.id}` }); });
   edges.push({ path: [[team.x!, team.y!], [me.x!, me.y!]], cls: 'other', label: 'owns', ids: `${team.id} ${me.id}` });
   if (gp) edges.push({ path: [[gp.x!, gp.y!], [gp.x!, me.y! + 0.45], [me.x!, me.y! + 0.45]], cls: 'other', label: 'created from', ids: `${gp.id} ${me.id}` });
   // back rows: the offerings it consumes and the services that provide them (its claims)
@@ -125,13 +171,14 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const offNames = [...new Set(m.claims.map((c) => c.offering))];
   if (offNames.length) {
     const PH: Record<string, St> = { ready: 'ok', provisioning: 'attention', requested: 'attention', deleting: 'attention', failed: 'breaking' };
+    // the offerings and providers rows: a conduit enters each model through the platform's front face, so the name runs past the last
     const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: PH[c.phase] ?? 'unknown', sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
-    const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, label: 'Offerings it consumes' });
+    const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings it consumes'), label: 'Offerings it consumes' });
     offs.forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
     const pn = [...new Set(m.claims.map((c) => c.provider).filter(Boolean))];
     if (pn.length) {
       const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', sub: 'provides an offering it consumes', href: detailHref('svc', p), kl: 'provider' }));
-      const yBus2 = po.y - 1.4; const pp = pack(prods, C1, 0, prods.length); pp.y = yBus2 - 1.4 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, label: 'Providers' });
+      const yBus2 = po.y - 1.4; const pp = pack(prods, C1, 0, prods.length); pp.y = yBus2 - 1.4 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
       offs.forEach((o) => { const c = m.claims.find((x) => x.offering === o.name)!; const pr = prods[pn.indexOf(c.provider)]; if (pr) edges.push({ path: [[pr.x!, pr.y!], [pr.x!, yBus2], [o.x!, yBus2], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
@@ -139,15 +186,16 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // environment rungs with their Stages, clusters and targets, the gates on the steps, and where this revision stands now
   const dl = deliveryRungs(m, opt);
   if (dl) {
-    const front = me.y! - PAD + SP + 2 * PAD + 0.5; const y0 = Math.max(front, c2.h, c3.h) + 1.4; // only the columns the ladder runs under
+    const front = me.y! - PAD + SP + 2 * PAD + 0.5; const y0 = Math.max(front, fe ? fe.y0 + fe.h : c2.h, c3?.h ?? 0) + 1.4; // only the blocks the ladder runs under
     const { head } = ladderStack({ add, plats, edges, x0: C1 - 0.35, y0, ...dl,
       ladder: { kind: 'ladder', name: dl.lad?.name || 'no ladder read', state: dl.lad ? 'ok' : 'unknown', sub: 'the ladder this service follows', href: dl.lad ? withQ('#/build', { focus: 'ladder:' + dl.lad.id }) : null, act: 'Select to open this ladder', kl: 'ladder' } });
     // the service follows the ladder: a conduit between the owner and the golden path down to the ladder, never a slab
     // with nothing on it bridging the gap the dependency columns leave
     const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });
   }
-  const more = consAll.length - cons.length;
-  return { nodes, plats, edges, label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`, note: `${plural(nodes.length, 'model')} on ${plural(plats.length, 'platform')}${more > 0 ? `; ${plural(more, 'more caller', 'more callers')} in the table view` : ''}. Drag to pan, scroll or + and − to zoom.` };
+  const agg = Object.keys(more).length;
+  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`,
+    note: `${plural(nodes.length, 'model')} on ${plural(plats.length, 'platform')}${agg ? '; select a +N more model to list the rest' : ''}.${hidden ? ' ' + hidden : ''} Drag to pan, scroll or + and − to zoom.` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every
@@ -178,13 +226,13 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   const offered = offerings.filter((o) => o.prov !== 'inferred');
   if (offered.length) {
     const offs = offered.map((o) => add({ kind: kindOfOffering(o.n), name: o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'} · ${o.life || 'active'}`, href: detailHref('off', o.n), act: 'Select to open the offering' }));
-    const po = pack(offs, 3.6 + GX, 0, offs.length, 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, label: 'Offerings on this ladder' });
+    const po = pack(offs, 3.6 + GX, 0, offs.length, 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
     // who provides each: the services its consumable names, else the producer the fleet read; one Pacto cannot name is left out
     const provOf = (o: OffIn) => (o.src.startsWith('provided by ') ? o.src.slice(12).split(', ')[0] : o.producer || '');
     const pn = [...new Set(offered.map(provOf).filter(Boolean))];
     if (pn.length) {
       const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', kl: 'provider', sub: 'provides an offering on this ladder', href: '#/sources', act: 'Select to open producers in Data sources' }));
-      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, prods.length, 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, label: 'Providers' });
+      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, prods.length, 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
       offs.forEach((o, i) => { const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
@@ -200,16 +248,28 @@ const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k,
 // stays 2D (the maintainer's M14 scope: lists only), as do impact, compare, history charts and the overviews
 export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|targets|repositories)\/[^/]+$/;
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
-  const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 4.2;
+  const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 3.4;
   const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
-  const L = (sp.left || []).filter((n) => !n.more).slice(0, 7), R = (sp.right || []).filter((n) => !n.more).slice(0, 7); const rows = Math.max(L.length, R.length, 1);
-  const cy = PAD + ((rows - 1) * SP) / 2; const xL = 0, xC = (L.length ? 2 * PAD + GAP : 0), xR = xC + 2 * PAD + GAP;
-  const c = add(sp.center, xC + PAD, cy, { sel: true, kind: centerKind || kindOf(sp.center) });
-  const col = (list: FocusNode[], x0: number, label?: string) => { if (!list.length) return []; const ns = list.map((n, i) => add(n, x0 + PAD, PAD + i * SP + (rows - list.length) * SP / 2)); plats.push({ x: x0, y: ns[0].y! - PAD, w: 2 * PAD, d: (list.length - 1) * SP + 2 * PAD + 0.5, label: label || '' }); return ns; };
-  const ln = col(L, xL, sp.lt), rn = col(R, xR, sp.rt); plats.push({ x: xC, y: cy - PAD, w: 2 * PAD, d: 2 * PAD + 0.5, label: sp.center.label });
+  // past seven on a side, six and an aggregate "+N more" that lists the rest in the side panel (and counts what the spec
+  // itself folded into a "more" node)
+  const more: NonNullable<Scene['more']> = {};
+  const side = (list: FocusNode[], key: string, title?: string): FocusNode[] => {
+    const all = list.filter((n) => !n.more), folded = list.filter((n) => n.more).reduce((a, n) => a + (parseInt(n.label.replace(/[^\d]/g, ''), 10) || 0), 0);
+    if (all.length <= 7 && !folded) return all;
+    const shown = all.slice(0, 6), rest = all.slice(shown.length);
+    const n = rest.length + folded; if (!n) return shown;
+    more[key] = { title: `${n.toLocaleString('en-US')} more${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded.toLocaleString('en-US')} more on the page this drawing is on.` } : {}) };
+    return [...shown, { label: `+${n.toLocaleString('en-US')} more`, sub: `${n.toLocaleString('en-US')} not drawn`, tone: 'none', grp: key }];
+  };
+  const L = side(sp.left || [], 'more:left', sp.lt), R = side(sp.right || [], 'more:right', sp.rt); const rows = Math.max(L.length, R.length, 1);
+  // each column as wide as its engraved name, its models on its middle line
+  const wOf = (label?: string) => Math.max(2 * PAD, label ? nameUnits(label) : 0), wL = wOf(sp.lt), wC = wOf(sp.center.label), wR = wOf(sp.rt);
+  const cy = PAD + ((rows - 1) * SP) / 2; const xL = 0, xC = (L.length ? wL + GAP : 0), xR = xC + wC + GAP;
+  const c = add(sp.center, xC + wC / 2, cy, { sel: true, kind: centerKind || kindOf(sp.center) });
+  const col = (list: FocusNode[], x0: number, w: number, label?: string) => { if (!list.length) return []; const ns = list.map((n, i) => add(n, x0 + w / 2, PAD + i * SP + (rows - list.length) * SP / 2, n.grp && more[n.grp] ? { more: n.grp, kind: 'service', href: null, act: 'Select to list them' } : {})); plats.push({ x: x0, y: ns[0].y! - PAD, w, d: (list.length - 1) * SP + 2 * PAD + 0.5, label: label || '' }); return ns; };
+  const ln = col(L, xL, wL, sp.lt), rn = col(R, xR, wR, sp.rt); plats.push({ x: xC, y: cy - PAD, w: wC, d: 2 * PAD + 0.5, label: sp.center.label });
   const ecls = (n: FocusNode) => (n.edge?.tone === 'err' || n.tone === 'err' ? 'breaking' : n.edge?.style === 'dash' ? 'other' : null);
-  L.forEach((n, i) => { const a = ln[i]; const lane = xL + 2 * PAD + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
+  L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
-  const more = (sp.left || []).concat(sp.right || []).find((n) => n.more);
-  return { nodes, plats, edges, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${more ? ` ${more.label} in the table view.` : ''} Hover a model for details, select it to open it.` };
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${Object.keys(more).length ? ' Select a +N more model to list the rest.' : ''} Hover a model for details, select it to open it.` };
 }

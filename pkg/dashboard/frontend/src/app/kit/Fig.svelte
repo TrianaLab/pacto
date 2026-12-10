@@ -10,7 +10,7 @@
   import { figShort } from './kit.ts';
   import IsoStage from '../iso/IsoStage.svelte';
   import type { Scene } from '../iso/geo.ts';
-  export type FigIso = { label: string; build: () => Scene };
+  export type FigIso = { label: string; build: (o: { far: boolean }) => Scene };
   type Props = { question: string | Snippet; answer?: string | Snippet; long?: boolean; children?: Snippet; aside?: Snippet; foot?: string | Snippet; cls?: string; key?: false | 'default'; why?: Snippet; iso?: FigIso | null; tour?: string };
   let { question, answer, long, children, aside, foot, cls = '', key, why, iso = null, tour }: Props = $props();
   let offered = $state<FigIso | null>(null);

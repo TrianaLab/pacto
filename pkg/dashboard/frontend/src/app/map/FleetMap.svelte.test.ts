@@ -143,6 +143,18 @@ describe('FleetMap click', () => {
     expect(focus.S).toBeNull();
     expect(target.querySelector('.iso-stage')).toBeNull();
   });
+  // #600 M15n2 leftover (c): leaving a focus opened by ?focus= clears it from the address
+  it('leaving a focus clears ?focus= from the address', async () => {
+    const m = { name: 'payments-0', domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', consumers: [], deps: [], claims: [], targets: [] };
+    vi.mocked(loadIso).mockResolvedValueOnce(m as never);
+    history.replaceState(null, '', '#/?focus=payments-0&scope=fleet');
+    const { target } = await mountMap();
+    await vi.waitFor(() => expect(target.querySelector('.graph > .iso-stage')).not.toBeNull());
+    (target.querySelector('.graph > .iso-stage [data-iso-up]') as HTMLElement).click();
+    flushSync();
+    expect(location.hash).toBe('#/?scope=fleet');
+    history.replaceState(null, '', '#/');
+  });
 
   it('zooms into the group under a click on the Groups level, and opens nothing', async () => {
     // a wide fleet fits on the Groups level, where the services are not drawn

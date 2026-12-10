@@ -19,7 +19,7 @@
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
-  import { fmt, G, STL, complianceTone, plural, q } from '../kit/kit.ts';
+  import { fmt, G, STL, complianceTone, plural, q, withQ } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
@@ -304,7 +304,8 @@
     ro.observe(wrap);
   });
   // f toggles full screen, as the button's aria-keyshortcuts says, unless the reader is typing
-  function leaveFocus() { const it = focus.item; exitFocus(); if (it) queueMicrotask(() => (document.querySelector(`.ritem[data-item="${CSS.escape(it.entity?.key ?? '')}"]`) as HTMLElement | null)?.focus()); }
+  // leaving a focus clears ?focus= from the address, so a reload or a shared link opens the whole fleet
+  function leaveFocus() { const it = focus.item; exitFocus(); if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null })); if (it) queueMicrotask(() => (document.querySelector(`.ritem[data-item="${CSS.escape(it.entity?.key ?? '')}"]`) as HTMLElement | null)?.focus()); }
   const fKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && focus.S && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) { e.preventDefault(); leaveFocus(); return; } const el = e.target as HTMLElement; if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.drill, [role=dialog][aria-modal=true]')) return; e.preventDefault(); toggleFs(); };
   // full screen keeps the address's query (scope, grouping, lens); Escape leaves it as the button does
   const fsHash = () => (fs ? '#/' : '#/graph') + (location.hash.includes('?') ? '?' + location.hash.split('?')[1] : '');
@@ -351,8 +352,8 @@
     <button type="button" class="btn primary open" onclick={() => sel && openSvc(sel)}>Open {v.external ? 'external system' : 'service'}</button>{/if}</aside>
     <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || `${LEVEL_NAMES[lv]} level`}</div>
-    {#if FS}{@const v = FS}<IsoStage cls="iso-focus" label="Neighbourhood of {v.name}" up="Whole fleet" crumb="{v.domain || 'no domain'} › {focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${v.name}` : v.name}" onUp={leaveFocus} build={() => neighbourhood(v)} />{/if}
+    {#if FS}{@const v = FS}<IsoStage cls="iso-focus" label="Neighbourhood of {v.name}" up="Whole fleet" crumb="{v.domain || 'no domain'} › {focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${v.name}` : v.name}" onUp={leaveFocus} build={(o) => neighbourhood(v, o)} />{/if}
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />
-  {#if isoSvc}{@const v = isoSvc}<IsoStage cls="iso-auto{isoIn ? ' in' : ''}" label="Neighbourhood of {v.name}" crumb={v.name} level={3} onLevel={(l) => { if (l < 3) isoExit(l); }} onUp={() => isoExit(2)} build={() => { const sc = neighbourhood(v); return { ...sc, note: `Details: ${v.name} and what is around it. Zoom out to return to the map. ${sc.note}` }; }} />{/if}
+  {#if isoSvc}{@const v = isoSvc}<IsoStage cls="iso-auto{isoIn ? ' in' : ''}" label="Neighbourhood of {v.name}" crumb={v.name} level={3} onLevel={(l) => { if (l < 3) isoExit(l); }} onUp={() => isoExit(2)} build={(o) => { const sc = neighbourhood(v, o); return { ...sc, note: `Details: ${v.name} and what is around it. Zoom out to return to the map. ${sc.note}` }; }} />{/if}
 </div>

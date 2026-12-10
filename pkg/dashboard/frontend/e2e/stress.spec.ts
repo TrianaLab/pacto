@@ -41,7 +41,10 @@ interface RouteEntry { id: string; dashboard: string }
 const PARITY = load(readFileSync(join(process.cwd(), 'e2e-functional', 'route-map.yaml'), 'utf8')) as { routes: RouteEntry[] };
 const CATALOG = load(readFileSync(join(process.cwd(), 'e2e-functional', 'use-cases.yaml'), 'utf8')) as { usecases: { routes?: string[] }[] };
 const USED = new Set(CATALOG.usecases.flatMap((u) => u.routes ?? []));
-const ROUTES = PARITY.routes.filter((r) => USED.has(r.id));
+// the isometric neighbourhood at its extremes (#600 M15n2): a fan-in service (api-gateway, the most callers in the story) and
+// a fan-out one (orders-service), each also with one more hop drawn
+const ISO: RouteEntry[] = [{ id: 'iso-fan-in', dashboard: '#/services/api-gateway' }, { id: 'iso-fan-out', dashboard: '#/services/orders-service' }];
+const ROUTES = [...PARITY.routes.filter((r) => USED.has(r.id)), ...ISO];
 
 test('every route of the use-case catalog has an address to open', () => {
   const known = new Set(PARITY.routes.map((r) => r.id));
@@ -215,6 +218,9 @@ for (const level of LEVELS) {
         await page.setViewportSize(WIDTHS[1]);
         problems.push(...(await geometryProblems(page, WIDTHS[1].width)));
         await page.setViewportSize(WIDTHS[0]);
+        // one more hop, where the drawing offers it, holds the same checks
+        const far = page.locator('main .view.on .iso-stage [data-iso-far]').first();
+        if (ISO.includes(e) && (await far.count())) { await far.click(); problems.push(...(await geometryProblems(page, WIDTHS[0].width)).map((p) => `one more hop: ${p}`)); await far.click(); }
         problems.push(...errors.slice(errMark).map((m) => `console error: ${m.slice(0, 200)}`));
         report.push(`${e.id}: drawn in ${drawn} ms, ${served.length} reads`);
         for (const p of problems) failures.push(`${e.id} (${e.dashboard}): ${p}`);

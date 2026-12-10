@@ -9,7 +9,7 @@ import { overlapCheck } from './iso-overlap';
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 // the focused entity pages whose focus figure is drawn in isometric, at their demo names (e2e-functional/route-map.yaml)
 const PAGES = [
-  '#/services/payments-reconciler', '#/services/payments-service', '#/services/payments-reconciler/contract', '#/services/payments-reconciler/v/2.0.0', '#/stages/payments/prod',
+  '#/services/payments-reconciler', '#/services/payments-service', '#/services/api-gateway', '#/services/orders-service', '#/services/payments-reconciler/contract', '#/services/payments-reconciler/v/2.0.0', '#/stages/payments/prod',
   '#/offerings/postgresql', '#/golden-paths/http-service', '#/domains/payments', '#/clusters/eu-prod', '#/externals/stripe',
   '#/vulnerabilities/CVE-2026-48213', '#/sources/k8s-production-mesh', '#/people/james.wilson',
 ];

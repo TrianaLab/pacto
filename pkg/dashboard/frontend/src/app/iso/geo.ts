@@ -103,11 +103,16 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
   x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
+  // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
+  more?: string;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
-export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown };
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean };
+// hover: a label another conduit of the same side already says; it waits for hover, never claiming space
+export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
+// more: the lists an aggregate model opens in the side panel; far: the scene can draw one more hop (true: it does)
+export type MoreItem = { name: string; href?: string | null; sub?: string; state: St };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
@@ -191,9 +196,12 @@ export function scene(sc: Scene): Layout {
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: cut(n.name), kl: n.kl || undefined, g: ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
-    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14; const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
+    let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
+      // a hover label claims no space: drawn hidden at the middle, shown while its conduit is lit
+      const prefer = e.hover ? [] : e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
+      const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9]) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
       const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
       lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
     return { cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
@@ -212,6 +220,41 @@ export function scene(sc: Scene): Layout {
 
 /* ── Grid packing on a platform ── */
 export const pack = (items: INode[], x0: number, y0: number, cols: number, sp = 2.9, pad = 1.3) => { cols = Math.max(1, Math.min(cols, items.length)); items.forEach((it, i) => { it.x = x0 + pad + (i % cols) * sp; it.y = y0 + pad + Math.floor(i / cols) * sp; }); const rows = Math.ceil(items.length / cols) || 1; return { x: x0, y: y0, w: Math.max(3.4, (cols - 1) * sp + 2 * pad), d: (rows - 1) * sp + 2 * pad + 0.5 }; }; // ponytail: 3.4 is the narrowest platform an engraved name fits on
+
+/* ── Platforms in a block (#600 M15n2): each group a platform holding its models in a near-square grid, wide enough for
+   its engraved name, and the platforms shelf-packed in rows no wider than the block's square side, so a block of many
+   groups stays compact (never one platform per group in a line). One pure function; the scenes only route conduits. ── */
+export type Group = { label: string; ns: INode[]; extra?: Partial<IPlat> };
+export const nameUnits = (s: string) => s.length * 0.36 + 0.8; // ponytail: small capitals at up to 10 px a character, over U
+export function blocks(groups: Group[], x0: number, y0: number, sp = 2.9, pad = 1.3, gap = 1.2) {
+  const dim = groups.map((g) => { const cols = Math.ceil(Math.sqrt(g.ns.length)) || 1, rows = Math.ceil(g.ns.length / cols) || 1;
+    const name = g.label + (g.extra?.count != null ? ` · ${fmt0(g.extra.count)}` : '');
+    return { cols, w: Math.max(3.4, (cols - 1) * sp + 2 * pad, nameUnits(name)), d: (rows - 1) * sp + 2 * pad + 0.5 }; });
+  const side = Math.max(0, ...dim.map((d) => d.w), Math.sqrt(dim.reduce((a, d) => a + (d.w + gap) * (d.d + gap), 0)));
+  const plats: IPlat[] = []; let x = x0, y = y0, row = 0, W = 0;
+  groups.forEach((g, i) => { const { cols, w, d } = dim[i];
+    if (x > x0 && x + w > x0 + side + 1e-6) { x = x0; y += row + gap; row = 0; }
+    const p = pack(g.ns, x, y, cols, sp, pad); plats.push({ ...p, w, label: g.label, ...g.extra }); x += w + gap; row = Math.max(row, d); W = Math.max(W, x - gap - x0); });
+  return { plats, w: W, h: groups.length ? y + row - y0 : 0 };
+}
+
+/* ── A layout's shape (#600 M15n2): the aspect ratio of what it draws and the share of that box its platforms and models
+   ink, sampled on a grid. The cardinality checks bound both, so a drawing never spends its area on a thin line. ── */
+export function shapeOf(L: Layout, n = 48) {
+  const polys = L.plats.flatMap((p) => p.faces.flatMap((f) => (f.e === 'polygon' && f.c.startsWith('qt') ? [f.p.split(' ').map((xy) => xy.split(',').map(Number))] : [])));
+  const rects = L.nodes.map((o) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(o.tf)!; const s = o.n.scale || 1; return [+m[1] - 0.56 * U * s, +m[2] - 1.15 * U * s, +m[1] + 0.56 * U * s, +m[2] + 0.35 * U * s]; });
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const P of polys) for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+  for (const [x0, y0, x1, y1] of rects) { a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); }
+  if (!(c > a && d > b)) return { aspect: 1, ink: 1 };
+  const inPoly = (P: number[][], x: number, y: number) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) k = !k; } return k; };
+  let hit = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x = a + ((i + 0.5) * (c - a)) / n, y = b + ((j + 0.5) * (d - b)) / n;
+    if (rects.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1) || polys.some((P) => inPoly(P, x, y))) hit++; }
+  return { aspect: Math.max((c - a) / (d - b), (d - b) / (c - a)), ink: hit / (n * n) };
+}
+// the bounds the cardinality checks hold every isometric drawing to (e2e/iso-overlap.ts states the same numbers)
+export const SHAPE = { aspect: 4, ink: 0.15 };
 
 /* ── Delivery as one nested composition, shared by every scene that draws it: the ladder is the base platform, each
    environment a rung standing on it in promotion order (rising left to right, production on top), each gate on its own
@@ -242,10 +285,10 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
     const shown = (r.clusters || []).slice(0, MAXC), more = (r.clusters || []).length - shown.length; const used = new Set<number>(), cn: Record<string, INode> = {}; let maxc = Math.max(0, st.length - 1);
     shown.forEach((c) => { let k = st.findIndex((s) => s.cluster === c.name); if (k < 0 || used.has(k)) for (k = 0; used.has(k); k++); used.add(k); maxc = Math.max(maxc, k); cn[c.name] = at(c, x + PAD + k * SP, CR, z, i); });
     st.forEach((s) => { const c = cn[s.cluster]; if (c) link(s.n, c, s.n.x === c.x ? null : [[s.n.x!, s.n.y!], [s.n.x!, (s.n.y! + c.y!) / 2], [c.x!, (s.n.y! + c.y!) / 2], [c.x!, c.y!]]); });
-    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and rung, the rest are in the table
+    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and rung, the rest on the Stage page
     const w = Math.max(e.name.length * 0.34 + 0.9, maxc * SP + 2 * PAD); const flags: Flag[] = [];
     if (prog(i) === ' now' && nowLabel) flags.push({ text: nowLabel, cls: 'now' });
-    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open the table` });
+    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, big: true, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
       aria: `Environment ${e.name}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` }); x += w + GX;
   });

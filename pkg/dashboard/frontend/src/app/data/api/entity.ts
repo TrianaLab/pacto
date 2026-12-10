@@ -10,7 +10,7 @@ import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
@@ -187,6 +187,9 @@ export type ServiceModel = {
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
   consumers: (Row & { name: string; state: string; domain?: string; compatibility?: string; recon?: Dep['recon'] })[]; hiddenConsumers: number; deps: Dep[];
+  // the isometric neighbourhood's graph read (ringOf): callers a source observed that no contract declares, and one more
+  // hop on each side; absent where the page did not read it
+  seenCallers?: (RingNode & { recon: 'observed' })[]; far?: Far | null;
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
@@ -242,6 +245,27 @@ export async function recentRuns(name: string): Promise<Run[] | null> {
   if (reads.some((r) => !r)) return null;
   return reads.flatMap((r) => r!.items ?? []).map(({ record: x }) => ({ id: x.id, kind: x.kind, rev: x.newRevision || x.version || '', at: x.recordedAt, verdict: x.gate?.verdict ?? 'unknown', outcome: x.outcome || x.classification || '', consumers: x.consumers ? x.consumers.blocking + x.consumers.compatible + x.consumers.unclassified : null }))
     .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
+}
+// One more hop and the observed callers (#600 M15n2), from the fleet map's focus read, the graph the fleet map draws: its
+// callers a source observed that no contract declares (and so no dependents list holds), and the callers of its callers
+// and the dependencies of its dependencies, with the calls between them. Each column states its true total.
+export type RingNode = { name: string; key?: string; state?: string; domain?: string; inferred?: boolean; external?: boolean; href?: string };
+export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
+export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswer): { seenCallers: NonNullable<ServiceModel['seenCallers']>; far: Far } {
+  const dom = new Map<string, string>(); const nm = new Map<string, string>();
+  for (const e of a.edges ?? []) for (const r of [e.from, e.to]) { if (r.businessDomain) dom.set(r.key, r.businessDomain); nm.set(r.key, refName(r)); }
+  const col = (hop: number) => a.columns?.find((c) => c.hop === hop);
+  const node = (n: NonNullable<NonNullable<FleetMapFocusAnswer['columns']>[number]['nodes']>[number]): RingNode => ({ name: n.label || n.name, key: n.key, state: n.inferred ? 'inferred' : complianceTone(n.status), domain: dom.get(n.key), inferred: !!n.inferred, ...(n.external ? { external: true } : {}) });
+  const known = new Set(m.consumers.map((c) => c.name));
+  const seenCallers = (col(-1)?.nodes ?? []).map(node).filter((n) => !known.has(n.name)).map((n) => ({ ...n, recon: 'observed' as const }));
+  const far = col(-2), farR = col(2);
+  return { seenCallers, far: { callers: (far?.nodes ?? []).map(node), callees: (farR?.nodes ?? []).map(node), callersTotal: far?.total ?? 0, calleesTotal: farR?.total ?? 0,
+    links: (a.edges ?? []).map((e) => [nm.get(e.from.key) ?? e.from.key, nm.get(e.to.key) ?? e.to.key] as [string, string]) } };
+}
+// withRing adds ringOf to a service model; a failed read leaves the declared neighbourhood as it is, never a guess
+async function withRing<T extends ServiceModel>(m: T): Promise<T> {
+  const a = await cached(`ring:${m.key}`, () => api.fleetMapFocus({ service: m.key, hops: 2 })).catch(() => null);
+  return a ? { ...m, ...ringOf(m, a) } : m;
 }
 export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
@@ -383,7 +407,7 @@ export async function loadService(name: string) {
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
   const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
-  return { model: { ...sm } };
+  return { model: await withRing(sm) };
 }
 
 // The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
@@ -400,7 +424,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
   if (!r || 'candidates' in r) return null;
   const d = await detail('service', r.key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
-  return isoModel(d, await readEnvironments({ service: name }).catch(() => null));
+  return withRing(isoModel(d, await readEnvironments({ service: name }).catch(() => null)));
 }
 
 // The service's Code as its page and its Changes page show it (codeFor(['services', name]) on both): the

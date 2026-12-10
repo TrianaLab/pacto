@@ -120,6 +120,34 @@ test.describe('UC-SERVICE', () => {
     await st.getByRole('button', { name: 'Models' }).click();
     await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
   });
+  // #600 M15n2: a fan-in service draws every caller it has, declared or observed: on the drawing or one "+N more" away in
+  // the drawing's side panel, never in a table; one more hop draws the callers of its callers on request
+  test('[UC-SERVICE] edge: every caller of a fan-in service is reachable from its drawing, directly or through +N more', async ({ page }) => {
+    const svc = 'api-gateway';
+    await open(page, `#/services/${svc}`);
+    const f = await api(page, 'GET', `/api/fleet/map/focus?service=${svc}`);
+    expect(f.status).toBe(200);
+    const d = await api(page, 'GET', `/api/fleet/entities/service?key=${encodeURIComponent(f.body.focus.key)}`);
+    const name = (r: { label?: string; key: string; name?: string }) => r.label || r.name || r.key;
+    const callers = new Set<string>([...(d.body.service?.dependents?.items ?? []).map(name), ...(f.body.columns.find((c: { hop: number }) => c.hop === -1)?.nodes ?? []).map(name)]);
+    expect(callers.size, `${svc} is a fan-in service`).toBeGreaterThan(8);
+    const st = view(page).locator('.iso-fig');
+    await expect(st).toBeVisible();
+    const reached = new Set<string>();
+    for (const a of await st.locator('g.iso-n[aria-label]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label') || ''))) for (const c of callers) if (a.includes(` ${c} `) || a.includes(` ${c},`)) reached.add(c);
+    const aggs = st.locator('g.iso-n[role=button]');
+    for (let i = 0; i < await aggs.count(); i++) {
+      await aggs.nth(i).click();
+      const side = st.locator('.iso-side');
+      await expect(side, 'a +N more model lists the rest in the side panel').toBeVisible();
+      for (const t of await side.locator('li a, li b').allTextContents()) if (callers.has(t)) reached.add(t);
+      await side.getByRole('button', { name: 'Close the list' }).click();
+    }
+    expect([...callers].filter((c) => !reached.has(c)), 'callers the drawing cannot reach').toEqual([]);
+    await expect(st.locator('.iso-note')).not.toContainText('table');
+    await st.locator('[data-iso-far]').click();
+    await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
+  });
   test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Models list', async ({ page }) => {
     await open(page, '#/build?focus=ladder:test%3Eprod');
     const st = view(page).locator('.iso-stage').first();
