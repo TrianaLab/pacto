@@ -1,84 +1,44 @@
 package main
 
 import (
-	"context"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
-// TestMetricsStepMatchesRecords: the delivery tour's Metrics step quotes the
-// numbers the demo's own records total over the default window, so the
-// sentence cannot drift from the data. Any other integer in it fails, so a
-// third number (a held count, a window length) cannot slip in unchecked.
-func TestMetricsStepMatchesRecords(t *testing.T) {
-	var text string
+// TestMetricsStepQuotesNoFigure: the delivery tour's Metrics step names what the
+// tiles count and quotes none of their figures, since the tiles follow the
+// reader's Showing filter and window and a number in the sentence would drift
+// from the page.
+func TestMetricsStepQuotesNoFigure(t *testing.T) {
 	for _, s := range tourSteps(t, "DELIVERY_TOUR") {
-		if s.title == "What Pacto did this month" {
-			text = s.text
-		}
-	}
-	if text == "" {
-		t.Fatal("no \"What Pacto did this month\" step in DELIVERY_TOUR")
-	}
-	port, err := demoStats(story.Now, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	set, err := port(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := stats.Aggregate(set, stats.Query{Window: stats.Window{Since: story.Now.Add(-stats.DefaultWindow), Until: story.Now}}, stats.Scope{}, story.Now)
-	if st.Totals == nil {
-		t.Fatal("the default window holds no records")
-	}
-	quoted := map[string]int{
-		`caught (\d+) breaking changes`: st.Totals.BreakingCaught.Distinct,
-		`blocked (\d+) changes`:         st.Totals.Gates.Blocked,
-	}
-	rest := text
-	for pattern, want := range quoted {
-		re := regexp.MustCompile(pattern)
-		m := re.FindStringSubmatch(text)
-		if m == nil {
-			t.Errorf("step text %q has no %q", text, pattern)
+		if s.hash != "#/metrics" {
 			continue
 		}
-		if got, _ := strconv.Atoi(m[1]); got != want {
-			t.Errorf("step says %q, the records total %d", m[0], want)
+		if n := regexp.MustCompile(`\d+`).FindString(s.text); n != "" {
+			t.Errorf("the Metrics step quotes %s: %q", n, s.text)
 		}
-		rest = re.ReplaceAllString(rest, "")
-	}
-	if n := regexp.MustCompile(`\d+`).FindString(rest); n != "" {
-		t.Errorf("step text quotes %s, which no metric checks: %q", n, text)
-	}
-	// The browser demo generates its records in the tab and names no
-	// registry, and a tile counting 0 links nowhere.
-	for _, claim := range []string{"registry you name", "each tile"} {
-		if strings.Contains(text, claim) {
-			t.Errorf("step text claims %q, which is not true of the browser demo: %q", claim, text)
-		}
-	}
-}
-
-// TestTourMetricsOpensRepositoryLens: right after the Metrics step, the
-// delivery tour opens the Services lens that lists repositories and lights it.
-func TestTourMetricsOpensRepositoryLens(t *testing.T) {
-	steps := tourSteps(t, "DELIVERY_TOUR")
-	for i, s := range steps[:len(steps)-1] {
-		if s.title != "What Pacto did this month" {
-			continue
-		}
-		next := steps[i+1]
-		if next.hash != "#/fleet/services?tab=repos" || !strings.Contains(next.target, "repository-lens") {
-			t.Fatalf("the step after Metrics opens %q and lights %s, want the repository lens", next.hash, next.target)
+		if !strings.Contains(s.text, "breaking changes caught") {
+			t.Errorf("the Metrics step does not name what the first tile counts: %q", s.text)
 		}
 		return
 	}
-	t.Fatal("no \"What Pacto did this month\" step in DELIVERY_TOUR")
+	t.Fatal("no Metrics step in DELIVERY_TOUR")
+}
+
+// TestTourMetricsOpensRepositoryLens: right after the Metrics step, the delivery
+// tour lights the Repositories fold on Home, which says whose CI runs Pacto.
+func TestTourMetricsOpensRepositoryLens(t *testing.T) {
+	steps := tourSteps(t, "DELIVERY_TOUR")
+	for i, s := range steps[:len(steps)-1] {
+		if s.hash != "#/metrics" {
+			continue
+		}
+		next := steps[i+1]
+		if next.hash != "#/" || !strings.Contains(next.target, `data-tour="repositories"`) {
+			t.Fatalf("the step after Metrics opens %q and lights %s, want the Repositories fold", next.hash, next.target)
+		}
+		return
+	}
+	t.Fatal("no Metrics step in DELIVERY_TOUR")
 }

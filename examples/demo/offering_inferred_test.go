@@ -4,7 +4,6 @@ import (
 	"context"
 	"io/fs"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -216,26 +215,25 @@ func TestDemoAcceptOfferingSignsNothing(t *testing.T) {
 	}
 }
 
-// TestDemoTourAcceptOfferingStep: after the claim step the fleet tour opens
-// s3-bucket's page, the one its key routes to, and lights its Accept fold.
+// TestDemoTourAcceptOfferingStep: after the Stripe step the fleet tour opens the
+// page of s3-bucket, the inferred offering the cluster's operator read, as a
+// reading step on the figure that says nobody can request it yet.
 func TestDemoTourAcceptOfferingStep(t *testing.T) {
 	steps := tourSteps(t, "FLEET_TOUR")
 	claim, accept := -1, -1
 	for i, s := range steps {
-		if strings.Contains(s.target, `[data-testid="external-owner"]`) {
+		if s.hash == "#/externals/stripe" {
 			claim = i
 		}
 		if s.title == "Accept an inferred offering" {
 			accept = i
 		}
 	}
-	if accept < 0 || accept < claim || steps[accept].gated || steps[accept].target != `'[data-testid="offering-accept"]'` {
-		t.Fatalf("accept step at %d after the claim at %d: %+v", accept, claim, steps)
+	if accept < 0 || accept != claim+1 || steps[accept].gated || steps[accept].target != `'[data-tour="offering-users"]'` {
+		t.Fatalf("accept step at %d after the Stripe step at %d: %+v", accept, claim, steps)
 	}
-	js, _ := os.ReadFile("tours.js")
-	want := `var XBUCKET = "#/fleet/services/` + url.PathEscape(string(demoXBucketKey)) + `";`
-	if !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
+	if _, name := fleet.ParseServiceKey(demoXBucketKey); steps[accept].hash != "#/offerings/"+url.PathEscape(name) {
+		t.Errorf("the accept step opens %s, not the page of %s", steps[accept].hash, name)
 	}
 }
 

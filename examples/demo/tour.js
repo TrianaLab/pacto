@@ -91,13 +91,20 @@
   // A step may name several targets; the LAST one that resolves wins, so the spotlight
   // follows the action from a search box to the result it produced without the step
   // needing to know when that happened.
+  // Drawn on the page, or folded away where opening the fold draws it. A control in a closed drawer or moved off the
+  // window (the phone's navigation) is not, so a step can name the button that opens the drawer before the control in it.
+  function shown(e) {
+    if (e.closest("details:not([open])")) { return true; }
+    var r = e.getBoundingClientRect();
+    return e.getClientRects().length > 0 && r.right > 0 && r.left < document.documentElement.clientWidth && window.getComputedStyle(e).visibility !== "hidden";
+  }
   function resolve(sel) {
     if (!sel) { return null; }
     var list = typeof sel === "string" ? [sel] : sel;
     var found = null;
     for (var i = 0; i < list.length; i++) {
-      var e = q(list[i]);
-      if (e) { found = e; }
+      var all = document.querySelectorAll(list[i]);
+      for (var j = 0; j < all.length; j++) { if (shown(all[j])) { found = all[j]; break; } }
     }
     // A target folded away on the page cannot be lit: open every fold around it.
     for (var d = found && found.closest("details:not([open])"); d; d = d.parentElement && d.parentElement.closest("details:not([open])")) { d.open = true; }
@@ -158,7 +165,9 @@
       // Beside the HOLE, not beside the raw rect: with a target taller than the window
       // the raw bottom is off-screen and the bubble would be flung to a corner.
       left = x0;
-      top = y1 + BUBBLE_GAP + b.height <= vh - BUBBLE_GAP
+      // A dropdown opens its list below itself, under a bubble placed there, so the bubble goes above one when it fits.
+      var up = t.getAttribute("role") === "combobox" && y0 - BUBBLE_GAP - b.height >= BUBBLE_GAP;
+      top = !up && y1 + BUBBLE_GAP + b.height <= vh - BUBBLE_GAP
         ? y1 + BUBBLE_GAP
         : y0 - BUBBLE_GAP - b.height;
     }
@@ -170,7 +179,9 @@
   // re-scrolls every frame takes the page away from the reader mid-drag.
   function ensureVisible(t) {
     var r = t.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > document.documentElement.clientHeight) { t.scrollIntoView({ block: "center" }); }
+    // A dropdown near the top is brought to the middle, where the bubble fits above the list it opens.
+    var low = t.getAttribute("role") === "combobox" && r.top < document.documentElement.clientHeight / 3;
+    if (r.top < 0 || r.bottom > document.documentElement.clientHeight || low) { t.scrollIntoView({ block: "center" }); }
   }
 
   // What the live region says once the gate has settled. It names the move as well as

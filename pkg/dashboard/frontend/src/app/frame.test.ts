@@ -10,7 +10,8 @@ function canon(n: Node): string {
   if (n.nodeType === Node.TEXT_NODE) { const t = (n.textContent ?? '').replace(/\s+/g, ' '); return t.trim() ? t : ''; }
   if (n.nodeType !== Node.ELEMENT_NODE) return '';
   const el = n as Element;
-  const attrs = [...el.attributes].map((a) => `${a.name}="${a.value}"`).sort().join(' ');
+  // data-tour is the browser demo's guided-tour anchor, not shell markup
+  const attrs = [...el.attributes].filter((a) => a.name !== 'data-tour').map((a) => `${a.name}="${a.value}"`).sort().join(' ');
   return `<${el.tagName.toLowerCase()}${attrs ? ' ' + attrs : ''}>${[...el.childNodes].map(canon).join('')}</${el.tagName.toLowerCase()}>`;
 }
 const canonAll = (root: ParentNode) => [...root.childNodes].map(canon).join('');

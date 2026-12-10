@@ -266,7 +266,7 @@ describe('the entity pages', () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
-    expect([...document.querySelectorAll('.ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+    expect([...document.querySelectorAll('.ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
     (document.querySelector('[data-op^="restart|"]') as HTMLButtonElement).click();
     flushSync();
     expect(ui.dialog?.kind).toBe('custom');
@@ -308,7 +308,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('legacy-billing');
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
-    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8);
+    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(9);
     // Declare it is a header action, never the primary (the mockup's header has none, so it carries no second Agent
     // prompt); a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
     expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn:not(.primary)')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');

@@ -6,7 +6,7 @@
 import { api } from '../../lib/api.ts';
 import { live, observe, touching } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
-import { frame, fromOverview, loadInbox } from './frame.svelte.ts';
+import { frame, fromOverview, loadInbox, loadFrame } from './frame.svelte.ts';
 import { isOffline } from '../router.ts';
 
 export { live, touching };
@@ -64,6 +64,9 @@ export function startLive() {
   // A host whose state moves outside the page (the browser demo's promoter after each step, or a switch of person)
   // dispatches pacto:refresh: the page reads again now, as a new snapshot would, not at the next poll.
   window.addEventListener('pacto:refresh', () => { forceTick(true); void loadInbox(); });
+  // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
+  // decisions waiting for them are read again with the new identity, then the page.
+  window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
   // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer and organization promoter, every
   // step): it lands only while Live is on, and only where the moves are drawn: Delivery and Home's Now.
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.

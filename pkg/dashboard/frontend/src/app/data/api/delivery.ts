@@ -62,7 +62,18 @@ export type DlvModel = {
   decl: string;
 };
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
-export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
+// How a delivery change ended, in the words Delivery History and a Stage page share. '' while it has no outcome (Pending,
+// Held, Running, Verifying); failed when it ran and its checks or its apply failed (Failed, Errored); refused when a person
+// or a gate turned it down (Rejected); verified or unverified when it succeeded; any other outcome (cancelled, expired,
+// superseded, witnessed) in its own word, never as shipped and verified.
+export type Outcome = 'verified' | 'unverified' | 'failed' | 'refused' | 'cancelled' | 'expired' | 'superseded' | 'witnessed' | '';
+export function outcomeOf(e: { outcome?: string; verification?: string }): Outcome {
+  const o = e.outcome || '';
+  return o === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : o === 'Failed' || o === 'Errored' ? 'failed' : o === 'Rejected' ? 'refused' : (o.toLowerCase() as Outcome);
+}
+// the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
+export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
+export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
 // The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person, budget, waves), read from
 // its rule; the budget's minimum and the number of waves stay in the rule the gate's dialog shows.
@@ -370,10 +381,10 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const repo = (e.to && h.repositories?.[e.to]) || '';
     // an autonomy change moves a level, not a digest: there is no reference to copy
     const dg = /^sha256:/.test(e.to || '') ? e.to! : '';
-    const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
+    const outcome = outcomeOf(e);
     out.push({
       at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: outcomeTone(outcome) === 'err' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }
@@ -473,7 +484,8 @@ export const HIST_PER = 20, PUB_PER = 15;
 // env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter.
 // Both follow the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
 const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-export const readHistory = (pg = 1, env = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...sq })); };
+// corr keeps only the changes of one ticket (correlationID): an incident's promote, rollback and step down in one list
+export const readHistory = (pg = 1, env = '', corr = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${corr}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...(corr ? { correlationID: corr } : {}), ...sq })); };
 export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
@@ -589,12 +601,20 @@ export function toYaml(v: unknown, ind = ''): string {
 
 // ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
 async function inHistory(id: string): Promise<{ ns: string; name: string } | null> {
+  const seen = new Set<string>();
   for (let offset = 0, i = 0; i < 10; i++) {
     const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
     const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
     if (sh) return { ns: sh.namespace, name: id };
-    if (!h?.page?.nextOffset) return null;
+    for (const x of h?.histories ?? []) seen.add(x.namespace);
+    if (!h?.page?.nextOffset) break;
     offset = h.page.nextOffset;
+  }
+  // the unfiltered history names only each Stage's newest change: an older one (a rollback's promote, an incident's first
+  // step) is asked for by name in each namespace the history lists
+  for (const ns of seen) {
+    const A = await api.deliveryOperation(ns, id).catch(() => null);
+    if (A?.operation) return { ns, name: id };
   }
   return null;
 }
@@ -634,7 +654,8 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
 // operations one level either way (raise:<ns>/<stage>:<level>, the same planned and proposed ask as Next step up), '' at an end
 // or with the level unknown (never a guessed level).
 export type StageTarget = { label: string; sub: string; tone: string; ns: string; stage: string; level: string; up: string; down: string };
-export type Promo = { _muted?: boolean; ver: string; outcome: 'verified' | 'refused' | 'rolled back' | 'unverified' | 'in progress'; by: string; date: string; rec: string };
+// one line of a Stage's history: rollback is true on the change that put ver back (the version it rolled back to)
+export type Promo = { _muted?: boolean; ver: string; rollback: boolean; outcome: Outcome; by: string; date: string; rec: string };
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; promote: string; found: boolean;
@@ -676,8 +697,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const hist: Promo[] = [];
   for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
     if (e.type && !/promote|rollback|override/.test(e.type)) continue;
-    const outcome: Promo['outcome'] = !e.outcome ? 'in progress' : /rollback/.test(e.type || '') ? 'rolled back' : e.outcome === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : 'refused';
-    hist.push({ ver: (e.to && H?.versions?.[e.to]) || (e.to || '').slice(0, 19), outcome, by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
+    hist.push({ ver: (e.to && H?.versions?.[e.to]) || (e.to || '').slice(0, 19), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   const offer = rows.find((r) => r.offers?.some((o) => o.action === 'promote' && o.available));

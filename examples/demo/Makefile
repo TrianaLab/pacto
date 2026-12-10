@@ -99,9 +99,11 @@ wasmexec:
 ## (app.wasm, tour.js, tours.js, boot.js, engine.js, wasm_exec.js) have stable names, so without a cache-bust
 ## query a browser would serve a stale cached engine against a freshly-hashed UI
 ## after a redeploy (new UI calling an old wasm). A content token derived from the
-## built wasm busts them together: boot.js gets it in its URL and hands its own query
+## built wasm busts them together: the three page scripts (tour.js, tours.js and
+## boot.js, in that order) get it in their URL, boot.js hands its own query
 ## to the engine worker (engine.js), and the worker hands it to wasm_exec.js and
-## app.wasm, so a new engine is picked up immediately.
+## app.wasm, so a new engine is picked up immediately. TestDemoIndexLoadsTheTours
+## fails a build whose index.html lacks the two tour scripts.
 ##
 ## The <noscript> block goes in at build time rather than in the frontend's
 ## index.html, because it is specific to this demo: the real dashboard is served
@@ -117,6 +119,8 @@ inject:
 	      csp_done=1 \
 	    } \
 	    /<script type="module"/ && !done { \
+	      print "  <script src=\"" base "tour.js?v=" bust "\"></script>"; \
+	      print "  <script src=\"" base "tours.js?v=" bust "\"></script>"; \
 	      print "  <script src=\"" base "boot.js?v=" bust "\"></script>"; \
 	      done=1 \
 	    } \

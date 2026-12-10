@@ -11,7 +11,7 @@
     const sub = r.seg[1] ?? '';
     if (sub === 'decisions') { const id = r.seg.slice(2).join('/'); return { sub, id, D: await readDecision(id) }; }
     if (sub === 'history') {
-      const [h, m, teams] = await Promise.all([readHistory(pageParam('hp', Infinity, r.query), r.query.get('env') || ''), readModel().catch(() => null), readTeams()]);
+      const [h, m, teams] = await Promise.all([readHistory(pageParam('hp', Infinity, r.query), r.query.get('env') || '', r.query.get('correlationID') || ''), readModel().catch(() => null), readTeams()]);
       return { sub, H: withDecided(historyOf(h)), page: h.page, counts: h.counts ?? null, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null, teams };
     }
     if (sub === 'published') {

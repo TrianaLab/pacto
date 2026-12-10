@@ -7,7 +7,6 @@ import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
 import { serviceCode } from '../../data/api/entity.ts';
 import { chgHref } from './changes.ts';
-import ViewCheckChange from './ViewCheckChange.svelte';
 import ViewExtChanges from './ViewExtChanges.svelte';
 import SvcChanges from './SvcChanges.svelte';
 
@@ -25,15 +24,22 @@ const pageOf = (r: Route) => pageParam('page', Infinity, r.query);
 
 export const pages = [
   page({
-    match: (r) => r.seg[0] === 'changes', view: ViewCheckChange,
+    match: (r) => r.seg[0] === 'changes', view: SvcChanges,
     load: async (r) => {
-      // the mockup's old ?svc= and ?external= links land on the service's or the external system's Changes
-      const svc = r.query.get('svc'), ext = r.query.get('external');
+      // the old ?svc= and ?external= links land on the service's or the external system's Changes
+      const svc = r.query.get('svc'), ext = r.query.get('external'), off = r.query.get('offering');
       if (svc) location.replace(chgHref(svc));
       else if (ext) location.replace(`#/externals/${encodeURIComponent(ext)}/changes`);
-      if (svc || ext) return { list: [] };
+      if (svc || ext) return { pick: { list: [] } };
+      // ?offering=<name>: what happens if every provider of a platform offering becomes unavailable or is removed
+      if (off) {
+        const o = await D.resolveOffering(off), page = pageOf(r);
+        const mode: D.EventKind = D.eventOf(r.query) === 'removed' ? 'removed' : 'unavailable';
+        const imp = o ? await D.impactEvent(o, mode, { offering: true }, (page - 1) * PAGE) : null;
+        return o ? { changes: { svc: o, revs: [], pair: null, mode, offering: true, imp, landed: await D.landed(), code: null, page } } : { pick: { miss: off, list: await D.suggest('').catch(() => []) } };
+      }
       const [list, pool] = await Promise.all([D.suggest(''), D.suggestPool().catch(() => [])]);
-      return { list, pool };
+      return { pick: { list, pool } };
     },
   }),
   page({
@@ -51,17 +57,18 @@ export const pages = [
       const name = r.seg[1] ?? '', page = pageOf(r), offset = (page - 1) * PAGE;
       const svc = await D.resolve('service', name);
       if (!svc || svc === 'ambiguous') return { pick: { miss: name, several: svc === 'ambiguous', list: await D.suggest(name).catch(() => []), pool: await D.suggestPool().catch(() => []) } };
-      const ev = r.query.get('event') === 'unavailable';
+      const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '';
       const revs = await D.revisionsOf(svc);
-      const pair = ev ? null : D.pairOf(revs, svc, r.query.get('compare'));
+      const pair = mode ? null : D.pairOf(revs, svc, r.query.get('compare'));
+      // a regression names the revision it is about; with none named yet the page asks for one
       const [imp, landed, code] = await Promise.all([
-        ev ? D.impactUnavailable(svc, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
+        mode === 'regressed' && !rev ? Promise.resolve(null) : mode ? D.impactEvent(svc, mode, { revision: rev }, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
         D.landed(),
         serviceCode(svc.name, svc.key),
       ]);
       // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
-      return { changes: { svc, revs, pair, ev, imp, landed, code, page, refs } };
+      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs } };
     },
   }),
 ];

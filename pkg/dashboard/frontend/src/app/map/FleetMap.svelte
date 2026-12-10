@@ -352,7 +352,7 @@
 <svelte:window onkeydown={(e) => { fKey(e); escFs(e); }} />
 <div class="mapwrap" class:rail-open={railOpen} class:has-q={!!queue} class:iso-on={isoOn} id="mapwrap" bind:this={wrap}>
   {@render queue?.()}
-  <div class="graph">
+  <div class="graph" data-tour="fleet-map">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
     <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map grouped by {groupBy}. The section under the map lists the same groups worst first. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">

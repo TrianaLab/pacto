@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -89,12 +90,18 @@ var entityRoutes = []struct{ prefix, kind string }{
 	{"#/fleet/changes/", "service"},
 	{"#/fleet/graph/service/", "service"},
 	{"#/fleet/offerings/", "offering"},
+	// the dashboard's own addresses, which name an entity by its name: the page and its sub-pages (Changes, a Stage)
+	{"#/services/", "service"},
+	{"#/stages/", "service"},
+	{"#/externals/", "external"},
+	{"#/offerings/", "offering"},
 }
 
 // TestDemoHubAndMembersKeepHrefs: the demo is a hub with two members, so its
 // target keys are cluster-qualified, and every href published outside the
 // app still names exactly one entity: no 409 (a 3-part key that names targets
-// in two clusters) and no 404.
+// in two clusters) and no 404, including the tours' addresses that name an
+// entity by its name (#/services/legacy-billing), as a real caller asks.
 func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 	snap := demoFleet(t)
 	q := fleet.NewQuery(snap)
@@ -105,17 +112,25 @@ func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 		path, _, _ := strings.Cut(href, "?")
 		for _, r := range entityRoutes {
 			enc, ok := strings.CutPrefix(path, r.prefix)
-			if !ok || enc == "" || strings.Contains(enc, "/") {
+			if !ok || enc == "" || (strings.HasPrefix(r.prefix, "#/fleet/") && strings.Contains(enc, "/")) {
 				continue
 			}
+			enc, _, _ = strings.Cut(enc, "/")
 			key, err := url.PathUnescape(enc)
 			if err != nil {
 				t.Fatalf("%s: %v", href, err)
 			}
+			kind := r.kind
+			if !strings.HasPrefix(r.prefix, "#/fleet/") {
+				// a name, resolved as the dashboard resolves it: the exact-name lookup names one entity, read by its key
+				if key, kind = demoResolveName(t, h, href, r.kind, key); key == "" {
+					continue
+				}
+			}
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/entities/"+r.kind+"?key="+url.QueryEscape(key), nil))
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/entities/"+kind+"?key="+url.QueryEscape(key), nil))
 			if rec.Code != http.StatusOK {
-				t.Errorf("%s: %s %q answers %d: %s", href, r.kind, key, rec.Code, rec.Body.String())
+				t.Errorf("%s: %s %q answers %d: %s", href, kind, key, rec.Code, rec.Body.String())
 			}
 			resolved++
 		}
@@ -123,6 +138,61 @@ func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 	if resolved < 10 {
 		t.Fatalf("resolved %d entity hrefs of %d collected; the collector lost them", resolved, len(hrefs))
 	}
+}
+
+// demoResolveName looks a name up as the dashboard's pages do (fleet-entities name=, then matchName: the key, else
+// the label, else an inferred workload's last key step) and returns the key and kind of the one entity it names. An
+// offering no declared entity names is looked up among the inferred offerings, and its page reads the contributed
+// service it was read as. Several entities, or none, fail the href.
+func demoResolveName(t *testing.T, h http.Handler, href, kind, name string) (string, string) {
+	t.Helper()
+	type ref struct {
+		Key              string `json:"key"`
+		Label            string `json:"label"`
+		InferredOffering *struct {
+			Offering string `json:"offering"`
+		} `json:"inferredOffering"`
+	}
+	list := func(query string) []ref {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/entities?"+query, nil))
+		var l struct {
+			Entities []ref `json:"entities"`
+		}
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &l) != nil {
+			t.Errorf("%s: fleet-entities %s answers %d: %s", href, query, rec.Code, rec.Body.String())
+		}
+		return l.Entities
+	}
+	all := list("kinds=" + kind + "&name=" + url.QueryEscape(name))
+	var hits []ref
+	for _, match := range []func(ref) bool{
+		func(e ref) bool { return e.Key == name },
+		func(e ref) bool { return e.Label == name },
+		func(e ref) bool {
+			k, err := url.PathUnescape(e.Key)
+			return err == nil && k[strings.LastIndex(k, "/")+1:] == name
+		},
+	} {
+		if hits = slices.DeleteFunc(slices.Clone(all), func(e ref) bool { return !match(e) }); len(hits) > 0 {
+			break
+		}
+	}
+	if len(hits) == 0 && kind == "offering" {
+		for _, e := range list("kinds=offering&declaration=inferred&limit=200") {
+			if e.InferredOffering != nil && e.InferredOffering.Offering == name {
+				hits = append(hits, e)
+			}
+		}
+		if len(hits) == 1 {
+			return hits[0].Key, "service"
+		}
+	}
+	if len(hits) != 1 {
+		t.Errorf("%s: %d %s entities are named %q", href, len(hits), kind, name)
+		return "", ""
+	}
+	return hits[0].Key, kind
 }
 
 // TestDemoClusterListMatchesSources: the join list's approved members are the

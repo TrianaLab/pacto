@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -206,7 +206,7 @@ describe('the Delivery data layer', () => {
       { finished: '2026-11-30T09:00:00Z', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human' },
       { finished: '2026-11-30T09:30:00Z', to: 'sha256:b', outcome: 'Failed', actor: 'pacto-promoter', actorClass: 'controller' },
     ] }] } as unknown as DeliveryHistory);
-    expect(H.map((h) => [h.text, h.outcome, h.auto])).toEqual([['payments-service → prod', 'refused', true], ['payments-service 1.5.0 → prod', 'verified', false]]);
+    expect(H.map((h) => [h.text, h.outcome, h.auto])).toEqual([['payments-service → prod', 'failed', true], ['payments-service 1.5.0 → prod', 'verified', false]]);
     // the pull reference when the repository and digest are known, tagged only when the version is
     expect(H.map((h) => h.ref)).toEqual(['oci://ghcr.io/acme/pay@sha256:b', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
   });
@@ -341,12 +341,38 @@ describe('a decision and a Stage', () => {
     ui.dialog = null;
   });
 
+  it('names how a change ended the same way on History and on a Stage, for every Operation phase and outcome', () => {
+    // no outcome yet, whatever the phase: in flight, never shipped
+    for (const phase of ['Pending', 'Held', 'Running', 'Verifying', 'Concluded']) expect(outcomeOf({ phase } as never)).toBe('');
+    const cases: [string, string | undefined, string, string][] = [
+      ['Succeeded', 'Verified', 'verified', 'ok'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn'], ['Succeeded', 'Unverified', 'unverified', 'warn'], ['Succeeded', undefined, 'unverified', 'warn'],
+      ['Failed', 'Unverified', 'failed', 'err'], ['Failed', undefined, 'failed', 'err'], ['Errored', undefined, 'failed', 'err'], ['Rejected', undefined, 'refused', 'err'],
+      ['Cancelled', undefined, 'cancelled', 'unknown'], ['Expired', undefined, 'expired', 'unknown'], ['Superseded', undefined, 'superseded', 'unknown'], ['Witnessed', undefined, 'witnessed', 'unknown'],
+    ];
+    for (const [outcome, verification, word, tone] of cases) {
+      const o = outcomeOf({ outcome, verification });
+      expect([outcome, verification, o, outcomeTone(o)]).toEqual([outcome, verification, word, tone]);
+    }
+    // the demo's B1/B2: payments 2.4.0 promoted into prod, failed its health check, and the promoter put 2.3.0 back by itself
+    const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ stage: { service: { name: 'payments' }, environment: 'prod' }, entries: [
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', phase: 'Held', actor: 'pay-agent', actorClass: 'agent', since: '2026-11-30T09:10:00Z' },
+    ] }] } as unknown as DeliveryHistory;
+    expect(stageOf('payments', 'prod', ENV, H).hist.map((h) => [h.ver, h.rollback, h.outcome, h.by])).toEqual([
+      ['2.4.0', false, '', 'pay-agent'], ['2.3.0', true, 'verified', 'automatic'], ['2.4.0', false, 'failed', 'pay-agent'],
+    ]);
+    expect(historyOf(H).map((h) => [h.text, h.outcome, h.cls])).toEqual([
+      ['payments 2.4.0 → prod', '', ''], ['payments 2.3.0 → prod', 'verified', ''], ['payments 2.4.0 → prod', 'failed', 'h-err'],
+    ]);
+  });
+
   it('reads a Stage: its targets at their own state, where it comes from, its promotions, and Pacto seeing none as unknown', () => {
     const H = { versions: { 'sha256:a': '1.5.0' }, histories: [{ entries: [{ type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human', finished: '2026-11-30T09:00:00Z' }] }] } as unknown as DeliveryHistory;
     const S = stageOf('payments-service', 'prod', ENV, H);
     expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
     expect(S.tone).toBe('unknown');
-    expect(S.hist).toEqual([{ ver: '1.5.0', outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
+    expect(S.hist).toEqual([{ ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
@@ -424,7 +450,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
     // the mockup's opsGroup: the first changing service's Operations are requested from the card
     expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod · level govern');
-    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
   });
 
   it('shows no Operations for a quiet environment rather than borrowing a service', async () => {
@@ -478,7 +504,20 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
-    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 promotions · 0 refused or rolled back');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 promotions · 0 failed or refused');
+  });
+
+  it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
+    const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ entries: [
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+    ] }] } as unknown as DeliveryHistory;
+    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H), route: route('/stages/payments-service/prod') } });
+    await settle();
+    expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
+      ['rolled back to 2.3.0', '✓verified', 'automatic'], ['2.4.0', '✕failed', 'by pay-agent'],
+    ]);
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 promotions · 1 failed or refused');
   });
 
   it('groups History by day and filters it by environment', async () => {
@@ -500,7 +539,7 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('.pager span')!.textContent).toBe('21–40 of 40');
     expect(document.querySelector('.pager [role="navigation"]')!.getAttribute('aria-label')).toBe('changes pages');
-    expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 refused');
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 failed or refused');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
   });

@@ -5,8 +5,8 @@ To [pactify](glossary.md#pactify) a service is to give it a Pacto
 Pacto check every new version before it runs. This guide takes a plain service to a contract,
 signed published versions and environments Pacto only watches, and shows how
 an environment moves past watching once it has earned it. Every command is on
-this page except the one-time cluster setup for approvals. To preview the
-result, press **Play the delivery story** in the
+this page except the one-time cluster setup for approvals. To preview where
+it leads, press **Play the delivery story** in the
 [live dashboard demo](examples/dashboard-demo.md), which runs in your browser.
 
 In the cluster, [Flux](glossary.md#flux) does the deploying and Pacto tells it
