@@ -87,3 +87,19 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   const t = at(ViewCanonical as never, { canon, name: 'aws-rds', kind: 'adapter' });
   expect(t.querySelector('[data-bind-open]')?.getAttribute('href')).toBe('#/offerings/postgresql?bind=prod');
 });
+
+// The conformance table's form column for the offering author's rows (pkg/block/testdata/conformance.yaml, #600 M15r):
+// the offering's binding edit plans the offering through the kernel and shows the refusal it answers with its code.
+for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunable', 'ParameterPrivileged', 'ProducerResourceNotAllowed', 'OfferingWithoutProducer', 'BindingNeedsPerson', 'ExtensionOwnerMismatch']) {
+  it(`shows the offering plan's ${code} refusal in the binding edit`, async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code, path: 'adapters.prod', message: `refused ${code}` }] } as never);
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    const t = at(Impl as never, { impl, name: 'postgresql' });
+    t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
+    const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
+    ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+    expect(document.querySelector('[role=dialog] .callout.err b.mono')!.textContent).toBe(code);
+    expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
+  });
+}
