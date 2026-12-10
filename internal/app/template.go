@@ -82,6 +82,11 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	if err != nil {
 		return nil, err
 	}
+	files := filesOf(t.FS)
+	if err := s.fetchSkeleton(ctx, files, files[DefaultContractPath], from.Skeleton, from.Trust, true); err != nil {
+		return nil, err
+	}
+	t.FS = mapFS(files)
 	notes, err := renderVariables(t, from.Variables)
 	if err != nil {
 		return nil, err
@@ -409,14 +414,7 @@ func renderVariables(t *pactify.Template, values map[string]any) ([]string, erro
 		return nil, refusal.New(refusal.ContractInvalid, block.VariablesFile, "the golden path's "+block.VariablesFile+" is no JSON object: "+err.Error())
 	}
 	refused, notes := block.CheckVariables(doc, values)
-	files := map[string][]byte{}
-	_ = fs.WalkDir(t.FS, ".", func(name string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			files[name], _ = fs.ReadFile(t.FS, name) // ponytail: the path was read into memory whole
-		}
-		return nil
-	})
-	rendered, bad := block.RenderVariables(files, doc, values)
+	rendered, bad := block.RenderVariables(filesOf(t.FS), doc, values)
 	if refused = append(refused, bad...); len(refused) > 0 {
 		return nil, &refused[0]
 	}
@@ -426,4 +424,16 @@ func renderVariables(t *pactify.Template, values map[string]any) ([]string, erro
 		lines[i] = n.Path + ": " + n.Message
 	}
 	return lines, nil
+}
+
+// filesOf is every file of fsys, a golden path read into memory, by path.
+func filesOf(fsys fs.FS) map[string][]byte {
+	files := map[string][]byte{}
+	_ = fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[name], _ = fs.ReadFile(fsys, name) // ponytail: the path was read into memory whole
+		}
+		return nil
+	})
+	return files
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -91,7 +92,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 	u := &originUpgrade{dir: abs, service: c.Service.Name, to: theirs.Ref}
 	var trees [2]map[string][]byte // the base's files, then theirs
 	for i, fsys := range []fs.FS{base.FS, theirs.FS} {
-		if trees[i], err = skeletonFiles(fsys, o.Skeleton); err != nil {
+		if trees[i], err = s.skeletonFiles(ctx, fsys, o.Skeleton, trust, true); err != nil {
 			return nil, err
 		}
 	}
@@ -141,25 +142,32 @@ func copiedFiles(fsys fs.FS) map[string][]byte {
 // skeletonFiles is the files of the golden path revision fsys a created
 // service gets with the skeleton id it started from: that skeleton's files
 // at the root and no skeleton folder. A revision that no longer offers the
-// skeleton is OriginUpgradeConflict: nothing of it is merged.
-func skeletonFiles(fsys fs.FS, id string) (map[string][]byte, error) {
+// skeleton is OriginUpgradeConflict: nothing of it is merged. An external
+// skeleton is fetched first (fetchSkeleton, from a trusted publisher when
+// verify is set).
+func (s *Service) skeletonFiles(ctx context.Context, fsys fs.FS, id string, trust *delivery.TrustConfig, verify bool) (map[string][]byte, error) {
 	files := copiedFiles(fsys)
+	if id != "" {
+		if err := s.fetchSkeleton(ctx, files, readFile(fsys), id, trust, verify); err != nil {
+			return nil, err
+		}
+	}
 	var offered []contract.TemplateSkeleton
-	if c, err := contract.Parse(strings.NewReader(string(readFile(fsys)))); err == nil && c.Service.Template != nil {
+	if c, err := contract.Parse(bytes.NewReader(readFile(fsys))); err == nil && c.Service.Template != nil {
 		offered = c.Service.Template.Skeletons
 	}
 	if len(offered) == 0 && id == "" {
 		return files, nil
 	}
-	var s *contract.TemplateSkeleton
+	var sk *contract.TemplateSkeleton
 	if id != "" {
 		i := slices.IndexFunc(offered, func(s contract.TemplateSkeleton) bool { return s.ID == id })
 		if i < 0 {
 			return nil, refusal.New(refusal.OriginUpgradeConflict, "service.origin.skeleton", "the golden path revision offers no skeleton "+id+", the one the service started from: nothing is merged")
 		}
-		s = &offered[i]
+		sk = &offered[i]
 	}
-	out, err := block.ApplySkeleton(files, s)
+	out, err := block.ApplySkeleton(files, sk)
 	if err != nil {
 		return nil, refusal.New(refusal.OriginUpgradeConflict, "service.origin.skeleton", err.Error())
 	}
