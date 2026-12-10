@@ -33,7 +33,8 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // declaredGates plans each gate block in.DeclaredGates names as a verdict
 // cited by the block: readiness, impact and runtime through the built-in
 // judges, approval as a hold the listed approvers answer (never the
-// requester), window against in.Now, progressive through the waves (WavePending waits,
+// requester), window against in.Now, vulnerabilities as pacto.vulnerabilities does,
+// progressive through the waves (WavePending waits,
 // WaveFailed asks a person to approve), and policy and external Unknown
 // until their evaluators exist. An Unknown asks a person to accept
 // it, so an unknown gate never passes on its own; a closed window waits. A
@@ -116,8 +117,20 @@ func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate)
 		return windowVerdict(g.Values, in.Now)
 	case "progressive":
 		return progressiveVerdict(ctx, in, p, g)
+	case "vulnerabilities":
+		return vulnerabilityVerdict(ctx, in, vulnerabilityGateOf(g.Values))
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")
+}
+
+// vulnerabilityGateOf is the pacto.vulnerabilities tuning a vulnerabilities
+// gate block declares: the same fields as a Stage's gates.vulnerabilities,
+// judged by the same evaluator, so the gate reads the same on the map step
+// and on one Stage.
+func vulnerabilityGateOf(values map[string]any) VulnerabilityGate {
+	sev, _ := values["minSeverity"].(string)
+	age, _ := values["maxScanAge"].(string)
+	return VulnerabilityGate{MinSeverity: sev, MaxScanAge: age}
 }
 
 // progressiveVerdict judges a progressive gate's waves as pacto.waves does,
