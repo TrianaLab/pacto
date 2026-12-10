@@ -6,6 +6,7 @@
   import { fmt, plural, withQ, pathOf } from '../kit/kit.ts';
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
+  import { rankHits } from './rank.ts';
   type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean };
   let text = $state('');
   let hits = $state<Hit[]>([]);
@@ -23,7 +24,7 @@
     t = setTimeout(async () => {
       const r = await api.fleetEntities({ text: s, kinds: ['domain', 'owner', 'service', 'external'], limit: 10 }).catch(() => null);
       if (n !== seq) return;
-      hits = (r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' }));
+      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
       total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
     }, 150);
   }

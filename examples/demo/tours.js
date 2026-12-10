@@ -163,7 +163,7 @@
     target: '[data-tour="change-evidence"]'
   }, {
     title: "Who does a change reach?",
-    text: "The fleet map draws every service from what contracts declare and what Pacto observed, so type orders-service in its Search box and press Enter to focus the map on it.",
+    text: "The fleet map draws every service from what contracts declare and what Pacto observed, so type orders in its Search box and pick orders-service from what it suggests to focus the map on it.",
     hash: "#/graph",
     target: ['[data-tour="map-find"] input', '[data-tour="map-focus"]'],
     wait: "Waiting for the map to focus orders-service.",
@@ -172,8 +172,11 @@
     skip: function () {
       var i = q('[data-tour="map-find"] input');
       if (!i) { return; }
-      setValue(i, "orders-service");
-      setTimeout(function () { enter(i); }, 900);
+      setValue(i, "orders");
+      setTimeout(function () {
+        var o = [].slice.call(document.querySelectorAll('#q-list [role="option"]')).filter(function (x) { return /orders-service/.test(x.textContent); })[0];
+        if (o) { o.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); }
+      }, 900);
     }
   }, {
     title: "Who owns payments-service now?",

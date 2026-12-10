@@ -16,11 +16,11 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-// What a reader types where a step asks for it, by the field the step lights.
-const TYPED: [RegExp, string, boolean][] = [
+// What a reader types where a step asks for it, by the field the step lights: then Enter, or the suggestion to pick.
+const TYPED: [RegExp, string, boolean, string?][] = [
   [/svc-list"\] input/, 'payments', true],
   [/change-pick"\] input/, 'payments-service', true],
-  [/map-find"\] input/, 'orders-service', true],
+  [/map-find"\] input/, 'orders', true, 'orders-service'],
   [/promote-behalf/, 'dana@example.com', false],
 ];
 // What a reader picks in a dropdown the step lights (the dashboard draws its own listbox over the native select).
@@ -66,7 +66,8 @@ async function act(page: Page, tour: keyof Tours, i: number, n: number) {
       if (typed[2]) {
         // a search that suggests as you type is answered before Enter picks
         await page.waitForTimeout(800);
-        await el.press('Enter');
+        if (typed[3]) await page.locator(`#${await el.getAttribute('aria-controls')} [role="option"]`).filter({ hasText: typed[3] }).first().click();
+        else await el.press('Enter');
       }
     } else if (chosen) {
       await el.click();
