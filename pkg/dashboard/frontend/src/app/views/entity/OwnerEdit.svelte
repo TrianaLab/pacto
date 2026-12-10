@@ -46,7 +46,7 @@
 
 {#snippet dlg()}{@const r = flow.errs[0]}{@const p = flow.plan}
   <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
-  <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} maxlength="200" placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
+  <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
     <label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
