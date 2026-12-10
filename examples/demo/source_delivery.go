@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
-	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -48,10 +47,11 @@ var personas = map[string]story.Persona{
 	story.PayAgent.Name: story.PayAgent,
 	story.Alice.Name:    story.Alice,
 	story.Carol.Name:    story.Carol,
+	storyAlice.Name:     storyAlice,
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol"}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", storyAlice.Name: storyPerson}
 
 type stream struct {
 	recs       []delivery.StoredRecord
@@ -90,6 +90,9 @@ type demoDelivery struct {
 
 	key     ed25519.PrivateKey
 	keyHint string
+	// decided is told of each decision a person makes in the dashboard, under
+	// the lock; the story world (source_story.go) records it.
+	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -135,7 +138,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.shift = story.Now.Sub(t)
-	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
+	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
 	// The replay steps its clock 7 minutes per event, about 12 hours in all:
 	// starting 13 hours back keeps every replayed event in the past, so the
 	// newest is the newest in History.
@@ -485,6 +488,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 	for _, s := range d.stages {
 		s.Status.Proposal = d.proposal(s)
 	}
+	d.storyStages()
 	d.watchRegistry()
 	d.raiseRamp()
 	d.heldEnvironmentDelete()
@@ -497,6 +501,33 @@ func (d *demoDelivery) replay(start time.Time) error {
 	d.decideHeld(o, "1.4.1")
 	d.recheck() // the re-check after release is about the version test runs now
 	return nil
+}
+
+// storyLadder is the refunds story's environments, in promotion order.
+var storyLadder = []string{"dev", "staging", "production"}
+
+// storyStages adds the refunds story's Stages beside the payments story's:
+// payments-api and refunds-worker each climb dev, staging and production.
+// Dev takes versions from the registry and each later Stage from the one
+// before. Dev and staging ship on their own after their checks; production
+// holds every promote for a person. Each Stage sits in the namespace named
+// after its environment, as every Stage here does. They run no version yet.
+func (d *demoDelivery) storyStages() {
+	for _, svc := range []string{"payments-api", "refunds-worker"} {
+		for i, env := range storyLadder {
+			s := newStage(svc, env)
+			s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
+			if i > 0 {
+				s.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: svc, Namespace: storyLadder[i-1]}}
+			}
+			s.Spec.Approval.Always = env == "production"
+			s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.example/story/records@sha256:" + svc + env, RegistryMode: "native"}
+			s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+			s.Status.Applier = adoptedApplier(s, d.clock())
+			d.streams[stageKey(env, svc)] = &stream{}
+			d.stages = append(d.stages, s)
+		}
+	}
 }
 
 // rampService is the simulated service whose Stages Pacto created from the
@@ -1110,7 +1141,9 @@ func (d *demoDelivery) start(o *delivery.OperationObject) {
 		d.conclude(o, delivery.Succeeded, delivery.Unverified)
 		return
 	}
-	if o.Spec.Facet == delivery.FacetLevel { // a level change is the swap itself: nothing to check after it
+	// A level change is the swap itself, and a provision hands the adapter
+	// its changes and moves no pointer: nothing to check after either.
+	if o.Spec.Facet == delivery.FacetLevel || o.Spec.Facet == delivery.FacetProvision {
 		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
 		d.conclude(o, delivery.Succeeded, "")
 		return
@@ -1318,7 +1351,7 @@ func (d *demoDelivery) replanHeld() {
 }
 
 func personaOf(user string) story.Persona {
-	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Promoter} {
+	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Promoter, storyAlice} {
 		if p.User == user {
 			return p
 		}
@@ -1537,7 +1570,14 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
 		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
 	}
-	return d.decide(o, d.caller(), decision, note, "recorder"), nil
+	c := d.caller()
+	approval := d.decide(o, c, decision, note, "recorder")
+	if d.decided != nil {
+		if err := d.decided(o, c.User, decision); err != nil {
+			return "", err
+		}
+	}
+	return approval, nil
 }
 
 // decide records c's decision on the held o and acts on it: what the
@@ -1685,15 +1725,6 @@ func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.SelfNamespace = selfNamespace
 }
 
-// pactifyPlan is what `pacto init --plan --owner risk` plans for the story's
-// plain fraud service (examples/story/plain/fraud), as JSON. It is recorded:
-// the planner reads the disk and is not in the wasm build, so
-// TestPactifyPlanIsCurrent runs it and fails when this copy drifts
-// (`make -C examples/demo pactify-plan` rewrites it).
-//
-//go:embed pactify-fraud.json
-var pactifyPlan string
-
 // WorkloadAccess answers a SelfSubjectAccessReview for the persona from
 // story.MayUpdate, the rights the kind demo binds.
 func (d *demoDelivery) WorkloadAccess(_ context.Context, ns string, w delivery.WorkloadRef) delivery.WorkloadAccess {
@@ -1713,7 +1744,9 @@ func (d *demoDelivery) accessOf(p story.Persona, ns string, w delivery.WorkloadR
 	if at.IsZero() {
 		at = d.now()
 	}
-	a.Allowed, a.Source, a.At = story.MayUpdate(p, ns), delivery.AccessBySelfReview, stamp(at)
+	// The story's alice updates the workloads of the story's Stages.
+	mine := p.Name == storyAlice.Name && slices.Contains(storyLadder, ns)
+	a.Allowed, a.Source, a.At = mine || story.MayUpdate(p, ns), delivery.AccessBySelfReview, stamp(at)
 	return a
 }
 

@@ -75,6 +75,7 @@ type Event struct {
 	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
 	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
 	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
+	Code        string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`
 	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
 }
@@ -368,7 +369,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Code: e.Code, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
 	}
 }
 

@@ -65,10 +65,13 @@ func TestFleetAuditToolOnlyWithAReader(t *testing.T) {
 
 func TestFleetAuditToolFiltersAndHidesWhatTheCallerMayNotSee(t *testing.T) {
 	src := staticFleet(buildFleetQuery(t))
-	var p auditlog.Page
+	var p struct {
+		auditlog.Page
+		NextCursor string `json:"nextCursor"`
+	}
 	decode(t, callToolOn(t, mustNew("test", Authoring{}, auditModes(t, testAuditReader(t), src, nil)), "pacto_fleet_audit",
-		map[string]any{"object": "orders, postgresql,", "since": time.Now().Add(-48 * time.Hour).Format(time.RFC3339), "limit": 1}), &p)
-	if p.Total != 2 || len(p.Events) != 1 || p.Next == "" || p.Hidden != 0 {
+		map[string]any{"object": "orders, postgresql,", "since": time.Now().Add(-48 * time.Hour).Format(time.RFC3339), "page_size": 1}), &p)
+	if p.Total != 2 || len(p.Events) != 1 || p.NextCursor == "" || p.Next != "" || p.Hidden != 0 {
 		t.Fatalf("page = %+v", p)
 	}
 	empty := func(context.Context, *auth.TokenInfo, *fleet.Query) (*fleet.Query, error) {
