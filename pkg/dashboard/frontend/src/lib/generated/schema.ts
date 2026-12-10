@@ -244,6 +244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connect an agent
+         * @description The MCP client configuration for this host's /mcp and what the agent is told about acting, the same pacto mcp config --url prints. It never carries a token.
+         */
+        get: operations["connect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/adoptions": {
         parameters: {
             query?: never;
@@ -2530,6 +2550,16 @@ export interface components {
             valueKeys?: string[] | null;
             values?: components["schemas"]["Schemax.Property"][] | null;
             valuesAreCurrent?: boolean;
+        };
+        ConnectOutputBody: {
+            /** @description The MCP client configuration to add, the mcpServers entry named pacto */
+            client: {
+                [key: string]: unknown;
+            };
+            /** @description What the agent is told about acting and signing in */
+            note: string;
+            /** @description This host serves MCP at the URL; false means the configuration names an endpoint nothing answers on yet */
+            served: boolean;
         };
         "Contract.Break": {
             consumers: string[] | null;
@@ -13651,6 +13681,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CapabilitiesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    connect: {
+        parameters: {
+            query?: {
+                /** @description Narrows the tools the agent's grant allows: read-only or authoring; empty keeps the grant */
+                scope?: "read-only" | "authoring" | "";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectOutputBody"];
                 };
             };
             /** @description Error */

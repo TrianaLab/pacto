@@ -96,3 +96,20 @@ func TestRefusalAsks(t *testing.T) {
 		t.Error("a broken body made prompts")
 	}
 }
+
+// TestMCPConfig: pacto mcp config prints the client configuration alone on
+// stdout, the stdio server by default and the served /mcp with --url, and
+// what the agent is told on stderr; a bad scope is refused.
+func TestMCPConfig(t *testing.T) {
+	out, stderr, err := runRoot(t, defaultDeps(), nil, "mcp", "config")
+	if err != nil || !strings.Contains(out, `"command": "pacto"`) || !strings.Contains(stderr, "break-glass") {
+		t.Errorf("stdio: %v %s %s", err, out, stderr)
+	}
+	out, _, err = runRoot(t, defaultDeps(), nil, "mcp", "config", "--url", "https://pacto.example", "--scope", "authoring")
+	if err != nil || !strings.Contains(out, `"url": "https://pacto.example/mcp?scope=authoring"`) || strings.Contains(out, "note") {
+		t.Errorf("http: %v %s", err, out)
+	}
+	if _, _, err := runRoot(t, defaultDeps(), nil, "mcp", "config", "--scope", "authoring"); err == nil {
+		t.Error("a scope with no URL was accepted")
+	}
+}

@@ -261,6 +261,9 @@ func agentFlowRows() []surfaceRow {
 		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
 		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
 		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
+		{"mcp config", "", "GET /api/connect", "person only: a person adds it to the agent's client before the agent connects, so MCP serves no twin"},
+		{"mcp config --scope", "", "GET /api/connect?scope", "person only: the scope the person picks for the agent's client"},
+		{"mcp config --url", "", "", "the route answers for the origin the request reached"},
 		{"validate --agent-prompt", "", "", "covered by prompt fix_problem: one per error and warning, with the run's next step"},
 		{"block check --agent-prompt", "", "", "covered by prompt fix_problem: block check runs validate"},
 		{"delivery refusals --agent-prompt", "", "", "covered by prompt fix_problem: one per coded refusal and refused provision code, with the view's next step"},
@@ -1584,6 +1587,7 @@ var jsonRuns = map[string][]string{
 	"migrate":                 {"--dry-run", "does-not-exist"},
 	"publish":                 {"does-not-exist"},
 	"skills":                  {},
+	"mcp config":              {},
 	"stats":                   {"--registry", "127.0.0.1:1/acme/pacto-stats"},
 	"validate":                {"does-not-exist"},
 }
