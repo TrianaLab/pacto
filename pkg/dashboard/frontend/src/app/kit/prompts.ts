@@ -5,6 +5,7 @@
 // left out or named as a placeholder, never invented.
 import { plural, q, pathOf } from './kit.ts';
 import { routeEntity } from './selection.ts';
+import { CI_STEP } from './vocab.ts';
 import { showParam, scope, SCOPE } from './scope.ts';
 import { copyText, type AgentTool, type PromptSpec } from '../ui.svelte.ts';
 
@@ -167,7 +168,7 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
 
 export function emptySpec(el: { textContent: string | null }): Spec | null {
   const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-  if (/No repository/.test(t)) { const key = pathOf().split('/').slice(2).join('/'); return { kind: 'repository', name: key, goal: `Connect ${key} to Pacto CI so it publishes its contract`, ev: [t], codes: [], cmd: `pacto block plan service/${key.split('/').pop()} --start scratch`, mcp: 'pacto_block_plan {kind: service, start: {scratch}}, pacto_edit, pacto_check', steps: ['Check whether the repository has a pacto.yaml; if not, draft one with pacto_block_plan (start scratch) and refine it with pacto_edit.', 'Add the five-line CI step (trianalab/pacto-actions/.github/workflows/pacto.yml@v2) in a pull request.', 'Verify with pacto_check; the first CI run publishes.'] }; }
+  if (/No repository/.test(t)) { const key = pathOf().split('/').slice(2).join('/'); return { kind: 'repository', name: key, goal: `Connect ${key} to Pacto CI so it publishes its contract`, ev: [t], codes: [], cmd: `pacto block plan service/${key.split('/').pop()} --start scratch`, mcp: 'pacto_block_plan {kind: service, start: {scratch}}, pacto_edit, pacto_check', steps: ['Check whether the repository has a pacto.yaml; if not, draft one with pacto_block_plan (start scratch) and refine it with pacto_edit.', `Open a pull request that does this: ${CI_STEP}.`, 'Verify with pacto_check; the first CI run publishes.'] }; }
   if (/Pick a service/.test(t)) return { scope: 'read-only', kind: 'page', name: 'Change analysis', goal: 'Pick a service and compare two of its revisions to see who a change breaks', ev: [t], codes: [], cmd: 'pacto impact <service>@<from>..<to>', mcp: 'pacto_fleet_search, then pacto_impact' };
   return null;
 }

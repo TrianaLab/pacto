@@ -6,6 +6,7 @@ import fixtures from './prompts.fixtures.json';
 import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
 import { scope, inScope, scopeLabel, showParam } from './scope.ts';
 import { contactLink } from './kit.ts';
+import { CI_STEP } from './vocab.ts';
 
 const fx = fixtures as Record<string, { hash?: string; html: string }>;
 const rec = (id: string) => JSON.parse(fx[id].html);
@@ -60,6 +61,9 @@ describe('Agent prompts match the recorded prompts word for word', () => {
   it('emptySpec', () => {
     history.replaceState(null, '', fx.emptyspec.hash);
     expect(apText(emptySpec({ textContent: 'No repository   connected yet' })!)).toBe(rec('emptyspec').text);
+    // One CI instruction everywhere: the repository prompt says what the repository page says, never the retired action.
+    expect(rec('emptyspec').text).toContain(CI_STEP);
+    expect(rec('emptyspec').text).not.toContain('pacto-actions');
     expect(emptySpec({ textContent: 'nothing here' })).toBeNull();
   });
   it('actSpec from the server plan', () => {
