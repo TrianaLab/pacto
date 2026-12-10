@@ -13,8 +13,9 @@ await Promise.all([[1440, 900], [390, 844]].flatMap(([w, h]) => ['light', 'dark'
   const ctx = await b.newContext({ viewport: { width: w, height: h }, permissions: ['clipboard-read', 'clipboard-write'] }); await memServe(ctx); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   for (let r of routes) {
-    if (r === '#/owners/') { await p.goto(`${BASE}?theme=${theme}&live=0#/owners`); await p.waitForTimeout(600); r = await p.$eval('main a[href^="#/owners/"]', (a) => a.getAttribute('href')); }
-    await p.goto(`${BASE}?theme=${theme}&live=0${r}`); await p.waitForTimeout(900); /* fixed wait kept */
+    // a loaded runner draws a page's rows after its reads: wait for them (a link to an owner), then for the page itself
+    if (r === '#/owners/') { await p.goto(`${BASE}?theme=${theme}&live=0#/owners`); await p.waitForSelector('main a[href^="#/owners/"]', { state: 'attached', timeout: 60000 }).catch(() => {}); r = await p.$eval('main a[href^="#/owners/"]', (a) => a.getAttribute('href')); }
+    await p.goto(`${BASE}?theme=${theme}&live=0${r}`); await ENV.booted(p, 60000); await p.waitForTimeout(900);
     // overlap / overflow of the visible affordances
     const bad = await p.$$eval('.ap', (els) => { const res = []; const vw = document.documentElement.clientWidth; for (const el of els) { const rc = el.getBoundingClientRect(); if (!rc.width || el.closest('[hidden], .view:not(.on)')) continue; if (rc.right > vw + 1 || rc.left < -1) res.push('overflow ' + el.textContent.slice(0, 20) + ' ' + Math.round(rc.right)); const par = el.parentElement; for (const sib of par.children) { if (sib === el || !sib.getBoundingClientRect().width) continue; const s = sib.getBoundingClientRect(); const ov = Math.min(rc.right, s.right) - Math.max(rc.left, s.left), oh = Math.min(rc.bottom, s.bottom) - Math.max(rc.top, s.top); if (ov > 2 && oh > 2 && getComputedStyle(sib).position !== 'absolute') res.push('overlap ' + (sib.className || sib.tagName) + ' / ap in ' + (par.className || par.tagName)); } } return res; });
     const hs = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
