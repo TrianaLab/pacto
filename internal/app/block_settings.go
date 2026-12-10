@@ -224,6 +224,9 @@ type policyPlanner struct {
 // A delete or retire, which the kernel only lets through when no ladder
 // step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "import" {
+		return p.importGate(ctx, c)
+	}
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
 		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
 	}
@@ -401,7 +404,10 @@ func (p policyPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		fresh.Detail = d
 	}
 	var values map[string]any // a removal publishes the empty declaration
-	if pl.Change.Edit != nil {
+	switch {
+	case pl.Change.Start.Name() == "import":
+		_ = yaml.Unmarshal(fresh.Declarations, &values) // the imported values the fresh plan read, as it marshalled them
+	case pl.Change.Edit != nil:
 		values = pl.Change.Edit.Values
 	}
 	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)

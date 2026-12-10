@@ -107,9 +107,10 @@ An agent plans the same import with `pacto_block_plan` and the start
 answer the same intent digest. Over HTTP it is refused `ExecuteNeedsStdio`:
 it would borrow the server's registry credentials.
 `import:<ref>` names a block by reference, not by catalog entry.
-A golden path imports the same way, as a template
-(`golden-path/go-http --start import:a/go-http`); a block of another kind is
-refused.
+A golden path or an environment offering imports the same way
+(`golden-path/go-http --start import:a/go-http`). A gate imports as a
+template: `policy/freeze --start import:<registry>/pacto-gates:freeze-1`
+plans its signed declaration as your own gate. Other kinds are refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.

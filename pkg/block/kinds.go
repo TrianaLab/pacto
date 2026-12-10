@@ -113,6 +113,7 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering,
 			Purpose:  "an environment the platform offers, such as a temporary one, made from an offering",
+			Starts:   []string{"import"},
 			Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ProvisionIntent,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
@@ -127,6 +128,7 @@ func Kinds() []KindSpec {
 		{Kind: KindPolicy,
 			Purpose: "a delivery gate a ladder names: policy, impact, readiness, approval, runtime, " +
 				"window (a recurring hold by day and hour in a timezone, and freezes), progressive or external",
+			Starts:   []string{"import"},
 			Document: policyDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
