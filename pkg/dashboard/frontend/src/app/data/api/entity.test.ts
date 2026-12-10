@@ -428,11 +428,10 @@ describe('the entity pages', () => {
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
-    // Re-approve and Remove (M13c2): each hands off a person's signed command, never a write of the dashboard's
+    // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins' } } as never } });
     flushSync();
-    document.querySelector<HTMLButtonElement>('[data-clact="remove"]')!.click();
-    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Remove eu-prod' });
+    expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
     document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Re-approve eu-prod' });
     expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');

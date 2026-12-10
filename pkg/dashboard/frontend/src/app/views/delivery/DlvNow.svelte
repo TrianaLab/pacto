@@ -46,6 +46,9 @@
   const ongate = (g: Gate, r: Rung, from: string) => { open = { kind: 'gate', g, r, from }; openDialog({ kind: 'custom', label: `Gate ${g.label} into ${r.name}`, body: panel }); };
   const ontok = (t: Tok) => { open = { kind: 'tok', t }; openDialog({ kind: 'custom', label: `${t.svc} ${t.ver}`, body: panel }); };
   const onenv = (id: string, why: boolean) => { open = { kind: 'env', id, why }; openDialog({ kind: 'custom', label: id === 'temporary' ? 'Temporary environments' : id, body: panel }); };
+  // the temporary environments' one address (#600 M15l): ?focus=env:temporary opens their section of the environment panel
+  let tmpOpened = false;
+  $effect(() => { if (F?.env === 'temporary' && !tmpOpened) { tmpOpened = true; onenv('temporary', true); } else if (F?.env !== 'temporary') tmpOpened = false; });
 
   // lmPreview: hover or focus previews a chip, gate or environment in the line under the map
   let pv = $state('');

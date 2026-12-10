@@ -338,6 +338,15 @@ export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   const typed = /^cve-\d{4}-\d{4,}$/i.test(t) ? t.toUpperCase() : /^ghsa(-[0-9a-z]{4}){3}$/i.test(t) ? 'GHSA' + t.slice(4).toLowerCase() : '';
   return typed && !hits.some((x) => x.t === typed) ? [{ k: 'Advisory', t: typed, s: 'open the advisory', h: href(typed) }, ...hits] : hits;
 }
+// The environments and ladders whose names match what was typed, each opening its panel on the Delivery map (#600 M15l),
+// from the same delivery read
+export async function placeItems(text: string): Promise<PaletteItem[]> {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const env = await readEnvironments({}).catch(() => null);
+  const ok = (t: string) => words.every((w) => t.toLowerCase().includes(w));
+  return [...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
+    ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
+}
 export function installPalette(wait = 200) {
   palette.items = [...PAL_ACTIONS];
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
@@ -347,8 +356,8 @@ export function installPalette(wait = 200) {
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
     palT = setTimeout(async () => {
-      const [ents, stages, advs] = s.length < 2 ? [[], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s)]);
-      const hits = [...ents, ...stages, ...advs];
+      const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s), placeItems(s)]);
+      const hits = [...ents, ...stages, ...advs, ...places];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

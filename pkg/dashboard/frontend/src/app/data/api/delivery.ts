@@ -14,6 +14,7 @@ import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
+import { GATE_WORDS } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
 
 type Env = DeliveryEnvironments;
@@ -90,9 +91,8 @@ export function gateLabel(type: string, full: string): string {
   const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
   // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
   if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
-  if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
-  return type;
+  return GATE_WORDS[type]?.short ?? type;
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;

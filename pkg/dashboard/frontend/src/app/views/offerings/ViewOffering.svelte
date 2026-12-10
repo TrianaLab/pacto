@@ -27,7 +27,7 @@
   import { offeringDelItems } from '../../kit/del.ts';
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Impl from './Impl.svelte';
-  import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, useOfferingHref, type OfferingPage } from '../../data/api/offerings.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';

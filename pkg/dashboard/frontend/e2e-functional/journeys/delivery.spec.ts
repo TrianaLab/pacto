@@ -18,6 +18,17 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 const field = (page: Page, label: string) => dialog(page).getByLabel(label).filter({ visible: true }).first();
 
 test.describe('UC-PROMOTE', () => {
+  // an environment never borrows a moving change's service for Operations (#600 M15l): each Stage holds its own
+  test('[UC-PROMOTE] edge: the environment zoom lists its Stages and borrows no service for Operations', async ({ page }) => {
+    await open(page, '#/delivery?focus=env:prod');
+    const card = view(page).locator('.mt-card');
+    await expect(card.locator('.env-stages a[href^="#/stages/"]').first(), 'each Stage into it opens its own page').toBeVisible({ timeout: 8000 });
+    await expect(card.locator('.ops'), 'no Operations under the environment heading').toHaveCount(0);
+  });
+  test('[UC-PROMOTE] edge: a Stage page\'s crumb opens its environment on the Delivery map', async ({ page }) => {
+    await open(page, '#/stages/payments/prod');
+    await expect(view(page).locator('nav a[href*="focus=env"]').first(), 'the crumb opens the environment, never a Stages list that does not exist').toBeVisible({ timeout: 8000 });
+  });
   test('[UC-PROMOTE] happy: a decision waiting for you opens the Stage it is about, from Home and from Delivery', async ({ page }) => {
     for (const hash of ['#/?group=team', '#/delivery']) {
       await open(page, hash);

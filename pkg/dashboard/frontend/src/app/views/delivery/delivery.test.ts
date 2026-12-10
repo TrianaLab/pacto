@@ -88,7 +88,7 @@ describe('the Delivery data layer', () => {
     expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect(rungs.find((r) => r.id === 'prod')!.ups).toEqual(['staging', 'data']);
     expect(rungs.find((r) => r.id === 'data')!.source).toBe('inferred');
-    expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'person']);
+    expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
   });
 
   it('keeps one target per place at its worst state, and never counts an unknown one as current', () => {
@@ -178,7 +178,7 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
     expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
-    expect(gateLabel('person', 'one approver')).toBe('person');
+    expect(gateLabel('person', 'one approver')).toBe('approval');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
     expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('waves');
     expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('budget');
@@ -454,9 +454,8 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod Environment · 2 targets');
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
-    // opsGroup: the first changing service's Operations are requested from the card
-    expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod · level govern');
-    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+    // the environment never borrows a moving change's service for its Operations (#600 M15l): each Stage holds its own
+    expect(document.querySelector('.mt-card .ops')).toBeNull();
   });
 
   it('shows no Operations for a quiet environment rather than borrowing a service', async () => {

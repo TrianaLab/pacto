@@ -8,15 +8,13 @@
   import Tabs from '../../kit/Tabs.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
-  import Drawer from '../../kit/Drawer.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from '../../kit/Copyable.svelte';
-  import AgentPrompt from '../../AgentPrompt.svelte';
-  import { promptOf } from '../../kit/prompts.ts';
   import TouchedLens from './TouchedLens.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
-  import { memberDel, sourceDel, sourceOf, sourceEditHref } from './ops.ts';
+  import { sourceDel, sourceOf, sourceEditHref } from './ops.ts';
+  import MemberActs from './MemberActs.svelte';
+  import { envHref } from '../../kit/kit.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
@@ -24,8 +22,6 @@
   import { withQ, detailHref, plural, fmt } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
-  import { approveCommand } from '../../../lib/clusters.ts';
-  import { forget } from '../../data/core.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -50,19 +46,12 @@
   // a member reads live only while its channel to the hub is up (the fleet's cluster link); a fresh snapshot alone is not
   const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
   const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
-  const approving = $derived(p.get('approve') ? members.find((c) => clName(c) === p.get('approve') && c.state === 'pending') : undefined);
+  // an old ?approve=<name> link opens that member's zoom, where its one lifecycle is (MemberActs)
+  $effect(() => { const a = p.get('approve'); if (a) location.replace(wq('#/sources', { approve: '', focus: 'src:cl:' + a })); });
   const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
   // a federated installation's name, without the source kind its instance carries
   const fedName = (n: string) => n.replace(/^pacto-installation:/, '');
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : x.startsWith('fed:') ? x.slice(4) : byId[x]?.t || x);
-  const close = $derived(wq('#/sources', { approve: '' }));
-  let apBusy = $state(false);
-  let apErr = $state<{ code: string; message: string } | null>(null);
-  async function approve(c: NonNullable<typeof approving>) {
-    apBusy = true; apErr = null;
-    try { await api.fleetClusterApprove(c.uid, 'sha256:' + c.keyID); forget(); location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(clName(c)); }
-    catch (e) { const x = e as Error & { code?: string }; apErr = { code: x.code || 'Unknown', message: x.message }; } finally { apBusy = false; }
-  }
   // the joined clusters (the hub too) no Crossplane instance Pacto reads covers: where its inspector offers Install it.
   // With no instance read at all, where Crossplane runs is unknown, so no cluster is named
   const xpBare = $derived.by(() => { const I = byId.crossplane?.I ?? []; if (!I.length) return []; return [CL?.hub.name, ...members.filter((c) => c.state === 'approved').map(clName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`))); }); // a detected engine's scope reads 'cluster <name>'
@@ -124,8 +113,8 @@
   <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={wq('#/sources', { focus: '' })} data-mup="1" aria-label="Back to Pacto">← Pacto</a>
     {#if f.startsWith('cl:')}{@const c = members.find((x) => clName(x) === f.slice(3))}{@const hub = !c}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(3)} <span class="more">{c ? clSub(c) : 'control plane'}</span></h2>
-      <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{(c.environments ?? []).map((e) => e.name).join(', ') || 'none advertised'}</dd>{#if c.approver}<dt>approved by</dt><dd>{c.approver}</dd>{/if}{:else}<dt>members</dt><dd>{plural(members.length, 'cluster')}</dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
-      {#if c?.state === 'pending' && CL?.canApprove}<div class="actions"><a class="btn primary" href={wq('#/sources', { approve: f.slice(3), focus: '' })}>Approve</a></div>{:else}<div class="actions"><a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{#if c}<DelMenu items={[memberDel(f.slice(3), (c.environments ?? []).map((e) => e.name ?? ''))]} />{/if}</div>{/if}
+      <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{#each (c.environments ?? []).filter((e) => e.name) as e, i (e.name)}{#if i}, {/if}<a href={envHref(e.name!)}>{e.name}</a>{:else}none advertised{/each}</dd>{#if c.approver}<dt>approved by</dt><dd>{c.approver}</dd>{/if}{:else}<dt>members</dt><dd>{plural(members.length, 'cluster')}</dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
+      <div class="actions">{#if c}<MemberActs name={f.slice(3)} uid={c.uid} keyID={c.keyID ?? ''} repo={CL?.repository ?? ''} pending={c.state === 'pending'} canApprove={!!CL?.canApprove} envs={(c.environments ?? []).map((e) => e.name ?? '')} />{/if}{#if c?.state !== 'pending'}<a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/if}</div>
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
       {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{/if}
     {:else if f.startsWith('fed:')}{@const x = (byId.pacto?.I ?? []).find((y) => fedName(y.n) === f.slice(4))}
@@ -162,6 +151,4 @@
 {#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev?.revisions ?? 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{fmt(ev.scanned)} of {fmt(n)}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{#each Object.entries(ev.unknownByReason ?? {}) as [r, k], i (r)}{i ? ', ' : ''}<a href="#/?show=all&lens=security" data-srcunk={r}>{fmt(k)} {reasonWords(r)}</a>{:else}none{/each}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}
 {#if lens === 'touched'}<TouchedLens {route} />{/if}
 {#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}
-{#if approving}
-  <Drawer title="Approve {clName(approving)}" closeHref={close}><p class="lede">Approving signs a record as you. Before you approve, check that the key matches the member's own snapshotKeyID. Or run the command yourself.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl>{#if apErr}<p class="callout err" role="alert"><b class="mono">{apErr.code}</b> {apErr.message}</p>{/if}{#snippet foot()}<button type="button" class="btn primary" disabled={apBusy} onclick={() => approve(approving!)}>Approve and sign</button><a class="btn" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a><AgentPrompt spec={promptOf({ kind: 'cluster join', name: clName(approving), goal: `Prepare the approval of the member cluster ${clName(approving)}`, payoff: 'its workloads and environments show up in Pacto', ev: [`cluster ${approving.uid}`, `key sha256:${approving.keyID}`], cmd: approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || ''), mcp: 'pacto_fleet_clusters', steps: ['Read the pending member with pacto_fleet_clusters.', "Ask the member's admin for its snapshotKeyID and compare it with the key above.", 'Hand the person the approve command; they sign it as themselves.'], person: true, personAct: 'approve the member' })} />{/snippet}</Drawer>
-{/if}
+

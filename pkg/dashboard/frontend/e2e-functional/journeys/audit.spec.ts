@@ -173,9 +173,14 @@ test.describe('UC-OFFER-REQUEST', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
     await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
+    // Approve opens the member in Data sources, where its one lifecycle signs the approval (#600 M15l)
     await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
     await settled(page);
-    await dialog(page).getByRole('button', { name: /^Approve/ }).click({ timeout: 3000 });
+    await view(page).locator('[data-clact="approve"]').click({ timeout: 8000 });
+    await dialog(page).getByRole('button', { name: /^Approve and sign$/ }).click({ timeout: 3000 });
+    await expect(page.locator('[role=dialog]:visible'), 'the signed approval closes its dialog').toHaveCount(0, { timeout: 8000 });
+    // the demo's engine lives in the tab: back to the join by its address, never a reload
+    await page.evaluate(() => { location.hash = '#/sources/add-cluster?how=found&cl=ap-dev&js=4'; }); await settled(page);
     await expect(view(page).locator('.join-st'), 'the cluster ends joined').toContainText(/joined/, { timeout: 8000 });
     await expect(view(page).locator('.join-life li[aria-current=step]'), 'at the Joined step').toHaveText(/Joined/);
   });

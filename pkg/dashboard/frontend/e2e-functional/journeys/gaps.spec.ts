@@ -386,18 +386,19 @@ test.describe('UC-BUILD-WRITE', () => {
   const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick^="found|"]').first().click({ timeout: 8000 }); };
   // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
   const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
-    await expect(view(page)).toContainText(/Review and publish|Publish the ladders/);
+    await expect(view(page)).toContainText(/Review and publish|Publish the platform map/);
     await expect.poll(plans, { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
     await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
   };
   const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
-    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await planned(page, plans, /^Publish perf-e2e$/); }],
+    // an environment is the guided form of the shared draft: it ends at the one Review and publish (#600 M15l)
+    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await view(page).locator('[data-cfdraft]').click({ timeout: 3000 }); await expect(page).toHaveURL(/build\/environments\?step=3/); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
     ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="progressive"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
     ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
-    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the ladders$/); }],
+    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
   ];
   // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
-  test('[UC-BUILD-WRITE] happy: publishing an environment through its block flow makes the page read again', async ({ page }) => {
+  test('[UC-BUILD-WRITE] happy: publishing an agent access through its block flow makes the page read again', async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __refresh: number; __reads: number }; w.__refresh = 0; w.__reads = 0;
       addEventListener('pacto:refresh', () => { w.__refresh++; });
@@ -407,9 +408,9 @@ test.describe('UC-BUILD-WRITE', () => {
     });
     let refreshed = false, netReads = 0;
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
-    await open(page, '#/build/new?goal=environment&step=1');
+    await open(page, '#/build/new?goal=agent&step=1');
     await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
-    await cont(page, 3);
+    await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on

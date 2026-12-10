@@ -44,11 +44,11 @@ if (ENV.REAL) {
   ok(tiles.length >= 7 && tiles.every((t) => CLOSED.includes(t)), `the palette offers every gate block the map reads (${tiles.join(', ')})`);
   const drop = await p.evaluate(() => { const d = [...document.querySelectorAll('[data-gdrop]')].map((x) => x.dataset.gdrop); return d.at(-1) || ''; });
   const [lad, seg] = drop.split('|'); const to = seg.split('>')[1];
-  await go(`#/build?focus=env:${to}/gate:${lad}:${seg}`); const onIt = (await p.locator('.mt-cgates li a').allInnerTexts()).map((x) => x.replace('◆', '').trim());
+  await go(`#/build?focus=env:${to}/gate:${lad}:${seg}`); const onIt = await p.locator('.mt-cgates [data-gopen]').evaluateAll((e) => e.map((x) => x.dataset.gopen.split('|').pop()));
   const t0 = tiles.find((t) => !onIt.includes(t)) || ''; await go('#/build');
   await p.evaluate(([t, d]) => { const src = document.querySelector(`[data-gtile="${t}"]`), dst = document.querySelector(`[data-gdrop="${d}"]`); const dt = new DataTransfer(); src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }, [t0, drop]);
   await p.waitForTimeout(700);
-  ok(decodeURIComponent(await p.evaluate(() => location.hash)).includes(`gate:${lad}:${seg}`) && new RegExp(`Gates on the way into ${to}[\\s\\S]*◆ ${t0}\\b`).test(await p.locator('.mt-card').innerText().catch(() => '')), `dropping ${t0} on ${seg} puts it on the way into ${to} in that ladder`);
+  ok(decodeURIComponent(await p.evaluate(() => location.hash)).includes(`gate:${lad}:${seg}`) && /Gates on the way into/.test(await p.locator('.mt-card').innerText().catch(() => '')) && (await p.locator(`.mt-card [data-gopen="${lad}|${t0}"]`).count()) === 1, `dropping ${t0} on ${seg} puts it on the way into ${to} in that ladder`);
   // one gate block on two ladders: its zoom lists every place it guards
   await go('#/build?focus=gb:check'); const used = await p.locator('.mt-card .rows li a.t1').allInnerTexts(); const lads = new Set(used.map((u) => u.replace(/.* in ladder /, '')));
   ok(lads.size >= 2, `one gate block sits on several ladders, and its zoom lists them (${used.length} places, ${lads.size} ladders)`);

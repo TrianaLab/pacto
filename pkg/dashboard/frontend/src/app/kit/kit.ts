@@ -152,3 +152,5 @@ export function contactLink(c: { type?: string; value?: string; purpose?: string
   if (href && PAGE.has(t)) return { href, label: CONTACT[t] };
   return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
 }
+// an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
+export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });

@@ -25,7 +25,7 @@ await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
 await p.go('#/build/new'); const cards = await p.$$eval('.cf-goal', (L) => L.map((a) => [a.querySelector('b').textContent.trim(), a.querySelector('.more').textContent.trim()]));
-ok(cards.length === 7 && JSON.stringify(menu.slice(0, 7)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 7).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same seven verb goals (${menu.map((m) => m[0]).join(', ')})`);
+ok(cards.length === 12 && JSON.stringify(menu.slice(0, 12)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same 12 verb goals, a service and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person
@@ -91,7 +91,7 @@ const free = await p.$$eval('[data-cfaddrule]:not([disabled])', (B) => B.map((b)
 for (const t of free) { await p.click(`[data-cfaddrule="${t}"]`); await p.waitForTimeout(150); }
 if (free.includes('approval')) await p.fill('.cf-rule input[aria-label="Who approves"]', 'role:release-manager');
 const total = await p.locator('.cf-total').innerText(); await p.click('main .code-btn'); await p.waitForSelector('pre.codeview'); const code = await p.locator('pre.codeview').innerText(); await p.keyboard.press('Escape');
-ok(free.length === 2 && /2 rules/.test(total) && (code.match(/^kind: policy/gm) || []).length === 2 && /^kind: ladder/m.test(code) && /GateAlreadyOnStep/.test(code), `p3OneGateTwoRules: ${free.join(' + ')}, "${total}", one gate block per rule and the step in the platform map`);
+ok(free.length === 2 && /2 rules/.test(total) && (code.match(/^kind: policy/gm) || []).length === 2 && !/^kind: ladder/m.test(code) && /GateAlreadyOnStep/.test(code), `p3OneGateTwoRules: ${free.join(' + ')}, "${total}", one gate block per rule; the step goes into the shared platform map draft once they publish (#600 M15l)`);
 
 // railSheetOnMobile and the first field at 390
 const m = await open(390, 844);

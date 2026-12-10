@@ -3,7 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -32,6 +32,7 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
+  ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
   ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
@@ -45,8 +46,9 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 // The goals whose first step is Import (#600 M15l D3, D13): the import dialog of the kind, the one way to add one
 export const CF_IMPORTS = ['interface', 'adapter', 'catalog'];
 // Where a goal's flow starts: a service starts from a golden path (its picker is the golden paths tab, then Create a
-// service), connecting a data source and installing a producer live in Data sources, every other goal is the four steps
-export const cfGoalHref = (k: string) => (k === 'service' ? '#/offerings?tab=golden-paths' : k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
+// service), a ladder in Build > Environments (New ladder), connecting a data source and installing a producer in Data
+// sources; every other goal is the four steps
+export const cfGoalHref = (k: string) => (k === 'service' ? '#/offerings?tab=golden-paths' : k === 'ladder' ? NEW_LADDER : k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
@@ -60,6 +62,7 @@ export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T
 // owner and review; every Accept button (offering and golden path cards and pages, the Build list, Welcome) opens it
 export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => cfHref(goal, 1) + '&use=' + encodeURIComponent(name);
 export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && g[0] !== 'service');
+export { NEW_LADDER };
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
 
@@ -304,7 +307,9 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string> } | null;
+// doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
+// draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>> } | null;
 export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env, null, hub);
   const gates = new Map<string, MapGate>();
@@ -317,7 +322,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), doc: pm?.blocks?.find((b) => b.name === 'platform-map')?.values, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).map((b) => [b.name, b.values!])) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
 // or a label), by ladder name; undefined when none was read
 // The ladder a new service follows, in words, from the published platform map's assignments: the default ladder and how
@@ -330,7 +335,6 @@ export function followsWords(m: PlatformMap): string | null {
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
-const DRAWN_AS: Record<string, string> = { progressive: 'waves', vulnerability: 'vuln', approval: 'person' };
 export function gateBlocksOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string> {
   return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
 }
@@ -396,11 +400,23 @@ export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
 const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
+// The published entry of an environment in the platform map, without what the draft writes itself: its name, its
+// offerings and its upstreams (the promotion order the ladders' paths give; a published list would contradict a reorder,
+// LadderNotLinear)
+export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): Record<string, unknown> | undefined {
+  const e = (m.doc?.environments as Record<string, unknown>[] | undefined)?.find((x) => x?.name === slugName(name));
+  if (!e) return undefined;
+  const { name: _n, offerings: _o, upstreams: _u, ...rest } = e; void _n; void _o; void _u; return Object.keys(rest).length ? rest : undefined;
+}
 export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
+  // what the draft does not change is written as published: an environment's limits and interfaces, and maxLifetime
+  const ml = d && d.maxLifetime !== undefined ? d.maxLifetime : (m.doc?.maxLifetime as string | undefined);
+  const extra = (r: Rung) => { const e = d?.envs.find((x) => x.id === r.id); return e && 'doc' in e ? e.doc : docEnv(m, r.name); };
   return {
-    environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}) }; }),
+    ...(ml ? { maxLifetime: ml } : {}),
+    environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}), ...(extra(r) ?? {}) }; }),
     ladders: m.ladders.map((l) => {
       const g = Object.entries(l.gates).map(([k, v]) => [k, [...new Set(v.map((x) => blockOf(l, x)).filter(Boolean))]] as const).filter(([, v]) => v.length);
       return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), v])) } : {}) };
@@ -443,10 +459,15 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // sel is an environment's Runs on, a cluster label selector (region=eu): the clusters whose labels match run it, each
 // written as a placement. off is a new environment offering for an environment that runs on one, pinned by digest: its
 // placement (named after the environment) is planned again with it.
-export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]> };
+// doc is the environment's own entry of the platform map besides its name and offerings (limits, interfaces), as published
+// until the panel changes it. place are the placements the draft adds (a cluster and its namespace, named as Pacto names
+// them) and unplace the published placements it removes, each planned with the ladders by the one Review and publish.
+// maxLifetime is the platform map's cap on every temporary environment ('' takes it off).
+export type EdPlace = { name: string; cluster: string; ns?: string };
+export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string; doc?: Record<string, unknown>; place?: EdPlace[]; unplace?: string[] }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]>; maxLifetime?: string };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
-export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
+export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => { const doc = docEnv(m, r.name); return { id: r.id, name: r.name, ...(doc ? { doc } : {}) }; }), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
 export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
   try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
   return edFrom(m);
@@ -459,7 +480,12 @@ export function edNewLadder(x: EdDraft): string {
   x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id), rule: { k: 'domain', v: '' } });
   return id;
 }
-export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); } catch { /* storage off: the draft lives for this page */ } };
+// A form edit replaces a hand-edited Code view of the draft: the YAML typed on the Build map or in Build › Environments
+// (edCode) is the draft's own text until the next form edit, and the one Review and publish plans it.
+const CODE_KEY = 'pacto-ladder-code';
+export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); sessionStorage.removeItem(CODE_KEY); } catch { /* storage off: the draft lives for this page */ } };
+export const edCode = (): string | null => { try { return sessionStorage.getItem(CODE_KEY); } catch { return null; } };
+export const edSaveCode = (v: string | null) => { try { if (v == null) sessionStorage.removeItem(CODE_KEY); else sessionStorage.setItem(CODE_KEY, v); } catch { /* storage off: the text lives for this page */ } };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
 // station Add, the offering page and the create flow's step 3 all edit it through here, and Build > Environments reviews
 // and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
@@ -504,6 +530,78 @@ export function edDeleteEnv(x: EdDraft, id: string): EdErr | null {
 export function edAddEnv(x: EdDraft): string {
   let n = 1; while (x.envs.some((e) => e.id === `new-${n}`)) n++;
   x.envs.push({ id: `new-${n}`, name: `env-${n}` }); return `new-${n}`;
+}
+// A placement on a joined cluster, named as Pacto names it (<environment>-<cluster>) in the namespace named after the
+// environment: one the draft removed comes back, one already there is refused at the field
+export const plcName = (env: string, c: string) => slugName(`${env}-${c.split('/')[0]}`);
+export function edPlace(x: EdDraft, id: string, cluster: string, published: string[] = [], p?: Partial<EdPlace>): EdErr | null {
+  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
+  if (!cluster) return ['ParameterRequired', 'Pick a joined cluster.'];
+  const name = p?.name ?? plcName(e.name, cluster);
+  if (e.unplace?.includes(name)) { e.unplace = e.unplace.filter((u) => u !== name); return null; }
+  if ((published.includes(name) || e.place?.some((q) => q.name === name))) return ['AlreadyExists', `${e.name} is already placed on ${cluster}.`];
+  e.place = [...(e.place ?? []), { name, cluster, ns: p && 'ns' in p ? p.ns : slugName(e.name) }]; return null;
+}
+// a placement the draft added leaves the draft; a published one is planned as a delete
+export function edUnplace(x: EdDraft, id: string, name: string): EdErr | null {
+  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
+  if (e.place?.some((q) => q.name === name)) { e.place = e.place.filter((q) => q.name !== name); return null; }
+  e.unplace = [...new Set([...(e.unplace ?? []), name])]; return null;
+}
+// An environment's limits (ladder.schema.json environments[].limits), one field at a time; the fields the panel does not
+// show (a node selector, namespace labels) are kept as published
+export type LimKey = 'cpu' | 'mem' | 'pods' | 'defCpu' | 'deny' | 'ingress';
+type Lim = { resourceQuota?: { hard?: Record<string, string> }; limitRange?: { type: string; defaultRequest?: Record<string, string> }[]; defaultDeny?: boolean; ingressClassName?: string; [k: string]: unknown };
+const QUOTA: Partial<Record<LimKey, string>> = { cpu: 'requests.cpu', mem: 'requests.memory', pods: 'pods' };
+export function limitOf(l: Lim | undefined, k: LimKey): string | boolean | undefined {
+  if (!l) return undefined;
+  if (QUOTA[k]) return l.resourceQuota?.hard?.[QUOTA[k]!];
+  if (k === 'defCpu') return l.limitRange?.find((x) => x.type === 'Container')?.defaultRequest?.cpu;
+  return k === 'deny' ? l.defaultDeny : l.ingressClassName;
+}
+export function setLimit(l: Lim, k: LimKey, v: string | boolean): Lim {
+  const out: Lim = JSON.parse(JSON.stringify(l));
+  if (QUOTA[k]) { const hard = { ...(out.resourceQuota?.hard ?? {}) }; if (v === '' || v == null) delete hard[QUOTA[k]!]; else hard[QUOTA[k]!] = String(v); if (Object.keys(hard).length) out.resourceQuota = { hard }; else delete out.resourceQuota; }
+  else if (k === 'defCpu') { const rest = (out.limitRange ?? []).filter((x) => x.type !== 'Container'); const c = (out.limitRange ?? []).find((x) => x.type === 'Container'); const dr = { ...(c?.defaultRequest ?? {}) }; if (v === '') delete dr.cpu; else dr.cpu = String(v); out.limitRange = Object.keys(dr).length ? [...rest, { ...(c ?? { type: 'Container' }), defaultRequest: dr }] : rest; if (!out.limitRange.length) delete out.limitRange; }
+  else if (k === 'deny') out.defaultDeny = !!v;
+  else if (v === '') delete out.ingressClassName; else out.ingressClassName = String(v);
+  return out;
+}
+export function edLimit(x: EdDraft, id: string, k: LimKey, v: string | boolean): EdErr | null {
+  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
+  if (QUOTA[k] || k === 'defCpu') { if (typeof v === 'string' && v.trim() && !/^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$/.test(v.trim())) return ['ParameterOutOfRange', `${v} is no quantity: use a number with an optional unit, such as 4, 500m or 64Gi.`]; }
+  const lim = setLimit((e.doc?.limits as Lim) ?? {}, k, typeof v === 'string' ? v.trim() : v);
+  const doc = { ...(e.doc ?? {}) }; if (Object.keys(lim).length) doc.limits = lim; else delete doc.limits;
+  e.doc = doc; return null;
+}
+// The platform map's cap on every temporary environment, in days ('' takes it off)
+export function edMaxLifetime(x: EdDraft, v: string): EdErr | null {
+  v = v.trim(); if (v && !/^[1-9][0-9]{0,3}d$/.test(v)) return ['ParameterOutOfRange', 'Days, such as 14d: at most 9999d.'];
+  x.maxLifetime = v; return null;
+}
+// The create-an-environment form's draft as one new environment of the shared draft (#600 M15l): its name, its limits, the
+// ladders it joins (after which environment in each) and where it runs (a cluster and namespace, or an environment
+// offering pinned by digest). Nothing publishes here: the one Review and publish plans it with the rest of the draft.
+export type EnvNew = { name: string; limits?: Record<string, unknown>; joins: Record<string, string>; cluster?: string; ns?: string; off?: string };
+export function edAddEnvFrom(x: EdDraft, n: EnvNew): EdErr | null {
+  const id = edAddEnv(x); const bad = edRenameEnv(x, id, n.name);
+  if (bad) { x.envs = x.envs.filter((e) => e.id !== id); return bad; }
+  const e = x.envs.find((y) => y.id === id)!;
+  if (n.limits) e.doc = { limits: n.limits };
+  if (n.off) e.off = n.off; else if (n.cluster) e.place = [{ name: slugName(n.name), cluster: n.cluster, ...(n.ns ? { ns: n.ns } : {}) }];
+  for (const [lid, after] of Object.entries(n.joins)) { const l = x.ladders.find((y) => y.id === lid); if (l) l.path.splice(l.path.indexOf(after) + 1, 0, id); }
+  return null;
+}
+// Every placement the draft plans with the ladders: the clusters an environment's Runs on selector matches, its new
+// environment offering, and the placements added in its panel or by the create form
+type PlcChange = { kind: 'placement'; name: string; values: { environment: string; target: Record<string, string> } };
+const plcSlug = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+export function edPlacements(d: EdDraft, runsOn: (sel: string) => string[]): PlcChange[] {
+  return d.envs.flatMap((e) => { const environment = slugName(e.name); return [
+    ...(e.sel ? runsOn(e.sel).map((c): PlcChange => ({ kind: 'placement', name: plcSlug(`${e.name}-${c}`), values: { environment, target: { cluster: c } } })) : []),
+    ...(e.off ? [{ kind: 'placement' as const, name: slugName(e.name), values: { environment, target: { offering: e.off } } }] : []),
+    ...(e.place ?? []).map((p): PlcChange => ({ kind: 'placement', name: p.name, values: { environment, target: { cluster: p.cluster, ...(p.ns ? { namespace: p.ns } : {}) } } })),
+  ]; });
 }
 const edCycle = (ls: EdDraft['ladders']) => {
   const adj = new Map<string, Set<string>>();
@@ -552,47 +650,55 @@ export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr
 }
 // A gate put on a ladder's step in the draft, refused as the kernel refuses it: one gate per type on each step
 // (GateAlreadyOnStep). g is the step's gates as the draft graph draws them.
-export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string): EdErr | null {
+// block is the gate block the step names (a gate the create form just published has its own name); unset, the type's name.
+export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string, block = type): EdErr | null {
   if (g.some((x) => x.type === type)) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
   const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
   if (l.drop?.[seg]?.includes(type)) { l.drop[seg] = l.drop[seg].filter((t) => t !== type); return null; }
-  l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), type] };
+  l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
   return null;
 }
+// the gate block for a gate type the palette drops: the published block that draws as it, else the type's name
+export const blockFor = (m: Pick<NonNullable<PlatformMap>, 'blocks'>, type: string) => Object.entries(m.blocks ?? {}).find(([, t]) => t === type)?.[0] ?? type;
 // A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.
-export function edDropGate(d: EdDraft, lid: string, seg: string, type: string): EdErr | null {
+export function edDropGate(d: EdDraft, lid: string, seg: string, type: string, block?: string): EdErr | null {
   const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  if (l.gates?.[seg]?.includes(type)) { l.gates[seg] = l.gates[seg].filter((t) => t !== type); return null; }
+  const mine = l.gates?.[seg]?.find((t) => t === type || (!!block && t === block));
+  if (mine) { l.gates![seg] = l.gates![seg].filter((t) => t !== mine); return null; }
   l.drop = { ...(l.drop ?? {}), [seg]: [...new Set([...(l.drop?.[seg] ?? []), type])] };
   return null;
 }
-// Removing a gate type from the steps into `to` (from `from`, or every step into it when from is empty) on every ladder
-// that holds it there, outside any draft (the gate panel's Remove): the steps it leaves, the ladder change that writes the
-// platform map without it, and whether another step still lists it. A gate block nobody lists is deleted after the map
-// publishes; the kernel refuses deleting one a step still names (BlockInUse).
-export function gateRemoval(m: Pick<NonNullable<PlatformMap>, 'rungs' | 'ladders'>, to: string, from: string, type: string) {
-  const full = { ...m, gates: [], asOf: '', completeness: '' }; const d = edFrom(full); const steps: string[] = [];
-  for (const l of m.ladders) l.path.forEach((x, i) => { const seg = `${l.path[i - 1]}>${x}`; if (i && x === to && (!from || l.path[i - 1] === from) && l.gates[seg]?.some((g) => g.type === type)) { edDropGate(d, l.id, seg, type); steps.push(`${l.name}: ${seg.replaceAll('>', ' → ')}`); } });
-  const g = edGraph(full, d);
-  return { steps, change: { kind: 'ladder', name: 'platform-map', values: mapDoc(g, d) }, stillUsed: g.ladders.some((l) => Object.values(l.gates).some((gs) => gs.some((x) => x.type === type))) };
-}
 // The gate block a gate on a step is (the block the published platform map names, else the type's name, as mapDoc writes
-// a new one) and the rule its edit starts from, read from the rule the step states; null for a gate no block sets: the
-// contract check runs on every promotion, verify and soak are each Stage's own verify gates, the vulnerability gate is
-// each Stage's own (spec.gates.vulnerabilities), and waves or an error budget only a Stage declares (no block) are changed in its delivery declaration.
-export type EditRule = { t: string; n?: number; who?: string; min?: number; waves?: string; wait?: string; budget?: number | null };
-export function gateEdit(g: { type: string; rule: string; block?: string }): { name: string; rule: EditRule } | null {
+// a new one) and the rule its edit starts from: the block's own values when Pacto read them, else the rule the step
+// states. null for a gate no block sets (the contract check, a Stage's verify, soak, vulnerability gate, waves and error
+// budget): the Stage that declares it owns it, and the gate panel links to it.
+export type EditRule = { t: string; n?: number; who?: string; min?: number; waves?: string; wait?: string; budget?: number | null; days?: string[]; hours?: string; bundle?: string; prov?: string };
+export function gateEdit(g: { type: string; rule: string; block?: string }, v?: Record<string, unknown>): { name: string; rule: EditRule } | null {
   const name = g.block || slugName(g.type), rule = g.rule;
-  if (g.type === 'impact') return { name, rule: { t: 'impact' } };
-  if (g.type === 'readiness') return { name, rule: { t: 'readiness', min: Number(rule.match(/\d+/)?.[0] ?? 70) } };
-  if (g.type === 'person') return { name, rule: { t: 'approval', n: 1, who: '' } };
-  if (g.type === 'waves' && g.block) {
-    // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
-    const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
-    const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
-    return { name, rule: { t: 'progressive', waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
+  if (!g.block && !['impact', 'readiness', 'person'].includes(g.type)) return null;
+  const t = typeof v?.type === 'string' ? v.type : g.type === 'person' ? 'approval' : g.type === 'waves' ? 'progressive' : g.type;
+  switch (t) {
+    case 'impact': case 'runtime': return { name, rule: { t } };
+    case 'readiness': return { name, rule: { t, min: typeof v?.minScore === 'number' ? v.minScore : Number(rule.match(/\d+/)?.[0] ?? 70) } };
+    case 'approval': return { name, rule: { t, n: typeof v?.count === 'number' ? v.count : 1, who: Array.isArray(v?.approvers) ? v.approvers.join(', ') : '' } };
+    case 'window': return { name, rule: { t, days: Array.isArray(v?.days) ? (v.days as string[]) : [], hours: typeof v?.hours === 'string' ? v.hours : '' } };
+    case 'policy': return { name, rule: { t, bundle: typeof v?.bundle === 'string' ? v.bundle : '' } };
+    case 'external': return { name, rule: { t, prov: typeof v?.provider === 'string' ? v.provider : '' } };
+    case 'progressive': {
+      if (v && typeof v.waves === 'number') { const n = v.waves; const sizes = Array.isArray(v.sizes) ? (v.sizes as string[]).map((x) => x.replace('%', '')) : Array.from({ length: n - 1 }, (_, i) => String(Math.round(((i + 1) * 100) / n)));
+        return { name, rule: { t, waves: [...sizes, '100'].join(','), wait: typeof v.wait === 'string' ? v.wait : '', budget: typeof v.budget === 'number' ? v.budget : null } }; }
+      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
+      const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
+      const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
+      return { name, rule: { t, waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
+    }
   }
   return null;
+}
+// Create a gate on a step (#600 M15l): the create form opens on that ladder's step, as Edit gate hands its gate over
+export function cfGateAt(lid: string, to: string): string {
+  try { const k = 'pacto-cf-gate'; const was = JSON.parse(sessionStorage.getItem(k) || '{}'); sessionStorage.setItem(k, JSON.stringify({ ...(was.edit ? {} : was), edit: '', seg: to, segLad: lid })); } catch { /* storage off: the form opens on its default step */ }
+  return cfHref('gate', 1);
 }
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
 // follows the kernel's rule.
@@ -609,12 +715,22 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   if (d.envs.some((e) => e.off && !PINNED.test(e.off))) errs.push(['BlockRefNotPinned', 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…']);
   return errs;
 }
+// An environment's limits in words: the quota, the default request, the network policy and the ingress class
+export function limitWords(l: Lim | undefined): string {
+  if (!l || !Object.keys(l).length) return 'none';
+  const q = l.resourceQuota?.hard ?? {}; const dc = limitOf(l, 'defCpu');
+  return [q['requests.cpu'] && `${q['requests.cpu']} CPU`, q['requests.memory'] && `${q['requests.memory']} memory`, q.pods && `${q.pods} pods`, dc && `${dc} CPU per container by default`,
+    l.defaultDeny != null && (l.defaultDeny ? 'traffic from other namespaces stopped' : 'traffic from other namespaces allowed'), l.ingressClassName && `ingress ${l.ingressClassName}`].filter(Boolean).join(', ') || 'set in the platform map';
+}
 // What the draft changes against the read, in words.
 export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
   d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
-  d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); if (e.off) out.push(`${e.name} runs on the environment offering ${e.off}`); });
+  d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); if (e.off) out.push(`${e.name} runs on the environment offering ${e.off}`);
+    (e.place ?? []).forEach((p) => out.push(`Place ${e.name} on cluster ${p.cluster}${p.ns ? `, namespace ${p.ns}` : ''}`)); (e.unplace ?? []).forEach((n) => out.push(`Remove placement ${n}`));
+    const r = m.rungs.find((x) => x.id === e.id); if ('doc' in e && JSON.stringify(e.doc?.limits ?? null) !== JSON.stringify((r ? docEnv(m, r.name) : undefined)?.limits ?? null)) out.push(`Limits of ${e.name}: ${limitWords(e.doc?.limits as Lim | undefined)}`); });
+  if (d.maxLifetime !== undefined && d.maxLifetime !== ((m.doc?.maxLifetime as string | undefined) ?? '')) out.push(d.maxLifetime ? `Temporary environments run at most ${d.maxLifetime}` : 'Temporary environments run with no cap');
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
     const was = o ? m.rules?.[slugName(o.name)] : undefined;
@@ -641,7 +757,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { gates[sg] = [...(gates[sg] ?? []), ...ts.filter((t) => !gates[sg]?.some((g) => g.type === t)).map((t) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0 }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => [m.blocks?.[b] ?? b, b] as const); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });

@@ -23,7 +23,7 @@ const t = await p.waitForFunction(() => document.querySelector('#toast')?.textCo
 ok(/^Scale of payments-worker in prod (confirmed|waits for an approval|requested) on Stage payments-worker · recorded in its signed record/.test(t), `the operation lands on the Stage as a signed record (${t})`);
 
 await p.go('#/delivery?focus=env:prod');
-ok(await p.locator('.mt-card .ops [data-op]').count() === OPS.length, 'the Delivery zoom carries the same Operations group');
+ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');
 
 await p.go('#/settings'); const s = await p.textContent('#app');
 ok(/observe/.test(s) && /govern/.test(s) && /platform/.test(s) && /Scope/.test(s), 'Settings: one write scale observe, govern, platform and a separate Scope');

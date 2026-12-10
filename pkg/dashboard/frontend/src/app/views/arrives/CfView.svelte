@@ -18,11 +18,13 @@
   import { promptOf } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, CF_IMPORTS, cfGoalHref, cfHref, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, CF_IMPORTS, cfGoalHref, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap, NEW_LADDER } from '../../data/api/arrives.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; iface?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
   let { goal, step, use = '', iface = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
+  // a ladder has no four steps: its one action adds it on Build › Environments
+  $effect(() => { if (k === 'ladder') location.replace(NEW_LADDER); });
   const builds = $derived(CF_KINDS.includes(k));
   // an interface, an adapter or a catalog starts by importing it, a producer by installing it (#600 M15l D3)
   const imports = $derived(CF_IMPORTS.includes(k) || k === 'producer');

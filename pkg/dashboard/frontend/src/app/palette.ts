@@ -1,7 +1,8 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
+import { NEW_LADDER } from './kit/vocab.ts';
 
-export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Golden paths', ['Golden path']], ['Interfaces and adapters', ['Interface', 'Adapter']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']], ['Advisories', ['Advisory']]];
+export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Golden paths', ['Golden path']], ['Interfaces and adapters', ['Interface', 'Adapter']], ['Clusters and environments', ['Cluster', 'Environment', 'Ladder']], ['Stages', ['Stage']], ['Repositories', ['Repository']], ['Advisories', ['Advisory']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
@@ -11,6 +12,7 @@ const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action'
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Create a service', '#/offerings?tab=golden-paths', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
+  A('Create an environment', '#/build/new?goal=environment&step=1', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
   A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
   A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its one flow in Build (#600 M15l D3, D15)
