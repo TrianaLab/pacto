@@ -220,7 +220,7 @@ func TestSuccessorOtherServiceNeverGraded(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, it := range items.Items {
-		if it.Code == CodeSuccessorOutOfRange || !strings.Contains(it.NextStep, "dependency on pg to aurora-pg") {
+		if it.Code == CodeSuccessorOutOfRange || !strings.Contains(it.NextStep, "on pg to aurora-pg, its successor") {
 			t.Errorf("item = %+v", it)
 		}
 	}
@@ -320,7 +320,7 @@ func TestLifecycleAttentionSuccessorOutOfRange(t *testing.T) {
 		Entity: it.Entity, Service: "app16", Label: "app16 uses pg", Severity: severityError,
 		Code: CodeSuccessorOutOfRange, Category: categoryLifecycle, Summary: "Its range excludes the provider's successor",
 		Reason:   "app16 accepts pg ^16.0.0, which excludes its successor 17.0.0",
-		NextStep: "Widen the range in app16's contract to accept 17.0.0", NextAction: editContract(),
+		NextStep: "Widen the range in the contract of app16 to accept 17.0.0", NextAction: editContract(),
 		Provider: it.Provider, Accepts: "^16.0.0", ProviderVersions: []string{"16.1.0"}, Successor: "17.0.0",
 	}
 	if !reflect.DeepEqual(*it, want) {
@@ -329,7 +329,7 @@ func TestLifecycleAttentionSuccessorOutOfRange(t *testing.T) {
 	sunset := &contract.InterfaceLifecycle{Deprecated: "2026-01-01", Sunset: "2026-06-30", Successor: "oci://ghcr.io/acme/pg:17.0.0"}
 	q := successorFleet(t, sunset, lcRev("pg", "17.0.0", nil))
 	it = itemFor(lifecycleItems(t, q), "app16")
-	if it == nil || it.Code != "DEPENDENCY_SERVICE_SUNSET" || it.NextStep != "Widen the range in app16's contract to accept 17.0.0" {
+	if it == nil || it.Code != "DEPENDENCY_SERVICE_SUNSET" || it.NextStep != "Widen the range in the contract of app16 to accept 17.0.0" {
 		t.Errorf("a past-sunset item keeps its code and gains the next step: %+v", it)
 	}
 }

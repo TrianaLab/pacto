@@ -165,16 +165,16 @@ func TestUndeclaredAttentionMatchesOverviewTile(t *testing.T) {
 	want := []AttentionItem{
 		{Entity: q.serviceRef("a"), Service: "a", Label: "a calls c", Severity: severityWarning, Code: "DEPENDENCY_UNDECLARED", Category: categoryUndeclared,
 			Summary: "Runtime call with no declared dependency", Reason: "observed calls from a to c, and no contract revision of a declares c",
-			NextStep: "Declare c in a's contract, or find out why a calls it", NextAction: editContract(), Provider: new(q.serviceRef("c"))},
+			NextStep: "Declare c in the contract of a, or find out why a calls it", NextAction: editContract(), Provider: new(q.serviceRef("c"))},
 		{Entity: q.serviceRef("d"), Service: "d", Label: "d calls b", Severity: severityWarning, Code: "DEPENDENCY_UNDECLARED", Category: categoryUndeclared,
 			Summary: "Runtime call with no declared dependency", Reason: "observed calls from d to b, and no contract revision of d declares b",
-			NextStep: "Declare b in d's contract, or find out why d calls it", NextAction: editContract(), Provider: new(q.serviceRef("b"))},
+			NextStep: "Declare b in the contract of d, or find out why d calls it", NextAction: editContract(), Provider: new(q.serviceRef("b"))},
 		{Entity: q.serviceRef("b"), Service: "b", Label: "k8s:secret/Deployment/x calls b", Severity: severityInfo, Code: "UNCONTRACTED_CALLER", Category: categoryUndeclared,
 			Summary: "Caller with no contract", Reason: "k8s:secret/Deployment/x calls b and no contract describes k8s:secret/Deployment/x",
 			NextStep: "Give k8s:secret/Deployment/x a contract, or find out why it calls b", NextAction: declareAction("x", "secret")},
 		{Entity: q.serviceRef("b"), Service: "b", Label: "pay calls b", Severity: severityInfo, Code: "UNCONTRACTED_CALLER", Category: categoryUndeclared,
 			Summary: "Caller matches more than one service", Reason: "pay matches more than one service, so Pacto cannot tell which one calls b",
-			NextStep: "Make pay's name match one contracted service", NextAction: editContract()},
+			NextStep: "Make the name of pay match one contracted service", NextAction: editContract()},
 	}
 	for _, w := range want {
 		if got := byLabel[w.Label]; !reflect.DeepEqual(got, w) {

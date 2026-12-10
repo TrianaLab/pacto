@@ -33,14 +33,14 @@ func (q *Query) readinessAttention() []AttentionItem {
 			Entity: *p.Drill, Service: string(s.Key), Label: p.Drill.Label, NextAction: editContract(),
 			Severity: severityWarning, Code: p.Code, Category: categoryReadiness, Source: r.Source, Reason: p.Reason,
 			Summary:  "Readiness evidence expired",
-			NextStep: "Renew the readiness evidence in " + s.Name + "'s contract, move readiness.expires forward and run pacto ci",
+			NextStep: "Renew the readiness evidence in the contract of " + s.Name + ", move readiness.expires forward and run pacto ci",
 		}
 		if p.Code == codeReadinessBelow {
 			it.Summary = "Readiness is below its minimum"
-			it.NextStep = "Raise the readiness score in " + s.Name + "'s contract to its minimum and run pacto ci"
+			it.NextStep = "Raise the readiness score in the contract of " + s.Name + " to its minimum and run pacto ci"
 			if len(p.Checks) > 0 {
 				it.Check = p.Checks[0]
-				it.NextStep = "Evidence the " + it.Check + " check in " + s.Name + "'s contract and run pacto ci"
+				it.NextStep = "Evidence the " + it.Check + " check in the contract of " + s.Name + " and run pacto ci"
 			}
 		}
 		out = append(out, it)

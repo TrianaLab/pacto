@@ -582,7 +582,7 @@ func (q *Query) replacedAttention() []AttentionItem {
 			continue
 		}
 		it.Reason = "Pacto target " + string(r.Target) + " runs as " + from + ", which ran with no contract before the Pacto was created " + Age(age) + " ago"
-		it.NextStep = "Check that " + s.Name + "'s contract describes what " + from + " was seen doing"
+		it.NextStep = "Check that the contract of " + s.Name + " describes what " + from + " was seen doing"
 		if r.Link == linkObserved {
 			it.Reason, it.NextStep = q.observedReason(r, from, s.Name)
 		}
@@ -602,7 +602,7 @@ func (q *Query) observedReason(r Replacement, from, service string) (reason, nex
 		how = "carries " + contractAnnotation + " naming " + r.Value
 	}
 	return from + " " + how + ", so its contract now speaks for that workload",
-		"Check that " + service + "'s contract describes what " + from + " was seen doing; if it names the wrong contract, set " + contractAnnotation + " on the workload"
+		"Check that the contract of " + service + " describes what " + from + " was seen doing; if it names the wrong contract, set " + contractAnnotation + " on the workload"
 }
 
 // gapCode is the attention code of a gap kind (no-summary is NO_SUMMARY) or an

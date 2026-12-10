@@ -94,7 +94,7 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 	}
 	succ, _ := q.successorRevision(provider, rel.ProviderLifecycle.Successor)
 	if succ != nil && succ.ServiceKey != provider.Key {
-		it.NextStep = fmt.Sprintf("Change %s's dependency on %s to %s, its successor", consumer.Name, provider.Name, succ.Service)
+		it.NextStep = fmt.Sprintf("Change the dependency of %s on %s to %s, its successor", consumer.Name, provider.Name, succ.Service)
 		return
 	}
 	if succ != nil {
@@ -107,7 +107,7 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 		it.Severity, it.Code, it.Summary = severityError, CodeSuccessorOutOfRange, "Its range excludes the provider's successor"
 		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes its successor %s", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
 	}
-	it.NextStep = fmt.Sprintf("Widen the range in %s's contract to accept %s", consumer.Name, succ.Version)
+	it.NextStep = fmt.Sprintf("Widen the range in the contract of %s to accept %s", consumer.Name, succ.Version)
 	it.NextAction = editContract()
 }
 

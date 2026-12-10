@@ -45,10 +45,10 @@ func TestReadinessBelowMinimumAttention(t *testing.T) {
 	low := items["low"]
 	if low.Code != codeReadinessBelow || low.Severity != severityWarning || low.Category != categoryReadiness || low.Check != "runbook" ||
 		low.Entity.Kind != KindRevision || low.Entity.Key != "low@sha256:1" || low.NextAction == nil || low.NextAction.CLI != "pacto ci" ||
-		low.NextStep != "Evidence the runbook check in low's contract and run pacto ci" || low.Summary != "Readiness is below its minimum" {
+		low.NextStep != "Evidence the runbook check in the contract of low and run pacto ci" || low.Summary != "Readiness is below its minimum" {
 		t.Errorf("low = %+v", low)
 	}
-	if zero := items["zero"]; zero.Check != "" || zero.NextStep != "Raise the readiness score in zero's contract to its minimum and run pacto ci" {
+	if zero := items["zero"]; zero.Check != "" || zero.NextStep != "Raise the readiness score in the contract of zero to its minimum and run pacto ci" {
 		t.Errorf("zero = %+v", zero)
 	}
 }

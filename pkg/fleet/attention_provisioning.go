@@ -200,5 +200,5 @@ func provisioningNextStep(st ProvisioningStatus, hidden bool) string {
 	if st.ExternalRef != "" {
 		ref = st.ExternalRef
 	}
-	return "Check " + st.Provider + "'s status for " + ref + tools
+	return "Check the status " + st.Provider + " reports for " + ref + tools
 }

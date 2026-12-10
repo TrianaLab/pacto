@@ -1668,7 +1668,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 			Severity: severityWarning, Code: string(finding.CodeDependencyUndeclared), Category: categoryUndeclared,
 			Summary:  "Runtime call with no declared dependency",
 			Reason:   "observed calls from " + from + " to " + to + ", and no contract revision of " + from + " declares " + to,
-			NextStep: "Declare " + to + " in " + from + "'s contract, or find out why " + from + " calls it",
+			NextStep: "Declare " + to + " in the contract of " + from + ", or find out why " + from + " calls it",
 		})
 	}
 	for _, c := range q.snap.UncontractedCallers {
@@ -1688,7 +1688,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 		if c.Ambiguous {
 			it.Summary = "Caller matches more than one service"
 			it.Reason = c.Caller + " matches more than one service, so Pacto cannot tell which one calls " + to
-			it.NextStep = "Make " + c.Caller + "'s name match one contracted service"
+			it.NextStep = "Make the name of " + c.Caller + " match one contracted service"
 		}
 		out = append(out, it)
 	}
@@ -1806,7 +1806,7 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 			item.Summary, item.NextStep = "Declared dependency is unresolved", "Publish or resolve the dependency"
 		} else {
 			item.Summary = "Dependency version is outside the accepted range"
-			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in " + svc.Name + "'s contract"
+			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in the contract of " + svc.Name
 			item.NextAction = editContract()
 		}
 		out = append(out, item)
