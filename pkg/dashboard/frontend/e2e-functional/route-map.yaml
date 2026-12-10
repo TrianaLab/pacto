@@ -670,7 +670,7 @@ routes:
       - Request (preview)
       - Details of objectstore
       - Details of redis
-      - Review and accept
+      - Declare
       - Details of security-scanning
   - id: golden-paths
     dashboard: '#/offerings?tab=golden-paths'
@@ -689,7 +689,7 @@ routes:
       - + New golden path
       - Create service
       - Open in Backstage
-      - Accept as golden path
+      - Declare
   - id: offering
     dashboard: '#/offerings/postgresql'
     landmarks:
@@ -738,13 +738,13 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Review and accept
+      - Declare
       - Copy reference
       - Retire offering
       - Delete offering
       - '{ } Code'
-      - Accept and sign
-      - Cancel
+      - Plan it
+      - Close
       - History
   - id: offering-create
     dashboard: '#/offerings/postgresql/create?step=1'

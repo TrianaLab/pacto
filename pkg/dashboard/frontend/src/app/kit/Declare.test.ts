@@ -1,0 +1,48 @@
+// Declare (#600 M15l services P3): one dialog for every inferred kind: the proposed fields, the server's plan, then the
+// write the host allows (sign after a fresh login, or a draft).
+import { it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import Frame from '../Frame.svelte';
+import Declare from './Declare.svelte';
+import { ui } from '../ui.svelte.ts';
+import { api } from '../../lib/api.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+const draftHost = { write: { available: true }, signing: { mode: 'draft', reason: 'no signing login' } };
+
+it('plans with the owner you choose, shows the plan, then saves a draft where the host cannot sign', async () => {
+  const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, plan: { service: 'stripe', version: '0.1.0', bundleRepo: 'oci://r/stripe', owner: 'billing', intentDigest: 'sha256:i', notes: ['claims stripe'] } } as never);
+  const acc = vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ draft: true, tag: 'draft-1' } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Declare, { target: g, props: { serviceKey: 'external:stripe', name: 'stripe', kind: 'external system', label: 'Take ownership' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-declare="external:stripe"]')!.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  expect(q('[data-declf="version"]'), 'an external system takes no version').toBeNull();
+  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'billing'); flushSync();
+  q<HTMLButtonElement>('[data-declare-plan]')!.click(); await settle();
+  expect(plan).toHaveBeenCalledWith({ serviceKey: 'external:stripe', owner: 'billing' });
+  expect(q('.rows')!.textContent).toContain('Publish stripe 0.1.0 to oci://r/stripe, owned by billing');
+  const go = q<HTMLButtonElement>('[data-declare-go]')!;
+  expect(go.textContent).toBe('Save draft');
+  go.click(); await settle();
+  expect(acc).toHaveBeenCalledWith({ serviceKey: 'external:stripe', owner: 'billing', intentDigest: 'sha256:i', mode: 'draft' });
+  expect(q('[role=status]')!.textContent).toContain('Saved draft-1');
+});
+
+it('accepts an inferred offering with its version and owner', async () => {
+  const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, refusal: { code: 'OfferingInvalid', message: 'no such offering' } } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Declare, { target: g, props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
+  await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); flushSync();
+  q<HTMLButtonElement>('[data-declare-plan]')!.click(); await settle();
+  expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
+  expect(q('[role=alert]')!.textContent).toContain('OfferingInvalid');
+});

@@ -1,14 +1,13 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  import Drawer from '../../kit/Drawer.svelte';
+  import Declare from '../../kit/Declare.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
-  // accepts it (?accept=1, through fleet-declare and fleet-declare-accept). The engine that provisions it comes from the
+  // declares it (Declare; ?accept=1 opens it). The engine that provisions it comes from the
   // fleet's provider detection. Cost and the next provider version's fields are Unknown until a source answers them:
   // both say so and show nothing invented.
-  import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -27,10 +26,7 @@
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Impl from './Impl.svelte';
   import { plural, withQ, pathOf, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
-  import { openDialog, toast, copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { scope } from '../../kit/scope.ts';
-  import { api, type DeclareAcceptAnswer } from '../../../lib/api.ts';
-  import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
+  import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, type OfferingPage } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
@@ -60,47 +56,13 @@
   const del = $derived(o ? offeringDelItems(o.n, o.v, cs.map((c) => c.consumer.label)) : []);
   const pageN = $derived(pageParam('page', Infinity, route.query));
 
-  // Accept an inferred offering as a declared one: the server plans the record (fleet-declare), then publishes it signed
-  // by the person's fresh login, or saves it as a draft a person signs later where the host has no signing login.
-  let version = $state('1.0.0');
-  let owner = $state(untrack(() => scope.teams[0] ?? ''));
-  let busy = $state(false);
-  let error = $state('');
-  let refusal = $state<{ code: string; message?: string } | null>(null);
-  let done = $state<DeclareAcceptAnswer | null>(null);
-  const body = () => ({ serviceKey: o!.key, offeringAcceptance: { version: version.trim(), owner: owner.trim() || undefined } });
-  const keep = (intent: string) => `pacto-accept-offering:${intent}`;
-  async function run(f: () => Promise<void>) {
-    if (busy) return;
-    busy = true; error = ''; refusal = null;
-    try { await f(); } catch (e) { error = (e as Error).message || 'Pacto did not answer'; } finally { busy = false; }
-  }
-  async function write(mode: 'sign' | 'draft', intentDigest: string) {
-    const out = await api.fleetDeclareAccept({ ...body(), intentDigest, mode });
-    if (out.refusal) { refusal = out.refusal; return; }
-    done = out;
-    toast(out.draft ? `Saved the acceptance of ${name} as a draft` : `Accepted ${name} as version ${version.trim()}`);
-  }
-  const acceptSign = () => run(async () => {
-    const p = await api.fleetDeclare(body());
-    if (p.refusal) { refusal = p.refusal; return; }
-    error = (await runSignedWrite(p, { verb: 'accept', key: keep, keep: { version, owner }, back: (i) => `#/offerings/${encodeURIComponent(name)}?accept=1&signed=${encodeURIComponent(i)}`, draft: (i) => write('draft', i) })) ?? '';
-  });
-  // Back from the signing login: the inputs kept for that intent, planned again and signed when the plan still matches.
-  $effect(() => {
-    const signed = route.query.get('signed');
-    if (!signed || !o || !inferred) return;
-    untrack(() => run(async () => {
-      error = (await resumeSignedWrite<{ version: string; owner: string }>(signed, { verb: 'accept', key: keep, replan: (k) => { ({ version, owner } = k); return api.fleetDeclare({ ...body(), intentDigest: signed }); }, sign: () => write('sign', signed) })) ?? '';
-    }));
-  });
 </script>
 
 {#if !o}
   <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">What if it becomes unavailable?</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}{#if !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">What if it becomes unavailable?</a>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={accept} />{/if}{#if !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   <p class="purpose">What platform teams offer.</p>
   <!-- the wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
@@ -116,10 +78,4 @@
   <AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
   {#if !inferred && ref}<SetupPanel {ref} tool={name} />{/if}
   <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
-  {#if accept}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <Drawer title="Accept {name}" closeHref={withQ(pathOf(), { accept: '' })}>{#if inferred}<p class="lede">Accepting turns the inferred offering into a declared one: one signed record, published to the registry.</p><div class="form"><label class="fld"><span>Version</span><input bind:value={version} autocomplete="off" spellcheck="false"></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label></div>
-        {#if error}<p class="callout warn" role="alert">{error}</p>{/if}{#if refusal}<p class="callout warn" role="alert"><b class="mono">{refusal.code}</b> {refusal.message ?? ''}</p>{/if}{#if done}<p class="callout ok" role="status">{done.draft ? `Saved as ${done.tag}: a person signs the draft before it publishes` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}`}.</p>{/if}
-        {:else}<p class="lede">{name} is already declared: there is nothing to accept.</p>{/if}{#snippet foot()}<div class="actions">{#if inferred}<button class="btn primary" type="button" disabled={busy || !!done} onclick={acceptSign}>Accept and sign</button>{/if}<a class="btn" href={withQ(pathOf(), { accept: '' })}>Cancel</a></div>{/snippet}</Drawer>
-  {/if}
 {/if}

@@ -581,7 +581,7 @@ describe('the frame on every entity page', () => {
     const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
-    expect(document.querySelector('[data-act="claim:stripe"]')!.textContent).toBe('Take ownership of stripe');
+    expect(document.querySelector('[data-declare="external:stripe"]')!.textContent).toBe('Take ownership');
   });
 });
 

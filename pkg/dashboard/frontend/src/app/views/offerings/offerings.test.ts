@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
 const plan = vi.fn();
@@ -374,21 +375,29 @@ describe('the catalog pages', () => {
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
     declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
     show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
-    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Review and accept');
+    // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
+    const fr = document.createElement('div'); document.body.append(fr);
+    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+    await settle();
+    expect(document.querySelector('.ph-actions [data-declare]')?.textContent).toBe('Declare');
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
-    expect([...document.querySelectorAll('.drawer .actions .btn')].map((b) => b.textContent)).toEqual(['Accept and sign', 'Cancel']);
-    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
+    const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
+    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
     await settle();
     expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
+    dq<HTMLButtonElement>('[data-declare-go]')!.click();
+    await settle();
     expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
-    expect(document.querySelector('.drawer .callout.ok')?.textContent).toContain('draft-1');
+    expect(dq('.callout.ok')?.textContent).toContain('draft-1');
     unmount(app!); app = undefined;
     declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
     show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
-    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
     await settle();
-    expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
+    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
+    await settle();
+    expect(dq('.callout.warn b')?.textContent).toBe('OwnerRequired');
+    unmount(frame);
   });
 
   it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', () => {

@@ -27,4 +27,6 @@ export const VERB = { retire: 'Retire', deprecate: 'Deprecate', delete: 'Delete'
 // Words the audit retired, with the word that replaced them; dry.test.ts fails a page that still says one.
 export const RETIRED: [RegExp, string][] = [
   [/>Edit owner</, W.changeOwner],
+  [/>Review and accept<|>Accept as golden path<|>Accept and sign</, W.declare],
+  [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
 ];

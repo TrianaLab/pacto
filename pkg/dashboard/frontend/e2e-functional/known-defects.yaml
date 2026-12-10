@@ -124,8 +124,12 @@ asymmetry:
   - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
   # a history that fits one page draws no page numbers
   - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
-  # Accept as golden path asks for a fresh sign-in, then signs: the baseline toasts at once
-  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^golden-paths effect button:Accept as golden path \(baseline toast, real [^)]*\)$' }
+  # M15l (services P3): every inferred kind is declared through the one Declare dialog (fields, the server's plan, then
+  # sign after a fresh sign-in or save a draft): the baseline's Accept as golden path, Review and accept, Accept and sign
+  # and Take ownership of <x> (Claim <x>) are that dialog
+  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Accept as golden path|Declare|Plan it|Declare and sign|Save draft)' }
+  - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Review and accept|Accept and sign|Declare|Plan it|Close)' }
+  - { spec: UC-EXTERNAL, asserts: 'Take ownership', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Take ownership|Claim \*|Plan it|Declare)' }
   # an agent access row with more than one identity revokes each one from the row's menu; the baseline's rows hold one
   # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }

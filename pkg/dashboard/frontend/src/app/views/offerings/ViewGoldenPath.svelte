@@ -20,6 +20,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
+  import { W } from '../../kit/words.ts';
   import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
   import { followsWords, type PlatformMap } from '../../data/api/arrives.ts';
 
@@ -51,7 +52,7 @@
 
 {#if inf && page}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
-  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>Accept as golden path</a>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>{W.declare}</a>{/if}{/snippet}</PageHeader>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />

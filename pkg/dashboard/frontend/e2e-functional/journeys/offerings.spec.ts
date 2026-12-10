@@ -45,8 +45,12 @@ test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
     await open(page, `#/offerings/${INFERRED}?accept=1`);
     await expect(title(page)).toContainText(INFERRED);
-    await expect(view(page).getByRole('button', { name: /Accept and sign/ }).or(view(page).getByRole('link', { name: /Accept and sign/ })).first()).toBeVisible();
-    await expect(view(page).getByRole('button', { name: 'Cancel' }).or(view(page).getByRole('link', { name: 'Cancel' })).first()).toBeVisible();
+    // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
+    const d = page.getByRole('dialog');
+    await expect(d).toContainText(`Declare ${INFERRED}`);
+    await d.locator('[data-declare-plan]').click();
+    await expect(d.getByRole('button', { name: /Declare and sign|Save draft/ }).or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
+    await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');
@@ -101,16 +105,19 @@ test.describe('UC-GP-ACCEPT', () => {
     await open(page, '#/offerings?tab=golden-paths');
     await expect(view(page)).toContainText('Which golden paths created the services');
     await expect(ctl(page, '+ New golden path')).toBeVisible();
-    await expect(ctl(page, 'Accept as golden path')).toBeVisible();
+    await expect(view(page).locator('[data-declare^="template:"]').first(), 'an inferred golden path is declared with Declare').toBeVisible();
   });
   test('[UC-GP-ACCEPT] happy: accepting from the list asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
     await open(page, '#/offerings?tab=golden-paths');
-    await ctl(page, 'Accept as golden path').first().click();
+    await view(page).locator('[data-declare^="template:"]').first().click();
+    const d = page.getByRole('dialog');
+    await d.locator('[data-declare-plan]').click();
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     const s = page.locator('#pacto-signin');
     await expect(s, 'the person signs in again before Pacto signs as them').toBeVisible({ timeout: 5000 });
     await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page).toHaveURL(/[?&]signed=/);
-    await expect(page.locator('#toast'), 'the acceptance is signed after the sign-in').toContainText(/is a declared golden path, signed by you/, { timeout: 8000 });
+    await expect(page).toHaveURL(/[?&]declared=/);
+    await expect(page.getByRole('dialog').locator('[role=status]'), 'the declaration is signed after the sign-in').toContainText(/signed by you/, { timeout: 8000 });
   });
   test('[UC-GP-ACCEPT] edge: an unknown golden path gives an honest answer', async ({ page }) => {
     await unknownEntity(page, '#/golden-paths/no-such-path-e2e');

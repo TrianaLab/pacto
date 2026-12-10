@@ -1,6 +1,6 @@
 <script lang="ts">
   // viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
-  // changes to no reviewer; Take ownership plans the claim and a person signs it (the acting kit asks first).
+  // changes to no reviewer; Take ownership opens Declare with the owner team to plan, then sign or save a draft.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -9,6 +9,8 @@
   import Table from '../../kit/Table.svelte';
   import Fold from '../../kit/Fold.svelte';
   import OwnerEdit from './OwnerEdit.svelte';
+  import Declare from '../../kit/Declare.svelte';
+  import { W } from '../../kit/words.ts';
   import { plural, detailHref, STL } from '../../kit/kit.ts';
   import type { ExternalModel } from '../../data/api/entity.ts';
   let { m }: { m: ExternalModel } = $props();
@@ -24,7 +26,7 @@
 </script>
 
 <Crumb parts={[['External systems', '#/?fold=externals'], [m.label]]} />
-<PageHeader title={m.label} bdi asOf={m.meta.asOf} code={m.code}>{#snippet status()}{#if m.cls}<span class="tag">{m.cls}</span>{/if}{/snippet}{#snippet sub()}{m.name}{/snippet}{#snippet actions()}{#if m.owner}<a class="chipl" href={detailHref('team', m.owner)}>{m.owner}</a><OwnerEdit name={m.name} team={m.owner} />{:else}<span class="tag dash">Unclaimed</span><button type="button" class="btn primary big" data-tour="external-claim" data-act="claim:{m.name}">Take ownership of {m.name}</button>{/if}{#if m.cls !== 'legacy'}<a class="btn" href="#/externals/{encodeURIComponent(m.name)}/changes">What if it changes?</a>{/if}{/snippet}</PageHeader>
+<PageHeader title={m.label} bdi asOf={m.meta.asOf} code={m.code}>{#snippet status()}{#if m.cls}<span class="tag">{m.cls}</span>{/if}{/snippet}{#snippet sub()}{m.name}{/snippet}{#snippet actions()}{#if m.owner}<a class="chipl" href={detailHref('team', m.owner)}>{m.owner}</a><OwnerEdit name={m.name} team={m.owner} />{:else}<span class="tag dash">Unclaimed</span><span data-tour="external-claim"><Declare serviceKey="external:{m.name}" name={m.name} kind="external system" label={W.takeOwnership} primary /></span>{/if}{#if m.cls !== 'legacy'}<a class="btn" href="#/externals/{encodeURIComponent(m.name)}/changes">What if it changes?</a>{/if}{/snippet}</PageHeader>
 <Fig tour="external" question="Who depends on {m.label}, and how does Pacto see it?" answer="{plural(m.consumers.length, 'service')} call it. {m.owner ? `Owned by ${m.owner}.` : 'Nobody has claimed it, so changes to it reach no reviewer.'}"><Focus {spec} /></Fig>
 <div class="folds">{#if m.change}<Fold title="Inferred contract" summary="changed {m.change.from} → {m.change.to}, {m.change.checked ? 'checked' : 'unchecked'}"><p class="more">{m.change.checked ? 'A source checked these revisions.' : 'The OpenAPI document moved; no source checked these revisions.'}</p></Fold>{/if}</div>
 <Tv n={m.consumers.length}><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => short(c.name) }, { l: 'Seen as', w: '50%', v: (c) => c.prov }]} rows={m.consumers} label="Consumers" /></Tv>

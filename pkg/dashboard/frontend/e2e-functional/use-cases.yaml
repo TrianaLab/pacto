@@ -55,7 +55,7 @@ usecases:
     title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
     kind: write
     routes: [offering-accept]
-    actions: [Review and accept, Accept and sign, Cancel]
+    actions: [Declare, Plan it, Declare and sign, Close]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
     cli: [pacto block plan, pacto block publish]
@@ -87,7 +87,7 @@ usecases:
     title: Accept a Backstage software template as a golden path, or open it in Backstage
     kind: write
     routes: [golden-paths]
-    actions: [+ New golden path, Accept as golden path, Open in Backstage]
+    actions: [+ New golden path, Declare, Open in Backstage]
     stories: [515-S7, 516-S4]
     docs: [Connect your tools]
   - id: UC-DECLARE

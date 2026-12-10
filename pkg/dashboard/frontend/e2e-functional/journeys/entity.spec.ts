@@ -261,6 +261,17 @@ test.describe('UC-EXTERNAL', () => {
     await open(page, '#/externals/stripe/changes');
     await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
   });
+  test('[UC-EXTERNAL] edge: Take ownership of an unowned external opens Declare with an owner you choose and the plan (M15l)', async ({ page }) => {
+    const ex = ((await api(page, 'GET', '/api/fleet/attention?category=unowned&limit=5')).body?.items ?? []).map((x: { entity?: { key?: string } }) => x.entity?.key ?? '').find((k: string) => k.startsWith('external:'));
+    test.skip(!ex, 'the fleet has no unowned external system');
+    await open(page, `#/externals/${encodeURIComponent(ex.slice('external:'.length))}`);
+    await view(page).locator(`[data-declare="${ex}"]`).click();
+    const d = page.getByRole('dialog');
+    await expect(d).toContainText('Take ownership');
+    await d.getByLabel(/Owner/).fill('platform-e2e');
+    await d.locator('[data-declare-plan]').click();
+    await expect(d.getByRole('button', { name: /Take ownership and sign|Save draft/ }).or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 8000 });
+  });
   test('[UC-EXTERNAL] edge: an unknown external is said so', async ({ page }) => {
     await unknownEntity(page, '#/externals/no-such-external-e2e');
   });

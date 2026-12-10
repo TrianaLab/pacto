@@ -15,7 +15,6 @@ import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installPalette, installAccept } from './data/api/home.ts';
 import { installDrafts } from './data/api/drafts.ts';
-import { installClaim } from './data/api/claim.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
 
 // a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
@@ -34,7 +33,6 @@ installActing();
 // every data-act handler once, at boot: a button works the same on every page, whichever chunk drew it
 installAccept();
 installDrafts();
-installClaim();
 installPost();
 installOvm();
 installHooks();
