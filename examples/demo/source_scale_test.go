@@ -186,3 +186,35 @@ func b2i(b bool) int {
 	}
 	return 0
 }
+
+// ?scale= grows a real fan-in (#600 M15r): every fanin caller depends on
+// scale-fan-in-hub, and the fleet resolves each dependency to it, so the
+// browser stress run draws a hub whose callers grow with the level.
+func TestScaleFanIn(t *testing.T) {
+	if got := parseScale("100")["fanin"]; got != 400 {
+		t.Errorf("x100 asks %d fan-in callers, want the cap 400", got)
+	}
+	col := demoScale{"fanin": 6}.catalog()
+	for _, r := range col.Revisions {
+		yml, err := r.Bundle.Raw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := validation.Validate(r.Bundle.Contract, yml, r.Bundle.FS); !res.IsValid() {
+			t.Fatalf("%s: %+v", r.Bundle.Contract.Service.Name, res.Errors)
+		}
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: demoNow}, fleet.NewMemorySource(scaleCatalogSource, fleet.SourceKindKubernetes, col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	callers := 0
+	for _, r := range snap.Relationships {
+		if r.To == scaleFanInHub && r.RangeStatus == fleet.RangeSatisfied {
+			callers++
+		}
+	}
+	if callers != 6 {
+		t.Errorf("%d callers resolve to %s in range, want 6", callers, scaleFanInHub)
+	}
+}

@@ -50,6 +50,9 @@ const USED = new Set(CATALOG.usecases.flatMap((u) => u.routes ?? []));
 // and the one fleet view (#600 M15n3) on every Group by, whole and focused, on Home and on a service page
 const ISO: RouteEntry[] = [{ id: 'iso-fan-in', dashboard: '#/services/api-gateway' }, { id: 'iso-fan-out', dashboard: '#/services/orders-service' },
   ...['domain', 'team', 'env'].flatMap((g) => [{ id: `fleet-${g}`, dashboard: `#/?show=all&group=${g}` }, { id: `fleet-${g}-focus`, dashboard: `#/?show=all&group=${g}&focus=payments-service` }, { id: `fleet-svc-${g}`, dashboard: `#/services/api-gateway?group=${g}` }])];
+// from x10 the demo generates a fan-in that grows with the level (examples/demo source_scale.go fanin): its hub's neighbourhood
+const FAN_IN: RouteEntry = { id: 'iso-fan-in-generated', dashboard: '#/services/scale-fan-in-hub' };
+ISO.push(FAN_IN);
 const ROUTES = [...PARITY.routes.filter((r) => USED.has(r.id)), ...ISO];
 
 test('every route of the use-case catalog has an address to open', () => {
@@ -197,7 +200,7 @@ for (const level of LEVELS) {
     await loaded(page);
     const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
     const failures: string[] = [];
-    for (const e of ROUTES) {
+    for (const e of ROUTES.filter((r) => r !== FAN_IN || level > 1)) {
       await test.step(e.id, async () => {
         // the route before may still be reading: a live refresh during its geometry checks re-reads it in stages, and a
         // read it issues after this mark would be counted against this route
