@@ -146,10 +146,13 @@ func (d EnvironmentDeclaration) subject() string {
 }
 
 // EnvironmentCreation is what the environment that exists was created
-// from: its lifetime and expiry at creation, and the offering digest and
-// values its composite renders now.
+// from: its lifetime and expiry at creation, and the offering reference,
+// digest and values its composite renders now. The reference is what a
+// delete reads the offering from once nothing declares the environment:
+// without it the adapter cannot tell which kind to delete.
 type EnvironmentCreation struct {
 	Lifetime, Expires string
+	Offering          string
 	OfferingDigest    string
 	Values            map[string]any
 }
@@ -275,7 +278,12 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 }
 
 // environmentChange is the change from what exists to what is wanted, and
-// false when nothing changes.
+// false when nothing changes. Only a person's retire (no accepted revision
+// or rung declares it) deletes what the environment composed: of an
+// offering that keeps no state, or of one created temporary, whose plan
+// says the offering's own retention may keep its volume claims. An expiry,
+// a stateful offering created persistent or with no lifetime, and an
+// offering Pacto could not read orphan what was composed.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
@@ -286,11 +294,20 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 	switch {
 	case !wanted && in.Created == nil:
 		return c, false
+	case !wanted && owner != nil:
+		c.Action, c.OfferingDigest, c.Reason = ProvisionDelete, in.Created.OfferingDigest, "expired temporary environment"
+		return c, true
 	case !wanted:
 		c.Action, c.OfferingDigest = ProvisionDelete, in.Created.OfferingDigest
-		c.Destructive, c.Reason = owner == nil, "no accepted revision or rung declares it"
-		if owner != nil {
-			c.Reason = "expired temporary environment"
+		c.Destructive, c.Reason = true, "no accepted revision or rung declares it"
+		switch {
+		case in.Offering.Contract == nil:
+		case !c.Stateful:
+			c.DeletionPolicy = DeletionDelete
+		case in.Created.Lifetime == contract.EnvironmentTemporary:
+			c.DeletionPolicy = DeletionDelete
+			c.Reason += "; retiring a temporary environment deletes the objects it composed; the volume claims of " + statefulParts(in) +
+				" may be retained by the offering's own retention policy, and a retained claim stays in namespace " + c.Namespace + " until someone removes it"
 		}
 		return c, true
 	}
@@ -306,6 +323,24 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 	}
 	c.Action = ProvisionUpdate
 	return c, len(c.Fields) > 0
+}
+
+// statefulParts names the data the offering of in declares it keeps.
+// ponytail: the offering's declared state; the volume claims a composition
+// writes are not read before the plan.
+func statefulParts(in EnvironmentInput) string {
+	c := in.Offering.Contract
+	var about []string
+	for _, kv := range [][2]string{{"scope", c.State.Persistence.Scope}, {"durability", c.State.Persistence.Durability}, {"data criticality", c.State.DataCriticality}} {
+		if kv[1] != "" {
+			about = append(about, kv[0]+" "+kv[1])
+		}
+	}
+	what := "the persistent data of offering " + c.Service.Offering
+	if len(about) > 0 {
+		what += " (" + strings.Join(about, ", ") + ")"
+	}
+	return what
 }
 
 // planEnvironmentOp plans a Stage-less provision of in.Environment: the
@@ -358,7 +393,24 @@ func environmentOfferingGate(env EnvironmentInput, plan ProvisionPlan) Verdict {
 	if owner := env.owner(); owner != nil && rendering(plan) {
 		notes = append(notes, environmentOfferingNotes(env, *owner)...)
 	}
+	if n, ok := deleteOfferingNote(env, plan); ok {
+		notes = append(notes, n)
+	}
 	return gateVerdict(GateOffering, "the offering is pinned, accepted, produces a cluster and is in range", notes)
+}
+
+// deleteOfferingNote holds a delete that names no offering: the adapter
+// finds the kind to delete by it, so Pacto cannot name what to delete and
+// never hands it off alone; false for any other plan.
+func deleteOfferingNote(env EnvironmentInput, plan ProvisionPlan) (note, bool) {
+	if len(plan.Changes) != 1 || plan.Changes[0].Action != ProvisionDelete || plan.Changes[0].Offering != "" {
+		return note{}, false
+	}
+	msg := "the offering that created environment " + env.Name + " is unknown, so Pacto cannot name what to delete; a person decides"
+	if env.Offering.Err != "" {
+		msg += " (offering " + env.Offering.Ref + " could not be read: " + env.Offering.Err + ")"
+	}
+	return note{Unknown, refusal.EnvironmentDeleteNeedsPerson, "delete the environment's composite as a person, or restore the offering it was created from", msg}, true
 }
 
 // environmentOfferingNotes judges the offering owner names.

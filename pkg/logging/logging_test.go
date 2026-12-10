@@ -3,6 +3,7 @@ package logging
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -122,5 +123,37 @@ func TestRedactURLs(t *testing.T) {
 		if got := RedactURLs(in); got != want {
 			t.Errorf("RedactURLs(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestAuditAlwaysJSON: an audit record is one JSON line at every verbosity,
+// keeps the logger's attributes and groups and is redacted, while the
+// ordinary records stay text.
+func TestAuditAlwaysJSON(t *testing.T) {
+	for _, verbose := range []bool{false, true} {
+		var buf bytes.Buffer
+		lg := New(&buf, verbose).With("pod", "p1").WithGroup("g")
+		lg.Warn("plain")
+		Audit(WithLogger(context.Background(), lg), "mcp tool call", "tool", "t", "token", "s3cr3t")
+		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+		if len(lines) != 2 || !strings.HasPrefix(lines[0], "time=") {
+			t.Fatalf("verbose=%v: want a text line then an audit line:\n%s", verbose, buf.String())
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(lines[1]), &m); err != nil {
+			t.Fatalf("verbose=%v: the audit line is no JSON: %v\n%s", verbose, err, lines[1])
+		}
+		g, _ := m["g"].(map[string]any)
+		if m["msg"] != "mcp tool call" || m["level"] != "AUDIT" || m["pod"] != "p1" || g["tool"] != "t" || g["token"] != "[redacted]" {
+			t.Errorf("verbose=%v: audit line %v", verbose, m)
+		}
+	}
+}
+
+func TestIdentityKeepsURLShapedName(t *testing.T) {
+	var buf bytes.Buffer
+	Audit(WithLogger(context.Background(), New(&buf, false)), "a", "caller", Identity("https://idp#alice"))
+	if !strings.Contains(buf.String(), `"caller":"https://idp#alice"`) {
+		t.Fatalf("an identity lost its subject: %s", buf.String())
 	}
 }

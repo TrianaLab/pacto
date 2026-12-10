@@ -12,18 +12,84 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 )
 
-// New returns a text logger writing to w. When verbose is true it emits Debug
-// and above; otherwise Warn and above, which silences informational output.
-// Every line passes through [redact], so no credential reaches a log.
+// LevelAudit is the level of an audit record. A logger from [New] writes
+// every audit record as one JSON line, whatever its level for other records,
+// so --verbose never decides whether the people who run Pacto get an audit
+// trail.
+const LevelAudit = slog.Level(16)
+
+// New returns a logger writing to w. Its ordinary records are text: when
+// verbose is true it emits Debug and above; otherwise Warn and above, which
+// silences informational output. Its audit records ([Audit]) go to a
+// dedicated JSON handler that is always on. Every line passes through
+// [redact], so no credential reaches a log.
 func New(w io.Writer, verbose bool) *slog.Logger {
 	level := slog.LevelWarn
 	if verbose {
 		level = slog.LevelDebug
 	}
-	handler := slog.NewTextHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: redact})
-	return slog.New(handler)
+	lw := &lockedWriter{w: w}
+	return slog.New(split{
+		text:  slog.NewTextHandler(lw, &slog.HandlerOptions{Level: level, ReplaceAttr: redact}),
+		audit: slog.NewJSONHandler(lw, &slog.HandlerOptions{Level: LevelAudit, ReplaceAttr: auditAttr}),
+	})
+}
+
+// Identity is a user name logged as it is: a name is no credential, and one
+// shaped like a URL (an OIDC issuer#subject) keeps the part [RedactURLs]
+// would drop. An attribute named for a credential is still blanked.
+type Identity string
+
+// Audit writes one audit record through the logger ctx carries.
+func Audit(ctx context.Context, msg string, args ...any) {
+	LoggerFromContext(ctx).Log(ctx, LevelAudit, msg, args...)
+}
+
+// split sends audit records to the audit handler and every other record to
+// the text handler.
+type split struct{ text, audit slog.Handler }
+
+func (s split) Enabled(ctx context.Context, l slog.Level) bool {
+	return l == LevelAudit || s.text.Enabled(ctx, l)
+}
+
+func (s split) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level == LevelAudit {
+		return s.audit.Handle(ctx, r)
+	}
+	return s.text.Handle(ctx, r)
+}
+
+func (s split) WithAttrs(as []slog.Attr) slog.Handler {
+	return split{s.text.WithAttrs(as), s.audit.WithAttrs(as)}
+}
+
+func (s split) WithGroup(name string) slog.Handler {
+	return split{s.text.WithGroup(name), s.audit.WithGroup(name)}
+}
+
+// auditAttr is [redact], with the level of an audit record named AUDIT.
+func auditAttr(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) == 0 && a.Key == slog.LevelKey {
+		return slog.String(slog.LevelKey, "AUDIT")
+	}
+	return redact(groups, a)
+}
+
+// lockedWriter serializes the writes of the two handlers sharing w, so a
+// text line and an audit line never interleave.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // redact blanks the value of an attribute named for a credential, drops the

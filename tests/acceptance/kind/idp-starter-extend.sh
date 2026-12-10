@@ -204,6 +204,12 @@ eventually 60 declared_has postgresql || fail "the copied postgresql is not list
 # offering to bind the copied interfaces and adapters, so each copy is
 # signed by the organization, as ledger-db is below.
 ORG_KEY="key:$(openssl pkey -in "$KEYS/org.key" -pubout -outform DER | openssl dgst -sha256 -r | cut -c1-12)"
+# Each read is one fresh pacto process whose signature checks share a 20s
+# budget; on a cluster busy starting the catalog's functions it runs out and
+# every row reads "not checked" (signature unknown, checked again on the next
+# read). Wait for a read that checked the copy before judging its publisher.
+copy_checked() { local l; l="$(declared_label postgresql)" && [ -n "$l" ] && [[ "$l" != *"not checked"* ]]; }
+eventually 60 copy_checked || fail "the copied postgresql's publisher was never checked: $(offerings | jq -c '[.offerings[] | select(.label == "postgresql") | {label, publishers, signature}]')"
 COPY_LABEL="$(declared_label postgresql)"
 [[ "$COPY_LABEL" == *"$ORG_KEY"* ]] \
   || fail "the copied postgresql is not listed with the organization's key $ORG_KEY as publisher: $(offerings | jq -c '[.offerings[] | {label, publishers}]')"

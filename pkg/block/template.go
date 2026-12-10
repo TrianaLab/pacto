@@ -2,6 +2,7 @@ package block
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -133,9 +134,25 @@ func CheckVariables(doc schemax.Doc, values map[string]any) ([]refusal.Refusal, 
 			notes = append(notes, Note{Code: c, Path: at, Message: f.Message, Next: e.Next})
 			continue
 		}
-		out = append(out, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, at, f.Message).WithClosest(closestOf(f)))
+		r := refusal.Recorded(string(f.Code), refusal.FamilyParameters, at, f.Message).WithClosest(closestOf(f))
+		if r.Code == refusal.ParameterNotDeclared {
+			names := variableNames(doc)
+			r.Message = strings.TrimPrefix(at, "variables.") + " is not a variable of this golden path: its variables are " + names
+			r = r.WithCLI("set only the golden path's variables, declares: " + names)
+		}
+		out = append(out, *r)
 	}
 	return out, notes
+}
+
+// variableNames lists the variables doc declares, by path, "none" when it
+// declares none.
+func variableNames(doc schemax.Doc) string {
+	var names []string
+	for _, p := range leafParams(doc) {
+		names = append(names, p.path)
+	}
+	return cmp.Or(strings.Join(names, ", "), "none")
 }
 
 // RenderVariables is files with every variable of doc rendered into the

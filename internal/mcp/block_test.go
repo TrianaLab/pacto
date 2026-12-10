@@ -509,6 +509,35 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	}
 }
 
+// TestViewedBlocksShowTheRegistryCatalog: a caller with a view lists, by
+// default in the installation's registry, the catalog kinds it holds (as
+// pacto_fleet_entities shows the offerings) and reads them; a service outside
+// the view stays a count with its reason and reads as missing.
+func TestViewedBlocksShowTheRegistryCatalog(t *testing.T) {
+	seen, offering, service := pgBlock(t), pgBlock(t), pgBlock(t)
+	offering.Ref.Repo, offering.Name = "reg.io/acme/redis", "redis"
+	service.Ref.Repo, service.Kind, service.Name = "reg.io/acme/payroll", block.KindService, "payroll"
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{seen, offering, service}}})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	b := ViewedBlocks(k, &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
+	b.Registry = "reg.io/acme"
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))
+	if blocks := page["blocks"].([]any); len(blocks) != 2 || page["hidden"] != float64(1) ||
+		!strings.Contains(page["hiddenReason"].(string), "offering, golden-path") {
+		t.Fatalf("list: %v", page)
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/redis:1.0.0@sha256:pg"}); res.IsError {
+		t.Errorf("a catalog block of the registry: %s", contentText(res))
+	}
+	for _, ref := range []string{"oci://reg.io/acme/payroll:1.0.0@sha256:pg", "oci://reg.io/acme/gone:1.0.0@sha256:pg"} {
+		if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": ref}); !res.IsError || !strings.Contains(contentText(res), "your view") {
+			t.Errorf("%s: %s", ref, contentText(res))
+		}
+	}
+}
+
 // TestBlockGetConsumersOverHTTPHideOutsideTheView (A39): over HTTP a
 // consumer outside the caller's view, and a place, is counted in hidden,
 // never named; over stdio every use is named. The consumers page by a
@@ -703,8 +732,16 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
 	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
-	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio {
+	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio ||
+		r.MCP != `pacto_delivery_environments {"environment":"<environment>"}` {
 		t.Errorf("touched over HTTP: %+v", r)
+	}
+	// The managed-objects run: the refusal points at the delivery board for
+	// the environment named, never at a workload service plan.
+	r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true, "environment": "eu-prod", "relation": "managed"}))
+	if r == nil || r.MCP != `pacto_delivery_environments {"environment":"eu-prod"}` || r.CLI != "pacto delivery environments --environment eu-prod" ||
+		!strings.Contains(r.Message, "pacto_delivery_status") {
+		t.Errorf("touched in eu-prod over HTTP: %+v", r)
 	}
 }
 
@@ -828,7 +865,7 @@ func TestBlockPlanEditAndAdoptLive(t *testing.T) {
 		}
 	}
 	tools := listTools(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true}}))
-	if d := schemaProps(tools["pacto_block_plan"])["edit"]; !strings.Contains(fmt.Sprint(d), "ladders.<ladder>.gates.<segment>") {
+	if d := schemaProps(tools["pacto_block_plan"])["edit"]; !strings.Contains(fmt.Sprint(d), "ladders.<ladder>.gates.<from>><to>") {
 		t.Errorf("edit property: %v", d)
 	}
 }
@@ -926,6 +963,40 @@ func TestDraftsPlanInTheCallersView(t *testing.T) {
 	}
 }
 
+// TestDraftsPlanWhatTheListShows: a golden path pacto_block_list shows
+// under the installation's registry, which no revision in the caller's view
+// comes from, is planned from too; a block outside the view is still a
+// missing one, and in a partial view the refusal says the view is partial
+// and why, naming the hidden cluster.
+func TestDraftsPlanWhatTheListShows(t *testing.T) {
+	const joined = "cluster pr-482 joined through the registry and has no live channel yet, so its services are hidden from signed-in readers"
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{
+		{Code: fleet.LimitationClusterHidden, Source: "pr-482", Message: joined}, {Code: "OTHER", Message: "not a cluster"}}})
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	gp := pgBlock(t)
+	gp.Ref, gp.Kind, gp.Name = block.Ref{Repo: "reg.io/acme/agent-service", Version: "2.0.1", Digest: "sha256:gp"}, block.KindGoldenPath, "agent-service"
+	svc := pgBlock(t)
+	svc.Ref, svc.Kind, svc.Name = block.Ref{Repo: "reg.io/acme/secret", Version: "1.0.0", Digest: "sha256:s"}, block.KindService, "secret"
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{blocks: []block.Block{gp, svc}}})
+	b := ViewedBlocks(k, f)
+	b.Plans, b.Drafts, b.Registry = true, true, "reg.io/acme"
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	gpRef := "oci://reg.io/acme/agent-service:2.0.1@sha256:gp"
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": gpRef}); res.IsError {
+		t.Fatalf("get: %s", contentText(res))
+	}
+	if got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "new", "start": map[string]any{"golden_path": gpRef}})); !isDraft(got) {
+		t.Errorf("plan from the listed golden path: %v", got)
+	}
+	for _, pinned := range []string{"oci://reg.io/acme/secret:1.0.0@sha256:s", "oci://reg.io/hidden/pg:1.0.0@sha256:h"} {
+		r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "new", "start": map[string]any{"golden_path": pinned}}))
+		if r == nil || r.Code != refusal.NotFound || !strings.Contains(r.Message, "your view is partial") || !strings.Contains(r.Message, joined) || strings.Contains(r.Message, "not a cluster") {
+			t.Errorf("%s: %+v", pinned, r)
+		}
+	}
+}
+
 // isDraft is whether a plan answer is a draft of its change, by the local
 // caller, that waits for a person and names how they accept it.
 func isDraft(got map[string]any) bool {
@@ -946,5 +1017,63 @@ func TestDraftsOffWithoutAView(t *testing.T) {
 	}
 	if draftsNote(&BlockMode{}) != "" {
 		t.Error("a server that answers no drafts names them")
+	}
+}
+
+// TestBlockKindsListedWithPurposes: pacto_block_plan's kind names every
+// kind the kernel plans with its purpose (friday-hold planned no policy
+// since "such as service, offering or golden-path" hid it), and a first
+// page of pacto_block_list says the same; a later page and a server that
+// plans nothing say none.
+func TestBlockKindsListedWithPurposes(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindPolicy: pl}, Registry: &fakeBlocks{}})
+	tools := listTools(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}}))
+	kind := fmt.Sprint(schemaProps(tools["pacto_block_plan"])["kind"])
+	if !strings.Contains(kind, "policy (a delivery gate") || !strings.Contains(kind, "service (a service's contract") || strings.Contains(kind, "ladder (") {
+		t.Errorf("plan kind: %s", kind)
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}))
+	kinds, _ := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))["plannableKinds"].([]any)
+	if len(kinds) != 2 || kinds[1].(map[string]any)["kind"] != "policy" || kinds[1].(map[string]any)["purpose"] == "" {
+		t.Errorf("plannableKinds: %v", kinds)
+	}
+	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{pageArgs: pageArgs{Cursor: "c"}}); got != nil {
+		t.Errorf("later page: %v", got)
+	}
+	if got := plannableKinds(&BlockMode{Kernel: k}, blockListArgs{}); got != nil {
+		t.Errorf("read-only server: %v", got)
+	}
+}
+
+// TestBlockKindsInInstructionsAndAgentContext: the instructions of a server
+// that writes or drafts blocks, and the agent context of one that serves
+// pacto_block_plan, name every kind it plans with its purpose, from the
+// kind registry, so an agent that greps them finds a recurring hold in a
+// timezone (a window policy) and a Crossplane provider (a producer); a
+// server that plans only services, and an agent context without
+// pacto_block_plan, list none.
+func TestBlockKindsInInstructionsAndAgentContext(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindPolicy: pl, block.KindProducer: pl}})
+	for name, b := range map[string]*BlockMode{"writes": {Kernel: k, Writes: true}, "drafts": {Kernel: k, Plans: true, Drafts: true}} {
+		got := instructionsFor(Authoring{}, Modes{Blocks: b})
+		for _, want := range []string{"The kinds it plans: service (", "policy (a delivery gate", "a recurring hold by day and hour in a timezone", "producer (", "a Crossplane provider"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s instructions lack %q:\n%s", name, want, got)
+			}
+		}
+	}
+	if got := instructionsFor(Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}); strings.Contains(got, "The kinds it plans") {
+		t.Errorf("a server that plans only services lists kinds:\n%s", got)
+	}
+	ctx := AgentContext(func(string) bool { return true })
+	for _, s := range block.Kinds() {
+		if line := "- " + string(s.Kind) + ": " + s.Purpose + ".\n"; strings.Contains(ctx, line) != (s.Pending == "") {
+			t.Errorf("agent context and %s (pending %q)", s.Kind, s.Pending)
+		}
+	}
+	if strings.Contains(AgentContext(func(n string) bool { return n != "pacto_block_plan" }), "## Block kinds") {
+		t.Error("an agent context without pacto_block_plan lists block kinds")
 	}
 }

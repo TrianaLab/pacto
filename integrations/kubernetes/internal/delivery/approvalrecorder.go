@@ -10,6 +10,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -19,12 +20,14 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/tick"
 )
 
 // ApprovalRecorder writes, on each Stage's record stream, the intent record
@@ -88,9 +91,26 @@ func (r *ApprovalRecorder) once(key string) bool {
 // SetupWithManager registers the approval recorder: an Approval wakes the
 // operation it answers.
 func (r *ApprovalRecorder) SetupWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).Named("delivery-approval-recorder").For(&dv1.Operation{}).
+	err := ctrl.NewControllerManagedBy(mgr).Named("delivery-approval-recorder").For(&dv1.Operation{}).
 		Watches(&dv1.Approval{}, handler.EnqueueRequestsFromMapFunc(approvalToOperation)).
 		Complete(r)
+	// A RunnableFunc is leader-elected: only the recorder that signs watches.
+	return errors.Join(err, mgr.Add(manager.RunnableFunc(r.watchGuard)))
+}
+
+// watchGuard looks at the guard when the recorder starts and every Poll
+// after, until ctx ends, so the moment it was first seen does not wait for
+// the first operation event: an Approval created in the same second as its
+// Operation would otherwise predate it.
+func (r *ApprovalRecorder) watchGuard(ctx context.Context) error {
+	look := func(ctx context.Context) {
+		if _, err := r.guarded(ctx); err != nil {
+			ctrl.LoggerFrom(ctx).Info("not reading whether the admission policies guard Approvals; looking again", "error", err.Error())
+		}
+	}
+	look(ctx)
+	tick.Every(ctx, r.Poll, nil, nil, look)
+	return nil
 }
 
 // Reconcile implements reconcile.Reconciler.
@@ -258,7 +278,9 @@ func (s *onStage) approvals(ctx context.Context, since time.Time) (reconcile.Res
 	for i := range list.Items {
 		a := &list.Items[i]
 		// ponytail: creation times are whole seconds, so an Approval created
-		// in the second the guard was first seen waits for a new one.
+		// in the second the guard was first seen waits for a new one. The
+		// guard is looked at from the recorder's start (watchGuard), so that
+		// second is not its Operation's.
 		if a.Spec.OperationUID != string(s.op.UID) || a.Status.Record != nil || a.Spec.Record != "" || a.CreationTimestamp.Time.Before(since) {
 			continue
 		}

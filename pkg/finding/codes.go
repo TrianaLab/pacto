@@ -98,6 +98,7 @@ const (
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
 	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
+	CodeReplicasNeedPersistence     Code = Code(refusal.ReplicasNeedPersistence)     // more than one cache replica with no persistence
 	CodeParameterNotBelow           Code = Code(refusal.ParameterNotBelow)           // a parameter not below the one its x-pacto-below names
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
@@ -240,6 +241,7 @@ var registry = map[Code]codeMeta{
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
 	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
+	CodeReplicasNeedPersistence:        {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotBelow:              {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},

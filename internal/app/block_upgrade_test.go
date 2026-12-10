@@ -165,6 +165,12 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 			t.Errorf("%s: %v", why, c.err)
 		}
 	}
+	// Nothing is stored, so the refusal claims nothing is held, and says
+	// where a person registers the key.
+	if r, _ := refusal.As(plan(block.Ref{Version: "1.1.0"}, f.dir, nil, "")); r == nil || strings.Contains(r.Message, "held") ||
+		!strings.Contains(r.CLI, "dashboard.delivery.trust.configMap") {
+		t.Errorf("unsigned: %+v", r)
+	}
 	write := func(body string) string {
 		dir := t.TempDir()
 		_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(body), 0o644)
@@ -183,6 +189,13 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 			t.Errorf("%s: %v", why, err)
 		}
 	}
+}
+
+// TestUpgradeTargetRefusals: a target with no version, an unreadable
+// registry or no bundle store is refused, and the golden-path planner
+// answers an upgrade it cannot plan with why.
+func TestUpgradeTargetRefusals(t *testing.T) {
+	f := newUpgradeFixture(t)
 	empty := &Service{BundleStore: &mockBundleStore{ListTagsFn: func(context.Context, string) ([]string, error) { return []string{"latest"}, nil }}}
 	if _, err := empty.upgradeTarget(t.Context(), "r/x", block.Ref{}); err == nil || !strings.Contains(err.Error(), "no version") {
 		t.Errorf("no version: %v", err)

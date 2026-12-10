@@ -305,6 +305,9 @@ Controller arguments derived from values
 {{- if .Values.controller.stabilizationWindow }}
 - --stabilization-window={{ .Values.controller.stabilizationWindow }}
 {{- end }}
+{{- with .Values.controller.adapterSilence }}
+- --adapter-silence={{ . }}
+{{- end }}
 {{- with include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing (include "pacto-operator.platform" .)) }}
 {{- if eq . "legacy-on" }}
 - --enable-probing

@@ -62,7 +62,7 @@ func (d *deliveryWatch) track(ctx context.Context, op *delivery.OperationObject,
 	d.pending = append(d.pending, pendingOp{op.Metadata.Namespace, op.Metadata.Name, correlationID})
 	if len(d.pending) > maxPendingOps {
 		old := d.pending[0]
-		logging.LoggerFromContext(ctx).Info("mcp outcome no longer followed", "operation", old.namespace+"/"+old.name,
+		logging.LoggerFromContext(ctx).Warn("mcp outcome no longer followed", "operation", old.namespace+"/"+old.name,
 			"reason", "more than 20 operations wait for an outcome")
 		d.pending = d.pending[1:]
 	}

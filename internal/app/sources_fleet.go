@@ -82,6 +82,26 @@ func (s *Service) installedSources(ctx context.Context, opts FleetOptions) []fle
 	return out
 }
 
+// ApplierSources reads the data source instances under each registry's
+// pacto-sources (the --discover registries the fleet reads them from), for
+// the applier overlaps a delivery status row names; nil with no registry.
+func (s *Service) ApplierSources(registries []string) func(context.Context) ([]block.Source, error) {
+	if len(registries) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) ([]block.Source, error) {
+		var out []block.Source
+		for _, registry := range registries {
+			all, _, err := s.sourceInstances(ctx, path.Join(registry, sourcesRepo))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, all...)
+		}
+		return out, nil
+	}
+}
+
 // heldSources are the instances of all this installation does not read,
 // by name, each with why: a signature no person the installation signer
 // policy allows and no publisher blocks.publishers names for kind source

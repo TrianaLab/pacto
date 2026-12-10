@@ -124,9 +124,12 @@ for t in jq helm curl openssl go; do command -v "$t" >/dev/null 2>&1 || fail "$t
 
 # ok CASE CODE — the line the acceptance checklist counts.
 ok() { echo "ok $1 $2"; }
-# refused OUT CODE... — OUT is a refusal that names one of the CODEs.
+# refused OUT CODE... — OUT is a refusal that names one of the CODEs. An
+# apply that printed "unchanged" sent no write, so admission was never asked:
+# that is a broken probe, not a refusal, and it stops the run.
 refused() {
   local out="$1" c; shift
+  ! grep -qE ' unchanged$' <<<"$out" || fail "the probe's object already existed, so admission was never asked: $out"
   for c in "$@"; do grep -qF -- "$c" <<<"$out" && return 0; done
   return 1
 }
@@ -532,7 +535,14 @@ case_installer_account_only_for_compositions() {
   release() { # release NAME — a HelmRelease that runs as the composition installer
     printf 'apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: %s, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  interval: 10m\n  chartRef: {kind: OCIRepository, name: vcluster}\n' "$1" "$ns"
   }
-  installer_refused() { out="$(release sec-probe | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe >/dev/null; refused "$out" InstallerAccountRefused; }
+  # Crossplane core removes the probe: the writers policy refuses anyone else,
+  # the test runner included, once it is in force. Each round starts with no
+  # sec-probe, so every apply is a create that admission answers.
+  installer_refused() {
+    kubectl -n "$ns" delete helmrelease sec-probe --as "$core" --ignore-not-found >/dev/null
+    out="$(release sec-probe | kubectl apply --as "$mallory" -f - 2>&1)" && kubectl -n "$ns" delete helmrelease sec-probe --as "$core" >/dev/null
+    refused "$out" InstallerAccountRefused
+  }
   eventually 30 installer_refused || fail "a HelmRelease that runs as the composition installer was not refused: $out"
   out="$(printf 'apiVersion: v1\nkind: Pod\nmetadata: {name: sec-installer-pod, namespace: %s}\nspec:\n  serviceAccountName: pacto-composition-installer\n  containers: [{name: c, image: busybox}]\n' "$ns" \
     | kubectl apply --as "$mallory" -f - 2>&1)" && fail "a Pod that runs as the composition installer was created: $out"

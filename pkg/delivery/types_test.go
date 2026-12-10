@@ -524,3 +524,12 @@ func TestAdoptPlanCarriesSourceAndObjects(t *testing.T) {
 		t.Fatalf("unread objects %+v", p.Objects)
 	}
 }
+
+// TestFreezePointsAtAWindowPolicy: the one-off freeze names the window
+// policy for a recurring hold, so an agent asked for one finds it.
+func TestFreezePointsAtAWindowPolicy(t *testing.T) {
+	f, _ := TypeByID(TypeFreeze)
+	if !strings.Contains(f.Description, "recurring hold by day and hour in a timezone, plan a window policy, a block of kind policy") {
+		t.Fatal(f.Description)
+	}
+}

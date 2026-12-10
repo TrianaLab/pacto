@@ -240,6 +240,16 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 	}
 }
 
+// TestCheckDocumentNamesAListItemsBound: a list item outside its schema
+// is refused with the item's own bound, so the caller learns what the list
+// takes, never only "a value the schema allows".
+func TestCheckDocumentNamesAListItemsBound(t *testing.T) {
+	got := CheckDocument(t.Context(), agentAccessDocument, map[string]any{"identities": []any{"x"}, "namespaces": []any{"payments"}, "tools": []any{"read"}})
+	if len(got) != 1 || got[0].Path != "values.tools.0" || !strings.Contains(got[0].Message, "matching ^pacto_[a-z0-9_]+$") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // TestGetReadsAKindDocumentWithNoRegistry: a reference that is only a kind
 // with a closed document is that document, x-pacto-tier kept in its input
 // schema and its fields explained; a pinned reference still needs the
@@ -348,5 +358,17 @@ func TestSettingsTrustListsNeedAPerson(t *testing.T) {
 		if len(Covered(keys, []string{k})) == 0 {
 			t.Errorf("%s widens trust and is not x-pacto-tier: sensitive-person", k)
 		}
+	}
+}
+
+// TestLadderGateKeyRefusedAtTheKey: a gates key that is not <from>><to> is
+// refused at that key, naming the form with an example, never at the root.
+func TestLadderGateKeyRefusedAtTheKey(t *testing.T) {
+	values := map[string]any{"environments": []any{map[string]any{"name": "staging"}, map[string]any{"name": "production"}},
+		"ladders": []any{map[string]any{"name": "web", "path": []any{"staging", "production"}, "gates": map[string]any{"production": []any{"friday-hold"}}}}}
+	got := CheckDocument(t.Context(), ladderDocument, values)
+	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.ladders.0.gates.production" ||
+		!strings.Contains(got[0].Message, "<from>><to>") || !strings.Contains(got[0].Message, "such as staging>production") {
+		t.Fatalf("%+v", got)
 	}
 }

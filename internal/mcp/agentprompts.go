@@ -26,20 +26,20 @@ var (
 			{Name: "next", Description: "The exact next step Pacto gave"},
 			{Name: "as_of", Description: "When Pacto observed it"},
 			{Name: "completeness", Description: "How complete the evidence was: complete or partial"},
-		}}, fixProblemSteps}
+		}}, fixProblemSteps, nil}
 	fixAllPrompt = flowPrompt{&mcpsdk.Prompt{Name: "fix_all_in_scope", Title: "Fix every problem in a scope",
 		Description: "Fix every problem you may read in one owner, business domain or service, highest impact first, one at a time, stopping at each decision a person takes.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "scope", Description: "owner, domain or service", Required: true},
 			{Name: "key", Description: "The owner key, business domain or service name", Required: true},
-		}}, fixAllSteps}
+		}}, fixAllSteps, nil}
 	prepareDecisionPrompt = flowPrompt{&mcpsdk.Prompt{Name: "prepare_decision", Title: "Prepare a decision for a person",
 		Description: "Prepare what a person decides (an approval, a break-glass, a deletion or a signature) with its evidence and affected consumers, and never perform it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "code", Description: "The code that needs a person", Required: true},
 			{Name: "subject", Description: "The entity or operation it is about"},
 			{Name: "message", Description: "What Pacto said"},
-		}}, prepareDecisionSteps}
+		}}, prepareDecisionSteps, nil}
 )
 
 // scopeArgs maps a fix_all_in_scope scope to its pacto_fleet_attention
@@ -150,7 +150,7 @@ func PromptText(name string, args map[string]string) (string, error) {
 		if err := checkPromptArgs(p, args); err != nil {
 			return "", err
 		}
-		return promptText(p.prompt.Title, p.steps(args, func(string) bool { return true })), nil
+		return promptText(p.prompt.Title, p.text(args, func(string) bool { return true })), nil
 	}
 	return "", refusal.New(refusal.ArgumentInvalid, "prompt", "no prompt named "+name+"; the prompts are "+strings.Join(promptNamesOf(), ", "))
 }

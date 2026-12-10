@@ -71,7 +71,8 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 		Name:        "pacto_publish",
 		Annotations: writes(false, true, true),
 		Description: "Publish the contract's version: build, push by digest, sign, attach SBOMs and tag, the deploy " +
-			"artifact last. Never overwrites a tag; a second call publishes nothing new.",
+			"artifact last. Never overwrites a tag; a second call publishes nothing new. " +
+			"Run pacto_impact first; the pacto_promote prompt follows.",
 		InputSchema: schema,
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a args) (*mcpsdk.CallToolResult, any, error) {
 		res, err := run(ctx, a, false)

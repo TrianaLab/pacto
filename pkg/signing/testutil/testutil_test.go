@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -18,6 +19,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/sigstore/sigstore/pkg/cryptoutils"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // TestLeafCertSAN: a URL subject gets the URI SAN Fulcio issues for a GitHub
@@ -27,12 +29,12 @@ func TestLeafCertSAN(t *testing.T) {
 	must(t, err)
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	workflow := "https://github.com/acme/payments/.github/workflows/release.yml@refs/heads/main"
-	uri, err := leafCert(workflow, "https://token.actions.githubusercontent.com", "", "", "", key.Public(), root, rootKey)
+	uri, err := leafCert(time.Now(), workflow, "https://token.actions.githubusercontent.com", "", "", "", key.Public(), root, rootKey)
 	must(t, err)
 	if len(uri.URIs) != 1 || uri.URIs[0].String() != workflow || len(uri.EmailAddresses) != 0 {
 		t.Errorf("URI SAN: %v %v", uri.URIs, uri.EmailAddresses)
 	}
-	email, err := leafCert("ci@acme.example", "https://idp.example", "", "", "", key.Public(), root, rootKey)
+	email, err := leafCert(time.Now(), "ci@acme.example", "https://idp.example", "", "", "", key.Public(), root, rootKey)
 	must(t, err)
 	if len(email.EmailAddresses) != 1 || len(email.URIs) != 0 {
 		t.Errorf("email SAN: %v %v", email.URIs, email.EmailAddresses)
@@ -111,5 +113,34 @@ func TestTimestampAuthorityOutlivesAScenario(t *testing.T) {
 	tsa, ok := New(t).Root.TimestampingAuthorities()[0].(*root.SigstoreTimestampingAuthority)
 	if !ok || time.Until(tsa.Leaf.NotAfter) < time.Hour {
 		t.Fatalf("the timestamp authority's certificate expires too soon: %+v", tsa)
+	}
+}
+
+// TestSignsHoursIntoItsLife: a Sigstore a local eval run keeps serving
+// (keylesssign -serve, about four hours) still issues, dates and verifies a
+// signature three hours after it started: sigstore-go's test intermediates
+// expire after two.
+func TestSignsHoursIntoItsLife(t *testing.T) {
+	s := New(t)
+	start := time.Now()
+	s.Advance(3 * time.Hour)
+	tok := Token("ci@acme.example", "https://issuer.example")
+	signer, err := signing.Keyless(s.Fulcio, s.TSA, "", func(context.Context) (string, error) { return tok, nil }, s.Root)
+	must(t, err)
+	b, err := signer.Sign(t.Context(), "application/vnd.in-toto+json", []byte(`{"_type":"https://in-toto.io/Statement/v1"}`))
+	must(t, err)
+	tr, err := root.NewTrustedRootFromJSON(s.RootJSON)
+	must(t, err)
+	who, at, err := signing.VerifyKeyless(b, tr)
+	must(t, err)
+	if who.Subject != "ci@acme.example" || at.Before(start.Add(3*time.Hour).Truncate(time.Second)) { // the TSA dates to the second
+		t.Errorf("signed by %+v at %v, want ci@acme.example three hours after %v", who, at, start)
+	}
+	short := NewWithLifetime(t, time.Hour)
+	short.Advance(3 * time.Hour)
+	signer, err = signing.Keyless(short.Fulcio, short.TSA, "", func(context.Context) (string, error) { return tok, nil }, short.Root)
+	must(t, err)
+	if _, err := signer.Sign(t.Context(), "application/vnd.in-toto+json", []byte(`{}`)); err == nil {
+		t.Error("a Sigstore signed past its lifetime")
 	}
 }

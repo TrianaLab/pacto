@@ -169,9 +169,14 @@ const (
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
 	heldPathText       = "the golden path %s has no verified signature (%s)"
-	whoSigns           = "it is held for a person: one who holds a template key the trust config names signs it, or passes --trust with the key that signed it"
+	whoSigns           = "nothing was planned or stored: a person registers a role: template key that signs it in the trust config, then plans again"
 	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
+
+// templateKeyNext is the next step of a golden path no template key
+// verified: where a person registers the key, on each surface.
+const templateKeyNext = "a person adds a role: template key that signs the golden path to the trust config this surface reads: " +
+	"the ConfigMap dashboard.delivery.trust.configMap names for the dashboard and its MCP server, PACTO_DELIVERY_TRUST or --trust-key for pacto block plan, --trust for pacto init; then plan again"
 
 // fromGoldenPath writes the created service's folder: the golden path run
 // through InitFrom into the scratch folder with no plugin, the offering values
@@ -250,7 +255,9 @@ func checkCreateInputs(name string, c CreateFrom) error {
 	case !contract.ValidServiceName(name):
 		return refusal.New(refusal.FieldNotAcceptable, "name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name))
 	case c.Owner == "":
-		return refusal.New(refusal.OwnerRequired, "owner", "a created service names its owner team")
+		return refusal.New(refusal.OwnerRequired, "owner", "a created service names its owner team: set owner to the team that owns it; pacto_delivery_caller lists the teams you act for").
+			WithMCP(`pacto_delivery_caller {}, then pacto_block_plan {"kind":"golden-path","owner":"<team>"}`).
+			WithCLI("pacto block plan golden-path --owner <team>")
 	}
 	if !pinnedPath(c.Path) {
 		return refusal.New(refusal.GoldenPathNotDeclared, "path", "a service is created only from a declared golden path, pinned by digest")

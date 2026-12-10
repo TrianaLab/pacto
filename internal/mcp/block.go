@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
@@ -40,6 +41,10 @@ type BlockMode struct {
 	// reads the caller's view of the fleet (ViewSnapshot) and refuses a
 	// block or a subject outside it.
 	Drafts bool
+	// Registry, on a draft server, is the installation's registry a change
+	// that names none plans against: an agent on the dashboard's /mcp
+	// knows no registry host. "" leaves the change as it is.
+	Registry string
 	// Pending, on a draft server, stores every draft plan as a pending
 	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
 	// pacto_block_withdraw; nil stores nothing.
@@ -90,7 +95,7 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 		return r, nil
 	}
 	scope, err := b.scope(ctx, req)
-	if err == nil && !scope[r.Repo] && block.DocumentRef(r) == nil { // a kind's own document is no one's block
+	if err == nil && !b.Kernel.Visible(ctx, block.ListQuery{Visible: scope, Registry: b.Registry}, r) {
 		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
@@ -309,7 +314,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"pacto_block_plan start {import: \"<catalog>/<name>\"}.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"kind":         {Type: "string", Description: "List only blocks of this kind"},
-			"registry":     {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
+			"registry":     {Type: "string", Description: "The registry whose organization index is listed, as host/path; the installation's when omitted"},
 			"touched":      {Type: "boolean", Description: "List the objects Pacto touches instead of blocks"},
 			"relation":     {Type: "string", Enum: []string{"managed", "adopted", "wrapped", "observed"}, Description: "With touched, list only objects of this relation"},
 			"q":            {Type: "string", Description: "Keep only the blocks or objects whose name holds this text, ignoring case"},
@@ -405,10 +410,13 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
-			"path, such as a ladder's environments.<env>.offerings. action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
-			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
+			"path, such as a ladder's environments.<env>.offerings; with kind service and no start it plans a new revision of a published service with " +
+			"pacto_edit's fields, its checks, impact and version bump, from the newest version (start revision {digest} pins another). " +
+			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
+			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed. " +
+			"Start from a flow prompt, such as fix_problem." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
-			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
+			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
 			"name":         {Type: "string", Description: "The block's name"},
 			"action":       {Type: "string", Enum: []string{string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)}, Description: "What the change does to the block"},
 			"registry":     {Type: "string", Description: "The registry the block is published to, as host/path"},
@@ -423,11 +431,14 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
-				strings.Join(block.LadderEditPaths, ", ") + "; a published service takes " + strings.Join(block.ServiceEditPaths, ", ") +
-				"; a published offering takes " + strings.Join(block.ContractEditPaths, ", ") + " and its binding takes " + strings.Join(block.OfferingEditPaths, ", ") +
-				" (implements names the interface a new offering copies its core from); a published golden path takes " + strings.Join(block.GoldenPathEditPaths, ", ") +
-				"; a published interface or adapter takes " + strings.Join(block.ContractEditPaths, ", ") + " (an adapter drafted from an inferred offering also takes implements)" +
-				" (null drops a path or the dependency), drafting its next version from the newest. Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
+				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
+				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
+				" (version defaults to the bump the change needs; a contract it references is oci://). With no start a published service also takes " + strings.Join(block.ServiceLifecyclePaths, ", ") +
+				", a published offering " + strings.Join(block.ContractEditPaths, ", ") + ", a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +
+				" and a published interface or adapter " + strings.Join(block.ContractEditPaths, ", ") + " (an adapter drafted from an inferred offering also takes implements)" +
+				" (null drops a path or the dependency), drafting its next version from the newest; these dotted paths never mix with pacto_edit's fields." +
+				" Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
@@ -439,6 +450,35 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
+}
+
+// kindsDoc is the kinds b's kernel plans, each with its purpose.
+func kindsDoc(b *BlockMode) string {
+	specs := b.Kernel.PlannableKinds()
+	parts := make([]string, len(specs))
+	for i, s := range specs {
+		parts[i] = string(s.Kind) + " (" + s.Purpose + ")"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// kindView is one kind pacto_block_plan plans and what a block of it is.
+type kindView struct {
+	Kind    block.Kind `json:"kind"`
+	Purpose string     `json:"purpose"`
+}
+
+// plannableKinds is what a first page of pacto_block_list says the server
+// plans: every kind with its purpose, none on a server that plans nothing.
+func plannableKinds(b *BlockMode, a blockListArgs) []kindView {
+	if a.Cursor != "" || !b.Writes && !b.Plans {
+		return nil
+	}
+	var out []kindView
+	for _, s := range b.Kernel.PlannableKinds() {
+		out = append(out, kindView{s.Kind, s.Purpose})
+	}
+	return out
 }
 
 // planAnnotations are pacto_block_plan's hints: a write on a server that
@@ -477,7 +517,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name. A plan holding codes that need a person writes nothing: the answer is " +
-			"the decision to prepare for that person.",
+			"the decision to prepare for that person. Run pacto_impact first.",
 		InputSchema: inputSchema(map[string]property{
 			"intent_digest": {Type: "string", Description: "The intentDigest of the plan you reviewed"},
 			"on_behalf_of":  {Type: "string", Description: "The person you act for (asserted, never verified)"},
@@ -492,6 +532,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 // ponytail: the position rides in the cursor's snapshot field, since a live
 // listing pins no snapshot.
 func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
+	a.Registry = cmp.Or(a.Registry, bm.Registry) // as pacto_block_plan does
 	var scope map[string]bool
 	if bm.scope != nil {
 		var err error
@@ -523,21 +564,39 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		Limitations []string    `json:"limitations,omitempty"`
 		Pinned      bool        `json:"pinned"`
 		// Hidden counts the blocks of this page the caller's view hides,
-		// never naming them.
-		Hidden int `json:"hidden,omitempty"`
+		// never naming them; HiddenReason says why.
+		Hidden       int    `json:"hidden,omitempty"`
+		HiddenReason string `json:"hiddenReason,omitempty"`
+		// PlannableKinds, on a first page, are the kinds pacto_block_plan
+		// plans here, each with its purpose.
+		PlannableKinds []kindView `json:"plannableKinds,omitempty"`
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden,
+		PlannableKinds: plannableKinds(bm, a)}
 	for _, b := range page.Blocks {
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {
 		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
 	}
+	if out.Hidden > 0 {
+		out.HiddenReason = hiddenReason
+	}
 	r, err := jsonResult(out)
 	return r, nil, err
 }
+
+// hiddenReason is why a page hides blocks from a caller with a view.
+var hiddenReason = func() string {
+	kinds := make([]string, len(block.CatalogKinds))
+	for i, k := range block.CatalogKinds {
+		kinds[i] = string(k)
+	}
+	return "your view of the fleet holds no revision of the services they come from, and they are of no kind " +
+		"the platform offers every reader (" + strings.Join(kinds, ", ") + "): a person who reads the whole fleet lists them"
+}()
 
 // livePage is the page a live listing's call asks for: its size, and the
 // kernel's own position its cursor carries for the arguments digest names.
@@ -561,8 +620,7 @@ func livePage(a pageArgs, digest string) (block.Page, error) {
 // borrow.
 func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed bool, digest string) (*mcpsdk.CallToolResult, any, error) {
 	if viewed {
-		return nil, nil, refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
-			"this server's cluster credentials: list them with pacto mcp --transport stdio beside you, or with pacto block list --touched on your machine")
+		return nil, nil, touchedOverHTTP(q.Environment)
 	}
 	page, err := bm.Kernel.Touched(ctx, q)
 	if err != nil {
@@ -581,6 +639,20 @@ func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed 
 	}
 	r, err := jsonResult(out)
 	return r, nil, err
+}
+
+// touchedOverHTTP refuses listing the objects Pacto touches over HTTP and
+// points at what this server answers with the caller's own credentials:
+// the delivery board, which lists what Pacto manages through each
+// environment's Stages, narrowed to environment when the call names one.
+func touchedOverHTTP(environment string) *refusal.Refusal {
+	env := cmp.Or(environment, "<environment>")
+	return refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
+		"this server's cluster credentials. What Pacto manages through delivery is on the delivery board, read with yours: "+
+		"pacto_delivery_environments lists each Stage in "+env+" and what it runs, and pacto_delivery_status a service's Stages with the applier "+
+		"that applies each; every object Pacto touches is listed by pacto mcp --transport stdio beside you, or pacto block list --touched on your machine").
+		WithMCP(`pacto_delivery_environments {"environment":"` + env + `"}`).
+		WithCLI("pacto delivery environments --environment " + env)
 }
 
 // blockGet is the block a.ref pins, as its summary or the one view detail
@@ -803,6 +875,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if err != nil {
 		return nil, nil, err
 	}
+	c.Registry = cmp.Or(c.Registry, b.Registry)
 	if b.Drafts {
 		if ctx, err = b.inView(ctx, req, c); err != nil {
 			return nil, nil, err
@@ -975,9 +1048,10 @@ func prepareDecision(p block.Plan) string {
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
 // refusing change c, as a missing block, when a block it pins or the
-// published block it changes with no start lies outside that view. An
-// installation's own documents (a ladder, a gate, settings) are no one's
-// block, so every caller plans them.
+// published block it changes with no start lies outside that view. A pinned
+// block of a catalog kind under the installation's registry is in it, as
+// pacto_block_list lists it. An installation's own documents (a ladder, a
+// gate, settings) are no one's block, so every caller plans them.
 func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
 	if b.view == nil {
 		return ctx, nil
@@ -986,11 +1060,18 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	if err != nil {
 		return ctx, err
 	}
-	switch blockdraft.Outside(c, q.BundleRepos()) {
+	scope := q.BundleRepos()
+	lq := block.ListQuery{Visible: scope, Registry: b.Registry}
+	for _, r := range blockdraft.PinnedRefs(c) {
+		if b.Kernel.Visible(ctx, lq, r) {
+			scope[r.Repo] = true
+		}
+	}
+	switch blockdraft.Outside(c, scope) {
 	case "block":
-		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
 	case "name":
-		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
+		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
 }

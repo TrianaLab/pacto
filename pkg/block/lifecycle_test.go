@@ -53,6 +53,16 @@ func TestLifecycleDraft(t *testing.T) {
 	}
 }
 
+// TestLifecycleChangeTakesOnlyLifecyclePaths: a set path outside
+// ServiceLifecyclePaths, such as a pacto_edit field, is the revision edit's.
+func TestLifecycleChangeTakesOnlyLifecyclePaths(t *testing.T) {
+	set := func(m map[string]any) Change { return Change{Edit: &Edit{Set: m}} }
+	if !LifecycleChange(set(map[string]any{"service.owner.team": "a", "dependencies.ledger": nil})) ||
+		LifecycleChange(set(map[string]any{"summary": "x"})) || LifecycleChange(set(map[string]any{"service.summary": "x", "summary": "x"})) {
+		t.Error("LifecycleChange: only lifecycle paths; a pacto_edit field is the revision edit's")
+	}
+}
+
 // TestLifecycleDraftOwner: a published service's next version reassigns its
 // owner (team, dri) and adds, changes or removes its contact routes
 // (service.owner.contacts, the whole list), null dropping a field and an
@@ -67,8 +77,8 @@ func TestLifecycleDraftOwner(t *testing.T) {
 	if err != nil || !strings.Contains(got, "    team: billing\n") || !strings.Contains(got, "    contacts:\n      - type: chat\n        value: '#billing'\n        purpose: oncall") || !strings.Contains(got, "version: 1.5.0") {
 		t.Fatalf("reassign and route:\n%s %v", got, err)
 	}
-	if !slices.Contains(ServiceEditPaths, "service.owner.team") || !slices.Contains(ServiceEditPaths, "service.owner.contacts") {
-		t.Fatalf("the owner paths are edit paths: %v", ServiceEditPaths)
+	if !slices.Contains(ServiceLifecyclePaths, "service.owner.team") || !slices.Contains(ServiceLifecyclePaths, "service.owner.contacts") {
+		t.Fatalf("the owner paths are edit paths: %v", ServiceLifecyclePaths)
 	}
 	if got, err := draft(map[string]any{"service.summary": "Card payments"}); err != nil || !strings.Contains(got, "  summary: Card payments\n") {
 		t.Fatalf("summary:\n%s %v", got, err)

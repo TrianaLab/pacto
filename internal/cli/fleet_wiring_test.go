@@ -870,9 +870,10 @@ func TestMCPFleetSourceRefreshesAfterInterval(t *testing.T) {
 // rebuild answers from the last good snapshot without waiting for the build,
 // and the build, on the lifetime context, still publishes.
 func TestMCPFleetSourceCancelledCallDoesNotWait(t *testing.T) {
-	// the clock is read by the rebuild goroutine while the test moves it, so it is atomic
+	// The background build reads the clock while the test advances it.
 	var clock atomic.Int64
 	clock.Store(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).UnixNano())
+	advance := func(d time.Duration) { clock.Add(int64(d)) }
 	release := make(chan struct{})
 	var builds atomic.Int32
 	src, err := mcpFleetSource(context.Background(), func(ctx context.Context) (*fleet.FleetSnapshot, error) {
@@ -884,14 +885,14 @@ func TestMCPFleetSourceCancelledCallDoesNotWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clock.Add(int64(time.Minute))
+	advance(time.Minute)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if q, err := src(cancelled); err != nil || q.SnapshotID() != "s1" {
 		t.Errorf("cancelled call = %v, %v; want s1 at once", q, err)
 	}
 	close(release)
-	clock.Add(int64(time.Second)) // not due: no new build
+	advance(time.Second) // not due: no new build
 	for range 100 {
 		if q, _ := src(context.Background()); q.SnapshotID() == "s2" {
 			return

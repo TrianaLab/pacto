@@ -45,7 +45,7 @@ func NewBlockCaller(ctx context.Context, svc *Service, req DeclareRequest, c blo
 	req.Dynamic = dyn
 	joins := producerJoins(c, dyn, req.Registry)
 	if n := c.Start.Name(); n == "golden-path" || n == "upgrade-origin" {
-		if req.Create, err = goldenPathCreate(ctx, warn, svc, run.Key, req.Detected); err != nil {
+		if req.Create, err = goldenPathCreate(ctx, warn, svc, cmp.Or(run.Key, req.DeliveryTrust), req.Detected); err != nil {
 			return BlockCaller{}, err
 		}
 	}

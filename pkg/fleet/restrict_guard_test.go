@@ -65,6 +65,8 @@ var restrictDisposition = map[string]string{
 	"catalog":                   "carried: the external catalog, configuration every reader shares",
 	"provisioningWindow":        "carried: a duration",
 	"provisioningDropped":       "restricted",
+	"adapterSilence":            "carried: a duration",
+	"adapterSeen":               "carried: one time per adapter key, naming no service; a view prints only when the adapter of a report it shows last reported",
 	"serviceFactAmbiguous":      "carried: read only to build Limitations, which Restrict filters by hidden names",
 	"extensionRecords":          "restricted",
 	"usageDropped":              "restricted",

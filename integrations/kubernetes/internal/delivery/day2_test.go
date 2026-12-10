@@ -10,6 +10,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -236,6 +237,111 @@ func TestChangeWithoutPlan(t *testing.T) {
 	must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
 	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-edit" {
 		t.Fatalf("a hand restart after a restart operation is planned, got %+v", u)
+	}
+}
+
+// TestChangeWithoutPlanSecondBoundary: managedFields and creationTimestamp
+// are whole seconds, so a hand edit in the Stage's creation second cannot be
+// ordered against it: it is reported as a possible change without a plan,
+// marked unknown with the reason, for a person to decide, never dropped. One
+// a second later is confirmed. An excluded manager in that second is still
+// not reported, and the creation second is reported once. The agent-eval
+// seed edits a second later, for a confirmed one.
+func TestChangeWithoutPlanSecondBoundary(t *testing.T) {
+	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	for _, c := range []struct {
+		manager string
+		after   time.Duration
+		want    bool
+		unknown string
+	}{
+		{"kubectl-edit", 0, true, delivery.SameSecondUnknown},
+		{"kubectl-edit", time.Second, true, ""},
+		{"kustomize-controller", 0, false, ""},
+	} {
+		e := baseEnv(t, nil)
+		edited := metav1.NewTime(created.Add(c.after))
+		e.managed = []metav1.ManagedFieldsEntry{{Manager: c.manager, Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited}}
+		s := e.getStage()
+		s.CreationTimestamp = created
+		must(t, e.st.witnessWorkload(context.Background(), s))
+		u := e.getStage().Status.UnplannedChange
+		if got := u != nil; got != c.want {
+			t.Fatalf("%s's edit %s after the Stage's creation reported=%v, want %v", c.manager, c.after, got, c.want)
+		}
+		if u == nil {
+			continue
+		}
+		if u.Unknown != c.unknown {
+			t.Errorf("%s's edit %s after the Stage's creation: unknown %q, want %q", c.manager, c.after, u.Unknown, c.unknown)
+		}
+		var reasons []string
+		for _, o := range e.ops() {
+			if o.Spec.Type == delivery.TypeUnplannedChange {
+				reasons = append(reasons, o.Spec.Reason)
+			}
+		}
+		if len(reasons) != 1 {
+			t.Fatalf("%s's edit %s after the Stage's creation recorded %q", c.manager, c.after, reasons)
+		}
+		possible := strings.HasPrefix(reasons[0], "possible change without a plan: ") && strings.HasSuffix(reasons[0], "; "+delivery.SameSecondUnknown)
+		if possible != (c.unknown != "") {
+			t.Errorf("%s's edit %s after the Stage's creation recorded %q", c.manager, c.after, reasons)
+		}
+	}
+}
+
+// TestChangeWithoutPlanSecondReportedOnce: the Stage's creation second is
+// reported once as possible, then a hand edit a second later replaces it as
+// a confirmed change without a plan.
+func TestChangeWithoutPlanSecondReportedOnce(t *testing.T) {
+	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	e := baseEnv(t, nil)
+	same, next := created, metav1.NewTime(created.Add(time.Second))
+	e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-create", Operation: metav1.ManagedFieldsOperationUpdate, Time: &same}}
+	for range 2 {
+		s := e.getStage()
+		s.CreationTimestamp = created
+		must(t, e.st.witnessWorkload(context.Background(), s))
+	}
+	if u := e.getStage().Status.UnplannedChange; u == nil || u.Unknown == "" || len(e.ops()) != 1 {
+		t.Fatalf("the creation second is reported once as possible: %+v, %d operations", u, len(e.ops()))
+	}
+	e.managed = append(e.managed, metav1.ManagedFieldsEntry{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &next})
+	s := e.getStage()
+	s.CreationTimestamp = created
+	must(t, e.st.witnessWorkload(context.Background(), s))
+	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-edit" || u.Unknown != "" {
+		t.Fatalf("a hand edit a second later is a confirmed change without a plan: %+v", u)
+	}
+}
+
+// TestChangeWithoutPlanEachManagerOnce: two hand writes by different
+// managers in one second are both reported, one per resync, each with its
+// own unplanned-change operation; status.unplannedChange.reported holds
+// both, so a further resync reports neither again.
+func TestChangeWithoutPlanEachManagerOnce(t *testing.T) {
+	e := baseEnv(t, nil)
+	edited := metav1.NewTime(time.Date(2026, 10, 20, 9, 31, 0, 0, time.UTC))
+	e.managed = []metav1.ManagedFieldsEntry{
+		{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited},
+		{Manager: "kubectl-scale", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited},
+	}
+	for range 3 {
+		must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+	}
+	var managers []string
+	for _, o := range e.ops() {
+		if o.Spec.Type == delivery.TypeUnplannedChange {
+			managers = append(managers, strings.Fields(strings.TrimPrefix(o.Spec.Reason, "change without a plan: "))[0])
+		}
+	}
+	slices.Sort(managers)
+	if !slices.Equal(managers, []string{"kubectl-edit", "kubectl-scale"}) {
+		t.Fatalf("want each manager's write recorded once: %v", managers)
+	}
+	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-scale" || !slices.Equal(u.Reported, []string{"kubectl-edit", "kubectl-scale"}) {
+		t.Fatalf("finding %+v", u)
 	}
 }
 

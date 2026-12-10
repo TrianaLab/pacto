@@ -242,6 +242,9 @@ const (
 	// A delivery applier (Flux, Argo CD) source that claims a cluster and
 	// namespace another applier source claims.
 	ApplierOverlap Code = "ApplierOverlap"
+	// A cache asked for more than one replica with no persistence: each
+	// replica needs a volume, so the request would run one server.
+	ReplicasNeedPersistence Code = "ReplicasNeedPersistence"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -439,6 +442,10 @@ const (
 	readOnly      = "pacto_delivery_get"
 	explain       = "pacto_delivery_explain"
 	status        = "pacto_delivery_status"
+	// onBehalf: the person an agent acts for is part of its request; only
+	// they can say who they are, so the agent asks before it plans again.
+	onBehalf = "ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with " +
+		"on_behalf_of set to that user and propose with its intent digest"
 	nextDeclare   = "pacto block plan service --start workload:<service> --registry <registry>"
 	nextPlan      = "pacto delivery plan --service <service> --environment <environment> --to <digest>"
 	nextExplain   = "pacto delivery explain <operation>"
@@ -622,11 +629,12 @@ var catalog = []Entry{
 	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
 	{Code: OverlayWidens, Family: FamilyParameters, Meaning: "Pacto checked that an import overlay only narrows the publisher's parameter space", Next: "remove the widening part of the overlay and plan the import again", MCP: "pacto_block_plan"},
 	{Code: ApplierOverlap, Family: FamilyParameters, Meaning: "Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them", Next: "give each applier its own namespaces, or remove the other source first", MCP: "pacto_block_plan"},
+	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 
 	// delivery
-	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},
-	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: readOnly, Person: true},
-	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: readOnly, Person: true},
+	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},
+	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: onBehalf, Person: true},
+	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: onBehalf, Person: true},
 	{Code: AgentsMayNotApprove, Family: FamilyDelivery, Meaning: "Pacto checked who decides and an agent never approves", Next: "a person runs pacto delivery approve <operation>", MCP: explain, Person: true},
 	{Code: ApproveFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked where the decision is taken and this dashboard takes it only on the command line", Next: "pacto delivery approve <operation>", MCP: explain, Person: true},
 	{Code: OverrideFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked the decision and an override is break-glass, taken only on the command line", Next: "pacto delivery propose --stage <stage> --type override", MCP: explain, Person: true},
@@ -752,7 +760,7 @@ var catalog = []Entry{
 	// call
 	{Code: ArgumentInvalid, Family: FamilyCall, Meaning: "An argument of the call is missing or not valid", Next: "fix the argument the path names and call again", MCP: "the same tool with a valid argument"},
 	{Code: InterfaceUnavailable, Family: FamilyCall, Meaning: "The interface the tool calls is not available from this server", Next: "pacto fleet get <service>", MCP: "pacto_fleet_get"},
-	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "read back before you retry: " + nextDeclare + " or pacto delivery get <operation>", MCP: "pacto_delivery_get, pacto_fleet_get or " + declareDryRun},
+	{Code: CallFailed, Family: FamilyCall, Meaning: "Pacto could not finish the call; whether it wrote anything is unknown", Next: "a read wrote nothing: run it again; after a write, read back what it may have written (pacto delivery get <operation>, pacto block get <kind> <name>) before you retry", MCP: "the same tool again when it only reads; after a write, pacto_delivery_get or pacto_block_get before you retry"},
 	{Code: CursorExpired, Family: FamilyCall, Meaning: "The snapshot the cursor was issued against is gone, so its next page cannot be read", Next: "run the command again without --cursor", MCP: "the same tool without cursor"},
 	{Code: CursorInvalid, Family: FamilyCall, Meaning: "The cursor does not decode or was issued for other arguments", Next: "pass the nextCursor value unchanged with the same filters", MCP: "the same tool with the nextCursor value and the same arguments"},
 	{Code: FeedbackRateLimited, Family: FamilyCall, Meaning: "Pacto counted this caller's feedback reports in the last hour and the limit is reached", Next: "report again after the time the message names", MCP: "pacto_feedback after the time the message names"},

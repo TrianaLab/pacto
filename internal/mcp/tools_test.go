@@ -12,6 +12,8 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // callTool calls the named authoring tool with no policy resolver wired.
@@ -178,18 +180,17 @@ func TestCheckTool(t *testing.T) {
 	})
 }
 
-// TestSchemaTool_AcceptsAnUndeclaredArgument scopes additionalProperties:false to
-// tools that actually declare properties. pacto_schema declares none, so there is
-// no argument name to misremember and nothing to catch — while real MCP clients
-// send a dummy argument to zero-argument tools, which closing the schema turned
-// into a hard error on every single call.
-func TestSchemaTool_AcceptsAnUndeclaredArgument(t *testing.T) {
-	result := callTool(t, "pacto_schema", map[string]any{"random_string": "x"})
-	if result.IsError {
-		t.Fatalf("a zero-argument tool rejected a dummy argument: %s", resultText(t, result))
+// TestInputSchemaWithNoPropertiesStaysOpen scopes additionalProperties:false
+// to tools that actually declare properties: a tool that declares none has no
+// argument name to misremember, while real MCP clients send a dummy argument
+// to zero-argument tools, which closing the schema turned into a hard error on
+// every single call.
+func TestInputSchemaWithNoPropertiesStaysOpen(t *testing.T) {
+	if _, closed := inputSchema(map[string]property{}, nil)["additionalProperties"]; closed {
+		t.Fatal("a schema with no properties is closed")
 	}
-	if !strings.Contains(resultText(t, result), "pactoVersion") {
-		t.Errorf("expected the schema back, got: %.200s", resultText(t, result))
+	if inputSchema(map[string]property{"a": {Type: "string"}}, nil)["additionalProperties"] != false {
+		t.Fatal("a schema with properties is open")
 	}
 }
 
@@ -262,8 +263,54 @@ func TestSchemaTool(t *testing.T) {
 	if parsed.Docs == "" {
 		t.Error("expected non-empty docs URL")
 	}
-	if !strings.Contains(parsed.JSONSchema, `"pactoVersion"`) {
-		t.Errorf("expected pactoVersion in JSON schema, got: %.100s...", parsed.JSONSchema)
+	if parsed.Parts["/properties/pactoVersion"] == 0 || parsed.Parts["/allOf"] == 0 || parsed.Schema != nil || !strings.Contains(parsed.Select, "path") {
+		t.Errorf("expected the parts and how to select one, got: %+v", parsed)
+	}
+	if n := answerBytes(result); n > fleet.Budgets().Defaults.AnswerBytes {
+		t.Errorf("the default answer is %d bytes, over the budget", n)
+	}
+}
+
+// TestSchemaToolSelectsAPart: path reads one part of the schema by JSON
+// pointer; a part over the budget is capped with the call that returns it
+// whole, and a path that names nothing is refused with what is there.
+func TestSchemaToolSelectsAPart(t *testing.T) {
+	read := func(args map[string]any) schemaResult {
+		t.Helper()
+		var parsed schemaResult
+		if err := json.Unmarshal([]byte(resultText(t, callTool(t, "pacto_schema", args))), &parsed); err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	got := read(map[string]any{"path": "/properties/pactoVersion"})
+	if got.Path != "/properties/pactoVersion" || got.Parts != nil || got.Schema.(map[string]any)["type"] != "string" {
+		t.Fatalf("pactoVersion: %+v", got)
+	}
+	if got := read(map[string]any{"path": "/allOf/0"}); got.Schema == nil {
+		t.Fatalf("a list item: %+v", got)
+	}
+	res := callTool(t, "pacto_schema", map[string]any{"path": "/properties/service"})
+	if _, c := cappedOf(t, res); c.Rest == nil || c.Rest.Arguments["detail"] != detailFull || c.Rest.Arguments["path"] != "/properties/service" {
+		t.Fatalf("a part over the budget: %+v", c)
+	}
+	if got := read(map[string]any{"path": "/properties/service", "detail": "full"}); got.Schema.(map[string]any)["properties"] == nil {
+		t.Fatalf("the part whole: %+v", got)
+	}
+	for path, closest := range map[string]string{
+		"properties":                       "",
+		"/properties/nope":                 "pactoVersion",
+		"/allOf/x":                         "0 to",
+		"/allOf/99":                        "0 to",
+		"/properties/pactoVersion/type/no": "none",
+	} {
+		r := structuredRefusal(t, callTool(t, "pacto_schema", map[string]any{"path": path}))
+		if r.Code != refusal.ArgumentInvalid || r.Path != "path" || !strings.Contains(r.Closest, closest) {
+			t.Errorf("%s: %+v", path, r)
+		}
+	}
+	if pointerToken("a/b~c") != "a~1b~0c" {
+		t.Error("pointer token escaping")
 	}
 }
 
@@ -375,11 +422,8 @@ func TestSchemaDescribesMinimalContract(t *testing.T) {
 			t.Errorf("description lacks %q: %s", want, parsed.Description)
 		}
 	}
-	var schema struct {
-		ID string `json:"$id"`
-	}
-	if err := json.Unmarshal([]byte(parsed.JSONSchema), &schema); err != nil || !strings.HasSuffix(schema.ID, "v2.6") {
-		t.Errorf("schema $id = %q, %v", schema.ID, err)
+	if !strings.HasSuffix(parsed.ID, "v2.6") {
+		t.Errorf("schema $id = %q", parsed.ID)
 	}
 }
 
@@ -404,13 +448,10 @@ func TestSchemaToolServesNoDeliverySection(t *testing.T) {
 	if err := json.Unmarshal([]byte(resultText(t, callTool(t, "pacto_schema", map[string]any{}))), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	var schema struct {
-		Properties map[string]json.RawMessage `json:"properties"`
+	if len(parsed.Parts) == 0 {
+		t.Fatal("no schema parts")
 	}
-	if err := json.Unmarshal([]byte(parsed.JSONSchema), &schema); err != nil || len(schema.Properties) == 0 {
-		t.Fatalf("schema properties: %v", err)
-	}
-	if _, ok := schema.Properties["delivery"]; ok {
+	if _, ok := parsed.Parts["/properties/delivery"]; ok {
 		t.Error("schema still serves a top-level delivery section")
 	}
 }

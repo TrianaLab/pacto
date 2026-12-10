@@ -161,7 +161,7 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 	if rf, err := dashRefusal(err); err != nil || rf != nil {
 		return &dashboard.AcceptExecuteAnswer{Refusal: rf}, err
 	}
-	logging.LoggerFromContext(ctx).Info("acceptance written", slog.String("via", "dashboard"), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)),
+	logging.Audit(ctx, "acceptance written", slog.String("via", "dashboard"), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)),
 		slog.String("service", res.Plan.Service), slog.String("record", res.Record), slog.String("draft", res.Draft))
 	return &dashboard.AcceptExecuteAnswer{Record: res.Record, State: res.State, Reason: res.Reason, Draft: res.Draft, Command: res.AcceptCLI}, nil
 }

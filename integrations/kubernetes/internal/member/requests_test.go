@@ -1025,6 +1025,46 @@ func TestJoinRequestsOnlyWithIntake(t *testing.T) {
 	}
 }
 
+// TestIntakeSignalsIssuerChanges: a poll whose compacted issuers differ from
+// the last read signals IssuersChanged once, without blocking on a pending
+// signal; a poll that reads the same issuers signals nothing.
+func TestIntakeSignalsIssuerChanges(t *testing.T) {
+	e := newIntake(t)
+	changed := make(chan struct{}, 1)
+	e.i.IssuersChanged = changed
+	signalled := func() bool {
+		select {
+		case <-changed:
+			return true
+		default:
+			return false
+		}
+	}
+	e.poll()
+	if !signalled() {
+		t.Fatal("the first policy read did not signal")
+	}
+	e.poll()
+	if signalled() {
+		t.Fatal("the same issuers signalled")
+	}
+	e.i.Policy = func(context.Context) (core.ClassPolicy, error) {
+		return core.ClassPolicy{Signers: []core.PersonSigner{{Issuer: "https://b.example"}, {Issuer: "https://a.example"}}}, nil
+	}
+	e.poll()
+	e.i.Policy = func(context.Context) (core.ClassPolicy, error) {
+		return core.ClassPolicy{Signers: []core.PersonSigner{{Issuer: "https://a.example"}, {Issuer: "https://b.example"}, {Issuer: "https://a.example"}}}, nil
+	}
+	e.poll() // the same issuers once compacted: still one pending signal, and no block
+	e.i.Policy = func(context.Context) (core.ClassPolicy, error) {
+		return core.ClassPolicy{Signers: []core.PersonSigner{{Issuer: "https://c.example"}}}, nil
+	}
+	e.poll() // a change while one signal is pending does not block
+	if !signalled() || signalled() {
+		t.Fatal("issuer changes did not leave exactly one pending signal")
+	}
+}
+
 // TestIntakeAsksPendingPlacement: the promote raised on a Stage the
 // promoter created whose placement waits for a person starts with the
 // placement question, as the promoter's own promotes do, so its approval

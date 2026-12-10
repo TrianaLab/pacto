@@ -352,19 +352,20 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 	if err != nil {
 		return err
 	}
-	since := stage.CreationTimestamp.Time
-	if prev := stage.Status.UnplannedChange; prev != nil {
-		if t, err := time.Parse(time.RFC3339, prev.At); err == nil {
-			since = t
-		}
-	}
+	// Whole seconds, as managedFields times are, and no finer time of
+	// either write is readable: a hand edit in the Stage's creation second is
+	// reported as possible, for a person (delivery.SameSecondUnknown), and
+	// status.unplannedChange.reported keeps every manager reported in the
+	// newest second, so a second hand write in it is reported too.
+	prev := stage.Status.UnplannedChange
 	writes := make([]delivery.FieldWrite, 0, len(u.GetManagedFields()))
 	for _, f := range u.GetManagedFields() {
 		if f.Time != nil {
 			writes = append(writes, delivery.FieldWrite{Manager: f.Manager, Subresource: f.Subresource, Time: f.Time.Time})
 		}
 	}
-	if _, ok := delivery.UnplannedWrite(writes, since, nil); !ok {
+	created := stage.CreationTimestamp.Time
+	if _, _, ok := delivery.UnplannedWrite(writes, created, prev, nil); !ok {
 		return nil
 	}
 	ops, err := stageOps(ctx, r.Client, stage.Namespace, stage.Name)
@@ -377,16 +378,17 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 			planned = append(planned, o.CreationTimestamp.Time)
 		}
 	}
-	w, ok := delivery.UnplannedWrite(writes, since, planned)
+	w, possible, ok := delivery.UnplannedWrite(writes, created, prev, planned)
 	if !ok {
 		return nil
 	}
 	what, at := u.GetKind()+" "+u.GetName(), w.Time.UTC().Format(time.RFC3339)
 	sum := sha256.Sum256([]byte(w.Manager + "@" + at))
 	name := stage.Name + "-unplanned-" + hex.EncodeToString(sum[:])[:10]
+	reason, unknown := unplannedReason(w.Manager+" edited "+what+" at "+at, possible)
 	spec := delivery.OperationSpec{
 		Type: delivery.TypeUnplannedChange, Stage: stage.Name, Facet: delivery.FacetWorkload,
-		Reason:    "change without a plan: " + w.Manager + " edited " + what + " at " + at,
+		Reason:    reason,
 		Actor:     delivery.Actor{User: r.Policy.ControllerUser},
 		Cause:     &delivery.Cause{Reason: "a live edit no operation or promotion made (field manager " + w.Manager + ")"},
 		Witnessed: true,
@@ -396,6 +398,15 @@ func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage)
 	}
 	event(r.Events, stage, true, "ChangeWithoutPlan", spec.Reason)
 	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
-		s.Status.UnplannedChange = &delivery.UnplannedChange{Manager: w.Manager, Workload: what, At: at, Operation: name}
+		s.Status.UnplannedChange = prev.Next(w, what, name, unknown)
 	})
+}
+
+// unplannedReason is the operation reason of a change without a plan, and
+// why it is unknown when it is only possible.
+func unplannedReason(edit string, possible bool) (reason, unknown string) {
+	if !possible {
+		return "change without a plan: " + edit, ""
+	}
+	return "possible change without a plan: " + edit + "; " + delivery.SameSecondUnknown, delivery.SameSecondUnknown
 }

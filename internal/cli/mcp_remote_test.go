@@ -267,12 +267,20 @@ func TestAuditRemoteDeliveryCallerIsReviewedUser(t *testing.T) {
 	rec := postLogged(t, w.h, "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"service":"payments"}}}`, logs)
 	line := ""
 	for _, l := range strings.Split(logs.String(), "\n") {
-		if strings.Contains(l, `msg="mcp tool call"`) {
+		if strings.Contains(l, `"msg":"mcp tool call"`) {
 			line = l
 		}
 	}
-	expect(t, strings.Contains(line, "caller=dave") && strings.Contains(line, "callerSource=reviewed") &&
+	expect(t, strings.Contains(line, `"caller":"dave"`) && strings.Contains(line, `"callerSource":"reviewed"`) &&
 		!strings.Contains(line, "platform#agent"), "audit line: %q\n%s\n%s", line, logs, rec.Body)
+	// Stateless HTTP keeps no clientInfo, so the actor kind is the class the
+	// review gave the caller: a person, and a service account an agent.
+	expect(t, strings.Contains(line, `"actorKind":"human"`) && strings.Contains(line, `"actorClassifiedBy":"user"`), "person: %q", line)
+	w.user = "system:serviceaccount:agents:bot"
+	logs.Reset()
+	postLogged(t, w.h, "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"service":"payments"}}}`, logs)
+	expect(t, strings.Contains(logs.String(), `"actorKind":"agent"`) && strings.Contains(logs.String(), `"actorClassifiedBy":"service-account"`),
+		"service account: %s", logs)
 }
 
 // remoteFleet is a remote fleet server over a fake cluster: the apiserver
@@ -423,11 +431,11 @@ func TestRemoteCallerLogsUser(t *testing.T) {
 		!strings.Contains(line, "agent@example.com"), "remote request line: %q", line)
 	var audit string
 	for _, l := range strings.Split(logs.String(), "\n") {
-		if strings.Contains(l, `msg="mcp tool call"`) {
+		if strings.Contains(l, `"msg":"mcp tool call"`) {
 			audit = l
 		}
 	}
-	expect(t, strings.Contains(audit, "caller=alice") && strings.Contains(audit, "callerSource=reviewed"), "audit line: %q", audit)
+	expect(t, strings.Contains(audit, `"caller":"alice"`) && strings.Contains(audit, `"callerSource":"reviewed"`), "audit line: %q", audit)
 }
 
 func TestRemoteDeliveryPassesAssertedOnBehalfOf(t *testing.T) {

@@ -212,25 +212,29 @@ spec:
                 secretKeyRef:
                   name: pacto-registry
                   key: token
+          # A fleet build can starve /health of CPU: give liveness a few
+          # seconds and three misses before a restart.
           livenessProbe:
             httpGet:
               path: /health
               port: 3000
-            initialDelaySeconds: 5
-            periodSeconds: 10
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /health
               port: 3000
             initialDelaySeconds: 3
             periodSeconds: 5
+          # No CPU limit: a throttled dashboard misses its liveness probe.
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 200m
+              cpu: 100m
               memory: 128Mi
+            limits:
+              memory: 512Mi
           securityContext:
             runAsNonRoot: true
             readOnlyRootFilesystem: true

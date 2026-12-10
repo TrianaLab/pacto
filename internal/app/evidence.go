@@ -361,6 +361,7 @@ func (s *Service) resourceReport(ref, configuration, dependency, subject, segmen
 	if (configuration == "") == (dependency == "") {
 		return evidence.SubjectRef{}, evidence.EvidenceSet{}, errors.New("set exactly one of configuration or dependency")
 	}
+	ref = evidenceingest.CanonicalContractRef(ref)
 	if err := evidenceingest.CheckContractRef(ref); err != nil {
 		return evidence.SubjectRef{}, evidence.EvidenceSet{}, fmt.Errorf("contract %q must be an immutable oci://<repo>@sha256:<digest> reference: %w", ref, err)
 	}

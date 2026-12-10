@@ -224,8 +224,17 @@ func TestProvisionQuantityShrinkIsDestructive(t *testing.T) {
 	if n, ok := quantity("100"); !ok || n != 100 {
 		t.Errorf("a bare number string: got %v %v", n, ok)
 	}
-	if !shrinks(map[string]any{"storageGi": 100.0}, map[string]any{}, []string{"storageGi"}) {
-		t.Error("a value set then dropped is not a shrink")
+	sized := func(values map[string]any, dflt any) *request {
+		return &request{values: values, doc: map[string]any{"properties": map[string]any{"storageGi": map[string]any{"default": dflt}}}}
+	}
+	if !shrinks(&request{values: map[string]any{"storageGi": 100.0}}, &request{}, []string{"storageGi"}) {
+		t.Error("a value set then dropped, with no default, is not a shrink")
+	}
+	if !shrinks(sized(nil, 10.0), sized(map[string]any{"storageGi": 5.0}, 10.0), []string{"storageGi"}) {
+		t.Error("10 by default then 5 is not a shrink")
+	}
+	if shrinks(sized(map[string]any{"storageGi": 5.0}, 10.0), sized(nil, 10.0), []string{"storageGi"}) {
+		t.Error("5 then 10 by default is a shrink")
 	}
 }
 

@@ -255,6 +255,7 @@ func (rc remoteCaller) middleware(next http.Handler) http.Handler {
 		logging.LoggerFromContext(r.Context()).Info("remote MCP request", attrs...)
 		// The audit line names the reviewed user, the name admission records.
 		ctx := pactomcp.WithCaller(context.WithValue(r.Context(), reviewedKey{}, who), who.person.User)
+		ctx = pactomcp.WithCallerClass(ctx, string(who.caller.Class), string(who.caller.ClassSource))
 		ctx = context.WithValue(ctx, mcpServerKey{}, rc.build(ctx))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -605,15 +606,22 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 	includeK8s, _ := cmd.Flags().GetBool("k8s")
 	detected, _ := cmd.Flags().GetString("detected")
 	joins := fleetJoins(cmd, d, includeK8s, detected)
-	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins), svc.PlanPeerStages(joins), provisionedReader(cmd), d), nil
+	clients := deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins),
+		svc.PlanPeerStages(joins), provisionedReader(cmd), nil, d)
+	return func(dyn dynamic.Interface) *app.Delivery {
+		c := clients(dyn)
+		c.ApplierSources = installationSources(cmd, dyn)
+		return c
+	}, nil
 }
 
 // deliveryClientsFor builds each caller's delivery client over their own
 // token with trust, the policy namespace policyNS, the hub's members, the
-// Stages they record and the provisioning reports provisioned reads.
+// Stages they record, the provisioning reports provisioned reads and the
+// namespace names the server lists for a caller who may not (nil for none).
 func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members,
 	peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error), provisioned func(context.Context) ([]fleet.RawProvisioning, string),
-	d deps) func(dyn dynamic.Interface) *app.Delivery {
+	namespaces func(context.Context) ([]string, error), d deps) func(dyn dynamic.Interface) *app.Delivery {
 	// API discovery is the same for every caller: read once, as the server.
 	// So is the cluster's id, which a caller's token may not read.
 	var scope delivery.ScopeFunc
@@ -629,6 +637,6 @@ func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot strin
 		return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
 			ServedVersions: versions, Members: members, PeerStages: peers, TrustedRoot: trustedRoot, Provisioned: provisioned,
-			ClusterID: clusterID}).CheckOfferings()
+			ClusterID: clusterID, Namespaces: namespaces}).CheckOfferings()
 	}
 }

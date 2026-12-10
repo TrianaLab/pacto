@@ -1,4 +1,8 @@
 {
+  "adapter-silence": [
+    "3h0m0s",
+    "How long a provisioning adapter may go without any report before every report it signed reads Unknown, as a positive `duration`. Readers take a running adapter for stopped after this; the first-party adapter reports each unchanged resource again every hour."
+  ],
   "adoption-flux-allow-unverified": [
     "false",
     "Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds."

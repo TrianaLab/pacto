@@ -50,6 +50,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -714,6 +715,25 @@ func TestRunnerDeletes(t *testing.T) {
 	}
 }
 
+// A delete is reported about the revision whose request the object served, the one its annotation names,
+// not the revision that dropped the configuration: the Evidence Server refuses a report about a
+// configuration a revision does not declare, so a report about the dropping revision would leave the
+// object's last Ready report standing, and a later revision asking for the same request again could read
+// it as its own. The Deleting report replaces it.
+func TestRunnerReportsADeleteAboutTheObjectsRevision(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	drop := intent(2, delivery.ProvisionDelete, nil)
+	drop.Revision = "ghcr.io/acme/invoices@sha256:8d2f000000000000000000000000000000000000000000000000000000000000"
+	e.push(e.key, drop)
+	e.tick()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.got) != 2 || e.got[1].EvidenceSet.ContractRef != "oci://"+consumerRef {
+		t.Fatalf("reports %+v", e.got)
+	}
+}
+
 func TestRunnerRefusesDeletes(t *testing.T) {
 	// A foreign object, and one whose kind cannot keep its resources.
 	foreign := render(t, change(delivery.ProvisionDelete), "staging", 1)
@@ -1322,6 +1342,15 @@ func TestRunnerWritesEveryChangeBeforeWaiting(t *testing.T) {
 	}
 }
 
+// The adapter reports every unchanged object again well within the silence
+// after which a reader takes it for stopped: a missed round or two never
+// turns its reports Unknown.
+func TestReportCadenceStaysWithinTheAdapterSilence(t *testing.T) {
+	if 3*wrapReportEvery > fleet.DefaultAdapterSilence {
+		t.Fatalf("reports again every %s, but readers call an adapter stopped after %s", wrapReportEvery, fleet.DefaultAdapterSilence)
+	}
+}
+
 // TestRunnerReportsAnAppliedObjectAgainWhenItChanges: a certificate reissued
 // with another expiry is reported again on the next tick; an unchanged one
 // is not, until wrapReportEvery passed.
@@ -1512,5 +1541,21 @@ func TestLoadHandoffPlacement(t *testing.T) {
 	must(t, os.Mkdir(filepath.Join(dir, HandoffPlacementFile), 0o700))
 	if _, err := LoadHandoffPlacement(dir); err == nil {
 		t.Fatal("an unreadable placement file was no error")
+	}
+}
+
+// TestReportSignsTheDigestOfATaggedRevision: a consumer revision named
+// repo:tag@digest, as Flux stamps a published artifact's contract, is
+// reported about repo@digest, the only form the Evidence Server stores; a
+// tagged ref is refused there and the report dropped.
+func TestReportSignsTheDigestOfATaggedRevision(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	repo, digest, _ := strings.Cut(consumerRef, "@")
+	p.Revision = repo + ":0.10.0@" + digest
+	e.push(e.key, p)
+	e.tick()
+	if got := e.reports(); len(got) != 1 {
+		t.Fatalf("reports %+v", got)
 	}
 }

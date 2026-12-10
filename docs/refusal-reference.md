@@ -188,14 +188,15 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
 | `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
+| `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
 
 ## Delivery
 
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
-| `NoPrincipal` | Pacto checked that an agent names the person it acts for and it names none | propose again with --on-behalf-of &lt;person&gt; | `pacto_delivery_get` |
-| `SelfPrincipal` | Pacto checked the person an agent acts for and it names itself | propose again with --on-behalf-of the person who asked | `pacto_delivery_get` |
-| `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | `pacto_delivery_get` |
+| `NoPrincipal` | Pacto checked that an agent names the person it acts for and it names none | propose again with --on-behalf-of &lt;person&gt; | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
+| `SelfPrincipal` | Pacto checked the person an agent acts for and it names itself | propose again with --on-behalf-of the person who asked | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
+| `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
 | `AgentsMayNotApprove` | Pacto checked who decides and an agent never approves | a person runs pacto delivery approve &lt;operation&gt; | `pacto_delivery_explain` |
 | `ApproveFromCLI` | Pacto checked where the decision is taken and this dashboard takes it only on the command line | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
 | `OverrideFromCLI` | Pacto checked the decision and an override is break-glass, taken only on the command line | `pacto delivery propose --stage <stage> --type override` | `pacto_delivery_explain` |
@@ -332,7 +333,7 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 |---|---|---|---|
 | `ArgumentInvalid` | An argument of the call is missing or not valid | fix the argument the path names and call again | the same tool with a valid argument |
 | `InterfaceUnavailable` | The interface the tool calls is not available from this server | `pacto fleet get <service>` | `pacto_fleet_get` |
-| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | read back before you retry: pacto block plan service --start workload:&lt;service&gt; --registry &lt;registry&gt; or pacto delivery get &lt;operation&gt; | `pacto_delivery_get, pacto_fleet_get or pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `CallFailed` | Pacto could not finish the call; whether it wrote anything is unknown | a read wrote nothing: run it again; after a write, read back what it may have written (pacto delivery get &lt;operation&gt;, pacto block get &lt;kind&gt; &lt;name&gt;) before you retry | the same tool again when it only reads; after a write, pacto_delivery_get or pacto_block_get before you retry |
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |

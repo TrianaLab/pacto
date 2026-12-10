@@ -23,21 +23,46 @@ const AgentUserAgentPrefix = "agent-"
 // maxActorLabel bounds a client name or version on an audit line.
 const maxActorLabel = 64
 
-// actorKindOf says who drives the call: an agent when the MCP client named
-// itself (clientInfo in initialize, or in the request metadata of the
-// stateless protocol) or the HTTP request carries User-Agent: agent-<tool>,
-// unknown otherwise. It only labels the audit line and the write logs; it
-// never grants or narrows anything.
-func actorKindOf(req *mcpsdk.CallToolRequest) (kind, client, version string) {
+// actorKindOf says who drives the call and how that was told: an agent
+// when the MCP client named itself (clientInfo in initialize, or in the
+// request metadata of the stateless protocol) or the HTTP request carries
+// User-Agent: agent-<tool>; else the class the apiserver review gave the
+// caller (WithCallerClass), such as agent for a service account, with the
+// User-Agent as the client name, since the stateless protocol keeps no
+// session's clientInfo; unknown otherwise. It only labels the audit line and
+// the write logs; it never grants or narrows anything.
+func actorKindOf(ctx context.Context, req *mcpsdk.CallToolRequest) (kind, client, version, classifiedBy string) {
 	if name, ver, ok := clientInfoOf(req); ok {
-		return ActorAgent, actorLabel(name), actorLabel(ver)
+		return ActorAgent, actorLabel(name), actorLabel(ver), "client-info"
 	}
+	var ua string
 	if req != nil && req.Extra != nil {
-		if tool, ok := strings.CutPrefix(req.Extra.Header.Get("User-Agent"), AgentUserAgentPrefix); ok {
-			return ActorAgent, actorLabel(tool), ""
-		}
+		ua = req.Extra.Header.Get("User-Agent")
 	}
-	return ActorUnknown, "", ""
+	if tool, ok := strings.CutPrefix(ua, AgentUserAgentPrefix); ok {
+		return ActorAgent, actorLabel(tool), "", "user-agent"
+	}
+	if c, ok := ctx.Value(callerClassKey{}).(callerClass); ok {
+		return c.class, actorLabel(ua), "", c.by
+	}
+	return ActorUnknown, "", "", ""
+}
+
+type callerClassKey struct{}
+
+// callerClass is the class the apiserver review gave the caller and how
+// it was decided.
+type callerClass struct{ class, by string }
+
+// WithCallerClass returns ctx saying the class the apiserver review gave
+// the caller (pkg/delivery ActorClass) and how it was decided (its
+// ClassSource, such as service-account): the actor kind of a call whose
+// client did not name itself. An empty class says nothing.
+func WithCallerClass(ctx context.Context, class, classifiedBy string) context.Context {
+	if class == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, callerClassKey{}, callerClass{class, classifiedBy})
 }
 
 // clientInfoOf is the name and version the client sent, from the session's

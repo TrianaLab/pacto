@@ -38,7 +38,11 @@ func editPathsWhy(spec KindSpec) string {
 	if len(spec.EditPaths) == 0 {
 		return "a " + string(spec.Kind) + " block takes no edit paths: set its values instead"
 	}
-	return "a " + string(spec.Kind) + " change sets only " + strings.Join(spec.EditPaths, ", ")
+	why := "a " + string(spec.Kind) + " change sets only " + strings.Join(spec.EditPaths, ", ")
+	if spec.Kind == KindLadder {
+		why += "; " + ladderGatesKey
+	}
+	return why
 }
 
 // placeholder is a <name> in an edit path.

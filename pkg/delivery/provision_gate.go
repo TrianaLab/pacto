@@ -556,7 +556,8 @@ func changeImpact(in PlanInput, c ProvisionChange) []note {
 	for _, r := range observedReports(in.Snapshot, object) {
 		current := !in.Snapshot.ReportStale(r.ObservedAt)
 		if ownReport(in, r) {
-			own = own || current
+			// Its own report shows reporting works only while its adapter still reports.
+			own = own || current && !in.Snapshot.AdapterSilent(&r)
 			continue
 		}
 		// A consumer outside the caller's view is counted, never named.

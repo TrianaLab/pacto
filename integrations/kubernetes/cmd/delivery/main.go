@@ -58,6 +58,7 @@ import (
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/flagx"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -208,6 +209,9 @@ func runPromoter(args []string) error {
 			"workloads its linker linked by image digest with no Pacto. Empty reads none.")
 	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports a provision plan "+
 		"reads (pacto.impact). Empty reads none, so pacto.impact is unknown and a person decides.")
+	silence := fleet.AdapterSilenceFlag(fleet.DefaultAdapterSilence)
+	fs.Var(&silence, "adapter-silence", "How long a provisioning adapter may go without any report before a "+
+		"provision plan reads every report it signed as Unknown, as a positive `duration`.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	var allowed *validation.AllowedLists
@@ -276,6 +280,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
+	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
 	// Interface references resolve through the platform map envs, set

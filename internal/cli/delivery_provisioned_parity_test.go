@@ -155,7 +155,7 @@ func surfacePlansWith(t *testing.T, d deps, url string, dash func(*viper.Viper))
 	expect(t, err == nil, "dashboard: %v", err)
 	out["dashboard"], err = api.Plan(context.Background(), req)
 	expect(t, err == nil, "dashboard: %v", err)
-	out["dashboard mcp"], err = mcpDelivery{Delivery: deliveryClientsFor(id.trust, id.policyNS, "", nil, nil, id.provisioned, d)(dyn)}.Plan(context.Background(), req)
+	out["dashboard mcp"], err = mcpDelivery{Delivery: deliveryClientsFor(id.trust, id.policyNS, "", nil, nil, id.provisioned, nil, d)(dyn)}.Plan(context.Background(), req)
 	expect(t, err == nil, "dashboard mcp: %v", err)
 	return out
 }

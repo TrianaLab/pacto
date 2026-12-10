@@ -25,8 +25,8 @@ import (
 type goldenPathPlanner struct{ s *Service }
 
 // Plan plans the created service c names. A golden path whose signature
-// no template key verified is held: the plan needs a person
-// (BlockSignatureUnverified), says who signs and has no intent digest.
+// no template key verified is refused BlockSignatureUnverified: nothing is
+// stored, and the refusal says where a person registers the key.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if editsContract(c) {
 		return planLifecycle(ctx, pl.s, c) // a golden path is a published contract: its next version drops a dependency or sets its summary or owner
@@ -52,6 +52,7 @@ func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	p, err := planDeclared(ctx, pl.s, req)
 	if r, ok := refusal.As(err); ok && r.Code == refusal.BlockSignatureUnverified {
 		r.Message += "; " + whoSigns
+		r = r.WithCLI(templateKeyNext)
 		p.NeedsPerson, p.Refusals = []refusal.Code{r.Code}, []refusal.Refusal{*r}
 	}
 	if dp := seen(ctx).DeclarePlan; err == nil && dp != nil && dp.Create != nil {

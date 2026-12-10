@@ -138,6 +138,10 @@ type Cluster struct {
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// AdapterSilence is how long a provisioning adapter may go without any
+	// report before its reports read Unknown; zero keeps
+	// fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// Place is where this cluster's Stages render: its uid, the hub's (its
 	// own on a hub) and the producers each cluster reports installed. Nil
 	// tells none, so every producer check reads Unknown.

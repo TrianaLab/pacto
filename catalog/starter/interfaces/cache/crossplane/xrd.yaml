@@ -52,6 +52,8 @@ spec:
                   type: object
                   description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
                   x-kubernetes-preserve-unknown-fields: true
+              x-kubernetes-validations:
+                - {rule: "self.replicas <= 1 || self.persistence", message: "more than one replica needs persistence: true, so each replica keeps a volume (ReplicasNeedPersistence)"}
             status:
               type: object
               properties:

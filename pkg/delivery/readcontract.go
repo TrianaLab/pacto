@@ -310,7 +310,12 @@ const SnapshotSourceID = "delivery"
 // clusterless next to a member's. extra are more sources read beside it,
 // such as what the operator's detector read in process.
 func Snapshot(ctx context.Context, pactos []PactoView, listErr error, sides []Revision, now time.Time, m Members, extra ...fleet.Source) (*fleet.FleetSnapshot, error) {
-	col := PactoCollection(SnapshotSourceID, pactos, listErr, now)
+	return snapshot(ctx, pactos, listErr, sides, fleet.BuildOptions{Now: func() time.Time { return now }}, m, extra...)
+}
+
+// snapshot is Snapshot built with opts, whose Now is required.
+func snapshot(ctx context.Context, pactos []PactoView, listErr error, sides []Revision, opts fleet.BuildOptions, m Members, extra ...fleet.Source) (*fleet.FleetSnapshot, error) {
+	col := PactoCollection(SnapshotSourceID, pactos, listErr, opts.Now())
 	if len(m.Sources) > 0 {
 		col.Cluster = m.Home
 	}
@@ -331,7 +336,7 @@ func Snapshot(ctx context.Context, pactos []PactoView, listErr error, sides []Re
 	// No ExternalCatalog: Build classifies with externalcatalog.Default(), the
 	// catalog the operator compiles in, so its digest is the snapshot's catalog
 	// ref that EXTERNAL_CATALOG_MISMATCH compares each status against.
-	return fleet.Build(ctx, fleet.BuildOptions{Now: func() time.Time { return now }}, append(append([]fleet.Source{src}, m.Sources...), extra...)...)
+	return fleet.Build(ctx, opts, append(append([]fleet.Source{src}, m.Sources...), extra...)...)
 }
 
 // PactoCollection is the collection of the Pactos as source reads them: one

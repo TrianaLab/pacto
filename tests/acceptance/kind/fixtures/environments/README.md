@@ -15,3 +15,6 @@ Fixtures for `tests/acceptance/kind/environment-offerings.sh`:
   accepted as any offering.
 - `crossplane-compose-vcluster.yaml`: the kinds the starter vcluster
   Compositions compose, granted to Crossplane by the platform team.
+- `kind.yaml`: the scenario's cluster, a control plane and a worker, so the
+  ci phase's two environments, each a vcluster with a whole member inside,
+  schedule beside the hub on a 4-CPU runner.

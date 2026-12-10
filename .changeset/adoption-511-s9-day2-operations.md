@@ -32,3 +32,7 @@ is the Audit log entry, sets `status.unplannedChange` on the Stage (shown by
 `pacto delivery history` and `explain`) and emits a `ChangeWithoutPlan` Event.
 A hand edit within an hour of a workload operation on the Stage, such as the
 command a refused restart hands a person under govern, counts as that plan.
+A hand edit in the second the Stage was created cannot be ordered against it,
+since both times are whole seconds: it is reported as a possible change without
+a plan, with `status.unplannedChange.unknown` naming why, for a person to
+decide.

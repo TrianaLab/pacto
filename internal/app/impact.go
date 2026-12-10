@@ -354,7 +354,8 @@ func (s *Service) resolveNewRevision(ctx context.Context, opts ImpactOptions) (n
 }
 
 func (s *Service) analyzeImpact(ctx context.Context, opts ImpactOptions, snap *fleet.FleetSnapshot, oldBundle, newBundle *contract.Bundle, ix *impact.ConsumerIndex, indexed func(fleet.ServiceKey) bool) (*impact.Result, error) {
-	if err := refuseHidden(snap, opts.OldPath, oldBundle.Contract, opts.NewPath, newBundle.Contract); err != nil {
+	err := refuseHidden(snap, opts.Domain, opts.OldPath, oldBundle.Contract, opts.NewPath, newBundle.Contract)
+	if err != nil {
 		return nil, err
 	}
 	observed, err := observedEdgesFromTraces(opts.Traces)
@@ -562,8 +563,11 @@ const offeringPrefix = "offering:"
 // HIDDEN_BY_PERMISSIONS) both sides must be services the caller can see: the
 // old contract leaks through the diff values as much as the new one. A service
 // the narrowed snapshot does not hold reads as not found, so a refusal says
-// nothing about whether it exists.
-func refuseHidden(snap *fleet.FleetSnapshot, oldRef string, oldC *contract.Contract, newRef string, newC *contract.Contract) error {
+// nothing about whether it exists. A local ref names no registry: it is keyed
+// in domain, the one the caller placed the service in (an edit of a published
+// revision is planned in a folder of its own).
+func refuseHidden(snap *fleet.FleetSnapshot, domain, oldRef string, oldC *contract.Contract,
+	newRef string, newC *contract.Contract) error {
 	if snap == nil || !slices.ContainsFunc(snap.Limitations, func(l fleet.Limitation) bool {
 		return l.Code == fleet.LimitationHiddenByPermissions
 	}) {
@@ -573,7 +577,8 @@ func refuseHidden(snap *fleet.FleetSnapshot, oldRef string, oldC *contract.Contr
 		ref string
 		c   *contract.Contract
 	}{{oldRef, oldC}, {newRef, newC}} {
-		if side.c == nil || snap.Services[fleet.NewServiceKeyDomain(revisionDomain(side.ref), side.c.Service.Name)] == nil {
+		if side.c == nil || snap.Services[fleet.NewServiceKeyDomain(cmp.Or(revisionDomain(side.ref), domain),
+			side.c.Service.Name)] == nil {
 			return &oci.ArtifactNotFoundError{Ref: side.ref}
 		}
 	}

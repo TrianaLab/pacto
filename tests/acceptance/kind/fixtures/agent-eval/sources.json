@@ -1,0 +1,28 @@
+{
+  "allowedHosts": ["${ACME_LABS_HOST}", "argocd.${DOMAIN}"],
+  "sources": [
+    {
+      "name": "acme-labs",
+      "values": {
+        "type": "pacto-installation",
+        "url": "https://${ACME_LABS_HOST}",
+        "token": {"secretKeyRef": {"name": "acme-labs-federation", "key": "token"}}
+      }
+    },
+    {
+      "name": "argo-prod",
+      "values": {
+        "type": "argocd",
+        "url": "https://argocd.${DOMAIN}",
+        "project": "payments",
+        "cluster": "eu-prod",
+        "namespace": "${PAYMENTS_NS}"
+      }
+    },
+    {
+      "name": "flux-mirror",
+      "push": true,
+      "values": {"type": "flux", "cluster": "eu-prod", "namespace": "${PAYMENTS_NS}"}
+    }
+  ]
+}

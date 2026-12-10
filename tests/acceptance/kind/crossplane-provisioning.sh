@@ -52,6 +52,11 @@
 #      team-billing and nothing of the denied list;
 #   8. forged_intent: an intent on provisions/<uid> signed by a key outside
 #      the provision-scoped trust writes nothing;
+#  11. external_delete: orders' XR, Ready and reported, is deleted with
+#      kubectl outside Pacto; within 180s pacto fleet entity reads orders'
+#      database Deleting with the adapter's reason, never Ready, and the
+#      orders Pacto is not Compliant, its finding naming the Deleting report
+#      (after 8, which reads the XR's intent seq; 9 and 6 use ledger's XR);
 #   9. namespace_guard: team-billing carries the label Pacto puts on the
 #      namespaces it manages, so the adapter's XRs of steps 1 and 4 were
 #      admitted with the guard on, and the Namespace guard row reads on; an
@@ -677,6 +682,24 @@ FORGED="$(reg "$FORGE_BIN" -repository "$REG_HOST/pacto-delivery-streams" -clust
 nothing_written() { ! kubectl -n "$APP_NS" get "$XR" forged-database-staging >/dev/null 2>&1 && [ "$(last_seq)" = "$SEQ" ]; }
 always 20 nothing_written || fail "the adapter acted on the forged intent at seq $FORGED: lastSeq $(last_seq), $(xr forged-database-staging | jq -c .metadata)"
 pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, and the adapter stays at seq $SEQ"
+
+section "STEP 11 (external_delete): orders' XR deleted outside Pacto never reads Ready"
+eventually 60 reported_ready orders "$C_orders_1_0_0" "$ADAPTED_REF" || fail "pacto fleet entity does not read orders' database Ready, signed: $(entity orders "$C_orders_1_0_0" "$ADAPTED_REF")"
+kubectl -n "$APP_NS" delete "$XR" orders-database-staging --wait=false >/dev/null || fail "kubectl delete of the XR orders-database-staging failed"
+orders_gone() { ! kubectl -n "$APP_NS" get "$XR" orders-database-staging >/dev/null 2>&1; }
+eventually 120 orders_gone || fail "the XR orders-database-staging outlived kubectl delete: $(xr orders-database-staging | jq -c .metadata)"
+reported_gone() {
+  local out; out="$(entity orders "$C_orders_1_0_0" "$ADAPTED_REF")"
+  grep -E "staging +Deleting .*XPostgreSQL $APP_NS/orders-database-staging .*signed.*: the resource no longer exists on the cluster" <<<"$out" >/dev/null \
+    && ! grep -E "staging +Ready .*orders-database-staging" <<<"$out" >/dev/null
+}
+eventually 180 reported_gone || fail "pacto fleet entity does not read orders' database Deleting after kubectl delete: $(entity orders "$C_orders_1_0_0" "$ADAPTED_REF")"
+orders_not_compliant() {
+  kubectl -n "$APP_NS" get pacto orders -o json 2>/dev/null | jq -e '.status.contractStatus != "Compliant"
+    and any(.status.findings[]?; .message | contains("its provider reports Deleting: the resource no longer exists on the cluster"))' >/dev/null
+}
+eventually 180 orders_not_compliant || fail "the orders Pacto does not read the deleted database: $(kubectl -n "$APP_NS" get pacto orders -o json | jq -c '{status: .status.contractStatus, findings: [.status.findings[]? | {code, message}]}')"
+pass "after kubectl delete of orders-database-staging, pacto fleet entity reads $(entity orders "$C_orders_1_0_0" "$ADAPTED_REF" | grep -E 'staging +Deleting' | head -1 | sed 's/^ *//') and the orders Pacto reads $(kubectl -n "$APP_NS" get pacto orders -o jsonpath='{.status.contractStatus}')"
 
 section "STEP 9 (namespace_guard): in team-billing infrastructure comes only through an offering"
 # The catalog's next step for NamespaceNotOwned, from the generated reference.

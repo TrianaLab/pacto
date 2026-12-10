@@ -4,6 +4,32 @@
     "form": "ParameterOutOfRange",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -53,8 +79,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -178,6 +213,32 @@
     "form": "ParameterNotBelow",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -227,8 +288,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -339,6 +409,32 @@
     "form": "ParameterNotDeclared",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -388,8 +484,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -500,6 +605,32 @@
     "form": "ClassNotOffered",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -549,8 +680,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -662,6 +802,32 @@
     "field": "engine",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -711,8 +877,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -826,6 +1001,32 @@
     "form": "ParameterSensitive",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -875,8 +1076,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -986,6 +1196,32 @@
     "form": "ParameterRequired",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -1035,8 +1271,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -1145,6 +1390,32 @@
     "form": "UIExposedWithoutLogin",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -1194,8 +1465,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -1304,10 +1584,36 @@
     ]
   },
   {
-    "name": "offering not accepted",
-    "form": "OfferingNotAccepted",
+    "name": "replicas without persistence",
+    "form": "ReplicasNeedPersistence",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -1357,8 +1663,212 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "replicas": 3
+    },
+    "refusals": [
+      {
+        "code": "ReplicasNeedPersistence",
+        "path": "values.persistence",
+        "message": "values.persistence is required by a rule of this offering: set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+        "cli": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "offering not accepted",
+    "form": "OfferingNotAccepted",
+    "schema": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "persistence": {
+          "type": "boolean"
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -1467,6 +1977,32 @@
     "form": "OfferingAcceptanceUnknown",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -1516,8 +2052,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {
@@ -1626,6 +2171,32 @@
     "form": "TargetNotAllowed",
     "schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "replicas": {
+                "minimum": 2
+              }
+            },
+            "required": [
+              "replicas"
+            ]
+          },
+          "then": {
+            "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+            "properties": {
+              "persistence": {
+                "const": true
+              }
+            },
+            "required": [
+              "persistence"
+            ],
+            "x-pacto-refusal": "ReplicasNeedPersistence"
+          }
+        }
+      ],
       "if": {
         "properties": {
           "visibility": {
@@ -1675,8 +2246,17 @@
           "type": "string",
           "writeOnly": true
         },
+        "persistence": {
+          "type": "boolean"
+        },
         "region": {
           "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "replicas": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer",
           "x-pacto-tier": "tunable"
         },
         "storageGi": {

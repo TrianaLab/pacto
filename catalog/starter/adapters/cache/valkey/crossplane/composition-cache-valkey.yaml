@@ -94,15 +94,27 @@ spec:
               releaseName: {{ $name }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-valkey}
+              # A cold image pull can outlast Helm's default wait, so each attempt
+              # gets 10m and a failed install or upgrade retries instead of
+              # leaving the release Failed for good.
+              timeout: 10m
+              install:
+                remediation: {retries: 5}
+              upgrade:
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 fullnameOverride: {{ $name }}
                 image:
                   registry: ""
                   repository: {{ $repo }}
                   tag: {{ trimPrefix (printf "%s:" $repo) $image | quote }}
-                # One StatefulSet whatever the count, so a change of replicas
-                # never moves the primary's data.
-                replica: {enabled: true, replicas: {{ $spec.replicas }}}
+                # A persistent cache runs one StatefulSet whatever the count,
+                # so a change of replicas never moves the primary's data; the
+                # chart refuses replication with no volume, so a cache without
+                # persistence runs one standalone server. persistence is set
+                # once, so the mode never flips, and Pacto and the XRD refuse
+                # more than one replica without it (ReplicasNeedPersistence).
+                replica: {enabled: {{ $spec.persistence }}, replicas: {{ $spec.replicas }}}
                 auth:
                   enabled: true
                   usersExistingSecret: {{ $auth }}
@@ -114,9 +126,12 @@ spec:
                 resources:
                   requests: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
                   limits: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                # The chart refuses a size without persistence.
                 persistence:
                   enabled: {{ $spec.persistence }}
+                  {{- if $spec.persistence }}
                   size: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}
+                  {{- end }}
                 networkPolicy:
                   enabled: true
                   allowExternal: false

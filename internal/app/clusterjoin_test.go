@@ -1392,7 +1392,7 @@ func TestDetectedInterfacesReadsTheAdvertisedMap(t *testing.T) {
 // answers what they read.
 func TestPlanSourcesProofsAndInterfaces(t *testing.T) {
 	none := planSources{d: &Delivery{}}
-	if got := none.AdapterProofs(t.Context(), delivery.StageObject{}, []string{"a"}); len(got) != 1 || got[0].Ref != "a" || got[0].Err != "this client reads no conformance proofs" {
+	if got := none.AdapterProofs(t.Context(), delivery.StageObject{}, []string{"a"}); len(got) != 1 || got[0].Ref != "a" || got[0].Err != "this client reads no conformance proofs, and the promoter reads them once the operation is proposed" {
 		t.Errorf("no proof reader: %+v", got)
 	}
 	if got := none.Interfaces(t.Context(), delivery.StageObject{}); got.Why != "this client reads no platform map" {

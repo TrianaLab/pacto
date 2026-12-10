@@ -89,6 +89,8 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.StringArray("context", nil, "kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once")
 	shared.String("namespace", "", "namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)")
 	shared.Duration("freshness", fleet.RecentEvidenceWindow, "mark target evidence older than this as stale (the dashboard's window; 0 skips the check and every answer says so)")
+	silence := fleet.AdapterSilenceFlag(fleet.DefaultAdapterSilence)
+	shared.Var(&silence, "adapter-silence", "read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive")
 	shared.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST, else PACTO_EXTERNAL_CATALOG; a tag is refused")
 	shared.String("detected", "", "add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)")
 	shared.String("fingerprints", "", "a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers")
@@ -114,7 +116,7 @@ const backstageTokenEnv = app.BackstageTokenEnv
 func fleetFlagNames() []string {
 	return []string{
 		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
-		"cache", "k8s", "context", "namespace", "freshness", "external-catalog", "detected", "fingerprints",
+		"cache", "k8s", "context", "namespace", "freshness", "adapter-silence", "external-catalog", "detected", "fingerprints",
 		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "check-budget",
 	}
 }
@@ -230,6 +232,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	includeK8s, _ := cmd.Flags().GetBool("k8s")
 	contexts, _ := cmd.Flags().GetStringArray("context")
 	freshness, _ := cmd.Flags().GetDuration("freshness")
+	silence, _ := cmd.Flags().GetDuration("adapter-silence")
 	externalCatalog, _ := cmd.Flags().GetString("external-catalog")
 	detected, _ := cmd.Flags().GetString("detected")
 	fingerprints, _ := cmd.Flags().GetString("fingerprints")
@@ -257,6 +260,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 		K8sContexts:        contextNames(contexts),
 		K8sNamespaces:      flagNamespaces(cmd),
 		FreshnessWindow:    freshness,
+		AdapterSilence:     silence,
 		ExternalCatalogRef: externalCatalog,
 		Detected:           detected,
 		Fingerprints:       fingerprints,

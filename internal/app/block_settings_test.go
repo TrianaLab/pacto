@@ -221,3 +221,25 @@ func TestSettingsPlanRefusesACredentialLiteral(t *testing.T) {
 		t.Fatalf("%+v %v", p.Refusals, err)
 	}
 }
+
+// TestLadderPlanSetsEditPaths: an edit that sets ladder paths plans the
+// installed map with them set, a perf environment added between staging and
+// production on web; a value of another type is ArgumentInvalid at its path.
+func TestLadderPlanSetsEditPaths(t *testing.T) {
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "production"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging", "production"}}}}
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }, nil}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
+	set := map[string]any{"ladders.web.path": []any{"staging", "perf", "production"}, "environments.perf.upstreams": []any{"staging"}}
+	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "web", Registry: "reg.io/acme", Edit: &block.Edit{Set: set}})
+	if err != nil || len(p.Refusals) != 0 || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "perf") {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if d := p.Detail.(DocumentPlan); !slices.Equal(d.Changed, []string{"environments", "ladders"}) {
+		t.Errorf("diffed against the installed map: %+v", d)
+	}
+	_, err = pl.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Set: map[string]any{"ladders.web.path": "perf"}}})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "edit.ladders.web.path" {
+		t.Fatalf("a path set to a string: %v", err)
+	}
+}

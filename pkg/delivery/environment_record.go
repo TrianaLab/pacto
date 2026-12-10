@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,6 +70,7 @@ func EnvironmentCreated(history []EnvironmentApplied) *EnvironmentCreation {
 			out = &EnvironmentCreation{Lifetime: h.Lifetime, Expires: h.Expires}
 			fallthrough
 		default:
+			out.Offering = cmp.Or(h.Offering, out.Offering)
 			out.OfferingDigest, out.Values = h.OfferingDigest, decodedValues(h.Values)
 		}
 	}

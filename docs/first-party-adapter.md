@@ -119,6 +119,12 @@ resources stay. A legacy Claim of a stateful offering cannot keep them, so
 the adapter refuses that delete and asks you to delete it in Crossplane.
 Uninstalling the adapter or Pacto deletes no resource.
 
+A resource someone deletes outside Pacto, for example with `kubectl delete`,
+reads `Deleting` with the reason `the resource no longer exists on the
+cluster` after the adapter's next tick, even when the adapter was down when
+it happened. See
+[Resources deleted outside Pacto](provider-reports.md#resources-deleted-outside-pacto).
+
 ## Check conformance
 
 After a resource reads Ready, the adapter compares the values it was asked for
@@ -164,7 +170,9 @@ edit the wrap's values to match. The switch is then offered for a person.
 Set `crossplane.adapter.enabled=false` to remove the Deployment. Every XR and
 the adapter's key and state stay. Another adapter takes over by reading the
 `provision-intent/v1` records on the stream `provisions/<cluster uid>` of the
-records repository and reporting with its own scoped key. The provider-adapter
+records repository and reporting with its own scoped key. It must report
+[resources deleted outside Pacto](provider-reports.md#resources-deleted-outside-pacto).
+The provider-adapter
 conformance fixture in `tests/provideradapter` checks an adapter against both
 seams. The Evidence Server and the adapter ship in the same release: an older
 Evidence Server refuses the `usageNotReported` and `mismatches` fields.
