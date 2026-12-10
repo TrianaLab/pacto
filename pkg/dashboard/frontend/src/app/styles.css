@@ -746,7 +746,6 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .bub { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--c-text-2); opacity: .55; inline-size: 96px; }
 .bub .disc { display: grid; place-items: center; inline-size: var(--s); block-size: var(--s); border-radius: var(--radius-round); border: 2px solid var(--c-border-strong); background: var(--c-surface); font: 600 var(--text-sm) var(--font-display); }
 .bub .cn { font-size: var(--text-xs); } .bub.hi { opacity: 1; color: var(--c-text); } .bub.hi .disc { border: 3px double var(--c-err); box-shadow: var(--ring-0-0-0-6px-var-c-err-bg); } .bub .here { font-size: var(--text-2xs); color: var(--c-err); font-weight: var(--weight-semibold); }
-.origin { display: flex; flex-direction: column; gap: var(--sp-3); max-inline-size: 820px; }
 .snip span { display: block; } .snip span.hl { background: var(--c-err-bg); box-shadow: var(--shadow-inset-3px-0-0-var-c-err); }
 body.drilling { overflow: hidden; }
 @media (max-width: 640px) { .drill:not(.full) { top: calc(var(--navbar-h) + 8px); inline-size: calc(100vw - 16px); max-block-size: calc(100vh - var(--navbar-h) - 16px); } .drill-head { padding: 6px var(--sp-3); } .dact { margin-left: 0; } .dact .btn { font-size: var(--text-xs); padding: 0 8px; } .drill-body { padding: var(--sp-3); } .dq { font-size: var(--text-md); } }

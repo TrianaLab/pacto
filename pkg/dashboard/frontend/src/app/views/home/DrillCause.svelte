@@ -21,6 +21,8 @@
   // the prompt of the problem row this finding is (an info finding has no row: the generic one)
   const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
   const pk = $derived(itemPk(it));
+  // a selected check names its own place and observer: the attention item's would describe another target
+  const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
 </script>
 
 <section class="dcause sev-{it.severity}" aria-label="Cause: {it.summary || it.label}">
@@ -36,5 +38,6 @@
   </div>
   <p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>
   {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
-  <dl class="kvg">{#each c.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code">{c.code || 'none'}</dd>{#if asOf}<dt>As of</dt><dd>{asOfText(asOf)}{partial ? ', partial: a missing item is unknown' : ''}</dd>{/if}</dl>
+  {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
+  <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code">{c.code || 'none'}</dd></dl></details>
 </section>
