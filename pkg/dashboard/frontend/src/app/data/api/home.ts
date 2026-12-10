@@ -253,13 +253,16 @@ export function problemsOf(items: AttItem[]): Problem[] {
 // drillItems: the findings a drill key names, out of the attention list
 // (an undeclared call and a contract gap open the service's dependency and completeness findings)
 const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 'knowledge' };
+const STRIP: Record<string, string[]> = { deps: ['deps', 'lifecycle'], contract: ['contract', 'readiness'], runtime: ['runtime', 'evidence'] };
 export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
   const [type, s0, d0] = key.split(':');
   // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
   if (!['checks', 'range', 'undecl', 'gap'].includes(type) || !svc) return null;
   const dim = DRILL_DIM[type] ?? d0;
-  const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
+  // a status strip's dimension folds several finding dimensions (entity.ts statusOf): its mark opens all of them
+  const dims = STRIP[dim ?? ''] ?? [dim];
+  const hit = items.filter((it) => svcOf(it) === svc && (!dim || dims.includes((DIM[it.category] ?? [it.category])[0])) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
 }

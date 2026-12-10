@@ -9,7 +9,7 @@ export const DIM: Record<string, [dim: string, label: string]> = {
   stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
   lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
 };
-export const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
+export const svcOf = (it: AttItem) => it.service || it.entity?.parentService || it.entity?.label || it.label;
 export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 
 export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery';

@@ -121,6 +121,16 @@ describe('home data: sections', () => {
     expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });
   });
 
+  // a service page's Dependencies fit mark (entity.ts keys lifecycle under deps) opens the lifecycle finding too, and a
+  // target's finding belongs to its parent service
+  it('opens a status strip dimension on every finding it folds, a target finding under its service', () => {
+    const lc = { category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', summary: 's', label: 'billing uses pg', reason: '', service: 'billing', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    const tg = { category: 'stale', severity: 'warning', code: 'STALE_EVIDENCE', summary: 's', label: 't', reason: '', entity: { key: 'c/prod/Deployment/billing', kind: 'target', label: 'prod / billing', parentService: 'billing', href: '' } } as never;
+    expect(drillItems('checks:billing:deps', [lc])?.items).toEqual([lc]);
+    expect(drillItems('checks:billing:runtime', [tg])?.items).toEqual([tg]);
+    expect(drillItems('checks:billing:lifecycle', [lc, tg])?.items).toEqual([lc]);
+  });
+
   it('opens the bare range alias on the first dependency outside its range, and reads its callers by service key', async () => {
     const range = { category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
     expect(drillItems('range', [range])).toMatchObject({ svc: 'billing', dim: 'deps', items: [range] });
