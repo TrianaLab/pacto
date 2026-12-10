@@ -52,8 +52,8 @@ func TestFluxGateAdmissionNarrowsTheOperator(t *testing.T) {
 		u := fluxObject(t, k[0], k[1], gate, nil)
 		allowed(t, mergePatch(op, u, holdPatch))
 		allowed(t, mergePatch(op, u, `{"spec":{"suspend":null},"metadata":{"annotations":{"pacto.trianalab.io/held":null}}}`))
-		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), outOfBounds) // the Flux gate or the adoption declarations policy
-		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"team":"payments"}}}`), outOfBounds) // the Flux gate or the adoption declarations policy
+		denied(t, mergePatch(op, u, `{"spec":{"path":"./other"}}`), outOfBounds)                                                  // the Flux gate or the adoption declarations policy
+		denied(t, mergePatch(op, u, `{"metadata":{"annotations":{"team":"payments"}}}`), outOfBounds)                             // the Flux gate or the adoption declarations policy
 		denied(t, mergePatch(op, u, `{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":"payments"}}}`), outOfBounds) // the Flux gate or the adoption declarations policy
 		allowed(t, mergePatch(as("alice"), u, `{"spec":{"path":"./other"}}`))
 

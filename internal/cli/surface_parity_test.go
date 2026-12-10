@@ -781,6 +781,7 @@ func blockRows() []surfaceRow {
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
+		alike("block publish", "", "", "the CLI plans the adoption step again before it publishes; pacto_block_publish and POST /api/block/publish take the plan by intent digest, whose kind and step pacto_block_plan already named in body.values", "kind", "step"),
 		alike("block plan", "", "", "a local file a person commits: MCP and the dashboard answer the patch as the plan's declarations", "out", "force"),
 		alike("", "", "GET /api/delivery/adoptions", "covered by pacto_block_plan: {kind: adoption} answers one declared object by name with the same step, Stage, open Operation, refusal and revert; the paged list of them is the dashboard's Adoption block", "namespace", "offset", "limit"),
 		alike("block plan", "", "", whyOrphan, "orphan"),
