@@ -100,6 +100,19 @@ service of that environment in `target.namespace`, as a declared placement.
 When a placement cannot be read or does not verify, the placement of that
 environment reads unknown until it does.
 
+### Publish a Stage
+
+A Stage is a block too. `pacto block plan stage/<name>` takes the Stage's
+namespace and spec, or one gate set over the newest one, such as
+`--set spec.gates.vulnerabilities.minSeverity=critical`.
+`pacto block publish stage/<name>` signs it as you and pushes it to
+`<registry>/pacto-stages`; only a person publishes one. The promoter creates
+the Stage, labelled with the block and its version, and applies each newer
+declaration over it. A Stage written by hand stays as it is: the plan says
+so (`STAGE_HAND_WRITTEN`), and the promoter adopts it only when the document's
+`adopts` names its uid. A person's `--action delete` deletes the Stage the
+block created.
+
 The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its
 first Stage was created, even when the contract's `expires` is later.

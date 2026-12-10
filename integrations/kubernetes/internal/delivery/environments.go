@@ -72,6 +72,9 @@ type EnvironmentReconciler struct {
 	// Placements reads the newest declaration of each placement in
 	// <registry>/pacto-placements, by placement name; nil reads none.
 	Placements func(context.Context) (map[string][]byte, error)
+	// Stages reads the newest declaration of each Stage block in
+	// <registry>/pacto-stages, by block name; nil reads none.
+	Stages func(context.Context) (map[string]StageDeclaration, error)
 	// Gate reads the newest declaration of the gate block name in
 	// <registry>/pacto-gates: its bundle and repo@digest, "" when none is
 	// published; nil reads none.
@@ -249,6 +252,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
+	unread = append(unread, r.stageBlockPass(ctx, st.gateOnly)...)
 	placed, err := r.place(ctx, &view, st, in.Namespaces)
 	if err != nil {
 		return reconcile.Result{}, err

@@ -107,6 +107,7 @@ var mcpElsewhere = map[string]string{
 	"setting needs a person":          "TestSettingsRowsOverMCP",
 	"gate declaration open":           "TestSettingsRowsOverMCP",
 	"placement in a system namespace": "TestSettingsRowsOverMCP",
+	"stage gate out of range":         "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

@@ -68,3 +68,4 @@ release/proofs/
 
 # Actual output a golden test writes beside its golden when they differ
 *.got
+/laddersign

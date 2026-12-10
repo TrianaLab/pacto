@@ -80,6 +80,10 @@ type managedState struct {
 	// verified: one of a lower sequence is never used, after a restart
 	// either (sec-c p12 F1, F5).
 	DeclarationTags map[string]string `json:"declarationTags,omitempty"`
+	// StageBlocks are the Stages the promoter applied from a Stage block,
+	// by UID: they read as declared Stages to the placements, and only
+	// their block's newest declaration writes or deletes them.
+	StageBlocks []stageBlock `json:"stageBlocks,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string

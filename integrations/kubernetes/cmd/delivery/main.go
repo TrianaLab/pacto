@@ -400,8 +400,8 @@ func platformMap(registry string, o ocireferrer.Options) (func(context.Context) 
 	return settings.NewestOf(repo, core.LadderTagPrefix), nil
 }
 
-// readDeclarations sets envs to read the platform map and the gate blocks
-// a person published under registry.
+// readDeclarations sets envs to read the platform map, the gate blocks,
+// the placements and the Stage blocks a person published under registry.
 func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o ocireferrer.Options) (err error) {
 	if envs.Platform, err = platformMap(registry, o); err != nil {
 		return err
@@ -409,7 +409,10 @@ func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o o
 	if envs.Gate, err = gateBlocks(registry, o); err != nil {
 		return err
 	}
-	envs.Placements, err = placements(registry, o)
+	if envs.Placements, err = placements(registry, o); err != nil {
+		return err
+	}
+	envs.Stages, err = newestEach(registry, oci.StagesRepository, o)
 	return err
 }
 
@@ -417,14 +420,33 @@ func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o o
 // <registry>/pacto-placements, one <name>-<n> tag each; nil without a
 // registry.
 func placements(registry string, o ocireferrer.Options) (func(context.Context) (map[string][]byte, error), error) {
+	read, err := newestEach(registry, oci.PlacementsRepository, o)
+	if read == nil || err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) (map[string][]byte, error) {
+		decls, err := read(ctx)
+		out := map[string][]byte{}
+		for name, d := range decls {
+			out[name] = d.Bundle
+		}
+		return out, err
+	}, nil
+}
+
+// newestEach reads the newest declaration of each name in the installation
+// repository repo under registry, one <name>-<n> tag each, with its
+// repo@digest; nil without a registry.
+func newestEach(registry, repoName string, o ocireferrer.Options) (func(context.Context) (map[string]delivery.StageDeclaration, error), error) {
 	if registry == "" {
 		return nil, nil
 	}
-	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.PlacementsRepository), o)
+	ref := oci.InstallationRepository(registry, repoName)
+	repo, err := ocireferrer.Open(ref, o)
 	if err != nil {
-		return nil, fmt.Errorf("the placements repository: %w", err)
+		return nil, fmt.Errorf("the %s repository: %w", repoName, err)
 	}
-	return func(ctx context.Context) (map[string][]byte, error) {
+	return func(ctx context.Context) (map[string]delivery.StageDeclaration, error) {
 		tags, err := ocireferrer.Tags(ctx, repo, "")
 		switch {
 		case ocireferrer.RepositoryNotFound(err):
@@ -432,7 +454,7 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 		case err != nil:
 			return nil, err
 		}
-		out := map[string][]byte{}
+		out := map[string]delivery.StageDeclaration{}
 		for _, t := range tags {
 			name := t[:max(strings.LastIndex(t, "-"), 0)]
 			if _, seen := out[name]; seen || name == "" {
@@ -442,11 +464,11 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 			if tag == "" {
 				continue
 			}
-			b, _, err := settings.FetchDeclaration(ctx, repo, tag)
+			b, dgst, err := settings.FetchDeclaration(ctx, repo, tag)
 			if err != nil {
 				return nil, err
 			}
-			out[name] = b
+			out[name] = delivery.StageDeclaration{Bundle: b, Ref: ref + "@" + dgst}
 		}
 		return out, nil
 	}, nil

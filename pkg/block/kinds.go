@@ -126,7 +126,7 @@ func Kinds() []KindSpec {
 				"the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy,
 			Purpose: "a delivery gate a ladder names: policy, impact, readiness, approval, runtime, " +
-				"window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerabilities or external",
+				"window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerability or external",
 			Document: policyDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
@@ -194,8 +194,26 @@ func Kinds() []KindSpec {
 			Bindings: adapterBindings, Suite: []SuiteCheck{{n: 15, name: "conformance kit (static)", judge: kitCheck}},
 			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: AdapterEditPaths,
 			NA: map[string]string{"Writes": "the composite kind is the target the adapter's producers.yaml names", "RBAC": grantsNothing}},
+		{Kind: KindStage,
+			Purpose:  "a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify)",
+			Document: stageDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(stageDocument), InUse: stageUses, InUseCode: refusal.BlockInUse, RetireKeeps: true, AuditPredicate: predicate.Settings,
+			EditPaths: StageEditPaths, Writes: []GVK{{"delivery.pacto.trianalab.io", "v1", "Stage"}}, NA: installationNA("", "")},
 	}
 }
+
+// stageUses is who uses a Stage: no block does. A service's versions reach
+// it through the promoter, and removing it is a person's signed empty
+// declaration (DestructiveNeedsPerson), after which the promoter deletes
+// the Stage it applied.
+// ponytail: open operations on the Stage are not counted; the promoter
+// cancels nothing, they conclude against a missing Stage.
+func stageUses(context.Context, *Kernel, Ref) ([]Use, error) { return nil, nil }
+
+// StageEditPaths are the paths of a Stage document a change sets over its
+// newest declaration: one gate, or one field of a gate, such as
+// spec.gates.vulnerabilities.minSeverity; null removes it.
+var StageEditPaths = []string{"spec.gates.<gate>", "spec.gates.<gate>.<field>"}
 
 // LadderEditPaths are the paths of the platform map a ladder change sets
 // (DM-28): the offerings and upstreams of an environment, the path and the

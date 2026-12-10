@@ -128,6 +128,18 @@ scan, a stale scan or only unsigned evidence holds the promote for a person,
 who can [accept the unknown](integrations/kubernetes/delivery.md#what-unknown-means).
 A rejection beats a hold, and nobody approves a rejection.
 
+A Stage is a building block. Change its gate through the same plan and
+publish as any other block, and the promoter applies the newest signed Stage
+from `<registry>/pacto-stages`:
+
+```bash
+pacto block plan stage/payments-production --registry ghcr.io/acme \
+  --set spec.gates.vulnerabilities.minSeverity=critical
+```
+
+Only a person publishes it; an agent writes a draft. The same limits on a
+ladder step are a gate block of type `vulnerability`.
+
 ## Exceptions
 
 The service's owner accepts one vulnerability until a date, at most 30 days

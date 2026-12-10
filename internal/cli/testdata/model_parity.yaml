@@ -62,7 +62,7 @@ enums:
       docs: [docs/building-blocks.md]
   block-kind:
     model: kinds.*.id
-    values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception, interface, adapter]
+    values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception, interface, adapter, stage]
     model_only:
       claim: "n/a: a claim is a contract edit of a service (configurations[]), planned with the service kind"
       skeleton: "n/a: a skeleton is the language part a golden path bundle ships; it is planned with the golden path (kind_inventory.yaml)"
@@ -73,6 +73,7 @@ enums:
       adoption: "the model treats adopting what runs as a start (BB 1.1); the kernel plans the change as its own kind (511-S9)"
       interface: "a canonical interface (pactoVersion 2.6), which the domain model predates; the kernel imports it as its own kind"
       adapter: "an adapter of a canonical interface (pactoVersion 2.6), which the domain model predates; the kernel imports or drafts it as its own kind"
+      stage: "a Stage the promoter applies from its signed declaration in OCI (release C), which the domain model predates; the kernel plans it as its own kind"
     homes:
       core: [block.Kinds]
       cli: "n/a: pacto block plan <kind>/<name> takes the kind as an argument and refuses an unknown one with ArgumentInvalid"
@@ -121,8 +122,6 @@ enums:
   gate-type:
     model: kinds.gate.types
     values: [policy, impact, readiness, approval, runtime, window, progressive, external, vulnerability]
-    model_only:
-      vulnerability: "n/a: the vulnerability gate is a Stage's gates.vulnerabilities over the installation's vulnerabilities settings (515-S15, orchestrator decision 2026-12-04), not a type of the gate document"
     homes:
       core: [block.KindPolicy document type]
       cli: "n/a: the type is the gate document's type field, closed by its schema (pacto block get --detail schema)"

@@ -58,7 +58,7 @@ pacto_block_plan plans these kinds; a server lists those it plans in the tool's 
 - golden-path: a template services start from, or a new service created from one (start golden_path).
 - environment-offering: an environment the platform offers, such as a temporary one, made from an offering.
 - ladder: the platform map: each environment's offerings and upstreams, the promotion ladders and their gates.
-- policy: a delivery gate a ladder names: policy, impact, readiness, approval, runtime, window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerabilities or external.
+- policy: a delivery gate a ladder names: policy, impact, readiness, approval, runtime, window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerability or external.
 - agent-access: the tools, namespaces, environments and operations an agent identity may use.
 - settings: the installation's own settings, the values its Pacto release runs with.
 - adoption: an object Flux or Argo CD applies, handed over to Pacto one step at a time.
@@ -68,6 +68,7 @@ pacto_block_plan plans these kinds; a server lists those it plans in the tool's 
 - placement: where an environment runs: a cluster member, a namespace on one, or an environment offering.
 - interface: a canonical interface: the core every adapter of it honours.
 - adapter: one implementation of a canonical interface.
+- stage: a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify).
 
 ## Prompts
 
@@ -125,4 +126,4 @@ A refusal carries its code, the input it is about (path), what happened, the clo
 - member: NotForThisCluster, RequestExpired, AmbiguousStage, OutsideAllowlist, NotAllowedHere, MemberRequestNeedsPerson, NotAMember, StageOrMembers, MemberRecorderUnknown, DigestRequired, MemberTakesNoRequests, IssuerNotAccepted, PlacementUnknown, MemberNotPlaced, NoMembers.
 - sign-in: LoginRequired, LoginNotConfigured, BearerRefused, TokenAudienceRequired, SignInLinkNeedsDashboardToken, SignInLinkReadsFleet, IdentityRequired.
 - call: ArgumentInvalid, InterfaceUnavailable, CallFailed, CursorExpired, CursorInvalid, FeedbackRateLimited, FederationCycle, FederationDepthExceeded.
-- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED, ConnectionOutputsUndeclared, WAVES_MISMATCH, EXTENSION_NOT_PORTABLE, ADAPTER_PARTIAL_COVERAGE, EXTENSION_NOT_APPLIED, OFFERING_NOT_PORTABLE, COMPOSITES_UNCHECKED.
+- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED, ConnectionOutputsUndeclared, WAVES_MISMATCH, EXTENSION_NOT_PORTABLE, ADAPTER_PARTIAL_COVERAGE, EXTENSION_NOT_APPLIED, OFFERING_NOT_PORTABLE, COMPOSITES_UNCHECKED, STAGE_UNREAD, STAGE_HAND_WRITTEN.

@@ -37,6 +37,9 @@ const (
 	// one interface. Neither is consumed: consumers reference an offering.
 	KindInterface Kind = "interface"
 	KindAdapter   Kind = "adapter"
+	// KindStage is one Stage: a service in one environment and its gates,
+	// the object the promoter applies from the Stage's signed declaration.
+	KindStage Kind = "stage"
 )
 
 // SchemaSource is where a kind's schema of truth lives, read at the exact

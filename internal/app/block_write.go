@@ -302,6 +302,8 @@ func documentRepo(c block.Change) string {
 		return gateStore(c.Registry, c.Name).repo
 	case block.KindPlacement:
 		return placementStore(c.Registry, c.Name).repo
+	case block.KindStage:
+		return stageStore(c.Registry, c.Name).repo
 	case block.KindAgentAccess:
 		return agentAccessStore(c.Registry).repo
 	case block.KindSettings:

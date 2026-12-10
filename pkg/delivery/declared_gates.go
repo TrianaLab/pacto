@@ -33,7 +33,7 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // declaredGates plans each gate block in.DeclaredGates names as a verdict
 // cited by the block: readiness, impact and runtime through the built-in
 // judges, approval as a hold the listed approvers answer (never the
-// requester), window against in.Now, vulnerabilities as pacto.vulnerabilities does,
+// requester), window against in.Now, vulnerability as pacto.vulnerabilities does,
 // progressive through the waves (WavePending waits,
 // WaveFailed asks a person to approve), and policy and external Unknown
 // until their evaluators exist. An Unknown asks a person to accept
@@ -117,7 +117,7 @@ func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate)
 		return windowVerdict(g.Values, in.Now)
 	case "progressive":
 		return progressiveVerdict(ctx, in, p, g)
-	case "vulnerabilities":
+	case "vulnerability":
 		return vulnerabilityVerdict(ctx, in, vulnerabilityGateOf(g.Values))
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")

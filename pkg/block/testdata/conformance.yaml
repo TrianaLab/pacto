@@ -900,7 +900,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: settings key not declared
-    kinds: [settings, agent-access, ladder, placement]
+    kinds: [settings, agent-access, ladder, placement, stage]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
     form: "pending: 511-S9 P15"
@@ -921,6 +921,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: stage gate out of range
+    kinds: [stage]
+    fixture: ""
+    input: "pacto block plan stage/payments-production --set spec.gates.vulnerabilities.minSeverity=severe, a severity the Stage CRD does not take"
+    form: "pending: #649 Stage gate panel"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: settings value out of range
     kinds: [settings]
     fixture: ""
@@ -933,7 +944,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: setting needs a person
-    kinds: [settings, agent-access, ladder, policy]
+    kinds: [settings, agent-access, ladder, policy, stage]
     fixture: ""
     input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
     form: "pending: 511-S9 P15"

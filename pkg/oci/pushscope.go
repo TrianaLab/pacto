@@ -40,6 +40,9 @@ const (
 	// PlacementsRepository holds the signed placements, one <placement>-<n>
 	// tag each, written through the block kernel; the promoter reads them.
 	PlacementsRepository = "pacto-placements"
+	// StagesRepository holds the signed Stages, one <stage>-<n> tag each,
+	// written through the block kernel; the promoter applies them.
+	StagesRepository = "pacto-stages"
 	// DraftsRepository holds the pending agent drafts, unsigned, one
 	// draft-<id> tag each and a draft-<id>.closed tag once a person
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that

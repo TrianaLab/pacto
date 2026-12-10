@@ -125,6 +125,15 @@ kinds:
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
     e2e: delivery-ladders.sh
+  stage:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: stage gate out of range
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the Stage the promoter applies"
+      admission: "n/a: the promoter applies the Stage with server-side apply, and the API server's own CRD validation judges it"
+      after_apply: "n/a: the promoter applies the newest declaration; the vulnerability gate it carries judges the next promote (internal/delivery TestStagesApplyFromOCI)"
+    parity: block plan <kind>[/<name>]
+    e2e: delivery-vulnerabilities.sh
   interface:
     conformance:
       check: interface core invalid

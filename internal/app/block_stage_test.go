@@ -1,0 +1,114 @@
+package app
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+func stageValues(minSeverity string) map[string]any {
+	return map[string]any{"namespace": "payments", "spec": map[string]any{"service": map[string]any{"name": "payments"},
+		"environment": "production", "applyRef": map[string]any{"name": "payments"},
+		"gates": map[string]any{"vulnerabilities": map[string]any{"minSeverity": minSeverity}}}}
+}
+
+// TestStagePlanEditsAGateAndPublishes: a Stage is a block like every other
+// installation document. A person publishes it as <name>-<n> of
+// <registry>/pacto-stages; one gate field set over the newest declaration
+// plans only that key, needs a person (an agent drafts, never publishes)
+// and publishes the next declaration; a delete publishes the empty one.
+func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
+	e := newSettingsEnv(t)
+	k := e.svc.BlockKernel()
+	run := func(bc BlockCaller, c block.Change) (block.Plan, block.Ref, error) {
+		t.Helper()
+		ctx := WithBlockCaller(t.Context(), bc)
+		c.Kind, c.Registry, c.Name = block.KindStage, e.registry, "payments-production"
+		p, err := k.PlanChange(ctx, c)
+		if err != nil || len(p.Refusals) > 0 {
+			return p, block.Ref{}, err
+		}
+		r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != ""})
+		return p, r, err
+	}
+	setCritical := block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "critical"}}}
+	if _, _, err := run(e.person, setCritical); codeOf(err) != refusal.NotFound {
+		t.Fatalf("a set on a Stage never published: %v", err)
+	}
+	if _, r, err := run(e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil ||
+		r.Version != "payments-production-1" || r.Repo != e.registry+"/"+oci.StagesRepository {
+		t.Fatalf("%+v %v", r, err)
+	}
+	p, _, err := run(e.agent, setCritical)
+	d, _ := p.Detail.(DocumentPlan)
+	if codeOf(err) != refusal.SettingNeedsPerson || !slices.Equal(d.Changed, []string{"spec.gates.vulnerabilities.minSeverity"}) || d.Base == "" {
+		t.Fatalf("an agent drafts the gate change and a person publishes it: %v %+v", err, d)
+	}
+	if _, r, err := run(e.person, setCritical); err != nil || r.Version != "payments-production-2" {
+		t.Fatalf("the person publishes the next Stage: %+v %v", r, err)
+	}
+	values, _, err := e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), "")
+	if err != nil || values == nil {
+		t.Fatalf("the newest Stage: %v %v", values, err)
+	}
+	if values["spec"].(map[string]any)["gates"].(map[string]any)["vulnerabilities"].(map[string]any)["minSeverity"] != "critical" ||
+		values["namespace"] != "payments" {
+		t.Fatalf("the newest Stage keeps the rest and carries the edit: %v %v", values, err)
+	}
+	if p, _, _ := run(e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "severe"}}}); len(p.Refusals) == 0 ||
+		p.Refusals[0].Code != refusal.ParameterOutOfRange {
+		t.Fatalf("a set is checked against the Stage document: %+v", p.Refusals)
+	}
+	if _, _, err := run(e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.startLevel": "autonomous"}}}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a set outside the gates: %v", err)
+	}
+	if _, r, err := run(e.person, block.Change{Action: block.ActionDelete}); err != nil || r.Version != "payments-production-3" {
+		t.Fatalf("a delete publishes the empty declaration: %+v %v", r, err)
+	}
+	if values, _, _ = e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), ""); len(values) != 0 {
+		t.Fatalf("the Stage is removed: %v", values)
+	}
+}
+
+// TestStagePlanSaysWhatItDoesToAHandWrittenStage: adopting a Stage
+// written by hand is a plan, never silent. A plan that reads one says the
+// promoter leaves it as it is and how to adopt it; one whose adopts names
+// its uid says publishing adopts it; one that reads no cluster says so.
+func TestStagePlanSaysWhatItDoesToAHandWrittenStage(t *testing.T) {
+	const uid = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	live := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "delivery.pacto.trianalab.io/v1", "kind": "Stage",
+		"metadata": map[string]any{"namespace": "payments", "name": "payments-production", "uid": uid}}}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{stageGVR: "StageList"}, live)
+	note := func(dyn dynamic.Interface, adopts string) block.Note {
+		t.Helper()
+		values := stageValues("high")
+		if adopts != "" {
+			values["adopts"] = adopts
+		}
+		p, err := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Objects: dyn}),
+			block.Change{Kind: block.KindStage, Name: "payments-production", Edit: &block.Edit{Values: values}})
+		if err != nil || len(p.Refusals) > 0 || len(p.Notes) != 1 {
+			t.Fatalf("%v %+v %+v", err, p.Refusals, p.Notes)
+		}
+		return p.Notes[0]
+	}
+	if n := note(dyn, ""); n.Code != refusal.StageHandWritten || n.Next != "set adopts: "+uid+" to apply this block over it" {
+		t.Fatalf("a hand-written Stage stays: %+v", n)
+	}
+	if n := note(dyn, uid); n.Code != refusal.StageHandWritten || !strings.Contains(n.Message, "publishing adopts") {
+		t.Fatalf("adopts names its uid: %+v", n)
+	}
+	if n := note(nil, ""); n.Code != refusal.StageUnread {
+		t.Fatalf("no cluster read: %+v", n)
+	}
+}

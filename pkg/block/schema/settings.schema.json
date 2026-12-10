@@ -983,10 +983,11 @@
                     "catalog",
                     "placement",
                     "interface",
-                    "adapter"
+                    "adapter",
+                    "stage"
                   ]
                 },
-                "maxItems": 16,
+                "maxItems": 17,
                 "type": "array",
                 "uniqueItems": true
               }
