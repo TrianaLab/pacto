@@ -91,7 +91,7 @@
 </script>
 
 {#snippet head(t: string, sub: string)}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
-<div class="envp" data-envp={id}>
+<div class="envp" data-envp={id} aria-busy={!M && !X && id !== 'temporary' ? 'true' : undefined}>
 <!-- one heading for every state, so the dialog's focus stays on it while the platform map is read -->
 {@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? `${T.length}` : r ? `Environment · ${plural(r.envs.length, 'target')}` : 'Environment')}
 {#if id === 'temporary'}
