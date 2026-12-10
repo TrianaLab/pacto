@@ -79,7 +79,10 @@ type demoDelivery struct {
 	// provisionRefused are the refused provisions the cluster's records
 	// hold (source_provisioning.go).
 	provisionRefused []dashboard.ProvisionRefusal
-	n                int
+	// locked are the narrative bundles' revisions a Stage runs, by artifact
+	// digest (flagship, source_delivery_org.go); written before the tab serves.
+	locked map[string]delivery.Revision
+	n      int
 	// rolled counts the versions rolloutService published; rollLater runs
 	// each of its steps (source_delivery_rollout.go).
 	rolled    int
@@ -1603,7 +1606,10 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 }
 
 func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, digest string) delivery.Revision {
-	r, ok := orgRevision(st.Spec.Service.Name, digest) // the organization's (source_delivery_org.go)
+	r, ok := d.locked[digest]
+	if !ok {
+		r, ok = orgRevision(st.Spec.Service.Name, digest) // the organization's (source_delivery_org.go)
+	}
 	if !ok {
 		r, ok = selfRevision(st.Spec.Service.Name, digest)
 	}

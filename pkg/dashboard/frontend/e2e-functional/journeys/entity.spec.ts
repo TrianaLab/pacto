@@ -158,9 +158,17 @@ test.describe('UC-SERVICE', () => {
     }
   });
   test('[UC-SERVICE] edge: a service no Stage delivers draws its ladder from where it runs, says so, and never counts 0 environments', async ({ page }) => {
-    await open(page, `#/services/${SVC}`);
+    // a service with a target in an environment and no Stage, picked from the API (payments-service has Stages)
+    await open(page, '#/');
+    const env = await api(page, 'GET', '/api/delivery/environments?limit=200');
+    const staged = new Set(((env.body?.environments ?? []) as { service?: string }[]).map((r) => r.service));
+    const tg = await api(page, 'GET', '/api/fleet/entities?kinds=target&environment=production&limit=200');
+    const svc = ((tg.body?.entities ?? []) as { parentService?: string }[])
+      .map((t) => decodeURIComponent(t.parentService ?? '').split('/').pop() ?? '').find((n) => n && !staged.has(n));
+    expect(svc, 'the demo runs a service no Stage delivers').toBeTruthy();
+    await open(page, `#/services/${encodeURIComponent(svc!)}`);
     const lad = view(page).locator('.svc-lad');
-    await expect(lad).toContainText(`No Stage delivers ${SVC}`);
+    await expect(lad).toContainText(`No Stage delivers ${svc}`);
     await expect(lad.locator('[data-rung] a').first(), 'each rung opens its target').toHaveAttribute('href', /^#\/targets\//);
     await expect(view(page).locator('#s-envs summary'), 'Environments counts where it runs').toContainText(/\d+ observed/);
     await expect(view(page).locator('#s-envs summary')).not.toContainText(/^\s*Environments\s*0\b/);

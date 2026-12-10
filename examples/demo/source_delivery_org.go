@@ -154,6 +154,30 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	return w
 }
 
+// flagship gives payments-service, the narrative's flagship, its Stages in
+// test and prod: they run 2.1.3, the version its targets report, so its page
+// draws the ladder from Stages, with production's gates on the step into it.
+// src is the narrative's bundles, whose 2.1.3 revision Describe reads.
+func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
+	const svc, version = "payments-service", "2.1.3"
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	defer d.changed()
+	e := src.byName[svc][version]
+	rev := delivery.Revision{Digest: "sha256:" + e.hash, ContractRef: demoRegistry + svc + "@sha256:" + e.hash, Bundle: e.bundle}
+	if d.locked == nil {
+		d.locked = map[string]delivery.Revision{}
+	}
+	d.locked[rev.Digest] = rev
+	for _, env := range []string{story.Test, story.Prod} {
+		st := newStage(svc, env)
+		st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+		st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
+		st.Status.Pointer, st.Status.Verified, st.Status.Offered = rev.Digest, []string{rev.Digest}, []string{rev.Digest}
+		d.stages = append(d.stages, st)
+	}
+}
+
 // stage is the Stage of s in env.
 func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
 

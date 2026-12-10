@@ -1447,3 +1447,21 @@ func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
 		t.Fatalf("%s %q", o.Status.Phase, o.Status.Question)
 	}
 }
+
+// TestDemoFlagshipStages: payments-service runs through Stages in test and
+// prod, each reading 2.1.3 from the narrative's bundle, and prod's Stage
+// judges each release, so the service's ladder has a gate into production.
+func TestDemoFlagshipStages(t *testing.T) {
+	src, _ := demoNarrativeFleet(t)
+	d, h := demoServer(t)
+	d.flagship(src, time.Now())
+	rows := environments(t, h, "payments-service")
+	for _, env := range []string{story.Test, story.Prod} {
+		if r := rowOf(t, rows, env, "payments-service"); r.Version != "2.1.3" {
+			t.Errorf("%s version = %q, want 2.1.3", env, r.Version)
+		}
+	}
+	if st := d.stage(story.Prod, "payments-service"); st.Spec.Gates.Verify.Window == "" {
+		t.Errorf("prod gates = %+v", st.Spec.Gates)
+	}
+}
