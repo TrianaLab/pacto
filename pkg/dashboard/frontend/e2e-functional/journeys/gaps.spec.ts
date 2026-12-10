@@ -289,15 +289,17 @@ test.describe('UC-SETTINGS', () => {
     await open(page, '#/settings');
     // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
     await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
-    await btn(view(page), /^Revoke .* scope$/).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await open(page, '#/settings');
     await navigates(page, () => view(page).getByRole('link', { name: /New .* access/ }).click({ timeout: 3000 }));
     await open(page, '#/settings');
     const bg = view(page).locator('#breakglass');
-    await selects(bg.getByRole('combobox', { name: 'Agent identity' }));
-    await selects(bg.getByRole('combobox', { name: /^For$/ }));
-    await edits(fld(bg, /^Reason/), 'incident e2e');
-    await expect(btn(bg, /^Request break-glass/), 'Request break-glass').toBeEnabled({ timeout: 3000 });
+    // one break-glass request flow: the service's Ops operation; Settings keeps the open grants and links there (#600 M15l P1)
+    await expect(bg.getByRole('button', { name: /^Request break-glass/ }), 'no second request form').toHaveCount(0);
+    await expect(bg.locator('[data-bg-where] a')).toHaveAttribute('href', '#/services');
+    // connecting a system is a data source; Settings › Integrations only turns Pacto's reads on and links there (P2)
+    await expect(view(page).locator('details[data-sg="integrations"] .set-own a')).toHaveAttribute('href', '#/sources');
+    await expect(view(page).locator('[data-skey="dashboard.backstage.url"]')).toHaveCount(0);
     await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
@@ -320,7 +322,10 @@ test.describe('UC-REPO-BADGE', () => {
     await expect(view(page).locator('#r-runs .pager')).toContainText('page 2 of');
     // the Badges fold opens closed; the demo opts the payments team's services in, so it reads on
     await view(page).locator('#r-badges summary').click();
-    await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible();
+    // who may show a badge is the dashboard.badges setting: the fold links there instead of a toggle (#600 M15l P11)
+    await expect(view(page).locator('#r-badges a[data-badgeset]')).toHaveAttribute('href', '#/settings?q=dashboard.badges');
+    // the CI step is one instruction (pacto ci init) and CI publisher trust is linked by its own name (P12)
+    await expect(view(page).locator('#r-ci a', { hasText: 'Connect CI publisher trust' })).toHaveAttribute('href', '#/sources/connect?kind=ci&step=2');
     await btn(view(page), /^Copy https:/).click({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
@@ -471,6 +476,13 @@ test.describe('UC-SHARE-CATALOG', () => {
     await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
   });
 });
+test.describe('UC-CONNECT-SOURCE', () => {
+  test('[UC-CONNECT-SOURCE] edge: the create chooser names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+    await open(page, '#/build/new?step=1');
+    await expect(view(page).getByRole('link', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
+    await expect(view(page)).not.toContainText('four short steps');
+  });
+});
 test.describe('UC-WELCOME', () => {
   test('[UC-WELCOME] edge: first run offers Use Production gate, which opens the gate', async ({ page }) => {
     await open(page, '#/welcome');
@@ -479,5 +491,10 @@ test.describe('UC-WELCOME', () => {
     await expect(use, 'the production gate is offered').toBeVisible({ timeout: 3000 });
     await navigates(page, () => use.click({ timeout: 3000 }));
     expect(pageErrors(page)).toEqual([]);
+  });
+  test('[UC-WELCOME] edge: Propose changes agent access starts the agent access form at that level (#600 M15l P9)', async ({ page }) => {
+    await open(page, '#/welcome');
+    const use = view(page).getByRole('link', { name: 'Use Propose changes agent access' });
+    await expect(use).toHaveAttribute('href', '#/build/new?goal=agent&step=1&mode=propose');
   });
 });

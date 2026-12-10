@@ -29,6 +29,19 @@ describe('agent drafts in Needs you', () => {
     expect(n.ev).toMatch(/2 more drafts you may not see$/);
   });
 
+  it('links each draft to the page that owns its kind and lists it there, never a page without it (#600 M15l P10)', async () => {
+    const { draftHref, draftKindsAt } = await import('./drafts.ts');
+    expect(draftHref({ kind: 'settings', name: 'pacto-settings' })).toBe('#/settings');
+    expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings?open=set-agents');
+    expect(draftHref({ kind: 'source', name: 'argo' })).toBe('#/sources');
+    expect(draftHref({ kind: 'policy', name: 'prod-gate' })).toBe('#/build');
+    expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/golden-paths/web');
+    expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/delivery');
+    expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
+    expect(draftKindsAt('#/sources')).toEqual(['source']);
+    expect(draftKindsAt('#/build')).toEqual(expect.arrayContaining(['policy', 'ladder', 'placement']));
+  });
+
   it('shows nothing when the drafts are unread: unknown is never "none pending" and never a row', () => {
     expect(draftNeeds(null)).toEqual([]);
   });

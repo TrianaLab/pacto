@@ -7,6 +7,7 @@
   // POST /api/block/publish. A kind the kernel does not plan yet answers its refusal, shown as it comes.
   import { untrack } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import DraftsHere from '../../kit/DraftsHere.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
   import { ladderScene } from '../../iso/scenes.ts';
@@ -144,8 +145,8 @@
     ...map.gates.map((g) => ({ n: GATE_N[g.type] ?? g.type, gt: 'Gates and policies', gives: `${g.label !== g.type ? g.label + ' · ' : ''}holds changes on ${plural(g.steps, 'promotion step')}`, h: mFHref('gb:' + g.type) })),
     // the named reasons a gate refuses, each with its fix: the refusal codes the Stages' gates answer
     { n: 'Refusal catalog', gt: 'Gates and policies', gives: 'named reasons a gate refuses, with the fix for each', h: '#/delivery/stages' },
-    { n: 'Read-only scope', gt: 'Agent access', gives: 'agents read the contract map, impact and checks', h: '#/build/new?goal=agent&step=1' },
-    { n: 'Authoring scope', gt: 'Agent access', gives: 'agents draft contracts and build blocks; people approve and sign', h: '#/build/new?goal=agent&step=1' },
+    // the agent access documents live in Settings › Agents: a row opens them there, a level starts the form preset to it
+    { n: 'Agent access', gt: 'Agent access', gives: 'which agent identities may read or propose changes, one document per set of identities', h: '#/settings?open=set-agents' },
     ...(ints ?? []).map((x) => ({ n: x.name, gt: 'Integrations', gives: x.usedFor.join(', ') || 'detected at install', h: '#/sources' })),
   ] : []);
   let lq = $state(untrack(() => route.query.get('lq') ?? ''));
@@ -188,6 +189,7 @@
 <PageHeader title="Your platform" {n}>
   {#snippet actions()}<CreateMenu /><span class="seg vc-switch" role="group" aria-label="Builder view, Alt+C switches" title="Alt+C switches"><button type="button" data-vc="visual" aria-pressed={!code} onclick={() => go({ mode: '' })}>Visual</button><button type="button" data-vc="code" aria-pressed={code} onclick={() => go({ mode: 'code' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><AgentPrompt {spec} />{/snippet}
 </PageHeader>
+<DraftsHere page="#/build" />
 <p class="purpose">Where platform engineers create and arrange every kind: offerings, golden paths, environments, ladders and gates. Stations are environments, lines are ladders; drag an offering onto a station to make it available there.</p>
 <SelfBanner />
 <svelte:window onkeydown={delKey} />
@@ -219,7 +221,7 @@
           {#if gseg}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Gates on the way into {gseg.b} <span class="more">{gseg.l?.name ?? gseg.lid} · {gseg.a} → {gseg.b}</span></h3>
             <ul class="rows mt-cgates">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{gateWords(g)}</span></span><span class="s"><span class="more">would hold {gateHeld(g, gseg.l!, gseg.a, gseg.b)}</span></span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
             {@const here = gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : []}{@const other = (map?.gates ?? []).filter((g) => !here.some((x) => x.type === g.type))}{@const key = `${gseg.lid}|${gseg.a}>${gseg.b}`}
-            <div class="mt-add"><label class="fld"><span>Add a gate</span><select data-gsel={key} value={gSel || other[0]?.type || (map?.gates ?? [])[0]?.type || ''} onchange={(e) => (gSel = e.currentTarget.value)}>{#each map?.gates ?? [] as g (g.type)}{@const ex = here.some((x) => x.type === g.type)}<option value={g.type}>{g.type}{g.label !== g.type ? ` · ${g.label}` : ''}{ex ? ' (already on this step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-gadd={key} onclick={() => attach(gSel || other[0]?.type || (map?.gates ?? [])[0]?.type, gseg.lid, `${gseg.a}>${gseg.b}`)}>+ Add gate</button><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>{#if here.length}<p class="more mt-onstep">One gate per type on each step: {here.map((x) => x.type).join(', ')} {here.length === 1 ? 'is' : 'are'} already here.</p>{/if}<p class="mp-ref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
+            <div class="mt-add"><label class="fld"><span>Add a gate</span><select data-gsel={key} value={gSel || other[0]?.type || (map?.gates ?? [])[0]?.type || ''} onchange={(e) => (gSel = e.currentTarget.value)}>{#each map?.gates ?? [] as g (g.type)}{@const ex = here.some((x) => x.type === g.type)}<option value={g.type}>{g.type}{g.label !== g.type ? ` · ${g.label}` : ''}{ex ? ' (already on this step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-gadd={key} onclick={() => attach(gSel || other[0]?.type || (map?.gates ?? [])[0]?.type, gseg.lid, `${gseg.a}>${gseg.b}`)}>+ Add gate</button><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>{#if here.length}<p class="more mt-onstep">One gate per type on each step: {here.map((x) => x.type).join(', ')} {here.length === 1 ? 'is' : 'are'} already here.</p>{/if}<p class="mp-ref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">Unsaved changes, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
           {:else if gb}<GateDialog place="card" X={{ rungs: M!.rungs, ladders: M!.ladders, toks: [], flat: false }} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0, ...(f.a.slice(3) !== gb.type ? { block: f.a.slice(3) } : {}) }} />{@render agent()}<AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
           {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />{@render agent()}
           {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />{@render agent()}
@@ -231,7 +233,7 @@
         <details class="mp-shelf"><summary><b>Golden paths</b> <span class="more">{golden.length} · bundle offerings for new services</span></summary><ul class="mp-gps">{#each golden as g (g.key)}<li class="mp-gp" class:inf={g.prov === 'inferred'}><span class="mp-gph"><a class="mp-gpn" href="#/golden-paths/{encodeURIComponent(g.n)}"><b>{g.n}</b></a>{#if g.prov === 'inferred'} <span class="tag dash">inferred</span>{/if}</span>{#if g.prov === 'declared'}{@const B = bundles[g.key]}<ul class="pe-chips">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><span>{b.offering}</span><button type="button" aria-label="Remove {b.offering} from {g.n}" onclick={() => dm?.open(bundleDel(g.n, b))}>×</button></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}{/if}</li>{:else}<li class="more">{cat ? 'No golden path is published yet.' : 'Golden paths unknown: Pacto could not read the catalog.'}</li>{/each}</ul></details>
       {/if}
       <div id="cv-live" class="visually-hidden" aria-live="polite">{published ? `Published ${published}` : ''}</div>
-      <ol class="cv-life" aria-label="Lifecycle"><li aria-current={published ? undefined : 'step'}>Draft</li><li><a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a></li><li aria-current={published ? 'step' : undefined}>{#if published}Published ✓{:else if plan?.intentDigest && !errs.length}<a href={withQ(pathOf(), { cv: 'impact' })}>Publish</a>{:else}<span aria-disabled="true" title={errs.map((e) => e.code).join(', ') || 'Preview the impact first'}>Publish</span>{/if}</li></ol>
+      <ol class="cv-life" aria-label="Lifecycle"><li aria-current={published ? undefined : 'step'}>Unsaved changes</li><li><a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a></li><li aria-current={published ? 'step' : undefined}>{#if published}Published ✓{:else if plan?.intentDigest && !errs.length}<a href={withQ(pathOf(), { cv: 'impact' })}>Publish</a>{:else}<span aria-disabled="true" title={errs.map((e) => e.code).join(', ') || 'Preview the impact first'}>Publish</span>{/if}</li></ol>
       {#if impact}<section class="card cv-imp" aria-labelledby="cvi-h"><h3 id="cvi-h" class="h4">Preview the impact</h3>
         {#if busy}<p class="more">Planning the map…</p>
         {:else if published}<p class="res ok"><span class="g g-ok" aria-hidden="true">✓</span> Published {published}. No Git commit.</p>
@@ -254,5 +256,5 @@
   </aside>
 </div>
 <DelMenu items={[]} bind:this={dm} />
-<AgentLine tools={['pacto_block_list', 'pacto_block_plan', 'pacto_block_publish']} note="the same builder over MCP; publishing needs the authoring scope" />
+<AgentLine tools={['pacto_block_list', 'pacto_block_plan', 'pacto_block_publish']} note="the same builder over MCP; publishing needs agent access that proposes changes" />
 <p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a> · <a href="#/welcome">everything Pacto found</a></p>

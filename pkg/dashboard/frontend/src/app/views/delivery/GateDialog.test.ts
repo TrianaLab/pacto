@@ -21,14 +21,15 @@ const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod
     segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
 const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
 
-const open = async (type: string) => {
+const open = async (type: string, env: typeof ENV = ENV) => {
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
   // Remove plans the whole published map the Build read gives (readMap), never the page's narrowed view
-  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
-  apps.push(mount(AreaPage, { target: g, props: { pages, route: at('#/build/environments'), map } }));
+  location.hash = '#/build/environments';
+  apps.push(mount(AreaPage, { target: g, props: { pages, route: at('#/build/environments'), map: env === ENV ? map : mapOf(env as never) as NonNullable<PlatformMap> } }));
   await settle();
   g.querySelector<HTMLButtonElement>(`[data-gate^="prod|${type}|"]`)!.click();
   await settle();
@@ -42,7 +43,8 @@ describe('a gate on a step', () => {
     expect(edit.textContent).toBe('Edit gate');
     edit.click();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-gate')!)).toEqual({ name: 'readiness', edit: 'readiness', seg: 'prod', segLad: 'web', rules: [{ t: 'readiness', min: 80 }] });
-    expect(location.hash).toBe('#/build/new?goal=gate&step=2');
+    // the address names the gate edited and the page to return to, never only the session (#600 M15l P8)
+    expect(location.hash).toBe('#/build/new?goal=gate&step=2&edit=readiness&back=%23%2Fbuild%2Fenvironments');
   });
 
   it('removes the gate from the step, then deletes the gate block no step names', async () => {
@@ -68,6 +70,18 @@ describe('a gate on a step', () => {
     expect(dlg.querySelector('[data-gedit]')).toBeNull();
     expect(dlg.querySelector('[data-del]')).toBeNull();
     expect(dlg.textContent).toContain('no gate block sets it');
+  });
+
+  it('gives the vulnerability gate one place to change it, never a loop through Settings (#600 M15l P5)', async () => {
+    const env = structuredClone(ENV);
+    env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1 });
+    {
+      const dlg = await open('vuln', env);
+      expect([...dlg.querySelectorAll('a')].map((a) => a.textContent)).not.toContain('Edit threshold');
+      expect(dlg.querySelector('a[href^="#/settings"]')).toBeNull();
+      expect(dlg.querySelector('[data-gedit]')).toBeNull();
+      expect(dlg.textContent).toContain('spec.gates.vulnerabilities: change them in the service\'s delivery declaration');
+    }
   });
 });
 

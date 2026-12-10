@@ -31,18 +31,17 @@ export const SETG: SetGroup[] = [
   { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/environments', link: 'Edit them in Build › Environments' }, items: [
     { key: 'delivery.enabled', label: 'Delivery', help: 'Pacto promotes verified changes through the Stages you declare.' },
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
-  { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Where a vulnerability gate sits belongs to the platform map: each Stage sets its own.', href: '#/build', link: 'The gates on the Build map' }, items: [
+  { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage sets its own vulnerability gate (minSeverity and maxScanAge) in the service\'s delivery declaration; this group lists where they sit.', href: '#/build/environments', link: 'The gates on the platform map' }, items: [
     { key: 'delivery.admissionPolicies.enabled', label: 'Admission policies', help: 'The cluster refuses a workload change that skips its Stage.' },
     { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' }] },
   { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed under Agents below.', href: '#/build/new?goal=agent&step=1', link: 'New agent access' }, items: [
     { key: 'dashboard.mcp.enabled', label: 'MCP server', help: 'The dashboard serves MCP at /mcp with the same sign-in.' },
     { key: 'delivery.identities.agentGroups', label: 'Agent groups', help: 'The groups whose members Pacto treats as agents: they write drafts and a person signs.' }] },
-  { k: 'integrations', t: 'Integrations', q: 'What Pacto builds on', items: [
+  // Connecting a system (its endpoint and its credentials) is a data source; these switches only turn Pacto's own reads on
+  { k: 'integrations', t: 'Integrations', q: 'What Pacto builds on', own: { text: 'These switches turn Pacto\'s reads on. Connecting each system, its endpoint and its credentials, happens in Data sources.', href: '#/sources', link: 'Open in Data sources' }, items: [
     { key: 'delivery.argocd.enabled', label: 'Argo CD', help: 'Read Applications; Stage placements can render as Applications. auto turns it on when Argo CD is installed.' },
     { key: 'delivery.flux.enabled', label: 'Flux', help: 'Read HelmReleases and Kustomizations; a Stage can drive one. auto turns it on when Flux is installed.' },
     { key: 'crossplane.offerings.enabled', label: 'Crossplane', help: 'Offerings render as claims; XRDs are found at install.' },
-    { key: 'dashboard.backstage.url', label: 'Backstage', help: 'Entity pages link to this catalog.' },
-    { key: 'dashboard.backstage.tokenSecret.name', label: 'Backstage token', help: 'The Secret that holds the token; the value never shows here.', secret: true },
     { key: 'controller.cloudInventory', label: 'Cloud inventory', help: 'Read managed services from this cloud. Off: managed resources show Unknown.' }] },
   { k: 'owners', t: 'Owner policy and badges', q: 'Ownership rules and what badges show', items: [
     { key: 'delivery.identities.requireOwnerTeam', label: 'Every service names an owner team', help: 'A promotion of a service with no owner team is refused.' },

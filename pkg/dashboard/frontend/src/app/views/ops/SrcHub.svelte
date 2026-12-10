@@ -7,6 +7,7 @@
   // nothing as you answers PersonSigningUnavailable and the command to run instead.
   import Tabs from '../../kit/Tabs.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import DraftsHere from '../../kit/DraftsHere.svelte';
   import Drawer from '../../kit/Drawer.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from '../../kit/Sw.svelte';
@@ -40,6 +41,7 @@
   $effect(() => { void f; iq = ''; });
   const instHits = (k: SrcKind) => { const q = iq.trim().toLowerCase(); return q ? k.I.filter((x) => `${x.n} ${x.ep} ${x.scope.join(' ')}`.toLowerCase().includes(q)) : k.I; };
   const editOf = (id: string) => { const o = sourceOf(src, id); return o ? sourceEditHref(o.s) : ''; };
+  const delOf = (id: string) => sourceDel(id, sourceOf(src, id)?.s.kind);
   const byId = $derived(Object.fromEntries(K.map((k) => [k.id, k])));
   const conn = $derived(srcConnected(K));
   const CL = $derived(src.clusters);
@@ -131,15 +133,18 @@
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(4)} <span class="more">child installation, read-only</span></h2>
       {#if x}<dl class="kv"><dt>state</dt><dd><Sw status={x.st === 'ok' ? 'ok' : 'unknown'} word={x.st === 'ok' ? 'read-only, federated' : 'Unknown'} /></dd>{#if x.ep}<dt>endpoint</dt><dd class="mono">{x.ep}</dd>{/if}<dt>last read</dt><dd>{x.read ? ago(x.read) : 'Unknown'}</dd>{#if x.why}<dt>why</dt><dd>{x.why}</dd>{/if}</dl>
       {:else}<p class="more">Pacto reads no installation called {f.slice(4)}.</p>{/if}
-      <div class="actions"><a class="btn" href="#/sources/connect?kind=pacto&step=2">Fix the connection</a></div>
+      <!-- one card per child installation: Edit and Disconnect replan or delete its own source block, as its row does -->
+      {@const ed = x?.src ? editOf(x.src) : ''}<div class="actions">{#if ed}<a class="btn" data-fededit="1" href={ed}>Fix the connection</a>{/if}{#if x?.src}<DelMenu items={[delOf(x.src)]} />{:else}<a class="btn" href="#/sources/connect?kind=pacto&step=2">Connect it</a>{/if}</div>
     {:else if f === 'core'}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">Pacto <span class="more">hub {CL?.hub.name || ''}</span></h2><p class="more">pacto-evidence receives and verifies evidence and keeps nothing itself; the registry stores it as referrers.</p>
     {:else if byId[f]}{@const k = byId[f]}{@const A = srcAgg(k)}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{srcTitle(k)} <span class="more">{k.g}</span></h2>
       <p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read}{' · '}newest read {ago(A.read)}{/if}</p>
+        {#if ['argocd', 'flux', 'crossplane', 'backstage', 'cloud'].includes(k.id)}<p class="more" data-srcset={k.id}>Pacto's controller reads it while its switch in Settings is on. <a href="#/settings?open=integrations">Integrations in Settings</a></p>{/if}
+        {#if k.id === 'ci'}<p class="more" data-srcset="ci">A repository writes its CI step with <span class="mono">pacto ci init</span>; the publishers Pacto trusts for blocks and producers are Settings values. <a href="#/settings?q=publishers">Trusted publishers in Settings</a></p>{/if}
         {#if k.id === 'oci'}<p class="more">Evidence is stored here as referrers; pacto-evidence receives and verifies it and keeps nothing itself. <a href="#/audit">Open the audit log</a></p>{/if}
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
-        {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[sourceDel(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
+        {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[delOf(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
         {#if k.id === 'crossplane'}<Producers bare={xpBare} />{/if}
     {/if}
@@ -149,6 +154,7 @@
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the second action group: What Pacto found at install sits on its own line -->
 <PageHeader title="Data sources" n="{conn} of {plural(K.length, 'kind')} connected{frame.sources ? ` · ${frame.sources.current} of ${frame.sources.total} sources current` : ''}" asOf={src.providers.meta.asOf} {actions} purpose="Where this knowledge comes from.">{#snippet actions2()}<a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}</PageHeader>
+<DraftsHere page="#/sources" />
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}

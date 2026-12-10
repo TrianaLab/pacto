@@ -260,7 +260,7 @@ test.describe('CRUD: settings rows', () => {
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
     await open(page, '#/settings');
-    const row = view(page).locator('li.src-i').filter({ hasText: 'Read-only scope' });
+    const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('summary[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
     const dlg = page.getByRole('dialog');

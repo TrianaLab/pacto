@@ -240,7 +240,7 @@ usecases:
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
     routes: [settings]
-    actions: [Reset overrides to default, Adopt live, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
+    actions: [Reset overrides to default, Adopt live, Add to default approvers, Download the chart, Revoke agent access authoring, + New agent access]
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]
@@ -258,19 +258,19 @@ usecases:
     stories: [515-S15]
     docs: [Access and security]
   - id: UC-REPO-BADGE
-    title: See which repositories run Pacto in CI, the caller version and last plan, and turn badges on or off
+    title: See which repositories run Pacto in CI, the caller version and last plan, and who may show badges
     kind: write
     routes: [repository]
-    actions: [Turn badges off]
+    actions: [Change who may show badges]
     sections: ['Repositories:']
     cli: [pacto ci init, pacto ci comment, pacto fleet repositories]
     stories: [508-S8, 508-S9, 515-S13a]
     docs: [Check a change in CI]
   - id: UC-WELCOME
-    title: First run - choose the production gate and authoring scope, copy the setup, find where the platform lives
+    title: First run - choose the production gate and agent access that proposes changes, copy the setup, find where the platform lives
     kind: write
     routes: [welcome]
-    actions: [Use Production gate, Use Authoring scope, Copy as Markdown, Where your platform lives]
+    actions: [Use Production gate, Use Propose changes agent access, Copy as Markdown, Where your platform lives]
     sections: ['First run', 'Overview leads with the platform']
     stories: [510-S8, 515-S2]
     docs: [Install and upgrade]

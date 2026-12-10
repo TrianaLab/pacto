@@ -88,3 +88,12 @@ it('says the producers are unknown when Pacto could not list them', async () => 
   apps.push(mount(Producers, { target: g })); await settle();
   expect(g.textContent).toContain('The producers Pacto installs are unknown: registry down.');
 });
+
+it('sends a missing trusted publisher to the Settings rows that hold it, never the bare page (#600 M15l P14)', async () => {
+  mocks();
+  const g = frame();
+  apps.push(mount(Producers, { target: g })); await settle();
+  const links = [...g.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => a.textContent === 'Add a trusted publisher in Settings');
+  expect(links.length).toBeGreaterThan(0);
+  expect(links.every((a) => a.getAttribute('href') === '#/settings?q=publishers')).toBe(true);
+});

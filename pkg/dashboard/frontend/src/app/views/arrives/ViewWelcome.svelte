@@ -50,7 +50,7 @@
   const sug = $derived<[id: string, t: string, pay: string, use: string, href: string, kind: string][]>([
     ...(offer ? [[offer.n, `Offer ${offer.n} to your teams`, 'Teams request it with closed parameters through a plan; no ticket', offer.n, cfHref('offer', 1) + '&use=' + encodeURIComponent(offer.n), 'offering'] as [string, string, string, string, string, string]] : []),
     ['prod-gate', 'Put a gate on production', breakText, 'Production gate', cfHref('gate', 1), 'policy'],
-    ['mcp-author', 'Let agents build through Pacto', 'Agents read the contract map and draft blocks under their own identity; people approve', 'Authoring scope', cfHref('agent', 1), 'agent-access'],
+    ['mcp-author', 'Let agents build through Pacto', 'Agents read the contract map and draft blocks under their own identity; people approve', 'Propose changes agent access', cfHref('agent', 1, { mode: 'propose' }), 'agent-access'],
   ]);
   const sugSpec = (t: string, kind: string, name: string) => promptOf({ kind, name, goal: t, cmd: `pacto block plan ${kind}`, mcp: 'pacto_block_plan', steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Show who it affects.', 'Stop before publishing: a person publishes it.'] });
 

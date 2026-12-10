@@ -27,7 +27,8 @@ const SIG: Record<string, RegExp> = {
   producer: /data-predit|'Delete producer'/,
   'cluster-member': /data-clact=/,
   catalog: /data-catedit/,
-  operation: /data-askagain|D\.withdraw/,
+  // a break-glass request is a day-2 operation: its one request form is the service's Ops (#600 M15l P1)
+  operation: /data-askagain|D\.withdraw|data-bg-req|Request break-glass</,
   'declaration-draft': /data-draftedit/,
   owner: /data-owedit/,
   'notification-route': /data-owadd|data-owrm/,

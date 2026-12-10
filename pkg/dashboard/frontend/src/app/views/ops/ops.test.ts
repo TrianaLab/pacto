@@ -221,6 +221,19 @@ describe('Source page', async () => {
     expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
     expect(sourceEditHref({ id: 'x', kind: 'unheard-of' })).toBe('');
   });
+  it('edits and disconnects a child installation by its source block name, its endpoint read from the block (#600 M15l P3)', async () => {
+    const { sourceEditHref, sourceDel, sourceBlockName, sourceQueryOf } = await import('./ops.ts');
+    expect(sourceBlockName('pacto-installation:labs', 'pacto-installation')).toBe('labs');
+    expect(sourceBlockName('mesh-a', 'mesh')).toBe('mesh-a');
+    expect(sourceEditHref({ id: 'pacto-installation:labs', kind: 'pacto-installation' })).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(sourceDel('pacto-installation:labs', 'pacto-installation').change).toEqual({ kind: 'source', name: 'labs', action: 'delete' });
+    const q = new URLSearchParams('kind=pacto&step=2&name=labs&edit=1');
+    expect(sourceQueryOf('pacto', { type: 'pacto-installation', url: 'https://labs.example', token: { secretKeyRef: { name: 'fed', key: 'token' } } }, q)).toEqual({ ep: 'https://labs.example', secret: 'fed/token' });
+    expect(sourceQueryOf('cloud', { type: 'cloud-inventory', provider: 'aws', account: '1234' }, q)).toEqual({ ep: 'aws:1234' });
+    expect(sourceQueryOf('pacto', { url: 'https://labs.example' }, new URLSearchParams('ep=https://typed.example'))).toEqual({});
+    // a source with no pinned reference shows no endpoint, never its kind in its place
+    expect(srcModel({ providers: { meta: { sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable' }] } }, sources: [], clusters: null, caps: null } as never).find((k) => k.id === 'pacto')!.I[0].ep).toBe('');
+  });
   it('refuses an endpoint Pacto cannot read with its code', () => {
     expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
     expect(connectCheck('')?.code).toBe('ParameterRequired');
@@ -244,6 +257,27 @@ describe('Source page', async () => {
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
     expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
     expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
+  });
+});
+
+describe('a child installation card', async () => {
+  const { default: SrcHub } = await import('./SrcHub.svelte');
+  const { default: FedSection } = await import('../home/FedSection.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable', revisionCount: 0, targetCount: 0, error: { message: 'no answer' } }] }, providers: [] }, sources: [], clusters: null, caps: null } as never;
+  it('fixes and disconnects the one card of a child installation by its source block, its endpoint never the kind (#600 M15l P3)', () => {
+    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/sources?focus=src:fed:labs') } });
+    flushSync();
+    const card = document.querySelector('.mt-card')!;
+    expect(card.querySelector('[data-fededit]')!.getAttribute('href')).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(card.querySelector('[data-del="source:pacto-installation:labs"]')!.textContent).toBe('Disconnect');
+    expect(card.textContent).not.toContain('endpoint');
+  });
+  it('links each child installation on Home to that card', () => {
+    app = mount(FedSection, { target: document.body, props: { map: { groups: [], match: { percent: 90 } } as never, name: 'hub', group: 'domain', kids: [{ name: 'labs', ok: false, total: 0, asOf: '', doms: [] }] } });
+    flushSync();
+    expect(document.querySelector('[data-fedcard="labs"]')!.getAttribute('href')).toBe('#/sources?focus=src%3Afed%3Alabs');
   });
 });
 
