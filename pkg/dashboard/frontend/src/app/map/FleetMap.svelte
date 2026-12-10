@@ -10,7 +10,7 @@
   import QSuggest from './QSuggest.svelte';
   import MeQueueHTML from './MeQueueHTML.svelte';
   import { fleetScene, neighbourhood, drawnGroups } from '../iso/scenes.ts';
-  import { scene, type INode } from '../iso/geo.ts';
+  import { scene, type INode, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
   import { problemsOf, itemPk, readAttention, readDecisions, type Decision } from '../data/api/home.ts';
@@ -27,8 +27,11 @@
   // service page's service, the view's focus on arrival. gaps: Home's Gaps mode. head: what the page shows between the
   // controls and the drawing (Home's mode bar and summary).
   // store: the shared fleet store (a test passes its own)
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; decisions?: Decision[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet };
-  let { store = fleetStore, scope = {}, items = null, decisions, done = null, fs = false, svc = null, gaps = null, head }: Props = $props();
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; decisions?: Decision[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet };
+  // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
+  // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
+  type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
+  let { store = fleetStore, scope = {}, items = null, decisions, done = null, fs = false, svc = null, revision = null, gaps = null, head }: Props = $props();
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -99,7 +102,11 @@
   }
   const mode = $derived(gaps ? { kind: 'gaps' as const, gaps } : sec ? { kind: 'security' as const } : only ? { kind: 'problems' as const } : null);
   const build = (o: { far: boolean }) => {
-    if (S) return neighbourhood(S, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain' });
+    if (S) {
+      const mine = revision && svc && S.name === svc.name ? revision : null;
+      const sc = neighbourhood(S, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
+      return mine?.note ? { ...sc, note: mine.note } : sc;
+    }
     void rev;
     return fleetScene({ groups, ribbons: answer?.ribbons ?? [], groupBy, lens, mode, hi: hiName, inferred: inf, page: (k) => { const pg = store.page(k); return pg && { nodes: pg.nodes, total: pg.total }; } });
   };

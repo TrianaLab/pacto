@@ -194,7 +194,7 @@ export type ServiceModel = {
   // the owner the graph read of each neighbour by name, so the fleet view grouped by team groups the neighbourhood too
   owners?: Record<string, string>;
   // the environments each neighbour runs in, from the fleet view's focus read (#600 M15r): the focus groups by environment
-  envs?: Record<string, string[]>;
+  runsIn?: Record<string, string[]>;
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
@@ -258,7 +258,7 @@ const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => (
 // and the dependencies of its dependencies, with the calls between them. Each column states its true total.
 export type RingNode = { name: string; key?: string; state?: string; domain?: string; inferred?: boolean; external?: boolean; href?: string };
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
-export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswer): { seenCallers: NonNullable<ServiceModel['seenCallers']>; far: Far; owners: Record<string, string>; envs: Record<string, string[]> } {
+export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswer): { seenCallers: NonNullable<ServiceModel['seenCallers']>; far: Far; owners: Record<string, string>; runsIn: Record<string, string[]> } {
   const dom = new Map<string, string>(); const nm = new Map<string, string>();
   for (const e of a.edges ?? []) for (const r of [e.from, e.to]) { if (r.businessDomain) dom.set(r.key, r.businessDomain); nm.set(r.key, refName(r)); }
   const col = (hop: number) => a.columns?.find((c) => c.hop === hop);
@@ -266,9 +266,9 @@ export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswe
   const known = new Set(m.consumers.map((c) => c.name));
   const seenCallers = (col(-1)?.nodes ?? []).map(node).filter((n) => !known.has(n.name)).map((n) => ({ ...n, recon: 'observed' as const }));
   const far = col(-2), farR = col(2);
-  const owners: Record<string, string> = {}, envs: Record<string, string[]> = {};
-  for (const n of [a.focus, ...(a.columns ?? []).flatMap((c) => c.nodes ?? [])]) { if (!n) continue; if (n.owner) owners[n.label || n.name] = n.owner; if (n.environments?.length) envs[n.label || n.name] = n.environments; }
-  return { owners, envs, seenCallers, far: { callers: (far?.nodes ?? []).map(node), callees: (farR?.nodes ?? []).map(node), callersTotal: far?.total ?? 0, calleesTotal: farR?.total ?? 0,
+  const owners: Record<string, string> = {}, runsIn: Record<string, string[]> = {};
+  for (const n of [a.focus, ...(a.columns ?? []).flatMap((c) => c.nodes ?? [])]) { if (!n) continue; if (n.owner) owners[n.label || n.name] = n.owner; if (n.environments?.length) runsIn[n.label || n.name] = n.environments; }
+  return { owners, runsIn, seenCallers, far: { callers: (far?.nodes ?? []).map(node), callees: (farR?.nodes ?? []).map(node), callersTotal: far?.total ?? 0, calleesTotal: farR?.total ?? 0,
     links: (a.edges ?? []).map((e) => [nm.get(e.from.key) ?? e.from.key, nm.get(e.to.key) ?? e.to.key] as [string, string]) } };
 }
 // withRing adds ringOf to a service model; a failed read leaves the declared neighbourhood as it is, never a guess

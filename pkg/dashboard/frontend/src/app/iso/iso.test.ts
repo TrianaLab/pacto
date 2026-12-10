@@ -129,7 +129,7 @@ describe('the scenes on real data', () => {
     expect(sc.edges.map((e) => [e.label, e.cls]).filter(([l]) => l !== 'owns')).toEqual([['accepts ^1.2.0', 'called'], ['inferred', 'called inferred'], ['inferred', 'calls inferred']]);
   });
   it('groups a focus by environment from the environments the focus read names (#600 M15r)', () => {
-    const m = svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', recon: 'both' }, { name: 'batch', state: 'ok', domain: 'shop', recon: 'both' }], envs: { web: ['prod'] } } as never);
+    const m = svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', recon: 'both' }, { name: 'batch', state: 'ok', domain: 'shop', recon: 'both' }], runsIn: { web: ['prod'] } } as never);
     const labels = neighbourhood(m, { by: 'env' }).plats.map((p) => p.label);
     expect(labels).toContain('prod');
     expect(labels).toContain('Where it runs is not read');

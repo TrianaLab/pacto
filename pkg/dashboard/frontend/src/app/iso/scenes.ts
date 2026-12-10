@@ -117,7 +117,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
     // by environment, each model stands on the first environment it runs in (ponytail: a model in several environments is
     // drawn once, on the first; one model per environment it runs in if readers ask for it)
-    const envd = opt.by === 'env' ? shown.map((x) => ({ ...x, group: x.group ?? m.envs?.[x.name]?.[0] ?? 'Where it runs is not read' })) : shown;
+    const envd = opt.by === 'env' ? shown.map((x) => ({ ...x, group: x.group ?? m.runsIn?.[x.name]?.[0] ?? 'Where it runs is not read' })) : shown;
     const gs = domainGroups(envd, (x) => { const n = sv(x); at.set(x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];

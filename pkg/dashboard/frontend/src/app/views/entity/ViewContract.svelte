@@ -36,16 +36,19 @@
   import { kindWord } from '../../data/api/audit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
-  import { neighbourhood, toneSt } from '../../iso/scenes.ts';
+  import { toneSt } from '../../iso/scenes.ts';
+  import type { St } from '../../iso/geo.ts';
+  import FleetMap from '../../map/FleetMap.svelte';
+  import { scopeQuery } from '../../data/api/home.ts';
   let { m }: { m: ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null } } = $props();
 
   const p = $derived(q());
   // the revision in its neighbourhood, drawn in isometric: the running version takes the service's state, an older one
   // that still runs somewhere needs attention, one that runs nowhere is unknown
-  const iso = $derived.by(() => { const v = m.svc; if (!v) return null; const ver = m.version;
+  const rev = $derived.by(() => { const v = m.svc; if (!v) return null; const ver = m.version;
     const run = v.targets.filter((t) => t.version && t.version.replace(/^v/, '') === ver.replace(/^v/, ''));
-    const st = ver === v.version ? toneSt(v.state) : run.length ? 'attention' : 'unknown';
-    return { label: `${v.name} ${ver}`, build: () => ({ ...neighbourhood(v, { ver, state: st, targets: run.length ? run : ver === v.version ? v.targets : [] }), note: `Revision ${ver} of ${v.name}: ${ver === v.version ? 'the running version' : run.length ? 'still runs on some targets' : 'not running anywhere'}. Providers on the right, consumers on the left, the offerings it declares behind, its Stages and targets in front.` }) }; });
+    const state: St = ver === v.version ? toneSt(v.state) : run.length ? 'attention' : 'unknown';
+    return { ver, state, targets: run.length ? run : ver === v.version ? v.targets : [], note: `Revision ${ver} of ${v.name}: ${ver === v.version ? 'the running version' : run.length ? 'still runs on some targets' : 'not running anywhere'}. Providers on the right, consumers on the left, the offerings it declares behind, its Stages and targets in front.` }; });
   const anyQ = (...ks: string[]) => ks.some((k) => p.get(k));
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
@@ -105,10 +108,11 @@
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.prov.sig?.signer}<span class="more">signed by</span><Copyable full={m.prov.sig.signer} shown={m.prov.sig.signer.length > 48 ? m.prov.sig.signer.slice(0, 46) + '…' : m.prov.sig.signer} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 {#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
-<Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer} iso={iso}>
+<Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
   {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
+{#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}
 <div class="folds">
   <Fold id="c-ifaces" title="Interfaces and operations" summary="{plural(m.ifaces.length, 'interface')} · {plural(nOps, 'operation')}" open={anyQ('opi', 'opq', 'opm', 'opp')}>
