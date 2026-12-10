@@ -20,6 +20,7 @@ function watchErrors(page: Page): string[] {
 const TYPED: [RegExp, string, boolean][] = [
   [/svc-list"\] input/, 'payments', true],
   [/change-pick"\] input/, 'payments-service', true],
+  [/map-find"\] input/, 'orders-service', true],
   [/promote-behalf/, 'dana@example.com', false],
 ];
 // What a reader picks in a dropdown the step lights (the dashboard draws its own listbox over the native select).

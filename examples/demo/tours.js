@@ -163,9 +163,18 @@
     target: '[data-tour="change-evidence"]'
   }, {
     title: "Who does a change reach?",
-    text: "A change reaches what calls a service, so the page of orders-service draws who calls it on the left and what it calls on the right, from what contracts declare and what Pacto observed.",
-    hash: "#/services/orders-service",
-    target: '[data-tour="service-around"]'
+    text: "The fleet map draws every service from what contracts declare and what Pacto observed, so type orders-service in its Search box and press Enter to focus the map on it.",
+    hash: "#/graph",
+    target: ['[data-tour="map-find"] input', '[data-tour="map-focus"]'],
+    wait: "Waiting for the map to focus orders-service.",
+    hold: true,
+    gate: function () { var m = q('[data-tour="map-focus"]'); return !!m && !m.hidden && /orders-service/.test(m.textContent); },
+    skip: function () {
+      var i = q('[data-tour="map-find"] input');
+      if (!i) { return; }
+      setValue(i, "orders-service");
+      setTimeout(function () { enter(i); }, 900);
+    }
   }, {
     title: "Who owns payments-service now?",
     text: "Contract changes, filtered to the owner, shows 2.1.0 handing payments-service from team/payments to payments-team and 2.1.3 to payments, so a handover reads as a change and never as a dispute.",
