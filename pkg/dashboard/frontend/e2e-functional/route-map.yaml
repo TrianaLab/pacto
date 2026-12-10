@@ -39,7 +39,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -76,7 +76,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-team
         heading: h2:Teams by attention team
@@ -113,7 +113,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-cluster
         heading: h2:Clusters hub, members · Add a cluster
@@ -146,16 +146,13 @@ routes:
       - id: now-live
         heading: h2:Now live
         aboveFold: true
-      - id: waiting
-        heading: h2:Waiting for you
-        aboveFold: true
       - id: installations
         heading: h2:Installations
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: false
       - id: needs-decision
-        heading: h2:Needs a decision
+        heading: h2:Needs you
         aboveFold: false
       - id: pacto-did
         heading: h2:What Pacto did for you last hours
@@ -201,7 +198,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -238,7 +235,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -275,7 +272,7 @@ routes:
         heading: h2:What Pacto did for you last hours
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting for you
+        heading: h2:Needs you
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain

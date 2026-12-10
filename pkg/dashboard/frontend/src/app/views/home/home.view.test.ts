@@ -62,21 +62,20 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with Now, Waiting for you, the decisions and the wins when it shows the whole fleet', () => {
+  it('leads with Now, the decisions that need you (one list) and the wins when it shows the whole fleet', () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
-    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks unknown', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
+    expect(h2.slice(0, 5)).toEqual(['Now live', 'Installations', 'Your platform blocks unknown', 'Needs you 1', 'What Pacto did for you last 24 hours']);
     expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
-    expect(document.querySelector('#wfy a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
+    expect(document.querySelector('.ovd-i a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
     expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
   });
 
-  it('names Waiting for you once under a team scope: the queue beside the map holds it (home-11)', () => {
+  it('names Needs you once under a team scope: the queue beside the map holds it (home-11)', () => {
     show(mapAnswer(), attention(), '#/?show=payments', full);
-    expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Waiting for you')).length).toBe(1);
-    expect(document.querySelector('#wfy')).toBeNull();
+    expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Needs you')).length).toBe(1);
   });
 
   it('keeps the team scope when the map lens moves to Expected (home-07)', () => {
@@ -89,7 +88,7 @@ describe('Home', () => {
   it('says unknown when delivery, the feed and the run records do not answer', () => {
     show(mapAnswer(), attention(), '#/', none);
     expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
-    expect(document.querySelector('#wfy')?.textContent).toMatch(/what waits for you is unknown/);
+    expect(document.querySelector('.ovdec')?.textContent).toMatch(/the decisions are unknown/);
     expect(document.querySelector('.wins')?.textContent).toMatch(/what it did is unknown/);
   });
 

@@ -19,7 +19,7 @@ test.describe('UC-HOME', () => {
   });
   test('[UC-HOME] happy: Home leads with now live, wins and what waits for me, with real work', async ({ page }) => {
     await open(page, '#/');
-    for (const h of ['Now live', 'Waiting for you']) await expect(view(page)).toContainText(h);
+    for (const h of ['Now live', 'Needs you']) await expect(view(page)).toContainText(h);
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'cluster']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Clusters'); }
   });
@@ -69,7 +69,7 @@ test.describe('UC-HOME', () => {
       await open(page, '#/');
       await page.evaluate((i) => sessionStorage.setItem('wfy-n', String(i + 1)), n);
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
-      await expect(q.getByRole('heading', { name: /^Waiting for you/ }), `reload ${n}: Waiting for you is beside the map`).toBeVisible();
+      await expect(q.getByRole('heading', { name: /^Needs you/ }), `reload ${n}: Waiting for you is beside the map`).toBeVisible();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
       const [a, b] = [await q.boundingBox(), await g.boundingBox()];
       expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);

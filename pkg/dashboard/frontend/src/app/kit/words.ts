@@ -29,5 +29,6 @@ export const RETIRED: [RegExp, string][] = [
   [/>Edit owner</, W.changeOwner],
   [/>Review and accept<|>Accept as golden path<|>Accept and sign</, W.declare],
   [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
+  [/'Go to the Inbox'|>Decide <|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
   [/Promote version \{|Promote settings version/, W.rollBack],
 ];
