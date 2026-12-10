@@ -1376,8 +1376,8 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 
 // addSettings reconciles the signed settings declaration in <registry>/pacto-settings into the operator's
 // <deployment>-settings ConfigMap when --registry is set and the operator runs inside the chart (deployment is
-// OPERATOR_DEPLOYMENT_NAME). Each declaration verifies under the approver signers of --delivery-policy-configmap;
-// without it none does, so nothing is applied.
+// OPERATOR_DEPLOYMENT_NAME), and pushes the applied values to <registry>/pacto-settings-values. Each declaration
+// verifies under the approver signers of --delivery-policy-configmap; without it none does, so nothing is applied.
 func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
 	if o.registry == "" || deployment == "" {
 		return nil
@@ -1393,6 +1393,14 @@ func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc 
 	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
 		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
 	}
+	// The applied values go to the one repository a GitOps tool that applies Pacto's release reads.
+	values := oci.InstallationRepository(o.registry, oci.SettingsValuesRepository)
+	valuesRepo, err := ocireferrer.Open(values, ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries(),
+		Scope: oci.NewPushScope("", values)})
+	if err != nil {
+		return fmt.Errorf("the settings values repository: %w", err)
+	}
+	r.PushValues = settings.PushValues(valuesRepo)
 	return mgr.Add(r)
 }
 

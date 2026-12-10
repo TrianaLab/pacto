@@ -49,8 +49,10 @@
 #                             alice publishes the same plan, signed keylessly,
 #                             and the operator applies it to
 #                             pacto-operator-settings and rolls its Deployment;
-#                             with Argo CD applying Pacto's release the plan is
-#                             the change as code and publish writes nothing
+#                             with Argo CD applying Pacto's release her publish
+#                             is applied too and the operator pushes its values
+#                             to pacto-settings-values:values, the
+#                             Application's second source (no helm upgrade)
 #   adopt_live                on first start, before any declaration, the
 #                             operator proposes adopting its own Helm release
 #                             (it never signs one: inferred never clears the
@@ -508,15 +510,28 @@ TRACK="pacto-operator:apps/Deployment:$NS/pacto-operator"
 kubectl -n "$NS" annotate deploy pacto-operator "argocd.argoproj.io/tracking-id=$TRACK" --overwrite >/dev/null
 VALUES2="$(jq -c '.resources.limits.memory = "320Mi"' <<<"$VALUES")"
 plan="$(settings plan --values-json "$VALUES2" --detected "k8s:$NS/pacto-operator-detected" -o json || true)"
-jq -e '(.detail.ownedBy // "" | startswith("Argo CD")) and (.declarations | contains("helm upgrade") and contains("valuesObject"))' <<<"$plan" >/dev/null \
-  || fail "with Argo CD applying Pacto's release the plan is not the change as code: $plan"
+jq -e '(.detail.ownedBy // "" | startswith("Argo CD")) and (.detail.gitOpsPath // "" | contains("pacto-settings-values"))' <<<"$plan" >/dev/null \
+  || fail "with Argo CD applying Pacto's release the plan does not name the OCI values source the Application reads: $plan"
 out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish settings --registry "$REG_HOST/acme" --values-json "$VALUES2" \
   --detected "k8s:$NS/pacto-operator-detected" --intent "$(jq -r .intentDigest <<<"$plan")" \
-  --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>/dev/null || true)"
-[ "$(jq -r '.refusal.code // empty' <<<"$out")" = SourceOwnedByParent ] || fail "a publish to a GitOps-owned release was not refused SourceOwnedByParent: $out"
-[ "$(settings_history)" = "$SETTINGS_DIGEST" ] || fail "a GitOps-owned release got a declaration published: $(settings_history)"
+  --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>&1)" \
+  || fail "alice could not publish to a release Argo CD applies: $out"
+GITOPS_DIGEST="$(jq -r '.ref // empty' <<<"$out" | sed -n 's/.*@//p')"
+[ -n "$GITOPS_DIGEST" ] || fail "a publish to a release Argo CD applies named no declaration: $out"
+argo_applied() {
+  [ "$(cm_ann digest)" = "$GITOPS_DIGEST" ] && cm_ann state | grep -qF "Argo CD applies Pacto's release: the Application reads the chart values from a second source {repoURL: oci://$REG_HOST/acme/pacto-settings-values"
+}
+eventually 150 argo_applied || fail "the operator did not apply $GITOPS_DIGEST naming the Application's OCI values source: $(cm_ann state)"
+values_pushed() { [ "$(cm_ann values)" = "$GITOPS_DIGEST" ]; }
+eventually 60 values_pushed || fail "the operator did not push the values of $GITOPS_DIGEST to $REG_HOST/acme/pacto-settings-values: $(cm_ann values)"
+manifest="$(adopt_reg oras manifest fetch --plain-http "$REG_HOST/acme/pacto-settings-values:values" 2>/dev/null || true)"
+jq -e '.artifactType == "application/vnd.trianalab.pacto.settings-values.v1" and .layers[0].mediaType == "application/vnd.oci.image.layer.v1.tar+gzip"' <<<"$manifest" >/dev/null \
+  || fail "pacto-settings-values:values is not the one-layer values artifact Argo CD reads: $manifest"
+[ "$(kubectl -n "$NS" get configmap pacto-operator-settings -o jsonpath='{.metadata.labels.reconcile\.fluxcd\.io/watch}')" = Enabled ] \
+  || fail "pacto-operator-settings is not labelled for Flux's helm-controller to watch"
 kubectl -n "$NS" annotate deploy pacto-operator argocd.argoproj.io/tracking-id- >/dev/null
-pass "settings: with Argo CD applying Pacto's release the plan is the values, Helm, Flux and Argo CD code, and Pacto published nothing"
+kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=300s >/dev/null || fail "the operator did not roll out with its new settings"
+pass "settings: with Argo CD applying Pacto's release alice's declaration $GITOPS_DIGEST is applied and its values sit in OCI for the Application's second source"
 
 section "LEG adopt_live: alice publishes the values Pacto's release runs with; the operator applies them"
 plan="$(settings plan --detected "k8s:$NS/pacto-operator" -o json || true)"
@@ -527,7 +542,7 @@ out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish set
   --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>&1)" \
   || fail "alice could not publish the live values: $out"
 LIVE_DIGEST="$(jq -r '.ref // empty' <<<"$out" | sed -n 's/.*@//p')"
-[ -n "$LIVE_DIGEST" ] && [ "$LIVE_DIGEST" != "$SETTINGS_DIGEST" ] || fail "alice's adoption published no new declaration: $out"
+[ -n "$LIVE_DIGEST" ] && [ "$LIVE_DIGEST" != "$GITOPS_DIGEST" ] || fail "alice's adoption published no new declaration: $out"
 adopted() { [ "$(cm_ann digest)" = "$LIVE_DIGEST" ] && cm_ann state | grep -q "^applied $LIVE_DIGEST"; }
 eventually 150 adopted || fail "the operator did not apply the adopted live values $LIVE_DIGEST: $(cm_ann state)"
 pass "adopt_live: alice's declaration of the live values $LIVE_DIGEST is applied"

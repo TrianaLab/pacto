@@ -44,6 +44,11 @@ const (
 	// imports, one <catalog>-<n> tag each, written through the block
 	// kernel; the kernel's catalog listing reads them beside the trust list.
 	CatalogsRepository = "pacto-catalogs"
+	// SettingsValuesRepository holds the values of the newest verified
+	// settings declaration, tagged values: the operator writes it, and a
+	// GitOps tool that applies Pacto's release reads it (OCIOps). Only the
+	// settings reconciler's own scope holds it.
+	SettingsValuesRepository = "pacto-settings-values"
 	// AdoptionsRepository holds the signed adoption declarations, one
 	// <kind>.<namespace>.<name>-<n> tag each, written through the block
 	// kernel; the operator applies each object's newest to its annotations.

@@ -506,7 +506,7 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	if rel := BlockCallerOf(ctx).Release; rel != nil {
 		if m, ok := workloadmanager.GitOps(*rel); ok {
 			d.OwnedBy = m.Product + " " + m.OwnerKind + " " + path.Join(m.OwnerNamespace, m.OwnerName)
-			d.GitOpsPath = delivery.SettingsGitOpsPath(rel.Namespace, rel.Name)
+			d.GitOpsPath = delivery.SettingsGitOpsPath(m.Product, rel.Namespace, rel.Name, oci.InstallationRepository(cmp.Or(c.Registry, "<registry>"), oci.SettingsValuesRepository))
 		}
 	}
 	out.Detail = d

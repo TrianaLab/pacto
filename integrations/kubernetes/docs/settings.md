@@ -43,12 +43,15 @@ applied: the last good one stays and the ConfigMap says why.
 
 The settings block still wins when a GitOps tool applies Pacto's own Helm
 release: Git holds no setting. `--detected` lets the plan see the tool, and
-the plan and its publish work as above: the declaration is signed into
-`<registry>/pacto-settings` and the operator applies it to the ConfigMap
-`<deployment>-settings`.
+the plan and its publish work as above. The operator applies the newest
+verified declaration to the ConfigMap `<deployment>-settings` and pushes its
+values to `<registry>/pacto-settings-values:values`, a one-layer OCI artifact
+that holds `values.yaml`. Wire the tool once, and every published change
+reaches the release with no `helm upgrade`.
 
-The keys the operator cannot apply itself, such as `profile`, reach the
-release through that ConfigMap. Point the Flux HelmRelease at it once:
+Flux reads the ConfigMap, which the operator labels
+`reconcile.fluxcd.io/watch: Enabled`, so helm-controller upgrades the release
+as soon as a declaration is applied:
 
 ```yaml
 spec:
@@ -59,8 +62,27 @@ spec:
 ```
 
 Flux reads `valuesFrom` in the HelmRelease's own namespace, so keep the
-HelmRelease in the release namespace. The plan's `gitOpsPath` and the
-ConfigMap's state name the same wiring.
+HelmRelease in the release namespace.
+
+Argo CD reads the values artifact as a second source of the Application:
+
+```yaml
+spec:
+  sources:
+    - repoURL: oci://ghcr.io/trianalab/charts
+      chart: pacto-operator
+      targetRevision: <chart version>
+      helm:
+        valueFiles: [$values/values.yaml]
+    - repoURL: oci://ghcr.io/acme/pacto-settings-values
+      targetRevision: values
+      ref: values
+```
+
+The plan's `gitOpsPath` and the ConfigMap's state name the wiring for the
+tool that applies the release. A release that `helm` applies by hand takes
+the keys the operator applies itself; for the others, such as `profile`, the
+state names the `helm upgrade` a person runs.
 
 ## History and rollback
 

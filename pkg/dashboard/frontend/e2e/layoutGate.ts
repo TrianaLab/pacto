@@ -2531,7 +2531,7 @@ export function installScaleFixture(): void {
       const yaml = Object.entries(now).map(([k, v]) => `${k}: ${v}`).join('\n');
       const ownedBy = mode === 'gitops' ? `Argo CD Application argocd/${longName('pacto-operator')}` : '';
       return ok({ kind: 'settings', changed, personKeys, needsPerson: personKeys.length ? ['SettingNeedsPerson'] : undefined, intentDigest: `sha256:${'7e'.repeat(32)}`, ownedBy: ownedBy || undefined,
-        gitOpsPath: ownedBy ? 'a Flux HelmRelease reads the chart keys from spec.valuesFrom [{kind: ConfigMap, name: pacto-operator-settings, valuesKey: values.yaml}] in pacto, which the operator writes from the signed declaration in OCI; Git holds no setting' : undefined,
+        gitOpsPath: ownedBy ? 'the Application reads the chart values from a second source {repoURL: oci://ghcr.io/acme/pacto-settings-values, targetRevision: values, ref: values} with helm.valueFiles [$values/values.yaml], which the operator pushes from the signed declaration in OCI; Git holds no setting' : undefined,
         declarations: yaml });
     }
     if (route === '/api/block/publish') return ok({ ref: `oci://${reg}/pacto-settings:settings-4`, draft: false });

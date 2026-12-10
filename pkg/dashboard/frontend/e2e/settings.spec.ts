@@ -68,7 +68,7 @@ test('a GitOps-owned release still publishes to OCI and names how the tool reads
   await setValue(page, 'replicaCount', '4');
   await page.getByTestId('settings-preview').click();
   await expect(page.getByTestId('settings-gitops')).toContainText('Argo CD Application argocd/');
-  await expect(page.getByTestId('settings-gitops')).toContainText('spec.valuesFrom');
+  await expect(page.getByTestId('settings-gitops')).toContainText('oci://ghcr.io/acme/pacto-settings-values');
   await expect(page.getByTestId('settings-apply')).toBeVisible();
 });
 

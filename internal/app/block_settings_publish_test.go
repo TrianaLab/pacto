@@ -387,7 +387,7 @@ func TestSettingsGitOpsOwnedStillPublishes(t *testing.T) {
 		t.Fatalf("publish: %+v %v", r, err)
 	}
 	dp := p.Detail.(DocumentPlan)
-	if !strings.HasPrefix(dp.OwnedBy, "Argo CD") || !strings.Contains(dp.GitOpsPath, "name: pacto-operator-settings, valuesKey: values.yaml") ||
+	if !strings.HasPrefix(dp.OwnedBy, "Argo CD") || !strings.Contains(dp.GitOpsPath, "{repoURL: oci://"+e.registry+"/pacto-settings-values, targetRevision: values, ref: values}") ||
 		strings.Contains(string(p.Declarations), "argocd") {
 		t.Fatalf("%s %+v", p.Declarations, dp)
 	}

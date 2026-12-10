@@ -8,6 +8,9 @@ See LICENSE file in the project root for full license text.
 package settings
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -203,7 +206,7 @@ func gitopsApplies(t *testing.T, r *Reconciler, c client.Client, n *newest, s *s
 	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n", Tag: "settings-3"}), "sha256:d")
 	_ = r.Sync(ctx)
 	if cm, _ := settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:d" || cm.Data[ValuesKey] != "replicaCount: 4\n" ||
-		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:d; Argo CD applies Pacto's release: a Flux HelmRelease reads the chart keys from spec.valuesFrom") {
+		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:d; Argo CD applies Pacto's release: the Application reads the chart values from a second source {repoURL: oci://<registry>/pacto-settings-values") {
 		t.Fatalf("a release Argo CD applies: %v %v", cm.Annotations, cm.Data)
 	}
 }
@@ -470,5 +473,74 @@ func TestAppliedList(t *testing.T) {
 		if got, ok := AppliedList(ctx, c, "default", tc.deployment, tc.key); ok {
 			t.Errorf("%+v: %v", tc, got)
 		}
+	}
+}
+
+// TestSettingsReachAFluxReleaseFromOCI: on a release Flux applies, the
+// applied ConfigMap is labelled for helm-controller to watch, the state
+// names the valuesFrom wiring, and the applied values are pushed to the
+// values repository once per declaration, again after a failed push.
+func TestSettingsReachAFluxReleaseFromOCI(t *testing.T) {
+	c := apiServer(t)
+	ctx := t.Context()
+	d := operator()
+	d.Labels = map[string]string{"helm.toolkit.fluxcd.io/name": "pacto", "helm.toolkit.fluxcd.io/namespace": "default"}
+	if err := c.Create(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	s := newSigstore(t)
+	n := &newest{}
+	var pushed []string
+	fail := true
+	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: n.read, Registry: "reg.example/acme",
+		Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil },
+		PushValues: func(_ context.Context, values []byte) (string, error) {
+			pushed = append(pushed, string(values))
+			if fail {
+				fail = false
+				return "", errors.New("registry down")
+			}
+			return "sha256:v", nil
+		}}
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n", Tag: "settings-1"}), "sha256:a")
+	_ = r.Sync(ctx)
+	cm, _ := settingsOf(t, c)
+	if cm.Labels[FluxWatchLabel] != "Enabled" || cm.Annotations[ValuesAnnotation] != "" ||
+		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:a; Flux applies Pacto's release: a Flux HelmRelease reads the chart keys from spec.valuesFrom") ||
+		!strings.Contains(cm.Annotations[StateAnnotation], "Flux watches") {
+		t.Fatalf("first pass: %v %v", cm.Labels, cm.Annotations)
+	}
+	_ = r.Sync(ctx) // the failed push is tried again
+	_ = r.Sync(ctx) // and not a third time once it landed
+	if cm, _ = settingsOf(t, c); cm.Annotations[ValuesAnnotation] != "sha256:a" || len(pushed) != 2 || pushed[1] != "replicaCount: 2\n" {
+		t.Fatalf("values pushed %q, annotations %v", pushed, cm.Annotations)
+	}
+}
+
+// TestPushValuesTagsTheValuesArtifact: the values land as one gzipped tar
+// holding values.yaml, tagged values; the same values build the same
+// digest.
+func TestPushValuesTagsTheValuesArtifact(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsValuesRepository), ocireferrer.Options{})
+	digest, err := PushValues(repo)(t.Context(), []byte("replicaCount: 2\n"))
+	if err != nil || digest != ValuesArtifact([]byte("replicaCount: 2\n")).ManifestDesc.Digest.String() {
+		t.Fatalf("push: %s %v", digest, err)
+	}
+	desc, err := repo.Resolve(t.Context(), core.SettingsValuesTag)
+	if err != nil || desc.Digest.String() != digest {
+		t.Fatalf("the values tag names %v (%v)", desc.Digest, err)
+	}
+	art := ValuesArtifact([]byte("replicaCount: 2\n"))
+	gz, err := gzip.NewReader(bytes.NewReader(art.Payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	h, err := tr.Next()
+	body, _ := io.ReadAll(tr)
+	if err != nil || h.Name != ValuesKey || string(body) != "replicaCount: 2\n" || art.PayloadDesc.MediaType != ValuesLayerMediaType {
+		t.Fatalf("layer: %v %q %v", h, body, err)
 	}
 }
