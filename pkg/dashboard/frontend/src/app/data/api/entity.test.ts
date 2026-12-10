@@ -650,5 +650,9 @@ describe('toProblem', () => {
       { severity: 'warning', category: 'unowned', summary: 'no owner', entity: { key: 'external:stripe', kind: 'external', label: 'stripe', href: '' } },
     ] as never[];
     for (const it of items) expect(toProblem(it).pk).toBe(itemPk(it));
+    // the name opens the entity the item is about, not always a service page
+    expect(items.map((it) => toProblem(it).href)).toEqual(['#/services/orders', '#/services/billing', '#/services/ledger', '#/clusters/prod', '#/externals/stripe']);
+    const { problemsOf } = await import('./home.ts');
+    expect(problemsOf([{ severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
   });
 });

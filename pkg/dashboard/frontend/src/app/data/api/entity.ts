@@ -13,7 +13,7 @@ import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
-import { DIM, itemPk, svcOf } from './findings.ts';
+import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
@@ -86,7 +86,7 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
   const dim = (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: itemPk(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
+  return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
 }
 // limit 1 reads only the worst item (the server sorts worst first): a tone, never a list.
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, limit = 50): Promise<{ list: Problem[]; total: number }> {

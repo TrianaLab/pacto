@@ -18,6 +18,15 @@ export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComp
 export const itemPk = (it: AttItem) => (!it.service && it.entity?.kind && !SVC_KINDS.has(it.entity.kind) ? entPk(it.entity.kind, it.entity.key)
   : it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 
+// the page an item's name opens: the entity it is about when that is no service (an external system, a source, a cluster,
+// an offering), else its service; one map, so Home's rows, the queue and entity pages link a name the same way
+const KIND_PAGE: Record<string, string> = { external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'owners', domain: 'domains' };
+export const itemHref = (it: AttItem) => {
+  const pg = !it.service && it.entity?.kind ? KIND_PAGE[it.entity.kind] : undefined;
+  const name = pg ? (it.entity!.key.includes(':') ? it.entity!.key.slice(it.entity!.key.indexOf(':') + 1) : it.entity!.key) || it.entity!.label : svcOf(it);
+  return `#/${pg ?? 'services'}/${encodeURIComponent(name ?? '')}`;
+};
+
 export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery' | 'security';
 
 // the finding catalog: every attention category the server sends (ProductAttentionItem.category) and its family
