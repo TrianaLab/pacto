@@ -166,13 +166,7 @@ func (s demoScale) catalog() *fleet.Collection {
 	for i := range s["goldenPaths"] {
 		add(s.scaleName("scale-golden-path", i), "  template: {}\n")
 	}
-	if n := s["fanin"]; n > 0 {
-		add(scaleFanInHub, "")
-		dep := "dependencies:\n  - name: " + scaleFanInHub + "\n    ref: " + scaleRegistry + scaleFanInHub + "\n    required: true\n    compatibility: ^1.0.0\n"
-		for i := range n {
-			add(s.scaleName("scale-fan-in-caller", i), "", dep)
-		}
-	}
+	s.fanIn(add)
 	if len(col.Revisions) == 0 {
 		add(s.scaleName("scale-target-host", 0), "")
 	}
@@ -212,6 +206,19 @@ func (s demoScale) catalog() *fleet.Collection {
 		col.Targets = append(col.Targets, t)
 	}
 	return col
+}
+
+// fanIn adds the fan-in hub and its callers, each depending on it.
+func (s demoScale) fanIn(add func(name, extra string, tail ...string)) {
+	n := s["fanin"]
+	if n == 0 {
+		return
+	}
+	add(scaleFanInHub, "")
+	dep := "dependencies:\n  - name: " + scaleFanInHub + "\n    ref: " + scaleRegistry + scaleFanInHub + "\n    required: true\n    compatibility: ^1.0.0\n"
+	for i := range n {
+		add(s.scaleName("scale-fan-in-caller", i), "", dep)
+	}
 }
 
 // scaleOpenAPI is the interface every service catalog adds serves.
