@@ -20,15 +20,17 @@ const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
     segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
 const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
+// the same map with the readiness gate set by a gate block of the published platform map
+const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
 
-const open = async (type: string) => {
+const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) => {
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
   // Remove plans the whole published map the Build read gives (readMap), never the page's narrowed view
-  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
-  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
+  vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: (q as { kind?: string }).kind === 'policy' ? pol : [], ...meta }) as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
-  apps.push(mount(AreaPage, { target: g, props: { pages, route: at('#/build/environments'), map } }));
+  apps.push(mount(AreaPage, { target: g, props: { pages, route: at('#/build/environments'), map: mapOf(env as never) } }));
   await settle();
   g.querySelector<HTMLButtonElement>(`[data-gate^="prod|${type}|"]`)!.click();
   await settle();
@@ -45,22 +47,24 @@ describe('a gate on a step', () => {
     expect(location.hash).toBe('#/build/new?goal=gate&step=2');
   });
 
-  it('removes the gate from the step, then deletes the gate block no step names', async () => {
-    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'ladder', intentDigest: 'sha256:i', declarations: 'ladders: []' } as never);
-    const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/x:1', draft: true } as never);
-    const dlg = await open('readiness');
-    dlg.querySelector<HTMLButtonElement>('[data-del^="gate:"]')!.click();
+  it('takes the gate off the step in the shared draft, published only by the one Review and publish (#600 M15l)', async () => {
+    const plan = vi.spyOn(api, 'blockPlan');
+    const publish = vi.spyOn(api, 'blockPublish');
+    const dlg = await open('readiness', ENVB);
+    await vi.waitFor(() => expect(dlg.querySelector('[data-gremove]')).not.toBeNull());
+    dlg.querySelector<HTMLButtonElement>('[data-gremove]')!.click();
     await settle();
-    const del = document.querySelector('[role=dialog]')!;
-    expect(del.textContent).toContain('it leaves web: dev → prod');
-    expect(del.textContent).toContain('the gate block readiness is deleted once no step names it');
-    const ladder = plan.mock.calls[0][0] as { kind: string; values: { ladders: { gates?: Record<string, string[]> }[] } };
-    expect(ladder.kind).toBe('ladder');
-    expect(ladder.values.ladders[0].gates?.['dev>prod']).toEqual(['check']);
-    del.querySelector<HTMLButtonElement>('[data-act^="del:gate:"]')!.click();
-    await settle();
-    expect(plan.mock.calls[1][0]).toEqual({ kind: 'policy', name: 'readiness', action: 'delete' });
-    expect(publish.mock.calls.map((c) => c[0].kind)).toEqual(['ladder', 'policy']);
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['readiness'] });
+    expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=dialog] [data-greview]')?.getAttribute('href')).toBe('#/build/environments?step=3');
+  });
+
+  it('opens Edit gate for every gate a block sets, with the block\'s own rule (#600 M15l)', async () => {
+    const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours' }] }] }] };
+    const dlg = await open('window', W, [{ kind: 'policy', name: 'office-hours', values: { type: 'window', timezone: 'UTC', days: ['sat', 'sun'], hours: '09:00-17:00' } }]);
+    await vi.waitFor(() => expect(dlg.querySelector('[data-gedit]')).not.toBeNull());
+    dlg.querySelector<HTMLButtonElement>('[data-gedit]')!.click();
+    expect(JSON.parse(sessionStorage.getItem('pacto-cf-gate')!).rules).toEqual([{ t: 'window', days: ['sat', 'sun'], hours: '09:00-17:00' }]);
   });
 
   it('says where a gate no block sets is changed, with no Edit or Remove', async () => {

@@ -387,7 +387,8 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Add an environment on a vcluster plans the ladder and the placement that pins its environment offering by digest
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "target = d.where === 'vcluster' ? { offering"}
+      # the create form adds the environment to the shared ladder draft with its environment offering; Review and publish plans its placement
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "off: d.envOff.trim()"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering"
     read:
       api: block-list
@@ -420,7 +421,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "doc.environments.push"}
+      # the guided form of the shared ladder draft: the one Review and publish plans the new environment (#600 M15l)
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "edAddEnvFrom(x"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
       api: delivery-environments
@@ -482,7 +484,7 @@ crud:
       api: delivery-environments
       mcp: pacto_delivery_environments
       cli: delivery environments
-      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "<Gico k={g.type} />"}
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "<Gico k={G.type} />"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-GITOPS-GATE] happy: a gate sits on its ladder step"
     update:
       api: block-plan
@@ -496,10 +498,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      # Remove gate plans the platform map without the gate on the step, then deletes the gate block no step names;
-      # the Build map's step card takes it off the step in the ladder draft (data-gdel)
-      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate plans the platform map without the gate on the step and asks a second person"
+      # Remove from this step takes the gate off in the shared ladder draft; the one Review and publish plans the map without it
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "Remove from this step"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove from this step takes the gate off in the draft and Review and publish plans the map without it"
 
   agent-access:
     block: agent-access
@@ -652,12 +653,13 @@ crud:
 
   cluster-member:
     block: cluster-member
-    editor: views/entity/ViewCluster.svelte
+    editor: views/ops/MemberActs.svelte
     create:
       api: get-fleet-clusters-install
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
-      dashboard: {route: "#/sources?approve=<name>", file: views/ops/SrcHub.svelte, marker: approveCommand}
+      # Approve on a pending member, the one member lifecycle its cluster page and the Data sources zoom share (#600 M15l)
+      dashboard: {route: "#/sources?focus=cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: Add a cluster gives the install command"
     read:
       api: get-fleet-clusters
@@ -666,18 +668,19 @@ crud:
       dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "<PageHeader title={m.name}"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees"
     update:
-      api: "n/a: a person signs the new approval at a shell prompt"
+      api: fleet-cluster-approve
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
-      # Re-approve hands off the person's signed approval (its key after a rotation) and its group mapping (map-groups)
-      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"approve\""}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Re-approve on a member hands off the signed command a person runs"
+      # Re-approve signs the person's approval (its key after a rotation) through the API, the CLI command beside it
+      dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"approve\""}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Re-approve on a member signs the approval as you, the command beside it"
     delete:
-      api: "n/a: a person signs the removal at a shell prompt"
-      mcp: "n/a: a person's signed decision; agents never approve (#452)"
+      api: block-plan
+      mcp: pacto_block_plan
       cli: cluster remove
-      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"remove\""}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Remove on a member hands off the signed command a person runs"
+      # Remove from the fleet plans the cluster-member delete in the dialog every delete opens, on both pages
+      dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"remove\""}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete"
 
   placement:
     block: placement
@@ -686,7 +689,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'placement'"}
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "cluster: d.cluster"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
       api: block-list
@@ -700,7 +703,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "kind: 'placement'"}
+      # Add placement goes into the shared ladder draft; the one Review and publish plans the placement (#600 M15l)
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edPlace(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches"
     delete:
       api: block-plan
@@ -709,7 +713,7 @@ crud:
       # Remove this placement in the environment panel; and a placement is kept while the platform map lists its
       # environment (EnvironmentInUse), so once the ladders publish without it, Review and publish plans each placement
       # Pacto writes for the environment as a delete
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "action: 'delete'"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edUnplace(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish"
 
   catalog:
@@ -997,20 +1001,20 @@ crud:
       mcp: pacto_delivery_environments
       cli: delivery environments
       # the waves gate on its step names the gate block the platform map sets it with (block), else the Stages that declare it
-      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "the gate block ${g.block} on the platform map"}
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "the gate block ${G.block} on the ${MAP_WORDS.doc}"}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/delivery/stages", file: data/api/arrives.ts, marker: "rule: { t: 'progressive', waves"}
+      dashboard: {route: "#/delivery/stages", file: data/api/arrives.ts, marker: "rule: { t, waves"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Edit gate on the waves gate opens its waves prefilled and plans the change"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate on the waves gate plans the platform map without it and deletes the gate block"
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "Remove from this step"}
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it"
 
   # Stages and autonomy: the promoter creates a Stage for each environment of
   # the confirmed installation ladder a service follows.
@@ -1027,7 +1031,7 @@ crud:
       api: delivery-autonomy
       mcp: pacto_delivery_autonomy
       cli: delivery autonomy
-      dashboard: {route: "#/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "['Stages', '#/delivery/stages']"}
+      dashboard: {route: "#/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "[S.env, envHref(S.env)]"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] edge: the stage page of a real stage draws its flow"
     update:
       api: delivery-propose

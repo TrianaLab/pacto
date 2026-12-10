@@ -1,7 +1,8 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
+import { NEW_LADDER } from './kit/vocab.ts';
 
-export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
+export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster', 'Environment', 'Ladder']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
@@ -11,6 +12,7 @@ const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action'
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1),
   A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
+  A('Create an environment', '#/build/new?goal=environment&step=1', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
   A('Use an offering in a service', '#/offerings', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),

@@ -22,7 +22,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { onSteps, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -98,24 +98,27 @@ describe('the arrives-with routes (M10)', () => {
     await expect(loadAt(pages, at('#/build'))).rejects.toThrow('403');
   });
 
-  it('plans the map through POST /api/block/plan and shows the refusal the kernel answers', async () => {
+  it('checks the typed map through POST /api/block/plan and shows the refusal the kernel answers', async () => {
+    sessionStorage.clear();
     api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'ladder blocks arrive with the declarative platform update', 'KindNotPlanned')));
     const m = mapOf({ ...ENV, ...meta } as never);
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?cv=impact'), map: m, cat: null } });
-    await vi.waitFor(() => expect(document.body.textContent).toContain('KindNotPlanned'));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?mode=code'), map: m, cat: null } });
+    flushSync();
+    const ta = document.body.querySelector<HTMLTextAreaElement>('#cv-src')!;
+    ta.value = ta.value + '\n'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('KindNotPlanned'), { timeout: 3000 });
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
-    expect(document.body.querySelector('.cv-life [aria-disabled="true"]')?.textContent).toBe('Publish');
+    // the typed YAML is the shared draft's own text: Build › Environments' Review and publish plans it
+    expect(sessionStorage.getItem('pacto-ladder-code')).toBe(ta.value);
     unmount(app);
   });
 
-  it('publishes a clean plan by its intent digest', async () => {
-    api.blockPlan.mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'kind: Ladder', intentDigest: 'sha256:abc', refusals: [] });
-    api.blockPublish.mockResolvedValue({ ref: 'oci://reg/platform/map:0.1.0', draft: false });
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?cv=impact'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
-    await vi.waitFor(() => expect(document.body.querySelector('[data-cvpublish]')).toBeTruthy());
-    (document.body.querySelector('[data-cvpublish]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Published oci://reg/platform/map:0.1.0'));
-    expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ intentDigest: 'sha256:abc', kind: 'ladder' }));
+  it('leaves publishing the map to the one Review and publish (#600 M15l)', () => {
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    flushSync();
+    expect(document.body.querySelector('[data-cvpublish]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Publish the map');
+    expect(document.body.querySelector<HTMLAnchorElement>('.cv-life [data-cvreview]')?.getAttribute('href')).toBe('#/build/environments?step=3');
     unmount(app);
   });
 
@@ -397,8 +400,10 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.clear();
     // D-88.1 (build-30): a station whose environment a plan refusal names carries the ✕ refusal
     api.blockPlan.mockResolvedValue({ kind: 'ladder', refusals: [{ code: 'OfferingNotAccepted', message: 'x', path: 'spec.environments.prod.offerings[0]', cli: '' }] } as never);
-    const im = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?cv=impact'), map: mapOf({ ...ENV, ...meta } as never), cat: CAT } });
-    await vi.waitFor(() => expect(document.body.querySelector('[data-mst="prod"] .mt-rw')?.textContent).toContain('refusal'));
+    // a draft with changes is checked on its own (no publish here): the refusal marks the station it names
+    { const m0 = mapOf({ ...ENV, ...meta } as never); sessionStorage.setItem('pacto-ladder-draft', JSON.stringify({ ...edFrom(m0), avail: { prod: ['postgresql'] } })); }
+    const im = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build'), map: mapOf({ ...ENV, ...meta } as never), cat: CAT } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-mst="prod"] .mt-rw')?.textContent).toContain('refusal'), { timeout: 3000 });
     expect(document.body.querySelector('[data-mst="dev"] .mt-rw')).toBeNull();
     unmount(im);
   });
@@ -475,52 +480,62 @@ describe('the arrives-with routes (M10)', () => {
     document.body.innerHTML = '';
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('ArgumentInvalid'));
-    // one gate block per rule, attached to its step by the platform map
+    // one gate block per rule; its place on the step goes into the shared ladder draft once it publishes (#600 M15l)
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'policy', name: 'production-gate', values: { type: 'approval', approvers: ['team:payments'], count: 1 } });
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'ladder', name: 'platform-map', values: expect.objectContaining({ ladders: [expect.objectContaining({ gates: { 'dev>prod': ['approval', 'production-gate'] } })] }) });
+    expect(api.blockPlan).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder' }));
     expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
     expect(document.body.textContent).not.toMatch(/arrives with/);
     unmount(four);
   });
 
-  it('plans a vcluster environment with its placement on the environment offering, pinned by digest (M13c2)', async () => {
+  it('adds a vcluster environment to the shared draft with its environment offering, pinned by digest (M13c2, M15l)', async () => {
     sessionStorage.clear();
     const map = mapOf({ ...ENV, ...meta } as never);
     const off = 'r.io/offerings/vcluster@sha256:' + 'a'.repeat(64);
     sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ where: 'vcluster', name: 'preview', envOff: 'r.io/offerings/vcluster:1.0.0' }));
-    api.blockPlan.mockResolvedValue({ kind: 'placement', declarations: 'x', intentDigest: 'sha256:p', refusals: [] });
     const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=environment&step=1'), map, clusters: ['hub'] } });
     flushSync();
     expect(document.body.querySelector('[data-cff="envOff"]')).not.toBeNull();
     unmount(one); document.body.innerHTML = '';
-    // a tag is no digest: the plan waits for a pinned reference
+    // a tag is no digest: the draft waits for a pinned reference
     const bad = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
     flushSync();
-    expect(api.blockPlan).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'placement' }));
+    expect((document.body.querySelector('[data-cfdraft]') as HTMLButtonElement).disabled).toBe(true);
     unmount(bad); document.body.innerHTML = '';
     sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ where: 'vcluster', name: 'preview', envOff: off }));
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
-    await vi.waitFor(() => expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'preview', values: { environment: 'preview', target: { offering: off } } }));
+    flushSync();
+    (document.body.querySelector('[data-cfdraft]') as HTMLButtonElement).click();
+    const d = JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!);
+    expect(d.envs.find((e: { name: string }) => e.name === 'preview')).toMatchObject({ off });
+    expect(edPlacements(d, () => [])).toEqual([{ kind: 'placement', name: 'preview', values: { environment: 'preview', target: { offering: off } } }]);
+    expect(location.hash).toBe('#/build/environments?step=3');
+    expect(api.blockPublish).not.toHaveBeenCalled();
     unmount(four);
   });
 
-  it('opens the one gate panel from Build: where the gate is used, a removal for each step and its delete (#600 M15i)', async () => {
+  it('opens the one gate panel from Build: the step with its gates, Remove into the draft and the gate block\'s delete (#600 M15i, M15l)', async () => {
     sessionStorage.clear();
+    const EB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'person', rule: '1 approval', state: 'pass', stages: 1, block: 'two-approvers' }] }] }] };
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
-    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.deliveryEnvironments.mockResolvedValue({ ...EB, ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
     api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
-    const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...EB, ...meta } as never), cat: null } });
     flushSync();
-    // the step card names its gates and leads to the gate panel, where it is removed
-    expect(document.body.querySelector('.mt-cgates a')?.getAttribute('href')).toContain('focus=gb%3Aapproval');
-    expect(document.body.querySelector('[data-gdel]')).toBeNull();
-    unmount(step); document.body.innerHTML = '';
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=gb:approval'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    // the step card is the one step view: its gates in the vocabulary's words, Remove and + Add gate into the draft
+    expect(document.body.querySelector('.mt-cgates [data-gopen="web|person"]')?.textContent).toContain('Approval');
+    await vi.waitFor(() => expect(document.body.querySelector('[data-grm="web|person"]')).not.toBeNull());
+    (document.body.querySelector('[data-grm="web|person"]') as HTMLButtonElement).click(); flushSync();
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['person'] });
+    expect(api.blockPublish).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-greview]')?.getAttribute('href')).toBe('#/build/environments?step=3'));
+    unmount(step); document.body.innerHTML = ''; sessionStorage.clear();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=gb:person'), map: mapOf({ ...EB, ...meta } as never), cat: null } });
     flushSync();
     expect(document.body.querySelector('.mt-card')?.textContent).toContain('on the way into prod in ladder web');
-    await vi.waitFor(() => expect(document.body.querySelector('.mt-card [data-del="gateblock:approval"]')).not.toBeNull());
-    expect(document.body.querySelector('.mt-card [data-del="gate:prod|approval|dev"]')?.textContent).toBe('Remove from dev → prod');
+    await vi.waitFor(() => expect(document.body.querySelector('.mt-card [data-del="gateblock:person"]')).not.toBeNull());
+    expect(document.body.querySelector('.mt-card [data-grm="web|person"]')?.textContent).toBe('Remove');
     unmount(app);
   });
 
@@ -542,7 +557,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(three);
     document.body.innerHTML = '';
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/environments?step=4'), map: m } });
-    const pub = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Publish the ladders' && !b.disabled);
+    const pub = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Publish the platform map' && !b.disabled);
     await vi.waitFor(() => expect(pub()).toBeTruthy());
     pub()!.click();
     await vi.waitFor(() => expect(document.body.textContent).toContain('Removed 1 placement: qa'));
@@ -608,10 +623,9 @@ describe('the arrives-with routes (M10)', () => {
     unmount(two);
   });
 
-  it('holds an environment at step 1 until it has a name and plans it as an entry of the platform map and a placement', async () => {
+  it('holds an environment at step 1 until it has a name and adds it to the shared draft with its limits and placement (M15l)', async () => {
     sessionStorage.clear();
     const map = mapOf({ ...ENV, ...meta } as never);
-    api.blockPlan.mockResolvedValue({ kind: 'placement', name: 'staging', declarations: 'environment: staging', intentDigest: 'sha256:e', refusals: [] });
     const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=environment&step=1'), map: null, clusters: ['hub'] } });
     flushSync();
     (document.body.querySelector('[data-cfnext="1"]') as HTMLButtonElement).click();
@@ -619,11 +633,17 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#cf-e-name')?.textContent).toContain('NameInvalid');
     unmount(one);
     document.body.innerHTML = '';
-    sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ name: 'staging' }));
+    sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ name: 'staging', joins: { web: 'dev' } }));
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
-    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'staging', values: { environment: 'staging', target: { cluster: 'hub', namespace: 'staging' } } });
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'ladder', name: 'platform-map', values: expect.objectContaining({ environments: expect.arrayContaining([expect.objectContaining({ name: 'staging', limits: expect.objectContaining({ defaultDeny: true }) })]) }) });
+    flushSync();
+    (document.body.querySelector('[data-cfdraft]') as HTMLButtonElement).click();
+    const d = JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!) as EdDraft;
+    const e = d.envs.find((x) => x.name === 'staging')!;
+    expect(e.place).toEqual([{ name: 'staging', cluster: 'hub', ns: 'staging' }]);
+    expect(d.ladders[0].path).toEqual(['dev', e.id, 'prod']);
+    const doc = mapDoc(edGraph(map, d), d) as { environments: { name: string; limits?: { defaultDeny?: boolean } }[] };
+    expect(doc.environments.find((x) => x.name === 'staging')?.limits?.defaultDeny).toBe(true);
+    expect(api.blockPlan).not.toHaveBeenCalled();
     unmount(four);
   });
 
@@ -692,7 +712,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).toContain('ledger 3.0.0');
     (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
     flushSync();
-    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
+    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(8);
     unmount(app);
   });
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {
@@ -702,7 +722,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfChartPick('bitnami/redis:latest')).toMatchObject({ code: 'ProducerVersionMissing' });
     expect(cfChartPick('redis')).toMatchObject({ code: 'OfferingWithoutProducer' });
   });
-  it('takes a gate off a step, in the draft and from the gate panel, and names the gate block an edit plans (M13c2)', () => {
+  it('takes a gate off a step in the draft, and names the gate block an edit plans (M13c2)', () => {
     const m = mapOf({ ...ENV, ...meta } as never);
     const g = edFrom(m); const onStep = () => edGraph(m, g).ladders[0].gates['dev>prod'].map((x) => x.type);
     expect(onStep()).toEqual(['approval']);
@@ -713,13 +733,6 @@ describe('the arrives-with routes (M10)', () => {
     // putting it back undoes the drop rather than adding a second one
     expect(edAddGate(g, [], 'web', 'dev>prod', 'approval')).toBeNull();
     expect(edDiff(m, g)).toEqual([]);
-    // the gate panel's Remove: every ladder step into prod that holds it, the platform map without it, and no step left
-    const rm = gateRemoval(m, 'prod', '', 'approval');
-    expect(rm.steps).toEqual(['web: dev → prod']);
-    expect(rm.change).toMatchObject({ kind: 'ladder', name: 'platform-map' });
-    expect(JSON.stringify(rm.change.values)).not.toContain('approval');
-    expect(rm.stillUsed).toBe(false);
-    expect(gateRemoval(m, 'prod', 'staging', 'approval').steps).toEqual([]);
     // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
     expect(gateEdit({ type: 'readiness', rule: 'Declared readiness at least 85 in production' })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
     expect(gateEdit({ type: 'person', rule: 'A person approves', block: 'two-approvers' })).toEqual({ name: 'two-approvers', rule: { t: 'approval', n: 1, who: '' } });

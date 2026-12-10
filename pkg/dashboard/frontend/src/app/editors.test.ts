@@ -15,11 +15,13 @@ const crud = (load(readFileSync(join(APP, '../../../../../internal/cli/testdata/
 
 // what only an editor of the kind does: its edit helpers, its raw draft writes and its edit controls
 const SIG: Record<string, RegExp> = {
-  environment: /\bed(RenameEnv|RunsOn|RetireEnv|DeleteEnv)\(|\.envs(\.push|\.splice)\(|\.envs = \w+\.envs\.filter/,
-  placement: /Remove this placement|>Add placement</,
+  environment: /\bed(RenameEnv|RunsOn|RetireEnv|DeleteEnv|Limit|MaxLifetime)\(|\.envs(\.push|\.splice)\(|\.envs = \w+\.envs\.filter/,
+  // a placement is added and removed only in the environment panel, into the shared draft (#600 M15l)
+  placement: /Remove this placement|>Add placement<|\bed(Place|Unplace)\(|kind: 'placement', name: plcName/,
   'environment-offering': /data-led-off=/,
   ladder: /\bed(RenameLadder|LadderPath|LadderRule|RetireLadder|DeleteLadder|TryPath)\(|\.ladders(\.push|\.splice)\(|\.ladders = \w+\.ladders\.filter/,
-  gate: /\bgateRemoval\(|\bgateEdit\(|'Remove gate'|>Edit gate</,
+  // the gates on a step are added and taken off only in the gate panel's step view, into the shared draft (#600 M15l)
+  gate: /\bed(AddGate|DropGate)\(|\bgateEdit\(|>Edit gate</,
   'agent-access': /data-agedit|'Revoke agent access'/,
   settings: /api\.blockPublish\(\{ kind: 'settings'/,
   adoption: /data-adedit|data-adrelease/,

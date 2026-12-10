@@ -9,8 +9,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import Sw from '../../kit/Sw.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
-  import { memberDel } from './ops.ts';
   import { withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -49,7 +47,7 @@
 <p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
-  {:else if m.state === 'pending'}<p class="join-st" role="status"><Sw status="warn" word="member installed: waiting for your approval" /> <a class="btn primary sm" href={wq('#/sources', { approve: name })}>Approve</a></p>
+  {:else if m.state === 'pending'}<p class="join-st" role="status"><Sw status="warn" word="member installed: waiting for your approval" /> <a class="btn primary sm" href={wq('#/sources', { focus: 'cl:' + name })}>Approve</a></p>
   {:else}<p class="join-st" role="status"><Sw status="ok" word="joined · {plural((m.environments ?? []).length, 'environment')} advertised" /> <a href={detailHref('cl', name)}>Open {name}</a></p>{/if}
 {/if}
 <div class="grid g2">
@@ -58,5 +56,5 @@
    <p class="more">Run this in the cluster (what happens: the member calls home, then waits for your approval):</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="Member install command">{helm}</pre><details class="bmore"><summary>Or declare it with Argo CD or Flux</summary><p class="more">Apply one in the hub; it installs the Pacto chart on every member Argo CD or Flux manages.</p>{#each [['Argo CD', install.argocd], ['Flux', install.flux]] as [l, y] (l)}{#if y}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="{l} member install">{y}</pre>{/if}{/each}{#if !install.argocd || !install.flux}<p class="empty" role="status">Pacto did not answer the member install{installErr ? `: ${installErr}` : ''}.</p>{/if}</details>
    <div class="actions">{#if !bad && st < 1}<a class="btn" href={wq(pathOf(), { how: 'other', cl: nm })}>I ran it</a>{/if}<AgentPrompt {spec} /></div></section>
 </div>
-<section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions"><DelMenu items={[memberDel(clName(c), (c.environments ?? []).map((e) => e.name ?? ''))]} /></span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
+<section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions">{#if c.state !== 'pending'}<a class="btn sm" href={wq('#/sources', { focus: 'cl:' + clName(c) })}>Open in Data sources</a>{/if}</span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
 <Cli s="pacto cluster list --registry {registry}" mcp="pacto_fleet_clusters" />

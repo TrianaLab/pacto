@@ -30,6 +30,8 @@
   import { levelWords, outcomeTone } from '../../data/api/delivery.ts';
   import type { StageM, Promo } from '../../data/api/delivery.ts';
   import { stagesScene } from '../../iso/scenes.ts';
+  import { envHref } from './delivery.ts';
+  import { gateName } from '../../kit/vocab.ts';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, route }: { S: StageM; svc?: ServiceModel | null; route: Route } = $props();
   const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${S.running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
@@ -41,10 +43,10 @@
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
-<Crumb parts={[['Delivery', '#/delivery'], ['Stages', '#/delivery/stages'], [`${S.svc} / ${S.env}`]]} />
+<Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} / ${S.env}`]]} />
 <PageHeader title="{S.svc} → {S.env}" asOf={S.asOf} code={S.code}>{#snippet sub()}{S.running ? `running ${S.running}` : ''}{/snippet}</PageHeader>
 <p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
-{#if S.budget}<p class="more" data-budget>Error budget: {S.budget}</p>{/if}
+{#if S.budget}<p class="more" data-budget>{gateName('waves')}: error budget {S.budget}</p>{/if}
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 {#if S.targets.length}<section class="sec" id="st-auto" data-tour="stage-autonomy" aria-labelledby="st-auto-h"><h2 id="st-auto-h" class="h4">Autonomy <span class="more">how far each Stage goes with no person</span></h2><ul class="rows">{#each S.targets as t (t.ns + t.stage)}<li><span class="t1">{t.stage}</span><span class="s">{t.level ? levelWords(t.level) : 'unknown: Pacto could not read its level'}</span><span class="actions">{#if t.up}<button type="button" class="btn sm" data-act={t.up}>Raise to {levelWords(t.up.slice(t.up.lastIndexOf(':') + 1))}</button>{/if}{#if t.down}<button type="button" class="btn sm" data-act={t.down}>Lower to {levelWords(t.down.slice(t.down.lastIndexOf(':') + 1))}</button>{/if}</span></li>{/each}</ul></section>{/if}
 <Fig tour="stage" iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>

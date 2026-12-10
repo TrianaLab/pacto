@@ -40,7 +40,7 @@ await p.click(`.mt-map [data-mst="${env}"]`); await p.waitForTimeout(700); await
 await p.locator(`.mt-map [data-mst="${st[0][0]}"]`).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
 ok((await p.hash()).endsWith(`focus=env:${st[0][0]}`) && (await p.evaluate(() => document.activeElement?.id)) === 'mtc-h', 'keyboard: Enter on a station zooms and lands on its heading'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 await p.click('.mt-gate >> nth=0'); await p.waitForTimeout(700);
-ok(/would hold \d+/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the gate's settings");
+ok(/waits here (\d+|unknown)/.test(await text('.mt-card')) && /\/gate:/.test(await p.hash()), "a gate marker zooms to the step's gates");
 await p.go('#/build'); await p.click('.mt-leg .mt-lb >> nth=0'); await p.waitForTimeout(700);
 { const lt = await text('.mt-card'); ok(/focus=ladder:/.test(await p.hash()) && /Steps, in order/.test(lt) && /Gates on the way in/.test(lt) && /Who follows it/.test(lt) && (await p.locator('.mt-card .btn', { hasText: 'Retire' }).count()) === 1 && (await p.locator('.mt-card .btn', { hasText: 'Delete' }).count()) >= 1, 'a ladder chip zooms to the ladder: steps, gates, who follows it, Retire and Delete'); }
 const lad = decodeURIComponent((await p.hash()).split('focus=')[1]);

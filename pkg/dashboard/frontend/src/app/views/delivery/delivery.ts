@@ -1,7 +1,7 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, plural, localStamp } from '../../kit/kit.ts';
+import { withQ, plural, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
@@ -56,7 +56,9 @@ export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', 
 // or namespace, 'label:<key>' by that cluster label; only this browser's view.
 export const TG_KEY = 'pacto-tgroup';
 export const tgPref = () => { try { return localStorage.getItem(TG_KEY) ?? ''; } catch { return ''; } };
-export const ladderHref = (id: string) => withQ('#/delivery', { ladder: id });
+// a ladder's and an environment's one address: the Delivery map zoomed on it, which opens its panel (#600 M15l)
+export const ladderHref = (id: string) => withQ('#/delivery', { focus: 'ladder:' + id });
+export { envHref };
 // grouped as the reader chose in Build › Environments: by where each runs (cluster or namespace), by a cluster label (a
 // target whose labels Pacto did not read groups under unknown, never under a guessed value), or in one group
 export const targetGroups = (ts: Target[]) => {
@@ -217,7 +219,7 @@ export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.s
 const DECIDED: Record<string, string> = {
   policy: 'a placement rule (placement decides targets, not the ladder)', 'hand-written': 'the Stage a person wrote for it',
   pacto: 'the Stage Pacto created for it from the installation ladder', 'gitops-source': 'the GitOps source that already applies it',
-  'inferred-from': 'Pacto inferred it from what runs there; accept or refuse it on the cluster', 'environment-name': 'Pacto inferred it from the namespace named after the environment; accept or refuse it on the cluster',
+  'inferred-from': 'Pacto inferred it from what runs there; a person confirms or refuses it in its Confirm placement decision', 'environment-name': 'Pacto inferred it from the namespace named after the environment; a person confirms or refuses it in its Confirm placement decision',
 };
 export function targetWhy(t: Target): { kind: string; text: string; by: string; confirmed: string } | null {
   const p = t.place; if (!p) return null;
