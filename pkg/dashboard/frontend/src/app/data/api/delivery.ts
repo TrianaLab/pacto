@@ -13,7 +13,7 @@ import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { readDrafts, draftNeeds, installDrafts } from './drafts.ts';
+import { readDrafts, draftNeeds } from './drafts.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -922,4 +922,3 @@ const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id
 const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
 actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
 actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };
-installDrafts();

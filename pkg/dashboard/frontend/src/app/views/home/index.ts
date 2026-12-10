@@ -5,16 +5,13 @@ import { page, type Route } from '../../router.ts';
 import { api } from '../../../lib/api.ts';
 import { cached } from '../../data/core.ts';
 import { FleetMapStore, type GroupBy } from '../../data/api/map.ts';
-import { scopeQuery, homeExtra, installAccept } from '../../data/api/home.ts';
+import { scopeQuery, homeExtra } from '../../data/api/home.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import ViewHome from './ViewHome.svelte';
 
 // one map store for the page's life: its LRU of group pages outlives a change of query
 const mapKey = (q: { groupBy?: string; scope?: string; teams?: string }) => `map:${q.groupBy ?? 'domain'}:${q.scope ?? ''}:${q.teams ?? ''}`;
 const store = new FleetMapStore({ map: (q) => cached(mapKey(q), () => api.fleetMap(q)), nodes: (q) => api.fleetMapNodes(q), focus: (q) => api.fleetMapFocus(q) });
-
-// Accept range on Home's problems plans and signs through the server
-installAccept();
 
 async function load(r: Route) {
   const g = r.query.get('group');

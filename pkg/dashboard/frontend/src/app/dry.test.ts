@@ -41,3 +41,15 @@ describe('one word per concept', () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe('every data-act button works on every page (P6)', () => {
+  it('installs each acting handler once, at boot, and no area chunk installs one', () => {
+    const main = src('main.ts');
+    const installers = files.filter((f) => f.rel.startsWith('data/api/')).flatMap((f) => [...f.src.matchAll(/export function (install\w+)\(/g)].map((m) => m[1])).filter((n) => n !== 'installPalette' && n !== 'installSettingsActs');
+    expect(installers).toEqual(expect.arrayContaining(['installAccept', 'installDrafts']));
+    for (const n of installers) {
+      expect(main, `${n} is installed at boot`).toMatch(new RegExp(`\\b${n}\\(\\);`));
+      expect(files.filter((f) => f.rel !== 'main.ts' && new RegExp(`\\b${n}\\(\\);`).test(f.src)).map((f) => f.rel), `${n} is installed outside main.ts`).toEqual([]);
+    }
+  });
+});
