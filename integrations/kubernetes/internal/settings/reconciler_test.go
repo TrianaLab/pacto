@@ -451,3 +451,24 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 func indent(s string) string {
 	return "  " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n  ") + "\n"
 }
+
+// TestAppliedList: a list the applied declaration sets is read from the
+// settings ConfigMap; an unset key, a key that holds no string list, no
+// ConfigMap and no deployment keep the chart's flag.
+func TestAppliedList(t *testing.T) {
+	ctx := t.Context()
+	c := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator-settings", Namespace: "default"},
+		Data: map[string]string{ValuesKey: "dashboard:\n  badges: [team:billing, service:reports]\n  index: auto\n  none: []\n  mixed: [a, 1]\n"}}).Build()
+	if got, ok := AppliedList(ctx, c, "default", "pacto-operator", "dashboard.badges"); !ok || len(got) != 2 || got[1] != "service:reports" {
+		t.Fatalf("%v %v", got, ok)
+	}
+	if got, ok := AppliedList(ctx, c, "default", "pacto-operator", "dashboard.none"); !ok || len(got) != 0 {
+		t.Fatalf("an empty list opts everyone out: %v %v", got, ok)
+	}
+	for _, tc := range []struct{ deployment, key string }{{"pacto-operator", "dashboard.stats"}, {"pacto-operator", "dashboard.index"},
+		{"pacto-operator", "dashboard.mixed"}, {"other", "dashboard.badges"}, {"", "dashboard.badges"}} {
+		if got, ok := AppliedList(ctx, c, "default", tc.deployment, tc.key); ok {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}

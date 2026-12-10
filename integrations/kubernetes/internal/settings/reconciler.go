@@ -322,3 +322,34 @@ func FetchDeclaration(ctx context.Context, repo *remote.Repository, tag string) 
 	}
 	return bundle, desc.Digest.String(), nil
 }
+
+// AppliedList is the string list at the dotted key of the values this
+// reconciler last applied to <deployment>-settings, and whether that
+// declaration sets it: a key it leaves unset, a ConfigMap that cannot be
+// read and no deployment keep the flag the chart rendered.
+func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, key string) ([]string, bool) {
+	cm := &corev1.ConfigMap{}
+	if deployment == "" || r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: deployment + "-settings"}, cm) != nil {
+		return nil, false
+	}
+	var node any
+	if yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &node) != nil {
+		return nil, false
+	}
+	for _, k := range strings.Split(key, ".") {
+		m, _ := node.(map[string]any)
+		if node = m[k]; node == nil {
+			return nil, false
+		}
+	}
+	list, ok := node.([]any)
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		s, isString := v.(string)
+		if !isString {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, ok
+}

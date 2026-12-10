@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -82,5 +83,22 @@ func TestSelfObserverPointsAtTheRunningVersions(t *testing.T) {
 	if got := contracts(&options{enableDashboard: true, enableEvidence: true}); !slices.Equal(got,
 		[]string{"pacto-operator=pacto=", "pacto-dashboard=pacto-dashboard=", "pacto-evidence=pacto-evidence="}) {
 		t.Fatalf("off: %v", got)
+	}
+}
+
+// TestDashboardBadgesFromSettings: the badges the applied settings
+// declaration sets win over --dashboard-badges; without one the flag stays.
+func TestDashboardBadgesFromSettings(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
+	o := &options{dashboardBadges: []string{"team:flag"}}
+	none := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).Build()
+	if got := dashboardBadges(none, o, "pacto"); !slices.Equal(got, []string{"team:flag"}) {
+		t.Fatalf("no settings: %v", got)
+	}
+	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(&corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator-settings", Namespace: "pacto"},
+		Data:       map[string]string{"values.yaml": "dashboard:\n  badges: [service:reports]\n"}}).Build()
+	if got := dashboardBadges(c, o, "pacto"); !slices.Equal(got, []string{"service:reports"}) {
+		t.Fatalf("settings: %v", got)
 	}
 }

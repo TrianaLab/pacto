@@ -8,10 +8,12 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -25,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/selfobserve"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -211,7 +214,7 @@ func (w *wiring) addDashboard() error {
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
-		Badges:                o.dashboardBadges,
+		Badges:                dashboardBadges(w.mgr.GetAPIReader(), o, w.namespace),
 		Index:                 dashboardIndex(o.dashboardIndex, w.inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
@@ -248,6 +251,20 @@ func (w *wiring) addDashboard() error {
 		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
 	}
 	return nil
+}
+
+// dashboardBadges are the owners and services whose badges the dashboard
+// serves: those the newest applied settings declaration (from OCI) sets at
+// dashboard.badges, else the --dashboard-badges the chart rendered. The key
+// is x-pacto-restart, so a published change rolls the operator, which
+// applies the dashboard with it.
+func dashboardBadges(r client.Reader, o *options, namespace string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if b, ok := settings.AppliedList(ctx, r, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), "dashboard.badges"); ok {
+		return b
+	}
+	return o.dashboardBadges
 }
 
 // addEvidence validates the Evidence Server configuration, hands it to the provider adapter and adds the

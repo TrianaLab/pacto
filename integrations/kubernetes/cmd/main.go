@@ -392,7 +392,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Key of the reader token in that Secret.")
 	flagx.List(fs, &o.dashboardBadges, "dashboard-badges",
 		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
-			"empty serves none.")
+			"empty serves none. The dashboard.badges the applied settings declaration sets wins over it.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
 		"Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; "+
 			"empty: the page explains how to turn recording on.")

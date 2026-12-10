@@ -125,7 +125,7 @@
   ],
   "dashboard-badges": [
     "",
-    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none."
+    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. The dashboard.badges the applied settings declaration sets wins over it."
   ],
   "dashboard-cpu-limit": [
     "",

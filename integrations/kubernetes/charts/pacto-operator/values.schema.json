@@ -1969,11 +1969,12 @@
         },
         "badges": {
           "type": "array",
-          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none.",
+          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner opts in through the settings block (pacto block plan settings), which the operator applies from OCI.",
           "items": {
             "type": "string",
             "pattern": "^(team|dri|service):[^,\\s]+$"
-          }
+          },
+          "x-pacto-restart": true
         },
         "stats": {
           "type": "object",
