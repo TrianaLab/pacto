@@ -100,13 +100,18 @@
   const plan = $derived(off ? planPreview(off, vals, picked.map((e) => ({ name: e.name, file: e.file, added: e.added, values: Object.fromEntries(cfgs.filter((c) => c.name).map((c) => [c.name, envValues(c, e.name)]).filter(([, v]) => Object.keys(v).length)) }))) : '');
   // Review the change asks the check once for the values the address holds: refused counts what it answered, null when no
   // check ran (the values are then not checked, never fine)
-  // (every re-check starts unknown, so the key is new on each run)
+  // the check runs again only when the step, the environments picked or the configurations' references change: a read
+  // that lands later rebuilds those lists with the same contents, and restarting the check then left a slow page checking
+  const checkKey = $derived(`${s}|${picked.map((e) => e.name).join(',')}|${cfgs.map((c) => c.ref).join(',')}`);
   const refusedR = latest(() => {
-    if (s !== 2 && s !== 3) return null;
-    const held = untrack(() => vals), at = picked;
-    const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, onceOf(c, held), at.length ? untrack(() => Object.fromEntries(at.map((e) => [e.name, envValues(c, e.name)]))) : undefined) : Promise.reject(new Error('no pinned reference'))));
-    return Promise.all(runs).then((r) => r.flat().length);
-  }, () => [s, picked, cfgs]);
+    void checkKey;
+    return untrack(() => {
+      if (s !== 2 && s !== 3) return null;
+      const held = vals, at = picked;
+      const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, onceOf(c, held), at.length ? Object.fromEntries(at.map((e) => [e.name, envValues(c, e.name)])) : undefined) : Promise.reject(new Error('no pinned reference'))));
+      return Promise.all(runs).then((r) => r.flat().length);
+    });
+  }, () => checkKey);
   const refused = $derived<number | null | undefined>(refusedR.error !== undefined ? null : refusedR.value);
   // Applied and Evidence: the offering's users read again from the fleet, the service among them in its state; Check
   // again reads once more
