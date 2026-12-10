@@ -7693,18 +7693,20 @@ export interface components {
             sourcesTruncated?: boolean;
         };
         "Fleet.NextAction": {
+            /** @description The exact arguments of the tool call, set with tool when the call needs more than the item names; never a kubectl command */
+            args?: components["schemas"]["Fleet.OperationArgs"];
             /** @description The CLI command a person runs for this step */
             cli: string;
             /**
-             * @description The MCP tool that performs the operation, set only when the server answering registers it
+             * @description The MCP tool that performs the operation, set only when the server answering registers it and, with args, only when Pacto knows the exact call
              * @enum {string}
              */
-            tool?: "pacto_edit" | "pacto_block_plan";
+            tool?: "pacto_edit" | "pacto_block_plan" | "pacto_delivery_operation_plan";
             /**
-             * @description The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster
+             * @description The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster. provision plans a provision Operation on the Stage of the item's service, which re-provisions, renews or resizes its resources where the provider's adapter runs
              * @enum {string}
              */
-            verb: "edit-contract" | "declare" | "accept" | "claim" | "approve-cluster";
+            verb: "edit-contract" | "declare" | "accept" | "claim" | "approve-cluster" | "provision";
         };
         "Fleet.OCIReferrer": {
             artifactType: string;
@@ -7932,6 +7934,14 @@ export interface components {
             /** @description partial when some target is unknown */
             completeness: string;
             items: components["schemas"]["Fleet.EnvironmentTarget"][];
+        };
+        "Fleet.OperationArgs": {
+            /** @description The namespace of the Stage */
+            namespace: string;
+            /** @description The Stage */
+            stage: string;
+            /** @description The operation type */
+            type: string;
         };
         "Fleet.OperationalHealthTally": {
             /**

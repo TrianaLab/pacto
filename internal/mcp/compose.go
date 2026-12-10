@@ -138,7 +138,11 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	serveRemote(server, m.Transport)
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
-		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
+		fo := m.Fleet.Opts
+		if m.Delivery != nil {
+			fo.Stages = deliveryStages(m.Delivery.API)
+		}
+		registerFleetTools(server, src, fo, servedBy(a, m))
 	}
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)

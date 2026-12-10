@@ -216,7 +216,7 @@ installation's default approvers for routing only, which grants no right. The
 Overview tile "Services and external systems with no owner" counts both kinds
 of `unowned` item.
 
-`nextAction` names the operation that fixes an item, `{verb, tool, cli}`:
+`nextAction` names the operation that fixes an item, `{verb, tool, args, cli}`:
 `cli` is the command a person runs, always set, and `tool` the MCP tool,
 named only when the answering server registers it.
 
@@ -235,6 +235,13 @@ named only when the answering server registers it.
   A claimed one's `INFERRED_PROVIDER` carries `edit-contract`, to point the
   ranges at the claimed contract, and one a service you cannot see claims
   carries none.
+- `provision` (`pacto_delivery_operation_plan` with `args` `{type, namespace, stage}`,
+  `pacto delivery plan --type provision --stage <stage> -n <ns>`) on
+  `PROVISIONING_FAILED`, `PROVISIONING_EXPIRING` and a resource that differs
+  from its request. The tool and `args` appear only when an MCP server that
+  serves delivery finds the one Stage of the service in that environment;
+  otherwise `cli` is `pacto delivery status --service <name>`, which lists
+  the Stages.
 - `accept` and `approve-cluster` are reserved verbs.
 
 Pacto infers it from the item's code, beside the `nextStep` prose. It grants
