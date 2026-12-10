@@ -91,6 +91,9 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	if kind == block.KindGoldenPath {
 		return originUses(snap, providers[0], r.Repo), nil
 	}
+	if kind == block.KindCatalog {
+		return importedUses(q, snap, name), nil
+	}
 	if kind == block.KindService && snap.Services[providers[0]] == nil {
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
@@ -117,6 +120,21 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// importedUses is, for an imported catalog, each block imported from it
+// that something uses: a consumer, a caller or a dependent the view hides.
+// The use names the block, never its users: removing the catalog strands
+// the block itself.
+func importedUses(q *fleet.Query, snap *fleet.FleetSnapshot, catalog string) []block.Use {
+	var out []block.Use
+	for _, k := range q.ImportedFrom(catalog) {
+		p := []fleet.ServiceKey{k}
+		if len(consumersOf(q, snap, p, false, ""))+len(callersOf(snap, p))+q.HiddenDependentsOf(p) > 0 {
+			out = append(out, block.Use{Service: snap.Services[k].Name})
+		}
+	}
+	return out
 }
 
 // offeringUses is a use per consumer of providers and environment it uses

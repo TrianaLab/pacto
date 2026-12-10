@@ -3,11 +3,14 @@ package block
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -115,13 +118,17 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 		page.Partial = why
 		return page, nil
 	}
-	if len(f.Trust.Catalogs) == 0 {
-		page.Limitations = []string{"blocks.catalogs lists no catalog, so there is nothing to list: add one to the installation's settings"}
+	catalogs, why := k.importedCatalogs(ctx, q, f.Trust.Catalogs)
+	if why != "" {
+		page.Limitations = append(page.Limitations, why)
+	}
+	if len(catalogs) == 0 {
+		page.Limitations = append(page.Limitations, "blocks.catalogs lists no catalog and none is imported, so there is nothing to list: import one with pacto block plan catalog/<name>")
 		return page, nil
 	}
 	var all []Block
 	var unread []string
-	for _, c := range f.Trust.Catalogs {
+	for _, c := range catalogs {
 		entries, why, hidden := k.catalogEntries(ctx, q, c)
 		if why != "" {
 			page.Limitations = append(page.Limitations, why)
@@ -148,6 +155,50 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 		page.Next = strconv.Itoa(end)
 	}
 	return page, nil
+}
+
+// importedCatalogs are listed, the trust list's catalogs, then those the
+// installation imported as catalog blocks under a name the list does not
+// hold, at most MaxCatalogs; why is the limitation when the imported ones
+// could not be read or were cut, so their entries are unknown. With no
+// registry named only the trust list's are read.
+func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Catalog) (out []Catalog, why string) {
+	out = slices.Clone(listed)
+	if k.o.Registry == nil {
+		return out, ""
+	}
+	page, err := k.listRegistry(ctx, ListQuery{Kind: KindCatalog, Registry: q.Registry, Visible: q.Visible, Limit: MaxCatalogs})
+	if r, ok := refusal.As(err); ok && r.Code == refusal.NoRegistry {
+		return out, ""
+	}
+	if err != nil {
+		return out, "the imported catalogs could not be read, so their entries are unknown: " + err.Error()
+	}
+	for _, b := range page.Blocks {
+		var c Catalog
+		if yaml.Unmarshal(b.Files[catalogFile], &c) != nil || c.validate() != nil || slices.ContainsFunc(out, func(x Catalog) bool { return x.Name == c.Name }) {
+			continue
+		}
+		if len(out) == MaxCatalogs {
+			return out, fmt.Sprintf("more than %d catalogs are listed and imported, so %s and the rest were not read", MaxCatalogs, c.Name)
+		}
+		out = append(out, c)
+	}
+	return out, page.Partial
+}
+
+// catalogFile is the file a listed catalog block carries its values in.
+const catalogFile = "catalog.yaml"
+
+// ParseCatalog reads a catalog block's values: the trust list's entry it
+// adds, refused as the trust list refuses one nobody could judge by.
+func ParseCatalog(v map[string]any) (Catalog, error) {
+	raw, _ := json.Marshal(v) // decoded values always marshal
+	var c Catalog
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return Catalog{}, err
+	}
+	return c, c.validate()
 }
 
 // catalogsUnread is why no catalog of f can be read, "" when they can: an

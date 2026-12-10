@@ -477,12 +477,12 @@ rows:
   - name: catalog in use
     kinds: [catalog]
     fixture: ""
-    input: "deleting a shared catalog another installation federates"
+    input: "deleting a catalog the installation imported while a block imported from it is in use, or while what uses it could not be read"
     form: n/a
-    mcp: n/a
+    mcp: CatalogInUse
     check: n/a
-    plan: "pending: 515-S14"
-    publish: "pending: 515-S14"
+    plan: CatalogInUse
+    publish: CatalogInUse
     admission: n/a
     after_apply: n/a
     kind: n/a

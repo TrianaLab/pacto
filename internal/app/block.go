@@ -121,6 +121,7 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
+		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},
 		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 
@@ -403,6 +404,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindSettings {
 		return g.s.settingsHistory(ctx, q)
+	}
+	if q.Kind == block.KindCatalog {
+		return g.s.importedCatalogs(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
