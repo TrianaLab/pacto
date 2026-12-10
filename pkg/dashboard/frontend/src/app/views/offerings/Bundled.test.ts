@@ -32,3 +32,16 @@ it('adds a requestable offering it does not bundle yet and removes one it does, 
   document.querySelector<HTMLButtonElement>('[data-gpb-rm="postgresql"]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.postgresql': null } });
 });
+
+// The conformance table's form column for the golden-path rows (pkg/block/testdata/conformance.yaml, #600 M15r): the
+// golden path's page plans each change through the kernel and shows the refusal it answers with its code.
+for (const code of ['OriginUpgradeConflict', 'TemplateFileSensitive']) {
+  it(`shows the plan's ${code} refusal on the golden path's page`, async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', declarations: '', refusals: [{ code, path: 'dependencies', message: `refused ${code}` }] } as never);
+    app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-gpb-rm="postgresql"]')!.click(); await settle();
+    expect(document.querySelector('#gp-bundled .callout.err b.mono, .callout.err b.mono')!.textContent).toBe(code);
+    expect(document.querySelector('[data-gpb-pub]')).toBeNull();
+  });
+}

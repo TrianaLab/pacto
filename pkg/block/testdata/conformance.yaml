@@ -700,7 +700,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "a service created from a golden path at 1.0.0 whose team edited a line the path changes at 1.1.0, upgraded with --upgrade-origin"
-    form: "pending: #600"
+    form: OriginUpgradeConflict
     mcp: OriginUpgradeConflict
     check: n/a
     plan: OriginUpgradeConflict
@@ -711,7 +711,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "a golden path that ships .github/workflows/ci.yaml, created from with pacto init --from or a golden-path start"
-    form: "pending: #600"
+    form: TemplateFileSensitive
     mcp: TemplateFileSensitive
     check: n/a
     plan: TemplateFileSensitive

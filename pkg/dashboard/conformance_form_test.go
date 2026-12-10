@@ -43,7 +43,12 @@ var formElsewhere = map[string]string{
 	"producer change on a production member": producerForm,
 	"producer not installed on a member":     producerForm,
 	"producer publisher not trusted":         producerForm,
+	"golden path upgrade conflict":           goldenPathForm,
+	"sensitive template file":                goldenPathForm,
 }
+
+// goldenPathForm is where the golden-path rows' form code is answered.
+const goldenPathForm = "the golden path page's plan (src/app/views/offerings/Bundled.test.ts): a golden path has no parameter form the check reads"
 
 // producerForm is where the producer rows' form code is answered.
 const producerForm = "the producer form's plan on Data sources > Producers (src/app/views/ops/Producers.test.ts): a producer has no parameter form the check reads"
