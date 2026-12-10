@@ -545,7 +545,7 @@ jobs:
 
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
-  # compared with controls-baseline.json) on 16 shards (8 ran past the 35 minutes on a loaded runner), the journey
+  # compared with controls-baseline.json) on 18 shards (on 16, the heaviest ran past the 35 minutes on a loaded runner), the journey
   # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 6 (on four, two
@@ -562,22 +562,24 @@ jobs:
       matrix:
         include:
           - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 16 }
-          - { leg: crawl, shard: 2, of: 16 }
-          - { leg: crawl, shard: 3, of: 16 }
-          - { leg: crawl, shard: 4, of: 16 }
-          - { leg: crawl, shard: 5, of: 16 }
-          - { leg: crawl, shard: 6, of: 16 }
-          - { leg: crawl, shard: 7, of: 16 }
-          - { leg: crawl, shard: 8, of: 16 }
-          - { leg: crawl, shard: 9, of: 16 }
-          - { leg: crawl, shard: 10, of: 16 }
-          - { leg: crawl, shard: 11, of: 16 }
-          - { leg: crawl, shard: 12, of: 16 }
-          - { leg: crawl, shard: 13, of: 16 }
-          - { leg: crawl, shard: 14, of: 16 }
-          - { leg: crawl, shard: 15, of: 16 }
-          - { leg: crawl, shard: 16, of: 16 }
+          - { leg: crawl, shard: 1, of: 18 }
+          - { leg: crawl, shard: 2, of: 18 }
+          - { leg: crawl, shard: 3, of: 18 }
+          - { leg: crawl, shard: 4, of: 18 }
+          - { leg: crawl, shard: 5, of: 18 }
+          - { leg: crawl, shard: 6, of: 18 }
+          - { leg: crawl, shard: 7, of: 18 }
+          - { leg: crawl, shard: 8, of: 18 }
+          - { leg: crawl, shard: 9, of: 18 }
+          - { leg: crawl, shard: 10, of: 18 }
+          - { leg: crawl, shard: 11, of: 18 }
+          - { leg: crawl, shard: 12, of: 18 }
+          - { leg: crawl, shard: 13, of: 18 }
+          - { leg: crawl, shard: 14, of: 18 }
+          - { leg: crawl, shard: 15, of: 18 }
+          - { leg: crawl, shard: 16, of: 18 }
+          - { leg: crawl, shard: 17, of: 18 }
+          - { leg: crawl, shard: 18, of: 18 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
           - { leg: detectors, shard: 1, of: 6 }
