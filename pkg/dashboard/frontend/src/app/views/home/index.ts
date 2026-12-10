@@ -3,7 +3,7 @@
 // page renders; the node pages of the groups in view load as the map pans and zooms.
 import { page, type Route } from '../../router.ts';
 import { fleetStore as store, fleetMapRead, groupByOf } from '../../data/api/map.ts';
-import { scopeQuery, homeExtra, readAttention } from '../../data/api/home.ts';
+import { scopeQuery, homeExtra, readAttention, attentionTally } from '../../data/api/home.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import ViewHome from './ViewHome.svelte';
 
@@ -14,7 +14,9 @@ async function load(r: Route) {
   const full = r.seg[0] === 'graph';
   const [map, attention, extra] = await Promise.all([
     fleetMapRead({ groupBy, ...sq }),
-    readAttention(),
+    // the full-screen view reads the attention tally alone before it draws (one item); the list beside the drawing reads its
+    // own page after the drawing is up, so the first paint never waits on every item of a large fleet
+    full ? attentionTally() : readAttention(),
     homeExtra(live.asOf, full),
   ]);
   return { store, map, attention, extra };

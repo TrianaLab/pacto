@@ -1856,7 +1856,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 @media (pointer: coarse) {
   .crumb a, .rows li a.t1 { min-block-size: 24px; display: flex; align-items: center; }
   .plist > li .k > a { display: block; min-block-size: 24px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
-  .ph a.tag, .lm-src, .nu-t { min-block-size: 24px; }
+  .ph a.tag, .lm-src, .nu-t, .iso-crumb > button { min-block-size: 24px; }
   li > .t1 > a { display: inline-block; min-block-size: 24px; line-height: 24px; }
   .lm-g, .lm-nb { min-inline-size: 24px; min-block-size: 24px; }
   .skip, .ov-all { min-block-size: 24px; }

@@ -65,6 +65,11 @@ export function readAttention(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 500 }));
 }
+// attentionTally: the address's attention counts alone (a limit=1 read: severities, categories and the total, no list)
+export function attentionTally(): Promise<ProductAttentionList> {
+  const sq = scopeQuery();
+  return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
+}
 // readDecisions: the delivery decisions of the address's scope, for a fleet drawing outside Home (Home reads them in homeExtra)
 export async function readDecisions(): Promise<Decision[] | null> {
   const inf = await soft(api.deliveryInflight(scopeQuery()));

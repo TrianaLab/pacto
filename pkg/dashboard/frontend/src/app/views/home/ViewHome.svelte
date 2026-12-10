@@ -148,7 +148,7 @@
   {#if fleet || fs}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>
   {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
 
-<FleetMap scope={sq} {items} decisions={extra.inflight?.decisions ?? null} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
+<FleetMap scope={sq} items={fs ? null : items} decisions={extra.inflight?.decisions ?? null} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
   <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}<b>Focus: <bdi>{Fo.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.consumers.length)} call it{#if Fo.hiddenConsumers}{' '}({fmt(Fo.hiddenConsumers)} more hidden by your permissions){/if} · it calls {fmt(Fo.deps.length)}
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.name, external: Fo.team === 'external system' }))}>Open service</button>
