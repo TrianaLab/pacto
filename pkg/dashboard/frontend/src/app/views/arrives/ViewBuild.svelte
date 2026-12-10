@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // viewBuild() and cvInner() (#600, M10b): Your platform, the metro builder. Stations are environments and
   // lines are ladders, drawn from the environments read with the gates on each step; the palette holds the gate types the
@@ -188,6 +189,7 @@
 <PageHeader title="Your platform" {n}>
   {#snippet actions()}<CreateMenu /><span class="seg vc-switch" role="group" aria-label="Builder view, Alt+C switches" title="Alt+C switches"><button type="button" data-vc="visual" aria-pressed={!code} onclick={() => go({ mode: '' })}>Visual</button><button type="button" data-vc="code" aria-pressed={code} onclick={() => go({ mode: 'code' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><AgentPrompt {spec} />{/snippet}
 </PageHeader>
+<PendingDrafts build />
 <p class="purpose">Where platform engineers create and arrange every kind: offerings, golden paths, environments, ladders and gates. Stations are environments, lines are ladders; drag an offering onto a station to make it available there.</p>
 <SelfBanner />
 <svelte:window onkeydown={delKey} />

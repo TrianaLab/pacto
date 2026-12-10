@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -65,6 +66,7 @@
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">{W.requestThis}</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" data-tour="offering-whatif" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={accept} />{/if}{#if !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
+  {#if !inferred}<PendingDrafts kind="offering" {name} />{/if}
   <p class="purpose">What platform teams offer.</p>
   <!-- the wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
   {#snippet why()}{#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="provider" text="provider" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}{/snippet}

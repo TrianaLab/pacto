@@ -78,3 +78,10 @@ describe('going back and deciding (P4, P5, P17)', () => {
     expect(src('views/arrives/ViewSettings.svelte')).not.toMatch(/withdraw:[^"]*">Revoke</);
   });
 });
+
+describe('pending drafts beside their object (P8)', () => {
+  it('lists an object\'s drafts on every page a draft row opens', () => {
+    for (const f of ['views/entity/ViewService.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/ViewCanonical.svelte', 'views/arrives/ViewBuild.svelte'])
+      expect(src(f), f).toMatch(/<PendingDrafts\b/);
+  });
+});

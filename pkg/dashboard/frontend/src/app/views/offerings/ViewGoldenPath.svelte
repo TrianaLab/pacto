@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
@@ -63,6 +64,7 @@
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
   <PageHeader title={name}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet actions()}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Create a service</a><OwnerEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} /><DelMenu items={gpDel(name, kids.map((v) => v.label), nKids, ver)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
   <BuiltBy />
+  <PendingDrafts kind="golden-path" {name} />
   <p class="purpose">A golden path and what came from it.</p>
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />

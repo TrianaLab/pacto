@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { W } from '../../kit/words.ts';
   // viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
   // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
@@ -88,6 +89,7 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>{W.requestOffering}</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} />{/snippet}</PageHeader>
+<PendingDrafts kind="service" name={m.name} />
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <SvcLadder {m} />
 <Infra claims={m.claims} />

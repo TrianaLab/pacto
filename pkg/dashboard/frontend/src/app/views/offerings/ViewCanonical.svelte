@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PendingDrafts from '../../kit/PendingDrafts.svelte';
   // #/interfaces/<name> and #/adapters/<name> (#600 M15a, CI11): a canonical interface with its adapters and the offerings
   // that implement it, or an adapter with the interface it implements, what it writes and where it is bound. Each binding
   // carries its conformance as the offering gate judges it: conformant, not conformant or unknown, never assumed.
@@ -29,6 +30,7 @@
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [canon.n]]} />
   <PageHeader title={canon.n} asOf={canon.asOf}>{#snippet status()}<span class="tag">{kind}</span>{#if canon.v}<span class="more">{canon.v}</span>{/if}{/snippet}{#snippet actions()}{#if kind === 'interface'}<ImportCanonical kind="adapter" iface={canon.n} />{/if}<OwnerEdit {kind} name={canon.n} summary={canon.summary ?? ''} team={canon.owner} /><DelMenu items={del}>{#snippet extra()}<a class="ovm-i" href="#/audit?obj={encodeURIComponent(canon.n)}">Show in Audit log</a>{/snippet}</DelMenu>{/snippet}</PageHeader>
+  <PendingDrafts {kind} name={canon.n} />
   <p class="purpose">{#if kind === 'interface'}What services ask for, the same on every platform: each adapter implements it on one.{:else}How the platform implements {f.interface || 'its interface'}: what it writes, where it is bound and whether it conforms.{/if}</p>
   {#if canon.partial}<p class="more" data-partial="1">Pacto could not read every offering{canon.unread.length ? ` (${canon.unread.join(', ')})` : ''}, so a binding missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="cn-facts"><h2 class="h4" id="cn-facts">{kind === 'interface' ? 'The interface' : 'The adapter'}</h2>

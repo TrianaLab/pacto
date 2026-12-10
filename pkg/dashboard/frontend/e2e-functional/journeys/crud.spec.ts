@@ -139,6 +139,19 @@ test.describe('CRUD: agent drafts', () => {
     await expect(d, 'an authoring agent drafts; a person signs').toContainText('Narrows to drafts and contract edits; signing and approvals stay with a person.');
     await closes(page);
   });
+  test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const row = view(page).locator('[data-act^="draft-publish:"]').first();
+    const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
+    const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
+    const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
+    const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+    await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build');
+    const strip = view(page).locator('.pend-drafts');
+    await expect(strip).toContainText('Pending drafts');
+    await expect(strip.locator(`[data-act="draft-publish:${id}"]`)).toBeVisible();
+    await expect(strip.locator(`[data-act="draft-withdraw:${id}"]`)).toBeVisible();
+  });
   test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const w = view(page).locator('[data-act^="draft-withdraw:"]').first();

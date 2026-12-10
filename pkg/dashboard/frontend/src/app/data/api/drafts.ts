@@ -15,11 +15,14 @@ import type { NeedsYou } from './delivery.ts';
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
 // a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
-export const readDrafts = (): Promise<BlockDraftList | null> => api.blockDrafts({}).catch(() => null);
+export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).catch(() => null);
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
-// the page a draft's block has: a service or an offering opens its own; any other kind opens Build
-const hrefOf = (d: Draft) => (d.kind === 'service' && d.name ? `#/services/${encodeURIComponent(d.name)}` : d.kind === 'offering' && d.name ? `#/offerings/${encodeURIComponent(d.name)}` : '#/build');
+// the page a draft's block has, which lists it under Pending drafts (kit/PendingDrafts): a service, an offering, a golden
+// path, an interface and an adapter open their own; any other kind opens Build
+const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+export const ownPage = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
+const hrefOf = (d: Draft) => ownPage(d) || '#/build';
 
 // One Needs-you line per draft, newest first, as the server orders them; the drafts the view hides are counted on the last.
 export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
