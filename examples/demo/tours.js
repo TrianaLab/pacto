@@ -163,7 +163,7 @@
     target: '[data-tour="change-evidence"]'
   }, {
     title: "Who does a change reach?",
-    text: "The fleet map draws every service from what contracts declare and what Pacto observed, so type orders in its Search box and pick orders-service from what it suggests to focus the map on it.",
+    text: "The fleet map draws every service from what contracts declare and what Pacto observed, so search the map for orders and pick orders-service from the suggestions to focus the map on it.",
     hash: "#/graph",
     target: ['[data-tour="map-find"] input', '[data-tour="map-focus"]'],
     wait: "Waiting for the map to focus orders-service.",
