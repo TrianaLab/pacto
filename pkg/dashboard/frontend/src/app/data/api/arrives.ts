@@ -627,7 +627,7 @@ export async function readSettingsDecl(): Promise<SetDecl> {
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
 }
 
-// The settings-rollback (Promote version N): the confirm plans that version's values as the next signed
+// The settings-rollback (Roll back to version N): the confirm plans that version's values as the next signed
 // settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
 let setActs = false;
 export function installSettingsActs() {
@@ -638,7 +638,7 @@ export function installSettingsActs() {
   const P = 'settings-rollback:';
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
-    const v = id.slice(P.length), title = `Promote settings version ${v}`;
+    const v = id.slice(P.length), title = `Roll back settings to version ${v}`;
     const steps = [`Publish version ${v}'s values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
     const d = await readSettingsDecl();
     const h = d.history.find((x) => versionOf(x) === v);
@@ -650,7 +650,7 @@ export function installSettingsActs() {
       planned.set(id, { values, intent: p.intentDigest ?? '' });
       if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
     } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
-    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Promoted settings version ${v}`, refused };
+    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
   };
   actions.confirm = async (id) => {
     if (!id.startsWith(P)) return confirm(id);

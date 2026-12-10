@@ -36,11 +36,13 @@
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
   // proposes it as you (delivery-propose) with the plan's intent digest; the operation policy and the Stage's approvals
-  // decide. Roll back undoes one change, so it opens from that change. No shell, no exec.
+  // decide. Roll back undoes one change, so it opens from that change. A proposal waits out the acting kit's undo window
+  // (kit/acting.ts windowed) before it is written, as every decision does. No shell, no exec.
   import { untrack } from 'svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
+  import { toastAct, windowed } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural } from '../../kit/kit.ts';
@@ -200,11 +202,16 @@
       // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
       if (plan.predicted === 'Rejected') { toast(`Rejected: ${plan.conflicts?.join('; ') || (plan.verdicts ?? []).filter((v) => v.result === 'Fail').map((v) => v.message).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 6000); return; }
       if (!plan.intentDigest) return;
-      const r = await api.deliveryPropose({ ...body, intentDigest: plan.intentDigest } as never);
-      forget(); closeDialog();
-      // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
-      const ph = r.operation?.status?.phase;
-      toast(`${o[1]} of ${svc} in ${at} ${ph === 'Held' ? 'waits for an approval' : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'confirmed' : 'requested'} on Stage ${stage!.stage} · recorded in its signed record`);
+      // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
+      // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
+      const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
+      closeDialog();
+      toastAct(`${o[1]} of ${svc} in ${where}: proposing in 10 s`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
+        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
+        // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
+        done: (r) => { forget(); const ph = r.operation?.status?.phase; toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? 'waits for an approval' : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'confirmed' : 'requested'} on Stage ${st} · recorded in its signed record`); },
+        fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
+      }));
     } catch (e) { fail = whyText(e); } finally { busy = false; }
   }
 </script>

@@ -63,3 +63,18 @@ describe('declaring what Pacto inferred (P3)', () => {
     expect(files.some((f) => /data-act="claim:/.test(f.src)), 'a second take-ownership flow').toBe(false);
   });
 });
+
+describe('going back and deciding (P4, P5, P17)', () => {
+  it('proposes an operation only after the acting kit\'s undo window, and keeps one promote flow', () => {
+    const ops = src('views/entity/OpsGroup.svelte');
+    expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
+    expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
+    expect(files.some((f) => /`promote:\$\{/.test(f.src)), 'a second promote flow nobody renders').toBe(false);
+  });
+  it('withdraws a request through one confirm, with the verb its button says', () => {
+    const d = src('views/delivery/DlvDecision.svelte');
+    expect(d).not.toMatch(/withdrawDlg/);
+    expect(d).toMatch(/data-act=\{D\.withdraw\}>Withdraw request</);
+    expect(src('views/arrives/ViewSettings.svelte')).not.toMatch(/withdraw:[^"]*">Revoke</);
+  });
+});

@@ -199,6 +199,10 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await hist.locator('summary').click();
   await expect(hist.locator('summary')).toContainText('version 3 is current · 3 versions');
   await expect(hist).toContainText('replicaCount: 1 → 2');
+  // going back is one action on every page (M15l services P4): an earlier version offers Roll back, through the acting confirm
+  await hist.getByRole('button', { name: 'Roll back to version 2' }).click();
+  await expect(page.getByRole('dialog'), 'Roll back plans before anything publishes').toContainText('Roll back settings to version 2');
+  await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
   await view(page).locator('details[data-sg="integrations"] summary').click();

@@ -295,9 +295,9 @@ describe('the arrives-with routes (M10)', () => {
     await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
     expect(b.querySelector('#set-pend')).toBeNull();
-    // Promote an earlier version: its whole document is the change
-    // Promote an earlier version opens the settings-rollback confirm, which plans that version (installSettingsActs)
-    expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.dataset.act).toBe('settings-rollback:1');
+    // Roll back to an earlier version: its whole document is the change; it opens the settings-rollback confirm, which
+    // plans that version (installSettingsActs)
+    expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Roll back to version 1')!.dataset.act).toBe('settings-rollback:1');
     unmount(app); document.body.innerHTML = '';
   });
 

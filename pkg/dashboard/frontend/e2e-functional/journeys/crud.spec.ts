@@ -613,12 +613,10 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     await expect(link, 'Delivery links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
     const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
+    // one confirm (M15l services P17): the header button opens the acting kit's dialog directly
     await view(page).locator('[data-del^="withdraw:"]').click();
-    const d = dlg(page);
-    await expect(d).toContainText(`Withdraw request ${MINE}`);
-    await expect(d.locator('details').filter({ hasText: 'Code' }), 'the change as Code').toContainText('pacto delivery cancel');
-    await d.locator('[data-act^="del:withdraw:"]').click();
-    await expect(dlg(page), 'withdrawing confirms first').toContainText('What will happen');
+    await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
+    await expect(dlg(page)).toContainText('What will happen');
     await dlg(page).locator('[data-confirm]').click();
   };
   test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {
