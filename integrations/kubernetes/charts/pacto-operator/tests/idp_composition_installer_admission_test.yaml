@@ -14,6 +14,35 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
+  - it: with the Crossplane provider adapter, only it, Crossplane core and the promoter write a Pacto catalog composite
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+    documentSelector:
+      path: spec.validations[0].message
+      value: "ReconcilerOwned: a composite of the Pacto catalog is created only by the Crossplane provider adapter, from an accepted service revision or offering: add the offering as a dependency of the service and run pacto block plan service/<name>. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pacto-operator-composite-writes
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - {apiGroups: [catalog.pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: ["*"]}
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "^request.userInfo.username in \\['system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'\\]"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "g == 'system:masters'"
+  - it: without the provider adapter (no recorder) renders no composite policy
+    set:
+      profile: platform
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: pacto-operator-composite-writes
   - it: renders nothing outside profile platform
     asserts:
       - hasDocuments:

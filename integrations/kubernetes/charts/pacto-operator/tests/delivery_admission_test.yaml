@@ -10,13 +10,13 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: installs nine policies, each bound with Deny
+  - it: installs eleven policies, each bound with Deny
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - hasDocuments:
-          count: 18
+          count: 22
       - equal:
           path: spec.validationActions
           value: [Deny]
@@ -272,7 +272,7 @@ tests:
       delivery.argocd.enabled: true
     asserts:
       - hasDocuments:
-          count: 22
+          count: 26
       - equal:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [applications]
@@ -455,7 +455,7 @@ tests:
       delivery.recorder.enabled: true
     asserts:
       - hasDocuments:
-          count: 20
+          count: 24
       - equal:
           path: 'spec.variables[?(@.name == "recorder")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
@@ -760,17 +760,47 @@ tests:
       delivery.environments.enabled: false
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
       - notEqual:
           path: metadata.name
           value: d-pacto-operator-delivery-promoter-managed
+      - notEqual:
+          path: metadata.name
+          value: d-pacto-operator-delivery-stage-writes
+
+  - it: refuses a Stage write, through any served version, from anyone but the promoter, break-glass and system:masters
+    documentSelector:
+      path: spec.validations[0].message
+      value: "ReconcilerOwned: a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-stage-writes
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - {apiGroups: [delivery.pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [stages]}
+      - notExists:
+          path: spec.matchConditions
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "^request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' \\|\\|"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "g == 'system:masters'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.operation == 'DELETE' && .*'system:serviceaccount:kube-system:generic-garbage-collector'.*'system:serviceaccount:pacto-system:d-pacto-operator-delivery-uninstall'"
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^ReconcilerOwned: a Stage is written only by the promoter"
 
   - it: renders no promoter-managed policy without a delivery.environments key
     set:
       delivery.environments: null
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
 
   - it: under platform promoter-managed holds the Flux objects and the deployer identity it creates
     set:
@@ -1058,6 +1088,42 @@ tests:
       - matchRegex:
           path: 'spec.variables[?(@.name == "sourceSwitch")].expression'
           pattern: "^request.resource.resource in \\['kustomizations', 'helmreleases'\\] && !variables.managed && !variables.wasManaged &&"
+
+  - it: refuses a Pacto write, through any served version, from anyone but its appliers, the operator, break-glass and system:masters
+    documentSelector:
+      path: spec.validations[0].message
+      value: "ReconcilerOwned: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-pacto-writes
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - {apiGroups: [pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [pactos]}
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'system:serviceaccount:flux-system:kustomize-controller'.*'system:serviceaccount:flux-system:helm-controller', 'system:serviceaccount:pacto-system:d-pacto-operator'\\]"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "variables.obj.metadata.name \\+ '-deployer'"
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "!has\\(object.spec.contractRef.inline\\)"
+      - matchRegex:
+          path: spec.validations[1].message
+          pattern: "^ReconcilerOwned: spec.contractRef.inline is for development only"
+
+  - it: admits an inline contract with allowInlineContracts
+    set:
+      delivery.admissionPolicies.allowInlineContracts: true
+    documentSelector:
+      path: spec.validations[0].message
+      value: "ReconcilerOwned: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+    asserts:
+      - lengthEqual:
+          path: spec.validations
+          count: 1
 
 ---
 suite: node agent admission policy tests

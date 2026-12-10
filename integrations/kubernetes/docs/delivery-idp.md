@@ -111,7 +111,15 @@ the Stage, labelled with the block and its version, and applies each newer
 declaration over it. A Stage written by hand stays as it is: the plan says
 so (`STAGE_HAND_WRITTEN`), and the promoter adopts it only when the document's
 `adopts` names its uid. A person's `--action delete` deletes the Stage the
-block created.
+block created, and is refused with `BlockInUse` while an operation on that
+Stage is open.
+
+Admission holds every Stage to its block: only the promoter writes one
+(`stage-writes` in [the security model](delivery-security.md#what-each-admission-policy-checks)).
+The promoter owns every field of the Stages it applies or creates from a
+placement, so a direct write is put back on its next pass. A block no longer
+published at all retires its Stage, and `helm uninstall` deletes the Stages
+blocks created.
 
 The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its

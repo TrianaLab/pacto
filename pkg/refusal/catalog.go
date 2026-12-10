@@ -317,6 +317,9 @@ const (
 	WrittenByPacto        Code = "WrittenByPacto"
 	PointerGuarded        Code = "PointerGuarded"
 	ControllerOutOfBounds Code = "ControllerOutOfBounds"
+	// A direct write to an object the installation reconciles from a signed
+	// declaration in OCI, by anyone but its reconciler or break-glass.
+	ReconcilerOwned Code = "ReconcilerOwned"
 	// A classical signature on a kind the trust config's requirePostQuantum
 	// lists.
 	PostQuantumSignatureRequired Code = "PostQuantumSignatureRequired"
@@ -704,6 +707,7 @@ var catalog = []Entry{
 	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
 	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
+	{Code: ReconcilerOwned, Family: FamilyDelivery, Meaning: "Pacto checked a write to an object the installation reconciles from a signed declaration in OCI (a Stage, a Pacto resource or a PactoInstallation) and the request came from neither the reconciler that applies it nor break-glass, so the object changes only through its block", Next: "plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan", MCP: "pacto_block_plan"},
 	{Code: PostQuantumSignatureRequired, Family: FamilyDelivery, Meaning: "Pacto checked the signature against the trust config's requirePostQuantum rule and a classical key or keyless certificate signed a kind the rule covers", Next: "sign with an ML-DSA key the trust config lists (pacto key generate --algorithm mlDsa65), or remove the kind from requirePostQuantum", MCP: explain},
 	{Code: DeclarationReplayed, Family: FamilyDelivery, Meaning: "Pacto checked a signed declaration (settings, platform map, gate block, placement or producer) against the tag it was read under and the declarations it verified before, and it was signed for another tag or version, or is older than one verified before, so it is never used and the last verified one stays", Next: "publish the declaration again as a new version, which signs the next tag: pacto block publish <kind>/<name>", MCP: "pacto_block_get"},
 	{Code: BreakGlassCredentialRefused, Family: FamilyDelivery, Meaning: "Pacto checked a request in a break-glass namespace for a credential of a break-glass ServiceAccount (a token Secret, a Pod or pod template that runs as it, or a token anyone but the promoter asks for) and refused it, since the only token is the one the promoter hands over for the approved window", Next: "ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>", MCP: explain},

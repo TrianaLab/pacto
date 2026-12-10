@@ -891,7 +891,88 @@ spec:
     {{- end }}
 ---
 {{ include "pacto-operator.delivery.vapBinding" (list . "promoter-managed") }}
+---
+# A Stage is a building block: a person plans and publishes it, signed, to
+# <registry>/pacto-stages, and the promoter applies it (or creates it from a
+# placement). Nobody else writes a Stage's spec, through any served version:
+# a hand-written Stage is adopted by a Stage block plan (adopts: <uid>).
+# Break-glass and system:masters (which bypasses authorization and could
+# remove this policy anyway) still may; the GitOps controllers, the
+# namespace controller, the garbage collector and the uninstall hook may
+# only delete one. Its status stays with the promoter and the recorder.
+{{- $uninstaller := printf "system:serviceaccount:%s:%s-uninstall" .Release.Namespace $fullname }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-stage-writes
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [stages]
+  validations:
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' ||
+        request.userInfo.groups.exists(g, g in {{ $breakGlass }} || g == 'system:masters') ||
+        (request.operation == 'DELETE' && (request.userInfo.username in {{ $lifecycle }} || request.userInfo.username == '{{ $uninstaller }}'))
+      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid" | quote }}
+      reason: Forbidden
+---
+{{ include "pacto-operator.delivery.vapBinding" (list . "stage-writes") }}
 {{- end }}
+---
+# A Pacto resource is an output of the service block: it ships inside each
+# published service version, and what applies that version writes it (a
+# GitOps controller, Flux's helm-controller, or the deployer identity
+# <service>-deployer a Pacto-created applier runs as). The operator writes
+# its finalizers. Nobody else writes one, through any served version, but
+# break-glass and system:masters (which bypasses authorization and could
+# remove this policy anyway); the namespace controller and the garbage
+# collector delete them. spec.contractRef.inline is for development only
+# (delivery.admissionPolicies.allowInlineContracts).
+{{- $pactoWriters := include "pacto-operator.delivery.celList" (concat .Values.delivery.admissionPolicies.gitopsUsers (list "system:serviceaccount:flux-system:helm-controller" (printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .)))) }}
+{{- $override := printf "request.userInfo.groups.exists(g, g in %s || g == 'system:masters')" $breakGlass }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-pacto-writes
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [pactos]
+  variables:
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: override
+      expression: "{{ $override }}"
+  validations:
+    - expression: >-
+        variables.override ||
+        request.userInfo.username in {{ $pactoWriters }} ||
+        request.userInfo.username == 'system:serviceaccount:' + variables.obj.metadata.namespace + ':' + variables.obj.metadata.name + '-deployer' ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
+      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it" | quote }}
+      reason: Forbidden
+    {{- if not .Values.delivery.admissionPolicies.allowInlineContracts }}
+    - expression: >-
+        request.operation == 'DELETE' || variables.override ||
+        !has(object.spec.contractRef) || !has(object.spec.contractRef.inline) || object.spec.contractRef.inline == ''
+      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "spec.contractRef.inline is for development only (delivery.admissionPolicies.allowInlineContracts): name the published contract with spec.contractRef.oci" | quote }}
+      reason: Forbidden
+    {{- end }}
+---
+{{ include "pacto-operator.delivery.vapBinding" (list . "pacto-writes") }}
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
 # The promoter on Argo CD: only an Application a Stage applies through, and

@@ -865,11 +865,7 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
-  "TestReconcilerReadsIndexBounded": [
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
-  ],
-  "TestReconcilerUpdatesOnlyOwnedFields": [
+  "TestReconcilerOwnsEveryStageField": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "create *v1.Stage payments-production/payments-production",
@@ -877,6 +873,10 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
+  ],
+  "TestReconcilerReadsIndexBounded": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestRecordListingFailureKeepsLastLadder": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
