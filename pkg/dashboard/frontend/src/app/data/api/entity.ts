@@ -380,7 +380,7 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the mockup's figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: dlv ? isoDlv(dlv, name) : null, ladders, runs, budgets, cost });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: { ...sm } };
 }
@@ -391,7 +391,7 @@ export async function loadService(name: string) {
 export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null): ServiceModel {
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, dlv: dlv ? isoDlv(dlv, pre.name) : null };
+  return { ...pre, claims, dlv: isoDlv(dlv, pre.name, pre.targets) };
 }
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
@@ -547,6 +547,13 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     limitations: (r.limitations?.items ?? []).map((l) => ({ code: l.code, source: l.source ?? '', message: l.message })), limitationsTotal: r.limitations?.total ?? 0,
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
+}
+// envCounts: the Environments fold's summary (#600 M15h), one section for both: the environments its targets report
+// (observed), the targets that report none, then the ones the contract declares (null: the revision was not read, so
+// unknown) and how many expired. It never reads 0 while the service runs somewhere.
+export function envCounts(declared: number | null, targets: { env: string }[], expired: number): string {
+  const obs = new Set(targets.map((t) => t.env).filter(Boolean)).size, none = targets.filter((t) => !t.env).length;
+  return [obs ? `${obs} observed` : '', none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
 }
 export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: ENV_ST[e.status] ?? 'unknown', findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {

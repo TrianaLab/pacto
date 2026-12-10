@@ -22,12 +22,13 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
+import { onSteps, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateRemoval, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';
 import AreaPage from '../../testdata/AreaPage.svelte';
+import EnvPanel from '../../views/delivery/EnvPanel.svelte';
 import { pages } from '../../views/arrives/index.ts';
 import { loadAt } from '../../testdata/pages.ts';
 // what each page's load takes from the address
@@ -123,16 +124,17 @@ describe('the arrives-with routes (M10)', () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, segments: [], stations: ['dev', 'staging'] }], ...meta } as never);
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=ladder:web'), map: m, cat: null } });
     flushSync();
-    const steps = () => [...document.body.querySelectorAll('.mt-steps > li > .t1')].map((x) => x.textContent);
+    // the ladder panel (#600 M15i): the same one Build › Environments and Delivery draw
+    const steps = () => [...document.body.querySelectorAll('.ladp .mt-steps > li > .t1')].map((x) => x.textContent);
     expect(steps()).toEqual(['dev', 'prod']);
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click(); flushSync();
     expect(steps()).toEqual(['prod', 'dev']);
-    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
+    const add = (v: string) => { const sel = document.body.querySelector<HTMLSelectElement>('[data-ld-add="web"]')!; sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync(); };
+    add('staging');
     expect(steps()).toEqual(['prod', 'dev', 'staging']);
-    const sel = document.body.querySelector<HTMLSelectElement>('[data-mlsel="web"]')!; sel.value = 'dev'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
-    expect(document.body.querySelector('#mlref')?.textContent).toContain('LadderNotLinear');
-    (document.body.querySelector('[aria-label="Take staging off web"]') as HTMLButtonElement).click(); flushSync();
+    add('dev');
+    expect(document.body.querySelector('.ladp-def .ed-bad')?.textContent).toContain('LadderNotLinear');
+    (document.body.querySelector('[aria-label="Remove staging from web"]') as HTMLButtonElement).click(); flushSync();
     expect(steps()).toEqual(['prod', 'dev']);
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['prod', 'dev']);
     unmount(app); sessionStorage.clear();
@@ -502,22 +504,24 @@ describe('the arrives-with routes (M10)', () => {
     unmount(four);
   });
 
-  it('takes a gate off a step from the Build map step card, as a draft the map plans without it (M13c2)', async () => {
+  it('opens the one gate panel from Build: where the gate is used, a removal for each step and its delete (#600 M15i)', async () => {
     sessionStorage.clear();
-    api.blockPlan.mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'kind: Ladder', intentDigest: 'sha256:abc', refusals: [] });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
-    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-    const frame = mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
-    const app = mount(AreaPage, { target: g, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
+    api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
     flushSync();
-    // the mockup's Remove (data-del="gateon:…") opens Remove gate from this step; confirmed, the draft drops the gate
-    document.body.querySelector<HTMLButtonElement>('[data-gdel="web|dev>prod|approval"]')!.click();
-    const ok = await vi.waitFor(() => { const b = document.body.querySelector<HTMLButtonElement>('[data-act="del:gateon:web:dev>prod:approval"]'); expect(b?.disabled).toBe(false); return b!; });
-    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder' }));
-    ok.click();
-    await vi.waitFor(() => expect(document.body.querySelector('[data-gdel="web|dev>prod|approval"]')).toBeNull());
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['approval'] });
-    unmount(app); unmount(frame); ui.dialog = null;
+    // the step card names its gates and leads to the gate panel, where it is removed
+    expect(document.body.querySelector('.mt-cgates a')?.getAttribute('href')).toContain('focus=gb%3Aapproval');
+    expect(document.body.querySelector('[data-gdel]')).toBeNull();
+    unmount(step); document.body.innerHTML = '';
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build?focus=gb:approval'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
+    flushSync();
+    expect(document.body.querySelector('.mt-card')?.textContent).toContain('on the way into prod in ladder web');
+    await vi.waitFor(() => expect(document.body.querySelector('.mt-card [data-del="gateblock:approval"]')).not.toBeNull());
+    expect(document.body.querySelector('.mt-card [data-del="gate:prod|approval|dev"]')?.textContent).toBe('Remove from dev → prod');
+    unmount(app);
   });
 
   it('deleting an environment names the Stages it retires and removes where it ran once the ladders publish (M13c2)', async () => {
@@ -554,7 +558,13 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockResolvedValue({ blocks: [{ kind: 'placement', name: 'dev', ref: 'r', values: { environment: 'dev', target: { offering: off } } }], hidden: 0, pinned: false });
     api.blockPlan.mockImplementation(async (c: { kind: string }) => ({ kind: c.kind, declarations: 'x', intentDigest: 'sha256:p', refusals: [] }));
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/environments'), map: m } });
+    api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    // Build › Environments lists it; its environment panel (#600 M15i) edits where it runs
+    const page = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/environments'), map: m } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-env-open="dev"]')?.closest('li')?.textContent).toContain('runs on an environment offering'));
+    unmount(page);
+    document.body.innerHTML = '';
+    const app = mount(EnvPanel, { target: document.body, props: { id: 'dev', map: m, first: 'definition' } });
     const input = () => document.body.querySelector<HTMLInputElement>('[data-led-off="dev"]');
     await vi.waitFor(() => expect(input()?.value).toBe(off));
     expect(document.body.querySelector('[data-led-off="prod"]')).toBeNull();
@@ -786,14 +796,13 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click();
     flushSync();
     expect(web()).toEqual(['staging', 'dev', 'prod']);
-    (document.body.querySelector('[data-edl="web"] .lm-nf button') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-edl="web"] [data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
     // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays (the mockup's data-ld-del)
     expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');
     expect(document.body.querySelector('[data-edl="web"]')).not.toBeNull();
-    (document.body.querySelector('[data-edk="staging"] .lm-nf button') as HTMLButtonElement).click();
-    flushSync();
-    expect(document.body.querySelector('[data-edk="staging"] .ed-bad')?.textContent).toContain('EnvironmentInUse');
+    expect(document.body.querySelector('[data-edk="staging"] [data-env-open="staging"]')?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(edDeleteEnv(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!), 'staging')?.[0]).toBe('EnvironmentInUse');
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['staging', 'dev', 'prod']);
     unmount(app);
     const plan = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/environments?step=3'), map: m } });
@@ -812,5 +821,43 @@ describe('platform map words (#600 M15c)', () => {
     const m = { rungs: [], ladders: [], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as PlatformMap;
     expect(followsWords(m)).toBe('A new service follows ladder test-prod, unless a rule on the platform map assigns its team, domain or label another.');
     expect(followsWords(null)).toBeNull();
+  });
+});
+
+describe('one environment editor (#600 M15i)', () => {
+  const d0 = () => ({ envs: [{ id: 'dev', name: 'dev' }, { id: 'prod', name: 'prod' }, { id: 'lab', name: 'lab' }], ladders: [{ id: 'web', name: 'web', path: ['dev', 'prod'] }] });
+  it('renames, places, retires and deletes an environment in the draft, refusing at the field', () => {
+    const x = d0();
+    expect(edRenameEnv(x, 'dev', 'Dev!')?.[0]).toBe('NameInvalid');
+    expect(edRenameEnv(x, 'dev', 'prod')?.[0]).toBe('NameTaken');
+    expect(edRenameEnv(x, 'dev', 'develop')).toBeNull();
+    expect(x.envs[0].name).toBe('develop');
+    expect(edRunsOn(x, 'lab', 'reg.io/offerings/vcluster:1')?.[0]).toBe('BlockRefNotPinned');
+    expect(edRunsOn(x, 'lab', 'eu')?.[0]).toBe('ParameterOutOfRange');
+    expect(edRunsOn(x, 'lab', 'region=eu')).toBeNull();
+    expect(x.envs[2]).toEqual({ id: 'lab', name: 'lab', sel: 'region=eu', off: undefined });
+    expect(edDeleteEnv(x, 'prod')?.[0]).toBe('EnvironmentInUse');
+    edRetireEnv(x, 'prod');
+    expect(x.ladders[0].path).toEqual(['dev']);
+    expect(edDeleteEnv(x, 'prod')).toBeNull();
+    expect(x.envs.map((e) => e.id)).toEqual(['dev', 'lab']);
+    expect(edAddEnv(x)).toBe('new-1');
+  });
+  it('opens the definition first in Build and the live state first elsewhere, with the same fields', async () => {
+    sessionStorage.clear();
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
+    api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
+    api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    const m = mapOf({ ...ENV, ...meta } as never);
+    for (const first of ['definition', 'live'] as const) {
+      const app = mount(EnvPanel, { target: document.body, props: { id: 'dev', map: m, first } });
+      flushSync();
+      expect(document.body.querySelector<HTMLDetailsElement>('.envp-def')!.open).toBe(first === 'definition');
+      expect(document.body.querySelector<HTMLDetailsElement>('.envp-live')!.open).toBe(first === 'live');
+      expect(document.body.querySelector('[data-env-name="dev"]')).not.toBeNull();
+      expect(document.body.querySelector('.envp-live')!.textContent).toContain('Changes here unknown');
+      unmount(app);
+      document.body.innerHTML = '';
+    }
   });
 });

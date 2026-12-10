@@ -58,7 +58,8 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
-export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string };
+// stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
+export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
 export type Move = { text: string; href: string; at: string };
 export type Win = { t: string; s: string; h: string };
 export type HomeExtra = {
@@ -124,7 +125,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const who = frame.user?.email;
   const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
   const fleetWide = SCOPE.get() === 'fleet';
-  const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov] = await Promise.all([
+  const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov, dlv] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
     soft(api.deliveryInflight(sq)),
     // the full-screen map draws no lead, no Now strip and no queue: their wins, feed, audit and blocks are not read there
@@ -137,12 +138,15 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
+    // where each decision's Stage is, so its row opens that Stage page too
+    full ? Promise.resolve(null) : soft(readEnvironments({})),
   ]);
+  const stageOf = (ns: string, stage: string) => { const r = dlv?.environments?.find((x) => x.namespace === ns && x.stage === stage && x.service); return r ? `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` : ''; };
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
     inflight: inf && {
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })),
+      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) })),
     },
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
@@ -301,6 +305,16 @@ export function palDecisions(decs: { title: string; outcome: string; mayDecide: 
   const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote' }));
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
+// The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
+// delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter.
+export async function stageItems(text: string): Promise<PaletteItem[]> {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const env = await readEnvironments({}).catch(() => null);
+  const seen = new Set<string>();
+  return (env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
+    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: [r.version, r.cluster].filter(Boolean).join(' · '), h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
+    .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
+}
 export function installPalette(wait = 200) {
   palette.items = [...PAL_ACTIONS];
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
@@ -310,7 +324,8 @@ export function installPalette(wait = 200) {
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
     palT = setTimeout(async () => {
-      const hits = s.length < 2 ? [] : await api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []);
+      const [ents, stages] = s.length < 2 ? [[], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s)]);
+      const hits = [...ents, ...stages];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

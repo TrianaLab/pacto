@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -136,15 +136,34 @@ describe('home data: the palette index', () => {
 
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
     // the palette's commands (the mockup's paletteIndex actions) stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
     vi.useRealTimers();
+  });
+});
+
+describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); });
+  const env = (service: string, environment: string, more = {}) => ({ service, environment, namespace: 'ns', stage: service, ...more });
+  it('names each Stage once by its service and environment and opens its page', async () => {
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [env('payments-service', 'prod', { version: '1.2.0', cluster: 'eu' }), env('payments-service', 'prod', { cluster: 'us' }), env('pay/ments', 'staging'), { environment: 'lab', namespace: 'ns' }] } as never);
+    const all = await stageItems('stage');
+    expect(all.map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Stage', 'Stage payments-service prod', '1.2.0 · eu', '#/stages/payments-service/prod'], ['Stage', 'Stage pay/ments staging', '', '#/stages/pay%2Fments/staging']]);
+  });
+  it('keeps the Stages whose words match every typed word, at most 20, and none when the read fails', async () => {
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: Array.from({ length: 30 }, (_, i) => env(`svc-${i}`, i % 2 ? 'prod' : 'staging')) } as never);
+    expect((await stageItems('svc-1 prod')).map((x) => x.t)).toEqual(['Stage svc-1 prod', 'Stage svc-11 prod', 'Stage svc-13 prod', 'Stage svc-15 prod', 'Stage svc-17 prod', 'Stage svc-19 prod']);
+    expect(await stageItems('st')).toHaveLength(20);
+    resetCore();
+    vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('down'));
+    expect(await stageItems('stage')).toEqual([]);
   });
 });
 

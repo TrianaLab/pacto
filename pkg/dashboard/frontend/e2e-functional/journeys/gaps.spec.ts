@@ -442,8 +442,8 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
     { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
-    { await btn(v, '+ Add environment').click({ timeout: 3000 }); await edits(fld(v, /^Name$/), 'perf-e2e'); }
-    await edits(vis(/^Runs on$/), 'region=eu');
+    // a new environment opens in its one panel (#600 M15i), where it is named and placed
+    { await btn(v, '+ Add environment').click({ timeout: 3000 }); const d = dlg(page); await edits(fld(d, /^Name$/), 'perf-e2e'); await edits(fld(d, /^Runs on$/), 'region=eu'); await page.keyboard.press('Escape'); }
     await selects(vis('Services that follow it'));
     // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
@@ -451,7 +451,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     await changes(page, v, () => btn(v, '+ New ladder').click({ timeout: 3000 }));
     { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('[data-edl]').first(), 'Delete ladder is refused at its card with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
     { await v.getByRole('button', { name: /^Gate into .*: / }).first().click({ timeout: 3000 }); await expect(dlg(page), 'the gate opens its panel: its rule and where it is set').toContainText('Set in', { timeout: 3000 }); await page.keyboard.press('Escape'); }
-    { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); }
+    { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await dlg(page).locator('.envp-live > summary').click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); }
     await expect(v.getByRole('link', { name: 'Preview the impact' }), 'the edit walks to Preview the impact and Review and publish').toBeVisible({ timeout: 3000 });
   });
   test('[UC-ENVIRONMENTS] edge: code mode shows the platform map as editable YAML and goes back to Visual', async ({ page }) => {

@@ -538,6 +538,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 @media (max-width: 860px) { .focus3 { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } .subject { margin: 0; } .subject::before, .subject::after { display: none; } .bus.left ul { border-right: 0; padding-right: 0; padding-left: 22px; border-left: 2px solid var(--c-border-strong); } .bus.left .wire { right: auto; left: -22px; } .bus.left .bus-h { padding-left: 24px; } }
 /* Stations (Stage flow) */
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0; row-gap: var(--sp-3); }
+.flow.svc-lad-flat { gap: var(--sp-3); }
 .flow .arrow { flex: 0 0 34px; block-size: 2px; background: var(--c-text-3); position: relative; margin: 0 2px; }
 .flow .arrow::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--c-text-3); border-right: 0; }
 .flow .arrow.dash { background: none; border-top: 2px dashed var(--c-text-3); block-size: 0; } .flow .arrow.dash::after { top: -6px; }

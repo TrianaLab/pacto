@@ -7072,7 +7072,7 @@
   "kind": "builder",
   "phase": "M8",
   "area": "delivery",
-  "target": "src/app/views/delivery/EnvBody.svelte",
+  "target": "src/app/views/delivery/EnvPanel.svelte",
   "seed": false,
   "uses": 3,
   "status": "ported"
@@ -7180,7 +7180,7 @@
   "kind": "builder",
   "phase": "M8",
   "area": "delivery",
-  "target": "src/app/views/delivery/EnvDialog.svelte",
+  "target": "src/app/views/delivery/EnvPanel.svelte",
   "seed": false,
   "uses": 1,
   "status": "ported"

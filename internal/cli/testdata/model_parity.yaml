@@ -281,6 +281,12 @@ fields:
 #   as: "<retire|deprecate|withdraw|supersede>: <reason>"
 # Every kind the 2026-12-05 22:00 amendment names has a row.
 #
+# editor names the one component under pkg/dashboard/frontend/src/app that edits
+# the kind (#600 M15i), the one its update control lives in: Build, Delivery and
+# every other page open that component, and the context only picks what is
+# expanded first. editors.test.ts (pkg/dashboard/frontend/src/app) fails when a
+# second component edits a kind another one owns.
+#
 # TestCRUDMatrix fails on a kind of block.Kinds() with no row, an unknown
 # operationId, tool or command, a control or journey literal its file lacks,
 # and a cell with no dashboard control or no journey and no pending owner.
@@ -289,6 +295,7 @@ fields:
 crud:
   service:
     block: service
+    editor: views/offerings/ViewCreateInfra.svelte
     create:
       api: fleet-create-service
       mcp: pacto_block_plan
@@ -316,6 +323,7 @@ crud:
 
   offering:
     block: offering
+    editor: views/offerings/ContractEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -344,6 +352,7 @@ crud:
 
   golden-path:
     block: golden-path
+    editor: views/offerings/ContractEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -372,6 +381,7 @@ crud:
 
   environment-offering:
     block: environment-offering
+    editor: views/delivery/EnvPanel.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -384,25 +394,28 @@ crud:
       mcp: pacto_block_list
       cli: block list
       # Build environments names each environment's offering from its published placement (block list --kind placement)
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={off ? e.id : undefined}"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "data-led-off={off ? r.id : undefined}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # a new environment offering on the environment's card plans the placement named after it again with that target
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "target: { offering: e.off }"}
+      # a new environment offering in the environment panel's Runs on goes into the draft; Review and publish plans the
+      # placement named after it again with that target
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRunsOn(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing an environment"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Delete on an environment names the environment offering its placement releases, planned as the placement's delete once the ladders publish
-      dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "releasing the environment offering"}
+      # Delete in the environment panel; Review and publish names the environment offering its placement releases, planned
+      # as the placement's delete once the ladders publish
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering"
 
   environment:
     block: ladder
+    editor: views/delivery/EnvPanel.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -413,23 +426,24 @@ crud:
       api: delivery-environments
       mcp: pacto_delivery_environments
       cli: delivery environments
-      dashboard: {route: "#/delivery", file: views/delivery/EnvDialog.svelte, marker: "<h2 tabindex=\"-1\""}
+      dashboard: {route: "#/delivery", file: views/delivery/EnvPanel.svelte, marker: "Live state"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: the ladders draw their environments in order"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function addEnv"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRenameEnv(x, r.id"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delEnv"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
 
   ladder:
     block: ladder
+    editor: views/delivery/LadderPanel.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -446,17 +460,18 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/environments", file: views/delivery/LadderPanel.svelte, marker: "edLadderPath(x, id"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ENVIRONMENTS] edge: reordering an environment changes the ladder"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delLadder"}
+      dashboard: {route: "#/build/environments", file: views/delivery/LadderPanel.svelte, marker: "edDeleteLadder(x, id"}
       journey: "e2e-functional/journeys/gaps.spec.ts: Delete ladder"
 
   gate:
     block: policy
+    editor: views/delivery/GateDialog.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -483,11 +498,12 @@ crud:
       cli: block plan --action
       # Remove gate plans the platform map without the gate on the step, then deletes the gate block no step names;
       # the Build map's step card takes it off the step in the ladder draft (data-gdel)
-      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate plans the platform map without the gate on the step and asks a second person"
 
   agent-access:
     block: agent-access
+    editor: views/arrives/ViewSettings.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -517,6 +533,7 @@ crud:
 
   settings:
     block: settings
+    editor: views/arrives/ViewSettings.svelte
     create:
       # one settings document per installation: its first publish creates it over the chart defaults
       api: block-publish
@@ -545,6 +562,7 @@ crud:
 
   adoption:
     block: adoption
+    editor: views/ops/Adopt.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -575,6 +593,7 @@ crud:
 
   source:
     block: source
+    editor: views/ops/ViewSource.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -603,6 +622,7 @@ crud:
 
   producer:
     block: producer
+    editor: views/ops/Producers.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -632,6 +652,7 @@ crud:
 
   cluster-member:
     block: cluster-member
+    editor: views/entity/ViewCluster.svelte
     create:
       api: get-fleet-clusters-install
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
@@ -660,6 +681,7 @@ crud:
 
   placement:
     block: placement
+    editor: views/delivery/EnvPanel.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -672,25 +694,27 @@ crud:
       cli: block list
       # Build environments reads each environment's published placement (block list --kind placement); Delivery's map
       # names a target's placement in its why panel when the read carries one
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "kind: 'placement'"}
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "kind: 'placement'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      # a placement is kept while the platform map lists its environment (EnvironmentInUse); once the ladders publish
-      # without it, Build environments plans each placement it writes for the environment as a delete
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "action: 'delete' as const"}
+      # Remove this placement in the environment panel; and a placement is kept while the platform map lists its
+      # environment (EnvironmentInUse), so once the ladders publish without it, Review and publish plans each placement
+      # Pacto writes for the environment as a delete
+      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "action: 'delete'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish"
 
   catalog:
     block: catalog
+    editor: views/arrives/ImportCatalog.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -721,6 +745,7 @@ crud:
 
   operation:
     block: "n/a: a delivery operation is proposed to the promoter, never planned as a block"
+    editor: views/delivery/DlvDecision.svelte
     create:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
@@ -750,6 +775,7 @@ crud:
 
   declaration-draft:
     block: "n/a: a declaration draft is saved through fleet-declare and accepted as the service it describes"
+    editor: views/entity/ViewInferred.svelte
     create:
       api: fleet-declare
       mcp: pacto_block_plan
@@ -779,6 +805,7 @@ crud:
 
   owner:
     block: "n/a: an owner is the ownership field of each service's contract"
+    editor: views/entity/OwnerEdit.svelte
     create:
       na: "a team exists once a contract names it as owner; it is set with the service"
       decision: "amendment 2026-12-05 22:00: teams/owners only where Pacto holds them; Pacto holds no team record, only each contract's owner field"
@@ -801,6 +828,7 @@ crud:
 
   interface:
     block: interface
+    editor: views/offerings/ContractEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -819,7 +847,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Edit plans the interface's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ViewCanonical.svelte, marker: "<ContractEdit {kind}"}
+      dashboard: {route: "#/interfaces/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
@@ -831,6 +859,7 @@ crud:
 
   adapter:
     block: adapter
+    editor: views/offerings/ContractEdit.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -849,7 +878,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Edit plans the adapter's next version with service.summary and service.owner.team; a person publishes it from the folder
-      dashboard: {route: "#/adapters/<name>", file: views/offerings/ViewCanonical.svelte, marker: "<ContractEdit {kind}"}
+      dashboard: {route: "#/adapters/<name>", file: views/offerings/ContractEdit.svelte, marker: data-ceedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
@@ -861,6 +890,7 @@ crud:
 
   vulnerability-exception:
     block: "n/a: an exception is a service edit (block plan service/<ref> --accept-vulnerability)"
+    editor: views/arrives/ExceptionForm.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -892,6 +922,7 @@ crud:
 
   vex-statement:
     block: "n/a: a VEX statement is an evidence referrer pacto ci scan (or pacto ci --publish) attaches from the contract's vex/ folder"
+    editor: views/arrives/VexForm.svelte
     create:
       api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
       mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
@@ -922,6 +953,7 @@ crud:
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
+    editor: views/delivery/NuRow.svelte
     create:
       api: "n/a: an agent plans a draft over the shared /mcp the dashboard serves beside its API, never through the API"
       mcp: pacto_block_plan
@@ -952,6 +984,7 @@ crud:
 
   wave:
     block: "n/a: waves are a gate block of type progressive (the gate row's policy kind) on a step of the platform map, or a Stage's gates.waves its delivery declaration sets"
+    editor: views/delivery/GateDialog.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -976,13 +1009,14 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "label: 'Remove gate'"}
+      dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "'Remove gate'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] edge: Remove gate on the waves gate plans the platform map without it and deletes the gate block"
 
   # Stages and autonomy: the promoter creates a Stage for each environment of
   # the confirmed installation ladder a service follows.
   stage:
     block: "n/a: a Stage is created by the promoter from the confirmed ladder, never planned as a block"
+    editor: views/delivery/ViewStage.svelte
     create:
       api: delivery-decide
       mcp: "n/a: a person confirms the installation ladder; agents never approve (#452)"
@@ -1011,6 +1045,7 @@ crud:
 
   notification-route:
     block: "n/a: a notification route is the owner.contacts (on-call, escalation, chat) of a service's contract"
+    editor: views/entity/OwnerEdit.svelte
     create:
       api: block-plan
       mcp: pacto_block_plan
@@ -1041,6 +1076,7 @@ crud:
   # adds, changes and removes them.
   badge:
     block: settings
+    editor: views/arrives/ViewSettings.svelte
     create:
       api: block-publish
       mcp: pacto_block_publish
@@ -1068,6 +1104,7 @@ crud:
 
   saved-view:
     block: "n/a: a saved view is the Audit log's filters kept in this browser"
+    editor: views/ops/AudSaved.svelte
     create:
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"

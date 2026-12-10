@@ -119,6 +119,7 @@ func main() {
 	// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
 	// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
 	d.orgDelivery(time.Now()).live(9*time.Second, func() { dispatch("pacto:moved") })
+	d.flagship(src, time.Now()) // payments-service's Stages (source_delivery_org.go), before ?org= reshapes them
 	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
 	d.useOrg(js.Global().Get("__pactoOrg").String())
 	d.useScale(scale)

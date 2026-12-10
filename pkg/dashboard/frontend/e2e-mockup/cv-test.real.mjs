@@ -30,7 +30,7 @@ await p.evaluate(() => localStorage.removeItem('pacto-zoom-hint'));
 await p.click(`.mt-map [data-mst="${env}"]`); await p.waitForTimeout(700);
 ok((await p.hash()).endsWith(`focus=env:${env}`) && (await p.evaluate(() => document.activeElement?.id)) === 'mtc-h', `click a station: zoom, the URL says focus=env:${env} and focus lands on its heading`);
 const c1 = await text('.mt-card');
-ok(/Available here/.test(c1) && /Ladders through it/.test(c1) && /Gates on the way in/.test(c1) && (await p.locator('.mt-map.z').count()) === 1 && (await p.locator('.mt-map .mt-st.off').count()) >= 1, 'the zoom shows what is available, the ladders and gates, the other stations dimmed');
+ok(/Available here/.test(c1) && /On ladders/.test(c1) && /Gates on the way in/.test(c1) && (await p.locator('.mt-map.z').count()) === 1 && (await p.locator('.mt-map .mt-st.off').count()) >= 1, 'the zoom shows what is available, the ladders and gates, the other stations dimmed');
 ok(new RegExp(`Platform\\s*›\\s*${env}`).test(await text('.mt-crumb')), `breadcrumb: Platform › ${env}`);
 ok(/Click outside or press Esc/.test(await text('.mt-bar')), 'a hint under the breadcrumb on first zoom');
 await p.click('.mt-card .mt-close'); await p.waitForTimeout(600); ok(!(await zoomed()), 'the corner button zooms out');

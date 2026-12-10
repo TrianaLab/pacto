@@ -451,15 +451,17 @@ test.describe('CRUD: clusters and members', () => {
 });
 
 test.describe('CRUD: environments, placements and environment offerings (Build environments)', () => {
-  const env = (page: Page, name: string) => view(page).locator(`section[aria-label="Environment ${name}"]`);
+  // an environment is edited in its one panel (#600 M15i): Build › Environments lists it and opens the panel
+  const station = (page: Page, name: string) => view(page).locator('[data-env-open]').filter({ hasText: new RegExp(`^${name.replace('/', '\\/')}$`) });
+  const env = async (page: Page, name: string) => { await station(page, name).click(); const d = dlg(page); await expect(d.locator('.envp-def')).toHaveAttribute('open', ''); return d; };
   const STAGING = 'edge-cluster/staging';
   test('[UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest', async ({ page }) => {
     await open(page, '#/build/environments');
-    await expect(env(page, STAGING).locator('[data-led-off]'), 'the offering its placement pins').toHaveValue(/offerings\/vcluster@sha256:[a-f0-9]{64}$/);
+    await expect((await env(page, STAGING)).locator('[data-led-off]'), 'the offering its placement pins').toHaveValue(/offerings\/vcluster@sha256:[a-f0-9]{64}$/);
   });
   test('[UC-ENVIRONMENTS] edge: changing an environment\'s offering plans its placement with the new target', async ({ page }) => {
     await open(page, '#/build/environments');
-    const f = env(page, STAGING).locator('[data-led-off]');
+    const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
     await open(page, '#/build/environments?step=3');
     await expect(view(page), 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
@@ -470,7 +472,7 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
   });
   test('[UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches', async ({ page }) => {
     await open(page, '#/build/environments');
-    const f = env(page, 'test').locator('[data-led-sel]');
+    const f = (await env(page, 'test')).locator('[data-led-sel]');
     await f.fill('env=prod'); await f.blur();
     await open(page, '#/build/environments?step=3');
     await expect(view(page), 'the change names where it runs').toContainText('test runs on env=prod');
@@ -483,12 +485,17 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
   const deleteStaging = async (page: Page) => {
     await open(page, '#/build/environments');
     await view(page).locator('[data-led-add]').click();
+    await expect(dlg(page), 'a new environment opens in its panel').toContainText('env-1');
+    await closes(page);
     const lad = view(page).locator(`section[aria-label="Ladder ${STAGING} → prod"]`);
     await pick(page, lad, /^Add an environment to /, /^env-1$/);
     await expect(lad.locator('.ed-path'), 'the ladder takes the new environment').toContainText('env-1');
     await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
-    await env(page, STAGING).getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(env(page, STAGING)).toHaveCount(0);
+    const d = await env(page, STAGING);
+    await d.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(d, 'the panel says the draft no longer holds it').toContainText(`Pacto reads no environment`);
+    await closes(page);
+    await expect(station(page, STAGING)).toHaveCount(0);
     await open(page, '#/build/environments?step=3');
     return view(page).locator('[data-edgone]');
   };
@@ -519,7 +526,51 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
     const l = await api(page, 'GET', '/api/block/list?kind=placement');
     const p = (l.body?.blocks ?? []).find((b: { values?: { environment?: string } }) => b.values?.environment === STAGING);
     expect(p, 'the installation publishes a placement for staging on the edge cluster').toBeTruthy();
-    await expect(env(page, STAGING).locator('[data-led-off]'), 'its card shows the placement\'s target').toHaveValue(p.values.target.offering);
+    await expect((await env(page, STAGING)).locator('[data-led-off]'), 'its panel shows the placement\'s target').toHaveValue(p.values.target.offering);
+  });
+});
+
+test.describe('CRUD: one panel per environment (Build, Delivery and a service)', () => {
+  // an environment the platform map and Delivery's map both name, and the service with the most Stages
+  const chosen = async (page: Page) => {
+    const env = await api(page, 'GET', '/api/delivery/environments');
+    const rows = ((env.body?.environments ?? []) as { service?: string; environment: string }[]).filter((r) => r.service);
+    const by = new Map<string, Set<string>>(); for (const r of rows) (by.get(r.service!) || by.set(r.service!, new Set()).get(r.service!))!.add(r.environment);
+    const [svc, envs] = [...by].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+    return { svc: svc!, name: [...(envs ?? [])].find((e) => !e.includes('/')) ?? '' };
+  };
+  test('[UC-ENVIRONMENTS] happy: Build and Delivery open the same environment panel and plan the same rename', async ({ page }) => {
+    await open(page, '#/');
+    const { name } = await chosen(page);
+    expect(name, 'the demo delivers a service into an environment').toBeTruthy();
+    await open(page, `#/build?focus=${encodeURIComponent('env:' + name)}`);
+    const b = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
+    await expect(b.locator('.envp-def'), 'Build opens its definition first').toHaveAttribute('open', '');
+    const f = b.locator('[data-env-name]'); await f.fill(`${name}-e2e`); await f.blur();
+    await expect(b.locator('[data-env-review]'), 'the rename is in the draft').toBeVisible();
+    await open(page, `#/delivery?focus=${encodeURIComponent('env:' + name)}`);
+    const d = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
+    await expect(d.locator('.envp-live'), 'Delivery opens its live state first').toHaveAttribute('open', '');
+    await d.locator('.envp-def > summary').click();
+    await expect(d.locator('[data-env-name]'), 'the same panel edits the same draft').toHaveValue(`${name}-e2e`);
+    await d.locator('[data-env-review]').click();
+    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
+    await expect(view(page), 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
+  });
+  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
+    await open(page, '#/');
+    const { svc } = await chosen(page);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, `#/services/${encodeURIComponent(svc)}`);
+      await view(page).locator('.svc-lad [data-rung-env]').first().click();
+      const d = dlg(page);
+      await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
+      await expect(d.locator('.envp-def [data-env-name]'), 'and the same definition fields').toBeAttached();
+      const box = await d.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
+      await closes(page);
+    }
   });
 });
 
