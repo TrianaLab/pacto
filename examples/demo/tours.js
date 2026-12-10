@@ -245,12 +245,20 @@
     skip: function () { window.location.hash = BILLING + "?declare=1"; }
   }, {
     title: "What would declaring it publish?",
+    text: "Press Declare to read the plan Pacto would publish for legacy-billing with the fields you keep.",
+    hash: BILLING + "?declare=1",
+    target: '[data-tour="declare"] [data-declare]',
+    wait: "Waiting for the declaration plan.",
+    gate: function () { return !!q('[role="dialog"] [data-declare-go]'); },
+    skip: function () { clickWhenReady('[data-tour="declare"] [data-declare]'); }
+  }, {
+    title: "What would declaring it publish?",
     text: "You cannot sign for its owner here, so press Save draft: the draft joins Drafts, where a person who may update legacy-billing accepts it.",
     hash: BILLING + "?declare=1",
     target: '[data-tour="declare-draft"]',
     wait: "Waiting for the draft to be saved.",
     hold: true,
-    gate: function () { var t = q("#toast"); if (t && /Saved/.test(t.textContent)) { draftSaved = true; } return draftSaved; },
+    gate: function () { var t = q("#toast"), d = q('[role="dialog"] [role="status"]'); if ((t && /Saved/.test(t.textContent)) || (d && /Saved/.test(d.textContent))) { draftSaved = true; } return draftSaved; },
     skip: function () { clickWhenReady('[data-tour="declare-draft"]'); }
   }, {
     title: "Who owns Stripe?",

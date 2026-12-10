@@ -378,7 +378,7 @@ test.describe('UC-BUILD-WRITE', () => {
   // each Continue waits for the next step to draw before the next one is pressed
   const cont = async (page: Page, n: number) => { for (let i = 0; i < n; i++) { const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1); await view(page).locator(`[data-cfnext="${at}"]`).click({ timeout: 3000 }); await expect(page, `step ${at + 1} draws`).toHaveURL(new RegExp(`step=${at + 1}`), { timeout: 5000 }); await expect(view(page).locator(`[data-cfstep="${at + 1}"], [data-cfnext="${at + 1}"], [data-cfpublish]`).first()).toBeVisible({ timeout: 5000 }); } };
   // the first thing Pacto found (the found tab draws once the catalog is read)
-  const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick]').first().click({ timeout: 8000 }); };
+  const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick^="found|"]').first().click({ timeout: 8000 }); };
   // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
   const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
     await expect(view(page)).toContainText(/Review and publish|Publish the ladders/);
@@ -386,9 +386,6 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
   };
   const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
-    // a found pick names the draft after what it accepts (the kernel refuses another name with OfferingMismatch)
-    ['an offering', async (page, plans) => { await open(page, '#/build/new?goal=offer&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
-    ['a golden path', async (page, plans) => { await open(page, '#/build/new?goal=golden-path&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
     ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await planned(page, plans, /^Publish perf-e2e$/); }],
     ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="progressive"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
     ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
@@ -416,6 +413,23 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
   });
+  // what Pacto found (an inferred offering or a template) is declared in the one Declare dialog (M15l services P3): its
+  // card opens it, and the dialog shows the server's plan before it signs or saves a draft
+  for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
+    test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
+      await open(page, `#/build/new?goal=${goal}&step=1`);
+      await pickFirst(page);
+      const d = page.getByRole('dialog');
+      await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
+      const owner = d.locator('[data-declf="owner"]');
+      if (await owner.count()) await owner.fill('payments');
+      const plan = d.locator('[data-declare-plan]');
+      if (await plan.count()) await plan.click({ timeout: 3000 });
+      await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
+      await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
+      await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
+    });
+  }
   for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
       // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too

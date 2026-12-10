@@ -386,7 +386,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
-      - Save draft
+      - Declare
       - Accept
       - Declare it
       - Restart
@@ -412,7 +412,7 @@ routes:
       - 'Agent prompt: …'
       - Withdraw draft
       - '{ } Code'
-      - Save draft
+      - Declare
       - Accept
       - Declare it
       - Restart

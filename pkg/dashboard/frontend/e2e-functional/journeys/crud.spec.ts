@@ -647,14 +647,15 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
 });
 
 test.describe('CRUD: declaration drafts', () => {
-  test('[UC-DECLARE] edge: Edit on a draft loads it into Declare and Save draft supersedes it', async ({ page }) => {
+  test('[UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog\'s Save draft supersedes it', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const e = view(page).locator('[data-draftedit="draft-3"]');
     await e.click();
-    await expect(e, 'the draft is loaded for editing').toHaveAttribute('aria-pressed', 'true');
-    await expect(view(page), 'Declare accepts the loaded draft').toContainText('Declare accepts draft-3');
-    await view(page).getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.locator('.toast, [role=status]').filter({ hasText: /Saved|supersedes|stays open/ }).first(), 'the new draft supersedes the one edited').toBeVisible({ timeout: 15_000 });
+    await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
+    await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
+    await view(page).locator('[data-tour="declare"] [data-declare]').click();
+    await page.getByRole('dialog').locator('[data-tour="declare-draft"]').click({ timeout: 8000 });
+    await expect(page.getByRole('dialog').getByRole('status'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });
 

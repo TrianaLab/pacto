@@ -56,10 +56,11 @@ describe('every data-act button works on every page (P6)', () => {
 
 describe('declaring what Pacto inferred (P3)', () => {
   it('opens the one Declare dialog from every page that declares an inferred kind', () => {
-    for (const f of ['views/offerings/ViewOffering.svelte', 'views/offerings/ViewOfferings.svelte', 'views/entity/ViewExternal.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
-    const strays = files.filter((f) => f.rel !== 'kit/Declare.svelte' && f.rel.endsWith('.svelte') && /api\.fleetDeclareAccept\(/.test(f.src)).map((f) => f.rel);
-    // an inferred service picks the fields a source proposes one by one on its own page
-    expect(strays).toEqual(['views/entity/ViewInferred.svelte']);
+    for (const f of ['views/offerings/ViewOffering.svelte', 'views/offerings/ViewOfferings.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte', 'views/arrives/CfView.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
+    // nothing else plans a declaration in a view or writes one: no second plan-and-sign beside the dialog (an inferred
+    // service's page reads its plan in data/api/entity.ts)
+    const strays = files.filter((f) => f.rel !== 'kit/Declare.svelte' && !f.rel.endsWith('.test.ts') && (/api\.fleetDeclareAccept\(/.test(f.src) || (f.rel.endsWith('.svelte') && /api\.fleetDeclare\(/.test(f.src)))).map((f) => f.rel);
+    expect(strays).toEqual([]);
     expect(files.some((f) => /data-act="claim:/.test(f.src)), 'a second take-ownership flow').toBe(false);
   });
 });

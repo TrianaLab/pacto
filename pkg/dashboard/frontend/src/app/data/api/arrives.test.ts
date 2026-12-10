@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   blockGet: vi.fn(),
   blockList: vi.fn(),
   deliveryAdoptions: vi.fn(),
+  fleetDeclare: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
@@ -637,22 +638,37 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('declares what Pacto inferred in the one Declare dialog, never the four steps (M15l services P3)', () => {
+    for (const [goal, id, kind] of [['offer', 'xbucket', 'offering'], ['golden-path', 'springboot', 'golden path']]) {
+      sessionStorage.clear(); ui.dialog = null;
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(`#/build/new?goal=${goal}&step=1`), cat: CAT, releases: [], teams: ['payments'] } });
+      flushSync();
+      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the dialog`).toBeNull();
+      (document.body.querySelector(`[data-cfpick="found|${id}"]`) as HTMLButtonElement).click();
+      flushSync();
+      expect(ui.dialog, kind).toMatchObject({ kind: 'custom', label: `Declare ${id}` });
+      expect(document.body.querySelector('[data-cff="name"]'), `${kind}: nothing picked for the four steps`).toBeNull();
+      unmount(app); document.body.innerHTML = ''; ui.dialog = null;
+    }
+  });
+
   it('plans the picked offering through POST /api/block/plan and publishes the plan you reviewed', async () => {
     sessionStorage.clear();
     api.blockPlan.mockResolvedValue({ kind: 'offering', name: 'xbucket', declarations: 'kind: Offering', intentDigest: 'sha256:i', refusals: [] });
     api.blockPublish.mockResolvedValue({ ref: 'oci://reg/xbucket:0.1.0', draft: true });
-    const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: ['payments'] } });
+    const releases = [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }];
+    const one = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases, teams: ['payments'] } });
     flushSync();
-    (document.body.querySelector('[data-cfpick="found|xbucket"]') as HTMLButtonElement).click();
+    (document.body.querySelector('[data-cfpick="run|xbucket"]') as HTMLButtonElement).click();
     flushSync();
     expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
     unmount(one);
     document.body.innerHTML = '';
     // xbucket is published for the first time: it names its owner (OwnerRequired at the Owner field otherwise)
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('pacto-cf') || '{}'), owner: 'payments' }));
-    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases, teams: [] } });
     await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
-    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' } });
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { wrap: { kind: 'helm', name: 'xbucket', namespace: 'data' } } });
     (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
@@ -661,7 +677,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('shows the refusal a plan answers and keeps Publish off', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never)[0] }));
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));

@@ -46,3 +46,23 @@ it('accepts an inferred offering with its version and owner', async () => {
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
   expect(q('[role=alert]')!.textContent).toContain('OfferingInvalid');
 });
+
+it('where you may sign, still saves a draft for the owner instead, and withdraws the draft it supersedes', async () => {
+  vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ write: { available: true }, signing: { mode: 'fresh-login' }, plan: { service: 'legacy-billing', version: '0.1.0', bundleRepo: 'oci://r/lb', intentDigest: 'sha256:i' } } as never);
+  const acc = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (b) => ((b as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4' } : {}) as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Declare, { target: g, props: { serviceKey: 'k8s:lb', name: 'legacy-billing', kind: 'service', accept: ['service.owner'], supersedes: { tag: 'draft-3', digest: 'sha256:d' }, auto: true } }));
+  await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  // a service takes its fields on its page, so the dialog plans as it opens
+  expect(q('[data-declf]')).toBeNull();
+  expect(q('[data-declare-go]')!.textContent).toBe('Declare and sign');
+  q<HTMLButtonElement>('[data-declare-draft]')!.click(); await settle();
+  expect(acc.mock.calls.map((c) => c[0])).toEqual([
+    { serviceKey: 'k8s:lb', accept: ['service.owner'], intentDigest: 'sha256:i', mode: 'draft' },
+    { serviceKey: 'k8s:lb', intentDigest: 'sha256:i', mode: 'withdraw', fromDraft: { tag: 'draft-3', digest: 'sha256:d' } },
+  ]);
+  expect(q('[role=status]')!.textContent).toContain('Saved draft-4');
+  expect(q('[role=status]')!.textContent).toContain('It supersedes draft-3, now withdrawn.');
+});

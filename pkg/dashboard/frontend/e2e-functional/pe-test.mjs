@@ -1,5 +1,5 @@
 // pe-test on the real build (#600 M15c): parameter editing on every create path as the real product does it. An offering's
-// choices are the item's own (a Composition found, a running release, a starter): step 2 lists them as Pacto read them,
+// choices are the item's own (a running release, a starter; what Pacto found is declared in the Declare dialog): step 2 lists them as Pacto read them,
 // offers no free-form field editor or "Add parameter", and the plan closes each one with its values; a value the form
 // takes (the version) is refused at its field with its code and the way on blocked. Step 1's search filters what Pacto
 // found and says when nothing matches; Your own reads a chart reference as you type and says honestly when Pacto reads no
@@ -8,7 +8,7 @@ import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
 const to2 = async (tab, pick) => { await p.go('#/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.go('#/build/new?goal=offer&step=1'); await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${pick}"]`).first().click(); await p.waitForTimeout(200); await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => !!document.querySelector('[data-cff="version"]'), null, { timeout: 10000 }).catch(() => {}); };
-for (const [name, tab, pick] of [['Composition found', 'found', 'found|s3-bucket'], ['running release', 'found', 'run|postgres-legacy'], ['starter', 'starter', 'starter|postgresql']]) {
+for (const [name, tab, pick] of [['running release', 'found', 'run|postgres-legacy'], ['starter', 'starter', 'starter|postgresql']]) {
   try {
     await to2(tab, pick); const t = await p.locator('.cf-form').innerText();
     ok(/step=2/.test(await p.hash()) && (/Teams choose[\s\S]*as Pacto read it\. The plan closes each one with its values/.test(t) || /today's values as the defaults; the plan lists every value it exposes/.test(t) || /The plan reads the choices from what you picked/.test(t)), `${name}: step 2 lists the item's own choices as Pacto read them (${t.replace(/\s+/g, ' ').slice(120, 330)})`);
@@ -32,7 +32,7 @@ try {
   await p.scan('your own');
 } catch (e) { ok(false, `step 1: ${e.message.split('\n')[0]}`); }
 try {
-  await to2('found', 'found|s3-bucket'); await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=3'; }); await p.locator('[data-cff="owner"]').waitFor({ timeout: 10000 });
+  await to2('found', 'run|postgres-legacy'); await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=3'; }); await p.locator('[data-cff="owner"]').waitFor({ timeout: 10000 });
   ok(/An offering published for the first time needs one/.test(await p.locator('.cf-form').innerText()), 'access: step 3 names the owner a first publish needs');
   await p.scan('step 3');
 } catch (e) { ok(false, `step 3: ${e.message.split('\n')[0]}`); }

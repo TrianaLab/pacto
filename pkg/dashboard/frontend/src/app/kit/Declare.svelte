@@ -1,13 +1,23 @@
+<script module lang="ts">
+  import { api, type DeclareAnswer, type DeclareAcceptAnswer } from '../../lib/api.ts';
+  export type DraftRef = { tag: string; digest: string };
+  // withdrawDraft closes a declaration draft; the workload stays inferred. It answers Pacto's refusal, or null.
+  export async function withdrawDraft(serviceKey: string, intentDigest: string, fromDraft: DraftRef) {
+    const r = await api.fleetDeclareAccept({ serviceKey, intentDigest, mode: 'withdraw', fromDraft });
+    return r.refusal ?? null;
+  }
+</script>
+
 <script lang="ts">
   // Declare (#600 M15l, services P3): the one flow that turns what Pacto inferred into a declared contract, for every kind
   // a person declares from a page (an inferred offering, a template a catalog holds, an unowned external system). One
   // dialog: the proposed fields (owner and version where the kind takes them), the server's plan (POST /api/fleet/declare,
   // the same call pacto_fleet_declare makes), then the write the host allows: signed by your fresh login, or a draft a
   // person accepts (signedWrite). The way back from the sign-in signs only when the plan still matches. An inferred
-  // service declares on its own page, where the fields a source proposes are picked one by one.
+  // service picks the fields a source proposes on its own page (accept), and may accept one of its drafts (fromDraft) or
+  // save a draft that supersedes one (supersedes: withdrawn once the new draft is saved).
   import { untrack } from 'svelte';
   import { openDialog } from '../ui.svelte.ts';
-  import { api, type DeclareAnswer, type DeclareAcceptAnswer } from '../../lib/api.ts';
   import { runSignedWrite, resumeSignedWrite } from '../data/signedWrite.ts';
   import { forget } from '../data/core.ts';
   import { whyText } from '../data/errors.ts';
@@ -15,16 +25,22 @@
   import { q, pathOf, withQ } from './kit.ts';
   import { W } from './words.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
-  // auto: open at once (a shared ?accept=1 address).
-  let { serviceKey, name, kind, label = W.declare, primary = false, auto = false }: { serviceKey: string; name: string; kind: 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean } = $props();
-  const takesOwner = $derived(kind !== 'golden path');
+  // auto: open at once (a shared ?accept=1 address). bare: no button of its own; the host calls open().
+  type Props = { serviceKey: string; name: string; kind: 'service' | 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean; bare?: boolean; accept?: string[]; fromDraft?: DraftRef | null; supersedes?: DraftRef | null };
+  let { serviceKey, name, kind, label = W.declare, primary = false, auto = false, bare = false, accept, fromDraft = null, supersedes = null }: Props = $props();
+  const takesOwner = $derived(kind === 'offering' || kind === 'external system');
   const takesVersion = $derived(kind === 'offering');
   let version = $state('1.0.0'), owner = $state('');
   let ans = $state<DeclareAnswer | null>(null);
   let busy = $state(false), stop = $state(''), done = $state<DeclareAcceptAnswer | null>(null);
-  let refusal = $state<{ code?: string; message?: string } | null>(null);
+  let refusal = $state<{ code?: string; message?: string } | null>(null), note = $state('');
+  // what the page picked, read when the dialog opens (it is modal) and kept across the sign-in
+  type Picked = { accept?: string[]; fromDraft: DraftRef | null; supersedes: DraftRef | null };
+  let picked: Picked = { fromDraft: null, supersedes: null };
   const body = () => ({
     serviceKey,
+    ...(picked.accept ? { accept: picked.accept } : {}),
+    ...(picked.fromDraft ? { fromDraft: picked.fromDraft } : {}),
     ...(kind === 'offering' ? { offeringAcceptance: { version: version.trim(), owner: owner.trim() || undefined } } : {}),
     ...(kind === 'external system' && owner.trim() ? { owner: owner.trim() } : {}),
   });
@@ -44,15 +60,20 @@
   async function write(mode: 'sign' | 'draft', intentDigest: string) {
     const r = await api.fleetDeclareAccept({ ...body(), intentDigest, mode });
     if (r.refusal) { refusal = r.refusal; return; }
+    const sup = picked.supersedes;
+    if (r.draft && sup) { const w = await withdrawDraft(serviceKey, intentDigest, sup); note = w ? ` ${sup.tag} stays open: ${w.message || w.code}` : ` It supersedes ${sup.tag}, now withdrawn.`; }
     done = r; forget(); window.dispatchEvent(new Event('pacto:refresh'));
   }
   const declare = () => run(async () => {
     if (!ans) return;
-    stop = (await runSignedWrite(ans, { verb: 'declare', key: keep, keep: { version, owner }, back: (i) => withQ(pathOf(), { declared: i }), draft: (i) => write('draft', i) })) ?? '';
+    stop = (await runSignedWrite(ans, { verb: 'declare', key: keep, keep: { version, owner, ...picked }, back: (i) => withQ(pathOf(), { declared: i }), draft: (i) => write('draft', i) })) ?? '';
   });
   export function open() {
-    version = '1.0.0'; owner = untrack(() => scope.teams[0] ?? ''); done = null; reset();
+    version = '1.0.0'; owner = untrack(() => scope.teams[0] ?? ''); done = null; note = ''; reset();
+    picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));
     openDialog({ kind: 'custom', label: title, body: dlg });
+    // a kind with nothing to fill in the dialog (a golden path; a service, whose fields are picked on its page) plans at once
+    if (!untrack(() => takesVersion || takesOwner)) void plan();
   }
   // a shared address opens the dialog; back from the signing login, the kept inputs are planned again and signed when the
   // plan still matches
@@ -64,11 +85,14 @@
       try { if (!sessionStorage.getItem(keep(signed))) return; } catch { return; }
       open();
       void run(async () => {
-        stop = (await resumeSignedWrite<{ version: string; owner: string }>(signed, { verb: 'declare', key: keep, replan: async (k) => { ({ version, owner } = k); const a = await api.fleetDeclare({ ...body(), intentDigest: signed }); ans = a; return a; }, sign: () => write('sign', signed) })) ?? '';
+        stop = (await resumeSignedWrite<{ version: string; owner: string } & Picked>(signed, { verb: 'declare', key: keep, replan: async (k) => { ({ version, owner } = k); picked = { accept: k.accept, fromDraft: k.fromDraft ?? null, supersedes: k.supersedes ?? null }; const a = await api.fleetDeclare({ ...body(), intentDigest: signed }); ans = a; return a; }, sign: () => write('sign', signed) })) ?? '';
       });
     });
   });
   const signs = $derived(ans?.signing.mode === 'fresh-login');
+  // where you may sign, you may still save a draft for the owner instead (a service you do not own)
+  const drafts = $derived(!!ans?.write.available && !ans?.noDraft);
+  const saveDraft = () => run(async () => { const i = ans?.plan?.intentDigest; if (i) await write('draft', i); });
   const p = $derived(ans?.plan);
 </script>
 
@@ -77,11 +101,11 @@
   {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={reset} autocomplete="off" spellcheck="false"></label>{/if}{#if takesOwner}<label class="fld"><span>Owner</span><input data-declf="owner" bind:value={owner} oninput={reset} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label>{/if}</div>{/if}
   {#if refusal}<p class="callout warn" role="alert">{#if refusal.code}<b class="mono">{refusal.code}</b> {/if}{refusal.message ?? ''}</p>{/if}
   {#if stop}<p class="callout warn" role="alert">{stop}</p>{/if}
-  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
-  {:else if p}<h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? 'Pacto signs it as you after a fresh sign-in.' : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
+  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
+  {:else if p}<h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
     {#if p.contract?.text}<details class="md"><summary>Code</summary><pre class="code">{p.contract.text}</pre></details>{/if}{/if}
   {#if ans?.command}<p class="more mono">{ans.command}</p>{/if}
-  <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{:else}<button type="button" class="btn primary" data-declare-plan="1" disabled={busy || (takesVersion && !version.trim())} onclick={plan}>Plan it</button>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" data-tour={signs ? undefined : 'declare-draft'} disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{#if signs && drafts}<button type="button" class="btn" data-declare-draft="1" data-tour="declare-draft" disabled={busy} onclick={saveDraft}>Save draft</button>{/if}{:else}<button type="button" class="btn primary" data-declare-plan="1" disabled={busy || (takesVersion && !version.trim())} onclick={plan}>Plan it</button>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn{primary ? ' primary' : ''}" data-declare={serviceKey} onclick={open}>{label}</button>
+{#if !bare}<button type="button" class="btn{primary ? ' primary' : ''}" data-declare={serviceKey} onclick={open}>{label}</button>{/if}

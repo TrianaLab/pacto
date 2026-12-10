@@ -105,19 +105,20 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    // the one Declare dialog (M15l services P3): it plans as it opens; Save draft leaves it for a person who may update it
+    const d = page.getByRole('dialog');
+    await view(page).locator('[data-tour="declare"] [data-declare]').click({ timeout: 3000 });
+    await d.locator('[data-tour="declare-draft"]').click({ timeout: 8000 });
+    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    await d.locator('[data-dclose]').click();
     // the demo keeps its writes in the page: the view redraws with the new draft, no reload
     await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
-    // Accept loads the draft's plan into Declare this service; Declare then signs it
+    // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'accepting a draft loads its plan').toContainText(/Loaded the plan of draft-\d+/, { timeout: 5000 });
-    const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
-    await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
-    await d.click();
-    // the confirm (data-act declare): Declare <service> or Cancel
-    await page.getByRole('dialog').getByRole('button', { name: 'Declare legacy-billing', exact: true }).click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    const s = page.locator('#pacto-signin');
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
-  // offering and a golden path, the two kinds the kernel plans today, start from what Pacto found, a release that runs or
-  // a reference you point to, and Review and publish plans the draft through POST /api/block/plan and publishes the plan
+  // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter or a
+  // reference you point to (what Pacto inferred, an offering or a template, opens the one Declare dialog), and Review and publish plans the draft through POST /api/block/plan and publishes the plan
   // you reviewed through POST /api/block/publish. Environments, gates and agent access walk the same four steps in CfOther and plan as their own kinds.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -10,6 +10,7 @@
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
+  import Declare from '../../kit/Declare.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -35,7 +36,9 @@
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
   // src:id names one source exactly (run:postgres-legacy, a running release)
   const named = (x: CfPick) => x.id === use || `${x.src}:${x.id}` === use;
-  const useIt = $derived(use && !d.pick ? found.find(named) ?? starters.find(named) : undefined);
+  // what Pacto inferred is declared in the one Declare dialog (M15l services P3), never the four steps: its card opens it
+  const useIt = $derived(use && !d.pick ? found.find((x) => x.src !== 'found' && named(x)) ?? starters.find(named) : undefined);
+  const decl: Record<string, { open: () => void }> = {};
   $effect(() => { const it = useIt; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
 
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
@@ -164,7 +167,7 @@
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
-        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if k === 'offer'}<span class="cf-card-f"><button type="button" class="cf-quick" data-cfquick="{it.src}|{it.id}" aria-label="Publish with defaults: {it.title}" onclick={() => { pick(it); location.hash = cfHref(k, 4); }}>Publish with defaults</button></span>{/if}</li>{/each}</ul>
+        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind={k === 'offer' ? 'offering' : 'golden path'} auto={named(it)} />{:else if k === 'offer'}<span class="cf-card-f"><button type="button" class="cf-quick" data-cfquick="{it.src}|{it.id}" aria-label="Publish with defaults: {it.title}" onclick={() => { pick(it); location.hash = cfHref(k, 4); }}>Publish with defaults</button></span>{/if}</li>{/each}</ul>
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">of {fmt(releases.total)}</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first {fmt(releases.length)} of {fmt(releases.total)} running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={() => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) pick(cfRunPick(r)); }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>Nothing matches. Try "Not listed?"</p>
       {/if}

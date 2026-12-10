@@ -55,8 +55,9 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 
 // The create flow for the two kinds the kernel plans today (#600, M10b): an offering and a golden path. A pick is where
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
-// release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
-export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
+// release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list. What Pacto
+// inferred (src 'found', key: its fleet key) is declared through the one Declare dialog, never the four steps.
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
 export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean> };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
@@ -76,10 +77,10 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
   if (!cat) return [];
   const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
     .concat(running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })));
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
-  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
+  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.

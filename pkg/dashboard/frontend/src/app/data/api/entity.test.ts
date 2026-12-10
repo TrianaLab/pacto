@@ -5,6 +5,7 @@ import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import { envCounts, statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, ownersModel, domainsModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
+import Frame from '../../Frame.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
 import ViewExternal from '../../views/entity/ViewExternal.svelte';
@@ -541,21 +542,34 @@ describe('the frame on every entity page', () => {
     app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
     const b = btns();
-    for (const a of ['Declare legacy-billing 0.1.0', 'Save draft', 'Accept', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
+    for (const a of ['Declare', 'Accept', 'Edit', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
     expect(heads()).toContain('Audit log about legacy-billing');
     unmount(app);
-    // Edit a draft (M13c2): it loads into Declare this service, and Save draft saves a new draft that supersedes it
-    const declared = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ plan: declare.plan } as never);
+    // the one Declare dialog (M15l services P3): Edit marks the draft the new one supersedes; Declare plans with the
+    // fields kept on the page, saves a draft where the host cannot sign, then withdraws the draft it supersedes
+    const declared = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ plan: declare.plan, signing: { mode: 'draft' }, write: { available: true } } as never);
     const accepted = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (body) => ((body as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4' } : {}) as never);
-    app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
+    const fr = document.createElement('div'), pg = document.createElement('div'); document.body.append(fr, pg);
+    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+    app = mount(ViewInferred, { target: pg, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
-    document.querySelector<HTMLButtonElement>('[data-draftedit="draft-3"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-draftedit="draft-3"]')!.getAttribute('aria-pressed')).toBe('true'));
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Save draft')!.click();
+    expect(document.querySelector('[data-declare-go]'), 'nothing signs or saves on the page itself').toBeNull();
+    document.querySelector<HTMLButtonElement>('[data-draftedit="draft-3"]')!.click(); flushSync();
+    expect(document.querySelector('[data-draftedit="draft-3"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(document.body.textContent).toContain('Declare saves a new draft that supersedes draft-3');
+    document.querySelector<HTMLButtonElement>('[data-declare="k8s:x/shop/Deployment/legacy-billing"]')!.click(); flushSync();
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-declare-go]')).toBeTruthy());
+    expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [] });
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-declare-go]')!.click();
     await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
     expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);
     expect(accepted.mock.calls[1][0]).toMatchObject({ fromDraft: { tag: 'draft-3', digest: 'sha256:d' } });
-    expect(ui.toast).toContain('It supersedes draft-3, now withdrawn.');
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('It supersedes draft-3, now withdrawn.'));
+    // Accept on a draft opens the same dialog, which plans that draft as it opens
+    ui.dialog = null; flushSync();
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Accept')!.click();
+    await vi.waitFor(() => expect(declared).toHaveBeenLastCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [], fromDraft: { tag: 'draft-3', digest: 'sha256:d' } }));
+    unmount(frame); ui.dialog = null;
     declared.mockRestore(); accepted.mockRestore();
   });
 
