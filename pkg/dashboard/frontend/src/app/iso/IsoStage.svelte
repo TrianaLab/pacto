@@ -8,12 +8,12 @@
   import { isoEnts } from '../kit/post.ts';
   type Props = {
     build: () => Scene; label: string; cls?: string;
-    // Home's Details: the crumb back to the map, the level buttons and what leaving does
-    crumb?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
+    // Home's Details and a focused service on the map: the crumb back (up names where it leads), the level buttons and what leaving does
+    crumb?: string; up?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
     // a drill on a platform or a pick on a model that redraws the scene in place
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
   };
-  let { build, label, cls = '', crumb, level, onLevel, onUp, onDrill, onPick }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   const sc = $derived.by(() => { void gen; return build(); });
@@ -133,13 +133,13 @@
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
-  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>Map</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button></div>
+  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button></div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl}><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
     <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li>{@render mini('service', s)}{ST_WORD[s]}</li>{/each}</ul>
-    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
+    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
     {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}>{@render mini(kk, 'ok')}<b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
 </div>

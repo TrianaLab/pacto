@@ -130,6 +130,29 @@ test.describe('UC-MAP', () => {
     for (const t of ['Services', 'Names']) { const b = btn(page, t); if (await b.count()) await b.click(); }
     const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:payments-service'); expect(n.status).toBeLessThan(500);
   });
+  // #600 M15n: one drawing of a focused service. A search hit on Home draws the isometric neighbourhood the service page
+  // draws (same models, same range labels), with Whole fleet › domain › service; the 2D node-and-arrow focus is gone.
+  test('[UC-MAP] edge: searching a service on Home draws its isometric neighbourhood, never a 2D focus', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#q').fill('payments-service');
+    await page.locator('#q-list [role=option]', { hasText: 'payments-service' }).first().click();
+    const st = page.locator('#mapwrap .graph > .iso-stage');
+    await expect(st, 'the focus is the isometric neighbourhood').toBeVisible();
+    await expect(st.locator('.iso-crumb')).toHaveText(/^Whole fleet › \S+ › payments-service$/);
+    await expect(page.locator('#modebar'), 'the mode bar counts callers and callees').toContainText(/Focus: payments-service · \d+ call it · it calls \d+/);
+    await expect(page.locator('#modebar [data-hops]'), 'no 2D hop control').toHaveCount(0);
+    const home = (await st.locator('g.iso-n[aria-label]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')))).sort();
+    const labels = (await st.locator('.iso-e .lb text').allTextContents()).sort();
+    expect(labels.some((l) => /^accepts /.test(l)), 'each call carries the range it accepts').toBe(true);
+    await st.locator('[data-iso-up]').click();
+    await expect(st, 'Whole fleet leaves the focus').toHaveCount(0);
+    // the service page draws the same neighbourhood: the same models and the same conduit labels
+    await open(page, '#/services/payments-service');
+    const fig = view(page).locator('.iso-fig');
+    await expect(fig).toBeVisible();
+    expect((await fig.locator('g.iso-n[aria-label]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')))).sort()).toEqual(home);
+    expect((await fig.locator('.iso-e .lb text').allTextContents()).sort()).toEqual(labels);
+  });
   test('[UC-MAP] edge: the neighbourhood of an unknown entity is refused, never invented', async ({ page }) => {
     await open(page, '#/graph');
     const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:no-such-e2e');

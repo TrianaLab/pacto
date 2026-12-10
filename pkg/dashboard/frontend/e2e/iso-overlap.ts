@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 // isometric stage (node plates, conduit labels, engraved platform names and the HTML controls laid over the stage) is a
 // convex quad in screen pixels. It fails when two quads intersect, including conduit labels where several conduits run
 // together, or when a label is clipped by its stage or by the drawing area. It also checks that a label's text stays on
-// its plate, pill or flag and clear of its state badge.
+// its plate, pill or flag and clear of its state badge, and that no platform is an empty slab: each carries a name or a model.
 export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promise<{ count: number; problems: string[] }> {
   return page.evaluate((tol: number) => {
     const sat = (A, B) => { for (const Q of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Q[i], [x2, y2] = Q[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } const n = Math.hypot(nx, ny) || 1; if (a1 - b0 <= tol * n || b1 - a0 <= tol * n) return false; } return true; };
@@ -26,6 +26,11 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       const box = (q) => { const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
       svg.querySelectorAll('.pl, .lb').forEach((g) => { const r = g.querySelector(':scope > rect'); if (!r || !vis(g)) return; const host = g.closest('.pl, .lb'); const what = (host.classList.contains('lb') ? 'conduit label ' : 'plate ') + name(host); const rb = box(quadSvg(r)); const badges = [...g.querySelectorAll(':scope > .bdg circle')].map(quadSvg);
         g.querySelectorAll(':scope > text').forEach((t) => { const q = quadSvg(t); if (!inside(q, rb)) problems.push(`${id}: ${what}: its text runs past its box`); for (const b of badges) if (sat(q, b)) problems.push(`${id}: ${what}: its text runs under its state badge`); }); });
+      // no empty slab (#600 M15n): every platform carries a name or has a model standing on its top face
+      const grounds = [...svg.querySelectorAll('.iso-n > use')].map((u) => { const m = u.getScreenCTM(); return [m.e, m.f]; });
+      const inPoly = (P, [x, y]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+      svg.querySelectorAll('.iso-p').forEach((g) => { if (g.querySelector('text')) return; const top = g.querySelector('polygon[class^="qt"]'); if (!top) return; const m = top.getScreenCTM(); const P = [...top.points].map((p) => [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
+        if (!grounds.some((q) => inPoly(P, q))) problems.push(`${id}: a platform with no model and no label (${(g.querySelector('title')?.textContent || 'untitled').slice(0, 40)})`); });
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (!(L[i].clip === false && L[j].clip === false) && sat(L[i].q, L[j].q)) problems.push(`${id}: ${L[i].what} overlaps ${L[j].what}`);
     }
     return { count, problems };

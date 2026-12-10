@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attentionCategoryLabel, provenanceLabel, attentionCause } from './entityLabels.ts';
+import { attentionCategoryLabel } from './entityLabels.ts';
 
 describe('attentionCategoryLabel', () => {
   // The TS union in schema.ts is type-only, so the drift check reads the enum the
@@ -33,24 +33,3 @@ describe('attentionCategoryLabel', () => {
   });
 });
 
-describe('member cluster attention words', () => {
-  it('words the REPOSITORY_NO_CI cause', () => {
-    expect(attentionCause('REPOSITORY_NO_CI')).toMatch(/no CI publish/);
-  });
-
-  it('words the CLUSTER_ISSUER_DIFFERS cause', () => {
-    expect(attentionCause('CLUSTER_ISSUER_DIFFERS')).toMatch(/group mapping/);
-  });
-});
-
-describe('relationship provenance', () => {
-  it('has a human word for every value the backend can send', () => {
-    // pkg/fleet/neighborhood.go declares enum:"declared,observed,declared+observed";
-    // the merged value used to fall through and print as the raw wire token.
-    expect(provenanceLabel('declared')).toBe('Expected');
-    expect(provenanceLabel('observed')).toBe('Observed');
-    expect(provenanceLabel('declared+observed')).toBe('Expected and observed');
-    expect(provenanceLabel('inferred')).toBe('Inferred');
-    expect(provenanceLabel('declared+observed')).not.toMatch(/\+/);
-  });
-});

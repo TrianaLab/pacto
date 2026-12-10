@@ -216,12 +216,11 @@ export const pack = (items: INode[], x0: number, y0: number, cols: number, sp = 
    step between the two rungs it guards, and each rung carries that environment's Stages with the clusters they deliver
    to right behind them (and the targets running there). The stair shape carries the order, so no conduit draws it.
    now: index of the rung the revision stands on (-1: none yet; undefined: no progress drawn), nowLabel its flag.
-   attach: { x, y, w } joins the base to the platform the service stands on, so the two read as one object.
    expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip) and every target, stacked
    behind its cluster; the summary scenes show 3 clusters and one target per cluster. ── */
 export type Rung = { env: INode; gate?: INode | null; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
-export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; attach?: { x: number; y: number; w: number }; expanded?: boolean };
-export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, attach, expanded }: StackIn) {
+export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; expanded?: boolean };
+export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, expanded }: StackIn) {
   const SP = 2.5, PAD = 1.2, IN = 0.35, RISE = 0.8, GW = 2.4, GX = 1.1, MAXC = expanded ? Infinity : 3; // inside a rung SP; between rungs GX, a gate step and GX again
   const anyS = rungs.some((r) => r.stages?.length), anyC = rungs.some((r) => r.clusters?.length), anyT = rungs.some((r) => r.targets?.length);
   const tOf = (r: Rung, c: INode) => (r.targets || []).filter((t) => t.cluster === c.name).slice(0, expanded ? Infinity : 1); // ponytail: one column per cluster; wrap if a cluster ever carries many targets
@@ -250,6 +249,5 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
   });
   if (ag && first) link(ag, first);
   const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, cls: 'base' });
-  if (attach && attach.y < y0) plats.push({ x: attach.x, y: attach.y, w: attach.w, d: y0 - attach.y, label: '', cls: 'base' });
   return { head, w: W, d: D + 2 * IN };
 }

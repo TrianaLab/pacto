@@ -1,23 +1,42 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { focus, focusService, exitFocus } from './focus.svelte.ts';
 import { FleetMapStore } from '../data/api/map.ts';
+import { loadIso } from '../data/api/entity.ts';
 
-const node = (key: string, name: string) => ({ key, name, href: '', x: 0, y: 0 }) as never;
-const answer = { focus: node('service:pay', 'pay'), group: 'payments', hops: 1, meta: { asOf: 'now' }, edges: [], columns: [{ hop: -1, total: 12, nodes: [node('service:web', 'web')] }] } as never;
+vi.mock('../data/api/entity.ts', () => ({ loadIso: vi.fn() }));
+const load = vi.mocked(loadIso);
+const model = { name: 'pay', consumers: [], deps: [] } as never;
 
+// The focus reads the same service model the service page's isometric neighbourhood draws (one drawing, one read).
 describe('focus mode state', () => {
-  it('lays out the answer, keeps the item and leaves on exit', async () => {
-    focus.store = new FleetMapStore({ map: async () => ({}) as never, nodes: async () => ({}) as never, focus: async () => answer });
-    expect(await focusService('pay', { item: { code: 'x' } as never })).toBe(true);
-    expect(focus.L?.callers).toBe(12);
+  beforeEach(() => { load.mockReset(); exitFocus(); focus.store = new FleetMapStore({ map: async () => ({}) as never, nodes: async () => ({}) as never }); });
+
+  it('reads the service model, keeps the item and leaves on exit', async () => {
+    load.mockResolvedValue(model);
+    expect(await focusService('service:pay', { item: { code: 'x' } as never })).toBe(true);
+    expect(load).toHaveBeenCalledWith('pay');
+    expect(focus.S).toBe(model);
     expect(focus.item).toEqual({ code: 'x' });
-    exitFocus(false);
-    expect([focus.L, focus.item, focus.restore]).toEqual([null, null, false]);
+    exitFocus();
+    expect([focus.S, focus.item]).toEqual([null, null]);
   });
 
-  it('answers false and keeps the map when the read fails, so the caller opens the page instead', async () => {
-    focus.store = new FleetMapStore({ map: async () => ({}) as never, nodes: async () => ({}) as never, focus: async () => { throw new Error('no'); } });
+  it('answers false and keeps the map when the read fails or the service has no contract, so the caller opens the page', async () => {
+    load.mockRejectedValueOnce(new Error('no'));
     expect(await focusService('pay')).toBe(false);
-    expect(focus.L).toBeNull();
+    load.mockResolvedValueOnce(null);
+    expect(await focusService('shop/Deployment')).toBe(false);
+    expect(focus.S).toBeNull();
+  });
+
+  it('answers false with no map mounted, and draws only the newest of two focuses', async () => {
+    focus.store = null;
+    expect(await focusService('pay')).toBe(false);
+    expect(load).not.toHaveBeenCalled();
+    focus.store = new FleetMapStore({ map: async () => ({}) as never, nodes: async () => ({}) as never });
+    let first!: (v: never) => void;
+    load.mockImplementationOnce(() => new Promise((r) => (first = r))).mockResolvedValueOnce({ name: 'b' } as never);
+    const a = focusService('a'); await focusService('b'); first({ name: 'a' } as never); await a;
+    expect((focus.S as { name: string } | null)?.name).toBe('b');
   });
 });

@@ -186,7 +186,7 @@ export type ServiceModel = {
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
-  consumers: (Row & { name: string; state: string; domain?: string })[]; hiddenConsumers: number; deps: Dep[];
+  consumers: (Row & { name: string; state: string; domain?: string; compatibility?: string; recon?: Dep['recon'] })[]; hiddenConsumers: number; deps: Dep[];
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
@@ -261,7 +261,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
-    consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: complianceTone(c.status), domain: c.businessDomain })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
+    // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
+    consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],

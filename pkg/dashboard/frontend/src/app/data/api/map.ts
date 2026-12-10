@@ -4,7 +4,7 @@
 // groups in view are read four groups at a time and kept in an LRU of 64 keyed by snapshot, scope, grouping,
 // environment and group. A page read from another snapshot than the answer's is dropped and the answer read again.
 // Every arrival calls onChange, which the map uses to redraw.
-import { api, type FleetMapAnswer, type FleetMapFocusAnswer, type FleetMapNodesPage } from '../../../lib/api.ts';
+import { api, type FleetMapAnswer, type FleetMapNodesPage } from '../../../lib/api.ts';
 import type { MapEdge, MapNode } from '../../../lib/fleetMap/lens.ts';
 
 /** Groups fetched at once. */
@@ -22,7 +22,6 @@ export interface MapScope { scope?: 'me' | 'teams' | 'fleet'; teams?: string }
 export interface Fetchers {
   map: (q: { groupBy?: string } & MapScope) => Promise<FleetMapAnswer>;
   nodes: (q: { groupBy?: string; group: string; environment?: string; offset?: number; limit?: number } & MapScope) => Promise<FleetMapNodesPage>;
-  focus?: (q: { service: string; hops?: number }) => Promise<FleetMapFocusAnswer>;
 }
 
 /** Every node of one group read so far, in sunflower order, and the edges between them. */
@@ -35,7 +34,7 @@ export interface GroupPage {
   complete: boolean;
 }
 
-const defaultFetchers: Fetchers = { map: (q) => api.fleetMap(q), nodes: (q) => api.fleetMapNodes(q), focus: (q) => api.fleetMapFocus(q) };
+const defaultFetchers: Fetchers = { map: (q) => api.fleetMap(q), nodes: (q) => api.fleetMapNodes(q) };
 
 export class FleetMapStore {
   answer: FleetMapAnswer | null = null;
@@ -103,25 +102,6 @@ export class FleetMapStore {
   }
 
   private envSeq = 0;
-  private focusSeq = 0;
-
-  /**
-   * loadFocus reads one service's focus diagram. It answers null when the
-   * read failed (the error is kept) or a newer focus was asked meanwhile.
-   */
-  async loadFocus(service: string, hops = 1): Promise<FleetMapFocusAnswer | null> {
-    const seq = ++this.focusSeq;
-    try {
-      const a = await (this.fetchers.focus ?? defaultFetchers.focus!)({ service, hops });
-      if (seq !== this.focusSeq) return null;
-      this.error = null;
-      return a;
-    } catch (e) {
-      if (seq === this.focusSeq) this.error = e instanceof Error ? e.message : String(e);
-      return null;
-    }
-  }
-
   /**
    * loadEnvironments reads the environments for the picker: the answer itself
    * when it is grouped by environment, otherwise that grouping read once per

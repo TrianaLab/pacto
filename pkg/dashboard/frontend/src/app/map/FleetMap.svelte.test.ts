@@ -8,6 +8,9 @@ import { mapAnswer, nodesPage, recordingContext } from '../../lib/fleetMap/testk
 import { reactiveProps } from '../../testkit.svelte.ts';
 import { fitView, toScreen } from '../../lib/fleetMap/view';
 import { focus, exitFocus } from './focus.svelte.ts';
+import { loadIso } from '../data/api/entity.ts';
+
+vi.mock('../data/api/entity.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/entity.ts')>()), loadIso: vi.fn(async () => null) }));
 
 let ctx = recordingContext();
 let done = () => {};
@@ -81,12 +84,12 @@ describe('FleetMap scope', () => {
 // level and only ever open the side panel, so a click on the Home map's default view did nothing a reader could see.
 describe('FleetMap click', () => {
   const VP = { w: 800, h: 500 };
-  async function mountMap(over: Parameters<typeof mapAnswer>[1] = {}, focusFetch = vi.fn()) {
+  async function mountMap(over: Parameters<typeof mapAnswer>[1] = {}) {
     const answer = mapAnswer('snap-1', over);
-    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]), focus: focusFetch });
+    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]) });
     const target = document.body.appendChild(document.createElement('div'));
     const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
-    done = () => { exitFocus(false); unmount(c); target.remove(); done = () => {}; };
+    done = () => { exitFocus(); unmount(c); target.remove(); done = () => {}; };
     await vi.waitFor(() => expect(store.answer).not.toBeNull());
     await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
     for (let i = 0; i < 5; i++) await tick();
@@ -116,12 +119,29 @@ describe('FleetMap click', () => {
     expect(location.hash).toBe('#/services/payments-0');
   });
 
-  it('focuses the service under a Shift click', async () => {
-    const focusFetch = vi.fn(async () => { throw new Error('offline'); });
-    const { cv, at } = await mountMap({}, focusFetch);
+  it('focuses the service under a Shift click, and opens nothing when it has no contract to draw', async () => {
+    const { cv, at } = await mountMap();
     click(cv, at(0, 0), { shiftKey: true });
-    await vi.waitFor(() => expect(focusFetch).toHaveBeenCalledWith(expect.objectContaining({ service: 'payments-0' })));
+    await vi.waitFor(() => expect(loadIso).toHaveBeenCalledWith('payments-0'));
     expect(location.hash).toBe('#/');
+    expect(focus.S).toBeNull();
+  });
+
+  // one drawing of a focused service: the isometric neighbourhood its page draws, over the map's canvas, with the crumb
+  // back to the whole fleet; the old 2D focus diagram is gone
+  it('draws a focused service as the isometric neighbourhood, with Whole fleet › domain › service', async () => {
+    const m = { name: 'payments-0', domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', consumers: [{ name: 'web', state: 'ok', domain: 'shop', compatibility: '^1.0.0', recon: 'both' }, { name: 'audit', state: 'ok', recon: 'observed' }], deps: [], claims: [], targets: [] };
+    vi.mocked(loadIso).mockResolvedValueOnce(m as never);
+    const { cv, target, at } = await mountMap();
+    click(cv, at(0, 0), { shiftKey: true });
+    await vi.waitFor(() => expect(target.querySelector('.graph > .iso-stage')).not.toBeNull());
+    const st = target.querySelector('.graph > .iso-stage')!;
+    expect(st.querySelector('.iso-crumb')?.textContent).toBe('Whole fleet › payments › payments-0');
+    expect([...st.querySelectorAll('.iso-e .lb text')].map((t) => t.textContent)).toEqual(expect.arrayContaining(['accepts ^1.0.0', 'inferred']));
+    (st.querySelector('[data-iso-up]') as HTMLElement).click();
+    flushSync();
+    expect(focus.S).toBeNull();
+    expect(target.querySelector('.iso-stage')).toBeNull();
   });
 
   it('zooms into the group under a click on the Groups level, and opens nothing', async () => {
@@ -139,7 +159,7 @@ describe('FleetMap click', () => {
     for (let i = 0; i < 3; i++) await tick();
     flushSync();
     expect(current(target)).not.toBe('Groups');
-    expect(focus.L).toBeNull();
+    expect(focus.S).toBeNull();
   });
 });
 

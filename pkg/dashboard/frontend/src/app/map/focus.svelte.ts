@@ -1,32 +1,38 @@
-// The focus mode state (focusService, exitFocus): one service and its neighbourhood from fleet-map-focus,
-// laid out by lib/fleetMap/focus. The map draws it, the mode bar names it, the rail and the find box start it.
-import { layoutFocus, type FocusLayout } from '../../lib/fleetMap/focus';
+// The focus mode state (focusService, exitFocus): one declared service read as the isometric neighbourhood its page
+// draws (loadIso, scenes.ts neighbourhood). The map draws it, the mode bar names it, the rail and the find box start it.
+import { loadIso, type ServiceModel } from '../data/api/entity.ts';
 import type { FleetMapStore } from '../data/api/map.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
 
 export type FocusItem = NonNullable<ProductAttentionList['items']>[number];
 
 class Focus {
-  L = $state.raw<FocusLayout | null>(null);
+  S = $state.raw<ServiceModel | null>(null);
   item = $state.raw<FocusItem | null>(null);
-  /** Exit back to the view before the focus or stay where the map is. */
-  restore = true;
+  /** The mounted map: with none, a focus has nowhere to be drawn. */
   store: FleetMapStore | null = null;
 }
 export const focus = new Focus();
+let seq = 0;
 
-/** focusService reads one service's focus; it answers false when the read failed so the caller can fall back. */
-export async function focusService(service: string, opts: { hops?: number; item?: FocusItem | null } = {}): Promise<boolean> {
-  const a = await focus.store?.loadFocus(service, opts.hops ?? 1);
-  if (!a) return false;
+/**
+ * focusService reads one service's neighbourhood; it answers false when there is no map, the read failed or the
+ * service is not a declared one (an external or inferred service has no contract to draw), so the caller opens its page.
+ */
+export async function focusService(service: string, opts: { item?: FocusItem | null } = {}): Promise<boolean> {
+  if (!focus.store) return false;
+  const n = ++seq;
+  const m = await loadIso(service.replace(/^service:/, '')).catch(() => null);
+  if (n !== seq) return true; // a newer focus was asked meanwhile: it draws instead
+  if (!m) return false;
   focus.item = opts.item ?? null;
-  focus.L = layoutFocus(a);
+  focus.S = m;
   return true;
 }
 
-export function exitFocus(restore = true): void {
-  if (!focus.L) return;
-  focus.restore = restore;
+export function exitFocus(): void {
+  seq++;
+  if (!focus.S) return;
   focus.item = null;
-  focus.L = null;
+  focus.S = null;
 }

@@ -80,6 +80,9 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
    delivery, clusters. Conduits run in lanes between node columns, so a conduit never crosses a model and a label never
    sits on one. ── */
 type X = { name: string; state?: string; domain?: string; external?: boolean };
+// a call's label and class: the range it accepts, and a call a source observed that no contract declares is inferred
+// (dotted, muted), never drawn as a declared one
+const callOf = (c: { compatibility?: string; recon?: string }, cls: string) => (c.recon === 'observed' ? { cls: `${cls} inferred`, label: 'inferred' } : { cls, label: c.compatibility ? `accepts ${c.compatibility}` : 'calls' });
 export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets'] } = {}): Scene {
   const { nodes, plats, edges, add } = builder();
   const SP = 2.9, PAD = 1.3, GAP = 3.2;
@@ -110,10 +113,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const c3 = out.length ? stack([['Outside your fleet', out, { out: true }]], C3, 1) : { h: 0 };
   // lanes: callers climb a lane beside their column to the bus row and enter the service from the left
   const laneOf = (n: INode) => (cols0 === 2 && n.x! < PAD + 0.1 ? n.x! + SP / 2 : W0 + GAP / 2); // between the two caller columns, or in the gap
-  consN.forEach(({ n }) => { const L = laneOf(n); edges.push({ path: [[n.x!, n.y!], [L, n.y!], [L, me.y!], [me.x!, me.y!]], cls: 'called', label: 'calls', ids: `${n.id} ${me.id}` }); });
+  consN.forEach((c) => { const { n } = c; const L = laneOf(n); edges.push({ path: [[n.x!, n.y!], [L, n.y!], [L, me.y!], [me.x!, me.y!]], ...callOf(c, 'called'), ids: `${n.id} ${me.id}` }); });
   // dependencies leave along the bus row, drop down a lane and enter from the left
   const depLane = (n: INode) => (cols2 === 2 && n.x! > C2 + PAD + 0.1 ? n.x! - SP / 2 : C2 - GAP / 2);
-  depX.forEach(({ d }) => { const n = depN.get(d.name); if (!n) return; const L = depLane(n); const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; edges.push({ path: [[me.x!, me.y!], [L, me.y!], [L, n.y!], [n.x!, n.y!]], cls: brk ? 'breaking' : 'calls', label: d.compatibility ? `accepts ${d.compatibility}` : 'calls', ids: `${me.id} ${n.id}` }); });
+  depX.forEach(({ d }) => { const n = depN.get(d.name); if (!n) return; const L = depLane(n); const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; edges.push({ path: [[me.x!, me.y!], [L, me.y!], [L, n.y!], [n.x!, n.y!]], ...callOf(d, brk ? 'breaking' : 'calls'), ids: `${me.id} ${n.id}` }); });
   out.forEach((n) => { const L = C3 - GAP / 2; edges.push({ path: [[me.x!, me.y!], [L, me.y!], [L, n.y!], [n.x!, n.y!]], cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }); });
   edges.push({ path: [[team.x!, team.y!], [me.x!, me.y!]], cls: 'other', label: 'owns', ids: `${team.id} ${me.id}` });
   if (gp) edges.push({ path: [[gp.x!, gp.y!], [gp.x!, me.y! + 0.45], [me.x!, me.y! + 0.45]], cls: 'other', label: 'created from', ids: `${gp.id} ${me.id}` });
@@ -132,13 +135,16 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       offs.forEach((o) => { const c = m.claims.find((x) => x.offering === o.name)!; const pr = prods[pn.indexOf(c.provider)]; if (pr) edges.push({ path: [[pr.x!, pr.y!], [pr.x!, yBus2], [o.x!, yBus2], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
-  // front: delivery as one nested composition (ladderStack), joined to the service's own platform: the ladder, its
+  // front: delivery as one nested composition (ladderStack), under the service, which a conduit joins to its ladder: the ladder, its
   // environment rungs with their Stages, clusters and targets, the gates on the steps, and where this revision stands now
   const dl = deliveryRungs(m, opt);
   if (dl) {
     const front = me.y! - PAD + SP + 2 * PAD + 0.5; const y0 = Math.max(front, c2.h, c3.h) + 1.4; // only the columns the ladder runs under
-    ladderStack({ add, plats, edges, x0: C1 - 0.35, y0, ...dl, attach: { x: C1, y: front, w: 2 * PAD },
+    const { head } = ladderStack({ add, plats, edges, x0: C1 - 0.35, y0, ...dl,
       ladder: { kind: 'ladder', name: dl.lad?.name || 'no ladder read', state: dl.lad ? 'ok' : 'unknown', sub: 'the ladder this service follows', href: dl.lad ? withQ('#/build', { focus: 'ladder:' + dl.lad.id }) : null, act: 'Select to open this ladder', kl: 'ladder' } });
+    // the service follows the ladder: a conduit between the owner and the golden path down to the ladder, never a slab
+    // with nothing on it bridging the gap the dependency columns leave
+    const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });
   }
   const more = consAll.length - cons.length;
   return { nodes, plats, edges, label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`, note: `${plural(nodes.length, 'model')} on ${plural(plats.length, 'platform')}${more > 0 ? `; ${plural(more, 'more caller', 'more callers')} in the table view` : ''}. Drag to pan, scroll or + and − to zoom.` };

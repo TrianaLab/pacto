@@ -21,7 +21,7 @@
   import OvChip from './OvChip.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
+  import { focus, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
@@ -113,7 +113,7 @@
     return it && pb ? { name: pb.v.name, label: attentionCategoryLabel(it.category), pan: hiPan } : null;
   });
   const onhi = (pk: string | null, pan: boolean) => { hiPk = pk; if (pan) hiPan++; };
-  const Fo = $derived(focus.L);
+  const Fo = $derived(focus.S);
   const fi = $derived(focus.item);
 </script>
 
@@ -180,9 +180,8 @@
   </div>
 
   <OvChip {hash} />
-  <div class="modebar" id="modebar" data-tour="map-focus" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1}{' · '}one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid}{' · '}{fmt(hid)} not shown{/if}
-      <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
-      <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
+  <div class="modebar" id="modebar" data-tour="map-focus" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}<b>Focus: <bdi>{Fo.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.consumers.length)} call it{#if Fo.hiddenConsumers}{' '}({fmt(Fo.hiddenConsumers)} more hidden by your permissions){/if} · it calls {fmt(Fo.deps.length)}
+      <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.name }))}>Open service</button>
       <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The map does not colour services by vulnerability yet: each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
 
   <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>

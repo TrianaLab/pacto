@@ -113,6 +113,19 @@ describe('the scenes on real data', () => {
     expect(deliveryRungs(svc())).toBeNull();
     expect(stagesScene(svc({ dlv })).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/stages/checkout/dev', '#/stages/checkout/staging', '#/stages/checkout/prod']);
   });
+  // #600 M15n: a tall dependency column pushed the ladder down and an empty bridge slab filled the gap to the service
+  it('draws no slab with no model and no label, and joins the service to its ladder with a conduit', () => {
+    const dep = (name: string, domain: string) => ({ name, ext: false, required: true, compatibility: '^1.0.0', rangeStatus: 'in-range', recon: 'both', domain });
+    const sc = neighbourhood(svc({ dlv, deps: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n, i) => dep(n, ['pay', 'platform', 'data'][i % 3])) as never }));
+    const on = (p: (typeof sc.plats)[number]) => sc.nodes.some((n) => n.x! >= p.x && n.x! <= p.x + p.w && n.y! >= p.y && n.y! <= p.y + p.d);
+    expect(sc.plats.filter((p) => !p.label && !on(p))).toEqual([]);
+    const me = sc.nodes.find((n) => n.sel)!, lad = sc.nodes.find((n) => n.kind === 'ladder')!;
+    expect(sc.edges.find((e) => e.ids === `${me.id} ${lad.id}`)).toMatchObject({ cls: 'delivers', label: 'follows' });
+  });
+  it('labels each call with the range it accepts, and a call no contract declares as inferred', () => {
+    const sc = neighbourhood(svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', compatibility: '^1.2.0', recon: 'both' }, { name: 'audit', state: 'ok', domain: 'shop', recon: 'observed' }], deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'observed', domain: 'shop' }] as never }));
+    expect(sc.edges.map((e) => [e.label, e.cls]).filter(([l]) => l !== 'owns')).toEqual([['accepts ^1.2.0', 'called'], ['inferred', 'called inferred'], ['inferred', 'calls inferred']]);
+  });
   it('ladderRows: each rung in ladder order opens its Stage, with the gate into it, its versions and its worst compliance', () => {
     const t = (env: string, version: string, comp = 'Compliant') => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp, env, version, match: 'exact', findings: 0, first: '' });
     const L = ladderRows(svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] }))!;
