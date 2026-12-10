@@ -275,6 +275,34 @@ func TestBlockGetHistoryPagesAndViewLost(t *testing.T) {
 	expectStatus(t, lost+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=consumers", http.StatusServiceUnavailable)
 }
 
+// TestBlockReadsWhatTheListShows: on a shared dashboard a golden path the
+// listing shows under the installation's registry, which no revision in the
+// viewer's view comes from, is read and checked too; a block outside the
+// view is still a missing one, and in a view that hides a cluster the
+// refusal says the view is partial and why.
+func TestBlockReadsWhatTheListShows(t *testing.T) {
+	const joined = "cluster pr-482 joined through the registry and has no live channel yet, so its services are hidden from signed-in readers"
+	gp := testBlock(t, "reg.io/acme/agent-service")
+	gp.Kind = block.KindGoldenPath
+	svc := testBlock(t, "reg.io/acme/secret")
+	svc.Kind = block.KindService
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{
+		{Code: fleet.LimitationClusterHidden, Source: "pr-482", Message: joined}}})
+	base := mapServer(t, Options{Fleet: fleetOf(q), View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil },
+		Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{gp, svc}}}), BlockRegistry: "reg.io/acme"})
+	var d BlockDetail
+	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/agent-service:1.0.0@sha256:d"), http.StatusOK, &d)
+	for _, ref := range []string{"oci://reg.io/acme/secret:1.0.0@sha256:d", "oci://reg.io/hidden/pg:1.0.0@sha256:d"} {
+		var body struct {
+			Detail string `json:"detail"`
+		}
+		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(ref), http.StatusNotFound, &body)
+		if !strings.HasPrefix(body.Detail, "no block with this reference in your view") || !strings.Contains(body.Detail, "your view is partial ("+joined+")") {
+			t.Errorf("%s: %q", ref, body.Detail)
+		}
+	}
+}
+
 // olderBlocks publishes 0.9.0 below every version but itself.
 type olderBlocks struct{ *testBlocks }
 

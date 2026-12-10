@@ -135,6 +135,23 @@ func TestOverlaps(t *testing.T) {
 	}
 }
 
+// TestOverlapsOn: a Stage's namespace names the pairs that claim it, or
+// every namespace; another namespace names none.
+func TestOverlapsOn(t *testing.T) {
+	all := []Source{src("crossplane", `{"type":"crossplane","member":"eu-prod"}`),
+		src("argo", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"eu-prod","namespace":"payments"}`),
+		src("flux", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`),
+		src("a-all", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"us","namespace":"*"}`),
+		src("f-all", `{"type":"flux","cluster":"us","namespace":"*"}`)}
+	if got := OverlapsOn(all, "payments"); len(got) != 2 || got[0].Code != refusal.ApplierOverlap ||
+		!strings.Contains(got[0].Message, "argocd argo and flux flux both claim namespace payments") || !strings.Contains(got[1].Message, "namespace *") {
+		t.Fatalf("%+v", got)
+	}
+	if got := OverlapsOn(all[:3], "web"); len(got) != 0 {
+		t.Fatalf("web: %+v", got)
+	}
+}
+
 // TestSourceUses: BlockInUse for the registry the installation publishes
 // to, the only CI identity a Stage trusts, a source a gate reads and the
 // applier Pacto delivers through; an unread fact is never "not in use".

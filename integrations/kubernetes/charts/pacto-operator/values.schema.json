@@ -25,6 +25,11 @@
         }
       }
     },
+    "positiveDuration": {
+      "type": "string",
+      "description": "Empty for the default, or a positive Go duration that starts with a non-zero whole number, such as 6h or 90m.",
+      "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))*)?$"
+    },
     "optionalDuration": {
       "type": "string",
       "description": "A Go duration such as 15m; empty or 0 keeps the default or turns the setting off, as each setting says.",
@@ -1506,6 +1511,9 @@
         },
         "stabilizationWindow": {
           "type": "string"
+        },
+        "adapterSilence": {
+          "$ref": "#/$defs/positiveDuration"
         },
         "probing": {
           "enum": [

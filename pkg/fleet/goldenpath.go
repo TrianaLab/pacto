@@ -20,6 +20,14 @@ func declaresTemplate(r *ContractRevision) bool {
 	return r != nil && r.Contract != nil && r.Contract.Service.Template != nil
 }
 
+// templateShaped reports whether s would be a golden path were its placement
+// known: no target and a newest readable revision that declares
+// service.template. A restricted view shows it as one (offeringOnly), since
+// that shows no target, owner right or ordinary revision.
+func templateShaped(snap *FleetSnapshot, s *ServiceRecord) bool {
+	return len(s.Targets) == 0 && declaresTemplate(newestReadable(serviceRevisions(snap, s)))
+}
+
 // serviceRevisions is every revision of s.
 func serviceRevisions(snap *FleetSnapshot, s *ServiceRecord) []*ContractRevision {
 	out := make([]*ContractRevision, 0, len(s.Revisions))
@@ -36,7 +44,7 @@ func serviceRevisions(snap *FleetSnapshot, s *ServiceRecord) []*ContractRevision
 // running service from impact. Each revision of a golden path that declares
 // the template gets its content hash, the digest a service.origin records.
 func deriveTemplate(snap *FleetSnapshot, s *ServiceRecord, placed bool) {
-	s.Template = placed && len(s.Targets) == 0 && declaresTemplate(newestReadable(serviceRevisions(snap, s)))
+	s.Template = placed && templateShaped(snap, s)
 	if !s.Template {
 		return
 	}

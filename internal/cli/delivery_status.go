@@ -29,6 +29,10 @@ func newDeliveryStatusCommand(v *viper.Viper, d deps) *cobra.Command {
 			"With --why it also plans the promote of each candidate, proposes nothing and says what holds it back.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// The flag, else $PACTO_DELIVERY_REGISTRY or the config file's delivery.registry.
+			if r := v.GetString(deliveryRegistryKey); r != "" {
+				_ = cmd.Flags().Set("registry", r) // a declared string flag: Set never fails
+			}
 			c, ns, err := deliveryClient(cmd, d)
 			if err != nil {
 				return err
@@ -53,9 +57,16 @@ func newDeliveryStatusCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd.Flags().String("service", "", "the service whose Stages to show (required)")
 	cmd.Flags().String("domain", "", "the service's registry domain; with none, its Stages in every domain match")
 	cmd.Flags().Bool("why", false, "also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back")
+	cmd.Flags().String("registry", "", "the installation registry (<host>/<path>) whose data sources are read "+
+		"for the applier overlaps each Stage row names (also PACTO_DELIVERY_REGISTRY or delivery.registry; "+
+		"default: the one --detected advertises)")
+	_ = v.BindPFlag(deliveryRegistryKey, cmd.Flags().Lookup("registry"))
 	_ = cmd.MarkFlagRequired("service")
 	return cmd
 }
+
+// deliveryRegistryKey is the config key of pacto delivery status --registry.
+const deliveryRegistryKey = "delivery.registry"
 
 func printStatus(out io.Writer, s *delivery.ServiceStatus) {
 	stages := "Stages"
@@ -73,6 +84,7 @@ func printStatus(out io.Writer, s *delivery.ServiceStatus) {
 	_ = w.Flush()
 	printApplier(out, s.Stages, time.Now())
 	printBudgets(out, s.Stages)
+	printOverlaps(out, s.Stages)
 	printNotOffered(out, s.Stages)
 	printNotReady(out, s.Stages)
 	for _, r := range s.Stages {
@@ -92,6 +104,18 @@ func printBudgets(out io.Writer, rows []delivery.StageRow) {
 	for _, r := range rows {
 		if r.ErrorBudget != nil {
 			_, _ = fmt.Fprintf(out, "  %s/%s: %s\n", r.Namespace, r.Stage, budgetText(*r.ErrorBudget))
+		}
+	}
+}
+
+// printOverlaps says, for each Stage two applier data sources both claim,
+// each such pair. Nothing when no Stage has one.
+func printOverlaps(out io.Writer, rows []delivery.StageRow) {
+	head := "applier overlap:\n"
+	for _, r := range rows {
+		for _, o := range r.ApplierOverlap {
+			_, _ = fmt.Fprintf(out, "%s  %s/%s %s: %s\n", head, r.Namespace, r.Stage, o.Code, o.Message)
+			head = ""
 		}
 	}
 }

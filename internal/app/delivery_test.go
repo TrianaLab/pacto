@@ -996,10 +996,11 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 
 // TestDeliveryPlanPlaceIsTheClusterRead: a client plans where claims render
 // on the cluster it reads, by its kube-system uid; it tells no hub and no
-// producer inventory, and with no cluster client it tells nothing.
+// producer inventory, saying the promoter reads it, and with no cluster
+// client it tells nothing.
 func TestDeliveryPlanPlaceIsTheClusterRead(t *testing.T) {
 	d, _, _ := deliveryFixture(t, "alice", nil, nil, obj("v1", "Namespace", "", "kube-system", nil))
-	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil {
+	if got := (planSources{d: d}).Place(t.Context()); got.Cluster != "uid-kube-system" || got.Hub != "" || got.Producers != nil || got.Unread != unreadByClient {
 		t.Fatalf("got %+v", got)
 	}
 	if got := (planSources{d: &Delivery{}}).Place(t.Context()); got.Cluster != "" {

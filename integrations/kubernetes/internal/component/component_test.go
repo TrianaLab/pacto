@@ -11,10 +11,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -75,7 +78,7 @@ func TestRun_DisabledSyncsOnceThenReturns(t *testing.T) {
 
 // runUntil starts Run in a goroutine, waits for the sync to have been called
 // wantCalls times, then cancels and returns what Run returned.
-func runUntil(t *testing.T, interval time.Duration, wantCalls int32, sync func(n int32) error) error {
+func runUntil(t *testing.T, interval time.Duration, wantCalls int32, syncFn func(n int32) error) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -83,7 +86,7 @@ func runUntil(t *testing.T, interval time.Duration, wantCalls int32, sync func(n
 	var calls atomic.Int32
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, "dash", true, interval, func(context.Context) error { return sync(calls.Add(1)) })
+		done <- Run(ctx, "dash", true, interval, func(context.Context) error { return syncFn(calls.Add(1)) })
 	}()
 
 	deadline := time.Now().Add(10 * time.Second)
@@ -108,6 +111,51 @@ func TestRun_EnabledRetriesAfterTickFailure(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("a failing tick must not stop the manager, got %v", err)
+	}
+}
+
+// TestRun_HungCycleIsCancelledLoggedAndRetried: a periodic sync that hangs
+// gets a deadline of cycleDeadlines intervals; once it passes, the cycle is
+// cancelled, logged, even when the sync swallows the cancellation, and the
+// next tick syncs again.
+func TestRun_HungCycleIsCancelledLoggedAndRetried(t *testing.T) {
+	var logged []string
+	var mu sync.Mutex
+	ctx, cancel := context.WithCancel(logr.NewContext(context.Background(), funcr.New(func(_, args string) {
+		mu.Lock()
+		logged = append(logged, args)
+		mu.Unlock()
+	}, funcr.Options{})))
+	defer cancel()
+	var calls atomic.Int32
+	var budget time.Duration
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, "linker", true, 5*time.Millisecond, func(c context.Context) error {
+			if calls.Add(1) == 2 {
+				d, _ := c.Deadline()
+				budget = time.Until(d)
+				<-c.Done() // hangs until its deadline, then swallows it as the linker does
+			}
+			return nil
+		})
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for calls.Load() < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the hung cycle was never retried: %d syncs", calls.Load())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if budget <= 0 || budget > cycleDeadlines*5*time.Millisecond || len(logged) == 0 ||
+		!strings.Contains(logged[0], "linker cycle passed its 10ms deadline") {
+		t.Fatalf("budget %v, logged %q", budget, logged)
 	}
 }
 

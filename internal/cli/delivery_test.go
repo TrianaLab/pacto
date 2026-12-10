@@ -171,7 +171,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", "", nil, nil, nil, nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -188,7 +188,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", "", nil, nil, nil, retry)(nil)
+	again := deliveryClientsFor(nil, "", "", nil, nil, nil, nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -215,7 +215,7 @@ func TestDeliveryClientReadsTheClusterIDAsTheServer(t *testing.T) {
 	d.dynamicFor = func(*rest.Config) (dynamic.Interface, error) {
 		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns), nil
 	}
-	c := deliveryClientsFor(nil, "", "", nil, nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	c := deliveryClientsFor(nil, "", "", nil, nil, nil, nil, d)(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
 	id, ok := c.ClusterID(t.Context())
 	expect(t, ok && id == "uid-server", "cluster id %q %v", id, ok)
 }
@@ -1061,6 +1061,17 @@ func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
 	printStageNow(&b, delivery.StageNow{Name: "payments-prod", UnplannedChange: &delivery.UnplannedChange{
 		Manager: "kubectl-edit", Workload: "Deployment payments", At: "2026-10-20T09:30:00Z", Operation: "payments-prod-unplanned-1"}})
 	if !strings.Contains(b.String(), "change without a plan: kubectl-edit edited Deployment payments at 2026-10-20T09:30:00Z (recorded by payments-prod-unplanned-1)") {
+		t.Fatal(b.String())
+	}
+}
+
+// A change without a plan Pacto cannot order against the Stage's creation is
+// printed as possible, with why it is unknown.
+func TestPrintStageNowPossibleChangeWithoutPlan(t *testing.T) {
+	var b strings.Builder
+	printStageNow(&b, delivery.StageNow{Name: "orders", UnplannedChange: &delivery.UnplannedChange{
+		Manager: "kubectl-edit", Workload: "Deployment orders", At: "2026-10-20T09:30:00Z", Operation: "orders-unplanned-1", Unknown: delivery.SameSecondUnknown}})
+	if !strings.Contains(b.String(), "possible change without a plan: kubectl-edit edited Deployment orders at 2026-10-20T09:30:00Z (recorded by orders-unplanned-1); unknown: written in the second the Stage was created; whether it came before or after cannot be told") {
 		t.Fatal(b.String())
 	}
 }

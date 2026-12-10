@@ -170,6 +170,7 @@ type options struct {
 	enableKernelEvidence              bool
 	kernelEvidenceNamespace           string
 	kernelEvidenceStaleness           time.Duration
+	adapterSilence                    fleet.AdapterSilenceFlag
 	egressGatewayLogs                 string
 	callerIgnoreNamespaces            []string
 	terraformStates                   []string
@@ -455,6 +456,11 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"Set it to grant per-key allowlists such as ResourceProvisioned. Empty trusts every *.pub key in the Secret.")
 	bindResourceFlags(fs, &o.evidenceResources, "evidence", "Evidence Server")
 	fs.BoolVar(&o.showVersion, "version", false, "Print version information and exit.")
+	o.adapterSilence = fleet.AdapterSilenceFlag(fleet.DefaultAdapterSilence)
+	fs.Var(&o.adapterSilence, "adapter-silence",
+		"How long a provisioning adapter may go without any report before every report it signed reads Unknown, "+
+			"as a positive `duration`. Readers take a running adapter for stopped after this; the first-party "+
+			"adapter reports each unchanged resource again every hour.")
 	fs.DurationVar(&o.stabilizationWindow, "stabilization-window", 2*time.Minute,
 		"The stabilization window duration for compliance assertions before they trigger a false condition. "+
 			"Assertions must remain unsatisfied for this entire window before being considered a failure.")
@@ -804,6 +810,7 @@ func main() {
 		KernelEvidence:                    o.enableKernelEvidence,
 		KernelEvidenceNamespace:           o.kernelEvidenceNamespace,
 		KernelEvidenceStaleness:           o.kernelEvidenceStaleness,
+		AdapterSilence:                    time.Duration(o.adapterSilence),
 		CallerIgnoreNamespaces:            o.callerIgnoreNamespaces,
 		Scoped:                            len(o.namespaces) > 0,
 		ServiceEntries:                    servesServiceEntries(mgr),
@@ -1352,13 +1359,15 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 		Member:  o.hubURL != "",
 		Allowed: allowedAd(o.allowed), Blocks: &o.blocks, ScanMaxAge: o.scanMaxAge}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
+	// The intake wakes it when the approver issuers change, so a new issuer reaches the join block at once.
 	var intake *member.Intake
+	wake := make(chan struct{}, 1)
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,
-		func() *core.JoinRequests { return intake.JoinRequests() })
+		func() *core.JoinRequests { return intake.JoinRequests() }, wake)
 	if err != nil {
 		return nil, nil, err
 	}
-	if intake, err = addIntake(mgr, o, ident, key, kc); err != nil {
+	if intake, err = addIntake(mgr, o, ident, key, kc, wake); err != nil {
 		return nil, nil, err
 	}
 	return inst, offerings, addMember(mgr, o, ident, key)
@@ -1399,7 +1408,7 @@ func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
 // the push scope and signs its outcomes with the installation key the hub already trusts. It returns the
 // intake, nil while requests are off.
 func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key crypto.Signer,
-	kc authn.Keychain) (*member.Intake, error) {
+	kc authn.Keychain, issuersChanged chan<- struct{}) (*member.Intake, error) {
 	if !o.memberRequests || o.readOnly() {
 		// Profile observe: the intake writes Operations in the namespaces it serves.
 		return nil, nil
@@ -1427,7 +1436,7 @@ func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key cry
 		Allow: core.RequestAllowlist{Services: o.memberAllowServices,
 			Namespaces: o.memberAllowNamespaces, Environments: o.memberAllowEnvironments},
 		Observed: o.namespaces, PlacementsNamespace: ns, RecordedTTL: o.recordedTTL,
-		Now: time.Now, Interval: 30 * time.Second,
+		Now: time.Now, Interval: 30 * time.Second, IssuersChanged: issuersChanged,
 		Log: ctrl.Log.WithName("member-requests")}
 	return in, mgr.Add(in)
 }
@@ -1509,7 +1518,7 @@ var firstPush, closeFirstPush = func() (<-chan struct{}, func()) {
 // the operator at start with its reason.
 func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity,
 	evidenceURL func() string, kc authn.Keychain, inst *detect.Installation,
-	linked func() core.LinkedTargets, requests func() *core.JoinRequests,
+	linked func() core.LinkedTargets, requests func() *core.JoinRequests, wake <-chan struct{},
 ) (crypto.Signer, func() *detect.OfferingsAd, error) {
 	if o.registry == "" {
 		setupLog.Info("Target snapshot and inferred contracts are off: set the registry value")
@@ -1540,7 +1549,7 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
 		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
-		Scope: declared,
+		Scope: declared, Wake: wake,
 		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(), Refresher: refresher(mgr, o),
 		// ponytail: the dashboard's delivery namespace, else the default; a
 		// delivery namespace set only on delivery.namespace carries no ladder.

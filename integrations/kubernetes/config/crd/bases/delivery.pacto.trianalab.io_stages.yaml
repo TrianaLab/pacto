@@ -1137,6 +1137,20 @@ spec:
                     description: Operation is the unplanned-change operation that
                       recorded it.
                     type: string
+                  reported:
+                    description: |-
+                      Reported is every field manager whose write in At's second was
+                      reported, Manager among them, so each distinct hand write is reported
+                      once. Only the newest second is kept.
+                    items:
+                      type: string
+                    type: array
+                  unknown:
+                    description: |-
+                      Unknown is why Pacto cannot tell whether the write was a change
+                      without a plan, so a person decides (delivery.SameSecondUnknown); empty
+                      when it is one.
+                    type: string
                   workload:
                     description: Workload is "Kind name".
                     type: string
@@ -2318,6 +2332,20 @@ spec:
                   operation:
                     description: Operation is the unplanned-change operation that
                       recorded it.
+                    type: string
+                  reported:
+                    description: |-
+                      Reported is every field manager whose write in At's second was
+                      reported, Manager among them, so each distinct hand write is reported
+                      once. Only the newest second is kept.
+                    items:
+                      type: string
+                    type: array
+                  unknown:
+                    description: |-
+                      Unknown is why Pacto cannot tell whether the write was a change
+                      without a plan, so a person decides (delivery.SameSecondUnknown); empty
+                      when it is one.
                     type: string
                   workload:
                     description: Workload is "Kind name".

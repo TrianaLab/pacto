@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -83,11 +84,32 @@ func (d *Delivery) Status(ctx context.Context, q delivery.StatusQuery) (*deliver
 	if q.Why {
 		note += d.whyAll(ctx, caller, stages, out.Stages, ops, opsErr, read, asOf, access)
 	}
+	d.applierOverlaps(ctx, out)
 	if len(out.Unreadable) > 0 {
 		out.Completeness = "partial"
 	}
 	out.Note = "the Stages of " + q.Service + " you can see, " + note
 	return out, nil
+}
+
+// noApplierSources is why a reader with no ApplierSources reads no overlaps.
+const noApplierSources = "no installation registry is configured"
+
+// applierOverlaps sets each row's applier overlaps: the pairs of applier
+// sources that both claim its namespace. Sources that cannot be read, or a
+// reader that reads none, leave the answer partial, never free of overlaps.
+func (d *Delivery) applierOverlaps(ctx context.Context, out *delivery.ServiceStatus) {
+	all, err := []block.Source(nil), errors.New(noApplierSources)
+	if d.ApplierSources != nil {
+		all, err = d.ApplierSources(ctx)
+	}
+	if err != nil {
+		out.Unreadable = append(out.Unreadable, "the installation's data sources, so applier overlaps are unknown: "+err.Error())
+		return
+	}
+	for i := range out.Stages {
+		out.Stages[i].ApplierOverlap = block.OverlapsOn(all, out.Stages[i].Namespace)
+	}
 }
 
 // Heartbeat reads the promoter's heartbeat Lease (delivery.HeartbeatLease)

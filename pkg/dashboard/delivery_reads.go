@@ -1075,6 +1075,10 @@ type PublishedService struct {
 	// Publisher is read from the Stage that watches the registry: only the
 	// watch writes status.publisher.
 	Publisher *delivery.PublisherStatus `json:"publisher,omitempty" doc:"What the service's registry watch (candidates.registry) judges against and its newest verdicts; absent when no Stage of the service watches the registry"`
+	// PreReleases are the service's pre-release contract revisions the
+	// fleet holds: no Stage's registry watch offers one, so versions never
+	// lists them.
+	PreReleases []fleet.PreRelease `json:"preReleases,omitempty" doc:"The service's pre-release contract revisions the fleet holds (such as 0.3.1-pr.482), each with its tag in ref, newest first, at most 5: no Stage's registry watch offers a pre-release, so versions never lists them"`
 }
 
 // publishedKey is one PublishedService: a service name and the domain its
@@ -1156,19 +1160,9 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	for i, v := range page {
 		v.Contract, v.Version, v.SourceRevision, v.Repository = revs[i].ContractRef, version(ctx, revs[i]), revs[i].SourceRevision, revs[i].Repository
 	}
-	match := s.revisionMatcher(ctx)
+	match, fq := s.revisionMatcher(ctx), s.publishedQuery(ctx)
 	for _, svc := range names {
-		if match != nil {
-			for _, v := range byService[svc] {
-				v.Revision = match(svc.Service, svc.Domain, v.Contract)
-			}
-		}
-		ps := PublishedService{Service: svc.Service, Domain: svc.Domain, Versions: []PublishedVersion{}, Publisher: publisherOf(stages, svc)}
-		for _, v := range byService[svc] {
-			ps.Versions = append(ps.Versions, *v)
-		}
-		slices.SortFunc(ps.Versions, newestVersionFirst)
-		out.Body.Services = append(out.Body.Services, ps)
+		out.Body.Services = append(out.Body.Services, publishedService(svc, byService[svc], stages, match, fq))
 	}
 	return out, nil
 }
@@ -1190,6 +1184,25 @@ func keepSigned(byService map[publishedKey]map[string]*PublishedVersion, signed 
 			delete(byService, svc)
 		}
 	}
+}
+
+// publishedService is svc's versions vs, newest first, each linked to its
+// fleet revision by match, with its publisher and the pre-release
+// revisions fq holds (none with no fleet).
+func publishedService(svc publishedKey, vs map[string]*PublishedVersion, stages []delivery.StageObject,
+	match func(service, domain, ref string) string, fq *fleet.Query) PublishedService {
+	ps := PublishedService{Service: svc.Service, Domain: svc.Domain, Versions: []PublishedVersion{}, Publisher: publisherOf(stages, svc)}
+	if fq != nil {
+		ps.PreReleases = fq.PreReleases(svc.Service, svc.Domain)
+	}
+	for _, v := range vs {
+		if match != nil {
+			v.Revision = match(svc.Service, svc.Domain, v.Contract)
+		}
+		ps.Versions = append(ps.Versions, *v)
+	}
+	slices.SortFunc(ps.Versions, newestVersionFirst)
+	return ps
 }
 
 // publisherOf is what the first Stage of svc that watches the registry

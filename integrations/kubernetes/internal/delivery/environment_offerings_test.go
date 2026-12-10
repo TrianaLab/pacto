@@ -277,10 +277,13 @@ func TestExpiryRaisesDelete(t *testing.T) {
 // TestDroppedDeclarationRaisesDeleteThatWaits: an environment no accepted
 // revision declares any more gets a delete only after a pass that read
 // every service, and a person decides it (EnvironmentDeleteNeedsPerson).
+// The delete names the offering the environment was created from, read from
+// its creation record: the adapter finds the kind to delete by it (run 9's
+// invoices-preview delete named none and was never carried out).
 func TestDroppedDeclarationRaisesDeleteThatWaits(t *testing.T) {
 	w := newEnvWorld(t)
 	w.applied("pr-482", "created", 1, delivery.EnvironmentApplied{Action: delivery.ProvisionCreate, Lifetime: contract.EnvironmentTemporary,
-		Expires: envLater, OfferingDigest: "sha256:4b2a", Values: `{"size":2}`})
+		Expires: envLater, Offering: envOfferingRef, OfferingDigest: "sha256:4b2a", Values: `{"size":2}`})
 	w.envs.raiseEnvironments(context.Background(), &placementState{complete: false, namespaces: map[string]bool{}})
 	if n := len(w.envOps("pr-482")); n != 1 {
 		t.Fatalf("a partial pass deleted: %d operations", n)
@@ -297,6 +300,9 @@ func TestDroppedDeclarationRaisesDeleteThatWaits(t *testing.T) {
 	got := w.drive(del.Name)
 	if got.Status.Phase != delivery.PhaseHeld || !strings.Contains(got.Status.Plan.Verdicts[len(got.Status.Plan.Verdicts)-1].Citation["code"], string(refusal.EnvironmentDeleteNeedsPerson)) {
 		t.Fatalf("status %+v", got.Status)
+	}
+	if c := got.Status.Plan.Provision.Changes; len(c) != 1 || c[0].Action != delivery.ProvisionDelete || c[0].Offering != "environment-vcluster" {
+		t.Fatalf("the delete names no offering the adapter can find the kind by: %+v", c)
 	}
 }
 

@@ -235,8 +235,14 @@ func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name strin
 	production, rungs := r.ladder(ctx)
 	in.Production = slices.Concat(r.Policy.ProductionEnvironments, production)
 	in.Ladder = slices.Concat(rungs, slices.Sorted(maps.Keys(r.EnvironmentOfferings)))
+	ref := ""
 	if o := firstDeclaration(in.Declarations); o != nil {
-		in.Offering = r.environmentOffering(ctx, o.Offering.Ref)
+		ref = o.Offering.Ref
+	} else if in.Created != nil {
+		ref = in.Created.Offering // the delete of an environment nothing declares names the kind it made
+	}
+	if ref != "" {
+		in.Offering = r.environmentOffering(ctx, ref)
 	}
 	return in
 }

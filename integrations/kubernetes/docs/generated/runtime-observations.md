@@ -178,6 +178,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ParameterRequired` | `MissingConfiguration` |
 | `ParameterSensitive` | `ConfigurationViolation` |
 | `PublicRouteWithoutTLS` | `ConfigurationViolation` |
+| `ReplicasNeedPersistence` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |

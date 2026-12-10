@@ -34,7 +34,7 @@ Composition composes nothing (`MemberChartUnpinned`).
 | `kubernetesVersion` | contract | `1.35` or `1.36`, default `1.36`, set once |
 | `ttlHours` | tunable | 0 to 720, default 0: the virtual cluster never expires |
 
-`vcluster-small` caps the control plane at 1 CPU and 1Gi with a 5Gi volume;
+`vcluster-small` caps the control plane at 1 CPU and 2Gi with a 5Gi volume;
 `vcluster-standard` at 2 CPU and 4Gi with a 20Gi volume.
 
 ## Outputs
@@ -42,8 +42,12 @@ Composition composes nothing (`MemberChartUnpinned`).
 The resource status names the Secret `<environment>-kubeconfig`
 (`kubeconfigSecret`), whose key `kubeconfig` holds a kubeconfig for the
 virtual cluster with the server `https://<resource>.<namespace>.svc:443`,
-reachable inside the host cluster. `<environment>` is the resource's label
-`pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
+reachable inside the host cluster. A `<resource>` name longer than 52
+characters becomes its first 43 characters and 8 hexadecimal digits of its
+SHA-256 hash: the vcluster StatefulSet takes that name, and the
+`controller-revision-hash` label on its pods adds 11 characters to it within
+the 63-byte label limit. `<environment>` is the resource's
+label `pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
 issuer of the virtual cluster's service account tokens; `cluster.uid` and
 `cluster.memberKeyID` follow once the member Pacto runs, and `expiresAt`
 with `ttlHours`.

@@ -123,9 +123,16 @@ spec:
               storageNamespace: pacto-operator-system
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-pacto}
+              # A cold image pull can outlast Helm's default wait, so each attempt
+              # gets 10m and a failed install or upgrade retries instead of
+              # leaving the release Failed for good.
+              timeout: 10m
               install:
                 createNamespace: true
                 crds: CreateReplace
+                remediation: {retries: 5}
+              upgrade:
+                remediation: {retries: 5, remediateLastFailure: true}
               commonMetadata:
                 labels:
                   {{- $labels | toYaml | nindent 18 }}

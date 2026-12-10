@@ -46,14 +46,14 @@ func TestEnvironmentStream(t *testing.T) {
 // TestEnvironmentCreated: creation facts come from the create, the offering
 // and values from the newest change, and a delete leaves nothing.
 func TestEnvironmentCreated(t *testing.T) {
-	create := EnvironmentApplied{Action: ProvisionCreate, Lifetime: "temporary", Expires: later, OfferingDigest: "sha256:a", Values: `{"size":1}`}
+	create := EnvironmentApplied{Action: ProvisionCreate, Lifetime: "temporary", Expires: later, Offering: "oci://reg/vcluster@sha256:a", OfferingDigest: "sha256:a", Values: `{"size":1}`}
 	update := EnvironmentApplied{Action: ProvisionUpdate, Lifetime: "persistent", OfferingDigest: "sha256:b", Values: `{"size":2}`}
 	del := EnvironmentApplied{Action: ProvisionDelete}
 	if EnvironmentCreated(nil) != nil || EnvironmentCreated([]EnvironmentApplied{create, del}) != nil {
 		t.Fatal("nothing created or deleted must read nil")
 	}
 	c := EnvironmentCreated([]EnvironmentApplied{create, update})
-	if c.Lifetime != "temporary" || c.Expires != later || c.OfferingDigest != "sha256:b" || c.Values["size"] != float64(2) {
+	if c.Lifetime != "temporary" || c.Expires != later || c.Offering != "oci://reg/vcluster@sha256:a" || c.OfferingDigest != "sha256:b" || c.Values["size"] != float64(2) {
 		t.Errorf("created = %+v", c)
 	}
 	if c := EnvironmentCreated([]EnvironmentApplied{update}); c == nil || c.Lifetime != "persistent" {

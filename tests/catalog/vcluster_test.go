@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
@@ -95,10 +98,66 @@ func TestVClusterExposesIdentity(t *testing.T) {
 	}
 }
 
+// TestVClusterReleaseNameFitsHelm: the vcluster StatefulSet takes the
+// release name, and its pods carry the label controller-revision-hash
+// "<name>-<10 characters>", which may be at most 63 bytes, so the release
+// name may be at most 52 bytes (under Helm's own 53). An XR named with 53 or
+// more characters gets the release name of its first 43 characters and 8 hex
+// of its sha256 (the same on every render), and the service the kubeconfig
+// server, the issuer and the serving certificate name agrees with it. A name
+// of 52 characters stays as it is.
+func TestVClusterReleaseNameFitsHelm(t *testing.T) {
+	base := strings.Repeat("invoices-preview-", 4)
+	for _, n := range []int{63, 53, 52} {
+		long := base[:n]
+		want := long
+		if n > 52 {
+			sum := sha256.Sum256([]byte(long))
+			want = long[:43] + "-" + hex.EncodeToString(sum[:])[:8]
+		}
+		checkVClusterReleaseName(t, long, want)
+	}
+}
+
+func checkVClusterReleaseName(t *testing.T, long, want string) {
+	t.Helper()
+	svc := want + ".team-a.svc"
+	for _, pkg := range []string{"vcluster", "adapters/vcluster/vcluster/crossplane"} {
+		for _, c := range compositionNames(t, pkgDir(pkg)) {
+			xr := strings.Replace(vclusterXR(c, ""), "name: preview-env,", "name: "+long+",", 1)
+			r := render(t, renderCase{pkg: pkg, composition: c, xr: xr, required: []string{member("")}})
+			vc := r.byName("HelmRelease", long+"-vcluster")
+			if vc == nil {
+				t.Fatalf("%s: no vcluster HelmRelease in %v", c, r.all)
+			}
+			spec := vc["spec"].(map[string]any)
+			if got, _ := spec["releaseName"].(string); got != want || len(got) > 52 {
+				t.Errorf("%s: releaseName %q (%d bytes), want %q", c, got, len(got), want)
+			}
+			values := spec["values"].(map[string]any)
+			cp := values["controlPlane"].(map[string]any)
+			secrets := values["exportKubeConfig"].(map[string]any)["additionalSecrets"].([]any)[0].(map[string]any)
+			if secrets["server"] != "https://"+svc+":443" {
+				t.Errorf("%s: kubeconfig server %v, want https://%s:443", c, secrets["server"], svc)
+			}
+			if sans := cp["proxy"].(map[string]any)["extraSANs"].([]any); !slices.Contains(sans, any(svc)) {
+				t.Errorf("%s: serving certificate SANs %v, want %s", c, sans, svc)
+			}
+			args := cp["distro"].(map[string]any)["k8s"].(map[string]any)["apiServer"].(map[string]any)["extraArgs"].([]any)
+			if !slices.Contains(args, any("--service-account-issuer=https://"+svc)) {
+				t.Errorf("%s: API server args %v, want the issuer https://%s", c, args, svc)
+			}
+			if got := r.xr["status"].(map[string]any)["cluster"].(map[string]any)["oidcIssuer"]; got != "https://"+svc {
+				t.Errorf("%s: status oidcIssuer %v, want https://%s", c, got, svc)
+			}
+		}
+	}
+}
+
 // vclusterSurvivesLoad: on a loaded node the control plane of class c keeps
-// a share of CPU and memory and is restarted only after it stops answering
-// for 3 minutes, each probe waiting 10s (the chart's default restarts it
-// after 2 minutes of 3s timeouts).
+// a share of CPU and memory, room to grow past it, and is restarted only
+// after it stops answering for 3 minutes, each probe waiting 10s (the
+// chart's default restarts it after 2 minutes of 3s timeouts).
 func vclusterSurvivesLoad(t *testing.T, c string, controlPlane any) {
 	t.Helper()
 	cp, _ := controlPlane.(map[string]any)
@@ -124,6 +183,13 @@ func vclusterSurvivesLoad(t *testing.T, c string, controlPlane any) {
 	}
 	if want == nil || req["cpu"] != want["cpu"] || req["memory"] != want["memory"] {
 		t.Errorf("%s: control plane requests %v, want %v", c, req, want)
+	}
+	// The limits leave headroom over the requests: the 1Gi small limit was
+	// OOMKilled under ordinary load.
+	wantLim := map[string]map[string]any{"vcluster-small": {"cpu": "1", "memory": "2Gi"}, "vcluster-standard": {"cpu": "2", "memory": "4Gi"}}[c]
+	lim := sts["resources"].(map[string]any)["limits"].(map[string]any)
+	if wantLim == nil || lim["cpu"] != wantLim["cpu"] || lim["memory"] != wantLim["memory"] {
+		t.Errorf("%s: control plane limits %v, want %v", c, lim, wantLim)
 	}
 }
 
@@ -427,3 +493,50 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 // composedKind is the kind of a document a Composition's inline template
 // composes, at the template's own indentation.
 var composedKind = regexp.MustCompile(`(?m)^            kind:\s*(\S+)\s*$`)
+
+var (
+	releaseName    = regexp.MustCompile(`(?m)^              name: (.+)$`)
+	releaseTimeout = regexp.MustCompile(`(?m)^              timeout:[ \t]*(\S+)[ \t]*$`)
+	// releaseRemediation is the remediation of a HelmRelease's install or
+	// upgrade block: the block key at the spec's indentation, then its
+	// deeper lines up to remediation.
+	releaseRemediation = regexp.MustCompile(`(?m)^              (install|upgrade):\n(?:                .*\n)*?                remediation: \{retries: (\d+)`)
+)
+
+// TestComposedHelmReleasesRecover: every HelmRelease a starter Composition
+// composes retries a failed install and upgrade and gives each attempt room
+// for a cold image pull. Flux's default is no retry, so one timeout leaves
+// the release Failed for good and the composite never turns Ready.
+func TestComposedHelmReleasesRecover(t *testing.T) {
+	releases := 0
+	for _, f := range compositionFiles(t) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range strings.Split(string(b), "\n            ---\n") {
+			if kind := composedKind.FindStringSubmatch(d); kind == nil || kind[1] != "HelmRelease" {
+				continue
+			}
+			releases++
+			name := releaseName.FindStringSubmatch(d)[1]
+			if m := releaseTimeout.FindStringSubmatch(d); m == nil {
+				t.Errorf("%s %s: no timeout", f, name)
+			} else if dur, err := time.ParseDuration(m[1]); err != nil || dur < 10*time.Minute {
+				t.Errorf("%s %s: timeout %s is under 10m (%v)", f, name, m[1], err)
+			}
+			retries := map[string]string{}
+			for _, m := range releaseRemediation.FindAllStringSubmatch(d, -1) {
+				retries[m[1]] = m[2]
+			}
+			for _, block := range []string{"install", "upgrade"} {
+				if n, err := strconv.Atoi(retries[block]); err != nil || n <= 0 {
+					t.Errorf("%s %s: %s.remediation.retries is %q, want > 0", f, name, block, retries[block])
+				}
+			}
+		}
+	}
+	if releases == 0 {
+		t.Fatal("no starter Composition composes a HelmRelease")
+	}
+}

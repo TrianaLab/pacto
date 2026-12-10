@@ -644,7 +644,7 @@ func dropHiddenDeclarationEdges(out *FleetSnapshot) {
 func restrictRevisions(s *FleetSnapshot, hiddenSvc, offeringOnly map[ServiceKey]bool, hidden func(cluster, namespace, kind string) bool) map[RevisionKey]*ContractRevision {
 	out := make(map[RevisionKey]*ContractRevision, len(s.Revisions))
 	for k, r := range s.Revisions {
-		if !hiddenSvc[r.ServiceKey] && (!offeringOnly[r.ServiceKey] || !s.Services[r.ServiceKey].Template || declaresTemplate(r)) {
+		if !hiddenSvc[r.ServiceKey] && (!offeringOnly[r.ServiceKey] || !templateShaped(s, s.Services[r.ServiceKey]) || declaresTemplate(r)) {
 			out[k] = r
 			if declarationSourceHidden(s, r, hidden) {
 				out[k] = hideDeclarationSource(r)
@@ -1065,6 +1065,24 @@ var clusterHiddenReasons = map[string]string{
 // the registry: no live channel reviews a person there yet.
 const joinedHidden = " joined through the registry and has no live channel yet, so its services are hidden from signed-in readers"
 
+// PartialViewNote is what a refusal of a missing block adds in a view that
+// hides clusters: that the view is partial and why (each CLUSTER_HIDDEN
+// message its meta already carries), so a block of a service there may be
+// hidden rather than missing; "" in a view that hides none. It is added
+// whether or not such a block exists, so it reveals none.
+func (q *Query) PartialViewNote() string {
+	var why []string
+	for _, l := range q.base.Limitations {
+		if l.Code == LimitationClusterHidden {
+			why = append(why, l.Message)
+		}
+	}
+	if len(why) == 0 {
+		return ""
+	}
+	return "; your view is partial (" + strings.Join(why, "; ") + "), so a block of a service there may be hidden from you rather than missing"
+}
+
 // clusterLabel names a cluster in a limitation; "" is the one cluster whose
 // id was never read.
 func clusterLabel(name string) string {
@@ -1270,8 +1288,9 @@ func kubeTarget(t *TargetRecord) bool { return t.Kind == SourceKindKubernetes &&
 // hiddenServices is the services whose Kubernetes targets all run in a hidden
 // namespace, and with hideUnscoped the services with no Kubernetes target. Of
 // those, a service tied (a Stage in a namespace the caller reads delivers it)
-// stays visible, and a service that declares its offering and a golden path
-// stay visible when the snapshot knows they have no Kubernetes placement; they
+// stays visible, a golden path (shown only as one: no target, owner right or
+// ordinary revision) stays visible, and a service that declares its offering
+// stays visible when the snapshot knows it has no Kubernetes placement; they
 // are returned in offeringOnly. An inferred service has no target: its
 // namespace and workloadVisible (nil hides it) decide it alone.
 func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hiddenTargets map[TargetKey]bool, hideUnscoped bool, workloadVisible func(cluster, namespace, kind string) bool, tied map[ServiceKey]bool) (hiddenSvc, offeringOnly map[ServiceKey]bool) {
@@ -1289,7 +1308,7 @@ func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hidden
 		case hidden && !shown:
 			hiddenSvc[k] = true
 		case !scoped && tied[k]:
-		case !scoped && hideUnscoped && (svc.OfferingProvenance == ProvenanceDeclared || svc.Template) && placed:
+		case !scoped && hideUnscoped && (templateShaped(s, svc) || svc.OfferingProvenance == ProvenanceDeclared && placed):
 			offeringOnly[k] = true
 		case !scoped && hideUnscoped:
 			hiddenSvc[k] = true

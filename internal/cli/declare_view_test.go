@@ -10,9 +10,11 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -77,26 +79,39 @@ func TestClaimHiddenByDrafts(t *testing.T) {
 	expect(t, !lists(nil, "stripe") && !lists(empty, "stripe"), "a view lists no external system it does not hold")
 }
 
-// TestRemoteBlockCallerReadsNoServerState: over HTTP every kind plans, a
-// start that reads a folder answers ExecuteNeedsStdio, and the planners read
-// the cluster only through the caller's own credential and delivery client,
-// never what only this server holds (a placement's target cluster, the
-// objects Pacto manages).
+// TestRemoteBlockCallerReadsNoServerState: over HTTP a start that reads a
+// folder answers ExecuteNeedsStdio.
 func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
 	_, err := plan(t.Context(), block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{Dir: "/srv"}}}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.scratch.dir", "folder: %v", err)
 	pg := block.ParseRef("reg.io/other/pg:1.0.0@sha256:i")
+	_, err = plan(t.Context(), block.Change{Kind: block.KindGoldenPath, Name: "invoices", Start: &block.Start{UpgradeOrigin: &block.Ref{}}}, block.Approval{})
+	r, ok = refusal.As(err)
+	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start.upgrade_origin", "upgrade-origin: %v", err)
 	for _, st := range []*block.Start{{Import: &pg}, {Catalog: &pg}} {
 		_, err := plan(t.Context(), block.Change{Kind: block.KindOffering, Name: "pg", Start: st}, block.Approval{})
 		r, ok := refusal.As(err)
 		expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "start", "%s: %v", st.Name(), err)
 	}
+}
 
+// remoteReviewedCtx is a context whose reviewed caller holds its own
+// delivery client and a delivery client with a policy namespace, both on dyn.
+func remoteReviewedCtx(t *testing.T) (context.Context, *dynamicfake.FakeDynamicClient, *app.Delivery) {
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	own, dl := &app.Delivery{Dynamic: dyn}, &app.Delivery{Dynamic: dyn, PolicyNamespace: "hub"}
-	ctx := context.WithValue(t.Context(), reviewedKey{}, reviewed{own: own, delivery: dl})
+	return context.WithValue(t.Context(), reviewedKey{}, reviewed{own: own, delivery: dl}), dyn, dl
+}
+
+// TestRemoteBlockCallerReadsOnlyTheCallersCluster: over HTTP every kind
+// plans, and the planners read the cluster only through the caller's own
+// credential and delivery client, never what only this server holds (a
+// placement's target cluster, the objects Pacto manages).
+func TestRemoteBlockCallerReadsOnlyTheCallersCluster(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)
+	ctx, dyn, dl := remoteReviewedCtx(t)
 	placement := block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"target": map[string]any{"cluster": "prod"}}}}
 	for _, c := range []block.Change{placement, {Kind: block.KindSettings}, {Kind: block.KindEnvironmentOffering, Name: "pr-1"}, {Kind: block.KindClusterMember, Name: "m"}} {
 		got, err := plan(ctx, c, block.Approval{})
@@ -108,12 +123,29 @@ func TestRemoteBlockCallerReadsNoServerState(t *testing.T) {
 	expect(t, err == nil && app.BlockCallerOf(got).Declare.Dynamic == nil, "a token that reads the fleet only reads no cluster: %v", err)
 }
 
+// TestRemoteBlockCallerResolvesServerMembers: a producer or member change
+// resolves its members from the server's member list.
+func TestRemoteBlockCallerResolvesServerMembers(t *testing.T) {
+	ctx, _, _ := remoteReviewedCtx(t)
+	// With the server's member list, a producer or member change resolves
+	// its members from it, as pacto_fleet_clusters shows them to the caller,
+	// even for a token that reads no join records; other kinds never read it.
+	listed := delivery.ClusterJoinList{Clusters: []delivery.ClusterJoinState{{UID: "u1", Name: "hub", State: delivery.JoinApproved}}}
+	members := pactomcp.ClustersProvider(func(context.Context) (delivery.ClusterJoinList, error) { return listed, nil })
+	withMembers := remoteBlockCaller(app.NewService(nil, nil), "", "", "", members)
+	for kind, want := range map[block.Kind]bool{block.KindProducer: true, block.KindClusterMember: true, block.KindSource: false} {
+		got, _ := withMembers(ctx, block.Change{Kind: kind, Name: "x"}, block.Approval{})
+		bc := app.BlockCallerOf(got)
+		expect(t, (bc.Members != nil) == want && (!want || bc.Joins == nil), "%s: members %v joins %v", kind, bc.Members != nil, bc.Joins)
+	}
+}
+
 // TestRemoteBlockCallerPinsTheRegistry: a registry the caller names is the
 // installation's or under it, never another host the server would open with
 // its own credentials, and a server with no installation registry reads none
 // (p12-independent F4, F21).
 func TestRemoteBlockCallerPinsTheRegistry(t *testing.T) {
-	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme")
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
 	ctx := t.Context()
 	for reg, code := range map[string]refusal.Code{"attacker.example/x": refusal.NotAllowed, "reg.io/acme-evil": refusal.NotAllowed, "10.0.0.1:5000/acme": refusal.NotAllowed,
 		"oci://reg.io/acme/sub": "", "reg.io/acme": ""} {
@@ -121,7 +153,7 @@ func TestRemoteBlockCallerPinsTheRegistry(t *testing.T) {
 		r, _ := refusal.As(err)
 		expect(t, (code == "" && err == nil) || (r != nil && r.Code == code && r.Path == "registry"), "%s: %v", reg, err)
 	}
-	_, err := remoteBlockCaller(app.NewService(nil, nil), "", "")(ctx, block.Change{Kind: block.KindSettings, Registry: "reg.io/acme"}, block.Approval{})
+	_, err := remoteBlockCaller(app.NewService(nil, nil), "", "", "", nil)(ctx, block.Change{Kind: block.KindSettings, Registry: "reg.io/acme"}, block.Approval{})
 	r, ok := refusal.As(err)
 	expect(t, ok && r.Code == refusal.ExecuteNeedsStdio && r.Path == "registry", "pacto mcp over HTTP names no registry: %v", err)
 }
@@ -134,4 +166,18 @@ func TestMCPAuthoringReadsTheExternalCatalog(t *testing.T) {
 	expect(t, cmd.Flags().Set("external-catalog", "oci://r/c@sha256:"+strings.Repeat("a", 64)) == nil, "flag")
 	a := mcpAuthoring(cmd, svc)
 	expect(t, !a.Remote && svc.ExternalCatalogRef == "oci://r/c@sha256:"+strings.Repeat("a", 64), "%+v %q", a, svc.ExternalCatalogRef)
+}
+
+// TestRemoteBlockCallerPlansAgainstTheInstallationRegistry: an HTTP caller's
+// change that names no registry plans against the dashboard's own, and one
+// that names a registry under it keeps it (another registry is refused,
+// TestRemoteBlockCallerPinsTheRegistry).
+func TestRemoteBlockCallerPlansAgainstTheInstallationRegistry(t *testing.T) {
+	plan := remoteBlockCaller(app.NewService(nil, nil), "", "reg.io/acme", "", nil)
+	for named, want := range map[string]string{"": "reg.io/acme", "reg.io/acme/team": "reg.io/acme/team"} {
+		ctx, err := plan(t.Context(), block.Change{Kind: block.KindSource, Name: "argo-prod", Registry: named}, block.Approval{})
+		expect(t, err == nil, "%q: %v", named, err)
+		got := app.BlockCallerOf(ctx).Declare.Registry
+		expect(t, got == want, "a change naming %q planned against %q, want %q", named, got, want)
+	}
 }

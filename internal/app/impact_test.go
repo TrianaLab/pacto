@@ -261,6 +261,37 @@ func TestService_ImpactWithSnapshot_RefusesHiddenService(t *testing.T) {
 	}
 }
 
+// TestService_ImpactWithSnapshot_LocalRefInItsDomain: an edit of a published
+// revision is planned in a folder of its own, a local ref that names no
+// registry: on a narrowed snapshot it is keyed in the domain the caller
+// placed the service in, never read as hidden for want of one.
+func TestService_ImpactWithSnapshot_LocalRefInItsDomain(t *testing.T) {
+	t.Parallel()
+	root, fleetRoot := t.TempDir(), t.TempDir()
+	oldDir, newDir := filepath.Join(root, "old", "orders"), filepath.Join(root, "new")
+	writeImpactService(t, oldDir, "orders", "1.0.0")
+	writeImpactService(t, newDir, "orders", "1.1.0")
+	writeImpactService(t, filepath.Join(fleetRoot, "orders"), "orders", "1.0.0")
+	svc := NewService(nil, nil)
+	snap, err := svc.Fleet(context.Background(), FleetOptions{LocalRoots: []string{fleetRoot}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, inDomain := fleet.NewServiceKeyDomain("", "orders"), fleet.NewServiceKeyDomain("reg.io/acme", "orders")
+	snap.Services[inDomain] = snap.Services[local]
+	delete(snap.Services, local)
+	snap.Limitations = append(snap.Limitations, fleet.Limitation{Code: fleet.LimitationHiddenByPermissions})
+	o := ImpactOptions{OldPath: oldDir, NewPath: newDir, NewDirName: "orders"}
+	var nf *oci.ArtifactNotFoundError
+	if _, err := svc.ImpactWithSnapshot(context.Background(), o, snap); !errors.As(err, &nf) {
+		t.Fatalf("no domain: err = %v, want not found", err)
+	}
+	o.Domain = "reg.io/acme"
+	if _, err := svc.ImpactWithSnapshot(context.Background(), o, snap); errors.As(err, &nf) {
+		t.Fatalf("in its domain: %v", err)
+	}
+}
+
 // writeImpactConsumer writes a bundle `name` declaring a dependency on
 // provider with the given range.
 func writeImpactConsumer(t *testing.T, dir, name, provider, compat string) {

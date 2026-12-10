@@ -26,7 +26,7 @@ func TestConfigurationsProvisionedMatchesTheFleet(t *testing.T) {
 		{"none", nil, evidence.Insufficient, "", noProvisioningReport},
 		{"another revision", []RawProvisioning{report(func(r *RawProvisioning) {
 			r.Digest = testDigest(acme, "orders", "1.2.0")
-		})}, evidence.Insufficient, "", noProvisioningReport},
+		})}, evidence.Insufficient, "", "last report is for " + testDigest(acme, "orders", "1.2.0") + "; 1.3.0 has no report yet"},
 		{"another environment", []RawProvisioning{report(func(r *RawProvisioning) { r.Environment = "staging" })},
 			evidence.Insufficient, "", noProvisioningReport},
 		{"stale", []RawProvisioning{report(func(r *RawProvisioning) { r.ObservedAt, r.AcceptedAt = stale, &stale })},
@@ -34,9 +34,9 @@ func TestConfigurationsProvisionedMatchesTheFleet(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := consumer("orders", "1.3.0", "postgresql").Bundle.Contract
-			got := ConfigurationsProvisioned(acme, c, testDigest(acme, "orders", "1.3.0"), "production", []string{"db"},
-				tc.reports, fixedNow())
+			b := consumer("orders", "1.3.0", "postgresql").Bundle
+			got := ConfigurationsProvisioned(ConfigurationsRead{Ref: "oci://" + acme + "/orders@" + testDigest(acme, "orders", "1.3.0"), Digest: testDigest(acme, "orders", "1.3.0"),
+				Environment: "production", Bundle: b, Names: []string{"db"}, Raws: tc.reports, Now: fixedNow()})
 			if len(got) != 1 || got[0].Kind != evidence.ResourceProvisioned || got[0].Subject.Name != "db" ||
 				got[0].Outcome != tc.outcome || got[0].Detail != tc.detail {
 				t.Fatalf("observation = %+v", got)

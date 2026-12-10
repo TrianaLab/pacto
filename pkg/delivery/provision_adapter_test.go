@@ -265,6 +265,33 @@ func TestAdapterProofGate(t *testing.T) {
 	}
 }
 
+// TestUnreadProofsProposeWhenThePromoterReadsThem: proofs a client did
+// not read stay Unknown, never Pass, and when the promoter reads them once
+// the operation is proposed the next step says to propose; a reader the
+// promoter does not follow keeps the CLI check as its next step.
+func TestUnreadProofsProposeWhenThePromoterReadsThem(t *testing.T) {
+	cnpg := cnpgFixture(t)
+	ref := cnpgRepo + "@" + cnpgDigest
+	for name, tc := range map[string]struct {
+		proofs    []AdapterProofs
+		onPropose bool
+		want      string
+	}{
+		"not read, promoter reads":    {nil, true, ProposeNext},
+		"read failed, promoter reads": {[]AdapterProofs{{Ref: ref, Err: "this client reads no conformance proofs"}}, true, ProposeNext},
+		"read failed, no promoter":    {[]AdapterProofs{{Ref: ref, Err: "registry down"}}, false, "pacto block test adapter/"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+			in.Adapters = tc.proofs
+			in.Place.ReadOnPropose = tc.onPropose
+			if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || !strings.HasPrefix(v.Citation["next"], tc.want) {
+				t.Fatalf("%+v", v)
+			}
+		})
+	}
+}
+
 // TestAdapterGateRerunsTheStaticLeg: an adapter the kit refuses now is
 // refused at the gate with the kit's code, whatever its proof says.
 func TestAdapterGateRerunsTheStaticLeg(t *testing.T) {

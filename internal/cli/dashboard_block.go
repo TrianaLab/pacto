@@ -208,7 +208,7 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 	if cfg := d.clusterConfig(ctx, ""); cfg != nil {
 		dyn, _ = d.client(r, cfg)
 	}
-	bc, err := app.NewBlockCaller(ctx, d.svc, req, *c, app.RunTrust{}, io.Discard, dyn)
+	bc, err := blockCallerOn(ctx, d.svc, req, *c, app.RunTrust{}, io.Discard, dyn)
 	if c.Kind == block.KindAdoption && dyn != nil {
 		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: d.installNamespace(), Policy: delivery.DefaultClassPolicy(), Now: time.Now}
 	}
@@ -218,7 +218,7 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 
 // auditBlock logs one block publish: who, the kind and what was written.
 func auditBlock(ctx context.Context, who string, c block.Change, ref block.Ref) {
-	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
+	logging.Audit(ctx, "declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
 		slog.String("kind", string(c.Kind)), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("published", ref.String()))
 }
 

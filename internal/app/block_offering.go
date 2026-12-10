@@ -28,10 +28,18 @@ const wrapSchemaFile = "configuration/provisioning.schema.json"
 // set path changes the binding of an offering (bindingPlanner).
 type offeringPlanner struct{ s *Service }
 
-// Plan plans c through the engine its start names.
+// Plan plans c through the engine its start names. Edit paths
+// (block.OfferingEditPaths) bind a published offering, with no start;
+// beside a start they are ArgumentInvalid, never dropped: the start's
+// draft publishes first (a wrapped draft composes its own objects, so no
+// adapter binds it).
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
 		return planLifecycle(ctx, pl.s, c)
+	}
+	if c.Edit != nil && len(c.Edit.Set) > 0 && c.Start != nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit binds a published offering to its adapters: "+
+			"publish the "+c.Start.Name()+" draft first, then bind it with edit and no start")
 	}
 	switch c.Start.Name() {
 	case "inferred":

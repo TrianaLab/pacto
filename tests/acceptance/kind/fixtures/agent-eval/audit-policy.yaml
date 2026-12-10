@@ -1,0 +1,21 @@
+# The blind agent evaluation (#625) reads who wrote what from the apiserver's
+# own audit log: every write on every resource, at Metadata (no bodies), and
+# nothing else. One rule ahead of it adds evidence and drops none: a status
+# write of a pod is logged at Request, with the conditions it sets, so the
+# grader can later read whether a member's control plane went Ready inside a
+# window its pod churned in (neverServed). Each control plane runs in its
+# environment's own namespace, pacto-env-<environment>, whose name the agent
+# may choose, and an audit rule names namespaces only exactly, so the rule
+# covers every namespace.
+# ponytail: every pod's status writes at Request; list the namespaces if the
+# audit log's size matters.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+- level: Request
+  verbs: [update, patch]
+  resources: [{group: "", resources: [pods/status]}]
+- level: Metadata
+  verbs: [create, update, patch, delete, deletecollection]
+- level: None

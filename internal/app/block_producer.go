@@ -190,7 +190,7 @@ func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Do
 // the wrong shape, is ArgumentInvalid.
 func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 	if c.Edit == nil || len(c.Edit.Values) == 0 {
-		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "a producer change sets its values: type, package, dependencies, install, identity or hosted")
+		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "a producer change sets its values: "+producerValues)
 	}
 	spec := map[string]any{}
 	head.Spec.Type = cmp.Or(head.Spec.Type, producer.TypeProvider)
@@ -204,7 +204,7 @@ func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 	dec.DisallowUnknownFields()
 	var s producer.Spec
 	if err := dec.Decode(&s); err != nil {
-		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "the values are spec fields of a producer: "+err.Error())
+		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "the values are spec fields of a producer ("+err.Error()+"): "+producerValues)
 	}
 	version := c.Version
 	if version == "" && s.Package != "" {
@@ -214,15 +214,31 @@ func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 	return producer.Doc{Kind: "Producer", Name: c.Name, Version: cmp.Or(version, head.Version), Spec: s}, nil
 }
 
-// producerMembers are the approved members of the hub the caller's join
-// options read, and whether the list was read whole; none read when the
-// caller names no hub.
+// producerValues is the shape of a producer change's values, which a
+// refused one names so the next call can set them.
+const producerValues = "type (provider, function, configuration, chart or hosted), package (its OCI reference pinned with @sha256), " +
+	"dependencies [{type, package}], install [{member, identity}] (member: a member cluster's name or UID), " +
+	"identity [{member, cloud, source, principal, secretRef}] and hosted {base, files}"
+
+// hubReason marks the hub's own entry among the approved members.
+const hubReason = "this hub"
+
+// producerMembers are the approved members of the hub the caller's member
+// list (else its join options) reads, and whether the list was read whole;
+// none read when the caller has neither.
 func (s *Service) producerMembers(ctx context.Context) ([]delivery.ClusterJoinState, bool) {
-	opts := BlockCallerOf(ctx).Joins
-	if opts == nil {
-		return nil, false
+	bc := BlockCallerOf(ctx)
+	switch {
+	case bc.Members != nil:
+		list, err := bc.Members(ctx)
+		if err != nil {
+			return nil, false
+		}
+		return approvedMembers(list)
+	case bc.Joins != nil:
+		return approvedMembers(s.ClusterJoins(ctx, *bc.Joins))
 	}
-	return approvedMembers(s.ClusterJoins(ctx, *opts))
+	return nil, false
 }
 
 // approvedMembers are list's approved members, the hub first when its own
@@ -231,9 +247,23 @@ func (s *Service) producerMembers(ctx context.Context) ([]delivery.ClusterJoinSt
 func approvedMembers(list delivery.ClusterJoinList) ([]delivery.ClusterJoinState, bool) {
 	approved := slices.DeleteFunc(slices.Clone(list.Clusters), func(st delivery.ClusterJoinState) bool { return st.State != delivery.JoinApproved })
 	if list.HubKeyID != "" {
-		approved = slices.Insert(approved, 0, delivery.ClusterJoinState{UID: list.Hub.UID, Name: list.Hub.Name, KeyID: list.HubKeyID, State: delivery.JoinApproved})
+		approved = slices.Insert(approved, 0, delivery.ClusterJoinState{UID: list.Hub.UID, Name: list.Hub.Name, KeyID: list.HubKeyID,
+			State: delivery.JoinApproved, Reason: hubReason})
 	}
 	return approved, list.Completeness == fleet.CompletenessComplete
+}
+
+// memberWords name members for a refusal: each by name and UID, the hub
+// marked; "none" for none.
+func memberWords(members []delivery.ClusterJoinState) string {
+	if len(members) == 0 {
+		return "none"
+	}
+	out := make([]string, len(members))
+	for i, st := range members {
+		out[i] = cmp.Or(st.Name, st.UID) + " (" + strings.Join(slices.DeleteFunc([]string{st.UID, st.Reason}, func(w string) bool { return w == "" }), ", ") + ")"
+	}
+	return strings.Join(out, ", ")
 }
 
 // memberNamed is the member whose name or UID is name.
@@ -244,6 +274,13 @@ func memberNamed(members []delivery.ClusterJoinState, name string) (delivery.Clu
 	}
 	return members[i], true
 }
+
+// The next steps of a member a producer cannot resolve: the hub's member
+// list, read on the hub (the CLI) or as this server reads it (MCP).
+const (
+	memberListCLI = "pacto cluster list --context <hub> --registry <registry>, then plan again naming a member it lists"
+	memberListMCP = "pacto_fleet_clusters, then pacto_block_plan naming a member it lists"
+)
 
 // resolveInstall sets each install entry of d to its member's
 // installation key: a member the hub does not hold is NotAMember (NoMembers
@@ -259,11 +296,14 @@ func resolveInstall(d *producer.Doc, members []delivery.ClusterJoinState, read b
 		switch {
 		case !ok && !read:
 			out = append(out, *refusal.New(refusal.NoMembers, at+".member", "the hub's members were not read whole, so "+in.Member+
-				" cannot be resolved to its installation key: name the hub with --context and --registry"))
+				" cannot be resolved to its installation key; the approved members read: "+memberWords(members)+
+				": list them with what was not read, and plan again naming one").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case !ok:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".member", in.Member+" is no approved member of this hub"))
+			out = append(out, *refusal.New(refusal.NotAMember, at+".member", in.Member+" is no approved member of this hub; its approved members: "+
+				memberWords(members)+": name one by its name or UID").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case in.Identity != "" && in.Identity != key:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", in.Member+"'s installation key is "+key+", not "+in.Identity))
+			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", in.Member+"'s installation key is "+key+", not "+in.Identity+
+				": drop identity, which the plan resolves").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		default:
 			d.Spec.Install[i].Identity = key
 		}

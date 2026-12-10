@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -131,6 +132,9 @@ type Runner struct {
 	// applied is what the adapter last reported of each object it applied,
 	// by namespace/name: its phase, reason and expiry, and when.
 	applied map[string]appliedTrack
+	// seen is every object observeApplied reports on, by namespace/name, as
+	// the state ConfigMap holds it once seenSaved: what reports one gone.
+	seen, seenSaved map[string]seenObject
 	// failed is the intent (stream and seq) the last ticks failed on,
 	// failedTries how many in a row.
 	failed      string
@@ -152,6 +156,11 @@ type outcome struct {
 	// cluster is, for an environment, the identity of the cluster it
 	// produced once Ready (nil while a status field is missing).
 	cluster *evidence.ProducedCluster
+	// revision is the consumer revision the report is about when it is not
+	// the intent's: a delete is about the revision whose request the object
+	// served, which still declares the configuration, so its Deleting report
+	// replaces that revision's last Ready one.
+	revision string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -312,7 +321,7 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	}
 	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
-		return outcome{why: err.Error()}, nil
+		return r.unresolved(ctx, c, err), nil
 	}
 	ri := r.Dynamic.Resource(gvr).Namespace(c.Namespace)
 	existing, err := ri.Get(ctx, c.Name, metav1.GetOptions{})
@@ -327,6 +336,19 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		return r.delete(ctx, ri, existing, p, c, ref)
 	}
 	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+}
+
+// unresolved is the refusal of a change whose kind the adapter cannot find
+// (err), about the revision the object at its name served when the adapter
+// last reported on it when the intent names none: a delete of an
+// environment nothing declares any more carries no consumer revision, and
+// its refusal is still signed, never only logged.
+func (r *Runner) unresolved(ctx context.Context, c delivery.ProvisionIntentChange, err error) outcome {
+	o := outcome{why: "the kind to " + c.Action + " cannot be found: " + err.Error()}
+	if r.loadSeen(ctx) {
+		o.revision = r.seen[c.Namespace+"/"+c.Name].Revision
+	}
+	return o
 }
 
 // apply writes the object c asks for unless the intent already applied it,
@@ -365,13 +387,19 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 	}
 	expires, unreadExpiry := statusExpiry(obj)
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
-	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
+	// observeApplied reports it again only once its phase, reason, expiry or
+	// produced cluster changes.
+	key := c.Namespace + "/" + c.Name
 	if o.phase == evidence.PhaseReady {
-		if o = r.ready(o, c, obj, sch, ad); o.why != "" {
-			return o, nil
+		checked := r.ready(o, c, obj, sch, ad)
+		if checked.why != "" {
+			r.track(key, o)
+			return checked, nil
 		}
+		o = checked
 	}
 	observeCluster(&o, c, obj, p.Environment)
+	r.track(key, o)
 	return o, nil
 }
 
@@ -391,13 +419,16 @@ func (r *Runner) track(key string, o outcome) {
 }
 
 // appliedSig is the part of a report that, when it changes, is reported
-// again: the phase, the reason and the expiry.
+// again: the phase, the reason, the expiry and the cluster it produced.
 func appliedSig(o outcome) string {
-	exp := ""
+	exp, cluster := "", ""
 	if o.expiresAt != nil {
 		exp = o.expiresAt.UTC().Format(time.RFC3339)
 	}
-	return string(o.phase) + "|" + o.reason + "|" + exp
+	if c := o.cluster; c != nil {
+		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
+	}
+	return string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster
 }
 
 // observeApplied reports again every object the adapter applied whose phase,
@@ -414,6 +445,8 @@ func (r *Runner) observeApplied(ctx context.Context) {
 		r.Log.Error(err, "applied objects not observed; retrying on the next tick")
 		return
 	}
+	remember := r.loadSeen(ctx)
+	listed := map[string]bool{}
 	for i := range xrds {
 		f, err := formOfXRD(&xrds[i])
 		if err != nil {
@@ -427,20 +460,40 @@ func (r *Runner) observeApplied(ctx context.Context) {
 		for j := range list.Items {
 			obj := &list.Items[j]
 			key := obj.GetNamespace() + "/" + obj.GetName()
+			listed[key] = true
 			if obj.GetAnnotations()[AnnotationRevision] == "" || r.wraps[key] != nil {
 				continue
 			}
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
 				expiresAt: expires, reason: reportReason(obj, unread)}
+			p, c := wrapContext(obj)
+			observeCluster(&o, c, obj, p.Environment)
+			if remember {
+				r.remember(key, f, obj, o)
+			}
 			if t, ok := r.applied[key]; ok && t.sig == appliedSig(o) && r.now().Sub(t.at) < wrapReportEvery {
 				continue
 			}
 			r.track(key, o)
-			p, c := wrapContext(obj)
 			r.report(p, c, o)
 		}
 	}
+	if remember {
+		r.reportGone(ctx, listed)
+		r.saveSeen(ctx)
+	}
+}
+
+// remember keeps obj, at key, as an object whose deletion outside Pacto the
+// adapter reports. One already Deleting it forgets: its Deleting report is
+// this one or went before.
+func (r *Runner) remember(key string, f form, obj *unstructured.Unstructured, o outcome) {
+	if o.phase == evidence.PhaseDeleting {
+		delete(r.seen, key)
+		return
+	}
+	r.seen[key] = seenOf(f, obj)
 }
 
 // ready is what the Ready object obj of c comes to: the paths where it
@@ -514,13 +567,16 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	return send(ctx, ri, existing, obj, c)
 }
 
-// annotate sets the revision, offering and wrap annotations of obj; a
+// annotate sets the revision, offering, produces and wrap annotations of obj; a
 // non-empty reason means a managed wrap may not take existing over.
 func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstructured, p delivery.ProvisionIntent,
 	c delivery.ProvisionIntentChange, sch offeringSchema, kind string) (string, error) {
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	ann[AnnotationIntentStream] = p.Stream()
+	if produces(c.ProvisionChange) {
+		ann[envoffering.AnnotationProduces] = envoffering.ProducesCluster // observeApplied reads the cluster it produced
+	}
 	if existing != nil && existing.GetAnnotations()[AnnotationWrapPhase] == WrapManaged {
 		ann[AnnotationWrapPhase] = WrapManaged // a later update keeps the switch: an apply that left it out would drop it
 	}
@@ -600,6 +656,7 @@ func existingObject(u *unstructured.Unstructured) map[string]any {
 func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
 	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ref string) (outcome, error) {
 	if existing == nil {
+		r.forget(ctx, c.Namespace+"/"+c.Name)
 		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
 	}
 	if why := r.otherStream(existing, p); why != "" {
@@ -623,7 +680,8 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
 		return outcome{}, err
 	}
-	return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+	r.forget(ctx, c.Namespace+"/"+c.Name)
+	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
 }
 
 // otherStream is why intent p may not update or delete existing: another
@@ -772,7 +830,11 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 	if o.why != "" {
 		log.Info("change not applied", "action", c.Action, "why", o.why)
 	}
+	p.Revision = cmp.Or(o.revision, p.Revision)
 	switch {
+	case p.Revision == "" && o.why != "":
+		log.Error(nil, "change not applied and no report signed: no consumer revision to report about", "why", o.why)
+		return
 	case p.Revision == "":
 		log.Info("no consumer revision to report about")
 		return
@@ -795,7 +857,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 // envelope is the signed ResourceProvisioned report of one change, about
 // the consumer revision p renders.
 func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
-	ref := contract.TrimOCIScheme(p.Revision)
+	ref := contract.TrimOCIScheme(evidenceingest.CanonicalContractRef(contract.OCIScheme + contract.TrimOCIScheme(p.Revision)))
 	repo := contract.OCIRepository(ref)
 	now := r.now().UTC()
 	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}

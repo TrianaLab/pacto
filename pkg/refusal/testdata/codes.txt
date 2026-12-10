@@ -158,6 +158,7 @@ ENVIRONMENT_OFFERING_NOT_CLUSTER
 TargetNotAllowed
 OverlayWidens
 ApplierOverlap
+ReplicasNeedPersistence
 NoPrincipal
 SelfPrincipal
 NotAPerson

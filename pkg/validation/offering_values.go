@@ -245,6 +245,8 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Allowed = k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
+	case isKey(k):
+		r.Message = r.Field + " is not a key this offering's parameters take: use a key " + keyBound(c.doc, at[:len(at)-1])
 	case targetList(c.doc, at, k):
 		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
@@ -254,6 +256,12 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Message = r.Field + " is outside this offering's parameters: use a value " + cmp.Or(schemaBound(c.doc, at), "the schema allows")
 	}
 	c.add(refused, at, r)
+}
+
+// isKey reports whether k is a violation of a key's name (propertyNames).
+func isKey(k jsonschema.ErrorKind) bool {
+	_, key := k.(*kind.PropertyNames)
+	return key
 }
 
 // targetList reports whether k is an enum violation of the parameter at at

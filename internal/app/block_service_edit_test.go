@@ -1,0 +1,369 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// invoicesYAML is invoices at version, with summary when set.
+func invoicesYAML(version, summary string) string {
+	raw := "pactoVersion: \"2.6\"\nservice:\n  name: invoices\n  version: " + version + "\n  owner: {team: billing}\n"
+	if summary != "" {
+		raw += "  summary: " + summary + "\n"
+	}
+	return raw
+}
+
+// summaryEditor is a contract editor that sets service.summary to the
+// edit's summary in the folder it edits and answers what it read: the
+// version it found and the snapshot it was passed.
+func summaryEditor(t *testing.T, seen *fleet.FleetSnapshot) ContractEditor {
+	t.Helper()
+	return func(_ context.Context, dir string, set map[string]any, snap *fleet.FleetSnapshot) (any, error) {
+		if snap != seen {
+			t.Errorf("the editor read snapshot %p, want %p", snap, seen)
+		}
+		p := filepath.Join(dir, DefaultContractPath)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		c, err := contract.Parse(strings.NewReader(string(raw)))
+		if err != nil {
+			return nil, err
+		}
+		summary, _ := set["summary"].(string)
+		return "edited " + c.Service.Version, os.WriteFile(p, []byte(invoicesYAML(c.Service.Version, summary)), 0o600)
+	}
+}
+
+// revisionEnv is a registry holding invoices 0.2.0, 0.3.0 and a pre-release
+// of 0.3.1, with a caller that edits through summaryEditor.
+type revisionEnv struct {
+	*catEnv
+	old  string // the digest of invoices 0.2.0
+	snap *fleet.FleetSnapshot
+}
+
+func newRevisionEnv(t *testing.T) *revisionEnv {
+	t.Helper()
+	e := &revisionEnv{catEnv: newCatEnv(t, false), snap: &fleet.FleetSnapshot{}}
+	repo := e.registry + "/invoices"
+	e.old = e.pushBundle(t, repo, "0.2.0", invoicesYAML("0.2.0", "older"), e.vendor)
+	e.pushBundle(t, repo, "0.3.0", invoicesYAML("0.3.0", ""), e.vendor)
+	e.pushBundle(t, repo, "0.3.1-pr.1", invoicesYAML("0.3.1-pr.1", "preview"), e.vendor)
+	return e
+}
+
+func (e *revisionEnv) ctx(t *testing.T, edit func(*BlockCaller)) context.Context {
+	c := BlockCaller{Declare: DeclareRequest{Registry: e.registry, Signing: declareSigning{Key: e.signKey}, Fleet: e.snap},
+		EditContract: summaryEditor(t, e.snap)}
+	if edit != nil {
+		edit(&c)
+	}
+	return WithBlockCaller(t.Context(), c)
+}
+
+// summarize is the change that edits invoices' summary.
+func summarize(summary string) block.Change {
+	return block.Change{Kind: block.KindService, Name: "invoices", Edit: &block.Edit{Set: map[string]any{"summary": summary}}}
+}
+
+// TestRevisionEditPlansAndPublishes: an edit of a published service
+// revision edits the newest version that is no pre-release with the
+// caller's editor, raises the version by the bump its grade needs and
+// answers the editor's result as its detail; its publish signs the edited
+// bundle at that version, and a plan from before it is stale.
+func TestRevisionEditPlansAndPublishes(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := summarize("Invoices for every order")
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Name != "invoices" || p.Detail != "edited 0.3.0" || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "version: 0.3.1") ||
+		!strings.Contains(string(p.Declarations), "Invoices for every order") || len(p.Diff.Changes) == 0 {
+		t.Fatalf("%+v\n%s", p, p.Declarations)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{})
+	if err != nil || ref.Repo != e.registry+"/invoices" || ref.Version != "0.3.1" || ref.Digest == "" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	b, err := e.reg.Pull(t.Context(), ref.Repo+"@"+ref.Digest)
+	if err != nil || b.Contract.Service.Summary != "Invoices for every order" {
+		t.Fatalf("the published revision: %+v %v", b, err)
+	}
+	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a plan from before a newer version: %v", err)
+	}
+}
+
+// TestRevisionEditShrinkNeedsPerson: an edit that shrinks the storage a
+// stateful offering gives a configuration (10 by its default, then 5) is
+// destructive in its plan, by the provision gate's own rule, and needs a
+// person; a growth needs none.
+func TestRevisionEditShrinkNeedsPerson(t *testing.T) {
+	e := newCatEnv(t, false)
+	schema := `{"type":"object","properties":{"class":{"type":"string"},"storageGi":{"type":"integer","default":10,"x-pacto-tier":"tunable"}}}`
+	pg := e.pushFiles(t, e.registry+"/postgresql", "1.0.0", map[string][]byte{
+		"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.0.0, offering: postgresql}\n" +
+			"state: {type: stateful, persistence: {scope: local, durability: persistent}, dataCriticality: high}\n" +
+			"configurations:\n  - {name: provisioning, schema: configuration/schema.json}\n"),
+		"configuration/schema.json": []byte(schema)}, e.vendor)
+	e.pushFiles(t, e.registry+"/invoices", "0.3.0", map[string][]byte{
+		"pacto.yaml": []byte(invoicesYAML("0.3.0", "") + "configurations:\n  - name: database\n    ref: oci://" + e.registry + "/postgresql:1.0.0@" + pg +
+			"\n    values: {class: small}\nenvironments:\n  - {name: staging, file: staging.yaml}\n"),
+		"staging.yaml": []byte("database: {class: small}\n")}, e.vendor)
+	sized := func(gi string) ContractEditor {
+		return func(_ context.Context, dir string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+			return "sized", os.WriteFile(filepath.Join(dir, "staging.yaml"), []byte("database: {class: small, storageGi: "+gi+"}\n"), 0o600)
+		}
+	}
+	plan := func(gi string) block.Plan {
+		t.Helper()
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Registry: e.registry}, EditContract: sized(gi)})
+		p, err := servicePlanner{e.svc}.Plan(ctx, summarize("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan("5")
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.DestructiveNeedsPerson || p.Notes[0].Path != "environments.staging.database" ||
+		!strings.Contains(p.Notes[0].Message, "storageGi") || len(p.NeedsPerson) != 1 || p.NeedsPerson[0] != refusal.DestructiveNeedsPerson {
+		t.Fatalf("a shrink: %+v %+v", p.NeedsPerson, p.Notes)
+	}
+	if p := plan("20"); len(p.Notes) != 0 || len(p.NeedsPerson) != 0 {
+		t.Fatalf("a growth: %+v %+v", p.NeedsPerson, p.Notes)
+	}
+}
+
+// TestRevisionEditVersion: a revision start edits the version it pins, at
+// a version above the newest; a version the edit sets must clear the bump
+// its grade needs over the newest (VersionBumpRequired), and one the
+// repository already holds is VersionConflict at publish.
+func TestRevisionEditVersion(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	pinned := summarize("pinned")
+	pinned.Start = &block.Start{Revision: &block.Ref{Digest: e.old}}
+	p, err := pl.Plan(ctx, pinned)
+	if err != nil || p.Detail != "edited 0.2.0" || !strings.Contains(string(p.Declarations), "version: 0.3.1") {
+		t.Fatalf("%v %+v\n%s", err, p.Detail, p.Declarations)
+	}
+	pinned.Start.Revision.Digest = "sha256:" + strings.Repeat("0", 64)
+	if _, err := pl.Plan(ctx, pinned); !isRefusal(err, refusal.NotFound) {
+		t.Fatalf("a revision the repository does not hold: %v", err)
+	}
+	set := summarize("set")
+	set.Edit.Set["version"] = "0.3.0"
+	if _, err := pl.Plan(ctx, set); !isRefusal(err, refusal.VersionBumpRequired) {
+		t.Fatalf("a version below the bump: %v", err)
+	}
+	set.Edit.Set["version"] = "0.5.0"
+	if p, err = pl.Plan(ctx, set); err != nil || !strings.Contains(string(p.Declarations), "version: 0.3.0") {
+		t.Fatalf("the editor sets the version it is given: %v\n%s", err, p.Declarations)
+	}
+	p.Change = set
+	if ref, err := pl.Publish(ctx, p, block.Approval{}); err != nil || ref.Version != "0.5.0" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	if _, err := pl.Plan(ctx, set); !isRefusal(err, refusal.VersionBumpRequired) {
+		t.Fatalf("the version just published: %v", err)
+	}
+	next := summarize("next")
+	if p, err = pl.Plan(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	p.Change = next
+	held := e.ctx(t, func(bc *BlockCaller) { bc.Declare.Store = headHolds{e.reg, e.registry + "/invoices:0.5.1"} })
+	if _, err := pl.Publish(held, p, block.Approval{}); !isRefusal(err, refusal.VersionConflict) {
+		t.Fatalf("a version written since the plan: %v", err)
+	}
+}
+
+// headHolds is a registry whose Head finds ref, written since the tags were
+// listed.
+type headHolds struct {
+	publish.Registry
+	ref string
+}
+
+func (h headHolds) Head(ctx context.Context, ref string) (*publish.Remote, error) {
+	if ref == h.ref {
+		return &publish.Remote{Digest: "sha256:" + strings.Repeat("1", 64)}, nil
+	}
+	return h.Registry.Head(ctx, ref)
+}
+
+// headFailsAt is a registry whose Head of ref fails.
+type headFailsAt struct {
+	publish.Registry
+	ref string
+}
+
+func (h headFailsAt) Head(ctx context.Context, ref string) (*publish.Remote, error) {
+	if ref == h.ref {
+		return nil, errors.New("boom")
+	}
+	return h.Registry.Head(ctx, ref)
+}
+
+// TestRevisionEditPublishRefusals: an edited revision is signed by the
+// caller, its version read before it is written and its bundle written
+// whole; each failure writes nothing.
+func TestRevisionEditPublishRefusals(t *testing.T) {
+	e := newRevisionEnv(t)
+	t.Setenv("SIGSTORE_ID_TOKEN", "")
+	pl := servicePlanner{e.svc}
+	c := summarize("refused")
+	p, err := pl.Plan(e.ctx(t, nil), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	repo := e.registry + "/invoices"
+	for name, tc := range map[string]struct {
+		edit func(*BlockCaller)
+		a    block.Approval
+		code refusal.Code
+	}{
+		"no signer":  {func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} }, block.Approval{Agent: true}, refusal.BlockSignatureUnverified},
+		"head":       {func(bc *BlockCaller) { bc.Declare.Store = headFailsAt{e.reg, repo + ":0.3.1"} }, block.Approval{}, refusal.RegistryUnreadable},
+		"write":      {func(bc *BlockCaller) { bc.Declare.Store = failingWrite{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
+		"unreadable": {func(bc *BlockCaller) { bc.Declare.Store = failingHead{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
+	} {
+		if _, err := pl.Publish(e.ctx(t, tc.edit), p, tc.a); !isRefusal(err, tc.code) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	noKey := e.ctx(t, func(bc *BlockCaller) { bc.Declare.Signing.Key = "/nonexistent/cosign.key" })
+	if _, err := pl.Publish(noKey, p, block.Approval{}); err == nil {
+		t.Fatal("a signing key that cannot be read signed")
+	}
+	if tags := e.tags(t, repo); len(tags) != 3 {
+		t.Fatalf("a refused publish tagged %v", tags)
+	}
+}
+
+// TestRevisionEditRefusals: an edit names its registry, a service with a
+// published version and a surface that edits; the editor's own refusals
+// pass through and any other failure is ContractInvalid; an edit beside
+// another start or an acceptance is ArgumentInvalid.
+func TestRevisionEditRefusals(t *testing.T) {
+	e := newRevisionEnv(t)
+	pl := servicePlanner{e.svc}
+	gone := errors.New("the edit failed")
+	refused := refusal.New(refusal.ExecuteNeedsStdio, "edit", "local")
+	broken := func(_ context.Context, dir string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+		return nil, os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte("service: ["), 0o600)
+	}
+	workload := "orders"
+	for name, tc := range map[string]struct {
+		edit func(*BlockCaller)
+		c    block.Change
+		code refusal.Code
+	}{
+		"no editor":   {func(bc *BlockCaller) { bc.EditContract = nil }, summarize("x"), refusal.ArgumentInvalid},
+		"no registry": {func(bc *BlockCaller) { bc.Declare.Registry = "" }, summarize("x"), refusal.NoRegistry},
+		"unpublished": {nil, block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "x"}}}, refusal.NotPublished},
+		"unreadable":  {func(bc *BlockCaller) { bc.Declare.Store = failingHead{e.reg} }, summarize("x"), refusal.RegistryUnreadable},
+		"error": {func(bc *BlockCaller) {
+			bc.EditContract = func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) { return nil, gone }
+		}, summarize("x"), refusal.ContractInvalid},
+		"refusal": {func(bc *BlockCaller) {
+			bc.EditContract = func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) { return nil, refused }
+		}, summarize("x"), refusal.ExecuteNeedsStdio},
+		"unparsable": {func(bc *BlockCaller) { bc.EditContract = broken }, summarize("x"), refusal.ContractInvalid},
+		"start": {nil, block.Change{Kind: block.KindService, Name: "invoices", Start: &block.Start{Workload: &workload},
+			Edit: &block.Edit{Set: map[string]any{"summary": "x"}}}, refusal.ArgumentInvalid},
+		"accept": {nil, block.Change{Kind: block.KindService, Name: "invoices",
+			Edit: &block.Edit{Set: map[string]any{"summary": "x"}, Accept: []block.AcceptRange{{Field: "ledger"}}}}, refusal.ArgumentInvalid},
+	} {
+		if _, err := pl.Plan(e.ctx(t, tc.edit), tc.c); !isRefusal(err, tc.code) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// An oci:// name is its own repository, whatever the registry.
+	byRef := summarize("x")
+	byRef.Name = "oci://" + e.registry + "/invoices"
+	if p, err := pl.Plan(e.ctx(t, func(bc *BlockCaller) { bc.Declare.Registry = "" }), byRef); err != nil || p.Name != "invoices" {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestRevisionEditFolder: the folder an edit runs in is written whole or
+// the edit fails, with nothing left behind.
+func TestRevisionEditFolder(t *testing.T) {
+	ctx := WithBlockCaller(t.Context(), BlockCaller{EditContract: summaryEditor(t, nil)})
+	if _, _, err := editInFolder(ctx, BlockCallerOf(ctx), "invoices", map[string][]byte{"a": []byte("x"), "a/b": []byte("y")}, nil); err == nil {
+		t.Fatal("a file and a folder of one name were written")
+	}
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	if _, _, err := editInFolder(ctx, BlockCallerOf(ctx), "invoices", nil, nil); err == nil {
+		t.Fatal("an edit ran with no folder of its own")
+	}
+}
+
+// previewEditor is a contract editor that adds environment pr-482,
+// temporary and with no offering, to the revision it edits.
+func previewEditor(_ context.Context, dir string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+	p := filepath.Join(dir, DefaultContractPath)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	env := "environments:\n  - {name: pr-482, lifetime: temporary, expires: \"2099-01-01T00:00:00Z\"}\n"
+	return "previewed", os.WriteFile(p, append(raw, env...), 0o600)
+}
+
+// TestRevisionEditUnplacedTemporaryEnvironmentNoted: a temporary
+// environment the edit adds with no offering, which no rung of the platform
+// map places, is planned with a NoStage note naming the environment
+// offerings in the caller's view, never refused and never silent; a rung
+// of that name places it, so no note.
+func TestRevisionEditUnplacedTemporaryEnvironmentNoted(t *testing.T) {
+	e := newRevisionEnv(t)
+	vcluster := &contract.Contract{Service: contract.Service{Name: "vcluster", Version: "2.0.0", Offering: "vcluster"},
+		Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: "pacto.trianalab.io/cluster"}}}
+	e.snap.Revisions = map[fleet.RevisionKey]*fleet.ContractRevision{"v": {Key: "v", Service: "vcluster", Contract: vcluster},
+		"p": {Key: "p", Service: "postgresql", Contract: &contract.Contract{Service: contract.Service{Name: "postgresql", Offering: "postgresql"}}}}
+	plan := func(m *block.PlatformMap) block.Plan {
+		t.Helper()
+		p, err := servicePlanner{e.svc}.Plan(e.ctx(t, func(c *BlockCaller) { c.EditContract, c.Map = previewEditor, m }), summarize("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan(nil)
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.NoStage || p.Notes[0].Path != "environments.pr-482.offering" ||
+		!strings.Contains(p.Notes[0].Message, "nothing will run it yet") || !strings.Contains(p.Notes[0].Message, "fleet: vcluster;") ||
+		!strings.Contains(p.Notes[0].Next, "add_environments[].offering") || len(p.NeedsPerson) != 0 || p.IntentDigest == "" {
+		t.Fatalf("%+v %+v", p.Notes, p.NeedsPerson)
+	}
+	if p := plan(&block.PlatformMap{Environments: []block.MapEnvironment{{Name: "pr-482"}}}); len(p.Notes) != 0 {
+		t.Fatalf("a rung places it: %+v", p.Notes)
+	}
+	// A platform map that cannot be read leaves the rung unknown: noted.
+	d := revisionDraft{from: &contract.Bundle{Contract: &contract.Contract{}}, to: &contract.Bundle{Contract: &contract.Contract{
+		Environments: []contract.Environment{{Name: "pr-1", Lifetime: contract.EnvironmentTemporary}}}}}
+	if n := e.svc.unplacedNotes(t.Context(), "reg.io/a@b", d); len(n) != 1 || !strings.Contains(n[0].Message, "is unknown") ||
+		!strings.Contains(n[0].Message, "fleet: none") {
+		t.Fatalf("unread map: %+v", n)
+	}
+}

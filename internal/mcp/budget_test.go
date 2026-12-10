@@ -310,6 +310,39 @@ func TestBudgetedEndsWhenThePageDoesNotShrink(t *testing.T) {
 	}
 }
 
+// TestBudgetedNeverShrinksToAnEmptyPage: a list whose smaller page loses
+// every item (a block page whose first entries the caller's view hides)
+// keeps the page it has, never answering an empty page with a rest call at
+// page size 0.
+func TestBudgetedNeverShrinksToAnEmptyPage(t *testing.T) {
+	hiding := func(_ context.Context, _ *mcpsdk.CallToolRequest, a synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		blocks := []string{}
+		if a.PageSize == 0 || a.PageSize > 4 {
+			for i := range 6 {
+				blocks = append(blocks, fmt.Sprintf("block-%d-%s", i, strings.Repeat("b", 2000)))
+			}
+		}
+		r, err := jsonResult(map[string]any{"blocks": blocks, "hidden": 4, "nextCursor": "c1", "total": nil})
+		return r, nil, err
+	}
+	res := callHandler(t, synthTool("synth_list"), budgeted("synth_list", hiding, pagedSpec[synthArgs]()), map[string]any{})
+	m, c := cappedOf(t, res)
+	var blocks []string
+	_ = json.Unmarshal(m["blocks"], &blocks)
+	if len(blocks) == 0 || c.Rest == nil || c.Rest.Arguments["page_size"] != float64(len(blocks)) {
+		t.Errorf("a page that lost every item on a re-read: %d blocks, capped %+v", len(blocks), c)
+	}
+	empty := func(_ context.Context, _ *mcpsdk.CallToolRequest, _ synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		r, err := jsonResult(map[string]any{"blocks": []string{}, "partial": strings.Repeat("l", 9000),
+			"nextCursor": "c2", "total": nil})
+		return r, nil, err
+	}
+	_, c = cappedOf(t, callHandler(t, synthTool("synth_list"), budgeted("synth_list", empty, pagedSpec[synthArgs]()), map[string]any{}))
+	if _, has := c.Rest.Arguments["page_size"]; has || c.Rest.Arguments["cursor"] != "c2" {
+		t.Errorf("an empty page names no page size: %+v", c.Rest)
+	}
+}
+
 // TestBudgetedPassesThrough: an error, a refusal and an answer that is no
 // JSON object pass through as they are; an empty delivery page is a page.
 func TestBudgetedPassesThrough(t *testing.T) {

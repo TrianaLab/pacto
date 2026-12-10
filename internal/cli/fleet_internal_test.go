@@ -253,6 +253,26 @@ func TestCheckBudgetFlagShared(t *testing.T) {
 	}
 }
 
+// TestAdapterSilenceFlagShared: --adapter-silence is a shared fleet source
+// flag, defaults to fleet.DefaultAdapterSilence, reaches the snapshot build
+// and refuses a duration that is not positive.
+func TestAdapterSilenceFlagShared(t *testing.T) {
+	cmd := &cobra.Command{Use: "bare"}
+	addFleetSourceFlags(cmd.Flags())
+	if got := fleetOptions(cmd).AdapterSilence; !slices.Contains(fleetFlagNames(), "adapter-silence") || got != fleet.DefaultAdapterSilence {
+		t.Errorf("--adapter-silence defaults to %s", got)
+	}
+	if err := cmd.Flags().Set("adapter-silence", "6h"); err != nil {
+		t.Fatal(err)
+	}
+	if got := fleetOptions(cmd).AdapterSilence; got != 6*time.Hour {
+		t.Errorf("--adapter-silence read as %s", got)
+	}
+	if err := cmd.Flags().Set("adapter-silence", "0s"); err == nil || !strings.Contains(err.Error(), "must be positive") {
+		t.Errorf("--adapter-silence 0s: %v", err)
+	}
+}
+
 // TestFingerprintsFlagShared: --fingerprints is a shared fleet source flag
 // and reaches app.FleetOptions, as the dashboard's own --fingerprints does.
 func TestFingerprintsFlagShared(t *testing.T) {

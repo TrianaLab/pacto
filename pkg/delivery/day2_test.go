@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -117,17 +118,88 @@ func TestUnplannedWrite(t *testing.T) {
 		{Manager: "kubectl", Subresource: "status", Time: at(55)},
 		{Manager: "pacto-operator", Time: at(60)},
 	}
-	if w, ok := UnplannedWrite(writes, t0, nil); !ok || w.Manager != "kubectl-scale" {
-		t.Fatalf("newest hand edit: %+v %v", w, ok)
+	if w, possible, ok := UnplannedWrite(writes, t0, nil, nil); !ok || possible || w.Manager != "kubectl-scale" {
+		t.Fatalf("newest hand edit: %+v %v %v", w, possible, ok)
 	}
-	if w, ok := UnplannedWrite(writes, at(35), []time.Time{at(39)}); ok {
+	if w, _, ok := UnplannedWrite(writes, t0, seenAt(at(35), "kubectl-edit"), []time.Time{at(39)}); ok {
 		t.Fatalf("a hand edit right after a workload operation is planned, got %+v", w)
 	}
-	if w, ok := UnplannedWrite(writes, t0, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
+	if w, _, ok := UnplannedWrite(writes, t0, nil, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
 		t.Fatalf("an operation long before or after the edit does not plan it: %+v %v", w, ok)
 	}
-	if _, ok := UnplannedWrite(writes, at(40), nil); ok {
+	if _, _, ok := UnplannedWrite(writes, t0, seenAt(at(40), "kubectl-scale"), nil); ok {
 		t.Fatal("a write already seen is reported once")
+	}
+	if _, _, ok := UnplannedWrite(writes, at(41), nil, nil); ok {
+		t.Fatal("a write before the Stage's creation is not a change without a plan")
+	}
+}
+
+// TestUnplannedWriteSameSecond: creationTimestamp and managedFields times
+// are whole seconds, so a hand write in the Stage's creation second cannot
+// be ordered against it. It is reported as possible, for a person, never
+// dropped; a second later it is confirmed; an excluded manager or status
+// write in that second is still not reported, and once that second was
+// reported it is not reported again.
+func TestUnplannedWriteSameSecond(t *testing.T) {
+	created := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name           string
+		w              FieldWrite
+		prev           *UnplannedChange
+		possible, want bool
+	}{
+		{"hand edit in the creation second", FieldWrite{Manager: "kubectl-edit", Time: created}, nil, true, true},
+		{"the workload's creation in that second", FieldWrite{Manager: "kubectl-create", Time: created}, nil, true, true},
+		{"hand edit a second later", FieldWrite{Manager: "kubectl-edit", Time: created.Add(time.Second)}, nil, false, true},
+		{"applier in the creation second", FieldWrite{Manager: "argocd-controller", Time: created}, nil, false, false},
+		{"Pacto in the creation second", FieldWrite{Manager: "pacto-operator", Time: created}, nil, false, false},
+		{"status write in the creation second", FieldWrite{Manager: "kubectl", Subresource: "status", Time: created}, nil, false, false},
+		{"creation second already reported", FieldWrite{Manager: "kubectl-edit", Time: created}, seenAt(created, "kubectl-edit"), false, false},
+		{"another manager in the reported creation second", FieldWrite{Manager: "kubectl-scale", Time: created}, seenAt(created, "kubectl-edit"), true, true},
+		{"creation second older than the last report", FieldWrite{Manager: "kubectl-scale", Time: created}, seenAt(created.Add(time.Second), "kubectl-edit"), false, false},
+	} {
+		w, possible, ok := UnplannedWrite([]FieldWrite{tc.w}, created, tc.prev, nil)
+		if ok != tc.want || possible != tc.possible || ok && w != tc.w {
+			t.Errorf("%s: got %+v possible=%v ok=%v, want possible=%v ok=%v", tc.name, w, possible, ok, tc.possible, tc.want)
+		}
+	}
+}
+
+// seenAt is a reported change without a plan at t by manager, from a status
+// written before Reported.
+func seenAt(t time.Time, manager string) *UnplannedChange {
+	return &UnplannedChange{Manager: manager, At: t.UTC().Format(time.RFC3339)}
+}
+
+// TestUnplannedWriteEachManagerOnce: two hand writes by different managers
+// in one second are distinct writes, each reported once, one per resync;
+// Reported keeps only the newest second's managers, so a resync reports
+// neither again and the status stays bounded.
+func TestUnplannedWriteEachManagerOnce(t *testing.T) {
+	created := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	t1 := created.Add(time.Minute)
+	writes := []FieldWrite{{Manager: "kubectl-edit", Time: t1}, {Manager: "kubectl-scale", Time: t1}}
+	var prev *UnplannedChange
+	var got []string
+	for range 3 {
+		w, _, ok := UnplannedWrite(writes, created, prev, nil)
+		if !ok {
+			break
+		}
+		got = append(got, w.Manager)
+		prev = prev.Next(w, "Deployment orders", "op-"+w.Manager, "")
+	}
+	if !slices.Equal(got, []string{"kubectl-edit", "kubectl-scale"}) || !slices.Equal(prev.Reported, got) {
+		t.Fatalf("each manager reported once: %v, reported %v", got, prev.Reported)
+	}
+	t2 := t1.Add(time.Second)
+	next := prev.Next(FieldWrite{Manager: "kubectl-edit", Time: t2}, "Deployment orders", "op-3", "")
+	if !slices.Equal(next.Reported, []string{"kubectl-edit"}) || next.At != t2.Format(time.RFC3339) {
+		t.Fatalf("a newer second keeps only its own managers: %+v", next)
+	}
+	if at, seen := (&UnplannedChange{Manager: "kubectl-edit", At: "garbled"}).Seen(); !at.IsZero() || seen != nil {
+		t.Fatalf("an unreadable At has seen nothing: %v %v", at, seen)
 	}
 }
 

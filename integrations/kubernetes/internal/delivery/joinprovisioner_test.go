@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -186,6 +187,45 @@ func TestJoinProvisionerIgnoresUnsignedCandidate(t *testing.T) {
 				if r.Provision != nil {
 					t.Fatalf("joined: %+v", r)
 				}
+			}
+		})
+	}
+}
+
+// TestJoinProvisionerSaysWhyItWaits: a create whose newest report is
+// missing, not Ready or names no cluster joins nothing, and each pass says
+// why, so a member that never joins is never silent.
+func TestJoinProvisionerSaysWhyItWaits(t *testing.T) {
+	for name, tc := range map[string]struct {
+		phase string
+		key   bool
+		want  string
+	}{
+		"no report":  {want: "no verified provisioning report of environment pr-482"},
+		"not ready":  {phase: "Provisioning", key: true, want: "the newest report of environment pr-482 is Provisioning, not Ready"},
+		"no cluster": {phase: string(evidence.PhaseReady), want: "the newest report of environment pr-482 names no cluster"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newJPEnv(t)
+			p := newPeer(peerEU, "vcluster")
+			e.publish(t, p, e.now)
+			e.op("pr-482-provision-a", "pr-482", delivery.ProvisionCreate, delivery.Succeeded, 1)
+			if tc.phase != "" {
+				key := ""
+				if tc.key {
+					key = p.join().KeyID
+				}
+				e.report("pr-482", tc.phase, p, key)
+			}
+			var logged []string
+			j := e.provisioner(t)
+			j.Log = funcr.New(func(_, args string) { logged = append(logged, args) }, funcr.Options{})
+			pass(t, j)
+			if len(logged) != 1 || !strings.Contains(logged[0], "automatic join waits") || !strings.Contains(logged[0], tc.want) {
+				t.Fatalf("logged %q; want why %q", logged, tc.want)
+			}
+			if len(e.records(t, p.uid)) != 0 {
+				t.Fatal("joined")
 			}
 		})
 	}

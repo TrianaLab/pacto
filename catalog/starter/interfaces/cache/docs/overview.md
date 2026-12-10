@@ -20,6 +20,11 @@ needed.
 | `replicas` | tunable | 1 to 5, default 1 |
 | `evictionPolicy` | tunable | `allkeys-lru` (default), `allkeys-lfu`, `volatile-lru`, `volatile-ttl` or `noeviction` |
 
+Each replica keeps its data on a volume, so more than one replica needs
+`persistence: true`. Pacto refuses `replicas` above 1 without it with
+`ReplicasNeedPersistence`, and the resource refuses it too. A cache without
+persistence runs one server.
+
 ## What the service reads
 
 The resource status names `host`, `port` and `passwordSecretName`, the

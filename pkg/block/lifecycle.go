@@ -22,9 +22,21 @@ const LifecycleFromFolder = "a lifecycle change is published from the service's 
 const contractFile = "pacto.yaml"
 
 // LifecycleChange says c changes a published service in place: retiring
-// it, or setting its lifecycle or dropping a dependency by edit path.
+// it, or setting only paths LifecycleDraft sets (ServiceLifecyclePaths). Any
+// other set path is pacto_edit's (ServiceEditPaths).
 func LifecycleChange(c Change) bool {
-	return c.Action == ActionRetire || c.Edit != nil && len(c.Edit.Set) > 0
+	if c.Action == ActionRetire {
+		return true
+	}
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	for key := range c.Edit.Set {
+		if !slices.ContainsFunc(ServiceLifecyclePaths, func(p string) bool { return pathMatches(p, key) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // ownerFields are the fields of service.owner an edit path sets, and

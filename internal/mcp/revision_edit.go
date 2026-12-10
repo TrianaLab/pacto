@@ -1,0 +1,128 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// RevisionEdit is what an edit of a published revision answers as its
+// plan's detail: the changes, warnings and impact a local pacto_edit
+// answers, why the impact is unknown when it is, and who acts on the
+// published revision.
+type RevisionEdit struct {
+	Changes  []string    `json:"changes"`
+	Warnings []string    `json:"warnings,omitempty"`
+	Impact   *EditImpact `json:"impact,omitempty"`
+	// ImpactUnknown says why Impact is absent: who the edit affects is
+	// unknown, never none.
+	ImpactUnknown string `json:"impactUnknown,omitempty"`
+	Executor      string `json:"executor,omitempty"`
+}
+
+// ImpactFunc analyses req over the fleet snapshot snap.
+type ImpactFunc func(ctx context.Context, snap *fleet.FleetSnapshot, req ImpactRequest) (*impact.Result, error)
+
+// RevisionEditor is pacto_edit's engine as the block kernel's service
+// planner edits a published revision with (app.ContractEditor): the edit
+// set names decodes into pacto_edit's input, gets every check pacto_edit
+// runs (validate is the check pacto_check runs) and is written into the
+// revision's folder, the planner's own. Its impact is analysed by
+// analyse over the snapshot the planner passes; with neither it is
+// unknown. A reference to a local contract is refused ExecuteNeedsStdio:
+// a published revision has no folder beside it to read.
+func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
+	return func(ctx context.Context, dir string, set map[string]any, snap *fleet.FleetSnapshot) (any, error) {
+		input, err := revisionEditInput(set)
+		if err != nil {
+			return nil, err
+		}
+		input.Path = dir
+		var opts EditOptions
+		var impactErr error
+		if snap != nil && analyse != nil {
+			opts.Impact = func(ctx context.Context, service, oldDir, newDir string) (*impact.Result, error) {
+				var domain string
+				if v, err := fleet.NewQuery(snap).GetService(service); err == nil {
+					domain = v.Service.Domain
+				}
+				var res *impact.Result
+				res, impactErr = analyse(ctx, snap, ImpactRequest{OldRef: oldDir, NewRef: newDir, Domain: domain, NewDirName: filepath.Base(dir)})
+				return res, impactErr
+			}
+		}
+		res, err := Edit(ctx, validate, opts, input)
+		if err != nil {
+			return nil, err
+		}
+		out := RevisionEdit{Changes: res.Changes, Warnings: res.Warnings, Impact: res.Impact, Executor: res.Executor}
+		switch {
+		case out.Impact != nil:
+		case impactErr != nil:
+			out.ImpactUnknown = fmt.Sprintf("impact could not be computed (%v), so who this edit affects is not known", impactErr)
+		default:
+			out.ImpactUnknown = noSnapshot
+		}
+		return out, nil
+	}
+}
+
+// revisionEditInput is the pacto_edit input set names, each key one of
+// pacto_edit's arguments with its typed JSON value; a value of another
+// type is ArgumentInvalid at its key, and a local contract reference
+// ExecuteNeedsStdio.
+func revisionEditInput(set map[string]any) (EditInput, error) {
+	var in EditInput
+	raw, _ := json.Marshal(set) //nolint:errchkjson // decoded JSON always re-encodes
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		at := "edit"
+		var typed *json.UnmarshalTypeError
+		if errors.As(err, &typed) {
+			at += "." + typed.Field
+		}
+		return in, refusal.New(refusal.ArgumentInvalid, at, "the edit takes pacto_edit's arguments, each as typed JSON (an array or an object, never a JSON string): "+err.Error())
+	}
+	return in, localRef(in)
+}
+
+// localRef refuses the first contract in reached by a local reference
+// rather than oci://: an edit of a published revision reads no folder.
+func localRef(in EditInput) error {
+	var refs []struct{ at, ref string }
+	add := func(key string, i int, ref string) {
+		refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.%s[%d].ref", key, i), ref})
+	}
+	for i, r := range in.AddConfigurationRefs {
+		add("add_configuration_refs", i, r.Ref)
+	}
+	for i, r := range in.AddDependencies {
+		add("add_dependencies", i, r.Ref) // a dependency by name, or an external one, has none
+	}
+	for i, r := range in.AddPolicyRefs {
+		add("add_policy_refs", i, r.Ref)
+	}
+	for i, e := range in.AddEnvironments {
+		if e.Offering != nil {
+			refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.add_environments[%d].offering.ref", i), e.Offering.Ref})
+		}
+	}
+	for _, r := range refs {
+		if r.ref != "" && !strings.HasPrefix(r.ref, contract.OCIScheme) { // an empty one fails validation
+			return refusal.New(refusal.ExecuteNeedsStdio, r.at, r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
+				"reference the published contract by oci://, or edit the service's folder with pacto_edit over pacto mcp --transport stdio beside it")
+		}
+	}
+	return nil
+}

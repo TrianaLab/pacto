@@ -642,6 +642,8 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.unplannedChange.at` | `string` | yes |  |  | At is when it was written (RFC 3339). |
 | `status.unplannedChange.manager` | `string` | yes |  |  | Manager is the field manager that wrote it (kubectl-edit, kubectl-scale...). |
 | `status.unplannedChange.operation` | `string` | yes |  |  | Operation is the unplanned-change operation that recorded it. |
+| `status.unplannedChange.reported` | `[]string` | no |  |  | Reported is every field manager whose write in At's second was reported, Manager among them, so each distinct hand write is reported once. Only the newest second is kept. |
+| `status.unplannedChange.unknown` | `string` | no |  |  | Unknown is why Pacto cannot tell whether the write was a change without a plan, so a person decides (delivery.SameSecondUnknown); empty when it is one. |
 | `status.unplannedChange.workload` | `string` | yes |  |  | Workload is "Kind name". |
 | `status.upstreamAcknowledged` | `[]string` | no |  |  | UpstreamAcknowledged holds the ids of the unrecordable stand-ins in the upstream stream that a person on this Stage checked and acknowledged, oldest first (cap 50). They no longer stop the Stage offering. |
 | `status.upstreamSeen` | `object` | no |  |  | UpstreamSeen is the newest record this Stage read from the upstream stream it follows (candidates.upstreamRecords). A later read that ends before it, or holds another record at its seq, offers nothing, so records removed from the upstream's tail never go unseen. |

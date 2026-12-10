@@ -21,7 +21,8 @@ var dataLadder = Availability{"data": {
 // TestBundledOfferingUnavailableOnLadder (DM-09): a golden path bundling
 // an offering an environment of its ladder does not offer is
 // OfferingNotAccepted at environments.<env>; a ladder the map does not hold
-// is ArgumentInvalid; a map not read is a note, never a pass; a path with
+// is NotFound, naming the map's ladders and a next step that fixes the
+// golden path or the map, never the caller's argument; a map not read is a note, never a pass; a path with
 // no ladder or no bundle is not judged.
 func TestBundledOfferingUnavailableOnLadder(t *testing.T) {
 	refused, notes := LadderBundles("data", []string{"postgresql", "bucket"}, dataLadder, nil)
@@ -29,7 +30,11 @@ func TestBundledOfferingUnavailableOnLadder(t *testing.T) {
 		!strings.Contains(refused[0].Message, "postgresql is not available in data-staging") || notes != nil {
 		t.Fatalf("%+v %+v", refused, notes)
 	}
-	if refused, _ := LadderBundles("web", []string{"bucket"}, dataLadder, nil); len(refused) != 1 || refused[0].Code != refusal.ArgumentInvalid {
+	if refused, _ := LadderBundles("web", []string{"bucket"}, dataLadder, nil); len(refused) != 1 || refused[0].Code != refusal.NotFound ||
+		!strings.Contains(refused[0].Message, "(it holds data)") || !strings.Contains(refused[0].MCP, "kind ladder") || !strings.Contains(refused[0].CLI, "--set ladders.web.path") {
+		t.Fatalf("%+v", refused)
+	}
+	if refused, _ := LadderBundles("web", []string{"bucket"}, Availability{}, nil); len(refused) != 1 || !strings.Contains(refused[0].Message, "(it holds none)") {
 		t.Fatalf("%+v", refused)
 	}
 }

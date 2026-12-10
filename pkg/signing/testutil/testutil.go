@@ -47,13 +47,23 @@ type Sigstore struct {
 	// certificate carries: a token it refuses gets no certificate. Unset, the
 	// fake Fulcio issues for any token's "sub", verified or not.
 	Person func(token string) (email, issuer string, err error)
-	// skew is added to the time the timestamp authority signs.
+	// skew is added to the time Fulcio issues and the timestamp authority
+	// signs.
 	skew atomic.Int64
 }
 
-// Advance moves the timestamp authority's clock on by d, so records signed
-// one after the other get distinct signing times (it counts seconds).
+// DefaultLifetime is how long the certificate authorities New starts stay
+// valid: a whole local eval run keeps one Sigstore up for hours.
+const DefaultLifetime = 24 * time.Hour
+
+// Advance moves the Sigstore's clock on by d: Fulcio issues its short-lived
+// certificates and the timestamp authority signs at the moved time, so
+// records signed one after the other get distinct signing times (it counts
+// seconds) and a test can sign hours into a Sigstore's life without waiting.
 func (s *Sigstore) Advance(d time.Duration) { s.skew.Add(int64(d)) }
+
+// now is the Sigstore's clock: the wall clock moved on by Advance.
+func (s *Sigstore) now() time.Time { return time.Now().Add(time.Duration(s.skew.Load())) }
 
 // Token is an OIDC token the fake Fulcio issues a certificate for: identity
 // (a URI SAN for a URL such as a GitHub workflow, else an email SAN) from
@@ -120,7 +130,7 @@ var (
 
 // ciLeaf is the certificate Fulcio issues a CI workload: a URI SAN and the
 // extensions sigstore-go reads into certificate.Extensions.
-func ciLeaf(subject, issuer, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
+func ciLeaf(now time.Time, subject, issuer, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
 	san, err := url.Parse(subject)
 	if err != nil {
 		return nil, err
@@ -131,7 +141,7 @@ func ciLeaf(subject, issuer, repository, ref, commit string, pub crypto.PublicKe
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), URIs: []*url.URL{san},
-		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(9 * time.Minute),
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(9 * time.Minute),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
 		ExtraExtensions: []pkix.Extension{ext(oidIssuerV2, issuer)},
 	}
@@ -148,15 +158,23 @@ func ciLeaf(subject, issuer, repository, ref, commit string, pub crypto.PublicKe
 	return x509.ParseCertificate(der)
 }
 
-// New starts a private Sigstore that lives as long as t.
-func New(t testing.TB) *Sigstore {
+// New starts a private Sigstore that lives as long as t, its certificate
+// authorities valid for DefaultLifetime.
+func New(t testing.TB) *Sigstore { return NewWithLifetime(t, DefaultLifetime) }
+
+// NewWithLifetime starts a private Sigstore whose root, Fulcio intermediate
+// and timestamp authority stay valid for lifetime. Fulcio's leaves stay
+// short-lived, issued per signing as the real Fulcio issues them.
+// sigstore-go's test CA gives its intermediates two hours, too short for a
+// Sigstore a local eval run keeps serving.
+func NewWithLifetime(t testing.TB, lifetime time.Duration) *Sigstore {
 	t.Helper()
 	s := &Sigstore{}
-	rootCert, rootKey, err := ca.GenerateRootCa()
+	rootCert, rootKey, err := caCert("sigstore", 0, lifetime, nil, nil)
 	must(t, err)
-	inter, interKey, err := ca.GenerateFulcioIntermediate(rootCert, rootKey)
+	inter, interKey, err := caCert("sigstore-intermediate", x509.ExtKeyUsageCodeSigning, lifetime, rootCert, rootKey)
 	must(t, err)
-	tsaInter, tsaInterKey, err := ca.GenerateTSAIntermediate(rootCert, rootKey)
+	tsaInter, tsaInterKey, err := caCert("sigstore-tsa-intermediate", x509.ExtKeyUsageTimeStamping, lifetime, rootCert, rootKey)
 	must(t, err)
 	tsaKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	tsaLeaf, err := tsaLeafCert(tsaKey, tsaInter, tsaInterKey)
@@ -190,7 +208,7 @@ func New(t testing.TB) *Sigstore {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		leaf, err := leafCert(claims.Sub, claims.Iss, sourceRepository(claims.Iss, claims.Repository), claims.Ref, claims.Commit, pub, inter, interKey)
+		leaf, err := leafCert(s.now(), claims.Sub, claims.Iss, sourceRepository(claims.Iss, claims.Repository), claims.Ref, claims.Commit, pub, inter, interKey)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -207,7 +225,7 @@ func New(t testing.TB) *Sigstore {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		ts := timestamp.Timestamp{HashAlgorithm: req.HashAlgorithm, HashedMessage: req.HashedMessage, Time: time.Now().Add(time.Duration(s.skew.Load())),
+		ts := timestamp.Timestamp{HashAlgorithm: req.HashAlgorithm, HashedMessage: req.HashedMessage, Time: s.now(),
 			Policy: asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 2}, ExtraExtensions: req.Extensions}
 		resp, err := ts.CreateResponseWithOpts(tsaLeaf, tsaKey, crypto.SHA256)
 		if err != nil {
@@ -237,16 +255,47 @@ func New(t testing.TB) *Sigstore {
 // leafCert is the certificate Fulcio issues for sub from iss: a CI leaf (a
 // URI SAN and the source extensions) when sub is a URL or a repository is
 // named, as Fulcio issues for a GitHub workflow, else an email SAN.
-func leafCert(sub, iss, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
+func leafCert(now time.Time, sub, iss, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
 	if repository == "" && !strings.Contains(sub, "://") {
-		return ca.GenerateLeafCert(sub, iss, time.Now().Add(-time.Minute), signerOf{pub}, parent, parentKey)
+		return ca.GenerateLeafCert(sub, iss, now.Add(-time.Minute), signerOf{pub}, parent, parentKey)
 	}
-	return ciLeaf(sub, iss, repository, ref, commit, pub, parent, parentKey)
+	return ciLeaf(now, sub, iss, repository, ref, commit, pub, parent, parentKey)
+}
+
+// caCert is a certificate authority valid for lifetime: a self-signed root
+// when parent is nil, else an intermediate limited to eku that signs only
+// leaves (path length zero), as Fulcio's and the TSA's are.
+func caCert(cn string, eku x509.ExtKeyUsage, lifetime time.Duration, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, *ecdsa.PrivateKey, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, nil, err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: cn, Organization: []string{"sigstore.dev"}},
+		NotBefore: time.Now().Add(-5 * time.Minute), NotAfter: time.Now().Add(lifetime),
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, BasicConstraintsValid: true, IsCA: true,
+	}
+	if parent == nil {
+		parent, parentKey = tmpl, key
+	} else {
+		tmpl.ExtKeyUsage, tmpl.MaxPathLenZero = []x509.ExtKeyUsage{eku}, true
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	cert, err := x509.ParseCertificate(der)
+	return cert, key, err
 }
 
 // tsaLeafCert is the timestamp authority's certificate, valid until its
-// intermediate expires (two hours): sigstore-go's test CA issues one for ten
-// minutes, so a Sigstore a kind scenario keeps running would stop dating
+// intermediate expires: the trusted root names this leaf, so unlike Fulcio's
+// it cannot be issued per signing, and sigstore-go's test CA issues one for
+// ten minutes, so a Sigstore a kind scenario keeps running would stop dating
 // signatures halfway through it.
 func tsaLeafCert(key *ecdsa.PrivateKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
 	eku, err := asn1.Marshal([]asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 8}}) // id-kp-timeStamping

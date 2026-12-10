@@ -28,7 +28,7 @@ func newUpdateCommand(version string, updater *update.Updater) *cobra.Command {
 				targetVersion = args[0]
 			}
 
-			_, _ = fmt.Fprintln(cmd.OutOrStderr(), "Checking for updates...")
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Checking for updates...")
 
 			result, err := updater.Update(version, targetVersion)
 			if err != nil {
@@ -39,7 +39,7 @@ func newUpdateCommand(version string, updater *update.Updater) *cobra.Command {
 
 			pluginResults, err := updater.UpdatePlugins()
 			if err != nil {
-				_, _ = fmt.Fprintf(cmd.OutOrStderr(), "Warning: plugin update failed: %v\n", err)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: plugin update failed: %v\n", err)
 			}
 			for _, pr := range pluginResults {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Updated plugin %s -> %s\n", pr.Name, pr.Version)

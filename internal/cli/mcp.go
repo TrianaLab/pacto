@@ -83,8 +83,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload " +
 			"with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools " +
 			"are pacto_schema and the block reads, and pacto_block_plan plans every kind against what the registry publishes, in the caller's view, as a draft " +
-			"that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. pacto_edit, pacto_check and a start that " +
-			"reads the server's folders or another registry run beside the agent over stdio.\n\n" +
+			"that names the caller as its author and waits for a person: nothing over HTTP publishes or approves it. A published service changes there with " +
+			"kind service and edit set to pacto_edit's fields, a draft a person publishes with pacto block publish --pending. pacto_edit, pacto_check and a " +
+			"start that reads the server's folders or another registry run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
 			"Call pacto_capabilities to learn what a server serves.",
 		Example: `  # Start MCP server over stdio (default)
@@ -250,7 +251,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", drafts), errors.Join(err, derr)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -299,10 +300,16 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
 // publish, no approve. registry is the installation's (the dashboard's
-// --registry), "" for pacto mcp, which has none: a plan reads only it.
-func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry string, drafts *draftstore.Store) *pactomcp.BlockMode {
+// --registry), "" for pacto mcp, which has none: a plan reads only it, and
+// a change that names none plans against it; trust is the trust config
+// file the server was started with (--delivery-trust).
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry, trust string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected, registry), drafts
+	var members pactomcp.ClustersProvider
+	if f != nil {
+		members = f.Opts.Clusters
+	}
+	b.Plans, b.Drafts, b.Caller, b.Pending, b.Registry = true, true, remoteBlockCaller(svc, detected, registry, trust, members), drafts, registry
 	return b
 }
 
@@ -331,20 +338,34 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 // kubeconfig or cluster credentials. So a start that reads a folder or
 // another registry, or a registry other than the installation's, is
 // refused (remoteStart), and what only this server's credentials read (a
-// placement's target cluster, the objects Pacto manages) stays unread.
-func remoteBlockCaller(svc *app.Service, detected, registry string) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+// placement's target cluster, the objects Pacto manages) stays unread. A
+// change that names no registry plans against registry, the installation's
+// own: an agent on the dashboard's /mcp knows no registry host, and the
+// platform map, gates and sources it plans against live there. A producer
+// or cluster-member change resolves its members from members, the hub's
+// list as pacto_fleet_clusters shows it to the caller (nil leaves the
+// caller's own credential to read them): a caller's token reads no join
+// records, and the list it may see names no more than that tool does. A
+// golden path is verified with the template keys of trust, the server's
+// own trust config ("" reads $PACTO_DELIVERY_TRUST), as the refusal's next
+// step says.
+func remoteBlockCaller(svc *app.Service, detected, registry, trust string, members pactomcp.ClustersProvider) func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 	return func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		if rf := remoteStart(c, registry); rf != nil {
 			return ctx, rf
 		}
+		c.Registry = cmp.Or(c.Registry, registry)
 		who := reviewedFrom(ctx)
 		var dyn dynamic.Interface
 		if who.own != nil {
 			dyn = who.own.Dynamic
 		}
-		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, Fleet: pactomcp.ViewSnapshot(ctx)}
-		bc, err := app.NewBlockCaller(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
+		req := app.DeclareRequest{Registry: c.Registry, Version: c.Version, Owner: c.Owner, Draft: a.Agent, Detected: detected, DeliveryTrust: trust, Fleet: pactomcp.ViewSnapshot(ctx)}
+		bc, err := blockCallerOn(ctx, svc, req, c, app.RunTrust{}, io.Discard, dyn)
 		bc.OpenAPI, bc.Objects, bc.Managed = nil, nil, nil
+		if members != nil && (c.Kind == block.KindProducer || c.Kind == block.KindClusterMember) {
+			bc.Joins, bc.Members = nil, members
+		}
 		if who.delivery != nil && (c.Kind == block.KindEnvironmentOffering || c.Kind == block.KindAdoption) {
 			bc.Delivery = who.delivery
 		}
@@ -369,6 +390,11 @@ func remoteStart(c block.Change, registry string) *refusal.Refusal {
 		return nil
 	case s.Scratch != nil && s.Scratch.Dir != "":
 		return refusal.New(refusal.ExecuteNeedsStdio, "start.scratch.dir", "over HTTP a plan never reads this server's folders"+next)
+	case s.UpgradeOrigin != nil:
+		// The merge reads the service's working tree, with the team's own
+		// edits, which only the folder holds.
+		return refusal.New(refusal.ExecuteNeedsStdio, "start.upgrade_origin", "over HTTP a plan never reads this server's folders, "+
+			"and an upgrade merges the golden path's change over the service's own files in its folder"+next)
 	case s.Import != nil || s.Catalog != nil:
 		return refusal.New(refusal.ExecuteNeedsStdio, "start", "over HTTP an import or a catalog entry would be read with this server's registry credentials, which you would borrow"+next)
 	}

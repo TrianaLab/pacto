@@ -75,7 +75,7 @@ func TestAddTargetSnapshotMLDSAKey(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	inst := &detect.Installation{}
 	o := &options{registry: "registry.example/acme", installKeyAlgorithm: "mlDsa65"}
-	key, _, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil)
+	key, _, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil, nil)
 	ml, ok := key.(*mldsa.PrivateKey)
 	if err != nil || !ok || ml.PublicKey().Parameters() != mldsa.MLDSA65() {
 		t.Fatalf("addTargetSnapshot = %T, %v; want an ML-DSA-65 installation key", key, err)
@@ -85,7 +85,7 @@ func TestAddTargetSnapshotMLDSAKey(t *testing.T) {
 		t.Fatalf("advertised snapshot key = %v, %v", pub, err)
 	}
 	o.installKeyAlgorithm = "rsa"
-	_, _, err = addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil)
+	_, _, err = addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil, nil)
 	if err == nil {
 		t.Fatal("an unknown installation key algorithm started the target snapshot")
 	}
@@ -96,7 +96,7 @@ func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 	m := newFakeManager()
 	inst := &detect.Installation{}
 	o := &options{registry: "registry.example/acme"}
-	key, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, inst, nil, nil)
+	key, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, inst, nil, nil, nil)
 	if _, ok := key.(ed25519.PrivateKey); err != nil || !ok {
 		t.Fatalf("addTargetSnapshot = %T, %v; want the Ed25519 installation key", key, err)
 	}
@@ -105,7 +105,7 @@ func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 	}
 	o = &options{crossplaneOfferings: true}
 	inst = &detect.Installation{}
-	key, offerings, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil)
+	key, offerings, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil, nil)
 	if key != nil || offerings != nil || err != nil {
 		t.Fatalf("addTargetSnapshot without --registry = %v, %v; want no key", key, err)
 	}
@@ -265,7 +265,7 @@ func TestAddTargetSnapshotRunsOfferings(t *testing.T) {
 		{"scoped", options{registry: testReg, crossplaneOfferings: true, namespaces: []string{"team-a"}}, false},
 	} {
 		m := newFakeManager()
-		_, offerings, err := addTargetSnapshot(m, &tc.o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil)
+		_, offerings, err := addTargetSnapshot(m, &tc.o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil, nil)
 		if err != nil || m.has(isOfferings) != tc.want || (offerings != nil) != tc.want {
 			t.Fatalf("%s: offerings = %v, added %T, err %v", tc.name, offerings != nil, m.added, err)
 		}
@@ -309,7 +309,8 @@ func TestInferredReadsDetectorInProcess(t *testing.T) {
 	t.Cleanup(func() { lastDetected = nil })
 	m := newFakeManager()
 	o := &options{registry: "registry.example/acme"}
-	if _, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil); err != nil {
+	_, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(m.added, isInferred)
@@ -334,7 +335,7 @@ func TestAddIntakeRefusals(t *testing.T) {
 			"member request repository"},
 	}
 	for name, tc := range cases {
-		in, err := addIntake(newFakeManager(), &tc.o, testIdent, tc.key, nil)
+		in, err := addIntake(newFakeManager(), &tc.o, testIdent, tc.key, nil, nil)
 		if in != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: addIntake = %v, %v; want an error naming %q", name, in, err, tc.want)
 		}
@@ -374,6 +375,30 @@ func TestDashboardCheckpointsEnsuresItsOwnKey(t *testing.T) {
 	_ = dashboardCheckpoints(newFakeManager(), on, "pacto", &cfg)
 	if cfg.AuditCheckpoints != "" {
 		t.Fatal("no Deployment name, no key Secret")
+	}
+}
+
+// TestIntakeWakesTargetPublisher: the intake signals the channel the target
+// publisher wakes on, so a new approver issuer reaches the join block before
+// the next snapshot interval.
+func TestIntakeWakesTargetPublisher(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
+	m := newFakeManager()
+	o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: true,
+		deliveryPolicyConfigMap: "pacto/policy"}
+	if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
+		t.Fatal(err)
+	}
+	in := m.added[slices.IndexFunc(m.added, isIntake)].(*member.Intake)
+	pub := m.added[slices.IndexFunc(m.added, func(r manager.Runnable) bool {
+		_, ok := r.(*targetsnapshot.TargetPublisher)
+		return ok
+	})].(*targetsnapshot.TargetPublisher)
+	in.IssuersChanged <- struct{}{}
+	select {
+	case <-pub.Wake:
+	default:
+		t.Fatal("the intake's signal does not wake the target publisher")
 	}
 }
 

@@ -10,6 +10,7 @@ package member
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -17,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // unreadable is a reader whose ConfigMap reads fail.
@@ -67,5 +69,33 @@ func TestIntakePlacementNotPublished(t *testing.T) {
 	e.i.PlacementsNamespace = "pacto-delivery"
 	if q, err := e.i.placementQuestion(context.Background(), st); err != nil || q != "" {
 		t.Fatalf("%q %v", q, err)
+	}
+}
+
+// TestIntakeNoStageNamesWhyUnplaced: a member with no Stage of the service
+// in the environment says why when the promoter's placement row does, so a
+// person sees the cause; rows it cannot read are named, never skipped.
+func TestIntakeNoStageNamesWhyUnplaced(t *testing.T) {
+	const why = "not placed: the accepted contract 1.5.0 declares prod but publishes no deploy artifact (publish.deploy), so there is nothing to place"
+	rows := `[{"service":"billing","environment":"staging","source":"declared","reason":"other"},` +
+		`{"service":"billing","environment":"prod","source":"declared","reason":"` + why + `"}]`
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: core.PlacementsConfigMap}, Data: map[string]string{"rows.json": rows}}
+	e := newIntake(t, cm)
+	e.i.PlacementsNamespace = "pacto-delivery"
+	o := e.refusedWith(e.request(), refusal.NoStage)
+	if !strings.Contains(o.Reason, "this member has no Stage of billing in production: "+why) || strings.Contains(o.Reason, "other") {
+		t.Fatal(o.Reason)
+	}
+	cm.Data["rows.json"] = `[{"service":"billing","environment":"staging","source":"declared","reason":"other"}]`
+	e = newIntake(t, cm)
+	e.i.PlacementsNamespace = "pacto-delivery"
+	if o := e.refusedWith(e.request(), refusal.NoStage); o.Reason != "this member has no Stage of billing in production" {
+		t.Fatal(o.Reason)
+	}
+	e = newIntake(t, inStage("billing-staging", inNS, "staging"))
+	e.i.PlacementsNamespace = "pacto-delivery"
+	e.i.Reader = unreadable{e.c}
+	if o := e.refusedWith(e.request(), refusal.NoStage); !strings.Contains(o.Reason, "the placement rows could not be read: boom") {
+		t.Fatal(o.Reason)
 	}
 }

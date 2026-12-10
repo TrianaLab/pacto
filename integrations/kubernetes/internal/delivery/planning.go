@@ -255,6 +255,9 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 	return p.c.Provisioned(ctx)
 }
 
+// AdapterSilence is Cluster.AdapterSilence.
+func (p planSources) AdapterSilence() time.Duration { return p.c.AdapterSilence }
+
 func (p planSources) Pactos(ctx context.Context) ([]delivery.PactoView, error) {
 	return p.c.pactos(ctx)
 }

@@ -140,54 +140,56 @@ type ConfigProperty struct {
 	Required bool   `json:"required,omitempty"`
 }
 
-// EditInput holds the parameters for editing an existing contract.
+// EditInput holds the parameters for editing an existing contract. Its JSON
+// keys are pacto_edit's argument names, each its typed value: an edit of a
+// published revision (block.ServiceEditPaths) decodes into it.
 type EditInput struct {
-	Path string
+	Path string `json:"-"`
 
-	Name    *string
-	Version *string
-	Owner   *string
+	Name    *string `json:"-"`
+	Version *string `json:"version"`
+	Owner   *string `json:"owner"`
 	// Domain sets service.domain and needs pactoVersion 2.4. A field that
 	// needs a newer version raises an older one only when that keeps the
 	// contract's meaning, and otherwise fails the edit (see raiseForEdit).
-	Domain *string
+	Domain *string `json:"domain"`
 	// Offering and Summary set service.offering and service.summary and
 	// need pactoVersion 2.4.
-	Offering *string
-	Summary  *string
+	Offering *string `json:"offering"`
+	Summary  *string `json:"summary"`
 
-	AddInterfaces           []InterfaceInput
-	RemoveInterfaces        []string
-	AddDependencies         []DependencyInput
-	RemoveDeps              []string
-	AddConfigurationRefs    []ConfigurationRefInput
-	RemoveConfigurationRefs []string
-	AddPolicyRefs           []PolicyRefInput
-	AddEnvironments         []EnvironmentInput
+	AddInterfaces           []InterfaceInput        `json:"add_interfaces"`
+	RemoveInterfaces        []string                `json:"remove_interfaces"`
+	AddDependencies         []DependencyInput       `json:"add_dependencies"`
+	RemoveDeps              []string                `json:"remove_dependencies"`
+	AddConfigurationRefs    []ConfigurationRefInput `json:"add_configuration_refs"`
+	RemoveConfigurationRefs []string                `json:"remove_configuration_refs"`
+	AddPolicyRefs           []PolicyRefInput        `json:"add_policy_refs"`
+	AddEnvironments         []EnvironmentInput      `json:"add_environments"`
 	// RemoveEnvironments removes each named environment, and its file when
 	// no remaining environment names it.
-	RemoveEnvironments   []string
-	SetEnvironmentValues []EnvironmentValuesInput
+	RemoveEnvironments   []string                 `json:"remove_environments"`
+	SetEnvironmentValues []EnvironmentValuesInput `json:"set_environment_values"`
 	// Lifecycle sets or clears service.lifecycle; setting it needs
 	// pactoVersion 2.4.
-	Lifecycle *LifecycleInput
+	Lifecycle *LifecycleInput `json:"lifecycle"`
 	// Template sets or clears service.template; setting it needs
 	// pactoVersion 2.4. service.origin has no setter: only creation writes it.
 	// service.external (2.5) has none either: only the inferred-contract
 	// publisher and a claim write it.
-	Template *TemplateInput
+	Template *TemplateInput `json:"template"`
 
-	Workload                  *string
-	StoresData                *bool
-	DataSurvivesRestart       *bool
-	DataSharedAcrossInstances *bool
-	DataLossImpact            *string
+	Workload                  *string `json:"workload"`
+	StoresData                *bool   `json:"stores_data"`
+	DataSurvivesRestart       *bool   `json:"data_survives_restart"`
+	DataSharedAcrossInstances *bool   `json:"data_shared_across_instances"`
+	DataLossImpact            *string `json:"data_loss_impact"`
 
-	AddConfigProperties []ConfigProperty
-	SetMetadata         map[string]any
-	RemoveMetadata      []string
+	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
+	SetMetadata         map[string]any   `json:"set_metadata"`
+	RemoveMetadata      []string         `json:"remove_metadata"`
 
-	DryRun bool
+	DryRun bool `json:"-"`
 }
 
 // EditResult holds the result of an edit operation.

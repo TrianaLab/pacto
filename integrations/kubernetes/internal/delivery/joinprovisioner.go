@@ -78,7 +78,8 @@ type joined struct {
 
 // Pass looks at the newest concluded operation of each environment: a
 // create or update whose newest report is Ready joins the cluster the
-// report names, once no person or recorder record decides it; a delete
+// report names, once no person or recorder record decides it, and says why
+// it waits while no such report is there; a delete
 // whose report is gone or Deleting removes each member the recorder joined
 // for that environment.
 func (j *JoinProvisioner) Pass(ctx context.Context) error {
@@ -111,7 +112,10 @@ func (j *JoinProvisioner) Pass(ctx context.Context) error {
 			if rep == nil || rep.Phase == string(evidence.PhaseDeleting) {
 				err = cmp.Or(err, j.remove(ctx, repo, op, byEnv[env]))
 			}
-		case rep != nil && rep.Phase == string(evidence.PhaseReady) && rep.Cluster != nil && !decided[rep.Cluster.UID]:
+		case rep == nil || rep.Phase != string(evidence.PhaseReady) || rep.Cluster == nil:
+			j.Log.Info("automatic join waits for a Ready report that names the produced cluster", "environment", env,
+				"why", delivery.ProducedClusterWhy(reports, env, "", ""))
+		case !decided[rep.Cluster.UID]:
 			err = cmp.Or(err, j.join(ctx, repo, op, reports, rep.Cluster.UID))
 		}
 	}

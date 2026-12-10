@@ -416,6 +416,9 @@ type ServiceHit struct {
 	// Declaration says whether a contract describes the service (see
 	// ServiceRecord.Declaration).
 	Declaration string `json:"declaration,omitempty" enum:"declared,inferred"`
+	// PreReleases, on a text search, are the service's pre-release
+	// revisions whose pre-release part holds the text.
+	PreReleases []PreRelease `json:"preReleases,omitempty" doc:"On a text search: the pre-release revisions (such as 0.3.1-pr.482) whose pre-release part holds the text, ignoring case and the separators . - _, newest first, at most 5"`
 }
 
 // SearchResult is a bounded page of service hits.
@@ -450,7 +453,11 @@ func (q *Query) Search(f SearchFilter) (*SearchResult, error) {
 	pg := Paginate(matched, f.Limit, f.Offset, DefaultSearchLimit, MaxSearchLimit)
 	res := &SearchResult{Meta: q.meta(), Total: len(matched), Count: len(pg.Items), Services: make([]ServiceHit, 0, len(pg.Items))}
 	for _, s := range pg.Items {
-		res.Services = append(res.Services, hitFromService(s))
+		hit := hitFromService(s)
+		if f.Text != "" {
+			hit.PreReleases = preReleases(q.revisionsOf(s), f.Text)
+		}
+		res.Services = append(res.Services, hit)
 	}
 	if textOnly(f) {
 		res.Externals, res.ExternalsTotal = q.searchExternals(f.Text)
@@ -611,7 +618,8 @@ func (q *Query) matchText(s *ServiceRecord, text string) bool {
 		return true
 	}
 	lower := strings.ToLower(text)
-	return strings.Contains(strings.ToLower(s.Name), lower) || strings.Contains(strings.ToLower(s.Summary), lower) || q.matchOwner(s, text)
+	return strings.Contains(strings.ToLower(s.Name), lower) || strings.Contains(strings.ToLower(s.Summary), lower) || q.matchOwner(s, text) ||
+		len(preReleases(q.revisionsOf(s), text)) > 0
 }
 
 // matchOwner is free-text owner SEARCH over a service's declarations;

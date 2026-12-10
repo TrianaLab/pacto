@@ -96,6 +96,14 @@ type CollectInput struct {
 	// Provisioned reads the provisioning reports of the Evidence Server (evidenceingest.ProvisionedReader);
 	// nil reads none, so a required configuration no binding gives the workload stays Unsupported.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// EarlierRevision reads an earlier revision of the contract by digest (nil when it cannot), so a
+	// report about it can cover this revision's unchanged request (fleet.ConfigurationsProvisioned); nil
+	// reads none, so such a report reads as the earlier revision's.
+	EarlierRevision func(ctx context.Context, digest string) *contract.Bundle
+	// PublishedContract is the contract as published, before spec.overrides: the request the provision
+	// plan compares, so a report about an earlier revision covers this one only when the published
+	// requests match (overrides never reach a provision). nil reads no earlier revision.
+	PublishedContract *contract.Contract
 
 	InterfaceBindings   []InterfaceBinding
 	ConfigBindings      []unversioned.ConfigBinding
@@ -119,6 +127,9 @@ type CollectInput struct {
 	// KernelEvidenceStaleness bounds how old a node's heartbeat may be; zero means three times the
 	// node object's publish interval.
 	KernelEvidenceStaleness time.Duration
+	// AdapterSilence is how long a provisioning adapter may go without any report before its reports read
+	// Unknown (fleet.ConfigurationsRead.AdapterSilence); zero keeps fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
 	// CallerWindow is how far back a call to the target's Service counts when listing its callers, at least
 	// the dependency observation window: the time between two reconciles, so a caller that called between
 	// them is not missed.

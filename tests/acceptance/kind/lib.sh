@@ -59,6 +59,10 @@
 #   vendored_flux_image CONTROLLER the image its vendored Deployment runs
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# macOS tar adds an AppleDouble ._NAME entry for every file with extended
+# attributes; Kustomize then fails to decode ._deployment.yaml. GNU tar
+# ignores it.
+export COPYFILE_DISABLE=1
 # The chart under test, always from the working tree.
 # shellcheck disable=SC2034  # read by the scenarios that source this file
 PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
@@ -221,6 +225,25 @@ infra() {
 # change what a run tests.
 pull_pinned() {
   local ref="${1%@*}" digest="${1#*@}"
+  # The containerd image store (Docker Desktop, and CI's Docker 29) keeps a
+  # pulled index's identity with only the host platform materialized, so the
+  # tag can never be exported whole for kind. There, tag the host platform's
+  # own manifest instead; a classic store keeps the index as before.
+  if docker info --format '{{.DriverStatus}}' 2>/dev/null | grep -q 'io.containerd.snapshotter'; then
+    local arch plat
+    arch=$(docker info --format '{{.Architecture}}'); arch=${arch/aarch64/arm64}; arch=${arch/x86_64/amd64}
+    # The lookup is one unretried registry read. Under pipefail its failure
+    # would end the scenario with no message, so it falls back to the index
+    # pull, which infra retries, and leaves its error in the log.
+    plat=$(docker buildx imagetools inspect --raw "${ref%:*}@${digest}" |
+      jq -r --arg a "$arch" '.manifests[]? | select(.platform.os=="linux" and .platform.architecture==$a) | .digest' | head -1) ||
+      { echo "  infra: looking up the $arch manifest of $1 failed; pulling the index" >&2; plat=; }
+    if [ -n "$plat" ]; then
+      infra "pull $1 ($arch)" docker pull -q "${ref%:*}@${plat}" >/dev/null
+      docker tag "${ref%:*}@${plat}" "$ref"
+      return
+    fi
+  fi
   infra "pull $1" docker pull -q "${ref%:*}@${digest}" >/dev/null
   docker tag "${ref%:*}@${digest}" "$ref"
 }
@@ -678,7 +701,9 @@ package_chart() {
 
 build_pacto() { # prints the path to a freshly built pacto binary
   local bin; bin="$(mktemp)"
-  go build -o "$bin" "$_PACTO_ROOT/cmd/pacto" >&2
+  # A failed build must stop the caller, never leave it an empty mktemp file.
+  # From the repository root, so the caller's directory and its go.work never pick the module.
+  (cd "$_PACTO_ROOT" && go build -o "$bin" ./cmd/pacto) >&2 || fail "building pacto failed"
   echo "$bin"
 }
 

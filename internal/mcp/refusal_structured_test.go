@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"reflect"
@@ -14,6 +15,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -150,15 +153,44 @@ func TestSchemaInvalidArgumentsAreArgumentInvalid(t *testing.T) {
 	for name, c := range cases {
 		res := callToolOn(t, c.server, c.tool, c.args)
 		r := structuredRefusal(t, res)
-		if name == "schema" {
-			if res.IsError {
-				t.Errorf("pacto_schema refused an extra argument: %s", resultText(t, res))
-			}
-			continue
-		}
-		if !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || r.Path != c.tool {
+		if !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || r.Path != c.tool || !strings.HasPrefix(r.Closest, "the arguments "+c.tool+" accepts: ") {
 			t.Errorf("%s: %+v %s", name, r, resultText(t, res))
 		}
+	}
+	// The closest names every argument the tool accepts.
+	r := structuredRefusal(t, callToolOn(t, cases["fleet"].server, "pacto_fleet_get", map[string]any{"name": "x"}))
+	for _, arg := range []string{"service", "target", "offering", "installation"} {
+		if !strings.Contains(r.Closest, arg) {
+			t.Errorf("fleet_get's accepted arguments lack %s: %q", arg, r.Closest)
+		}
+	}
+	// A list that does not name the tool, or a tool that declares no
+	// properties, says no closest.
+	none := func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) {
+		return &mcpsdk.ListToolsResult{Tools: []*mcpsdk.Tool{{Name: "pacto_x", InputSchema: map[string]any{"type": "object"}}}}, nil
+	}
+	for _, name := range []string{"pacto_x", "pacto_y"} {
+		if got := acceptedArguments(context.Background(), none, &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{Name: name}}); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	failing := func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) {
+		return nil, errors.New("no list")
+	}
+	if got := acceptedArguments(context.Background(), failing, &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{Name: "pacto_x"}}); got != "" {
+		t.Errorf("an unread list: %q", got)
+	}
+}
+
+// TestFleetSearchFirstGuessShowsARightCall: fleet_search's first guess,
+// {query}, is still refused, with the accepted arguments and one right call
+// (agents tried it first in five run-9 sessions).
+func TestFleetSearchFirstGuessShowsARightCall(t *testing.T) {
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))}})
+	res := callToolOn(t, server, "pacto_fleet_search", map[string]any{"query": "agent"})
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Closest, "text, workload") ||
+		!strings.HasSuffix(r.Closest, `; for example pacto_fleet_search {"text": "payments"}`) || !strings.Contains(resultText(t, res), `{"text": "payments"}`) {
+		t.Errorf("fleet_search {query}: %+v", r)
 	}
 }
 
@@ -262,8 +294,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // 0.6 KB. The #600 integration raised it by 10 KB: the pacto_block detail
 // consumers and history (wave 8) and the refusal codes the fix lines added,
 // repeated on each tool, and joining it with the interfaces line 5 KB more;
-// joining it with the release-C security round, 4 KB more.
-const toolsListCeiling = 504_500
+// joining it with the release-C security round, 4 KB more; merging #647 (the
+// revision edit and its dotted lifecycle paths named apart) 3 KB more.
+const toolsListCeiling = 508_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -275,6 +308,35 @@ func TestToolsListSizeBudget(t *testing.T) {
 	b, _ := json.Marshal(res)
 	if len(b) > toolsListCeiling {
 		t.Fatalf("tools/list is %d bytes, over %d", len(b), toolsListCeiling)
+	}
+}
+
+// toolChoiceCeiling is the most the descriptions and input schemas of the
+// largest server's tools, what an agent reads to choose a tool, may weigh
+// together: about 153 KB when the agent eval measured them, plus room for
+// the tools still to come.
+const toolChoiceCeiling = 165_000
+
+// TestToolDescriptionsWithinBudget: on the largest server every tool's
+// description fits one answer's budget, so a client that shows one tool at a
+// time shows it whole, and the descriptions with the input schemas stay
+// under toolChoiceCeiling. Nothing is cut to fit: a description over its
+// budget fails here.
+func TestToolDescriptionsWithinBudget(t *testing.T) {
+	res, err := catalogSession(t, mustNew("test", Authoring{}, composedModes(t, true))).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, tool := range res.Tools {
+		in, _ := json.Marshal(tool.InputSchema)
+		total += len(tool.Description) + len(in)
+		if len(tool.Description) > fleet.Budgets().Defaults.AnswerBytes {
+			t.Errorf("%s's description is %d bytes, over %d", tool.Name, len(tool.Description), fleet.Budgets().Defaults.AnswerBytes)
+		}
+	}
+	if total > toolChoiceCeiling {
+		t.Errorf("the descriptions and input schemas weigh %d bytes, over %d", total, toolChoiceCeiling)
 	}
 }
 
@@ -333,11 +395,27 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || r.Message != "odd" {
 		t.Fatalf("%+v", r)
 	}
+}
+
+// TestAuditedCodesWordedAndMissing: a "Code: why" error keeps its code, and
+// an object the cluster does not hold is NotFound.
+func TestAuditedCodesWordedAndMissing(t *testing.T) {
+	tool := &mcpsdk.Tool{Name: "pacto_fleet_get", Annotations: readOnly(false)}
 	// A "Code: why" error from a layer that words its refusals so keeps its code.
-	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+	res, _, _ := audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, errors.New("PlanStale: moved")
 	})(context.Background(), rawReq(`{}`), nil)
 	if r := structuredRefusal(t, res); r.Code != refusal.PlanStale || r.Message != "moved" {
+		t.Fatalf("%+v", r)
+	}
+	// An object the cluster does not hold is NotFound, with the next step
+	// that lists the Stages.
+	gone := apierrors.NewNotFound(schema.GroupResource{Group: "delivery.pacto.trianalab.io", Resource: "stages"}, "invoices-production")
+	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+		return nil, nil, fmt.Errorf("reading Stage team-a/invoices-production: %w", gone)
+	})(context.Background(), rawReq(`{}`), nil)
+	if r := structuredRefusal(t, res); r.Code != refusal.NotFound || r.MCP != "pacto_delivery_status" ||
+		!strings.Contains(r.Message, "invoices-production") || r.Path != "pacto_fleet_get" {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -371,6 +449,10 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 	e, _ := refusal.Lookup(refusal.CallFailed)
 	if r.Code != refusal.CallFailed || !strings.Contains(r.Text(), "backend down") || !strings.Contains(e.Meaning, "unknown") {
 		t.Fatalf("%+v %s", r, e.Meaning)
+	}
+	// A read wrote nothing: its next step is the read itself, never a plan.
+	if r.MCP != "pacto_fleet_get again: it only reads, so it wrote nothing" || strings.Contains(e.MCP, "pacto_block_plan") {
+		t.Fatalf("a read's next step: %q, catalog %q", r.MCP, e.MCP)
 	}
 }
 

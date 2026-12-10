@@ -16,11 +16,15 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -439,7 +443,26 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 	if err != nil {
 		return app.BlockCaller{}, err
 	}
-	return app.NewBlockCaller(ctx, svc, req, c, run, warn, dyn)
+	return blockCallerOn(ctx, svc, req, c, run, warn, dyn)
+}
+
+// blockCallerOn is app.NewBlockCaller with pacto_edit's engine, which a
+// service change that edits a published revision plans with (revisionEditor):
+// internal/app cannot hold it, since internal/mcp imports app.
+func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change, run app.RunTrust, warn io.Writer, dyn dynamic.Interface) (app.BlockCaller, error) {
+	bc, err := app.NewBlockCaller(ctx, svc, req, c, run, warn, dyn)
+	bc.EditContract = revisionEditor(svc)
+	return bc, err
+}
+
+// revisionEditor is pacto_edit's engine over svc, which a service change
+// that edits a published revision plans with: checked as pacto_check checks,
+// its impact analysed over the caller's fleet view when the caller has one.
+func revisionEditor(svc *app.Service) app.ContractEditor {
+	return pactomcp.RevisionEditor(svc.ValidationReport, func(ctx context.Context, snap *fleet.FleetSnapshot, req pactomcp.ImpactRequest) (*impact.Result, error) {
+		opts := app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, Domain: req.Domain, NewDirName: req.NewDirName}
+		return svc.ImpactWithSnapshot(ctx, opts, snap)
+	})
 }
 
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {

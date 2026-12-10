@@ -163,11 +163,16 @@ YAML
 
 # person_approve USER GROUP NS OP — USER, a person in GROUP with a fresh
 # login, approves OP with pacto delivery approve; prints the Approval's name,
-# the record id every later write follows.
+# the record id every later write follows, once OP's status records it: the
+# approve returns before the promoter appends the record (adoption-flux read
+# it at once and got none).
 person_approve() {
   local kc out; kc="$(person_kubeconfig "$1" "$2")"
   out="$(KUBECONFIG="$kc" "$PACTO" delivery approve "$4" -n "$3" --delivery-namespace "$DNS" --keyless=false \
     --decision approve --note "the adoption kind run approves" 2>&1)" || fail "$1 could not approve $3/$4: $out"
+  # shellcheck disable=SC2329  # eventually runs it
+  recorded() { [ -n "$(approval_of "$3" "$4" "$1")" ]; }
+  eventually 30 recorded "$@" || true
   approval_of "$3" "$4" "$1"
 }
 # approval_of NS OP USER — the name of USER's approval OP's status records.

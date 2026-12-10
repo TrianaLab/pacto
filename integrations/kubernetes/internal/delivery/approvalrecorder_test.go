@@ -118,6 +118,33 @@ func TestApprovalRecorderSignsOnBehalf(t *testing.T) {
 	}
 }
 
+// TestApprovalRecorderSignsApprovalOfTheOperationsSecond: the guard is
+// looked at when the recorder starts, so an Approval created in the same
+// second as its Operation, both after the start, is signed: the guard's first
+// sighting is not the first operation event's sub-second time.
+func TestApprovalRecorderSignsApprovalOfTheOperationsSecond(t *testing.T) {
+	re, ar, o := heldRecEnv(t)
+	re.now = time.Date(2026, 10, 20, 9, 59, 59, 500e6, time.UTC)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // one look at start, then the loop ends
+	if err := ar.watchGuard(ctx); err != nil {
+		t.Fatal(err)
+	}
+	re.now = time.Date(2026, 10, 20, 10, 0, 0, 400e6, time.UTC)
+	re.create(&dv1.Approval{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "ok", CreationTimestamp: metav1.NewTime(re.now.Truncate(time.Second))},
+		Spec: delivery.ApprovalSpec{Operation: o.Name, OperationUID: string(o.UID), IntentDigest: o.Spec.IntentDigest,
+			Decision: delivery.Approve, By: carol, Groups: []string{"team-payments"}, AuthTime: re.now.Add(-time.Minute).Format(time.RFC3339)}})
+	re.recordApprovals(ar)
+	if a := re.getApproval("ok"); a.Status.Record == nil {
+		t.Fatal("an Approval created in its Operation's second, after the recorder started, was not signed")
+	}
+	// A guard that cannot be read is logged, and the next look tries again.
+	re.fails = fails{"get/*v1.ValidatingAdmissionPolicy": true}
+	if err := ar.watchGuard(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestApprovalRecorderSkipsViewApprovals: an Approval naming a keyless record
 // carries the person's own signature and is never signed on behalf, whether
 // or not its status was written yet.

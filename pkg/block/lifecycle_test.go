@@ -67,8 +67,8 @@ func TestLifecycleDraftOwner(t *testing.T) {
 	if err != nil || !strings.Contains(got, "    team: billing\n") || !strings.Contains(got, "    contacts:\n      - type: chat\n        value: '#billing'\n        purpose: oncall") || !strings.Contains(got, "version: 1.5.0") {
 		t.Fatalf("reassign and route:\n%s %v", got, err)
 	}
-	if !slices.Contains(ServiceEditPaths, "service.owner.team") || !slices.Contains(ServiceEditPaths, "service.owner.contacts") {
-		t.Fatalf("the owner paths are edit paths: %v", ServiceEditPaths)
+	if !slices.Contains(ServiceLifecyclePaths, "service.owner.team") || !slices.Contains(ServiceLifecyclePaths, "service.owner.contacts") {
+		t.Fatalf("the owner paths are edit paths: %v", ServiceLifecyclePaths)
 	}
 	if got, err := draft(map[string]any{"service.summary": "Card payments"}); err != nil || !strings.Contains(got, "  summary: Card payments\n") {
 		t.Fatalf("summary:\n%s %v", got, err)

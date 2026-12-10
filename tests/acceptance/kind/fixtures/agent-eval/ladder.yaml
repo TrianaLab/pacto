@@ -1,0 +1,9 @@
+environments:
+  - {name: staging}
+  - {name: production}
+  - {name: eu-prod}
+ladders:
+  - {name: web, path: [staging, production]}
+  - {name: eu, path: [eu-prod]}
+assignments:
+  - {ladder: web, default: true}

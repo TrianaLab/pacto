@@ -21,12 +21,12 @@ PERSON_A=alice
 # shellcheck disable=SC2034
 PERSON_B=carol
 
-# agent_identity NS SA — the ServiceAccount SA in NS, bound in $APP_NS to
-# view, the chart's Pacto viewer and delivery agent roles and cluster-wide to
-# its read-only planner role (it reads, plans and proposes; it approves
-# nothing); prints a token for the pacto-dashboard
-# audience and the cluster's own, so the dashboard offers it the delivery
-# tools.
+# agent_identity NS SA [DURATION] — the ServiceAccount SA in NS, bound in
+# $APP_NS to view, the chart's Pacto viewer and delivery agent roles and
+# cluster-wide to its read-only planner role (it reads, plans and proposes; it
+# approves nothing); prints a token, valid DURATION (default 2h), for the
+# pacto-dashboard audience and the cluster's own, so the dashboard offers it
+# the delivery tools.
 agent_identity() {
   local aud r
   kubectl create namespace "$1" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -42,20 +42,7 @@ agent_identity() {
   aud="$(kubectl -n "$1" create token "$2" --duration 10m |
     jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')"
   [ -n "$aud" ] || fail "could not read the cluster's API audience from a ServiceAccount token"
-  kubectl -n "$1" create token "$2" --audience pacto-dashboard --audience "$aud" --duration 2h
-}
-
-# person_accept_draft REPO VERSION — the newest draft under REPO (in the
-# organization's registry) becomes VERSION, as the person who reviewed it
-# accepts it. kind holds no interactive Sigstore login, the only signer that
-# publishes a version, so the reviewed draft is tagged and sign_as_ci signs
-# it as the organization's CI. Prints the digest.
-person_accept_draft() {
-  local draft
-  draft="$(repo_tags "$1" | jq -r '[.[] | select(startswith("draft-"))] | last // empty')"
-  [ -n "$draft" ] || fail "$1 holds no draft to accept: $(repo_tags "$1")"
-  oras tag --plain-http "$LREG/$1:$draft" "$2" >/dev/null || fail "tagging the reviewed draft $1:$draft $2 failed"
-  digest_at "$1" "$2"
+  kubectl -n "$1" create token "$2" --audience pacto-dashboard --audience "$aud" --duration "${3:-2h}"
 }
 
 # person_approve OP — PERSON_B, signed in now, records the Approval for the

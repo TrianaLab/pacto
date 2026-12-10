@@ -121,12 +121,24 @@ type ladderPlanner struct {
 }
 
 // Plan is the document plan of c, with the map checked and the offerings
-// and environments it removes checked against what uses them.
+// and environments it removes checked against what uses them. An edit that
+// sets paths (LadderEditPaths) and no values plans the installed map (none
+// when none was read) with those paths set.
 func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	bc := BlockCallerOf(ctx)
 	var was map[string]any
+	installed := block.PlatformMap{}
 	if bc.Map != nil {
-		was = bc.Map.Values()
+		was, installed = bc.Map.Values(), *bc.Map
+	}
+	if e := c.Edit; e != nil && e.Values == nil && len(e.Set) > 0 {
+		next, r := installed.WithSet(e.Set)
+		if r != nil {
+			return block.Plan{}, r
+		}
+		edit := *e
+		edit.Values, edit.Set = next.Values(), nil
+		c.Edit = &edit
 	}
 	out, err := p.plan(ctx, c, was)
 	if err != nil || len(out.Refusals) > 0 {
