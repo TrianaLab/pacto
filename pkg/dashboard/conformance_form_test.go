@@ -38,7 +38,15 @@ var formFacts = map[string]block.Facts{
 // it is answered instead.
 var formElsewhere = map[string]string{
 	"unknown environment": "the plan on Review the request (internal/app TestEnvironmentNotDeclared): the check reads no environment list",
+	// the producer form plans through the kernel and shows the refusal it answers (Producers.test.ts, #600 M15r)
+	"producer package not digest pinned":     producerForm,
+	"producer change on a production member": producerForm,
+	"producer not installed on a member":     producerForm,
+	"producer publisher not trusted":         producerForm,
 }
+
+// producerForm is where the producer rows' form code is answered.
+const producerForm = "the producer form's plan on Data sources > Producers (src/app/views/ops/Producers.test.ts): a producer has no parameter form the check reads"
 
 // formAbsent are the n/a rows the form keeps the mistake out of, with the
 // field whose control it disables in an environment's form.

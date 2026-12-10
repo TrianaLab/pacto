@@ -619,7 +619,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
-    form: "pending: #600"
+    form: BlockRefNotPinned
     mcp: BlockRefNotPinned
     check: n/a
     plan: BlockRefNotPinned
@@ -653,7 +653,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a producer plan that installs on, upgrades on or removes from a member advertising an environment named production, or advertising none (ProducerNeedsPerson in the plan's needsPerson)"
-    form: "pending: #600"
+    form: ProducerNeedsPerson
     mcp: ProducerNeedsPerson
     check: n/a
     plan: ProducerNeedsPerson
@@ -677,7 +677,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
-    form: "pending: #600"
+    form: ProducerNotInstalled
     mcp: ProducerNotInstalled
     check: n/a
     plan: ProducerNotInstalled
@@ -689,7 +689,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
-    form: "pending: #600"
+    form: BlockPublisherNotTrusted
     mcp: BlockPublisherNotTrusted
     check: n/a
     plan: BlockPublisherNotTrusted

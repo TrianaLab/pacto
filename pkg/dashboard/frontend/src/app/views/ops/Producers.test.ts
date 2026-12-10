@@ -102,3 +102,19 @@ it('sends a missing trusted publisher to the Settings rows that hold it, never t
   expect(links.length).toBeGreaterThan(0);
   expect(links.every((a) => a.getAttribute('href') === '#/settings?q=publishers')).toBe(true);
 });
+
+// The conformance table's form column for the producer rows (pkg/block/testdata/conformance.yaml, #600 M15r): the
+// producer form plans through the kernel, and the refusal it answers shows with its code in the dialog.
+for (const code of ['BlockRefNotPinned', 'ProducerNeedsPerson', 'ProducerNotInstalled', 'BlockPublisherNotTrusted']) {
+  it(`shows the plan's ${code} refusal in the producer form`, async () => {
+    const { plan } = mocks();
+    plan.mockResolvedValue({ kind: 'producer', declarations: '', refusals: [{ code, path: 'install', message: `refused ${code}` }] } as never);
+    const g = frame();
+    apps.push(mount(Producers, { target: g })); await settle();
+    g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
+    const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    q<HTMLButtonElement>('[data-prplan]').click(); await settle();
+    expect(q('.callout.err b.mono').textContent).toBe(code);
+    expect(document.querySelector('[role=dialog] [data-prpub]')).toBeNull();
+  });
+}
