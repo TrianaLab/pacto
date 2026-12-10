@@ -32,6 +32,12 @@ export function audObjHref(e: AuditEvent): string {
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
+// A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared
+// with what runs by its digest-pinned reference; '' for any other event.
+export function proposalHref(e: AuditEvent): string {
+  if (e.action !== 'proposed' || e.subject || !e.object || !/vnd\.pacto\.bundle/.test(e.kind)) return '';
+  return withQ(`#/services/${encodeURIComponent(e.object)}/changes`, { proposal: `oci://${e.registry}/${e.repository}@${e.digest}` });
+}
 // The status word of an event's signature: only a verified one is fine.
 export function audSigOf(e: AuditEvent): [tone: string, word: string] {
   if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];

@@ -55,6 +55,15 @@ export function impactPair(svc: Svc, from: Rev, to: Rev, offset = 0): Promise<Pr
   return cached(`chg:imp:${from.key}..${to.key}:${offset}`, () =>
     api.fleetImpactByIdentity({ serviceKey: svc.key, fromRevisionKey: from.key, toRevisionKey: to.key, limit: IMPACT_PAGE, offset }));
 }
+// A proposal: contract content no fleet source names yet (a draft an agent or a person proposed), by its digest-pinned
+// reference (oci://registry/repo@sha256:...). It is compared with the revision that runs, as a published one would be,
+// and the answer names the version its contract declares (newRevision).
+export function impactProposal(svc: Svc, from: Rev, ref: string, offset = 0): Promise<ProductImpact> {
+  return cached(`chg:imp:${from.key}..${ref}:${offset}`, () =>
+    api.fleetImpactByIdentity({ serviceKey: svc.key, fromRevisionKey: from.key, toRef: ref, limit: IMPACT_PAGE, offset }));
+}
+// The revision a proposal is compared with: the one the service runs, else the newest.
+export const runningOf = (revs: Rev[], svc: Svc): Rev | null => revs.find((r) => r.v === svc.version) ?? revs[0] ?? null;
 // What a Changes page asks instead of comparing two revisions: the service (or, with offering, every provider of a platform
 // offering) becomes unavailable or is removed, or one revision of it regressed (a version or an artifact digest).
 export type EventKind = 'unavailable' | 'removed' | 'regressed';

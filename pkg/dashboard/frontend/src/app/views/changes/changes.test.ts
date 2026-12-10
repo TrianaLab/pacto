@@ -11,7 +11,7 @@ import AggDiff from './AggDiff.svelte';
 import HistorySection from './HistorySection.svelte';
 import { canonAll } from '../../kit/canon.ts';
 import { api, type ProductImpact, type HistoryWindow, type RevisionCompare } from '../../../lib/api.ts';
-import { resolve, pairOf, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
+import { resolve, pairOf, runningOf, impactProposal, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
 import { forget } from '../../data/core.ts';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -167,6 +167,37 @@ describe('the changes data', () => {
     expect(tallyOf(ev)).toEqual({ inc: 2, unk: 2, ok: 0 });
     expect(verdictOf(consumer('a', 'compatible', 'declared', { effect: 'may-degrade' }), true)).toBe('unk');
     expect(verdictOf(consumer('a', '', 'unknown'), false)).toBe('unk');
+  });
+
+  it('names a blocked change\'s refusal codes with their next step, and says nothing applied to a proposal', () => {
+    const props = { svc, revs, pair: [revs[1], revs[0]], mode: '' as const, imp: impact(), landed: [], code: null, page: 1 };
+    const refusals = [
+      { code: 'DependencyRangeBroken', message: 'checkout accepts ^1.0', path: 'checkout', cli: 'pacto impact a b' },
+      { code: 'DependencyRangeBroken', message: 'ledger accepts ^1.2', path: 'ledger', cli: 'pacto impact a b' },
+    ];
+    let body = draw(ViewChanges, { ...props, imp: impact({ refusals, refusalsTotal: 2 }) });
+    const box = body.querySelector('.chg-ref')!;
+    expect(box.querySelector('b')!.textContent).toBe('Refused.');
+    expect([...box.querySelectorAll('.t1')].map((x) => x.textContent)).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    expect(box.querySelector('code')!.textContent).toBe('pacto impact a b');
+    expect(box.textContent).not.toContain('Nothing applied');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const proposed = { key: 'oci://r/billing@sha256:p', v: '3.0.0', tag: 'proposed' };
+    body = draw(ViewChanges, { ...props, pair: [revs[1], proposed], proposal: proposed.key, imp: impact({ refusals, refusalsTotal: 2 }) });
+    expect(body.querySelector('.chg-ref b')!.textContent).toBe('Refused: billing 3.0.0.');
+    expect(body.querySelector('.chg-ref')!.textContent).toContain('Nothing applied.');
+    // a proposal is no revision to pick: the page names it instead of offering From and To
+    expect(body.querySelector('.chg-prop')!.textContent).toBe('1.4.0 → 3.0.0 proposed, not published');
+    expect(body.querySelector('[data-chg="to"]')).toBeNull();
+  });
+
+  it('compares a proposal with what runs, by its reference', async () => {
+    expect(runningOf(revs, svc)!.v).toBe('1.4.0');
+    expect(runningOf(revs, { ...svc, version: '' })!.v).toBe('2.0.0');
+    expect(runningOf([], svc)).toBeNull();
+    const post = vi.spyOn(api, 'fleetImpactByIdentity').mockResolvedValue(impact());
+    await impactProposal(svc, revs[1], 'oci://r/billing@sha256:p');
+    expect(post).toHaveBeenCalledWith({ serviceKey: 'billing', fromRevisionKey: 'r2', toRef: 'oci://r/billing@sha256:p', limit: 50, offset: 0 });
   });
 
   it('compares what runs against the newest, or the address\'s pair', () => {
