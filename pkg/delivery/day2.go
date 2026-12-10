@@ -14,6 +14,11 @@ import (
 // ClusterRole of the same name in every namespace it lists.
 var BreakGlassRoles = []string{"view", "edit"}
 
+// BreakGlassMinMinutes is the shortest break-glass: the apiserver issues no
+// ServiceAccount token that expires in under 10 minutes, so a shorter
+// window could never be handed over.
+const BreakGlassMinMinutes = 10
+
 // BreakGlassServiceAccount is the chart-created ServiceAccount whose token a
 // break-glass for role asks for.
 func BreakGlassServiceAccount(role string) string { return "pacto-break-glass-" + role }
@@ -110,8 +115,9 @@ func admitBreakGlass(p Params, reason, namespace string, window int32) string {
 		return string(refusal.ParameterOutOfRange) + ": a break-glass elevates only in the Stage's namespace " + namespace + ", not " + p.Namespace
 	case !slices.Contains(BreakGlassRoles, p.Role):
 		return string(refusal.ParameterOutOfRange) + ": role must be one of " + strings.Join(BreakGlassRoles, ", ") + ", not " + p.Role
-	case p.Minutes < 1 || p.Minutes > window:
-		return fmt.Sprintf("%s: minutes must be between 1 and the installation's window of %d, not %d", refusal.ParameterOutOfRange, window, p.Minutes)
+	case p.Minutes < BreakGlassMinMinutes || p.Minutes > window:
+		return fmt.Sprintf("%s: minutes must be between %d (the shortest token the apiserver issues) and the installation's window of %d, not %d",
+			refusal.ParameterOutOfRange, BreakGlassMinMinutes, window, p.Minutes)
 	}
 	return ""
 }

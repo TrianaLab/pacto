@@ -1136,7 +1136,7 @@ delivery:
     # admission policy refuses every other credential of those ServiceAccounts: a token Secret, a Pod or
     # workload that runs as one, and a token anyone but the promoter asks for (`BreakGlassCredentialRefused`).
     enabled: false
-    # -- The longest elevation, in minutes.
+    # -- The longest elevation, in minutes: at least 10, the shortest token the apiserver issues.
     windowMinutes: 60
     # -- Namespaces where the chart creates the break-glass ServiceAccounts, binds each to the
     # ClusterRole of its role (`view`, `edit`) and lets the promoter request their tokens.
