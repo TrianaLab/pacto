@@ -12,7 +12,7 @@
   // Declare (#600 M15l, services P3): the one flow that turns what Pacto inferred into a declared contract, for every kind
   // a person declares from a page (an inferred offering, a template a catalog holds, an unowned external system). One
   // dialog: the proposed fields (owner and version where the kind takes them), the server's plan (POST /api/fleet/declare,
-  // the same call pacto_fleet_declare makes), then the write the host allows: signed by your fresh login, or a draft a
+  // an agent plans the same block with pacto_block_plan), then the write the host allows: signed by your fresh login, or a draft a
   // person accepts (signedWrite). The way back from the sign-in signs only when the plan still matches. An inferred
   // service picks the fields a source proposes on its own page (accept), and may accept one of its drafts (fromDraft) or
   // save a draft that supersedes one (supersedes: withdrawn once the new draft is saved).

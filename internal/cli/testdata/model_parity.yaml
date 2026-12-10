@@ -357,8 +357,9 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: views/arrives/CfView.svelte, marker: "flow.publish()"}
-      journey: "e2e-functional/journeys/gaps.spec.ts: ['a golden path', async"
+      # what Pacto found opens the one Declare dialog, which plans and then signs or saves a draft
+      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: kit/Declare.svelte, marker: "data-declare-go"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['golden-path', 'golden path']"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
@@ -780,7 +781,7 @@ crud:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/services/<inferred>?declare=1", file: views/entity/ViewInferred.svelte, marker: Save draft}
+      dashboard: {route: "#/services/<inferred>?declare=1", file: kit/Declare.svelte, marker: Save draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     read:
       api: fleet-entity-detail
@@ -792,10 +793,10 @@ crud:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      # a saved draft is immutable: Edit loads it into Declare this service and Save draft saves the change as a new
+      # a saved draft is immutable: Edit marks it, and Save draft in the Declare dialog saves the change as a new
       # draft, then withdraws the one it supersedes
       dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-DECLARE] edge: Edit on a draft loads it into Declare and Save draft supersedes it"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
