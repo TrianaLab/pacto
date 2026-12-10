@@ -92,10 +92,12 @@
 
 {#snippet head(t: string, sub: string)}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
 <div class="envp" data-envp={id}>
-{#if id === 'temporary'}{@render head('Temporary environments', `${T.length}`)}
+<!-- one heading for every state, so the dialog's focus stays on it while the platform map is read -->
+{@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? `${T.length}` : r ? `Environment · ${plural(r.envs.length, 'target')}` : 'Environment')}
+{#if id === 'temporary'}
   <details class="md lm-why" open={first === 'definition'}><summary>Definition</summary><p class="more">Each has an owner, a lifetime and an expiry (environments[].lifetime: temporary). They sit beside the order and are removed when they expire.</p></details>
   <details class="md" open={first === 'live'}><summary>Live state</summary><h3 class="h4">By expiry</h3><EnvGrid id="temporary" envs={T} own /></details>
-{:else if r}{@const name = e?.name ?? r.name}{@render head(name, `Environment · ${plural(r.envs.length, 'target')}`)}
+{:else if r}{@const name = e?.name ?? r.name}
   <h3 class="h4">Gates on the way in</h3>{#if inc.length}<ul class="rows">{#each inc as [l, from] (l.id + from)}{@const gs = (l.gates[`${from}>${r.id}`] ?? [])}<li><span class="t1">{#if ongate}{l.name}: from {nm(from)}{:else}<a href={mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`)}>{l.name}: from {nm(from)}</a>{/if}</span><span class="s lm-gs">{#if ongate}{#each gs as g (g.type)}<GateBtn {g} {r} {from} onopen={ongate} />{:else}no gate{/each}{:else}{gs.map((g) => g.type).join(', ') || 'no gate'}{/if}{#if l.held?.[`${from}>${r.id}`]} · holds {l.held[`${from}>${r.id}`]}{/if}</span></li>{/each}</ul>{:else if ongate && L && gatesOf(L, r).length}<p class="lm-gs">{#each gatesOf(L, r) as g (g.type)}<GateBtn {g} {r} onopen={ongate} />{/each}</p>{:else}<p class="more">None.</p>{/if}
   <details class="md lm-why envp-def" open={first === 'definition'}><summary>Definition</summary>
     {#if e}<label class="fld"><span>Name</span><input data-env-name={r.id} data-mren={r.id} aria-label="Name" aria-describedby="envp-nh-{r.id}" value={name} autocomplete="off" spellcheck="false" onchange={(ev) => edit((x) => edRenameEnv(x, r.id, ev.currentTarget.value))}><small id="envp-nh-{r.id}">Lowercase, digits and dashes</small></label>
@@ -110,12 +112,12 @@
   </details>
   <details class="md envp-live" open={first === 'live'}><summary>Live state</summary>
     <h3 class="h4">Changes here <span class="more">{X ? toks.length : 'unknown'}</span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else if toks.length}{#if ontok}<div class="lm-tks">{#each toks as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{:else}<ul class="dl">{#each toks as i (i.id)}<DlvItem {i} />{/each}</ul>{/if}{:else}<p class="more">Quiet.</p>{/if}
-    {#if r.svcs?.length}<h3 class="h4">Stages here <span class="more">{r.svcs.length}</span></h3><div class="chips env-stages">{#each r.svcs.slice(0, 12) as sv (sv)}<a class="chipl" href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" title="Open the Stage {sv} → {r.name}">{sv}</a>{/each}{#if r.svcs.length > 12}<a class="chipl" href="#/delivery/history?env={encodeURIComponent(r.id)}">{r.svcs.length - 12} more in the history of {r.name}</a>{/if}</div>{/if}
+    {#if r.svcs?.length}<h3 class="h4">Stages here <span class="more">{r.svcs.length}</span></h3><dl class="env-stages-l"><dt class="visually-hidden">Stages into {r.name}</dt><dd class="chips env-stages">{#each r.svcs.slice(0, 12) as sv (sv)}<a class="chipl" href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" title="Open the Stage {sv} → {r.name}">{sv}</a>{/each}{#if r.svcs.length > 12}<a class="chipl" href="#/delivery/history?env={encodeURIComponent(r.id)}">{r.svcs.length - 12} more in the history of {r.name}</a>{/if}</dd></dl>{/if}
     <h3 class="h4">{plural(r.envs.length, 'target')} <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
     {#if toks[0]}<OpsGroup svc={toks[0].svc} env={r.name} />{/if}
     <AuditSection read objs={[]} ref="environment/{name}" label={name} env={name} fold />
   </details>
-{:else}{@render head(id, 'Environment')}<p class="more">{M || X ? `Pacto reads no environment ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}
+{:else}<p class="more">{M || X ? `Pacto reads no environment ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}
 {#if !card}<div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}
 </div>
 <DelMenu bind:this={dm} items={[]} />
