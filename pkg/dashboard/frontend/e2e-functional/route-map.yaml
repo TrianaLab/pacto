@@ -360,10 +360,10 @@ routes:
         heading: h2:Cost last days · from OpenCost · as of {mon}
     actions:
       - 'Agent prompt: …'
-      - Use an offering
+      - Request an offering
       - Deprecate service
-      - Delete claim postgresql
-      - Delete claim objectstore
+      - Remove request postgresql
+      - Remove request objectstore
       - '{ } Code'
       - Prompt to fix all of these
       - Explain cause
@@ -457,8 +457,8 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Deprecate service
-      - Delete claim postgresql
-      - Delete claim objectstore
+      - Remove request postgresql
+      - Remove request objectstore
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -519,7 +519,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Deprecate service
-      - Delete claim postgresql
+      - Remove request postgresql
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -664,7 +664,7 @@ routes:
       - 'Agent prompt: …'
       - + New offering
       - Details of postgresql
-      - Request (preview)
+      - Request this offering
       - Details of objectstore
       - Details of redis
       - Declare
@@ -684,7 +684,7 @@ routes:
     actions:
       - 'Agent prompt: …'
       - + New golden path
-      - Create service
+      - Create a service
       - Open in Backstage
       - Declare
   - id: offering
@@ -710,7 +710,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Use in a service
+      - Request this offering
       - Copy reference
       - Retire offering
       - Delete offering
@@ -776,7 +776,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Use in a service
+      - Create a service
       - Retire golden path
       - Delete golden path
       - '{ } Code'

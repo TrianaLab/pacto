@@ -287,8 +287,8 @@ test.describe('UC-PUBLISH', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
     ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // the remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
-    ['#/services/payments-service', /^Delete claim/, /^Request: remove/],
+    // Remove request's confirm says the same words as its menu item (M15l services P18)
+    ['#/services/payments-service', /^Remove request/, /^Remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -308,7 +308,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
     const cards = view(page).locator('article');
-    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
+    const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Declare/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
     expect(lacking, 'offering cards with no Request').toEqual([]);
   });
 });

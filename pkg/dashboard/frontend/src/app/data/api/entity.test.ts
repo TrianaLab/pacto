@@ -500,7 +500,7 @@ describe('the frame on every entity page', () => {
     expect(text('#s-rt')).toContain('replicas3');
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     const b = btns();
-    for (const a of ['Use an offering', 'Retire version 2.1.0', 'Deprecate service', 'Delete claim postgresql', 'Delete claim objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
+    for (const a of ['Request an offering', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/owners/payments-team');
   });
 

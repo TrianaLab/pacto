@@ -53,8 +53,8 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
   test('[UC-SERVICE-LIFECYCLE] edge: deleting a claim shows what it removes and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await act(page, /^Delete claim/);
-    await expect(dialog(page), 'Delete claim opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
+    await act(page, /^Remove request/);
+    await expect(dialog(page), 'Remove request opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
     await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
   });
 });
@@ -80,7 +80,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     await more.click();
     await expect(menuItem(page, 'Deprecate service')).toBeVisible();
     // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
-    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^(Request: remove|Delete claim)/], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
+    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Remove request /, /^Remove request /], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
       if (!(await menuItem(page, act).isVisible())) await more.click();
       await menuItem(page, act).click();
       await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();

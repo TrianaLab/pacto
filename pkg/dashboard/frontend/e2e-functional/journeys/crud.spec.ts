@@ -235,7 +235,7 @@ test.describe('CRUD: gates', () => {
     await expect(r).toContainText('Remove gate');
     await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
     await expect(r.locator('.del-steps'), 'a removal walks to a second person').toContainText('Second person');
-    await delPlanned(page, /^Request: remove$/);
+    await delPlanned(page, /^Remove request /);
     await closes(page);
   });
 });
@@ -867,7 +867,7 @@ test.describe('CRUD: waves', () => {
     await expect(r).toContainText('Remove gate');
     await expect(r, 'the impact names the step it leaves').toContainText(/it leaves/);
     await expect(r, 'the gate block goes once no step names it').toContainText('the gate block rollout is deleted once no step names it');
-    await delPlanned(page, /^Request: remove$/);
+    await delPlanned(page, /^Remove request /);
     await closes(page);
   });
 });

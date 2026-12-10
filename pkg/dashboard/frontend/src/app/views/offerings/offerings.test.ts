@@ -48,7 +48,7 @@ describe('the catalog pages', () => {
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql', 'xbucket']);
     expect(cards[0].querySelector('.tag')?.textContent).toBe('declared, publisher ci@acme');
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request (preview)']);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request this offering']);
     expect(cards[1].className).toContain('muted');
     expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/offerings/xbucket?accept=1']);
     expect(cards[1].querySelector('dfn.term')?.getAttribute('data-term')).toBe('xrd');
@@ -92,7 +92,7 @@ describe('the catalog pages', () => {
   it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
     entities.mockResolvedValue({ entities: [] });
     show('#/offerings/postgresql/create?step=0&svc=gifts', { picker: { offerings: cat.offerings, total: 1, page: 1 }, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
+    expect(document.querySelector('h1')?.textContent).toBe('Request an offering for gifts');
     expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
     expect(document.querySelector('.pk-i.no .pk-why')?.textContent).toContain('not accepted yet');
     expect(document.querySelector('.pk .pager')).toBeNull(); // one page holds the catalog
@@ -103,7 +103,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.pk .pager')?.textContent).toContain('101–200 of 250 declared offerings');
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Use postgresql in a service');
+    expect(document.querySelector('h1')?.textContent).toBe('Request postgresql for a service');
     expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].some((x) => (x as HTMLInputElement).disabled)).toBe(false);
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
     expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
@@ -338,7 +338,7 @@ describe('the catalog pages', () => {
   it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
     show('#/offerings/postgresql', { page: page() });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
-    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Use in a service');
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request this offering');
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
     expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
     expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -414,7 +414,7 @@ describe('the catalog pages', () => {
     show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Change owner', 'Retire golden path', 'Delete golden path', '{ } Code']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Create a service', 'Change owner', 'Retire golden path', 'Delete golden path', '{ } Code']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');

@@ -102,7 +102,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   test('[UC-SERVICE-LIFECYCLE] edge: Delete claim shows the deletion policy of a stateful claim and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
     await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
-    { await act(page, /^Delete claim/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
+    { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close
     { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }

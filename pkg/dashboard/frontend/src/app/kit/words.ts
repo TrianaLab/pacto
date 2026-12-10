@@ -11,6 +11,7 @@ export const W = {
   impact: 'Impact',
   // an offering a service depends on (dependencies.<name> with ref offering:<o>): requested, and the request removed
   requestOffering: 'Request an offering',
+  requestThis: 'Request this offering',
   removeRequest: 'Remove request',
   // an unowned external system becomes a team's: never "claim", which names nothing else either
   takeOwnership: 'Take ownership',
@@ -20,15 +21,18 @@ export const W = {
   pendingDrafts: 'Pending drafts',
 } as const;
 
-// The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request. The menu
+// The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a
+// request from a contract. The menu
 // item and the dialog's button say the same verb.
-export const VERB = { retire: 'Retire', deprecate: 'Deprecate', delete: 'Delete', withdraw: 'Withdraw' } as const;
+// Remove takes something out of what holds it without deleting it: a request from a contract, a gate from a step.
+export const VERB = { retire: 'Retire', deprecate: 'Deprecate', delete: 'Delete', withdraw: 'Withdraw', remove: 'Remove' } as const;
 
 // Words the audit retired, with the word that replaced them; dry.test.ts fails a page that still says one.
 export const RETIRED: [RegExp, string][] = [
   [/>Edit owner</, W.changeOwner],
   [/>Review and accept<|>Accept as golden path<|>Accept and sign</, W.declare],
   [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
+  [/Request \(preview\)|>Use an offering<|Use an offering in|Delete claim|Request: remove|>Use in a service</, `${W.requestOffering} / ${W.removeRequest}`],
   [/'Go to the Inbox'|>Decide <|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
   [/Promote version \{|Promote settings version/, W.rollBack],
 ];
