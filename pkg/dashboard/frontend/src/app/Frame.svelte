@@ -193,7 +193,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
-  <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or cluster</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Waiting for you</b> stays on top of Home</li></ol><button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
+  <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or cluster</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Needs you</b> sits beside the drawing on Home</li></ol><button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
   <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>
