@@ -197,18 +197,10 @@ func Kinds() []KindSpec {
 		{Kind: KindStage,
 			Purpose:  "a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify)",
 			Document: stageDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(stageDocument), InUse: stageUses, InUseCode: refusal.BlockInUse, RetireKeeps: true, AuditPredicate: predicate.Settings,
+			Schema: embedded(stageDocument), InUse: usesOf(KindStage), InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings,
 			EditPaths: StageEditPaths, Writes: []GVK{{"delivery.pacto.trianalab.io", "v1", "Stage"}}, NA: installationNA("", "")},
 	}
 }
-
-// stageUses is who uses a Stage: no block does. A service's versions reach
-// it through the promoter, and removing it is a person's signed empty
-// declaration (DestructiveNeedsPerson), after which the promoter deletes
-// the Stage it applied.
-// ponytail: open operations on the Stage are not counted; the promoter
-// cancels nothing, they conclude against a missing Stage.
-func stageUses(context.Context, *Kernel, Ref) ([]Use, error) { return nil, nil }
 
 // StageEditPaths are the paths of a Stage document a change sets over its
 // newest declaration: one gate, or one field of a gate, such as

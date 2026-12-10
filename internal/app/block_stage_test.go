@@ -86,7 +86,8 @@ func TestStagePlanRefusesAndDeletes(t *testing.T) {
 	if _, _, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.startLevel": "autonomous"}}}); codeOf(err) != refusal.ArgumentInvalid {
 		t.Fatalf("a set outside the gates: %v", err)
 	}
-	if _, r, err := stageRun(t, e, e.person, block.Change{Action: block.ActionDelete}); err != nil || r.Version != "payments-production-2" {
+	stageDeleteWaitsForOpenOperations(t, e)
+	if _, r, err := stageRun(t, e, withOps(e.person, operation("done", "Concluded")), block.Change{Action: block.ActionDelete}); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("a delete publishes the empty declaration: %+v %v", r, err)
 	}
 	if values, _, _ := e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), ""); len(values) != 0 {
@@ -124,5 +125,37 @@ func TestStagePlanSaysWhatItDoesToAHandWrittenStage(t *testing.T) {
 	}
 	if n := note(nil, ""); n.Code != refusal.StageUnread {
 		t.Fatalf("no cluster read: %+v", n)
+	}
+}
+
+// operation is an operation on the Stage payments/payments-production in
+// phase.
+func operation(name, phase string) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{"apiVersion": "delivery.pacto.trianalab.io/v1", "kind": "Operation",
+		"metadata": map[string]any{"namespace": "payments", "name": name},
+		"spec":     map[string]any{"stage": "payments-production", "type": "delivery.pacto.trianalab.io/promote"},
+		"status":   map[string]any{"phase": phase}}}
+}
+
+// withOps is bc reading a cluster that holds ops.
+func withOps(bc BlockCaller, ops ...runtime.Object) BlockCaller {
+	bc.Objects = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{stageGVR: "StageList", operationGVR: "OperationList"}, ops...)
+	return bc
+}
+
+// stageDeleteWaitsForOpenOperations: deleting or retiring a Stage block
+// while an operation on its Stage is open is refused with its in-use code,
+// and so is one whose operations were not read.
+func stageDeleteWaitsForOpenOperations(t *testing.T, e *settingsEnv) {
+	t.Helper()
+	for _, a := range []block.Action{block.ActionDelete, block.ActionRetire} {
+		_, _, err := stageRun(t, e, withOps(e.person, operation("open", "Pending"), operation("done", "Concluded")), block.Change{Action: a})
+		if codeOf(err) != refusal.BlockInUse || !strings.Contains(err.Error(), "payments/open") || strings.Contains(err.Error(), "payments/done") {
+			t.Fatalf("%s with an open operation: %v", a, err)
+		}
+	}
+	if _, _, err := stageRun(t, e, e.person, block.Change{Action: block.ActionDelete}); codeOf(err) != refusal.BlockInUse {
+		t.Fatalf("a delete whose operations were not read: %v", err)
 	}
 }

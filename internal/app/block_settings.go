@@ -170,7 +170,11 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 	if err != nil {
 		return block.Ref{}, err
 	}
-	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	// The planned map, a set applied: never Edit.Values, which a set-only
+	// change leaves nil.
+	var values map[string]any
+	_ = yaml.Unmarshal(fresh.Declarations, &values) // the plan marshalled it
+	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
 // environmentsUsed appends EnvironmentInUse for each environment of was

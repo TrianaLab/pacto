@@ -2,17 +2,21 @@ package app
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -64,7 +68,42 @@ func (p stagePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, err
 	return out, nil
 }
 
-var stageGVR = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
+var (
+	stageGVR     = schema.GroupVersionResource{Group: DeliveryGroup, Version: "v1", Resource: "stages"}
+	operationGVR = schema.GroupVersionResource{Group: DeliveryGroup, Version: "v1", Resource: "operations"}
+)
+
+// stageUses is what uses the Stage block r names: each open operation on
+// the Stage its newest declaration applies, which the promoter would
+// conclude against a missing Stage. A block never published, or one whose
+// newest declaration removed it, has none; a cluster not read is an error,
+// never "not in use".
+func (s *Service) stageUses(ctx context.Context, r block.Ref) ([]block.Use, error) {
+	name := path.Base(r.Repo)
+	values, _, err := s.readDeclaration(ctx, stageStore(path.Dir(r.Repo), name), "")
+	if err != nil || len(values) == 0 {
+		return nil, err
+	}
+	ns, _ := values["namespace"].(string)
+	dyn := BlockCallerOf(ctx).Objects
+	if dyn == nil {
+		return nil, errors.New("the open operations on the Stage " + ns + "/" + name + " were not read: no cluster is reached")
+	}
+	list, err := dyn.Resource(operationGVR).Namespace(ns).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var uses []block.Use
+	for _, o := range list.Items {
+		stage, _, _ := unstructured.NestedString(o.Object, "spec", "stage")
+		env, _, _ := unstructured.NestedString(o.Object, "spec", "environment")
+		phase, _, _ := unstructured.NestedString(o.Object, "status", "phase")
+		if stage == name && env == "" && phase != string(delivery.PhaseConcluded) {
+			uses = append(uses, block.Use{Place: "the open operation " + ns + "/" + o.GetName()})
+		}
+	}
+	return uses, nil
+}
 
 // handWrittenStage says whether a Stage of c's name written by hand runs
 // where c places it, as dyn reads it, and what publishing c does to it:

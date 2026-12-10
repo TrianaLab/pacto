@@ -174,3 +174,26 @@ func TestStageBlockAdoptsAHandWrittenStageByUID(t *testing.T) {
 		t.Fatalf("the block owns the adopted Stage: %q", why)
 	}
 }
+
+// TestStageBlockOwnsEveryFieldAndRetiresWhenUnpublished: the block owns
+// every field of the Stage's spec, so a direct write (a gate here) is
+// put back on the next pass, and a block no longer published at all
+// retires the Stage it created.
+func TestStageBlockOwnsEveryFieldAndRetiresWhenUnpublished(t *testing.T) {
+	e := newStageBlockEnv(t)
+	e.publish(t, "payments-production", "payments-production-1", stageDoc("payments", "high", ""), false)
+	if why := e.pass(t); why != "" {
+		t.Fatal(why)
+	}
+	s := e.get(t, "payments-production")
+	drift := s.DeepCopy()
+	drift.Spec.Gates.Vulnerabilities.MinSeverity = "low"
+	must(t, e.c.Update(t.Context(), drift))
+	if why := e.pass(t); why != "" || e.get(t, "payments-production").Spec.Gates.Vulnerabilities.MinSeverity != "high" {
+		t.Fatalf("a direct write is put back: %q %+v", why, e.get(t, "payments-production").Spec)
+	}
+	e.decls = map[string]StageDeclaration{}
+	if why := e.pass(t); why != "" || e.get(t, "payments-production") != nil {
+		t.Fatalf("a block no longer published retires its Stage: %q", why)
+	}
+}

@@ -152,6 +152,7 @@ YAML
     --set-json "delivery.identities.signers=$signers" --wait --timeout 240s >/dev/null \
     || fail "the pacto-operator chart did not roll out the publisher rule and the owner's signer"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=120s >/dev/null || fail "the promoter did not roll out"
+  # shellcheck disable=SC2329  # eventually runs it
   stage_block_applied() {
     kubectl -n "$N" get stage scanner -o json | jq -e --arg u "$uid" '.metadata.uid == $u
       and .spec.gates.vulnerabilities.minSeverity == "medium" and .metadata.labels["pacto.trianalab.io/block-version"] == "scanner-1"

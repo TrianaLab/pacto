@@ -31,6 +31,8 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 	switch kind {
 	case block.KindSource:
 		return s.sourceUses(ctx, r)
+	case block.KindStage:
+		return s.stageUses(ctx, r)
 	case block.KindClusterMember:
 		placements, err := s.memberPlacements(ctx, r)
 		if err != nil {

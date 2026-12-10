@@ -109,6 +109,16 @@ func (r *EnvironmentReconciler) applyStageBlocks(ctx context.Context, st *placem
 			st.missed = append(st.missed, "the Stage block "+name+" is not applied: "+why)
 		}
 	}
+	// A block no longer published at all (its repository or every tag of
+	// it deleted) retires the Stage it created, as its empty declaration
+	// would.
+	for i, b := range slices.Backward(st.state.StageBlocks) {
+		if decls[b.Block].Bundle == nil {
+			if why := r.deleteStageBlock(ctx, st, i); why != "" {
+				st.missed = append(st.missed, "the Stage block "+b.Block+" is no longer published: "+why)
+			}
+		}
+	}
 }
 
 // applyStageBlock applies the Stage block name declares in d, or says why

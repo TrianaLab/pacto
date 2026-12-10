@@ -337,3 +337,26 @@ func TestUninstallStopsWithContext(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// TestUninstallDeletesStageBlocks: the hook deletes the Stage a Stage
+// block created, by the UID the private state records, and keeps one
+// created again since and every other Stage.
+func TestUninstallDeletesStageBlocks(t *testing.T) {
+	stage := func(name string, uid types.UID) *dv1.Stage {
+		return &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: name, UID: uid}}
+	}
+	b, err := json.Marshal(managedState{StageBlocks: []stageBlock{{Block: "a", Namespace: "payments", Name: "a", UID: "ua"},
+		{Block: "b", Namespace: "payments", Name: "b", UID: "old"}}})
+	must(t, err)
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: delivery.PlacementsConfigMap}, Data: map[string]string{stateKey: string(b)}}
+	c := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(cm, stage("a", "ua"), stage("b", "new"), stage("hand", "uh")).Build()
+	u, _ := uninstallOf(c, time.Second)
+	rep, err := u.Run(context.Background())
+	must(t, err)
+	exists := func(name string) bool {
+		return c.Get(context.Background(), types.NamespacedName{Namespace: "payments", Name: name}, &dv1.Stage{}) == nil
+	}
+	if exists("a") || !exists("b") || !exists("hand") || strings.Join(rep.DeletedStages, ",") != "payments/a" {
+		t.Fatalf("report %+v", rep)
+	}
+}
