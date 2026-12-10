@@ -89,7 +89,7 @@ var planElsewhere = map[string]string{
 	"setting needs a person":                                   "internal/app TestSettingsPlanAgentSensitiveKeyNeedsPerson",
 	"gate declaration open":                                    "internal/app TestPolicyKindRefusesOpenDeclaration",
 	"placement in a system namespace":                          "internal/app TestPlacementPlanTargets",
-	"stage gate out of range":                                  "internal/app TestStagePlanEditsAGateAndPublishes",
+	"stage gate out of range":                                  "internal/app TestStagePlanRefusesAndDeletes",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

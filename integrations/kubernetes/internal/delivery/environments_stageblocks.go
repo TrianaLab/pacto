@@ -133,23 +133,19 @@ func (r *EnvironmentReconciler) applyStageBlock(ctx context.Context, st *placeme
 	if err != nil {
 		return "its spec cannot be read: " + err.Error()
 	}
-	labels := merged(pactoLabels(spec.Service, spec.Environment), map[string]string{block.LabelBlock: name, block.LabelBlockVersion: tag})
-	annotations := map[string]string{block.AnnotationSource: d.Ref}
+	want := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name,
+		Labels:      merged(pactoLabels(spec.Service, spec.Environment), map[string]string{block.LabelBlock: name, block.LabelBlockVersion: tag}),
+		Annotations: map[string]string{block.AnnotationSource: d.Ref}}, Spec: spec}
 	cur := st.byName[ns+"/"+name]
+	if cur == nil {
+		return r.createStageBlock(ctx, st, name, owned, want)
+	}
 	adopts, _ := values["adopts"].(string)
-	switch {
-	case cur == nil:
-		return r.createStageBlock(ctx, st, name, owned, &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Labels: labels, Annotations: annotations}, Spec: spec})
-	case st.state.owns(cur.UID):
-		return "the Stage " + ns + "/" + name + " is one Pacto created from a placement; the block writes no Stage over it"
-	case owned < 0 && (adopts == "" || types.UID(adopts) != cur.UID):
-		return "a Stage " + ns + "/" + name + " written by hand exists (uid " + string(cur.UID) + "); it stays as it is: plan the stage again with adopts: " +
-			string(cur.UID) + " to apply the block over it"
-	case owned >= 0 && st.state.StageBlocks[owned].UID != cur.UID:
-		return "the Stage " + ns + "/" + name + " is no longer the one the block created; it stays as it is"
+	if why := st.state.stageBlockOver(cur, owned, adopts); why != "" {
+		return why
 	}
 	next := cur.DeepCopy()
-	next.Labels, next.Annotations, next.Spec = merged(next.Labels, labels), merged(next.Annotations, annotations), spec
+	next.Labels, next.Annotations, next.Spec = merged(next.Labels, want.Labels), merged(next.Annotations, want.Annotations), spec
 	if !equality.Semantic.DeepEqual(next, cur) {
 		if err := r.Client.Patch(ctx, next, client.MergeFrom(cur)); err != nil {
 			return "the Stage " + ns + "/" + name + " could not be updated: " + err.Error()
@@ -157,6 +153,24 @@ func (r *EnvironmentReconciler) applyStageBlock(ctx context.Context, st *placeme
 	}
 	if owned < 0 { // adopted, by the UID a person's declaration names
 		st.state.StageBlocks = append(st.state.StageBlocks, stageBlock{Block: name, Namespace: ns, Name: name, UID: cur.UID})
+	}
+	return ""
+}
+
+// stageBlockOver is why the block whose entry is owned (-1 for none) does
+// not write over cur, "" when it does: cur is the Stage it created, or a
+// Stage written by hand whose uid adopts names. A Stage Pacto created from
+// a placement is never written over.
+func (s managedState) stageBlockOver(cur *dv1.Stage, owned int, adopts string) string {
+	at := cur.Namespace + "/" + cur.Name
+	switch {
+	case s.owns(cur.UID):
+		return "the Stage " + at + " is one Pacto created from a placement; the block writes no Stage over it"
+	case owned >= 0 && s.StageBlocks[owned].UID != cur.UID:
+		return "the Stage " + at + " is no longer the one the block created; it stays as it is"
+	case owned < 0 && types.UID(adopts) != cur.UID:
+		return "a Stage " + at + " written by hand exists (uid " + string(cur.UID) + "); it stays as it is: plan the stage again with adopts: " +
+			string(cur.UID) + " to apply the block over it"
 	}
 	return ""
 }

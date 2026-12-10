@@ -22,60 +22,74 @@ func stageValues(minSeverity string) map[string]any {
 		"gates": map[string]any{"vulnerabilities": map[string]any{"minSeverity": minSeverity}}}}
 }
 
+// stageRun plans c on the Stage block payments-production under e's
+// registry as bc and publishes the plan, as an agent when bc signs with a
+// key.
+func stageRun(t *testing.T, e *settingsEnv, bc BlockCaller, c block.Change) (block.Plan, block.Ref, error) {
+	t.Helper()
+	k := e.svc.BlockKernel()
+	ctx := WithBlockCaller(t.Context(), bc)
+	c.Kind, c.Registry, c.Name = block.KindStage, e.registry, "payments-production"
+	p, err := k.PlanChange(ctx, c)
+	if err != nil || len(p.Refusals) > 0 {
+		return p, block.Ref{}, err
+	}
+	r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != ""})
+	return p, r, err
+}
+
+var setCritical = block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "critical"}}}
+
 // TestStagePlanEditsAGateAndPublishes: a Stage is a block like every other
 // installation document. A person publishes it as <name>-<n> of
 // <registry>/pacto-stages; one gate field set over the newest declaration
 // plans only that key, needs a person (an agent drafts, never publishes)
-// and publishes the next declaration; a delete publishes the empty one.
+// and publishes the next declaration, which keeps the rest.
 func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	e := newSettingsEnv(t)
-	k := e.svc.BlockKernel()
-	run := func(bc BlockCaller, c block.Change) (block.Plan, block.Ref, error) {
-		t.Helper()
-		ctx := WithBlockCaller(t.Context(), bc)
-		c.Kind, c.Registry, c.Name = block.KindStage, e.registry, "payments-production"
-		p, err := k.PlanChange(ctx, c)
-		if err != nil || len(p.Refusals) > 0 {
-			return p, block.Ref{}, err
-		}
-		r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != ""})
-		return p, r, err
-	}
-	setCritical := block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "critical"}}}
-	if _, _, err := run(e.person, setCritical); codeOf(err) != refusal.NotFound {
+	if _, _, err := stageRun(t, e, e.person, setCritical); codeOf(err) != refusal.NotFound {
 		t.Fatalf("a set on a Stage never published: %v", err)
 	}
-	if _, r, err := run(e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil ||
+	if _, r, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil ||
 		r.Version != "payments-production-1" || r.Repo != e.registry+"/"+oci.StagesRepository {
 		t.Fatalf("%+v %v", r, err)
 	}
-	p, _, err := run(e.agent, setCritical)
+	p, _, err := stageRun(t, e, e.agent, setCritical)
 	d, _ := p.Detail.(DocumentPlan)
 	if codeOf(err) != refusal.SettingNeedsPerson || !slices.Equal(d.Changed, []string{"spec.gates.vulnerabilities.minSeverity"}) || d.Base == "" {
 		t.Fatalf("an agent drafts the gate change and a person publishes it: %v %+v", err, d)
 	}
-	if _, r, err := run(e.person, setCritical); err != nil || r.Version != "payments-production-2" {
+	if _, r, err := stageRun(t, e, e.person, setCritical); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("the person publishes the next Stage: %+v %v", r, err)
 	}
 	values, _, err := e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), "")
-	if err != nil || values == nil {
+	if err != nil || values == nil || values["namespace"] != "payments" {
 		t.Fatalf("the newest Stage: %v %v", values, err)
 	}
-	if values["spec"].(map[string]any)["gates"].(map[string]any)["vulnerabilities"].(map[string]any)["minSeverity"] != "critical" ||
-		values["namespace"] != "payments" {
-		t.Fatalf("the newest Stage keeps the rest and carries the edit: %v %v", values, err)
+	if got := values["spec"].(map[string]any)["gates"].(map[string]any)["vulnerabilities"].(map[string]any)["minSeverity"]; got != "critical" {
+		t.Fatalf("the newest Stage carries the edit: %v", got)
 	}
-	if p, _, _ := run(e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "severe"}}}); len(p.Refusals) == 0 ||
-		p.Refusals[0].Code != refusal.ParameterOutOfRange {
+}
+
+// TestStagePlanRefusesAndDeletes: a set is checked against the Stage
+// document, a set outside the gates is refused, and a delete publishes the
+// empty declaration that removes the Stage.
+func TestStagePlanRefusesAndDeletes(t *testing.T) {
+	e := newSettingsEnv(t)
+	if _, _, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil {
+		t.Fatal(err)
+	}
+	severe := block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates.vulnerabilities.minSeverity": "severe"}}}
+	if p, _, _ := stageRun(t, e, e.person, severe); len(p.Refusals) == 0 || p.Refusals[0].Code != refusal.ParameterOutOfRange {
 		t.Fatalf("a set is checked against the Stage document: %+v", p.Refusals)
 	}
-	if _, _, err := run(e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.startLevel": "autonomous"}}}); codeOf(err) != refusal.ArgumentInvalid {
+	if _, _, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Set: map[string]any{"spec.startLevel": "autonomous"}}}); codeOf(err) != refusal.ArgumentInvalid {
 		t.Fatalf("a set outside the gates: %v", err)
 	}
-	if _, r, err := run(e.person, block.Change{Action: block.ActionDelete}); err != nil || r.Version != "payments-production-3" {
+	if _, r, err := stageRun(t, e, e.person, block.Change{Action: block.ActionDelete}); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("a delete publishes the empty declaration: %+v %v", r, err)
 	}
-	if values, _, _ = e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), ""); len(values) != 0 {
+	if values, _, _ := e.svc.readDeclaration(t.Context(), stageStore(e.registry, "payments-production"), ""); len(values) != 0 {
 		t.Fatalf("the Stage is removed: %v", values)
 	}
 }

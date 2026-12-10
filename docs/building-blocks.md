@@ -24,18 +24,15 @@ A field that does not apply records why; a test fails the build when a kind
 lacks one. The kernel knows seventeen kinds: `service`, `offering`,
 `golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
 `settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog`,
-`placement`, `interface`, `adapter` and `stage`. A kind whose row is still being filled
-has no planner: `pacto block plan` refuses it with `ArgumentInvalid`.
+`placement`, `interface`, `adapter` and `stage`. A kind whose row is still
+being filled has no planner: `pacto block plan` refuses it with `ArgumentInvalid`.
 
 ### Gates and access grants
 
 A gate's `type` is `policy`, `impact`, `readiness`, `approval`, `runtime`,
-`window`, `progressive`, `vulnerability` or `external`. An `impact` gate's
-`unknown` is `hold` or `holdAndNotify`; both hold. A `vulnerability` gate
-takes the `minSeverity` and `maxScanAge` of the
-[vulnerability gate](vulnerabilities.md#the-stage-gate) and is judged the same
-way, so the gate can sit on a ladder step or on one Stage. A
-`policy` gate naming a provider or `team:<name>` approver absent from Settings
+`window`, `progressive`, [`vulnerability`](vulnerabilities.md#the-stage-gate)
+or `external`. An `impact` gate's `unknown` is `hold` or `holdAndNotify`; both
+hold. A `policy` gate naming a provider or `team:<name>` approver absent from Settings
 is refused with `NotFound`; its plan counts the changes it would hold now and
 over the last 30 days. An `approval` gate counts one approval per listed
 approver, from that person or a member of that team, whatever

@@ -437,7 +437,8 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 // newestEach reads the newest declaration of each name in the installation
 // repository repo under registry, one <name>-<n> tag each, with its
 // repo@digest; nil without a registry.
-func newestEach(registry, repoName string, o ocireferrer.Options) (func(context.Context) (map[string]delivery.StageDeclaration, error), error) {
+func newestEach(registry, repoName string, o ocireferrer.Options) (
+	func(context.Context) (map[string]delivery.StageDeclaration, error), error) {
 	if registry == "" {
 		return nil, nil
 	}
