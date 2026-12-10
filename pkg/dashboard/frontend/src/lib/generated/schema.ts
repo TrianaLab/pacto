@@ -4156,6 +4156,8 @@ export interface components {
             configuration: string;
             /** @description The Secret the offering's outputs declare and the keys the workload reads from it; absent when they declare none */
             connection?: components["schemas"]["Delivery.Connection"];
+            /** @description True on a person's retire of an environment created temporary: the promoter then deletes the environment's namespace, which Pacto created, with every volume claim in it */
+            deletesNamespace?: boolean;
             /**
              * @description Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise
              * @enum {string}

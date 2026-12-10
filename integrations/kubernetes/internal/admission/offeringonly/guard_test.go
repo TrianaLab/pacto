@@ -314,6 +314,9 @@ func setup() error {
 	if err := applyInstallerPolicy(ctx); err != nil {
 		return err
 	}
+	if err := applyNamespaceRetirePolicy(ctx); err != nil {
+		return err
+	}
 	probes := map[string]func() error{
 		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
 		"the trusted root policy": func() error {
@@ -331,6 +334,13 @@ func setup() error {
 	}
 	probes["the composition installer writers policy"] = func() error {
 		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
+	}
+	probes["the promoter namespace delete policy"] = func() error {
+		n := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: uniq("probe")}}
+		if err := admin.Create(ctx, n); err != nil {
+			return err
+		}
+		return as(promoter).Delete(ctx, n)
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {

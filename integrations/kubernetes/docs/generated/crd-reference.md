@@ -273,6 +273,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].connection.keys[].key` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection.keys[].name` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection.secret` | `string` | yes |  |  |  |
+| `status.plan.provision.changes[].deletesNamespace` | `boolean` | no |  |  | DeletesNamespace is true on a person's retire of an environment created temporary: once the adapter deletes the composite, the promoter deletes the environment's namespace, which Pacto created, with every volume claim in it. |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` | DeletionPolicy is Orphan for a stateful offering, whose data outlives a delete, and for an offering that adopts a workload that already runs (a wrapped workload or an observed producer), whatever its state type: a removal never deletes what Pacto adopted. Delete otherwise. |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
 | `status.plan.provision.changes[].droppedExtensions` | `[]string` | no |  |  | DroppedExtensions are the extension keys the consumer sets for adapters not bound in this environment, sorted: the change renders without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the environment does not get. |

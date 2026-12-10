@@ -45,7 +45,7 @@
 #            only the run's CA, matches the route (the paused workload serves
 #            no HTTP, so any answer but 000 or 404); once the expiry passes
 #            the delete Operation concludes with no person, the composite is
-#            gone and the member reads removed.
+#            gone, the member reads removed and pacto-env-pr-482 stays.
 #   refusals the environment-cloud offering (an XRD with no Composition whose
 #            target maps to a fixture ProviderConfig kind): prod-eu (no such
 #            ProviderConfig) reads unavailable with ProviderConfigMissing and
@@ -68,7 +68,10 @@
 #            while pr-482 is alive, payments 0.9.1 declares a second
 #            environment pr-483: the promoter creates it in its own
 #            namespace (pacto-env-pr-483) and both read Ready, two members
-#            joined.
+#            joined. Then payments 0.10.0 drops pr-483: its delete waits for
+#            a person, the plan names pacto-env-pr-483 and its volume claims,
+#            and once carol approves it the composite, the namespace and its
+#            claims are gone while pr-482 stays Ready.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
@@ -870,7 +873,8 @@ phase_retire() {
     || fail "the expiry delete $del was approved by someone: it needs no person"
   eventually 200 composite_gone "$VCXRD" "$ENV" || fail "the VCluster of $ENV is still there after $del"
   eventually 120 row_is "$M_UID" '.state == "removed"' || fail "pacto cluster list does not read $M_UID removed: $(member_row "$M_UID")"
-  pass "$del retired $ENV with no approval; the composite is gone and $M_UID reads removed"
+  kubectl get namespace "$VCNS" >/dev/null || fail "the expiry $del deleted the namespace $VCNS: only a person's retire deletes it"
+  pass "$del retired $ENV with no approval; the composite is gone, $M_UID reads removed and $VCNS stays"
 }
 
 phase_refusals() {
@@ -1036,6 +1040,42 @@ phase_ci() {
   section "CI (second): a second environment $ENV2 runs beside $ENV, each in its own namespace"
   TIMING_PHASE=second
   second_environment "$entry"
+
+  section "CI (retire): a person retires the temporary $ENV2 and its namespace goes with its volume claims"
+  TIMING_PHASE=retire
+  retire_second "$entry"
+}
+
+# retire_second ENTRY — payments 0.10.0 declares only ENV (ENTRY): the
+# delete of the temporary ENV2 waits for a person, its plan names the
+# namespace and the volume claims there, and once carol approves it the
+# composite, the namespace and every claim in it are gone; ENV stays Ready.
+retire_second() {
+  local ns2 op claims
+  ns2="$(envns "$ENV2")"
+  claims="$(kubectl -n "$ns2" get persistentvolumeclaims -o name 2>/dev/null | tr '\n' ' ')"
+  echo "  volume claims in $ns2 before the retire: ${claims:-none}"
+  payments_publish 0.10.0 "$1" "$(payments_route)"
+  ci_sign "acme/payments@$BUNDLE_0_10_0" "acme/apps/payments@$DEPLOY_0_10_0"
+  trust
+  op="$(wait_env_op "$ENV2" delete)"
+  eventually 60 held "$DNS" "$op" || fail "the retire of $ENV2 was not held for a person: $(eop "$op" | jq -c .status)"
+  eop "$op" | jq -e --arg n "$ns2" '(.status.plan.provision.changes | length == 1 and .[0].deletesNamespace == true and .[0].destructive == true)
+    and (.status.plan.verdicts | tostring | contains("then namespace " + $n + " and every volume claim in it"))
+    and (.status.plan.verdicts | tostring | test("the volume claims there now: |it holds no volume claim now"))' >/dev/null \
+    || fail "$op does not name $ns2 and its volume claims as deleted: $(eop "$op" | jq -c '{changes: .status.plan.provision.changes, verdicts: .status.plan.verdicts}')"
+  kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
+    --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires $ENV2" >/dev/null \
+    || fail "carol could not approve $DNS/$op"
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
+  eventually 200 composite_gone "$VCXRD" "$ENV2" || fail "the VCluster of $ENV2 is still there after $op"
+  ns_gone() { ! kubectl get namespace "$ns2" >/dev/null 2>&1; }
+  eventually 200 ns_gone || fail "the namespace $ns2 is still there after $op: $(kubectl get namespace "$ns2" -o json | jq -c .status)"
+  [ -z "$(kubectl get persistentvolumeclaims -A -o json | jq -r --arg n "$ns2" '.items[] | select(.metadata.namespace == $n) | .metadata.name')" ] \
+    || fail "volume claims of $ns2 outlived its namespace"
+  composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV no longer reads Ready after $ENV2 retired"
+  pass "$op: carol retired $ENV2; its composite, $ns2 and its volume claims (${claims:-none}) are gone, $ENV stays Ready"
 }
 
 # second_environment ENTRY — while ENV is alive, payments 0.9.1 declares

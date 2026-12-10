@@ -202,6 +202,11 @@ type EnvironmentInput struct {
 	// Pacto cannot tell.
 	Created    *EnvironmentCreation
 	CreatedWhy string
+	// Claims are the names of the volume claims in the environment's
+	// namespace, read for the retire of one created temporary; ClaimsWhy
+	// says why they could not be read.
+	Claims    []string
+	ClaimsWhy string
 	// Targets are the states of the offering's targets (fleet), nil when
 	// none were read.
 	Targets    *fleet.OfferingTargets
@@ -280,10 +285,10 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 // environmentChange is the change from what exists to what is wanted, and
 // false when nothing changes. Only a person's retire (no accepted revision
 // or rung declares it) deletes what the environment composed: of an
-// offering that keeps no state, or of one created temporary, whose plan
-// says the offering's own retention may keep its volume claims. An expiry,
-// a stateful offering created persistent or with no lifetime, and an
-// offering Pacto could not read orphan what was composed.
+// offering that keeps no state, or of an environment created temporary,
+// whose retire then deletes its namespace with every volume claim in it.
+// An expiry, a stateful offering created persistent or with no lifetime,
+// and an offering Pacto could not read orphan what was composed.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
 	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespaceOf(in.Name),
 		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
@@ -302,12 +307,15 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 		c.Destructive, c.Reason = true, "no accepted revision or rung declares it"
 		switch {
 		case in.Offering.Contract == nil:
+		case in.Created.Lifetime == contract.EnvironmentTemporary:
+			c.DeletionPolicy, c.DeletesNamespace = DeletionDelete, true
+			data := ","
+			if c.Stateful {
+				data = ", " + statefulParts(in) + " included,"
+			}
+			c.Reason += "; retiring a temporary environment deletes the objects it composed" + data + " then namespace " + c.Namespace + " and every volume claim in it"
 		case !c.Stateful:
 			c.DeletionPolicy = DeletionDelete
-		case in.Created.Lifetime == contract.EnvironmentTemporary:
-			c.DeletionPolicy = DeletionDelete
-			c.Reason += "; retiring a temporary environment deletes the objects it composed; the volume claims of " + statefulParts(in) +
-				" may be retained by the offering's own retention policy, and a retained claim stays in namespace " + c.Namespace + " until someone removes it"
 		}
 		return c, true
 	}
@@ -326,8 +334,6 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 }
 
 // statefulParts names the data the offering of in declares it keeps.
-// ponytail: the offering's declared state; the volume claims a composition
-// writes are not read before the plan.
 func statefulParts(in EnvironmentInput) string {
 	c := in.Offering.Contract
 	var about []string
@@ -578,10 +584,28 @@ func environmentDestructiveGate(env EnvironmentInput, plan ProvisionPlan) Verdic
 	for _, c := range plan.Changes {
 		if c.Action == ProvisionDelete && (c.Destructive || !expiryUnattended(env)) {
 			notes = append(notes, note{Unknown, refusal.EnvironmentDeleteNeedsPerson, "approve the delete as a person",
-				changeText(c) + ": " + c.Reason + ", which is no expiry Pacto runs alone"})
+				changeText(c) + ": " + c.Reason + claimsText(env, c) + ", which is no expiry Pacto runs alone"})
 		}
 	}
 	return gateVerdict(GateDestructive, "no change deletes an environment a person must decide on", notes)
+}
+
+// claimsText names the volume claims the namespace c deletes holds now, as
+// read, or says they could not be read; "" for a change that deletes no
+// namespace. It is shown, never bound: the claims are read again on each
+// plan, and the namespace takes every claim in it.
+// ponytail: every name; cap them if a temporary environment ever holds
+// hundreds.
+func claimsText(env EnvironmentInput, c ProvisionChange) string {
+	switch {
+	case !c.DeletesNamespace:
+		return ""
+	case env.ClaimsWhy != "":
+		return "; Pacto could not read the volume claims there: " + env.ClaimsWhy
+	case len(env.Claims) == 0:
+		return "; it holds no volume claim now"
+	}
+	return "; the volume claims there now: " + strings.Join(env.Claims, ", ")
 }
 
 // environmentFloor is when an environment change needs a person, with why:

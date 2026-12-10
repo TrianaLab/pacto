@@ -46,6 +46,11 @@
 # Crossplane's per-XRD aggregate-to-browse roles (composite read), get by name on the accepted
 # ConfigMap the operator writes; the operator gains get and patch by name on
 # that ConfigMap and the publishers one, and its Deployment.
+# Where the promoter provisions environments (`platform`, `platform with
+# registry`) it may delete namespaces and list volume claims: a person's retire
+# of a temporary environment deletes its pacto-env-<name> namespace, and the
+# plan lists the claims there first. delivery/namespace-retire-admission.yaml
+# refuses any other namespace delete by the promoter.
 # The namespace guard (delivery/namespace-guard.yaml) adds one ClusterRole rule
 # wherever it renders: get by name on its own policy and binding, so the
 # Namespace guard row reads them. With controller.watchNamespaces it is the
@@ -5909,6 +5914,12 @@ tests:
           resourceNames: [pacto-operator-delivery-deployer, pacto-operator-composition-installer]
           resources: [clusterroles]
           verbs: [bind]
+        - apiGroups: ['']
+          resources: [namespaces]
+          verbs: [delete]
+        - apiGroups: ['']
+          resources: [persistentvolumeclaims]
+          verbs: [list]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -7790,6 +7801,12 @@ tests:
           resourceNames: [pacto-operator-delivery-deployer, pacto-operator-composition-installer]
           resources: [clusterroles]
           verbs: [bind]
+        - apiGroups: ['']
+          resources: [namespaces]
+          verbs: [delete]
+        - apiGroups: ['']
+          resources: [persistentvolumeclaims]
+          verbs: [list]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
