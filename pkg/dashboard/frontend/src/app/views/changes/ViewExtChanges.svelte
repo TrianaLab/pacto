@@ -31,7 +31,7 @@
   ];
 </script>
 
-<Crumb parts={[['External systems', '#/?fold=externals'], [name, '#/externals/' + encodeURIComponent(name)], ['Changes']]} /><PageHeader title="{name} · Changes" asOf={imp?.meta.asOf} />
+<Crumb parts={[['External systems', '#/?fold=externals'], [name, '#/externals/' + encodeURIComponent(name)], ['Impact']]} /><PageHeader title="{name} · Impact" asOf={imp?.meta.asOf} />
 {#if ext && imp}
   <Fig question="Who does a change to {name} reach?" {answer}>
     {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}">{muted(c) ? '?' : 'i'} {c.service.label}</a>{/each}</div>{/snippet}

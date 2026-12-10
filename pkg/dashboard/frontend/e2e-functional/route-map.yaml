@@ -52,7 +52,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -89,7 +89,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -126,7 +126,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -174,7 +174,7 @@ routes:
       - needs-decision left-of pacto-did
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Approve
       - Confirm placement
       - Domain
@@ -211,7 +211,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -248,7 +248,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster
@@ -285,7 +285,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check a change
+      - Check impact
       - Domain
       - Team
       - Cluster

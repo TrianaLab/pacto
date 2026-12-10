@@ -122,7 +122,7 @@
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
     {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
-    {#snippet actions()}<a class="btn" href="#/changes">Check a change</a>{/snippet}
+    {#snippet actions()}<a class="btn" href="#/changes">Check impact</a>{/snippet}
   </PageHeader>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />

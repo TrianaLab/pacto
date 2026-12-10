@@ -5,13 +5,13 @@ const items = [
   { k: 'Service', t: 'payments-service', h: '#/services/payments-service', mine: true },
   { k: 'Service', t: 'billing', h: '#/services/billing' },
   { k: 'Owner', t: 'payments-team', h: '#/owners/payments-team' },
-  { k: 'Action', t: 'Check a change', s: 'impact', h: '#/changes' },
+  { k: 'Action', t: 'Check impact', s: 'impact', h: '#/changes' },
 ];
 
 describe('paletteGroups', () => {
   it('opens on recent, actions and my services', () => {
     const { groups } = paletteGroups('', items, ['#/services/billing'], () => []);
-    expect(groups.map((g) => [g.g, g.list.map((r) => r.t)])).toEqual([['Recent', ['billing']], ['Actions', ['Check a change']], ['Services', ['payments-service']]]);
+    expect(groups.map((g) => [g.g, g.list.map((r) => r.t)])).toEqual([['Recent', ['billing']], ['Actions', ['Check impact']], ['Services', ['payments-service']]]);
   });
   it('groups matches in the palette order and matches action keywords', () => {
     expect(paletteGroups('pay', items, [], () => []).groups.map((g) => g.g)).toEqual(['Services', 'Teams']);

@@ -14,7 +14,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Request an offering for a service', '#/offerings', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
-  A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check a change', '#/changes', 'who would a change break? impact compare revisions'),
+  A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check impact', '#/changes', 'check a change who would a change break? impact compare revisions'),
   A('Go to the change feed', '#/feed'), A('Go to Needs you', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
   A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', '#/glossary'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),

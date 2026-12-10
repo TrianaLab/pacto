@@ -194,7 +194,7 @@ test.describe('UC-CHECK-CHANGE', () => {
     await open(page, '#/');
     const r = await api(page, 'POST', '/api/fleet/impact', { fromRevisionKey: 'rev:no-such', toRevisionKey: 'rev:no-such-2' });
     expect(r.status >= 400 || /not found|unknown|refus/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200)).toBe(true);
-    await btn(page, 'Check a change').click();
+    await btn(page, 'Check impact').click();
     await expect(dialog(page).or(view(page)).first()).toContainText(/change/i);
   });
 });

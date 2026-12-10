@@ -190,7 +190,7 @@ describe('Home', () => {
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
-    expect(links['What if it changes?']).toBe('#/externals/stripe/changes');
+    expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
     expect(links['Open Inbox']).toBe('#/delivery');
     expect(links['Review']).toBe('#/offerings?tab=offerings');
     expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');

@@ -104,7 +104,7 @@ usecases:
     title: Check a change before it ships and see which consumers break, with verdicts and the diff
     kind: write
     routes: [changes, service-changes]
-    actions: [Check a change, Check another, Contract diff]
+    actions: [Check impact, Check another, Contract diff]
     sections: ['Change analysis']
     ops: [fleet-impact, fleet-impact-post, get-diff]
     cli: [pacto impact, pacto diff, pacto ci, pacto validate, pacto ci comment]
