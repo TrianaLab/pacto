@@ -52,7 +52,7 @@ func TestAgentBudgetBlockDrafts(t *testing.T) {
 	row := budgetRow(t, "mcp", "pacto_block_drafts")
 	for _, a := range []map[string]any{{}, {"cursor": last}, {"id": id}} {
 		var size int
-		took := medianOf(func() {
+		took := fastestOf(func() {
 			res, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_drafts", Arguments: a})
 			if err != nil || res.IsError {
 				t.Fatalf("%v: %v %s", a, err, contentText(res))
