@@ -215,7 +215,7 @@ const ladderGatesKey = "a gates key is the segment from one environment of the l
 // repository.
 var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summary", "add_interfaces", "remove_interfaces",
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
-	"remove_environments", "set_environment_values", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
+	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
 	"remove_metadata"}
 

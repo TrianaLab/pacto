@@ -150,6 +150,11 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
 	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
+	var was0 block.PlatformMap
+	if bc.Map != nil {
+		was0 = *bc.Map
+	}
+	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, cmp.Or(c.Registry, bc.Declare.Registry), was0, next)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -171,6 +176,45 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		return block.Ref{}, err
 	}
 	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+}
+
+// unpublishedOfferings refuses each offering an environment of next lists
+// that was does not, while <registry>/<offering> holds no published version
+// (NotPublished) or could not be read (RegistryUnreadable): the map never
+// makes an offering available before it exists, whatever order a person or
+// an agent drafts them in.
+// ponytail: with no registry named there is nowhere to look, so nothing is
+// refused; the promoter's own read of the offering holds it as unknown.
+func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string, was, next block.PlatformMap) []refusal.Refusal {
+	if registry == "" {
+		return nil
+	}
+	var out []refusal.Refusal
+	seen := map[string]string{}
+	for _, e := range next.Environments {
+		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
+		for _, o := range e.Offerings {
+			if i >= 0 && slices.Contains(was.Environments[i].Offerings, o) {
+				continue
+			}
+			at := "environments." + e.Name + ".offerings." + o
+			why, ok := seen[o]
+			if !ok {
+				repo := path.Join(registry, o)
+				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
+				case err != nil:
+					why = string(refusal.RegistryUnreadable) + "\x00" + "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"
+				case head == "":
+					why = string(refusal.NotPublished) + "\x00" + repo + " holds no published version of " + o + ": publish the offering first, then make it available"
+				}
+				seen[o] = why
+			}
+			if code, msg, ok := strings.Cut(why, "\x00"); ok {
+				out = append(out, *refusal.New(refusal.Code(code), at, msg))
+			}
+		}
+	}
+	return out
 }
 
 // environmentsUsed appends EnvironmentInUse for each environment of was

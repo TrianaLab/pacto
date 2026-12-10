@@ -47,6 +47,7 @@ func editTool() *mcpsdk.Tool {
 			"remove_configuration_refs":    {Type: "string", Description: "JSON array of configuration references to remove, each by name or ref: [\"db\"]. Their values are removed from every environment file"},
 			"add_environments":             {Type: "string", Description: "JSON array of environments to add: [{name, file?, noFile?, lifetime?, expires?, owner?, offering?}]. file defaults to environments/<name>.yaml unless noFile is true, and is created holding {} when it does not exist; noFile declares the environment with no values file, so each configuration runs on its defaults, and needs pactoVersion 2.6. Values an existing file already holds are checked like set_environment_values before anything is written. lifetime is temporary or persistent; expires is an RFC 3339 time and needs lifetime temporary; owner is {team, dri?, contacts?} when the environment's owner is not the service owner. offering is {ref, compatibility, values?}: the accepted offering that produces the environment's cluster and the values it sets, so Pacto plans the environment (pacto_block_plan kind environment-offering); it needs pactoVersion 2.6. Needs pactoVersion 2.3, or 2.4 with lifetime, expires or owner"},
 			"remove_environments":          {Type: "string", Description: "JSON array of environment names to remove: [\"pr-482\"]. Each file no other environment names is deleted. Checked like every edit before anything is written. For an environment with an offering, Pacto plans its retirement once the revision is published; otherwise nothing in a cluster changes"},
+			"set_environment_expires":      {Type: "string", Description: "JSON array of new expiries for declared temporary environments: [{name, expires}], expires an RFC 3339 time. A later time renews the environment; now expires it, and the promoter retires it. Checked like every edit before anything is written"},
 			"set_environment_values":       {Type: "string", Description: "JSON array of values to merge into environment files: [{environment, configuration, values}]. The environment and configuration must be declared, by the contract or this edit. Objects merge key by key and a null removes its key. The merged values are checked against the configuration's schema, a referenced contract's included, before anything is written"},
 			"lifecycle":                    {Type: "string", Description: "JSON object that sets service.lifecycle: {deprecated, sunset?, successor?}, dates as YYYY-MM-DD and successor as an absolute URL such as the oci:// reference of the service that replaces this one; {clear: true} removes it. Setting it needs pactoVersion 2.4"},
 			"template":                     {Type: "string", Description: "JSON object that sets service.template, which makes the contract a golden path other services are created from: {plugins?: [{name, description?, options?}]}, each plugin a generate plugin the path offers to run; {clear: true} removes it. Setting it needs pactoVersion 2.4. service.origin has no setter: only pacto_block_plan with start golden_path and pacto init --from write it"},
@@ -80,6 +81,7 @@ type editArgs struct {
 	AddEnvironments           string  `json:"add_environments"`
 	RemoveEnvironments        string  `json:"remove_environments"`
 	SetEnvironmentValues      string  `json:"set_environment_values"`
+	SetEnvironmentExpires     string  `json:"set_environment_expires"`
 	Lifecycle                 string  `json:"lifecycle"`
 	Template                  string  `json:"template"`
 	AddPolicyRefs             string  `json:"add_policy_refs"`
@@ -126,6 +128,7 @@ func editHandler(validate Validator, opts EditOptions) mcpsdk.ToolHandlerFor[edi
 			{"add_environments", args.AddEnvironments, &input.AddEnvironments},
 			{"remove_environments", args.RemoveEnvironments, &input.RemoveEnvironments},
 			{"set_environment_values", args.SetEnvironmentValues, &input.SetEnvironmentValues},
+			{"set_environment_expires", args.SetEnvironmentExpires, &input.SetEnvironmentExpires},
 			{"lifecycle", args.Lifecycle, &input.Lifecycle},
 			{"template", args.Template, &input.Template},
 			{"add_policy_refs", args.AddPolicyRefs, &input.AddPolicyRefs},
