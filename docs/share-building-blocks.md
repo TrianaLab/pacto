@@ -80,6 +80,8 @@ its own `identity` and `issuer`, then judges every entry by
 `blocks.publishers`: a trusted catalog cannot vouch for a block an untrusted
 publisher signed.
 
+## Import a catalog as a block
+
 To import a catalog without changing the chart, plan it as a `catalog`
 block. The block is published signed to `<registry>/pacto-catalogs` and Pacto
 reads it beside `blocks.catalogs`, up to 16 catalogs in all:

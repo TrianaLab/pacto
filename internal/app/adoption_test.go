@@ -305,12 +305,7 @@ func TestAdoptionPlannerThroughTheKernel(t *testing.T) {
 		string(p.Declarations) != "kind: Application\nname: payments\nnamespace: payments\nstep: gate\n" || !slices.Contains(p.NeedsPerson, refusal.SettingNeedsPerson) {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := (adoptionPlanner{&Service{}}).Publish(ctx, p, block.Approval{}); !isCode(err, refusal.ArgumentInvalid) {
-		t.Fatalf("no registry: %v", err)
-	}
-	if WriteRepo(block.Plan{Change: block.Change{Kind: block.KindAdoption, Registry: "reg.io/acme"}, Detail: ap}, nil) != "reg.io/acme/pacto-adoptions" {
-		t.Fatal("the adoption declarations repository")
-	}
+	adoptionPublishNeedsRegistry(t, ctx, p, ap)
 	if _, err := k.PlanChange(context.Background(), c); !isCode(err, refusal.ClusterUnreachable) {
 		t.Fatal(err)
 	}
@@ -334,6 +329,18 @@ func TestAdoptionPlannerThroughTheKernel(t *testing.T) {
 		if _, err := k.PlanChange(ctx, bad); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%+v: %v", bad, err)
 		}
+	}
+}
+
+// adoptionPublishNeedsRegistry: a plan with no registry publishes nothing,
+// and one with a registry writes <registry>/pacto-adoptions.
+func adoptionPublishNeedsRegistry(t *testing.T, ctx context.Context, p block.Plan, ap *delivery.AdoptionPlan) {
+	t.Helper()
+	if _, err := (adoptionPlanner{&Service{}}).Publish(ctx, p, block.Approval{}); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("no registry: %v", err)
+	}
+	if WriteRepo(block.Plan{Change: block.Change{Kind: block.KindAdoption, Registry: "reg.io/acme"}, Detail: ap}, nil) != "reg.io/acme/pacto-adoptions" {
+		t.Fatal("the adoption declarations repository")
 	}
 }
 
