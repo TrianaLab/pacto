@@ -240,6 +240,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	st := placementState{namespaces: map[string]bool{}, pactos: pactos, occupants: map[string][]delivery.NamespaceOccupant{},
 		ladder: slices.Concat(seeded, view.Confirmed), candidates: map[string]bool{},
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
+		partial:  slices.DeleteFunc([]string{lr.unread}, func(s string) bool { return s == "" }),
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
 	unread = r.platformReader().usePlatform(ctx, &st, unread)
@@ -382,6 +383,8 @@ type placementState struct {
 	desired  map[string]string
 	unsure   map[string]bool
 	complete bool
+	// partial says why complete is false: what was read in part.
+	partial []string
 	// accepted is the newest accepted revision of each service read: what
 	// environments are declared on an offering by.
 	accepted []delivery.AcceptedRevision
@@ -419,6 +422,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		return []string{"the organization index: " + err.Error()}, nil
 	}
 	st.complete = st.complete && len(unread) == 0
+	st.partial = append(st.partial, unread...)
 	for _, ns := range namespaces {
 		st.namespaces[ns] = true
 	}
@@ -506,6 +510,9 @@ func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.
 	return nil
 }
 
+// maxNamedEntries is how many refused index entries a pass names by tag.
+const maxNamedEntries = 3
+
 // readIndex reads the newest entry of each service the index repo lists,
 // at most orgindex.MaxServices of them, through the shared entry reader.
 // unread says what a bound cut or which entries were refused.
@@ -530,17 +537,22 @@ func (r *EnvironmentReconciler) readIndex(ctx context.Context, repo string) ([]o
 		prefixes = prefixes[:bound]
 	}
 	var entries []orgindex.Entry
-	refused := 0
+	var refused []string
 	for _, p := range prefixes {
 		e, err := orgindex.ReadEntry(ctx, rr, repo, newest[p], nil)
 		if err != nil {
-			refused++
+			refused = append(refused, newest[p])
 			continue
 		}
 		entries = append(entries, e)
 	}
-	if refused > 0 {
-		unread = append(unread, fmt.Sprintf("%d organization index entries could not be read or were refused", refused))
+	if n := len(refused); n > 0 {
+		// The tags alone, never the content of an entry refused.
+		named := strings.Join(refused[:min(n, maxNamedEntries)], ", ")
+		if n > maxNamedEntries {
+			named += fmt.Sprintf(" and %d more", n-maxNamedEntries)
+		}
+		unread = append(unread, fmt.Sprintf("%d organization index entries could not be read or were refused: %s", n, named))
 	}
 	return entries, unread, nil
 }

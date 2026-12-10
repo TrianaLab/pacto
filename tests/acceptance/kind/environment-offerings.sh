@@ -68,7 +68,11 @@
 #            while pr-482 is alive, payments 0.9.1 declares a second
 #            environment pr-483: the promoter creates it in its own
 #            namespace (pacto-env-pr-483) and both read Ready, two members
-#            joined.
+#            joined. Then payments 0.10.0 drops pr-483: the hub now lists
+#            approver signers and has never written a ladder record, and the
+#            promoter still reads in full, so it raises the delete, which
+#            names nothing it could not read and waits for a person; once
+#            carol approves it the composite is gone while pr-482 stays Ready.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
@@ -148,6 +152,12 @@ dump_environments() {
     vc -n "$IDP_NS" get deploy -o wide 2>/dev/null || true
     vc -n "$IDP_NS" logs "deploy/$ADAPTER" --tail=100 2>/dev/null || true
   fi
+  echo "--- the promoter's environments view: completeness and what it could not read ---"
+  kubectl -n "$DNS" get configmap pacto-delivery-environments -o json 2>/dev/null \
+    | jq -c '.data["view.json"] // "{}" | fromjson | {asOf, completeness, completenessReason, ladderUnread, idle}' 2>/dev/null || true
+  echo "--- logs deploy/pacto-operator-delivery ($DNS), current and previous ---"
+  kubectl -n "$DNS" logs deploy/pacto-operator-delivery --tail=200 2>/dev/null || true
+  kubectl -n "$DNS" logs deploy/pacto-operator-delivery --previous --tail=100 2>/dev/null || true
   echo "--- pacto cluster list ---"
   clusters 2>&1 || true
 }
@@ -1036,6 +1046,37 @@ phase_ci() {
   section "CI (second): a second environment $ENV2 runs beside $ENV, each in its own namespace"
   TIMING_PHASE=second
   second_environment "$entry"
+
+  section "CI (retire): a person retires the temporary $ENV2 while the hub lists approver signers"
+  TIMING_PHASE=retire
+  retire_second "$entry"
+}
+
+# retire_second ENTRY — payments 0.10.0 declares only ENV (ENTRY). The hub
+# lists approver signers (the route step added them) and nobody ever wrote
+# a ladder record, so the approvals repository does not exist: the promoter
+# reads that as no record, in full, and raises the delete of the temporary
+# ENV2 (found on #654: it stayed silent). The delete names nothing it could
+# not read, waits for a person, and once carol approves it the composite is
+# gone; ENV stays Ready.
+retire_second() {
+  local op
+  payments_publish 0.10.0 "$1" "$(payments_route)"
+  ci_sign "acme/payments@$BUNDLE_0_10_0" "acme/apps/payments@$DEPLOY_0_10_0"
+  trust
+  op="$(wait_env_op "$ENV2" delete)"
+  eventually 60 held "$DNS" "$op" || fail "the retire of $ENV2 was not held for a person: $(eop "$op" | jq -c .status)"
+  eop "$op" | jq -e '(.status.plan.provision.changes | length == 1 and .[0].action == "delete" and .[0].destructive == true)
+    and (.status.plan.verdicts | tostring | contains("a revision Pacto did not read") | not)' >/dev/null \
+    || fail "$op is not one destructive delete planned from a full read: $(eop "$op" | jq -c '{changes: .status.plan.provision.changes, verdicts: .status.plan.verdicts}')"
+  kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
+    --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires $ENV2" >/dev/null \
+    || fail "carol could not approve $DNS/$op"
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
+  eventually 200 composite_gone "$VCXRD" "$ENV2" || fail "the VCluster of $ENV2 is still there after $op"
+  composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV no longer reads Ready after $ENV2 retired"
+  pass "$op: carol retired $ENV2 from a full read; its composite is gone, $ENV stays Ready"
 }
 
 # second_environment ENTRY — while ENV is alive, payments 0.9.1 declares

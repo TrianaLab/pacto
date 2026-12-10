@@ -542,6 +542,9 @@
     "create *v1.SubjectAccessReview /",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
   ],
+  "TestLadderRepositoryNobodyWroteReadsInFull": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
   "TestManagedHelmReleaseStampsTheEnvironment": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",

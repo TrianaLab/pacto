@@ -399,6 +399,28 @@ func TestEnvironmentDeleteNeedsPersonUnlessExpired(t *testing.T) {
 	}
 }
 
+// TestUndeclaredDeleteNamesWhatWasUnread: the delete of an environment no
+// revision Pacto read declares, planned from declarations read in part, says
+// what was not read as unknown, so a person decides knowing an unread
+// revision may still declare it, never a silent stall. An expiry delete,
+// whose owner was read, carries no such note.
+func TestUndeclaredDeleteNamesWhatWasUnread(t *testing.T) {
+	in := unattendedIn()
+	in.Environment.Created = created(later)
+	in.Environment.Unread = []string{"1 organization index entries could not be read or were refused: 1a2b3c-0.9.0"}
+	p := planOf(in)
+	v := verdictOf(t, p, GateOffering)
+	if c := p.Provision.Changes; len(c) != 1 || c[0].Action != ProvisionDelete || p.Floor.Decision != AcceptUnknown || v.Result != Unknown ||
+		!strings.Contains(v.Message, "unknown: 1 organization index entries could not be read or were refused: 1a2b3c-0.9.0, so a revision Pacto did not read may still declare environment pr-482") {
+		t.Fatalf("%+v %+v %+v", c, p.Floor, v)
+	}
+	expired := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
+	expired.Environment.Created, expired.Environment.Unread = created(earlier), in.Environment.Unread
+	if u := planOf(expired).Provision.Unknown; len(u) != 0 {
+		t.Fatalf("an expiry delete names the unread: %q", u)
+	}
+}
+
 // TestEnvironmentDeleteOfUnknownOfferingHolds: a delete whose offering Pacto
 // cannot read names no kind to delete, so it is never handed off alone,
 // even as an expiry delete Pacto would run with no person: the offering

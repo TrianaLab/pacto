@@ -202,6 +202,10 @@ type EnvironmentInput struct {
 	// Pacto cannot tell.
 	Created    *EnvironmentCreation
 	CreatedWhy string
+	// Unread says what the declarations were read from in part: the
+	// delete of an environment no revision read declares names each as
+	// unknown, since a revision not read may still declare it.
+	Unread []string
 	// Targets are the states of the offering's targets (fleet), nil when
 	// none were read.
 	Targets    *fleet.OfferingTargets
@@ -273,6 +277,11 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 	}
 	if c, ok := environmentChange(in, owner, wanted); ok {
 		p.Changes = []ProvisionChange{c}
+		if owner == nil { // the delete of an environment nothing read declares
+			for _, u := range in.Unread {
+				p.Unknown = append(p.Unknown, "unknown: "+u+", so a revision Pacto did not read may still declare environment "+in.Name)
+			}
+		}
 	}
 	return p
 }

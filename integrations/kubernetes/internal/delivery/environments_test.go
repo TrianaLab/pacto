@@ -497,6 +497,21 @@ func TestLadderRecordFloodBounded(t *testing.T) {
 	}
 }
 
+// TestLadderRepositoryNobodyWroteReadsInFull: an approvals repository no
+// ladder record was ever written to (the registry answers NAME_UNKNOWN) is
+// a ladder read in full with no record, never a partial pass. The promoter
+// raises the delete of an environment nothing declares only after a pass
+// read in full, so a missing repository stalled every person's retire once
+// approver signers were configured (found on #654, kind
+// environment-offerings-lifecycle).
+func TestLadderRepositoryNobodyWroteReadsInFull(t *testing.T) {
+	le := newLadderEnv(t)
+	le.r.LadderRepository = le.reg.host + "/acme/never-written-approvals"
+	if v := le.pass(t); v.Completeness != fleet.CompletenessComplete || v.LadderUnread != "" || len(v.Confirmed) != 0 {
+		t.Fatalf("view %+v", v)
+	}
+}
+
 func TestLadderNeedsRepositoryAndSigners(t *testing.T) {
 	le := newLadderEnv(t)
 	le.push(t, sigtest.Token(bob, personIssuer), ladderRecord())

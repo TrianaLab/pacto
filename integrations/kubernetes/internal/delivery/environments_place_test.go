@@ -235,7 +235,7 @@ func TestRefusedIndexEntryNeverUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := pe.pass(t)
-	if !strings.Contains(v.CompletenessReason, "1 organization index entries could not be read or were refused") || len(pe.asked) != 1 {
+	if !strings.Contains(v.CompletenessReason, "1 organization index entries could not be read or were refused: "+tag) || len(pe.asked) != 1 {
 		t.Fatalf("view %+v asked %v", v, pe.asked)
 	}
 }
