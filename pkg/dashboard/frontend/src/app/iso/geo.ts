@@ -87,6 +87,14 @@ export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
 export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Needs attention', unknown: 'Unknown', breaking: 'Breaking' };
 export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
 const cut = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+// a model's name on its plate: one line, or two broken after the last '-', '_', '.', '/' or space that keeps the first
+// within n (#600 M15r), so a long name reads whole instead of ending in an ellipsis; past two lines the second is cut
+export function plateLines(s: string, n = 22): [string] | [string, string] {
+  if (s.length <= n) return [s];
+  let k = -1; for (let i = Math.min(n, s.length - 1) - 1; i > 0 && k < 0; i--) if ('-_./ '.includes(s[i])) k = i + 1;
+  if (k < 0) k = n;
+  return [s.slice(0, k).trimEnd(), cut(s.slice(k).trimStart(), n)];
+}
 export const kindOfOffering = (n: string) => (/postgres|mysql|database|rds/.test(n) ? 'offering-database' : /redis|cache|memcache/.test(n) ? 'offering-cache' : /queue|kafka|topic|sqs|rabbit/.test(n) ? 'offering-queue' : /bucket|s3|minio|object/.test(n) ? 'offering-bucket' : /env|namespace|preview|sandbox/.test(n) ? 'environment-offering' : /model|llm/.test(n) ? 'offering-model' : 'offering');
 
 /* ── Geometry for the label pass: every label, plate, platform name and model is a convex quad in SVG units ── */
@@ -118,7 +126,8 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
 export type OEdge = { cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
-export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; kl?: string; g?: string; gx: number };
+// text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
+export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; text2?: string; kl?: string; ky?: number; g?: string; gx: number };
 export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
 // occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
 export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; occ: { q: Q; id?: string }[] };
@@ -191,9 +200,9 @@ export function scene(sc: Scene): Layout {
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const w = Math.max(tw(cut(n.name), 'name'), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = n.kl ? 32 : 19; const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0); const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
     const hide = occ.hit(grow(q, 2), 'n' + n.id); if (!hide) { occ.add(q); vbq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: cut(n.name), kl: n.kl || undefined, g: ST_G[n.state], gx: f1(w - 11) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
@@ -210,7 +219,7 @@ export function scene(sc: Scene): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i]?.text), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }

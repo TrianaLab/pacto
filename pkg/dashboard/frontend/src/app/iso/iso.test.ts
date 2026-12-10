@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, ladderStack, sat, shapeOf, SHAPE, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { scene, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene, fleetScene, clusterOfKey } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -16,7 +16,8 @@ const PER: Record<string, number> = { 12: 6.9, 10.5: 5.9, 11: 6.1, 11.5: 6.6 };
 measure.width = (t: string, font: string) => t.length * PER[/(\d+(?:\.\d+)?)px/.exec(font)![1]];
 import type { ServiceModel } from '../data/api/entity.ts';
 
-type Case = { stack?: Omit<StackIn, 'add' | 'plats' | 'edges'>; scene?: Omit<Scene, 'label'>; vb: string; html: string };
+// own: recorded from this build (#600 M15r two-line plates), its names already as geo.ts gives them
+type Case = { stack?: Omit<StackIn, 'add' | 'plats' | 'edges'>; scene?: Omit<Scene, 'label'>; vb: string; html: string; own?: boolean };
 const fx = fixtures as unknown as Record<string, Case>;
 const build = (id: string, c: Case): Scene => {
   if (c.scene) return { ...structuredClone(c.scene), label: id };
@@ -37,7 +38,7 @@ const named = (vp: Element) => {
   }
   return vp;
 };
-const svgOf = (html: string) => { const t = document.createElement('template'); t.innerHTML = `<svg><g class="vp">${html}</g></svg>`; return named(t.content.querySelector('.vp')!); };
+const svgOf = (html: string, own = false) => { const t = document.createElement('template'); t.innerHTML = `<svg><g class="vp">${html}</g></svg>`; const vp = t.content.querySelector('.vp')!; return own ? vp : named(vp); };
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -47,7 +48,7 @@ describe('IsoStage draws the recorded scenes character for character', () => {
   for (const [id, c] of Object.entries(fx)) it(id, () => {
     expect(scene(build(id, c)).vb.join(' ')).toBe(c.vb);
     const host = stage(() => build(id, c));
-    expect(canonAll(host.querySelector('svg.iso-svg .vp')!)).toBe(canonAll(svgOf(c.html)));
+    expect(canonAll(host.querySelector('svg.iso-svg .vp')!)).toBe(canonAll(svgOf(c.html, c.own)));
   });
 });
 
@@ -371,5 +372,18 @@ describe('fleetScene', () => {
     expect(empty(sc)).toEqual([]);
     // at most twenty groups of nine models (an environment shares its nine among its clusters, at least three each)
     expect(sc.nodes.length).toBeLessThanOrEqual(20 * (groupBy === 'environment' ? 12 : 9) + 1);
+  });
+});
+
+// a long model name wraps to a two-line plate instead of an ellipsis (#600 M15r)
+describe('plateLines', () => {
+  it('breaks a long name after a separator, keeps a short one whole and cuts only past two lines', () => {
+    expect(plateLines('orders')).toEqual(['orders']);
+    expect(plateLines('payments-api-gateway-long-name')).toEqual(['payments-api-gateway-', 'long-name']);
+    expect(plateLines('abcdefghijklmnopqrstuvwxyz')).toEqual(['abcdefghijklmnopqrstuv', 'wxyz']);
+    expect(plateLines('a-' + 'x'.repeat(60))[1]).toMatch(/…$/);
+    const L = scene({ label: 't', plats: [], edges: [], nodes: [{ kind: 'service', name: 'payments-api-gateway-long-name', state: 'ok', x: 0, y: 0 }] });
+    expect(L.nodes[0].plate).toMatchObject({ text: 'payments-api-gateway-', text2: 'long-name', ph: 32 });
+    expect(L.nodes[0].aria).not.toMatch(/full name/);
   });
 });
