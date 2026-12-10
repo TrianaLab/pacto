@@ -121,8 +121,8 @@ export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONod
 // How wide a label draws: measured on a hidden copy of its own markup, so every rule that reaches it counts (the copy
 // estimated a width per character, and a plate's kind line, drawn in small capitals with letter spacing, ran under its
 // state badge). Without layout (a test) measure.width answers, which a test replaces with the copy's estimates.
-type Probe = 'name' | 'kl' | 'lb' | 'flag';
-const FONT: Record<Probe, string> = { name: '500 12px', kl: '500 10.5px', lb: '500 11px', flag: '600 11.5px' };
+type Probe = 'name' | 'kl' | 'lb' | 'flag' | 'eng' | 'engBig';
+const FONT: Record<Exclude<Probe, 'eng' | 'engBig'>, string> = { name: '500 12px', kl: '500 10.5px', lb: '500 11px', flag: '600 11.5px' };
 let probe: Record<Probe, SVGTextElement> | null = null;
 function probeOf(): typeof probe {
   if (probe?.name.isConnected) return probe;
@@ -130,11 +130,13 @@ function probeOf(): typeof probe {
   const NS = 'http://www.w3.org/2000/svg'; const el = (tag: string, cls: string, up: Element) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); up.append(e); return e; };
   const svg = el('svg', 'iso-svg', document.body); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;visibility:hidden;inline-size:0;block-size:0;overflow:hidden;pointer-events:none');
   const pl = el('g', 'pl', el('g', 'iso-n', svg));
-  const t = { name: el('text', '', pl), kl: el('text', 'k', pl), lb: el('text', '', el('g', 'lb', el('g', 'iso-e', svg))), flag: el('text', '', el('g', 'pl iso-flag', svg)) } as Record<Probe, SVGTextElement>;
+  const t = { name: el('text', '', pl), kl: el('text', 'k', pl), lb: el('text', '', el('g', 'lb', el('g', 'iso-e', svg))), flag: el('text', '', el('g', 'pl iso-flag', svg)), eng: el('text', 'eng', el('g', 'iso-p', svg)), engBig: el('text', 'eng big', el('g', 'iso-p', svg)) } as Record<Probe, SVGTextElement>;
   if (typeof t.name.getComputedTextLength !== 'function') { svg.remove(); return null; }
   return (probe = t);
 }
-const tw = (s: string, k: Probe) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+const tw = (s: string, k: Exclude<Probe, 'eng' | 'engBig'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+// a platform's engraved name (small capitals, letter spacing) as it draws; without layout, the copy's estimate per character
+const engW = (s: string, big?: boolean) => { const p = probeOf(); if (!p) return s.length * 7.4 * (big ? 1.35 : 1); const t = p[big ? 'engBig' : 'eng']; t.textContent = s; return t.getComputedTextLength(); };
 // a link to the page it is on does nothing: it is no hit target
 const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -160,7 +162,7 @@ export function scene(sc: Scene): Layout {
   const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
   // 2. platform names on a stretch of a side face that no conduit crosses
   const crosses = (p: IPlat) => { const L: number[] = [], R: number[] = []; const fy = p.y + p.d, rx = p.x + p.w; for (const { pp } of EP) for (let k = 1; k < pp.length; k++) { const [x1, y1] = pp[k - 1], [x2, y2] = pp[k]; if ((y1 - fy) * (y2 - fy) < 0 || Math.abs(y1 - fy) < 1e-6) { const x = y1 === y2 ? null : x1 + ((fy - y1) * (x2 - x1)) / (y2 - y1); if (x === null) L.push(-1e9); else if (x >= p.x && x <= rx) L.push(x - p.x); } if ((x1 - rx) * (x2 - rx) < 0) { const y = y1 + ((rx - x1) * (y2 - y1)) / (x2 - x1); if (y >= p.y && y <= fy) R.push(fy - y); } } return { L, R }; };
-  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = txt.length * 7.4 * fs + 4; const Lu = Lpx / U;
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
     for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
       if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
       const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
