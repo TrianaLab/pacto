@@ -30,6 +30,25 @@ describe('Focus renders the recorded focus diagram', () => {
     });
   }
 
+  // a side longer than seven never caps silently and never sends the reader to a table: "+N more" opens the rest in the
+  // drawing's own panel (#600 M15r)
+  it('opens the nodes past the sixth in the drawing\'s panel from its +N more node', () => {
+    history.replaceState(null, '', '#/offerings/postgresql');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const left = Array.from({ length: 9 }, (_, i) => ({ label: `svc-${i}`, href: `#/services/svc-${i}`, edge: { label: 'requests' } }));
+    app = mount(Focus, { target: host, props: { spec: { center: { label: 'postgresql' }, left, lt: 'Requested by' }, width: 1200 } });
+    flushSync();
+    const more = host.querySelector<SVGGElement>('[data-more="l"]')!;
+    expect(more.textContent).toContain('+3 more');
+    expect(host.textContent).not.toMatch(/table view/);
+    expect(host.querySelector('.fpanel')).toBeNull();
+    more.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    flushSync();
+    expect([...host.querySelectorAll('.fpanel li a')].map((a) => a.getAttribute('href'))).toEqual(['#/services/svc-6', '#/services/svc-7', '#/services/svc-8']);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+  });
+
   // a browser draws only SVG-namespaced shapes: an <a> node or a <rect> created as HTML is invisible
   it('creates every node, link and shape in the SVG namespace', () => {
     const c = Object.values(fx)[0];

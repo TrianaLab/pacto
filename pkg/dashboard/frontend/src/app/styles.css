@@ -647,6 +647,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 @container (max-height: 66px) { .tmt .n { } .tmt .n:not(#\#):not(#\#):not(#\#) { display: none; } }
 /* Focus diagram */
 .focusd { inline-size: 100%; min-block-size: 120px; }
+.fn-more { cursor: pointer; } .fpanel { margin-block-start: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: 8px; max-block-size: 22rem; overflow: auto; }
 .fsvg { display: block; overflow: visible; font-family: var(--font-sans); } .fsvg[data-fit] { margin-inline: auto; }
 .fn-box { fill: var(--c-surface); stroke-width: 1.5; } .fc-box { fill: var(--c-surface); stroke-width: 2.5; }
 .fn-l { font: 600 13px var(--font-sans); fill: var(--c-text); } .fn-s { font: 400 11px var(--font-sans); fill: var(--c-text-3); }
