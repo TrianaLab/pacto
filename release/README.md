@@ -238,13 +238,15 @@ declared coordinate.
 1. Accept the GitHub Marketplace Developer Agreement for the `TrianaLab`
    organization (once).
 2. Edit the 5.0.0 GitHub Release and tick **Publish this Action to the GitHub
-   Marketplace** (listing name `Pacto`). Releases the pipeline creates are not
-   listed until someone ticks it, so tick it again on each later release that
-   should appear there; `@v5` callers get every release through the tag either
-   way. GitHub refuses a listing name that matches a GitHub user or
-   organization the publisher does not own, and the user `pacto` exists; the
-   archived pacto-actions still holds `Pacto CLI`. If the form refuses `Pacto`,
-   change `name:` in `action.yml` (and `marketplaceProblems` in
+   Marketplace** (listing name `Pacto Contract CI`). Releases the pipeline
+   creates are not listed until someone ticks it, so tick it again on each
+   later release that should appear there; `@v5` callers get every release
+   through the tag either way. The listing name is only the display name:
+   callers still write `uses: trianalab/pacto@v5`. GitHub refuses a listing
+   name that matches a GitHub user or organization the publisher does not own
+   (the user `pacto` exists, so plain `Pacto` is taken) and the archived
+   pacto-actions still holds `Pacto CLI`. If the form refuses the name, change
+   `name:` in `action.yml` (and `marketplaceProblems` in
    `tests/release/action_test.go`) to a free name before the release. The
    workflows and `.github/actions/*` do not block the listing: GitHub dropped
    the no-workflow-files rule, and action metadata in sub-folders is allowed
