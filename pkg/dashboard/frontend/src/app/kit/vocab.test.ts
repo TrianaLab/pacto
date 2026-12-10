@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { SIG, sigOf } from './vocab.ts';
+import { SIG, sigOf, advIds } from './vocab.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { complianceTone, complianceWord, swTone, money } from './kit.ts';
 
 describe('compliance vocabulary', () => {
@@ -32,5 +34,20 @@ describe('money', () => {
     expect(money(1234, 'EUR')).toMatch(/EUR/);
     expect(money(1234, 'EUR')).not.toMatch(/[.,]\d\d\b(?!\d)/);
     expect(money(4.5, 'USD')).toMatch(/4[.,]50/);
+  });
+});
+
+// #600 M15l: one word per security concept (SECW). A security page that names the exception's date, the SBOM, the VEX
+// download or the rescan command another way fails here.
+describe('security vocabulary (M15l)', () => {
+  const SEC = ['views/arrives/ViewVuln.svelte', 'views/arrives/ExceptionForm.svelte', 'views/arrives/VexForm.svelte', 'views/arrives/VRing.svelte', 'views/entity/SecSection.svelte', 'views/entity/ViewContract.svelte', 'views/ops/SrcHub.svelte', 'data/api/vulns.ts', 'data/api/audit.ts'];
+  const BANNED = [/Last day it covers/, /Change until/, /new until/, /until \{/, /covers it until/, /accepted by an exception/, /approved exception/, /oftware inventory/, /'pacto ci --publish'/, /Record a VEX statement/, /'VulnerabilityException/, /VEX recorded/];
+  it.each(SEC)('%s uses the security words', (f) => {
+    const src = readFileSync(join(__dirname, '..', f), 'utf8');
+    for (const re of BANNED) expect(src, `${f} says ${re}`).not.toMatch(re);
+  });
+  it('reads the advisory ids a gate refusal names, once each', () => {
+    expect(advIds('2 vulnerabilities at or above high: CVE-2026-48213, GHSA-abcd-1234-wxyz, CVE-2026-48213')).toEqual(['CVE-2026-48213', 'GHSA-abcd-1234-wxyz']);
+    expect(advIds('the revision deploys no image')).toEqual([]);
   });
 });

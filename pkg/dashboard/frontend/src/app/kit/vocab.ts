@@ -11,3 +11,10 @@ export const SIG: Record<string, Sig> = {
 };
 // sigOf reads a verdict, or an event whose dangling flag outranks its verdict; a verdict it does not know reads unknown.
 export const sigOf = (e?: string | { verdict?: string; dangling?: boolean } | null): Sig => SIG[(typeof e === 'string' ? e : e?.dangling ? 'dangling' : e?.verdict) ?? ''] ?? SIG.unknown;
+
+// One word per security concept on every page (#600 M15l): an exception is the noun, its date is when it expires and a
+// revision it covers is covered by an exception; a VEX statement is a document you download and commit; the software
+// inventory is the SBOM; a fresh scan is pacto ci scan. vocab.test.ts fails a security page that uses another word.
+export const SECW = { covered: 'covered by an exception', expires: 'expires', vexDl: 'Download a VEX document', rescan: 'pacto ci scan' } as const;
+// The advisory ids (CVE, GHSA) a server message names, in order and once each: a gate refusal lists the ones it blocks on.
+export const advIds = (s: string): string[] => [...new Set(s.match(/\b(CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3})\b/gi) ?? [])];
