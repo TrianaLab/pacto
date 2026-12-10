@@ -14,7 +14,7 @@ import { measure } from '../kit/focus.ts';
 measure.width = (t: string) => t.length * 6.5; // jsdom draws no text
 
 vi.mock('../data/api/entity.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/entity.ts')>()), loadFocus: vi.fn(async () => null) }));
-vi.mock('../data/api/home.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/home.ts')>()), readAttention: vi.fn(async () => ({ items: [] })), readDecisions: vi.fn(async () => []), reposOf: vi.fn(async () => ({ rows: [], total: 0 })), listPage: vi.fn(async () => ({ rows: [], total: 0 })) }));
+vi.mock('../data/api/home.ts', async (orig) => ({ ...(await orig<typeof import('../data/api/home.ts')>()), readAttention: vi.fn(async () => ({ items: [] })), readDecisions: vi.fn(async () => []), reposOf: vi.fn(async () => ({ rows: [], total: 0 })), listPage: vi.fn(async () => ({ rows: [], total: 0 })), firstDeclared: vi.fn(async () => '') }));
 
 let done = () => {};
 beforeEach(() => { history.replaceState(null, '', '#/'); exitFocus(); vi.mocked(loadFocus).mockReset(); });

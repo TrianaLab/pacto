@@ -345,10 +345,11 @@ export function goldenPath(name: string): Promise<GoldenPath | null> {
   return cached(`offerings:gp:${name}`, async () => {
     const key = await keyOf('service', name, { template: 'only' });
     if (!key) return null;
-    const d = await api.fleetEntityDetail('service', key);
+    // the detail reads entity.ts detail() and the golden path's bundled offerings keep (det:<kind>:<key>): read once a page
+    const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
     if (d.entity.kind !== 'service' || !d.entity.template) return null;
     const rev = (d as ServiceEntityDetail).service.currentRevision?.key;
-    const [doc, rd] = rev ? await Promise.all([api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null), api.fleetEntityDetail('revision', rev).catch(() => null)]) : [null, null];
+    const [doc, rd] = rev ? await Promise.all([api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null), cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)).catch(() => null)]) : [null, null];
     // the bundle's documents the revision lists (the only files beside pacto.yaml the fleet serves), for Code
     const refs = rd?.entity.kind === 'revision' ? (((rd as RevisionEntityDetail).revision as { docs?: { items?: { path: string }[] } }).docs?.items ?? []).map((x) => x.path) : [];
     const files = (await Promise.all(refs.map((path) => api.fleetRevisionDocument(rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'document', text: x.document.content }] : []));

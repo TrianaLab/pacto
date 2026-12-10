@@ -325,6 +325,13 @@ describe('fleetScene', () => {
   const nodes = (g: string, n: number, over: (i: number) => object = () => ({})) => Array.from({ length: n }, (_, i) => ({ key: `${g}/s${i}`, name: `${g}-s${i}`, x: 0, y: 0, ...over(i) }));
   const empty = (sc: Scene) => { const L = scene(sc); return L.plats.filter((p) => !p.name && !sc.nodes.some((n) => { const pl = sc.plats.find((q) => q.label === p.title.split(' · ')[0]); return pl && n.x! >= pl.x && n.x! <= pl.x + pl.w && n.y! >= pl.y && n.y! <= pl.y + pl.d; })); };
 
+  it('keeps the whole fleet within the 200 items a view draws at once (#600 M15r, e2e/stress.spec.ts MAX_ITEMS)', () => {
+    const gs = Array.from({ length: 30 }, (_, i) => grp(`d${i}`, 300));
+    const sc = fleetScene({ groups: gs, groupBy: 'domain', lens: 'both', page: (k) => ({ nodes: nodes(k, 120), total: 300 }) });
+    const L = scene(sc);
+    expect(L.nodes.length + L.plats.length + L.edges.length).toBeLessThanOrEqual(200);
+  });
+
   it('draws one platform per group with its services worst first, and an aggregate past nine when twelve groups share it', () => {
     const page = (k: string) => (k === 'pay' ? { nodes: nodes('pay', 14, (i) => (i === 13 ? { severity: 'error' } : {})), total: 14 } : k === 'shop' ? { nodes: nodes('shop', 2), total: 2 } : undefined);
     const sc = fleetScene({ groups: [grp('shop', 2), grp('pay', 14, 'domain', 1), ...Array.from({ length: 10 }, (_, i) => grp(`z${i}`, 1))], groupBy: 'domain', lens: 'both', page });

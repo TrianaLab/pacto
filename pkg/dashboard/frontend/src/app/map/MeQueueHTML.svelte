@@ -9,7 +9,7 @@
   import { probSpec, decSpec, fixAllSpec, promptOf, byPayoff, type Decision as KitDecision } from '../kit/prompts.ts';
   import { scopeLabel } from '../kit/scope.ts';
   import type { Problem } from '../kit/prompts.ts';
-  import { reposOf, listPage, type Decision } from '../data/api/home.ts';
+  import { reposOf, firstDeclared, type Decision } from '../data/api/home.ts';
   import { live } from '../../lib/live.svelte.ts';
   import { readDrafts, draftNeeds } from '../data/api/drafts.ts';
   import type { NeedsYou } from '../data/api/delivery.ts';
@@ -54,7 +54,7 @@
     steps: [`For each repository, open a pull request that does this: ${CI_STEP}.`, 'Verify with pacto_check that the contract passes before the pull request merges.'] }));
   // the mq-use: a way into the catalog for the first declared service of this scope; a failed read leaves it out
   let useSvc = $state('');
-  $effect(() => { let gone = false; listPage('', 1).then((r) => { if (!gone) useSvc = r.rows.find((x) => !x.inferred)?.name ?? ''; }, () => {}); return () => { gone = true; }; });
+  $effect(() => { let gone = false; firstDeclared().then((n) => { if (!gone) useSvc = n; }, () => {}); return () => { gone = true; }; });
   const kd = (d: Decision): KitDecision => ({ title: d.title, ev: d.why, why: d.why, act: d.act, outcome: d.outcome });
 </script>
 

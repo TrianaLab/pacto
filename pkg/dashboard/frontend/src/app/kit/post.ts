@@ -124,7 +124,10 @@ const isoEnt = (el: Element) => isoOf(el)?.ent ?? null;
 
 // Every problem mark is a way in: focusable, labelled, opens the drill for its context.
 export function markProblems(root: ParentNode = document) {
-  for (const el of root.querySelectorAll<HTMLElement>('[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
+  // a model's state badge draws a few pixels wide at the drawing's scale: under a finger it is no touch target (24 px), so
+  // on a coarse pointer the model itself and the list beside the drawing open the cause instead (#600 M15r)
+  const finger = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  for (const el of root.querySelectorAll<HTMLElement>(finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
     if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]') && !isoProblem(el)) continue;
     // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control. A mark that is its own

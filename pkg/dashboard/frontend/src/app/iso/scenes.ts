@@ -303,8 +303,9 @@ export type FleetIn = {
   clusterName?: (id: string) => string | undefined;
 };
 const MAXG = 20;
-// the models a group draws: more when few groups share the drawing, never fewer than nine
-const maxModels = (groups: number) => Math.max(9, Math.min(36, Math.floor(108 / Math.max(1, groups))));
+// the models a group draws: more when few groups share the drawing, never fewer than seven, so twenty groups with their
+// platforms and conduits stay within the 200 items a view draws at once (e2e/stress.spec.ts MAX_ITEMS)
+const maxModels = (groups: number) => Math.max(7, Math.min(36, Math.floor(108 / Math.max(1, groups))));
 // the groups a lens shows, the ones drawn (worst and largest first, special groups last) and the ones folded into one
 function groupOrder(groups: MapGroup[], lens: Lens) {
   const shown = groups.filter((g) => groupCount(g, lens) > 0);
@@ -359,7 +360,7 @@ export function fleetScene(f: FleetIn): Scene {
   };
   const at = new Map<string, IPlat>(); // a drawn group's platform, by its index in groups, for the conduits
   if (f.groupBy !== 'environment') {
-    const gs: Group[] = drawn.map((g) => ({ label: g.label || g.key, ns: modelsOf(g, f.page(g.key)?.nodes), extra: { count: groupCount(g, f.lens), href: GRP_HREF[f.groupBy](g), aria: `Open ${g.label || g.key}`, state: groupSt(g) === 'unknown' ? undefined : groupSt(g) } }));
+    const gs: Group[] = drawn.map((g) => ({ label: g.label || g.key, ns: modelsOf(g, f.page(g.key)?.nodes), extra: { count: groupCount(g, f.lens), href: GRP_HREF[f.groupBy](g), aria: `Open ${g.label || g.key}, ${plural(g.services, what)}`, state: groupSt(g) === 'unknown' ? undefined : groupSt(g) } }));
     if (folded.length) { const key = 'groups:more'; const worst = folded.map(groupSt).sort((a, b) => RANK[a] - RANK[b])[0];
       gs.push({ label: `${plural(folded.length, 'more ' + f.groupBy)}`, ns: [add({ kind: 'service', name: `+${folded.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(folded.length, f.groupBy)} not drawn`, act: 'Select to list them', href: null, more: key })] });
       more[key] = { title: `${plural(folded.length, 'more ' + f.groupBy)}`, items: folded.map((g) => ({ name: g.label || g.key, href: GRP_HREF[f.groupBy](g), sub: plural(groupCount(g, f.lens), what), state: groupSt(g) })) }; }
@@ -389,7 +390,7 @@ export function fleetScene(f: FleetIn): Scene {
     for (const e of envs) {
       if (x > 0 && x + e.w > side + 1e-6) { x = 0; y += row + GAP; row = 0; }
       e.ns.forEach((n) => { n.x! += x; n.y! += y; n.z = ZC; }); e.ps.forEach((p) => { p.x += x; p.y += y; });
-      const base: IPlat = { x, y, w: e.w, d: e.d, label: e.g.label || e.g.key, count: groupCount(e.g, f.lens), nameAlways: true, cls: 'base', href: GRP_HREF.environment(e.g), aria: `Environment ${e.g.label || e.g.key}: open the environments`, state: groupSt(e.g) === 'unknown' ? undefined : groupSt(e.g) };
+      const base: IPlat = { x, y, w: e.w, d: e.d, label: e.g.label || e.g.key, count: groupCount(e.g, f.lens), nameAlways: true, cls: 'base', href: GRP_HREF.environment(e.g), aria: `Environment ${e.g.label || e.g.key}, ${plural(e.g.services, what)}: open the environments`, state: groupSt(e.g) === 'unknown' ? undefined : groupSt(e.g) };
       plats.push(base, ...e.ps); at.set(e.g.key, base); x += e.w + GAP; row = Math.max(row, e.d);
     }
     if (folded.length) { const key = 'groups:more'; const n = add({ kind: 'service', name: `+${folded.length.toLocaleString('en-US')} more`, state: folded.map(groupSt).sort((a, b) => RANK[a] - RANK[b])[0], sub: `${plural(folded.length, 'environment')} not drawn`, act: 'Select to list them', href: null, more: key });
