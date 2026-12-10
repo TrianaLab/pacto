@@ -1297,7 +1297,7 @@ type AttentionItem struct {
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
 	Code     string `json:"code"`
-	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster,adoption"`
+	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster,adoption,vulnerability"`
 	Summary  string `json:"summary"`
 	Reason   string `json:"reason"`
 	Source   string `json:"source,omitempty"`
@@ -1311,6 +1311,15 @@ type AttentionItem struct {
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
 	// Check is the readiness check a readiness item's drill opens.
 	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
+	// Provider, Accepts, ProviderVersions and Successor are the structured
+	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
+	// reader draws the versions without parsing Reason.
+	Provider         *EntityRef `json:"provider,omitempty" doc:"The provider a dependency item names, by the key the fleet graph uses"`
+	Accepts          string     `json:"accepts,omitempty" doc:"The range of the provider the consumer's contract accepts, empty when it declares none"`
+	ProviderVersions []string   `json:"providerVersions,omitempty" doc:"The versions of the provider the fleet holds that the range is checked against"`
+	Successor        string     `json:"successor,omitempty" doc:"The version of the successor the provider's lifecycle names, when Pacto resolves it"`
+	// Advisory is the open vulnerability a vulnerability item reports.
+	Advisory *AttentionAdvisory `json:"advisory,omitempty" doc:"The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision"`
 	// rank orders items within their category, highest first: how many
 	// services use an unowned external system, 0 for every other item.
 	rank int
@@ -1421,6 +1430,8 @@ const (
 	categoryGoldenPath   = "golden-path"
 	categoryCluster      = "cluster"
 	categoryAdoption     = "adoption"
+	// categoryVulnerability is an open advisory a running revision carries.
+	categoryVulnerability = "vulnerability"
 )
 
 // severity levels.
@@ -1574,7 +1585,7 @@ type AttentionCategoryCount struct {
 
 // attentionCategoryOrder is the canonical display order of the triage
 // categories, worst first. It mirrors the AttentionItem.Category enum.
-var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster", "adoption"}
+var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster", "adoption", "vulnerability"}
 
 // AttentionCategoriesList returns the canonical display order of the triage
 // categories, worst first, as a fresh copy the caller may modify.
@@ -1641,6 +1652,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.clusterLinkAttention()...)
 	items = append(items, q.readinessAttention()...)
 	items = append(items, q.repositoryAttention()...)
+	items = append(items, q.vulnerabilityAttention()...)
 	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
 }
 
@@ -1652,7 +1664,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 	for _, rel := range q.observedOnly("") {
 		from, to := q.snap.Services[rel.FromService].Name, q.snap.Services[rel.ToService].Name
 		out = append(out, AttentionItem{
-			Entity: q.serviceRef(rel.FromService), Service: string(rel.FromService), Label: from + " calls " + to, NextAction: editContract(),
+			Entity: q.serviceRef(rel.FromService), Service: string(rel.FromService), Label: from + " calls " + to, NextAction: editContract(), Provider: new(q.serviceRef(rel.ToService)),
 			Severity: severityWarning, Code: string(finding.CodeDependencyUndeclared), Category: categoryUndeclared,
 			Summary:  "Runtime call with no declared dependency",
 			Reason:   "observed calls from " + from + " to " + to + ", and no contract revision of " + from + " declares " + to,
@@ -1782,6 +1794,14 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		seen[[4]string{string(rel.FromService), rel.To, code, reason}] = true
 		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning,
 			Code: code, Category: category, Reason: reason}
+		if category == categoryOutOfRange {
+			item.Accepts, item.ProviderVersions = rel.Compatibility, providerVersions(q.snap, rel)
+			sort.Strings(item.ProviderVersions)
+			if p := q.snap.Services[rel.ToService]; p != nil {
+				ref := serviceEntityRef(p)
+				item.Provider = &ref
+			}
+		}
 		if category == categoryUnresolved {
 			item.Summary, item.NextStep = "Declared dependency is unresolved", "Publish or resolve the dependency"
 		} else {

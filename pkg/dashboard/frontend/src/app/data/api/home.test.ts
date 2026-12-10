@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { feedPage, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -119,6 +119,29 @@ describe('home data: sections', () => {
     expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
     expect(drillItems('held:orders', items)).toBeNull();
     expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });
+  });
+
+  // a service page's Dependencies fit mark (entity.ts keys lifecycle under deps) opens the lifecycle finding too, and a
+  // target's finding belongs to its parent service
+  it('opens a status strip dimension on every finding it folds, a target finding under its service', () => {
+    const lc = { category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', summary: 's', label: 'billing uses pg', reason: '', service: 'billing', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    const tg = { category: 'stale', severity: 'warning', code: 'STALE_EVIDENCE', summary: 's', label: 't', reason: '', entity: { key: 'c/prod/Deployment/billing', kind: 'target', label: 'prod / billing', parentService: 'billing', href: '' } } as never;
+    expect(drillItems('checks:billing:deps', [lc])?.items).toEqual([lc]);
+    expect(drillItems('checks:billing:runtime', [tg])?.items).toEqual([tg]);
+    expect(drillItems('checks:billing:lifecycle', [lc, tg])?.items).toEqual([lc]);
+  });
+
+  // an external system or a source is no service: its drill is keyed by kind and key and reads its findings that way
+  it('keys a finding on an entity that is no service by its kind and key', async () => {
+    const ext = { category: 'unowned', severity: 'info', code: 'UNOWNED_EXTERNAL', summary: 's', label: 'stripe: 2 services use it', reason: '', entity: { key: 'ext/stripe:api', kind: 'external', label: 'stripe', href: '' } } as never;
+    const svc = { category: 'unowned', severity: 'info', code: 'UNOWNED_SERVICE', summary: 's', label: 'stripe', reason: '', service: 'stripe', entity: { key: 'stripe', kind: 'service', label: 'stripe', href: '' } } as never;
+    expect(itemPk(ext)).toBe('ent:external:ext%2Fstripe%3Aapi');
+    expect(itemPk(svc)).toBe('checks:stripe:owner');
+    expect(drillItems(itemPk(ext), [ext, svc])).toMatchObject({ svc: 'stripe', items: [ext], ent: { kind: 'external', key: 'ext/stripe:api' } });
+    expect(drillItems('ent:external:', [ext])).toBeNull();
+    const spy = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
+    await drillEntAttention('external', 'ext/stripe:api');
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'external', key: 'ext/stripe:api' }));
   });
 
   it('opens the bare range alias on the first dependency outside its range, and reads its callers by service key', async () => {

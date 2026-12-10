@@ -23,6 +23,7 @@ describe('attentionCategoryLabel', () => {
     expect(attentionCategoryLabel('provisioning')).toBe('Resource provisioning');
     expect(attentionCategoryLabel('cluster')).toBe('Member cluster');
     expect(attentionCategoryLabel('adoption')).toBe('No CI connected');
+    expect(attentionCategoryLabel('vulnerability')).toBe('Open vulnerability');
     expect(backend).toContain('undeclared');
     expect(backend).toContain('readiness');
   });

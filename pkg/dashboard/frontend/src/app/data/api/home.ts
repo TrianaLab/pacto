@@ -13,6 +13,8 @@ import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ, complianceTone, detailHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
+import { DIM, itemPk, svcOf } from './findings.ts';
+export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 
@@ -236,15 +238,6 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
 
 // ── Problems and the drill ──
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
-// the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>)
-export const DIM: Record<string, [dim: string, label: string]> = {
-  'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'], health: ['health', 'Health'], 'out-of-range': ['deps', 'Dependencies in range'],
-  undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
-  stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
-  lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
-};
-const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
-export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
 // payoffText: why fixing it pays, in payoffOf words for the service, then the server's next step
 const PAYOFF: Record<string, (n: string) => string> = {
@@ -273,19 +266,32 @@ export function problemsOf(items: AttItem[]): Problem[] {
 // drillItems: the findings a drill key names, out of the attention list
 // (an undeclared call and a contract gap open the service's dependency and completeness findings)
 const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 'knowledge' };
-export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
+const STRIP: Record<string, string[]> = { deps: ['deps', 'lifecycle'], contract: ['contract', 'readiness'], runtime: ['runtime', 'evidence'] };
+export type DrillMatch = { svc: string; dim: string; label: string; items: AttItem[]; ent?: { kind: string; key: string } };
+export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
   const [type, s0, d0] = key.split(':');
+  // an entity that is no service (ent:<kind>:<key>): its own findings, by kind and key
+  if (type === 'ent') {
+    const k = s0 && d0 ? decodeURIComponent(d0) : '';
+    if (!k) return null;
+    const hit = items.filter((it) => it.entity?.kind === s0 && it.entity.key === k);
+    return { svc: hit[0]?.entity?.label || k, dim: '', label: 'its findings', items: hit, ent: { kind: s0, key: k } };
+  }
   // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
   if (!['checks', 'range', 'undecl', 'gap'].includes(type) || !svc) return null;
   const dim = DRILL_DIM[type] ?? d0;
-  const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
+  // a status strip's dimension folds several finding dimensions (entity.ts statusOf): its mark opens all of them
+  const dims = STRIP[dim ?? ''] ?? [dim];
+  const hit = items.filter((it) => svcOf(it) === svc && (!dim || dims.includes((DIM[it.category] ?? [it.category])[0])) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
 }
 // The drill reads its own service's attention, not the page's: a drill opened from a link can name a service outside the
 // page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>")
 // drill does; a target Pacto cannot read adds none.
+// drillEntAttention: the findings of an entity that is no service, read by its kind and key (fleet-attention kind/key)
+export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 export async function drillAttention(svc: string) {
   // a service in a domain is keyed <domain>/<name>: the name resolves to its key first
   const r = await resolve('service', svc).catch(() => null);
@@ -307,7 +313,7 @@ export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
 // (its impactLevel): the domain map and the delivery environments, each read once per snapshot
 export const drillDomains = () => cached('drill:dom', () => api.fleetMap({ groupBy: 'domain' }));
 export const drillStages = (svc: string) => readEnvironments({ service: svc });
-export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
+export const drillNeighborhood = (svc: string, kind = 'service') => cached(`drill:nb:${kind}:${svc}`, () => api.fleetNeighborhood({ kind: kind as never, key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index ──
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under its

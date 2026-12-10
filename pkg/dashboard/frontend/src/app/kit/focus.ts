@@ -29,3 +29,14 @@ export const wrap2 = (t0: unknown, px: number, cw: number): Lines => {
   const t = String(t0 ?? ''); if (fitW(t, cw) <= px) return [t]; const W2 = wrapAt(t, px, cw);
   return W2[1].endsWith('…') && FIT_FONT[cw === 8.6 ? 7.4 : 6.4] ? Object.assign(wrapAt(t, px, cw === 8.6 ? 7.4 : 6.4), { small: true }) : W2;
 };
+// Every line it takes, never cut: a drill's failing node keeps its whole cause (#600 M15o2); breaks at a space, else mid-word.
+export const wrapAll = (t0: unknown, px: number, cw: number): string[] => {
+  const out: string[] = []; let t = String(t0 ?? '').trim();
+  while (t && out.length < 12) {
+    if (fitW(t, cw) <= px) { out.push(t); break; }
+    let k = t.length - 1; while (k > 1 && fitW(t.slice(0, k), cw) > px) k--;
+    const cut = t.lastIndexOf(' ', k); const at = cut > 0 ? cut + 1 : k;
+    out.push(t.slice(0, at).trimEnd()); t = t.slice(at).trimStart();
+  }
+  return out;
+};

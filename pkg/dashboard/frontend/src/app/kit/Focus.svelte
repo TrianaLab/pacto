@@ -10,19 +10,21 @@
   // centre, the centre points at right nodes. Drawn in real pixels and laid out again when its width changes; under
   // 640 px it stacks (callers above, the subject, then what it reaches). A list longer than seven shows six and a
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
-  import { TONE, GL, fitTxt, fitW, wrap2 } from './focus.ts';
+  import { TONE, GL, fitTxt, fitW, wrap2, wrapAll } from './focus.ts';
   import { withQ, pathOf, detailHref } from './kit.ts';
   import { getContext } from 'svelte';
   import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
   import type { Scene } from '../iso/geo.ts';
-  let { spec, dp = [], width }: { spec: FocusSpec; dp?: string[]; width?: number } = $props();
+  // fit: the drawing takes the width its content needs (up to its box) and is centred, instead of spreading over the box;
+  // the default for every drawing (#600 M15o2), fit={false} spreads it over the box
+  let { spec, dp = [], width, fit = true }: { spec: FocusSpec; dp?: string[]; width?: number; fit?: boolean } = $props();
   // on a focused entity page the figure draws this spec in isometric (focusScene)
   const fig = getContext<{ offer: (x: { label: string; build: () => Scene }) => void } | undefined>('fig-iso');
   $effect(() => { const p = pathOf(); if (fig && ISO_DETAIL.test(p)) fig.offer({ label: `${spec.center.label} in context`, build: () => focusScene(spec, p.startsWith('/golden-paths/') ? 'golden-path' : p.startsWith('/people/') ? 'owner' : null) }); });
   const id = 'f' + ++focusSeq;
   let cw0 = $state(0);
-  const W = $derived(Math.max(280, width ?? cw0));
-  const narrow = $derived(W < 640);
+  const W0 = $derived(Math.max(280, width ?? cw0));
+  const narrow = $derived(W0 < 640);
   const WORD: Record<string, string> = { ok: 'fine', warn: 'warning', err: 'problem', unknown: 'unknown', inferred: 'inferred' };
   const SAY: Record<string, string> = { err: 'problem', warn: 'warning', unknown: 'unknown', ok: 'fine', inferred: 'inferred', reference: 'not judged' };
   const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `${a.length - 6} more`, sub: 'in the table view', tone: 'none', more: true }]) : a);
@@ -35,13 +37,30 @@
     | { k: 'node'; n: FocusNode; x: number; y: number; w: number; h: number; side: 'l' | 'r' }
     | { k: 'center'; x: number; y: number; w: number; h: number };
 
+  // a marked node's label lines and its height: every line of the label, then its code on a line of its own
+  const markLines = (n: FocusNode, w: number) => wrapAll(n.label, (GL[n.tone || 'none'] ? w - 40 : w - 20), 7.4);
+  const subLines = (n: FocusNode, w: number) => (n.sub ? wrapAll(n.sub, w - 18, 6.2) : []);
+  const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + subLines(n, w).length * 14 + (n.sub ? 8 : 0) + 12 : 0);
   const layout = $derived.by(() => {
-    const L = cap(spec.left || []), R = cap(spec.right || []); const out: Item[] = []; let H: number;
+    const L = cap(spec.left || []), R = cap(spec.right || []); const out: Item[] = []; let H: number; let W = W0;
     if (!narrow) {
       const need = Math.max(0, ...L.concat(R).map((n) => fitW(n.label, 7.4) / 2 + 52)); // wide enough that two lines hold the longest name, up to 30% of the width
-      const nw = Math.min(Math.max(250, Math.min(need, W * 0.3)), Math.max(170, W * 0.22, Math.min(need, W * 0.3))), cw = Math.min(260, Math.max(180, W * 0.22)), nh = 46, gp = 14, top = 26;
+      let nw = Math.min(Math.max(250, Math.min(need, W * 0.3)), Math.max(170, W * 0.22, Math.min(need, W * 0.3))), cw = Math.min(260, Math.max(180, W * 0.22)), nh = 46;
+      const gp = 14, top = 26;
+      // fit: every edge label keeps its whole slot between a node and the centre (the nodes give up width for it, down to
+      // 150 px), nodes are tall enough for two lines and a code, and the drawing is as wide as that and no wider
+      if (fit) {
+        const sides = (L.length ? 1 : 0) + (R.length ? 1 : 0), slot = Math.min(200, Math.max(72, ...L.concat(R).map((n) => fitW(n.edge?.label || '', 6.4) + 36)));
+        cw = 190; nh = 56; nw = Math.max(150, Math.min(nw, sides ? (W - cw) / sides - slot - 24 : nw));
+        // a marked (failing) node shows its code whole: the nodes widen to it, as far as the box allows
+        const codeW = Math.max(0, ...L.concat(R).filter((n) => n.mark && n.sub).map((n) => fitW(n.sub!, 6.2) + 28));
+        nw = Math.max(nw, Math.min(codeW, sides ? (W - cw) / sides - 96 : nw));
+        W = Math.min(W, cw + sides * (nw + slot + 24));
+      }
+      // a marked node wraps its whole label: every node of the drawing is as tall as the tallest one needs
+      nh = Math.max(nh, ...L.concat(R).map((n) => markH(n, nw)));
       let gp0: string | null = null, gx = 0; const gOff = L.map((n) => { if (n.grp && n.grp !== gp0) { gp0 = n.grp; gx += 22; } return gx; }); // revisions grouped: a heading above each group
-      const rows = Math.max(L.length, R.length, 2); H = top + Math.max(rows * (nh + gp), L.length * (nh + gp) + gx) + 8; const cx = (W - cw) / 2, ch = 78, cy = top + (H - top - ch) / 2;
+      const rows = Math.max(L.length, R.length, 2); H = top + Math.max(rows * (nh + gp), L.length * (nh + gp) + gx) + 8; const cx = fit && !L.length ? 0 : fit && !R.length ? W - cw : (W - cw) / 2, ch = 78, cy = top + (H - top - ch) / 2;
       const gapPx = cx - nw - 24;
       if (spec.lt) out.push({ k: 't', x: 0, y: 14, cls: 'fn-t', text: spec.lt });
       if (spec.rt) out.push({ k: 't', x: W, y: 14, end: true, cls: 'fn-t', text: spec.rt });
@@ -53,22 +72,24 @@
       R.forEach((n, i) => out.push({ k: 'node', n, x: W - nw, y: yL(i, R.length), w: nw, h: nh, side: 'r' }));
       out.push({ k: 'center', x: cx, y: cy, w: cw, h: ch });
     } else {
-      const nw = W - 28, nh = 44, gp = 10; let y = 0;
+      const nw = W - 28, gp = 10; let y = 0;
       if (spec.lt && L.length) { out.push({ k: 't', x: 28, y: 12, cls: 'fn-t', text: spec.lt }); y = 20; }
       const l0 = y; let pg: string | null = null;
       for (const n of L) {
         if (n.grp && n.grp !== pg) { pg = n.grp; out.push({ k: 't', x: 28, y: y + 12, cls: 'fn-t fn-gt', text: n.grp }); y += 20; }
+        const nh = Math.max(44, markH(n, nw));
         out.push({ k: 'rail', d: `M14,${y + nh / 2} H28`, stroke: TONE[n.edge?.tone || 'none'], arrow: false }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'l' }); y += nh + gp;
       }
       const cy = y + (L.length ? 10 : 0);
-      if (L.length) out.push({ k: 'rail', d: `M14,${l0 + nh / 2} V${cy + 30} H24`, stroke: 'var(--c-border-strong)', arrow: true });
+      if (L.length) out.push({ k: 'rail', d: `M14,${l0 + 22} V${cy + 30} H24`, stroke: 'var(--c-border-strong)', arrow: true });
       out.push({ k: 'center', x: 28, y: cy, w: nw, h: 60 });
       y = cy + 60 + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt }); y += 14; }
-      for (const n of R) { out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
-      if (R.length) out.push({ k: 'rail', d: `M14,${cy + 60} V${y - gp - nh / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
+      let lastH = 44;
+      for (const n of R) { const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
+      if (R.length) out.push({ k: 'rail', d: `M14,${cy + 60} V${y - gp - lastH / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
       H = y + 4;
     }
-    return { items: out, H };
+    return { items: out, H, W };
   });
 
   const said = (n: FocusNode, grp: boolean) => `${grp && n.grp ? n.grp + ', ' : ''}${n.label}${n.edge?.label ? ' (' + n.edge.label + ')' : ''}${n.tone && GL[n.tone] ? ', ' + SAY[n.tone] : ''}`;
@@ -80,14 +101,15 @@
 </script>
 
 
-<div class="focusd" data-focus={id} role="group" aria-label="{spec.center.label} in context" bind:clientWidth={cw0}><svg class="fsvg" width={W} height={layout.H} viewBox="0 0 {W} {layout.H}" aria-hidden="false">
+<div class="focusd" data-focus={id} role="group" aria-label="{spec.center.label} in context" bind:clientWidth={cw0}><svg class="fsvg" width={layout.W} height={layout.H} viewBox="0 0 {layout.W} {layout.H}" data-fit={fit ? '' : undefined} aria-hidden="false">
 <!-- a wrapped label's lines keep the space they broke at between them, so the label reads as one text (a key: value pair) -->
 {#snippet tsp(lines: string[], x: number, y: number, lh: number)}{#each lines as l, i (i)}{#if i}{' '}{/if}<tspan {x} y={y + i * lh}>{l}</tspan>{/each}{/snippet}
 
 {#snippet nodeInner(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
   {@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
-  {@const NL = wrap2(n.label, g ? w - 40 : w - 20, 7.4)}{@const two = NL.length > 1}
-  <rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? 13 : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? 42 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
+  {@const NL = n.mark ? Object.assign(markLines(n, w), { small: false }) : wrap2(n.label, g ? w - 40 : w - 20, 7.4)}{@const two = NL.length > 1}
+  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
+  {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>{/if}
 {/snippet}
 
 {#snippet node(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}

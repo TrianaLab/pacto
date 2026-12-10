@@ -5808,6 +5808,24 @@ export interface components {
             /** @description The values its list allows, at most 50; empty allows nothing */
             values: string[];
         };
+        "Fleet.AttentionAdvisory": {
+            /**
+             * Format: int64
+             * @description Signed unexpired exceptions in force on the revision, for other advisories
+             */
+            exceptions: number;
+            /** @description The version of the package that fixes it, empty when the scan names none */
+            fixedIn?: string;
+            id: string;
+            package: string;
+            /** @description The running revision of the service that carries it */
+            revision: string;
+            /** @enum {string} */
+            severity: "critical" | "high" | "medium" | "low" | "unknown";
+            version?: string;
+            /** @description Trusted VEX statements in force on the revision, by status */
+            vex: components["schemas"]["Vuln.VEXCounts"];
+        };
         "Fleet.AttentionCategoryCount": {
             category: string;
             /** Format: int64 */
@@ -11687,10 +11705,14 @@ export interface components {
             total: number;
         };
         ProductAttentionItem: {
+            /** @description The range of the provider the consumer's contract accepts, empty when it declares none */
+            accepts?: string;
+            /** @description The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision */
+            advisory?: components["schemas"]["Fleet.AttentionAdvisory"];
             /** @description The inferred service of an uncontracted caller, when Pacto sees its workload */
             caller?: components["schemas"]["ProductRef"];
             /** @enum {string} */
-            category: "non-compliant" | "invalid" | "cross-environment" | "health" | "provisioning" | "unknown" | "stale" | "unresolved" | "out-of-range" | "lifecycle" | "undeclared" | "golden-path" | "readiness" | "knowledge" | "unowned" | "cluster" | "adoption";
+            category: "non-compliant" | "invalid" | "cross-environment" | "health" | "provisioning" | "unknown" | "stale" | "unresolved" | "out-of-range" | "lifecycle" | "undeclared" | "golden-path" | "readiness" | "knowledge" | "unowned" | "cluster" | "adoption" | "vulnerability";
             /** @description The id of the readiness check a readiness item's drill opens: the first one that earns no full credit */
             check?: string;
             code: string;
@@ -11699,11 +11721,17 @@ export interface components {
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
+            /** @description The provider a dependency item names, by the key the fleet graph uses */
+            provider?: components["schemas"]["ProductRef"];
+            /** @description The versions of the provider the fleet holds that the range is checked against */
+            providerVersions?: string[] | null;
             reason: string;
             service?: string;
             /** @enum {string} */
             severity: "error" | "warning" | "info";
             source?: string;
+            /** @description The version of the successor the provider's lifecycle names, when Pacto resolves it */
+            successor?: string;
             summary: string;
         };
         ProductAttentionList: {

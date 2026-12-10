@@ -141,6 +141,7 @@ func TestEveryAdoptionAttentionCodeSetsNextAction(t *testing.T) {
 // action, each with the reason. Edit codes are in editCodes.
 var preAdoptionCodes = map[string]string{
 	"NON_COMPLIANT":                             "a person reads the findings",
+	CodeVulnerabilityOpen:                       "a dependency upgrade, a VEX statement or a signed exception answers it; no contract edit does",
 	"STALE_EVIDENCE":                            "the evidence source is refreshed, never the contract",
 	"UNRESOLVED_DEPENDENCY":                     "the dependency is published, which no contract edit does",
 	string(finding.CodeHealthFailing):           "the workload is fixed, never the contract",

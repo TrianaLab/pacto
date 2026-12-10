@@ -202,6 +202,7 @@ distinct:
   "api GET /api/fleet/affected?status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
   "api Fleet.CompletenessSection.section": "contract sections (runtime, readiness, ...), not gate types"
   "api Fleet.OverviewAdvisory.severity": "an advisory's severity band (critical, high, medium, low, unknown) on Home's security lens, not the settings threshold a gate compares it with"
+  "api Fleet.AttentionAdvisory.severity": "the severity band (critical, high, medium, low, unknown) of the advisory a vulnerability attention item reports, not the settings threshold a gate compares it with"
   "api Fleet.StatusPart.name": "the parts of an entity's status strip (contract, runtime, dependencies, health, readiness), not gate types"
   "api SegmentGate.type": "the gates the Delivery map draws on a ladder step (check, impact, readiness, vuln, person, verify, soak): the gate types beside the contract check, the vulnerability gate, a person, the verify gates and the soak window, not the gate-type enum of a policy block"
   "api Fleet.ConfigurationPortability.via": "what a configuration's reference names (an offering or an interface), not the block kind a person plans"

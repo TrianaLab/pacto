@@ -409,10 +409,10 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   test('[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows (home-08)', async ({ page }) => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
-    await expect(dr.locator('a.fn-drill').first()).toBeVisible({ timeout: 10000 });
+    await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
     const t = await dr.innerText();
     const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
-    const rows = await dr.locator('a.fn-drill').count();
+    const rows = await dr.locator('.focusd a.fn[href*="df="]').count();
     // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);

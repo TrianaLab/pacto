@@ -88,12 +88,13 @@ func productEvidencePreview(p fleet.EvidencePreview) ProductEvidencePreview {
 // ProductAttentionItem is a navigable attention row.
 type ProductAttentionItem struct {
 	fleet.AttentionItem
-	Entity ProductRef  `json:"entity"`
-	Caller *ProductRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	Entity   ProductRef  `json:"entity"`
+	Caller   *ProductRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	Provider *ProductRef `json:"provider,omitempty" doc:"The provider a dependency item names, by the key the fleet graph uses"`
 }
 
 func productAttentionItem(it fleet.AttentionItem) ProductAttentionItem {
-	return ProductAttentionItem{AttentionItem: it, Entity: Ref(it.Entity), Caller: RefPtr(it.Caller)}
+	return ProductAttentionItem{AttentionItem: it, Entity: Ref(it.Entity), Caller: RefPtr(it.Caller), Provider: RefPtr(it.Provider)}
 }
 
 // ProductAttentionPreview is a bounded preview of attention items.

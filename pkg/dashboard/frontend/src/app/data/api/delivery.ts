@@ -43,6 +43,8 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // the drill that explains a hold a finding causes (a gate that reads one), opened by Explain cause
+  drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
 };
@@ -310,6 +312,8 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
 // minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
 // the plan read and the fix.
 export type Blocked = { row: Row; p: DeliveryProgress };
+// the gates that judge a finding, and the drill dimension that explains it
+const GATE_DIM: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return blocked.flatMap(({ row: r, p }): Tok[] => {
@@ -317,9 +321,10 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const lad = ladders.find((l) => l.path.includes(r.environment)); const pi = lad ? lad.path.indexOf(r.environment) : -1;
     const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
     const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
+    const dim = GATE_DIM[v?.gate ?? ''];
     const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
     return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `held: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`,
+      you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, ...(dim ? { drill: `checks:${r.service}:${dim}` } : {}),
       pv: [['Why', v?.message || why.message], ['Impact', imp ? `${imp.result === 'Pass' ? '✓' : '?'} ${imp.message}` : 'not read: the plan judged no impact'], ['Fix', v?.gate === 'pacto.readiness' ? `finish the readiness claims${v.citation?.missing ? ` (${v.citation.missing})` : ''}, then it promotes` : why.fix || 'fix the cause, then it promotes']], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
