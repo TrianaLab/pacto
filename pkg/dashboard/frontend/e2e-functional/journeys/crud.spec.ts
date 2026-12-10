@@ -173,6 +173,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   };
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
     const d = await openOwner(page);
+    await expect(d, 'the one owner dialog').toContainText('Change owner');
     await d.locator('[data-owf="team"]').fill('platform-e2e');
     await d.locator('[data-owplan]').click();
     await planShows(d, 'platform-e2e');

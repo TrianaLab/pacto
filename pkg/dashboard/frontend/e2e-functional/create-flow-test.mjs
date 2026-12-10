@@ -1,5 +1,5 @@
 // create-flow-test on the real build (#600 M15c): the create-flow acceptance checks the real flow carries, read from the
-// page. One menu of goals; an offering from what Pacto found completable in at most six decisions through the one Declare
+// page. One menu of seven goals; an offering from what Pacto found completable in at most six decisions through the one Declare
 // dialog, with one version from the dialog to its plan; Continue resets scroll and
 // focus and says the step; the whole-draft prompt is the same on every step; a step holds at most 12 controls with its
 // first field and the summary rail in view; no jargon outside a fold; four steps on every goal; no refusal before
@@ -14,7 +14,7 @@ const p = await open(1440, 900);
 // a fresh page with no draft: a load (never a hash change on the same document), the drafts cleared, then a reload
 const fresh = async (h) => { await p.go(h); await p.evaluate(() => sessionStorage.clear()); await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${h}`, { timeout: 30000 }); await ENV.loaded(p, 30000).catch(() => {}); await p.waitForTimeout(400); };
 const step = (n) => p.waitForFunction((n) => document.querySelector('.cf-form')?.dataset.cfstep === String(n), n, { timeout: 15000 }).catch(() => {});
-const visible = (sel) => p.evaluate((s) => { const r = document.querySelector(s); if (!r) return ''; const c = r.cloneNode(true); c.querySelectorAll('details, pre, .ap, .visually-hidden, select option, datalist, .cf-code, .mono').forEach((x) => x.remove()); return c.innerText || c.textContent; }, sel);
+const visible = (sel) => p.evaluate((s) => { const r = document.querySelector(s); if (!r) return ''; const c = r.cloneNode(true); c.querySelectorAll('details, pre, .ap, .visually-hidden, select option, datalist, .cf-code, .mono, .cf-block').forEach((x) => x.remove()); return c.innerText || c.textContent; }, sel);
 const budget = () => p.evaluate(() => [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form a[href], .cf-form summary')].filter((el) => el.offsetParent !== null && !el.closest('.cf-cards') && !el.closest('.st-grp') && !(el.closest('details:not([open])') && el.tagName !== 'SUMMARY') && !el.closest('.ap')).length);
 const railIn = () => p.evaluate(() => { const r = (h) => [...document.querySelectorAll('.cf-p')].find((s) => s.querySelector('h2')?.textContent === h)?.getBoundingClientRect(); const a = r('Teams will see'), c = r('Checks'); return !!a && !!c && a.top >= 0 && c.bottom <= innerHeight; });
 const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form [role=tab]')].find((x) => x.offsetParent !== null); return !!el && el.getBoundingClientRect().top < innerHeight; });
@@ -25,7 +25,7 @@ await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
 await p.go('#/build/new'); const cards = await p.$$eval('.cf-goal', (L) => L.map((a) => [a.querySelector('b').textContent.trim(), a.querySelector('.more').textContent.trim()]));
-ok(cards.length === 6 && JSON.stringify(menu.slice(0, 6)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 6).every(([l]) => /^(Offer|Add|Control|Start|Let|Connect) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same six verb goals (${menu.map((m) => m[0]).join(', ')})`);
+ok(cards.length === 7 && JSON.stringify(menu.slice(0, 7)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 7).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same seven verb goals (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person
@@ -83,7 +83,7 @@ ok(rf, 'refusalSentenceFirst: a plain sentence, then the code, at the field');
 
 // unknownKindNotFallback
 await p.go('#/build/new?goal=nope'); const uk = await p.locator('#app').innerText();
-ok(/nothing called "nope"/.test(uk) && (await p.locator('.cf-goal').count()) === 6, 'unknownKindNotFallback: the goal chooser with a notice');
+ok(/nothing called "nope"/.test(uk) && (await p.locator('.cf-goal').count()) === 7, 'unknownKindNotFallback: the goal chooser with a notice');
 
 // p3: one gate, two rules, on its step
 await fresh('#/build/new?goal=gate&step=1'); await p.click('[data-cfnext="1"]'); await step(2);

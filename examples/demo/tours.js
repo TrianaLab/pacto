@@ -255,10 +255,11 @@
     title: "What would declaring it publish?",
     text: "You cannot sign for its owner here, so press Save draft: the draft joins Drafts, where a person who may update legacy-billing accepts it.",
     hash: BILLING + "?declare=1",
-    target: '[data-tour="declare-draft"]',
+    // Save draft until it is pressed, then the answer that replaces it
+    target: ['[data-tour="declare-draft"]', '[data-tour="declare-done"]'],
     wait: "Waiting for the draft to be saved.",
     hold: true,
-    gate: function () { var t = q("#toast"), d = q('[role="dialog"] [role="status"]'); if ((t && /Saved/.test(t.textContent)) || (d && /Saved/.test(d.textContent))) { draftSaved = true; } return draftSaved; },
+    gate: function () { var t = q("#toast"), d = q('[data-tour="declare-done"]'); if ((t && /Saved/.test(t.textContent)) || (d && /Saved/.test(d.textContent))) { draftSaved = true; } return draftSaved; },
     skip: function () { clickWhenReady('[data-tour="declare-draft"]'); }
   }, {
     title: "Who owns Stripe?",

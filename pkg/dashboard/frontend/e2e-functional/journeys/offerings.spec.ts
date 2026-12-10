@@ -118,7 +118,7 @@ test.describe('UC-GP-ACCEPT', () => {
     await open(page, '#/offerings?tab=golden-paths');
     await view(page).locator('[data-declare^="template:"]').first().click();
     const d = page.getByRole('dialog');
-    await d.locator('[data-declare-plan]').click();
+    // a golden path has nothing to fill in, so the dialog plans as it opens
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     const s = page.locator('#pacto-signin');
     await expect(s, 'the person signs in again before Pacto signs as them').toBeVisible({ timeout: 5000 });

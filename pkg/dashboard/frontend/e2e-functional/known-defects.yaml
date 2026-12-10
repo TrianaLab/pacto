@@ -50,7 +50,7 @@ asymmetry:
   # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
   - { spec: UC-AGENT-DRAFTS, asserts: 'Pending drafts', match: '^[a-z0-9@-]+ extra button:(Review and publish|Withdraw)( > .+)?$' }
   - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
-  - { spec: UC-DAY2-OP, asserts: 'one confirm (M15l services P17)', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
+  - { spec: UC-DAY2-OP, asserts: 'Withdraw request: done', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
   # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
   # M15l: Change owner is the one owner dialog of every kind with service.owner, on its page, its contract page, its team's

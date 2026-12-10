@@ -68,25 +68,26 @@
     if (!ans) return;
     stop = (await runSignedWrite(ans, { verb: 'declare', key: keep, keep: { version, owner, ...picked }, back: (i) => withQ(pathOf(), { declared: i }), draft: (i) => write('draft', i) })) ?? '';
   });
-  export function open() {
+  export function open() { show(true); }
+  function show(planNow: boolean) {
     version = '1.0.0'; owner = untrack(() => scope.teams[0] ?? ''); done = null; note = ''; reset();
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));
     openDialog({ kind: 'custom', label: title, body: dlg });
     // a kind with nothing to fill in the dialog (a golden path; a service, whose fields are picked on its page) plans at once
-    if (!untrack(() => takesVersion || takesOwner)) void plan();
+    if (planNow && !untrack(() => takesVersion || takesOwner)) void plan();
   }
   // a shared address opens the dialog; back from the signing login, the kept inputs are planned again and signed when the
-  // plan still matches
-  $effect(() => { if (auto) untrack(open); });
+  // plan still matches. Both open after the address change is handled: the frame closes any dialog on a hashchange, and
+  // an effect can run between that event's listeners (ponytail: a timeout, the frame's own listener is the ceiling).
+  $effect(() => { if (auto) setTimeout(open); });
   $effect(() => {
     const signed = q().get('declared');
     if (!signed) return;
     untrack(() => {
       try { if (!sessionStorage.getItem(keep(signed))) return; } catch { return; }
-      open();
-      void run(async () => {
+      setTimeout(() => { show(false); void run(async () => {
         stop = (await resumeSignedWrite<{ version: string; owner: string } & Picked>(signed, { verb: 'declare', key: keep, replan: async (k) => { ({ version, owner } = k); picked = { accept: k.accept, fromDraft: k.fromDraft ?? null, supersedes: k.supersedes ?? null }; const a = await api.fleetDeclare({ ...body(), intentDigest: signed }); ans = a; return a; }, sign: () => write('sign', signed) })) ?? '';
-      });
+      }); });
     });
   });
   const signs = $derived(ans?.signing.mode === 'fresh-login');
@@ -101,7 +102,7 @@
   {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={reset} autocomplete="off" spellcheck="false"></label>{/if}{#if takesOwner}<label class="fld"><span>Owner</span><input data-declf="owner" bind:value={owner} oninput={reset} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label>{/if}</div>{/if}
   {#if refusal}<p class="callout warn" role="alert">{#if refusal.code}<b class="mono">{refusal.code}</b> {/if}{refusal.message ?? ''}</p>{/if}
   {#if stop}<p class="callout warn" role="alert">{stop}</p>{/if}
-  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
+  {#if done}<p class="callout ok" role="status" data-tour="declare-done"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
   {:else if p}<h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
     {#if p.contract?.text}<details class="md"><summary>Code</summary><pre class="code">{p.contract.text}</pre></details>{/if}{/if}
   {#if ans?.command}<p class="more mono">{ans.command}</p>{/if}

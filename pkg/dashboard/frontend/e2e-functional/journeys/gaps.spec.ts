@@ -86,8 +86,8 @@ test.describe('UC-DECLARE', () => {
     await open(page, `#/services/${INF}`);
     { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
-    await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
-    await expect(ctl(page, 'Save draft')).toBeVisible();
+    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
+    await expect(view(page).locator('[data-tour="declare"] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
     { await ctl(page, 'Withdraw draft').click({ timeout: 3000 }); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
@@ -423,8 +423,8 @@ test.describe('UC-BUILD-WRITE', () => {
       await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
       const owner = d.locator('[data-declf="owner"]');
       if (await owner.count()) await owner.fill('payments');
-      const plan = d.locator('[data-declare-plan]');
-      if (await plan.count()) await plan.click({ timeout: 3000 });
+      // an offering takes its owner and version first; a golden path plans as the dialog opens
+      if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
       await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
       await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);

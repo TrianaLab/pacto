@@ -222,9 +222,10 @@ test.describe('UC-METRICS', () => {
 });
 
 // ---- Build: the offering create flow walked to its signed Publish ----
+// the four steps walk a running release Pacto wraps (what Pacto found is declared in the Declare dialog instead)
 async function offerTo(page: Page, step: number, owner?: string) {
   await open(page, '#/build/new?goal=offer&step=1');
-  await view(page).getByText('s3-bucket', { exact: true }).first().click();
+  await view(page).locator('[data-cfpick="run|postgres-legacy"]').click();
   for (let s = 2; s <= step; s++) {
     if (s === 4 && owner !== undefined) { await view(page).getByLabel(/^Owner/).fill(owner); await page.keyboard.press('Escape'); }
     // a step holds its Continue while what it checks is still being read (its fields read invalid until then): press again
@@ -242,20 +243,24 @@ test.describe('UC-BUILD-WRITE', () => {
     { for (const s of ['What Pacto writes', 'History']) await expect(view(page), `step 4 has ${s}`).toContainText(s, { timeout: 1000 }); }
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
-    // the Owner hint says a block published for the first time needs an owner: s3-bucket is new, so an empty owner is
+    // the Owner hint says a block published for the first time needs an owner: postgres-legacy is new, so an empty owner is
     // refused at the Owner field with the kernel's OwnerRequired before Review, never by Review and publish
     await offerTo(page, 3);
     // the owner check rests on whether the name is declared: wait for that answer, never race it
-    await expect(view(page).locator('.cf-form'), 'Pacto answered that xbucket is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
+    await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
     await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
     await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
-    await offerTo(page, 4, 'payments');
-    await view(page).getByRole('button', { name: /^Publish s3-bucket/ }).click();
+    // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
+    await open(page, '#/build/new?goal=offer&step=1');
+    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    const d = page.getByRole('dialog');
+    await d.locator('[data-declf="owner"]').fill('payments');
+    await d.locator('[data-declare-plan]').click();
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     const s = page.locator('#pacto-signin');
-    if (await s.isVisible({ timeout: 2000 }).catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(view(page).getByText(/s3-bucket 0\.1\.0 is in your teams' catalog/)).toBeVisible({ timeout: 10_000 });
-    await expect(view(page), 'written by digest').toContainText(/oci:\/\/\S+@sha256:[0-9a-f]{64}/);
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.getByRole('dialog').locator('[data-tour="declare-done"]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
   });
 });

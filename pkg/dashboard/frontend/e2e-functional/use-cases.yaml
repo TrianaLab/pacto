@@ -44,7 +44,7 @@ usecases:
     title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
     kind: write
     routes: [offerings, offering, offering-create]
-    actions: [Request (preview), Use in a service, Use an offering, See the contract change, Back, Details of]
+    actions: [Request, See the contract change, Back, Details of]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
@@ -55,7 +55,7 @@ usecases:
     title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
     kind: write
     routes: [offering-accept]
-    actions: [Declare, Plan it, Declare and sign, Close]
+    actions: [Declare, Plan it, Close]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
     cli: [pacto block plan, pacto block publish]
@@ -76,7 +76,7 @@ usecases:
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
     routes: [golden-paths, golden-path, golden-path-create]
-    actions: [Create service, Download zip, Use in a service, Copy, Retire golden path, Delete golden path]
+    actions: [Create a service, Download zip, Copy, Retire golden path, Delete golden path]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
@@ -278,7 +278,7 @@ usecases:
     title: Deprecate a service or delete one of its claims, with the impact shown first
     kind: write
     routes: [service, contract]
-    actions: [Deprecate service, Delete claim]
+    actions: [Deprecate service, Remove request]
     stories: [466]
   - id: UC-ASK-OWNER
     title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
