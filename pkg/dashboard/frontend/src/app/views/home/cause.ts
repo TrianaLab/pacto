@@ -75,7 +75,7 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   const l = e?.providerLifecycle;
   if (l) facts.push(['Deprecated since', l.deprecated], ...(l.sunset ? [['Sunset', l.sunset] as [string, string]] : []));
   const a = it.advisory;
-  if (a) facts.push(['Advisory', `${a.id}, ${a.severity}`], ['Package', `${a.package}${a.version ? ' ' + a.version : ''}`], ['Fixed in', a.fixedIn || 'no fixed version is published'], ['Revision', a.revision],
+  if (a) facts.push(['Advisory', `${a.id}, ${a.severity}${a.open > 1 ? `, the worst of ${a.open} open` : ''}`], ['Package', `${a.package}${a.version ? ' ' + a.version : ''}`], ['Fixed in', a.fixedIn || 'no fixed version is published'], ['Revision', a.revision],
     ['In force on the revision', `${plural(a.exceptions, 'exception')} and ${plural(vexSum(a.vex), 'VEX statement')}, none of them for ${a.id}`]);
   facts.push(['Seen by', it.source || 'not stated']);
   const names = [svcOf(it), it.provider?.label, it.entity?.label, it.caller?.label].filter((x): x is string => !!x);

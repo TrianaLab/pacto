@@ -5819,6 +5819,11 @@ export interface components {
             /** @description The version of the package that fixes it, empty when the scan names none */
             fixedIn?: string;
             id: string;
+            /**
+             * Format: int64
+             * @description Open advisories the service's running revisions carry; the item reports the worst of them
+             */
+            open: number;
             package: string;
             /** @description The running revision of the service that carries it */
             revision: string;

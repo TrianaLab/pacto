@@ -62,5 +62,9 @@ describe('causeOf', () => {
     expect(c.facts).toContainEqual(['In force on the revision', '2 exceptions and 1 VEX statement, none of them for CVE-1']);
     const nofix = causeOf({ ...(it as object), advisory: { ...(it as { advisory: object }).advisory, fixedIn: '' } } as never, []);
     expect(nofix.evidence!.right![0]).toMatchObject({ label: 'no fixed version', tone: 'unknown' });
+    // one item per service (#600 M15r): it reports the worst advisory and how many are open
+    expect(c.facts).toContainEqual(['Advisory', 'CVE-1, high']);
+    const many = causeOf({ ...(it as object), advisory: { ...(it as { advisory: object }).advisory, open: 4 } } as never, []);
+    expect(many.facts).toContainEqual(['Advisory', 'CVE-1, high, the worst of 4 open']);
   });
 });
