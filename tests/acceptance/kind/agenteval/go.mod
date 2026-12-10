@@ -3,7 +3,7 @@
 // test or release. It runs once, locally (README.md); no pipeline builds it.
 module github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.17.0
