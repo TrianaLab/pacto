@@ -84,29 +84,10 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 			if err != nil {
 				return err
 			}
-			if route == "refusals" && agentPromptAsked(cmd) {
-				asks, err := refusalAsks(body)
-				if err != nil {
-					return err
-				}
-				return printAgentPrompts(cmd, asks)
-			}
-			// ponytail: JSON for every format; a table per view when people ask for one.
-			return printJSON(cmd, json.RawMessage(body))
+			return printDeliveryView(cmd, route, body)
 		},
 	}
-	if help, ok := memberViews[route]; ok {
-		cmd.Flags().String("registry", "", help)
-	}
-	if pactomcp.DeliveryReadPaged(route) {
-		addPageFlags(cmd)
-	}
-	if route == "refusals" {
-		addAgentPromptFlag(cmd)
-	}
-	if positionalService[route] {
-		cmd.Use, cmd.Args = route+" [service]", cobra.MaximumNArgs(1)
-	}
+	addViewFlags(cmd, route)
 	for _, p := range params {
 		help := p.Description
 		if len(p.Enum) > 0 {
@@ -158,4 +139,36 @@ func viewQuery(cmd *cobra.Command, params []pactomcp.DeliveryReadParam) url.Valu
 		}
 	}
 	return q
+}
+
+// addViewFlags adds the flags only some views take: --registry on a member
+// view, the page flags on a paged one, --agent-prompt on refusals, and the
+// optional service argument.
+func addViewFlags(cmd *cobra.Command, route string) {
+	if help, ok := memberViews[route]; ok {
+		cmd.Flags().String("registry", "", help)
+	}
+	if pactomcp.DeliveryReadPaged(route) {
+		addPageFlags(cmd)
+	}
+	if route == "refusals" {
+		addAgentPromptFlag(cmd)
+	}
+	if positionalService[route] {
+		cmd.Use, cmd.Args = route+" [service]", cobra.MaximumNArgs(1)
+	}
+}
+
+// printDeliveryView prints a view's body, or with --agent-prompt on the
+// refusals view the prompts for its refusals.
+func printDeliveryView(cmd *cobra.Command, route string, body []byte) error {
+	if route == "refusals" && agentPromptAsked(cmd) {
+		asks, err := refusalAsks(body)
+		if err != nil {
+			return err
+		}
+		return printAgentPrompts(cmd, asks)
+	}
+	// ponytail: JSON for every format; a table per view when people ask for one.
+	return printJSON(cmd, json.RawMessage(body))
 }
