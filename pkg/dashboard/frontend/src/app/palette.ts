@@ -1,7 +1,7 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
 
-export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']]];
+export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Stages', ['Stage']], ['Repositories', ['Repository']], ['Advisories', ['Advisory']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the

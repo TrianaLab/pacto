@@ -26,8 +26,8 @@ describe('ops helpers', () => {
   it('names a data source event and links it to its source page', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
-    expect(kindWord('application/vnd.openvex+json')).toBe('VEX');
-    expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX recorded', 'published', 'stored']);
+    expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
+    expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX statement recorded', 'published', 'stored']);
     expect(actGroup('vexAttached')).toBe('pub');
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
     // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
@@ -136,6 +136,18 @@ describe('Audit log', async () => {
     flushSync();
     expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
+  });
+
+  it('names an action in the filter and its chips as the rows name it, never by its id (M15l)', () => {
+    location.hash = '#/audit?act=vexAttached';
+    const w = { ...page([ev({ action: 'vexAttached', kind: 'application/vnd.openvex+json' })]), facets: { registries: [], kinds: [], actions: [{ value: 'vexAttached', count: 1 }], actors: [], objects: [], verdicts: [] } };
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?act=vexAttached') } });
+    flushSync();
+    const filt = document.querySelector('[data-lbx="af-act"]')!.textContent ?? '';
+    expect(filt).toContain('VEX statement recorded');
+    expect(filt).not.toContain('vexAttached');
+    expect(document.querySelector('.lbx-chips')!.textContent).toContain('action: VEX statement recorded');
+    location.hash = '';
   });
 
   it('draws a dangling referrer as a break in its chain, in words', () => {

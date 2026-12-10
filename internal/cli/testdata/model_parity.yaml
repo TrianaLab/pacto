@@ -904,14 +904,14 @@ crud:
       mcp: pacto_fleet_affected
       cli: fleet affected
       dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: "Exceptions in force"}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: the exceptions in force name their last day, signer and reason"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: the exceptions in force name when they expire, their signer and reason"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # a record is immutable: the newest record per service, version and id wins, so Change until plans a newer one
+      # a record is immutable: the newest record per service, version and id wins, so Change expiry plans a newer one
       dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: data-excedit}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Change until plans a newer record that supersedes the exception"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Change expiry plans a newer record that supersedes the exception"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -927,9 +927,9 @@ crud:
       api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
       mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
       cli: ci scan
-      # Record a VEX statement downloads the OpenVEX document for the vex/ folder; pacto ci scan attaches it signed
+      # Download a VEX document saves the OpenVEX document for the vex/ folder; pacto ci scan attaches it signed
       dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexdl}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Record a VEX statement downloads the vex/ document pacto ci scan attaches"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Download a VEX document saves the vex/ document pacto ci scan attaches"
     read:
       api: fleet-affected
       mcp: pacto_fleet_affected
@@ -940,16 +940,16 @@ crud:
       api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
       mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
       cli: ci scan
-      # the newest trusted statement wins (pkg/vuln cover): Change status downloads a newer one that supersedes the last
+      # the newest trusted statement wins (pkg/vuln cover): Download a new status saves a newer one that supersedes the last
       dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexedit}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Change status downloads a newer statement that supersedes the last"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Download a new status saves a newer statement that supersedes the last"
     delete:
       api: "n/a: a VEX statement is a file in the contract directory's vex/ folder; the dashboard writes no file and attaches nothing"
       mcp: "n/a: an agent writes the vex/ document with its own file tools; pacto ci scan attaches it signed from CI"
       cli: ci scan
       as: "supersede: a newer statement with status affected or under_investigation ends the last one"
       dashboard: {route: "#/vulnerabilities/<id>?do=vex", file: views/arrives/VexForm.svelte, marker: data-vexwd}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Withdraw downloads a statement under investigation that ends the last"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] edge: Download a withdrawal saves a statement under investigation that ends the last"
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"

@@ -343,7 +343,7 @@ test.describe('UC-SECURITY-LENS', () => {
     await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
     await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
-    await navigates(page, () => view(page).getByRole('link', { name: 'Record a VEX statement' }).first().click({ timeout: 3000 }));
+    await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
     await navigates(page, () => view(page).getByRole('link', { name: /^Add an / }).first().click({ timeout: 3000 }));
     await open(page, CVE);

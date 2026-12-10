@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The VEX statement's create, read, update and delete (#600 M15b), inside Record a VEX statement on the advisory's
+  // The VEX statement's create, read, update and delete (#600 M15b), inside Download a VEX document on the advisory's
   // page. Each revision fleet-affected reads a trusted statement for lists its status and justification. Pacto writes no
-  // file and signs nothing here: Record, Change status and Withdraw each download one OpenVEX document for the contract
+  // file and signs nothing here, and every button says so (#600 M15l): Download a VEX document, Download a new status and
+  // Download a withdrawal each download one OpenVEX document for the contract
   // directory's vex/ folder, and pacto ci scan (or the next pacto ci --publish) attaches it to the image signed. The
   // newest trusted statement wins, so a newer one supersedes the last and a withdrawal is a newer statement whose status
   // is affected or under_investigation. The product is the package, never a digest: the document speaks about the image
@@ -34,8 +35,8 @@
 </script>
 
 <h3 class="h4">VEX statements in force <span class="more">{stated.length}</span></h3>
-<ul class="rows" aria-label="VEX statements in force">{#each stated as it (it.service + revOf(it))}<li data-vexrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">{it.vex?.status}</span><span class="s">{it.vex?.justification || 'no justification'}</span><span class="actions"><button type="button" class="btn sm" data-vexedit={it.service} onclick={() => start('update', it)}>Change status</button><button type="button" class="btn sm" data-vexwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No trusted VEX statement speaks about {id} here.</span></li>{/each}</ul>
-<h3 class="h4">{mode === 'add' ? 'Record a statement' : mode === 'update' ? `Change the status on ${target?.service}` : `Withdraw the statement on ${target?.service}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Record one instead</button>{/if}</h3>
+<ul class="rows" aria-label="VEX statements in force">{#each stated as it (it.service + revOf(it))}<li data-vexrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">{it.vex?.status}</span><span class="s">{it.vex?.justification || 'no justification'}</span><span class="actions"><button type="button" class="btn sm" data-vexedit={it.service} onclick={() => start('update', it)}>Download a new status</button><button type="button" class="btn sm" data-vexwd={it.service} onclick={() => start('withdraw', it)}>Download a withdrawal</button></span></li>{:else}<li><span class="t1">No trusted VEX statement speaks about {id} here.</span></li>{/each}</ul>
+<h3 class="h4">{mode === 'add' ? 'Download a VEX document' : mode === 'update' ? `A new status for ${target?.service}` : `A withdrawal for ${target?.service}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Download a new one instead</button>{/if}</h3>
 <div class="form" data-vexform={mode}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-vexsvc="1" bind:value={svc} onchange={() => (saved = '')}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
   <label class="fld"><span>Status</span><select data-vexstatus="1" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{s}</option>{/each}</select></label>

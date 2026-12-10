@@ -70,3 +70,20 @@ describe('a gate on a step', () => {
     expect(dlg.textContent).toContain('no gate block sets it');
   });
 });
+
+// #600 M15l: a change held at the vulnerability gate links each advisory its refusal names to that advisory's exceptions
+describe('the vulnerability gate verdicts', () => {
+  it('link each advisory a refusal names to its exception drawer', async () => {
+    const { default: GateDialog } = await import('./GateDialog.svelte');
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
+    const r = { id: 'prod', name: 'prod', source: '', prov: 'declared', ups: [], envs: [], ladders: [] };
+    const tok = { id: 't', svc: 'pay', ver: '1.0.0', st: 'held', why: '1 vulnerabilities at or above high: CVE-2026-48213', k: 0, at: 'c', from: null, lad: '', pi: 0, you: false, key: 'held:pay', href: '' };
+    const X = { rungs: [r], ladders: [], toks: [tok], flat: false };
+    apps.push(mount(GateDialog, { target: document.body, props: { X: X as never, g: { type: 'vuln', label: 'vulnerabilities', state: 'holding', rule: 'No open vulnerability at or above high in a signed scan no older than 168h', stages: 1 }, r: r as never } }));
+    await settle();
+    const a = document.querySelector<HTMLAnchorElement>('[data-gexc="CVE-2026-48213"]')!;
+    expect(a.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-48213?do=exception');
+    expect(a.textContent).toBe('CVE-2026-48213: add an exception');
+  });
+});

@@ -336,6 +336,42 @@ describe('the arrives-with routes (M10)', () => {
     expect(h).toContain('Pacto could not read the catalog: its offerings are unknown, not none.');
   });
 
+  // #600 M15l: the advisory page's security words and flows, one per finding of the product audit's security group
+  it('says the VEX statement is a download, shows the exception on the revision and keeps one CLI line and one Audit log link', () => {
+    const draw = (hash: string, data: object = {}) => { location.hash = hash; const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const b = document.body.cloneNode(true) as HTMLElement; unmount(app); document.body.innerHTML = ''; location.hash = ''; return b; };
+    const exc = { until: '2026-12-20', signer: 'ana@acme.io', reason: 'not reachable' };
+    const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 2, notAffected: 0, underInvestigation: 0, unknown: 0, notFound: 0, services: 2, owners: 1, consumers: 0 }, items: [
+      { service: 'pay', serviceKey: 'service:pay', revision: { key: 'pay@1', version: '1.0.0' }, status: 'affected', coveredBy: 'exception', exception: exc, severity: 'critical', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'payments', consumers: { items: [], total: 0 } },
+      { service: 'web', serviceKey: 'service:web', revision: { key: 'web@1', version: '2.0.0' }, status: 'affected', severity: 'critical', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'payments', consumers: { items: [], total: 0 } }] };
+    const aud = { page: { events: [], total: 0, hidden: 0, registries: [], facets: {}, buckets: [], completeness: 'complete' }, objs: ['pay', 'web'], label: 'CVE-1' };
+    const page = draw('#/vulnerabilities/CVE-1', { adv, gates: null, aud });
+    const t = page.textContent ?? '';
+    // P1: the VEX action says it downloads a document; P5: one noun and one date word
+    expect(t).toContain('Download a VEX document');
+    expect(t).not.toContain('Record a VEX statement');
+    expect(t).toContain('covered by an exception, expires 2026-12-20');
+    // P10: one Open in Audit log on the page, the section's, which keeps every event about the services (exceptions too)
+    const links = [...page.querySelectorAll('a')].filter((a) => a.textContent === 'Open in Audit log');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#/audit?obj=pay%2Cweb']);
+    expect(page.querySelector('[id=v-act]')!.parentElement!.textContent).not.toContain('Open in Audit log');
+    // P6: the revision drawer shows the exception and opens its drawer on that exception
+    const fit = draw('#/vulnerabilities/CVE-1?focus=svc:pay', { adv, gates: null, aud });
+    expect(fit.querySelector('[data-fitexc]')!.textContent).toContain('expires 2026-12-20, signed by ana@acme.io · not reachable');
+    expect([...fit.querySelectorAll('[data-fitexc] a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Change expiry', '#/vulnerabilities/CVE-1?do=exception&exc=update%3Apay'], ['Withdraw', '#/vulnerabilities/CVE-1?do=exception&exc=withdraw%3Apay']]);
+    // P13: the exception drawer prints the form's one CLI line; P6: ?exc= opens the form on that exception; P5: expires
+    const d = draw('#/vulnerabilities/CVE-1?do=exception&exc=update:pay', { adv, gates: null, aud });
+    const drawer = d.querySelector('.drawer') ?? d;
+    expect([...drawer.querySelectorAll('.mono')].filter((x) => /pacto block plan/.test(x.textContent ?? ''))).toHaveLength(1);
+    expect(drawer.querySelector('[data-excform]')!.getAttribute('data-excform')).toBe('update');
+    expect(drawer.textContent).toContain('Change the expiry on pay');
+    expect(drawer.textContent).toContain('Expires (at most 30 days ahead)');
+    expect(drawer.textContent).toContain('expires 2026-12-20');
+    // P1: each VEX button says it downloads
+    const v = draw('#/vulnerabilities/CVE-1?do=vex', { adv: { ...adv, items: adv.items.map((it) => ({ ...it, vex: { status: 'notAffected', justification: 'component_not_present' } })) }, gates: null, aud });
+    expect([...v.querySelectorAll('[data-vexedit],[data-vexwd],[data-vexdl]')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Download a new status', 'Download a withdrawal']));
+    expect(v.textContent).toContain('Nothing changes until that scan runs');
+  });
+
   const CAT = { offerings: [{ n: 'xbucket', key: 'offering:xbucket', v: '', prov: 'inferred', pub: 'crossplane', src: 'xbuckets.acme.io', xrd: true, fixed: [], tune: [{ k: 'class', kind: 'enum', vals: ['s', 'm'] }], life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: 'ghcr.io/acme/xbucket@sha256:aa' }],
     offTotal: 1, inferredOff: 1, golden: [{ n: 'springboot', key: 'template:default/springboot', v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true }], gpTotal: 1, asOf: meta.asOf, partial: false, limits: [] };
 

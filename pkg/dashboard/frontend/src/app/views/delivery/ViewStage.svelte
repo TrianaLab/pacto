@@ -28,6 +28,7 @@
   import { copyText } from '../../ui.svelte.ts';
   import { G, plural, detailHref, pageParam } from '../../kit/kit.ts';
   import { levelWords, outcomeTone } from '../../data/api/delivery.ts';
+  import { advIds } from '../../kit/vocab.ts';
   import type { StageM, Promo } from '../../data/api/delivery.ts';
   import { stagesScene } from '../../iso/scenes.ts';
   import type { ServiceModel } from '../../data/api/entity.ts';
@@ -38,12 +39,14 @@
     right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
   const per = 20;
   const pg = $derived(pageParam('shp', Math.ceil(S.hist.length / per), route.query));
+  // the advisories a vulnerability gate holds this Stage on (#600 M15l), named by its refusal; each opens its exceptions
+  const held = $derived(advIds(S.targets.map((t) => t.sub).join(' ')));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
 <Crumb parts={[['Delivery', '#/delivery'], ['Stages', '#/delivery/stages'], [`${S.svc} / ${S.env}`]]} />
 <PageHeader title="{S.svc} → {S.env}" asOf={S.asOf} code={S.code}>{#snippet sub()}{S.running ? `running ${S.running}` : ''}{/snippet}</PageHeader>
-<p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
+<p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p>{#if held.length}<p class="more" data-stexc>Held by {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}<div class="ap-row"><AgentPrompt {spec} /></div>
 {#if S.budget}<p class="more" data-budget>Error budget: {S.budget}</p>{/if}
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 {#if S.targets.length}<section class="sec" id="st-auto" data-tour="stage-autonomy" aria-labelledby="st-auto-h"><h2 id="st-auto-h" class="h4">Autonomy <span class="more">how far each Stage goes with no person</span></h2><ul class="rows">{#each S.targets as t (t.ns + t.stage)}<li><span class="t1">{t.stage}</span><span class="s">{t.level ? levelWords(t.level) : 'unknown: Pacto could not read its level'}</span><span class="actions">{#if t.up}<button type="button" class="btn sm" data-act={t.up}>Raise to {levelWords(t.up.slice(t.up.lastIndexOf(':') + 1))}</button>{/if}{#if t.down}<button type="button" class="btn sm" data-act={t.down}>Lower to {levelWords(t.down.slice(t.down.lastIndexOf(':') + 1))}</button>{/if}</span></li>{/each}</ul></section>{/if}

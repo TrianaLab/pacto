@@ -1358,7 +1358,7 @@ routes:
       - 'Agent prompt: …'
       - '{ } Code'
       - Plan the upgrade
-      - Record a VEX statement
+      - Download a VEX document
       - Add an exception
       - Previous page
       - Next page

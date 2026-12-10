@@ -323,6 +323,19 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
     .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: [r.version, r.cluster].filter(Boolean).join(' · '), h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
+// The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
+// overview names (cached per snapshot), and a typed CVE or GHSA id the overview does not name still opens its page, which
+// says who it affects or that no signed SBOM carries it.
+export async function advisoryItems(text: string): Promise<PaletteItem[]> {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const ov = await cached('home:overview', () => api.fleetOverview()).catch(() => null);
+  const href = (id: string) => '#/vulnerabilities/' + encodeURIComponent(id);
+  const hits = (ov?.security?.advisories ?? []).map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
+    .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || (x.s ?? '').toLowerCase().includes(w))).slice(0, 20);
+  const t = text.trim();
+  const typed = /^cve-\d{4}-\d{4,}$/i.test(t) ? t.toUpperCase() : /^ghsa(-[0-9a-z]{4}){3}$/i.test(t) ? 'GHSA' + t.slice(4).toLowerCase() : '';
+  return typed && !hits.some((x) => x.t === typed) ? [{ k: 'Advisory', t: typed, s: 'open the advisory', h: href(typed) }, ...hits] : hits;
+}
 export function installPalette(wait = 200) {
   palette.items = [...PAL_ACTIONS];
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
@@ -332,8 +345,8 @@ export function installPalette(wait = 200) {
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
     palT = setTimeout(async () => {
-      const [ents, stages] = s.length < 2 ? [[], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s)]);
-      const hits = [...ents, ...stages];
+      const [ents, stages, advs] = s.length < 2 ? [[], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s)]);
+      const hits = [...ents, ...stages, ...advs];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

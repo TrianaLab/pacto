@@ -19,7 +19,7 @@
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
-  import { zoomUnder, zoomOutKey, AUD_SIGS, audFile, audIso, kindWord, type AuditPage, type AuditEvent } from './ops.ts';
+  import { zoomUnder, zoomOutKey, AUD_SIGS, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
   let { page, wide, ev, route }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route } = $props();
@@ -62,7 +62,7 @@
   let saved = $state(readSaved());
   function save() {
     const R = AUD_RANGES.find((r) => r[0] === range);
-    const n = [...sel('act'), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
+    const n = [...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
     const h = withQ('#/audit', { focus: '', ap: '' });
     const was = saved.find((v) => v.n === n);
     const put = () => { keep([{ n, h }].concat(saved.filter((v) => v.n !== n)).slice(0, 6)); toast(was ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`); };
@@ -117,12 +117,12 @@
 <div class="aud-f" role="search" aria-label="Filter the audit log">
   <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
   <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F.kinds, kindWord)]]} />
-  <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F.actions)]]} />
+  <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F.actions, actWord)]]} />
   <Lbx id="af-actor" key="actor" label="Actor" multi ph="Find a person, agent or CI identity" groups={actors} />
   <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F.objects)]]} />
   <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />
   <Lbx id="af-time" key="range" label="Time" all="All" ph="Find a range" sel={range ? [range] : []} sum={timeSum} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
   {#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}
-  <label class="fld aud-q"><span><Term k="digest" /> or name@version</span><input type="search" data-f="q" value={p.get('q') || ''} placeholder="sha256:…" autocomplete="off" spellcheck="false" onchange={(e) => setF('q', e.currentTarget.value.trim())}></label></div><LbxChips items={[['reg', 'registry'], ['type', 'object', kindWord], ['act', 'action'], ['actor', 'actor'], ['obj', 'service or block'], ['sig', 'signature'], ['env', 'environment']]} />
+  <label class="fld aud-q"><span><Term k="digest" /> or name@version</span><input type="search" data-f="q" value={p.get('q') || ''} placeholder="sha256:…" autocomplete="off" spellcheck="false" onchange={(e) => setF('q', e.currentTarget.value.trim())}></label></div><LbxChips items={[['reg', 'registry'], ['type', 'object', kindWord], ['act', 'action', actWord], ['actor', 'actor'], ['obj', 'service or block'], ['sig', 'signature'], ['env', 'environment']]} />
 <div class="aud-x"><span class="aud-xb"><b>Export {unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters above. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div><nav class="tabs aud-v" aria-label="Show the events as"><a href={wq('#/audit', { view: '', focus: '', cp: '' })} aria-current={chainV ? undefined : 'page'}>Stream</a><a href={wq('#/audit', { view: 'chain', focus: '', ap: '' })} aria-current={chainV ? 'page' : undefined}>Chain</a></nav>{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

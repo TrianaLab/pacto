@@ -160,7 +160,7 @@ describe('Home', () => {
 
   it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
-    const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'] };
+    const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'], exceptions: [] };
     const rows = () => [...document.querySelectorAll('#ov-needs li.prob-row .pt a')].map((a) => a.textContent);
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, sec });
     expect(rows()).toEqual(['orders']);

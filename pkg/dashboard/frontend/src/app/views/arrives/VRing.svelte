@@ -21,7 +21,7 @@
   const ang = $derived(R.map((_, i) => -Math.PI / 2 + i * step));
   const P = (t: number, rx: number, ry: number): [number, number] => [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry];
   const nw = $derived(Math.min(260, Math.max(196, Math.ceil(Math.max(0, ...R.map((h) => tw((GL[tone(h)] ? GL[tone(h)] + ' ' : '') + nm(h), `600 13px ${sans()}`)))) + 30)));
-  const l2 = (h: RingHit) => (h.st === 'unknown' ? `${h.why}: Unknown, never safe` : `${h.ver}${h.st === 'notAffected' ? ' · VEX not affected' : h.exc ? ' · an exception covers it' : ''}`);
+  const l2 = (h: RingHit) => (h.st === 'unknown' ? `${h.why}: Unknown, never safe` : `${h.ver}${h.st === 'notAffected' ? ' · VEX not affected' : h.exc ? ' · covered by an exception' : ''}`);
   const l3 = (h: RingHit) => `${h.where === 'none' ? 'not deployed' : h.on} · ${h.owner}`;
   // the reach: who calls each revision, as dots on the outer ring around it (one row up to 16, then two)
   const blast = $derived(R.map((h, i) => {

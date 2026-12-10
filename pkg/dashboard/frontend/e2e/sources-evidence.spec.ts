@@ -12,6 +12,8 @@ test('Data sources counts the revisions with signed evidence and the Unknown one
   // the overview's evidence tally, read once per snapshot: no per-advisory probe over every revision
   const { evidence: e } = await api(page, '/api/fleet/overview');
   await expect(s).toContainText(`${e.scanned.toLocaleString('en-US')} of ${e.revisions.toLocaleString('en-US')}`);
-  await expect(s).toContainText(`${e.unknownByReason.noSbom} noSbom`);
+  // #600 M15l: the reason in words, as every other page says it, each count opening the Security lens
+  await expect(s.locator('[data-srcunk="noSbom"]')).toHaveText(`${e.unknownByReason.noSbom.toLocaleString('en-US')} no SBOM`);
+  await expect(s.locator('[data-srcunk="noSbom"]')).toHaveAttribute('href', '#/?show=all&lens=security');
   noErrors(errs);
 });
