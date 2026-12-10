@@ -18,6 +18,16 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 const field = (page: Page, label: string) => dialog(page).getByLabel(label).filter({ visible: true }).first();
 
 test.describe('UC-PROMOTE', () => {
+  test('[UC-PROMOTE] happy: a decision waiting for you opens the Stage it is about, from Home and from Delivery', async ({ page }) => {
+    for (const hash of ['#/?group=team', '#/delivery']) {
+      await open(page, hash);
+      const stage = view(page).getByTitle('Open the Stage this decision is about').first();
+      await expect(stage, `${hash} links a decision to its Stage`).toHaveAttribute('href', /^#\/stages\/[^/]+\/[^/]+/, { timeout: 10_000 });
+      await stage.click();
+      await expect(page).toHaveURL(/#\/stages\/[^/]+\/[^/]+/);
+      await expect(view(page).locator('h1')).toBeVisible();
+    }
+  });
   test('[UC-PROMOTE] happy: the ladders draw their environments in order and a promotion shows its plan first', async ({ page }) => {
     await open(page, '#/delivery');
     await expect(view(page)).toContainText('Environments in promotion order');

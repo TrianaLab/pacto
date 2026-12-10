@@ -57,6 +57,11 @@ asymmetry:
   # a Stage's History counts the promotions that failed or were refused; a rollback is the version it put back, not a failure
   - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# change up to [*#] · # failed or refused?|copy button:History# promotions up to [*#] · # refused or rolle => button:History# change up to [*#] · # failed or refused?)$' }
   - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
+  # a decision waiting for a person links to the Stage it is about, on Home and on Delivery
+  - { spec: UC-PROMOTE, asserts: 'Open the Stage this decision is about', match: '^[a-z0-9-]+ extra link:Open the Stage this decision is about$' }
+  # an environment opens the one environment panel (#600 M15i): its live state and its definition, in place of the
+  # environment's former why dialog
+  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^[a-z0-9-]+ (missing|extra) button:(Temporary|Why <env> <env>\?) > (button:(Why\?|Definition|Live state)|text:Find a target or environment in <env>|opens-heading:.+)$' }
   # a Stage page carries the same governed day-2 Operations group as its service (the guided tour promotes from it)
   - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)( > .+)?$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
