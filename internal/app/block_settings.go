@@ -159,7 +159,27 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		}
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
+	p.laddersUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// laddersUsed appends LadderInUse for each ladder of was that next drops
+// while a service still follows it (blockUses over the installed map); an
+// unreadable answer is never "not in use".
+func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	for _, l := range was.Ladders {
+		if slices.ContainsFunc(next.Ladders, func(n block.MapLadder) bool { return n.Name == l.Name }) {
+			continue
+		}
+		at := "ladders." + l.Name
+		uses, err := p.uses(ctx, block.KindLadder, block.Ref{Repo: path.Join(registry, l.Name)})
+		switch {
+		case err != nil:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "who follows ladder "+l.Name+" could not be read ("+refusal.Cause(ctx, err)+"), so it stays"))
+		case len(uses) > 0:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+		}
+	}
 }
 
 // Publish signs the platform map as the caller (a person: every key of the

@@ -453,24 +453,24 @@ rows:
   - name: ladder in use
     kinds: [ladder]
     fixture: ""
-    input: "deleting a ladder a Stage promotes along"
+    input: "deleting the platform map, or a plan that drops ladder data from it, while a service the map's assignments place on data still follows it"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 511-S9"
-    publish: "pending: 511-S9"
+    plan: LadderInUse
+    publish: LadderInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
   - name: placement in use
     kinds: [placement]
     fixture: ""
-    input: "removing a placement while services run in its environment (DM-27)"
+    input: "removing a placement while the platform map still lists the environment it places (DM-27): the environment leaves the map first"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 511-S9"
-    publish: "pending: 511-S9"
+    plan: EnvironmentInUse
+    publish: EnvironmentInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -530,7 +530,10 @@ rows:
     plan: n/a
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 federation kind step"
+    # The kind federation scenario runs one parent and one child; a cycle
+    # needs a child that reads its parent back, which
+    # TestStatusFederationRefusals pins over pacto_fleet_status.
+    kind: n/a
   - name: federation too deep
     kinds: [source]
     fixture: ""
@@ -839,33 +842,42 @@ rows:
     input: "an import overlay of postgresql that declares backups, a property the publisher does not have"
     form: n/a
     mcp: OverlayWidens
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: OverlayWidens
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: OverlayWidens
   - name: overlay loosens a tier
     kinds: [offering]
     fixture: overlay-loosens-tier
     input: "an import overlay of postgresql that marks engine tunable, a contract-tier field of the publisher"
     form: n/a
     mcp: OverlayWidens
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: OverlayWidens
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: OverlayWidens
   - name: value inside the publisher range and outside the overlay
     kinds: [service, offering]
     fixture: overlay-narrower-range
     input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
     form: "pending: #600"
     mcp: ParameterOutOfRange
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: ParameterOutOfRange
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: ParameterOutOfRange
   - name: untrusted publisher
     kinds: [offering]
     fixture: ""
@@ -876,7 +888,7 @@ rows:
     plan: BlockPublisherNotTrusted
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: BlockPublisherNotTrusted
   - name: wrapped Helm release values unobservable
     kinds: [offering]
     fixture: ""
@@ -903,7 +915,7 @@ rows:
     kinds: [settings, agent-access, ladder, placement]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
@@ -925,7 +937,7 @@ rows:
     kinds: [settings]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCount: 0 against a minimum of 1"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
@@ -936,30 +948,30 @@ rows:
     kinds: [settings, agent-access, ladder, policy]
     fixture: ""
     input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: SettingNeedsPerson
     check: n/a
     plan: SettingNeedsPerson
     admission: n/a
     after_apply: n/a
-    kind: "pending: 511-S9 P14"
+    kind: SettingNeedsPerson
   - name: settings owned by GitOps
     kinds: [settings]
     fixture: ""
     input: "pacto block publish settings with replicaCount: 2 while an Argo CD Application applies Pacto's own release"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: SourceOwnedByParent
     check: n/a
     plan: n/a
     publish: SourceOwnedByParent
     admission: n/a
     after_apply: n/a
-    kind: "pending: 511-S9 P14"
+    kind: SourceOwnedByParent
   - name: gate declaration open
     kinds: [policy]
     fixture: ""
     input: "pacto block plan policy/prod-readiness with type: readiness, minScore: 80 and url: https://x, a field no gate type declares"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared

@@ -342,3 +342,29 @@ func TestGateInUseNamesItsPlaces(t *testing.T) {
 		t.Fatalf("no map: %v", err)
 	}
 }
+
+// TestLadderAndPlacementDeleteInUse: deleting a ladder a service follows is
+// LadderInUse, and a placement whose environment the map still lists is
+// EnvironmentInUse, at plan and again at publish; with nothing using either
+// the delete reaches the planner (the conformance rows ladder in use and
+// placement in use).
+func TestLadderAndPlacementDeleteInUse(t *testing.T) {
+	for kind, code := range map[Kind]refusal.Code{KindLadder: refusal.LadderInUse, KindPlacement: refusal.EnvironmentInUse} {
+		uses := &usesPort{uses: []Use{{Service: "orders"}}}
+		pl := &fakePlanner{}
+		k := NewKernel(Options{Planners: map[Kind]Planner{kind: pl}, Uses: uses.read})
+		del := Change{Kind: kind, Name: "web", Registry: "reg.io/acme", Action: ActionDelete}
+		if _, err := k.PlanChange(t.Context(), del); codeOf(err) != code || !strings.Contains(err.Error(), "in use by orders") || uses.kinds[0] != kind {
+			t.Fatal(kind, err, uses.kinds)
+		}
+		uses.uses = nil
+		p, err := k.PlanChange(t.Context(), del)
+		if err != nil || len(pl.changes) != 1 {
+			t.Fatal(kind, err)
+		}
+		uses.uses = []Use{{Service: "billing"}}
+		if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != code || !strings.Contains(err.Error(), "billing") {
+			t.Fatal(kind, err)
+		}
+	}
+}

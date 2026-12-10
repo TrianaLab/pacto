@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -8,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -241,5 +244,85 @@ func TestLadderPlanSetsEditPaths(t *testing.T) {
 	_, err = pl.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Set: map[string]any{"ladders.web.path": "perf"}}})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "edit.ladders.web.path" {
 		t.Fatalf("a path set to a string: %v", err)
+	}
+}
+
+// TestLadderPlanRefusesDroppingAFollowedLadder: a platform map that drops a
+// ladder a service still follows is LadderInUse at ladders.<name>, and so
+// is one whose followers cannot be read; one nobody follows is planned.
+func TestLadderPlanRefusesDroppingAFollowedLadder(t *testing.T) {
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}, {Name: "data", Path: []string{"dev"}}}}
+	next := block.PlatformMap{Environments: installed.Environments, Ladders: installed.Ladders[:1]}
+	var asked []string
+	var answer []block.Use
+	var fail error
+	uses := func(_ context.Context, k block.Kind, r block.Ref) ([]block.Use, error) {
+		asked = append(asked, string(k)+" "+r.Repo)
+		return answer, fail
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, uses, nil}
+	plan := func() block.Plan {
+		t.Helper()
+		p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: "reg.io/acme", Edit: &block.Edit{Values: next.Values()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	answer = []block.Use{{Service: "orders"}, {Hidden: true}}
+	if p := plan(); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.LadderInUse || p.Refusals[0].Path != "ladders.data" ||
+		!strings.Contains(p.Refusals[0].Message, "orders and 1 place you cannot see") || !slices.Equal(asked, []string{"ladder reg.io/acme/data"}) {
+		t.Fatalf("followed: %+v %v", p.Refusals, asked)
+	}
+	answer, fail = nil, errors.New("fleet partial")
+	if p := plan(); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.LadderInUse || !strings.Contains(p.Refusals[0].Message, "could not be read") {
+		t.Fatalf("unread: %+v", p.Refusals)
+	}
+	fail = nil
+	if p := plan(); len(p.Refusals) != 0 {
+		t.Fatalf("followed by nobody: %+v", p.Refusals)
+	}
+}
+
+// TestLadderFollowers: who follows a ladder is each visible service the
+// map's rules place on it, one whose contract was not read, one a label
+// rule leaves unknown, and a hidden service counted; naming the map
+// itself counts the followers of every ladder.
+func TestLadderFollowers(t *testing.T) {
+	m := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}, {Name: "data"}},
+		Assignments: []block.MapAssignment{{Ladder: "data", Domain: "analytics"}, {Ladder: "web", Default: true}}}
+	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}, Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{}}
+	add := func(name, domain string, read bool) {
+		key := fleet.ServiceKey("reg.io/acme/" + name)
+		rec := &fleet.ServiceRecord{Key: key, Name: name}
+		if read {
+			rk := fleet.RevisionKey(string(key) + "@1")
+			snap.Revisions[rk] = &fleet.ContractRevision{Key: rk, ServiceKey: key, Contract: &contract.Contract{Service: contract.Service{Name: name, Domain: domain}}}
+			rec.Revisions = []fleet.RevisionKey{rk}
+		}
+		snap.Services[key] = rec
+	}
+	add("orders", "", true)
+	add("warehouse", "analytics", true)
+	add("ghost", "", false)
+	names := func(uses []block.Use) []string {
+		var out []string
+		for _, u := range uses {
+			out = append(out, cmp.Or(u.Service, "hidden"))
+		}
+		return out
+	}
+	if got := names(followers(m, snap, "data")); !slices.Equal(got, []string{"ghost", "warehouse"}) {
+		t.Fatalf("data: %v", got)
+	}
+	if got := names(followers(m, snap, "acme")); !slices.Equal(got, []string{"ghost", "orders", "warehouse"}) {
+		t.Fatalf("the whole map: %v", got)
+	}
+	m.Assignments = append(m.Assignments, block.MapAssignment{Ladder: "data", Label: "tier=batch"})
+	snap.Limitations = []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}
+	if got := names(followers(m, snap, "web")); !slices.Equal(got, []string{"ghost", "orders", "hidden"}) {
+		t.Fatalf("a label rule and a hidden service: %v", got)
 	}
 }
