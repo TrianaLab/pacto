@@ -54,7 +54,15 @@ var formElsewhere = map[string]string{
 	"offering binding needs a person":              offeringForm,
 	"extension owner mismatch":                     offeringForm,
 	"extension not portable":                       "the offering's portability lines name the code on each consumer that sets an extension (src/app/views/offerings/Impl.test.ts)",
+	"applier overlap":                              "the Connect flow's plan of the source block (src/app/views/ops/ViewConnect.test.ts): a source has no parameter form the check reads",
+	"template variable out of range":               "Create service's plan with the template variables typed under Template variables (src/app/views/offerings/ViewCreateService.test.ts)",
+	"restore over a non-empty namespace":           restoreForm,
+	"restore into another namespace":               restoreForm,
+	"placement in a system namespace":              "the platform map's Review and publish, which plans the environment create flow's placement (src/app/views/arrives/BuildEnvironments.test.ts)",
 }
+
+// restoreForm is where the restore rows' form code is answered.
+const restoreForm = "the Restore dialog's delivery plan on the service's Operations (src/app/views/entity/OpsGroup.test.ts): a restore has no parameter form the check reads"
 
 // offeringForm is where the offering author's rows' form code is answered.
 const offeringForm = "the offering's binding edit plan (src/app/views/offerings/Impl.test.ts): the check reads a consumer's values, not the offering's own schema and producers"
@@ -133,6 +141,12 @@ func formCheck(t *testing.T, name, fixture, form string) formRow {
 		t.Fatal(err)
 	}
 	pg := block.Block{Ref: block.ParseRef(conformanceFormRef), Kind: block.KindOffering, Name: "postgresql", Params: params}
+	// an import overlay the fixture carries narrows the publisher's schema in the registry's block, as an import loads it
+	if raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", fixture, "overlay.json")); fixture != "" && err == nil {
+		if err := json.Unmarshal(raw, &pg.Overlay); err != nil {
+			t.Fatal(err)
+		}
+	}
 	facts := formFacts[name]
 	k := block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{pg}}, Facts: func(context.Context) block.Facts { return facts }})
 	var got BlockCheck

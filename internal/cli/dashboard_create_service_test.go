@@ -72,12 +72,23 @@ func (h *declareHost) pushBundle(t *testing.T, ref string, files map[string]stri
 
 func newCreateHost(t *testing.T, local, write bool, clusters ...string) *createHost {
 	t.Helper()
+	return newCreateHostWith(t, nil, local, write, clusters...)
+}
+
+// newCreateHostWith is newCreateHost whose go-http golden path also ships
+// extra files.
+func newCreateHostWith(t *testing.T, extra map[string]string, local, write bool, clusters ...string) *createHost {
+	t.Helper()
 	h := newDeclareHost(t, local, write, clusters...)
 	host := h.w.host
 	h.d.svc.BundleStore = oci.NewClient(gcrauthn.DefaultKeychain, oci.WithInsecureRegistries(host))
 	pgFiles := map[string]string{"pacto.yaml": pgOffering, "configuration/schema.json": consumablePGSchema}
 	pgDigest, pg := h.pushBundle(t, host+"/acme/pg:17.0.0", pgFiles)
-	pathDigest, path := h.pushBundle(t, host+"/acme/paths/go-http:1.2.0", map[string]string{"pacto.yaml": goHTTPPath(host)})
+	pathFiles := map[string]string{"pacto.yaml": goHTTPPath(host)}
+	for k, v := range extra {
+		pathFiles[k] = v
+	}
+	pathDigest, path := h.pushBundle(t, host+"/acme/paths/go-http:1.2.0", pathFiles)
 	pin := "oci://" + host + "/acme/paths/go-http@" + pathDigest
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
 		{Bundle: pg, Domain: host + "/acme", RequestedRef: "oci://" + host + "/acme/pg:17.0.0", Digest: pgDigest,
@@ -175,6 +186,24 @@ func TestCreateServiceParameterRefusal(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"memoryMi": 64}}}
 	ans = h.plan(t, in)
 	expect(t, len(ans.Refusals) == 1 && ans.Refusals[0].Code == "OfferingNotAccepted", "%+v", ans.Refusals)
+}
+
+// TestCreateServiceVariableOutOfRange: the form's template variables reach
+// the golden path's variables schema, so a value past its maximum is
+// refused with its code (the conformance table's template variable out of
+// range row, #600 M15r), and a value inside it plans.
+func TestCreateServiceVariableOutOfRange(t *testing.T) {
+	h := newCreateHostWith(t, map[string]string{
+		"template/variables.schema.json": `{"type":"object","additionalProperties":false,"properties":{"replicas":{"type":"integer","maximum":5,"x-pacto-tier":"tunable","x-pacto-renders":["deploy/values.yaml#/replicas"]}}}`,
+		"deploy/values.yaml":             "replicas: 1\n",
+	}, true, true)
+	in := createIn
+	in.Variables = map[string]any{"replicas": 9}
+	ans := h.plan(t, in)
+	expect(t, ans.Plan == nil && ans.Refusal != nil && ans.Refusal.Code == "ParameterOutOfRange", "%+v", ans)
+	in.Variables = map[string]any{"replicas": 3}
+	ans = h.plan(t, in)
+	expect(t, ans.Refusal == nil && ans.Plan != nil && ans.Plan.VariablesFile != nil && strings.Contains(ans.Plan.VariablesFile.Text, "replicas: 3"), "%+v", ans)
 }
 
 func TestCreateServiceSARDenied403(t *testing.T) {

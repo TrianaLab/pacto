@@ -3407,6 +3407,8 @@ export interface components {
             tag?: string;
             /** @description The values file InitCLI reads, beside it */
             valuesFile?: components["schemas"]["CreateServiceFile"];
+            /** @description The template variables file InitCLI reads, beside it */
+            variablesFile?: components["schemas"]["CreateServiceFile"];
         };
         CreateServiceAcceptInput: {
             /** @description The cluster the review runs in; empty for the only one */
@@ -3436,6 +3438,10 @@ export interface components {
             repository?: string;
             /** @description The publish revision; defaults to pacto-create:<you>:<time> */
             revision?: string;
+            /** @description The golden path's template variables, checked against its template/variables.schema.json */
+            variables?: {
+                [key: string]: unknown;
+            };
         };
         CreateServiceAnswer: {
             consumableAsOf?: string;
@@ -3486,6 +3492,10 @@ export interface components {
             repository?: string;
             /** @description The publish revision; defaults to pacto-create:<you>:<time> */
             revision?: string;
+            /** @description The golden path's template variables, checked against its template/variables.schema.json */
+            variables?: {
+                [key: string]: unknown;
+            };
         };
         CreateServiceOffering: {
             /** @description The values set per environment the golden path declares, by environment then field; only tunable fields */
@@ -3554,6 +3564,8 @@ export interface components {
             state: string;
             /** @description The values file InitCLI reads */
             valuesFile?: components["schemas"]["CreateServiceFile"];
+            /** @description The template variables file InitCLI reads */
+            variablesFile?: components["schemas"]["CreateServiceFile"];
             version: string;
         };
         CreateServiceRefusal: {

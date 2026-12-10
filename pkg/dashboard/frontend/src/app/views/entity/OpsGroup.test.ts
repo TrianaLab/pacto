@@ -137,6 +137,42 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
   });
+
+  // The conformance table's form column for the restore rows (pkg/block/testdata/conformance.yaml, #600 M15r): the
+  // restore plans through the delivery planner, and the code its gate cites shows in the dialog beside the verdict.
+  it('names DestructiveNeedsPerson as it proposes a restore over a non-empty namespace', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'restoring into payments replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
+    const g = frame();
+    await settle();
+    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it \(DestructiveNeedsPerson\)/);
+  });
+  for (const [row, code, tns, predicted] of [['restore over a non-empty namespace', 'DestructiveNeedsPerson', '', 'Held'], ['restore into another namespace', 'RestoreNotAllowed', 'team-b', 'Rejected']] as const) {
+    it(`shows the plan's ${code} on a ${row}`, async () => {
+      envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+      vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+      const gate = code === 'RestoreNotAllowed' ? 'pacto.restore' : 'pacto.destructive';
+      const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted, verdicts: [{ gate, phase: 'pre', result: code === 'RestoreNotAllowed' ? 'Fail' : 'Unknown', message: 'refused', citation: { code } }] } as never);
+      const propose = vi.spyOn(api, 'deliveryPropose');
+      const g = frame();
+      await settle();
+      g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+      await settle();
+      const dlg = document.querySelector('[role=dialog]')!;
+      const ns = dlg.querySelector<HTMLInputElement>('input[data-opf=tns]')!;
+      ns.value = tns; ns.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+      dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+      await settle();
+      expect(plan.mock.calls[0][0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
+      expect([...document.querySelectorAll('[role=dialog] .kv b.mono')].map((b) => b.textContent)).toContain(code);
+      if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
+    });
+  }
 });
 
 describe('backupLabel', () => {

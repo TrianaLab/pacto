@@ -19,3 +19,20 @@ export function createFieldError(name: string, owner: string, namespace: string)
   if (namespace.length > 63 || !NAME.test(namespace)) return { field: 'namespace', message: 'A namespace uses lower-case letters, digits and dashes, at most 63' };
   return { field: '', message: '' };
 }
+
+/** templateVariables reads the golden path's template variables as typed, one name=value a line: a value that reads
+ *  as JSON (3, true, "x") keeps its type, anything else is text. undefined when none is set; a line with no name
+ *  comes back as the error. */
+export function templateVariables(text: string): { values?: Record<string, unknown>; error?: string } {
+  const values: Record<string, unknown> = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const i = line.indexOf('=');
+    const k = i > 0 ? line.slice(0, i).trim() : '';
+    if (!k) return { error: `Write each template variable as name=value: ${line}` };
+    const v = line.slice(i + 1).trim();
+    try { values[k] = JSON.parse(v); } catch { values[k] = v; }
+  }
+  return Object.keys(values).length ? { values } : {};
+}

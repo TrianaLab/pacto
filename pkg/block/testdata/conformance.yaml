@@ -515,7 +515,7 @@ rows:
     kinds: [source]
     fixture: ""
     input: "a Flux source over cluster eu-prod namespace payments, which an Argo CD source already claims"
-    form: "pending: #600"
+    form: ApplierOverlap
     mcp: ApplierOverlap
     check: n/a
     plan: ApplierOverlap
@@ -722,7 +722,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables or a golden-path start's variables"
-    form: "pending: #600"
+    form: ParameterOutOfRange
     mcp: ParameterOutOfRange
     check: n/a
     plan: n/a
@@ -744,7 +744,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "pacto delivery plan --type restore of the database configuration into the namespace its backup came from, which holds the service's workloads"
-    form: "pending: #600"
+    form: DestructiveNeedsPerson
     mcp: DestructiveNeedsPerson
     check: n/a
     plan: DestructiveNeedsPerson
@@ -755,7 +755,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "pacto delivery plan --type restore --target-namespace team-b, an existing namespace the backup did not come from"
-    form: "pending: #600"
+    form: RestoreNotAllowed
     mcp: RestoreNotAllowed
     check: n/a
     plan: RestoreNotAllowed
@@ -861,7 +861,7 @@ rows:
     kinds: [service, offering]
     fixture: overlay-narrower-range
     input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
-    form: "pending: #600"
+    form: ParameterOutOfRange
     mcp: ParameterOutOfRange
     check: "pending: 515-S14 P4, the import that loads the overlay"
     plan: ParameterOutOfRange
@@ -916,7 +916,7 @@ rows:
     kinds: [placement]
     fixture: ""
     input: "pacto block plan placement/staging-team-a with environment: staging, target: {cluster: team-a, namespace: kube-system}"
-    form: "pending: #600 environment create flow"
+    form: NamespaceNotOwned
     mcp: NamespaceNotOwned
     check: n/a
     plan: NamespaceNotOwned
