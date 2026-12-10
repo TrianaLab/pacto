@@ -229,14 +229,49 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   }
   test('[UC-EXPLAIN-CAUSE] edge: a drill opened on Home names its cause and can be closed', async ({ page }) => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
-    // the runtime drill lists the failing checks of the service's own targets, "<CODE> in <env>", each a way in
-    await expect(page.locator('.drill a.fn-drill').filter({ hasText: /^[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
-    // each failing check carries a problem mark that zooms to its cause
-    await page.locator('.drill [role=button][aria-label*="explain cause"]').first().click();
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the mark zooms to the cause' }).toContain('dp=fleet,svc,finding');
+    // the runtime drill lists the failing checks of the service's own targets, each in words with "<CODE> in <env>" under it
+    const checks = page.locator('.drill .focusd a.fn[href*="df="]');
+    await expect(checks.filter({ hasText: /[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    // the first check's cause is open on arrival; selecting another check's mark opens its cause instead
+    const why = page.locator('.drill .dcause .dc-why');
+    await expect(why).toBeInViewport();
+    if (await checks.count() > 1) {
+      const before = await why.innerText();
+      await page.locator('.drill [role=button][aria-label*="explain cause"]').nth(1).click();
+      await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the mark selects its check' }).toContain('df=1');
+      await expect.poll(() => why.innerText(), { message: 'the open cause is the selected check' }).not.toBe(before);
+    }
     // the page behind the drill is inert: out of the tab order and the accessibility tree
     expect(await page.evaluate(() => (document.getElementById('shell-wrap') as HTMLElement & { inert: boolean }).inert)).toBe(true);
   });
+  // #600 M15o: Explain cause answers on open wherever it is pressed: the cause in words and the next step are on screen
+  // with no further click, in a panel sized to its content
+  const explained = async (page: Page) => {
+    const c = page.locator('.drill .dcause').first();
+    await expect(c.locator('.dc-why'), 'the cause in words is open').toBeInViewport({ timeout: 10000 });
+    await expect(c.locator('.dc-next'), 'the next step is open').toBeInViewport();
+    expect((await c.locator('.dc-why').innerText()).trim().length, 'the cause says something').toBeGreaterThan(10);
+    expect((await page.locator('.drill').boundingBox())!.width, 'a panel, not the whole screen').toBeLessThan(page.viewportSize()!.width);
+  };
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a Home Fix row opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#me-queue .mq-acts a', { hasText: 'Explain cause' }).first().click();
+    await explained(page);
+  });
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a service page opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/services/billing-cycles');
+    await btn(view(page), 'Explain cause').click();
+    await explained(page);
+    await expect(page.locator('.drill .dcause .dc-why').first(), 'the lifecycle cause the service page lists').toContainText('excludes its successor');
+  });
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a held change in Delivery opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/delivery');
+    await view(page).locator('button.tk-held', { hasText: /readiness \d+/ }).first().click();
+    await btn(dlg(page), 'Explain cause').click();
+    await explained(page);
+    await expect(page.locator('.drill .dcause h3').first()).toHaveText(/not ready for production/i);
+  });
+
 });
 
 // ---- search suggestions: every input that suggests (controls-baseline.json, suggest: true) ----

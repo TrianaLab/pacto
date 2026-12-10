@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { loaded } from './page';
 import { overlapCheck } from './iso-overlap';
+import { whitespaceCheck, oneOfEachFamily } from './whitespace';
+import { itemPk } from '../src/app/data/api/findings';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1440 and
@@ -19,7 +21,9 @@ import { overlapCheck } from './iso-overlap';
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error;
 //   - every isometric stage on the route (#600 M15e) passes the isometric overlap check: no label, conduit label,
-//     platform name or control overlaps another or is clipped (e2e/iso-overlap.ts).
+//     platform name or control overlaps another or is clipped (e2e/iso-overlap.ts);
+//   - no fitted drawing or open drill is mostly empty space, and a drill that names findings opens with its cause and
+//     next step on screen (e2e/whitespace.ts, #600 M15o). Each level also opens one drill per finding family.
 // One test per level, so the scale leg shards by level (ci.yml dashboard-e2e). The fleet map's paint and frame budgets
 // at 400 and 3000 generated services (the former fleet-map-scale.spec.ts) run here too, on the same multiplier.
 // STRESS_LEVELS=1,10 narrows the levels locally.
@@ -166,7 +170,8 @@ async function geometryProblems(page: Page, width: number): Promise<string[]> {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const vqa = await page.evaluate(() => (window as unknown as Win).__vqa?.() ?? []);
   const iso = await overlapCheck(page);
-  return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`), ...iso.problems.map((p) => `${width}: isometric ${p}`)];
+  const ws = await whitespaceCheck(page);
+  return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`), ...iso.problems.map((p) => `${width}: isometric ${p}`), ...ws.map((p) => `${width}: whitespace ${p}`)];
 }
 
 const TIMEOUT: Record<number, number> = { 1: 1_200_000, 10: 1_200_000, 100: 1_800_000, 1000: 3_600_000 };
@@ -220,6 +225,23 @@ for (const level of LEVELS) {
         for (const p of problems) failures.push(`${e.id} (${e.dashboard}): ${p}`);
       });
     }
+    // Explain cause at this size: one drill per finding family, at both widths
+    await test.step('drills', async () => {
+      await page.evaluate(() => { location.hash = '#/'; });
+      await loaded(page);
+      for (const it of await oneOfEachFamily(page)) {
+        const key = itemPk(it);
+        await page.evaluate((k) => { location.hash = `#/?drill=${encodeURIComponent(k)}`; }, key);
+        try { await expect(page.locator('.drill .lede').first()).toBeVisible({ timeout: 15_000 }); } catch { failures.push(`drill ${key}: never opened`); continue; }
+        await quiet(page);
+        const problems = [...(await geometryProblems(page, WIDTHS[0].width))];
+        await page.setViewportSize(WIDTHS[1]);
+        problems.push(...(await geometryProblems(page, WIDTHS[1].width)));
+        await page.setViewportSize(WIDTHS[0]);
+        for (const p of problems) failures.push(`drill ${key}: ${p}`);
+      }
+      await page.evaluate(() => { location.hash = '#/'; });
+    });
     const timing = report.join('\n');
     console.log(timing);
     test.info().annotations.push({ type: 'timing', description: timing });
