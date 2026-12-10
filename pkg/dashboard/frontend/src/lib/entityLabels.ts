@@ -10,28 +10,19 @@
 // ── attention categories ─────────────────────────────────────────────────────
 // The backend enum (pkg/fleet/product.go) is the wire truth; these are the words a
 // first-time user reads.
+import type { components } from './generated/schema';
+export type AttentionCategory = components['schemas']['ProductAttentionItem']['category'];
+// Every category the server sends has words (a Record over the generated enum: a new category does not compile until it is
+// named here); entityLabels.test.ts holds the two lists equal both ways against the OpenAPI copy of the Go enum.
+export const ATTENTION_CATEGORY_LABEL: Record<AttentionCategory, string> = {
+  'non-compliant': 'Not compliant', unknown: 'Compliance unknown', stale: 'Stale evidence', invalid: 'Invalid contract',
+  'cross-environment': 'Call across environments', health: 'Health check failing', provisioning: 'Resource provisioning',
+  readiness: 'Readiness gate', unresolved: 'Unresolved revision', 'out-of-range': 'Version out of range', lifecycle: 'Deprecated provider',
+  undeclared: 'Undeclared dependency', 'golden-path': 'Golden path running', knowledge: 'Knowledge gap', unowned: 'No declared owner',
+  cluster: 'Member cluster', adoption: 'No CI connected', vulnerability: 'Open vulnerability',
+};
 export function attentionCategoryLabel(c: string | undefined): string {
-  switch (c) {
-    case 'non-compliant': return 'Not compliant';
-    case 'unknown': return 'Compliance unknown';
-    case 'stale': return 'Stale evidence';
-    case 'invalid': return 'Invalid contract';
-    case 'cross-environment': return 'Call across environments';
-    case 'health': return 'Health check failing';
-    case 'provisioning': return 'Resource provisioning';
-    case 'readiness': return 'Readiness gate';
-    case 'unresolved': return 'Unresolved revision';
-    case 'out-of-range': return 'Version out of range';
-    case 'lifecycle': return 'Deprecated provider';
-    case 'undeclared': return 'Undeclared dependency';
-    case 'golden-path': return 'Golden path running';
-    case 'knowledge': return 'Knowledge gap';
-    case 'unowned': return 'No declared owner';
-    case 'cluster': return 'Member cluster';
-    case 'adoption': return 'No CI connected';
-    case 'vulnerability': return 'Open vulnerability';
-    default: return c || 'Other';
-  }
+  return (c && ATTENTION_CATEGORY_LABEL[c as AttentionCategory]) || c || 'Other';
 }
 
 // ── business domain and target environment ──────────────────────────────────

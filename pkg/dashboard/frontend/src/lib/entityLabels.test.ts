@@ -34,3 +34,14 @@ describe('attentionCategoryLabel', () => {
   });
 });
 
+
+// a new attention category cannot ship unlabelled, and a label cannot outlive its category (#600 M15r)
+describe('attention category labels', () => {
+  it('name exactly the categories the server enum holds, both ways', async () => {
+    const { ATTENTION_CATEGORY_LABEL } = await import('./entityLabels.ts');
+    const spec = (await import('./generated/openapi.json')).default as unknown as { components: { schemas: { ProductAttentionItem: { properties: { category: { enum: string[] } } } } } };
+    const wire = [...spec.components.schemas.ProductAttentionItem.properties.category.enum].sort();
+    expect(Object.keys(ATTENTION_CATEGORY_LABEL).sort()).toEqual(wire);
+    for (const w of Object.values(ATTENTION_CATEGORY_LABEL)) expect(w).toMatch(/^[A-Z]/);
+  });
+});
