@@ -1575,6 +1575,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.inferredProviderAttention()...)
 	items = append(items, q.externalChangedAttention()...)
 	items = append(items, q.managedGroupAttention()...)
+	items = append(items, q.applierOverlapAttention()...)
 	items = append(items, q.unownedAttention()...)
 	items = append(items, q.unownedExternalAttention()...)
 	items = append(items, q.undeclaredAttention()...)

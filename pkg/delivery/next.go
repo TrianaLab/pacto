@@ -56,11 +56,13 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 		next = append(next, who)
 	}
 	next = append(next, "Neither whoever proposes it nor the person it is on behalf of may decide it.")
+	// An unknown or a needed approval is a person's decision, and only a
+	// proposal asks it: the plan alone asks nobody.
 	if class == ClassAgent {
 		next = append(next, "You are an agent, so you cannot answer the question and there is no approve tool: "+
-			"if you propose it, the operation is Held until a person decides.")
+			"propose it with this intent digest, and the operation is Held until a person decides. Nobody is asked until it is proposed.")
 	} else {
-		next = append(next, "If you propose it, the operation is Held until a person decides.")
+		next = append(next, "Propose it, and the operation is Held until a person decides. Nobody is asked until it is proposed.")
 	}
 	if slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, "StageFrozen:") }) {
 		next = append(next, "The Stage is frozen: even once approved, the promote waits until a person unfreezes it.")

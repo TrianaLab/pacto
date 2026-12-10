@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,6 +160,42 @@ func TestInstructionsNameOnlyServedTools(t *testing.T) {
 					t.Errorf("%s: instructions name %s, which this server does not register, without saying which server does: %q", name, tool, sentence)
 				}
 			}
+		}
+	}
+}
+
+// TestMutatingToolsPointAtTheirFlow: every Pacto tool that changes
+// something names the flow prompt that leads it or pacto_impact, on every
+// server and on the drafts server, where pacto_block_plan stores drafts.
+// pacto_feedback is the report itself.
+func TestMutatingToolsPointAtTheirFlow(t *testing.T) {
+	servers := instructionCombos(t)
+	servers["drafts"] = mustNew("test", Authoring{Remote: true}, Modes{Transport: "http",
+		Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}})
+	pointers := []string{"pacto_impact"}
+	for _, p := range flowPrompts {
+		pointers = append(pointers, p.prompt.Name)
+	}
+	seen := map[string]bool{}
+	for name, server := range servers {
+		res, err := catalogSession(t, server).ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range res.Tools {
+			if tool.Annotations.ReadOnlyHint || !strings.HasPrefix(tool.Name, "pacto_") || tool.Name == "pacto_feedback" {
+				continue
+			}
+			seen[tool.Name] = true
+			if !slices.ContainsFunc(pointers, func(p string) bool { return strings.Contains(tool.Description, p) }) {
+				t.Errorf("%s: %s changes something and names no flow prompt or pacto_impact", name, tool.Name)
+			}
+		}
+	}
+	for _, want := range []string{"pacto_edit", "pacto_publish", "pacto_block_plan", "pacto_block_publish", "pacto_block_withdraw",
+		"pacto_delivery_operation_propose", "pacto_delivery_cancel"} {
+		if !seen[want] {
+			t.Errorf("no server registers %s as a mutating tool", want)
 		}
 	}
 }

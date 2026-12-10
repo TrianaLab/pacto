@@ -21,6 +21,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -122,6 +123,10 @@ type Delivery struct {
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
 	Vulnerabilities func(ctx context.Context, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// ApplierSources reads the data source instances the installation's
+	// registry holds (Service.ApplierSources), for the applier overlaps a
+	// status row names; nil reads none.
+	ApplierSources func(ctx context.Context) ([]block.Source, error)
 	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
 	// verifies offering signatures with, the installation's
 	// delivery.publishers.trustedRoot the promoter verifies with; empty is
@@ -137,6 +142,13 @@ type Delivery struct {
 	// without it would never match the digest. nil, or not ok, reads it with
 	// the caller's token.
 	ClusterID func(ctx context.Context) (string, bool)
+	// Namespaces lists the cluster's namespace names with the server's own
+	// credentials, for a caller who may list neither Stages nor namespaces
+	// cluster-wide: a walk then reads each namespace as the caller and
+	// leaves out, without naming them, those the caller may not list Stages
+	// in, as the dashboard's delivery views do. nil walks only the
+	// namespaces the caller may list.
+	Namespaces func(ctx context.Context) ([]string, error)
 }
 
 // gvr is resource of group at the version the cluster serves (Versions).
@@ -401,10 +413,14 @@ func (d *Delivery) Describe(ctx context.Context, stage *delivery.StageObject, di
 	return delivery.ResolveRevision(ctx, reg, repo, digest)
 }
 
-// Stage reads one Stage.
+// Stage reads one Stage. A Stage the cluster does not hold is NoStage, and
+// the error still wraps the apiserver's NotFound.
 func (d *Delivery) Stage(ctx context.Context, ns, name string) (*delivery.StageObject, error) {
 	s := &delivery.StageObject{}
 	if err := getInto(ctx, d.Dynamic.Resource(d.gvr(DeliveryGroup, "stages")).Namespace(ns), name, s); err != nil {
+		if apierrors.IsNotFound(err) {
+			err = fmt.Errorf("%w (%w)", refusal.New(refusal.NoStage, "stage", "no Stage "+name+" in namespace "+ns), err)
+		}
 		return nil, fmt.Errorf("reading Stage %s/%s: %w", ns, name, err)
 	}
 	return s, nil
@@ -655,7 +671,7 @@ const noProvisioningReports = "this client reads no provisioning reports"
 // configured reader; with none every adapter's conformance is unknown.
 func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
 	if p.d.AdapterProofs == nil {
-		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
+		return delivery.UnreadProofs(refs, "this client reads no conformance proofs, and the promoter reads them once the operation is proposed")
 	}
 	return p.d.AdapterProofs(ctx, refs)
 }
@@ -715,6 +731,10 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 	}
 	return p.d.Provisioned(ctx)
 }
+
+// AdapterSilence keeps fleet.DefaultAdapterSilence: pacto delivery exposes
+// no freshness knob either.
+func (planSources) AdapterSilence() time.Duration { return 0 }
 
 // CheckOfferings makes d's provision plans check each offering's signature
 // as the fleet checks a bundle's, judged under what the installation trusts
@@ -788,21 +808,31 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 // in the Stage's namespace reads, else as the server reads it (ClusterID),
 // else with the caller's token. A client cannot tell the hub it joined nor
 // read the producer inventory, so a control-plane change and every
-// producer's presence read unknown.
+// producer's presence read unknown, naming the promoter, which reads it.
 func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	return delivery.RenderPlace{Cluster: p.cluster(ctx), Unread: unreadByClient, ReadOnPropose: true}
+}
+
+// unreadByClient is why a client plan reads no producer inventory and no
+// conformance proofs: the promoter reads both once the operation is
+// proposed, so proposing it is how a person gets the question.
+const unreadByClient = "this client cannot read it, and the promoter reads it once the operation is proposed"
+
+// cluster is Place's cluster uid, "" when none can be read.
+func (p planSources) cluster(ctx context.Context) string {
 	if p.stage != nil && p.stage.Status.Cluster.ID != "" {
-		return delivery.RenderPlace{Cluster: p.stage.Status.Cluster.ID}
+		return p.stage.Status.Cluster.ID
 	}
 	if p.d.ClusterID != nil {
 		if id, ok := p.d.ClusterID(ctx); ok {
-			return delivery.RenderPlace{Cluster: id}
+			return id
 		}
 	}
 	if p.d.Dynamic == nil {
-		return delivery.RenderPlace{}
+		return ""
 	}
 	id, _ := kubecluster.ID(ctx, p.d.Dynamic) // unreadable reads no cluster, which plans Unknown
-	return delivery.RenderPlace{Cluster: id}
+	return id
 }
 
 func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {

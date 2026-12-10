@@ -140,8 +140,10 @@ func consumerProvision(o dv1.Operation) bool {
 }
 
 // raisedBefore reports whether a provision for the same running revision and
-// plan digest concluded already other than superseded: a person's reject or
-// cancel, a gate's refusal and a hand-off all stand.
+// plan digest concluded already other than superseded: a person's reject, a
+// gate's refusal and a hand-off all stand. A cancel does not: it deletes the
+// operation, which is gone once its record is written, so the pair is raised
+// again.
 func raisedBefore(provisions []dv1.Operation, p delivery.Params) bool {
 	return slices.ContainsFunc(provisions, func(o dv1.Operation) bool {
 		return o.Status.Phase == delivery.PhaseConcluded && o.Status.Outcome != delivery.Superseded &&

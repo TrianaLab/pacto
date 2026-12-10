@@ -97,6 +97,9 @@ spec:
             {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
+            {{- /* The vcluster StatefulSet takes the release name and labels its pods controller-revision-hash "<name>-<10 characters>", at most 63 bytes, so the release name stays at 52 bytes (Helm allows 53): a longer XR name keeps its first 43 characters and 8 hex of its sha256, stable across renders. The vcluster service, its labels and its issuer take the release name. */}}
+            {{- $release := $name }}
+            {{- if gt (len $name) 52 }}{{ $release = printf "%s-%s" (trunc 43 $name) (trunc 8 (sha256sum $name)) }}{{ end }}
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
@@ -106,7 +109,7 @@ spec:
             {{- $kubeconfig := printf "%s-kubeconfig"
                   (ternary (default $name $env) $name (or (eq $ns "pacto-environments") (hasPrefix "pacto-env-" $ns))) }}
             {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
-            {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
+            {{- $issuer := printf "https://%s.%s.svc" $release $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is the mirrored 0.38.0 archive below. */}}
             {{- $syncer := "ghcr.io/loft-sh/vcluster-oss:0.38.0@sha256:d8214360f7c1c62eabce0f15ca39d5a701b95bfb82b4a4bc0e9233f591e7f3d4" }}
             {{- $kubernetes := dict
@@ -129,7 +132,7 @@ spec:
             requirements:
               member: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-member, namespace: pacto-operator-system}
               baseline: {apiVersion: apiextensions.crossplane.io/v1beta1, kind: EnvironmentConfig, matchName: pacto-member-baseline}
-              detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $name | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
+              detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $release | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
               admin: {apiVersion: v1, kind: Secret, matchName: {{ $admin }}, namespace: {{ $ns }}}
               {{- if $rootSecret }}
               trustedRoot: {apiVersion: v1, kind: Secret, matchName: {{ $rootSecret | quote }}, namespace: pacto-environments}
@@ -249,9 +252,17 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "vcluster" | quote }}
             spec:
               serviceAccountName: {{ $installer }}
-              releaseName: {{ $name }}
+              releaseName: {{ $release }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-vcluster}
+              # A cold image pull can outlast Helm's default wait, so each attempt
+              # gets 10m and a failed install or upgrade retries instead of
+              # leaving the release Failed for good.
+              timeout: 10m
+              install:
+                remediation: {retries: 5}
+              upgrade:
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 rbac:
                   clusterRole: {enabled: false}
@@ -259,7 +270,7 @@ spec:
                   # The kubeconfig names <name>.<namespace>.svc, which the chart's
                   # serving certificate does not cover by default.
                   proxy:
-                    extraSANs: [{{ printf "%s.%s.svc" $name $ns | quote }}]
+                    extraSANs: [{{ printf "%s.%s.svc" $release $ns | quote }}]
                   distro:
                     k8s:
                       enabled: true
@@ -308,7 +319,7 @@ spec:
                   {{- end }}
                 exportKubeConfig:
                   additionalSecrets:
-                    - {name: {{ $admin }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
+                    - {name: {{ $admin }}, server: {{ printf "https://%s.%s.svc:443" $release $ns | quote }}}
                 experimental:
                   deploy:
                     vcluster:
@@ -368,6 +379,8 @@ spec:
               storageNamespace: pacto-operator-system
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-member}
+              # Room for a cold pull of the operator's images.
+              timeout: 10m
               # The member's API server can drop requests while its control
               # plane settles; a failed install or upgrade retries instead of
               # stalling until the release's values change.
@@ -377,7 +390,7 @@ spec:
                 remediation: {retries: 5}
               upgrade:
                 crds: CreateReplace
-                remediation: {retries: 5}
+                remediation: {retries: 5, remediateLastFailure: true}
               values:
                 {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---

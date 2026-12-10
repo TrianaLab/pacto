@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
@@ -879,7 +880,12 @@ func TestFleetAuditNoNamespaces(t *testing.T) {
 		return true, nil, apierrors.NewForbidden(gvrNamespaces.GroupResource(), "", errors.New("no"))
 	})
 	_, err := e.d.HistoryAll(context.Background(), "", delivery.ServiceRef{})
-	wantErrContaining(t, err, "name one namespace")
+	wantErrContaining(t, err, "name the namespace")
+	// Typed, naming where the service's Stages are, and still forbidden.
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "namespace" ||
+		!strings.Contains(r.MCP, "pacto_fleet_get") || !strings.Contains(r.CLI, "pacto fleet get") || !apierrors.IsForbidden(err) {
+		t.Fatalf("refusal: %+v %v", r, err)
+	}
 }
 
 func TestAuditIsBounded(t *testing.T) {

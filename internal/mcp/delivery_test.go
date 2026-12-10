@@ -216,10 +216,24 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 
 func TestDeliveryToolCalls(t *testing.T) {
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}})
-	var types []delivery.OperationType
-	decode(t, callToolOn(t, server, "pacto_delivery_operation_types", map[string]any{}), &types)
+	// The listing is compact: one row per type, the first sentence of its
+	// description and no gates or floor, so a reader sees every id at once.
+	list := callToolOn(t, server, "pacto_delivery_operation_types", map[string]any{})
+	if n := len(resultText(t, list)); n > 6000 {
+		t.Fatalf("the listing is %d bytes, want a compact one under 6000", n)
+	}
+	var types []map[string]any
+	decode(t, list, &types)
 	if len(types) != len(delivery.Types()) {
 		t.Fatalf("types: %d", len(types))
+	}
+	for _, row := range types {
+		if _, ok := row["approvalFloor"]; ok || len(row) != 4 || row["facet"] == "" || row["raisers"] == nil {
+			t.Fatalf("a listing row carries id, facet, raisers and summary only: %v", row)
+		}
+		if s, _ := row["summary"].(string); !strings.HasSuffix(s, ".") || strings.Contains(s, ". ") {
+			t.Fatalf("a row's summary is one sentence: %q", s)
+		}
 	}
 	var desc struct {
 		ID     string `json:"id"`
@@ -231,6 +245,21 @@ func TestDeliveryToolCalls(t *testing.T) {
 	}
 	if res := callToolOn(t, server, "pacto_delivery_operation_types", map[string]any{"type": "x"}); !res.IsError {
 		t.Fatal("unknown type must be an error")
+	}
+}
+
+// The day-2 types are named where a reader looks first: the listing tool's
+// first sentence (all a tool list shows) and the delivery instructions.
+func TestDayTwoTypesAreNamedUpFront(t *testing.T) {
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}}})
+	first, _, _ := strings.Cut(listTools(t, server)["pacto_delivery_operation_types"].Description, ". ")
+	for _, day2 := range []string{"restart", "scale-override", "rotate-secret", "pause", "resume"} {
+		if !strings.Contains(first, day2) {
+			t.Errorf("the first sentence %q does not name %s", first, day2)
+		}
+		if !strings.Contains(deliveryInstructions, day2) {
+			t.Errorf("deliveryInstructions do not name %s", day2)
+		}
 	}
 }
 

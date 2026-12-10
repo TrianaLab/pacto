@@ -22,10 +22,12 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -434,7 +436,8 @@ func (a *blockArgs) facts(ctx context.Context, svc *app.Service) (block.Facts, e
 // blockCallerFor is the BlockCaller change c runs with: req with the
 // cluster client and, for a template accepted as a golden path, the
 // template read from its catalog; a golden-path start creates with the
-// keys run.Key names and the allowed lists of req.Detected, a detection
+// keys run.Key names (else req.DeliveryTrust's, the trust config the
+// surface was started with) and the allowed lists of req.Detected, a detection
 // not read whole said on warn, and the facts of the installation --detected
 // names. pacto block, pacto_block_plan and the local dashboard share it.
 func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change, run app.RunTrust, warn io.Writer) (app.BlockCaller, error) {
@@ -452,7 +455,7 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 	req.Dynamic = dyn
 	joins := producerJoins(c, dyn, req.Registry)
 	if n := c.Start.Name(); n == "golden-path" || n == "upgrade-origin" {
-		if req.Create, err = goldenPathCreate(ctx, warn, svc, run.Key, req.Detected); err != nil {
+		if req.Create, err = goldenPathCreate(ctx, warn, svc, cmp.Or(run.Key, req.DeliveryTrust), req.Detected); err != nil {
 			return app.BlockCaller{}, err
 		}
 	}
@@ -462,7 +465,7 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 			return app.BlockCaller{}, err
 		}
 	}
-	bc := app.BlockCaller{Declare: req, RunTrust: run, Seen: &app.BlockSeen{}, Joins: joins}
+	bc := app.BlockCaller{Declare: req, RunTrust: run, Seen: &app.BlockSeen{}, Joins: joins, EditContract: revisionEditor(svc)}
 	if req.Detected != "" {
 		// The trust list the import and catalog starts judge publishers by,
 		// read the same on every surface.
@@ -479,6 +482,16 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 		return bc, settingsCaller(ctx, svc, req, &bc)
 	}
 	return bc, installedPlatform(ctx, svc, c, &bc)
+}
+
+// revisionEditor is pacto_edit's engine over svc, which a service change
+// that edits a published revision plans with: checked as pacto_check checks,
+// its impact analysed over the caller's fleet view when the caller has one.
+func revisionEditor(svc *app.Service) app.ContractEditor {
+	return pactomcp.RevisionEditor(svc.ValidationReport, func(ctx context.Context, snap *fleet.FleetSnapshot, req pactomcp.ImpactRequest) (*impact.Result, error) {
+		opts := app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, Domain: req.Domain, NewDirName: req.NewDirName}
+		return svc.ImpactWithSnapshot(ctx, opts, snap)
+	})
 }
 
 // clusterNeed is why change c reads the ambient cluster, "" when it reads

@@ -111,6 +111,10 @@ type Intake struct {
 	Now         func() time.Time
 	Interval    time.Duration
 	Log         logr.Logger
+	// IssuersChanged, when set, is signalled (never blocking: a buffered
+	// channel keeps one pending signal) whenever the approver issuers read
+	// change, so the target publisher republishes the join block at once.
+	IssuersChanged chan<- struct{}
 
 	// open and openJoin verify a request and a join record; tests replace
 	// them so they need no Sigstore.
@@ -187,9 +191,17 @@ func (i *Intake) poll(ctx context.Context) {
 		issuers = append(issuers, sg.Issuer)
 	}
 	slices.Sort(issuers)
+	issuers = slices.Compact(issuers)
 	i.mu.Lock()
-	i.issuers = slices.Compact(issuers)
+	changed := i.issuers == nil || !slices.Equal(i.issuers, issuers)
+	i.issuers = issuers
 	i.mu.Unlock()
+	if changed && i.IssuersChanged != nil {
+		select {
+		case i.IssuersChanged <- struct{}{}:
+		default: // one signal is already pending
+		}
+	}
 	rctx, cancel := core.WithRegistryTimeout(ctx)
 	recs, _, err := i.Records.ListOperationRequests(rctx, i.Repo, i.ClusterID)
 	cancel()
@@ -343,7 +355,8 @@ func (i *Intake) admitRequest(ctx context.Context, r request) (memberRefusal, *d
 // resolveStage is the one Stage of r's service and environment (by
 // canonical name: prod is production) in a namespace the allowlist takes.
 // With no Stage of that service and environment at all it answers NoStage,
-// before the allowlist is asked.
+// before the allowlist is asked, with the promoter's reason when its
+// placement row gives one.
 func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv1.Stage, memberRefusal, error) {
 	var list dv1.StageList
 	if err := i.Reader.List(ctx, &list); err != nil {
@@ -366,7 +379,7 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 	}
 	switch {
 	case found == 0:
-		return nil, memberRefusal{code: refusal.NoStage, why: "this member has no Stage of " + r.Service.Name + " in " + r.Environment}, nil
+		return nil, memberRefusal{code: refusal.NoStage, why: "this member has no Stage of " + r.Service.Name + " in " + r.Environment + i.whyUnplaced(ctx, r)}, nil
 	case len(allowed) == 0:
 		return nil, outside, nil
 	case len(allowed) > 1:
@@ -467,19 +480,9 @@ func (i *Intake) placementQuestion(ctx context.Context, st *dv1.Stage) (string, 
 	if i.PlacementsNamespace == "" || st.Labels[core.ManagedLabel] != core.ManagedBy {
 		return "", nil
 	}
-	cm := &corev1.ConfigMap{}
-	err := i.Reader.Get(ctx, client.ObjectKey{Namespace: i.PlacementsNamespace, Name: core.PlacementsConfigMap}, cm)
-	switch {
-	case apierrors.IsNotFound(err):
-		return "", nil
-	case err != nil:
+	rows, err := i.placementRows(ctx)
+	if err != nil {
 		return "", fmt.Errorf("the placement of Stage %s/%s could not be read: %w", st.Namespace, st.Name, err)
-	}
-	var rows []core.PlacementRow
-	if v := cm.Data["rows.json"]; v != "" {
-		if err := json.Unmarshal([]byte(v), &rows); err != nil {
-			return "", fmt.Errorf("the placement rows of %s: %w", core.PlacementsConfigMap, err)
-		}
 	}
 	for _, row := range rows {
 		if row.Stage == st.Namespace+"/"+st.Name && row.Placement != nil && row.Placement.Confirm {
@@ -487,6 +490,47 @@ func (i *Intake) placementQuestion(ctx context.Context, st *dv1.Stage) (string, 
 		}
 	}
 	return "", nil
+}
+
+// placementRows is the placement rows the promoter keeps in
+// PlacementsNamespace, none when it has published none yet.
+func (i *Intake) placementRows(ctx context.Context) ([]core.PlacementRow, error) {
+	cm := &corev1.ConfigMap{}
+	err := i.Reader.Get(ctx, client.ObjectKey{Namespace: i.PlacementsNamespace, Name: core.PlacementsConfigMap}, cm)
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	var rows []core.PlacementRow
+	if v := cm.Data["rows.json"]; v != "" {
+		if err := json.Unmarshal([]byte(v), &rows); err != nil {
+			return nil, fmt.Errorf("the placement rows of %s: %w", core.PlacementsConfigMap, err)
+		}
+	}
+	return rows, nil
+}
+
+// whyUnplaced is why the promoter placed no Stage of r's service in r's
+// environment, as its placement row says: "" with no such row or no
+// placement rows to read, else ": " and the row's reason, or that the rows
+// could not be read.
+func (i *Intake) whyUnplaced(ctx context.Context, r core.OperationRequest) string {
+	if i.PlacementsNamespace == "" {
+		return ""
+	}
+	rows, err := i.placementRows(ctx)
+	if err != nil {
+		return " (the placement rows could not be read: " + err.Error() + ")"
+	}
+	for _, row := range rows {
+		if row.Stage == "" && row.Reason != "" && sameService(core.ServiceRef{Domain: row.Domain, Name: row.Service}, r.Service) &&
+			core.SameEnvironment(row.Environment, r.Environment) {
+			return ": " + row.Reason
+		}
+	}
+	return ""
 }
 
 // ownHub is the hub that approved this cluster's own key, by the join

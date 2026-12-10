@@ -4545,7 +4545,7 @@ spec:
             - --egress-gateway-logs=auto
             - --node-agent-namespace=pacto-node-agent
             - --enable-dashboard
-            - --dashboard-cpu-request=50m
+            - --dashboard-cpu-request=100m
             - --dashboard-memory-request=128Mi
             - --dashboard-memory-limit=512Mi
             - --dashboard-token-login

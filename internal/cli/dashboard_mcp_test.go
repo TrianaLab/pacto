@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -33,8 +35,10 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/memberlink"
 )
 
@@ -616,4 +620,65 @@ func TestDashboardMCPServesSubscriptions(t *testing.T) {
 		res, err := s.ListResources(context.Background(), nil)
 		expect(t, err == nil && len(res.Resources) >= 4, "%s resources: %v %+v", token, err, res)
 	}
+}
+
+// TestDashboardMCPAuditLineAtDefaultLevel: the logger the root command builds
+// for a real install (no --verbose) writes the /mcp audit line as JSON with
+// who called, in which session, from which client, how it ended and its code.
+func TestDashboardMCPAuditLineAtDefaultLevel(t *testing.T) {
+	_, h := newDashMCP(t)
+	stderr := &strings.Builder{}
+	var lg *slog.Logger
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, defaultDeps())
+	root.AddCommand(&cobra.Command{Use: "probe", RunE: func(c *cobra.Command, _ []string) error {
+		lg = logging.LoggerFromContext(c.Context())
+		return nil
+	}})
+	root.SetArgs([]string{"probe"})
+	// The root logs to the error stream, never stdout: cli.Execute always sets
+	// Out, so OutOrStderr would put the audit line on a protocol channel.
+	stdout := &strings.Builder{}
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	expect(t, root.Execute() == nil && lg != nil, "probe: %s", stderr)
+	// The dashboard server carries this logger on every request (server.go).
+	r := httptest.NewRequest(http.MethodPost, "http://mcp.example/mcp", strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_fleet_get","arguments":{"service":"nope"}}}`))
+	r = r.WithContext(logging.WithLogger(r.Context(), lg))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	r.Header.Set("Mcp-Protocol-Version", "2025-06-18")
+	r.Header.Set("Authorization", "Bearer viewer")
+	r.Header.Set("User-Agent", pactomcp.AgentUserAgentPrefix+"eval")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	var line map[string]any
+	for _, l := range strings.Split(stderr.String(), "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(l), &m) == nil && m["msg"] == "mcp tool call" {
+			line = m
+		}
+	}
+	_, hasSession := line["session"]
+	expect(t, line["tool"] == "pacto_fleet_get" && line["caller"] == viewerSA && line["client"] == "eval" && hasSession &&
+		line["outcome"] == "error" && line["code"] != nil, "audit line at the default level: %v\n%q\n%s", line, stderr.String(), rec.Body)
+	expect(t, stdout.Len() == 0, "the logger wrote to stdout: %q", stdout.String())
+}
+
+// TestDashboardMCPListsTheHubMembers: with the hub's member list, /mcp
+// serves pacto_fleet_clusters as the hub's review lets each caller see it
+// (a producer plan names one of its members to install on); without it no
+// tool.
+func TestDashboardMCPListsTheHubMembers(t *testing.T) {
+	_, h := newDashMCP(t)
+	expect(t, !slices.Contains(remoteToolNames(t, h, "agent"), "pacto_fleet_clusters"), "no member list, no tool")
+	w := newDashMCPWorld(t, nil)
+	w.id.joins = func(context.Context) delivery.ClusterJoinList {
+		return delivery.ClusterJoinList{Completeness: fleet.CompletenessComplete, Clusters: []delivery.ClusterJoinState{
+			{UID: "u1", Name: "eu-prod", State: delivery.JoinApproved}, {UID: "u2", Name: "edge", State: delivery.JoinPending}}}
+	}
+	h = w.mcp(t)
+	expect(t, slices.Contains(remoteToolNames(t, h, "agent"), "pacto_fleet_clusters"), "the agent lists the members")
+	text, isErr := remoteCall(t, h, "agent", "pacto_fleet_clusters", "{}")
+	expect(t, !isErr && strings.Contains(text, `"name":"eu-prod"`), "the members: %s", text)
 }

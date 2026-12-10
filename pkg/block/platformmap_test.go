@@ -2,6 +2,7 @@ package block
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -170,5 +171,44 @@ func TestLadderOfWithNoRule(t *testing.T) {
 	s := LadderSubjectOf(contract.Service{Domain: "shop", Owner: contract.Owner{Team: "web"}, Origin: &contract.Origin{Ref: "oci://reg.io/acme/paths/etl:1.0.0@sha256:ab"}})
 	if s.Origin != "etl" || s.Domain != "shop" || s.Team != "web" || s.Labels != nil {
 		t.Errorf("%+v", s)
+	}
+}
+
+// TestPlatformMapWithSet: every ladder edit path sets its field, adding the
+// environment or ladder it names; a null gates segment drops it; the map it
+// was applied to is left as it was; a value of another type is refused.
+func TestPlatformMapWithSet(t *testing.T) {
+	m := PlatformMap{Environments: []MapEnvironment{{Name: "staging"}}, Ladders: []MapLadder{{Name: "web", Path: []string{"staging"},
+		Gates: map[string][]string{"staging>production": {"friday"}}}}}
+	got, r := m.WithSet(map[string]any{
+		"environments.staging.offerings":       []any{"postgresql"},
+		"environments.perf.upstreams":          []any{"staging"},
+		"ladders.web.path":                     []any{"staging", "perf"},
+		"ladders.web.gates.staging>perf":       []any{"soak"},
+		"ladders.web.gates.staging>production": nil,
+		"ladders.data.path":                    []any{"staging"},
+		"assignments":                          []any{map[string]any{"ladder": "web", "default": true}},
+	})
+	if r != nil {
+		t.Fatal(r)
+	}
+	want := PlatformMap{Environments: []MapEnvironment{{Name: "staging", Offerings: []string{"postgresql"}}, {Name: "perf", Upstreams: []string{"staging"}}},
+		Ladders: []MapLadder{{Name: "web", Path: []string{"staging", "perf"}, Gates: map[string][]string{"staging>perf": {"soak"}}},
+			{Name: "data", Path: []string{"staging"}}},
+		Assignments: []MapAssignment{{Ladder: "web", Default: true}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	if len(m.Environments) != 1 || m.Environments[0].Offerings != nil || len(m.Ladders[0].Gates) != 1 {
+		t.Fatalf("the map it was applied to changed: %+v", m)
+	}
+	fresh, _ := PlatformMap{}.WithSet(map[string]any{"ladders.web.gates.a>b": []any{"g"}})
+	if !reflect.DeepEqual(fresh.Ladders, []MapLadder{{Name: "web", Gates: map[string][]string{"a>b": {"g"}}}}) {
+		t.Fatalf("a gate on a new ladder: %+v", fresh.Ladders)
+	}
+	for key, v := range map[string]any{"ladders.web.path": "perf", "assignments": "web"} {
+		if _, r := m.WithSet(map[string]any{key: v}); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "edit."+key {
+			t.Errorf("%s set to %v: %v", key, v, r)
+		}
 	}
 }

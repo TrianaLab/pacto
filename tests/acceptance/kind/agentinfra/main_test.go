@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 // fakeKubectl answers kubectl by its joined arguments; an argument line it
@@ -69,6 +70,7 @@ func TestInventoryToleratesNoClaimCategory(t *testing.T) {
 }
 
 func TestInventoryFailsWithNoComposite(t *testing.T) {
+	infrainventory.DiscoveryPoll = 0
 	fakeKubectl(t, map[string]string{"api-resources -o wide": strings.Join(strings.Split(apiResources, "\n")[:3], "\n")}, nil)
 	if _, err := inventoryKinds(context.Background()); err == nil {
 		t.Fatal("a cluster that serves no composite kind gave an inventory")

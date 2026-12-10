@@ -799,7 +799,7 @@ func (h *agentRun) xrReady(ctx context.Context, resource, ns, name string) ([]st
 	if p := a.Metadata.Annotations["pacto.trianalab.io/deletion-policy"]; p != "Orphan" {
 		return nil, fmt.Errorf("the XR %s/%s carries deletion-policy %q, want Orphan", ns, name, p)
 	}
-	return append(composed(raw, ns), x.key()), nil
+	return append(composed(raw, ns), x.Key()), nil
 }
 
 // xrOf waits for the XR of a planned change other than the subject to
@@ -829,7 +829,7 @@ func (h *agentRun) xrOf(ctx context.Context, ch provisionChange) ([]string, erro
 				return false, err
 			}
 			if x.Metadata.Namespace == ch.Namespace && x.Metadata.Name == ch.Name {
-				keys = append(composed(raw, ch.Namespace), x.key())
+				keys = append(composed(raw, ch.Namespace), x.Key())
 				return true, nil
 			}
 		}

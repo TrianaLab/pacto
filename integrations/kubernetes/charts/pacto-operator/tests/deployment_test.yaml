@@ -281,6 +281,27 @@ tests:
           path: spec.template.spec.containers[0].args
           content: "--kernel-evidence-staleness=2m"
 
+  - it: keeps the operator's default adapter silence unless set
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--adapter-silence=
+
+  - it: passes the adapter silence when set
+    set:
+      controller.adapterSilence: 6h
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--adapter-silence=6h"
+
+  - it: refuses an adapter silence that is not positive
+    set:
+      controller.adapterSilence: 0s
+    asserts:
+      - failedTemplate:
+          errorPattern: adapterSilence
+
   - it: should ignore the Flannel and Calico namespaces by default
     set:
       controller.kernelEvidence.enabled: true

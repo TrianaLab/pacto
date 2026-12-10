@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
@@ -62,12 +63,19 @@ type dashboardIdentity struct {
 	// planMembers are the hub's approved members a promote's plan reads
 	// (Service.PlanMembers); nil reads none.
 	planMembers func(context.Context, string, map[string]bool) delivery.Members
+	// joins lists the hub's members with the dashboard's own credentials,
+	// which /mcp's pacto_fleet_clusters and a producer plan read as each
+	// caller may see them; nil reads none.
+	joins func(context.Context) delivery.ClusterJoinList
 	// planPeers are the Stages the hub's members record, which a promote's
 	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
 	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)
-	served    func(*rest.Config, string) (bool, error)
-	now       func() time.Time
-	state     func(context.Context) authn.State
+	// appliers reads the installation's data sources, for the applier
+	// overlaps a status row names (Service.ApplierSources); nil reads none.
+	appliers func(context.Context) ([]block.Source, error)
+	served   func(*rest.Config, string) (bool, error)
+	now      func() time.Time
+	state    func(context.Context) authn.State
 	// viewer narrows the fleet views to what the signed-in person's Kubernetes
 	// RBAC lets them read; nil outside shared mode with sign-in.
 	viewer *authn.Viewer
@@ -318,7 +326,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
 		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
 		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
-		ClusterID: id.homeUID}).CheckOfferings()
+		ClusterID: id.homeUID, Namespaces: id.namespaceNames, ApplierSources: id.appliers}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}

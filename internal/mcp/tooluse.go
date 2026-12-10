@@ -57,7 +57,8 @@ var toolUse = map[string]string{
 		"Use pacto_delivery_environments instead when you need only what runs where.",
 	"pacto_delivery_trust":     "Use it when you need who may publish a service and which signers wait for a person. Use pacto_delivery_published instead when you need which versions verified.",
 	"pacto_delivery_undo_plan": "Use it when an operation must be undone. Use pacto_delivery_cancel instead when the operation has not moved the pointer yet.",
-	"pacto_edit":               "Use it when a contract on disk exists and one of its sections must change. Use pacto_block_plan instead when there is no contract yet.",
+	"pacto_edit": "Use it when a contract on disk exists and one of its sections must change. Use pacto_block_plan instead when there is no contract yet, " +
+		"or with kind service and edit when you change a published service and hold no folder of it.",
 	"pacto_feedback": "Use it when a tool or prompt of this server failed you, confused you or was slow and its maintainers should know. " +
 		"Use pacto_capabilities instead when you need what this server serves.",
 	"pacto_fleet_attention": "Use it when you triage what needs attention across the fleet, most severe first. Use pacto_fleet_explain instead when you need why one entity is in its state.",

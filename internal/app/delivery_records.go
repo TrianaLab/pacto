@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -594,12 +595,10 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 		}
 		return w, nil
 	}
-	type named struct {
-		Metadata delivery.ObjectMeta `json:"metadata"`
-	}
-	nss, nerr := listInto[named](ctx, d.Dynamic.Resource(gvrNamespaces), "", "namespaces")
+	nss, hidden, nerr := d.walkNamespaces(ctx)
 	if nerr != nil {
-		return auditWalk{}, fmt.Errorf("%w; walking the namespaces one by one instead: %w; name one namespace", err, nerr)
+		return auditWalk{}, fmt.Errorf("%w (%w; walking the namespaces one by one instead: %w)",
+			errNameNamespace(), err, nerr)
 	}
 	per, errs := make([][]delivery.StageObject, len(nss)), make([]error, len(nss))
 	var read atomic.Int64
@@ -607,22 +606,56 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 	g.SetLimit(auditParallel)
 	for i, ns := range nss {
 		g.Go(func() error {
-			per[i], errs[i] = d.namespaceStages(ctx, ns.Metadata.Name, of, anyDomain, &read)
+			per[i], errs[i] = d.namespaceStages(ctx, ns, of, anyDomain, &read)
 			return nil
 		})
 	}
 	_ = g.Wait()
 	var w auditWalk
 	for i, err := range errs {
-		if err != nil {
+		switch {
+		case err == nil:
+			w.Listed = append(w.Listed, nss[i])
+		case hidden && apierrors.IsForbidden(err):
+			// The server named it, not the caller: it stays unnamed.
+		default:
 			w.Forbidden = append(w.Forbidden, err.Error()) // it names the namespace
-		} else {
-			w.Listed = append(w.Listed, nss[i].Metadata.Name)
 		}
 		w.All = append(w.All, per[i]...)
 	}
 	w.Stages = ofService(slices.Clone(w.All), of, anyDomain)
 	return w, nil
+}
+
+// errNameNamespace refuses a walk that cannot find the namespaces to read:
+// the caller names one, and the fleet says where the service's Stages are.
+func errNameNamespace() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "namespace",
+		"you may not list Stages in every namespace, nor the namespaces to read one by one: "+
+			"name the namespace of the service's Stages").
+		WithCLI("pacto fleet get <service> lists the namespaces of its targets, where its Stages are; pass one with --namespace").
+		WithMCP(`pacto_fleet_get {"service":"<service>"} lists the namespaces of its targets, where its Stages are; ` +
+			"call again with one as namespace")
+}
+
+// walkNamespaces are the namespaces a walk reads one by one: those the
+// caller may list, else, when it may not and the server lists them for it
+// (Namespaces), the server's, hidden: a namespace the caller may not read
+// then stays unnamed.
+func (d *Delivery) walkNamespaces(ctx context.Context) ([]string, bool, error) {
+	type named struct {
+		Metadata delivery.ObjectMeta `json:"metadata"`
+	}
+	nss, err := listInto[named](ctx, d.Dynamic.Resource(gvrNamespaces), "", "namespaces")
+	if apierrors.IsForbidden(err) && d.Namespaces != nil {
+		names, herr := d.Namespaces(ctx)
+		return names, true, herr
+	}
+	names := make([]string, len(nss))
+	for i, ns := range nss {
+		names[i] = ns.Metadata.Name
+	}
+	return names, false, err
 }
 
 // namespaceStages lists one namespace's Stages for the walk, unless the walk

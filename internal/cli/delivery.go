@@ -22,6 +22,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -135,7 +136,43 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	detected, _ := cmd.Flags().GetString("detected")
 	c.Interfaces = app.DetectedInterfaces(dyn, detected, d.newDeliveryRegistry(), time.Now)
 	c.AdapterProofs = app.NewService(nil, nil).DetectedAdapterProofs(detected)
+	c.ApplierSources = installationSources(cmd, dyn)
 	return c, ns, nil
+}
+
+// noInstallationRegistry is why a client reads no data sources.
+const noInstallationRegistry = "no installation registry: pass --registry, set delivery.registry " +
+	"or name the operator's detection with --detected"
+
+// installationSources reads the installation's data sources, for the
+// applier overlaps a status row names, as the dashboard reads them
+// (Service.ApplierSources): under --registry, else --discover, where the
+// command declares them, else under the registry the detection --detected
+// advertises, read with dyn. With none the read fails, so the overlaps are
+// unknown, never absent.
+func installationSources(cmd *cobra.Command, dyn dynamic.Interface) func(context.Context) ([]block.Source, error) {
+	svc := app.NewService(nil, nil)
+	registries, _ := cmd.Flags().GetStringArray("discover") //nolint:errcheck // a command without the flag names none
+	if r := flagString(cmd)("registry"); r != "" {
+		registries = []string{r}
+	}
+	if len(registries) > 0 {
+		return svc.ApplierSources(registries)
+	}
+	detected := flagString(cmd)("detected")
+	return func(ctx context.Context) ([]block.Source, error) {
+		if detected == "" {
+			return nil, errors.New(noInstallationRegistry)
+		}
+		registry, err := app.AdvertisedRegistry(ctx, dyn, detected, time.Now)
+		if err == nil && registry == "" {
+			err = fmt.Errorf("the detection %s advertises no registry", detected)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return svc.ApplierSources([]string{registry})(ctx)
+	}
 }
 
 // evidenceSourceEnv names the Evidence Server a plan reads provisioning
@@ -939,7 +976,11 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 	}
 	_, _ = fmt.Fprintln(w)
 	if u := s.UnplannedChange; u != nil {
-		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+		possible, unknown := "", ""
+		if u.Unknown != "" {
+			possible, unknown = "possible ", "; unknown: "+u.Unknown
+		}
+		_, _ = fmt.Fprintf(w, "%schange without a plan: %s edited %s at %s (recorded by %s)%s\n", possible, u.Manager, u.Workload, u.At, u.Operation, unknown)
 	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)

@@ -1994,6 +1994,13 @@ type FleetSnapshot struct {
 	// provisioningWindow is BuildOptions.FreshnessWindow: a provisioning report
 	// older than it (RecentEvidenceWindow when zero) is stale.
 	provisioningWindow time.Duration
+	// adapterSilence is BuildOptions.AdapterSilence: every report of an
+	// adapter with no report newer than it (DefaultAdapterSilence when zero)
+	// reads Unknown.
+	adapterSilence time.Duration
+	// adapterSeen is when each adapter ([adapterOf]) last reported, over every
+	// valid provisioning report ingested, about a use in this snapshot or not.
+	adapterSeen map[string]time.Time
 	// provisioningDropped counts, per consumer service, the reports dropped past
 	// MaxProvisioningRecords, so a restricted view reports only its own losses.
 	provisioningDropped map[ServiceKey]int

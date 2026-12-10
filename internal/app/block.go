@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -17,6 +18,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -182,8 +185,16 @@ type BlockCaller struct {
 	// Joins, when set, is how the hub's members are read, which a producer
 	// change resolves its install members against; nil reads none.
 	Joins *JoinOptions
+	// Members, when set, lists the hub's members as the caller may see
+	// them, read with the server's own credentials (an HTTP caller's token
+	// reads no join records); it replaces Joins.
+	Members func(context.Context) (delivery.ClusterJoinList, error)
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
+	// EditContract edits the bundle of a published service revision with
+	// pacto_edit's engine, for a service change that sets its fields; nil
+	// refuses one.
+	EditContract ContractEditor
 	// LiveCluster is the cluster an adapter's live leg provisions on, reached
 	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
 	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
@@ -414,8 +425,16 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
 	}
 	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	if q.Kind == block.KindEnvironmentOffering {
+		page.Limitations = append(page.Limitations, envOfferingUse)
+	}
 	return page, nil
 }
+
+// envOfferingUse is what a page of environment offerings says of them:
+// each is an offering that produces a cluster, which a service names.
+var envOfferingUse = "an environment offering is an offering that declares capability " + envoffering.Capability +
+	", listed as kind offering: a service runs a temporary environment on one by naming its ref in a service edit's add_environments[].offering"
 
 // listFrom reads into page at most q.Limit of entries from start, setting
 // page.Next where it stopped.
@@ -427,13 +446,24 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
-		if !q.Sees(r.Repo) {
+		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue
 		}
 		b, err := g.Resolve(ctx, r)
-		if err != nil {
+		switch {
+		case err != nil && !q.Sees(r.Repo):
+			// Its kind is unknown, so it may be one the caller reads: say
+			// so without naming it.
+			page.Hidden++
+			page.Partial = "a block outside your view could not be read, " +
+				"so whether it is a catalog block you may read is unknown"
+			continue
+		case err != nil:
 			page.Partial = "reading " + r.String() + ": " + refusal.Cause(ctx, err)
+			continue
+		case !q.SeesBlock(b):
+			page.Hidden++
 			continue
 		}
 		if listed(q, consumable, b) {
@@ -443,9 +473,22 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among
-// the offerings consumable names.
+// the offerings consumable names. An environment offering is an offering
+// whose contract produces a cluster (envoffering.Produces), the test the
+// validator applies to add_environments[].offering.
 func listed(q block.ListQuery, consumable map[string]bool, b block.Block) bool {
-	return (q.Kind == "" || b.Kind == q.Kind) && (!q.Consumable || consumable[b.Name])
+	return (q.Kind == "" || b.Kind == q.Kind || q.Kind == block.KindEnvironmentOffering && producesCluster(b)) &&
+		(!q.Consumable || consumable[b.Name])
+}
+
+// producesCluster is whether b is an offering whose pacto.yaml declares
+// that it produces a cluster.
+func producesCluster(b block.Block) bool {
+	if b.Kind != block.KindOffering {
+		return false
+	}
+	c, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
+	return err == nil && envoffering.Produces(c)
 }
 
 // consumable is the offerings, by name, the caller may consume in its

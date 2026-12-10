@@ -123,6 +123,31 @@ func TestStrayArgumentIsRefused(t *testing.T) {
 	}
 }
 
+// TestAdapterSilenceFlag: --adapter-silence defaults to three hours, takes a
+// positive duration and refuses zero or a negative one by name.
+func TestAdapterSilenceFlag(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	o := &options{}
+	bindFlags(fs, o)
+	if time.Duration(o.adapterSilence) != 3*time.Hour {
+		t.Fatalf("default %s, want 3h", o.adapterSilence.String())
+	}
+	if err := fs.Parse([]string{"--adapter-silence=6h"}); err != nil || time.Duration(o.adapterSilence) != 6*time.Hour {
+		t.Fatalf("6h: %v, %s", err, o.adapterSilence.String())
+	}
+	for _, bad := range []string{"0s", "-1h"} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		bindFlags(fs, &options{})
+		err := fs.Parse([]string{"--adapter-silence=" + bad})
+		if err == nil || !strings.Contains(err.Error(), "adapter-silence") ||
+			!strings.Contains(err.Error(), "must be positive") {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
 func TestDashboardExternalCatalogFlag(t *testing.T) {
 	ref := "oci://ghcr.io/acme/catalog@sha256:" + strings.Repeat("a", 64)
 	fs := flag.NewFlagSet("t", flag.ContinueOnError)

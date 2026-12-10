@@ -19,6 +19,7 @@ package component
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -34,11 +35,18 @@ import (
 // DefaultInterval is the periodic re-sync period when the caller sets none.
 const DefaultInterval = tick.DefaultInterval
 
+// cycleDeadlines is how many intervals one periodic sync may take before
+// its context is cancelled.
+const cycleDeadlines = 2
+
 // Run is the manager.Runnable body: sync once, then re-sync every interval
 // while the component is enabled. A failed FIRST sync stops the manager,
 // because a misconfigured component must not come up looking healthy; every
-// later failure is logged and retried on the next tick. A disabled component
-// syncs exactly once (that sync is its cleanup) and then has nothing to poll.
+// later failure is logged and retried on the next tick. Each periodic sync
+// has cycleDeadlines intervals: one that hangs is cancelled, logged even when
+// it swallows the cancellation, and retried on the next tick, so a stalled
+// call never stops the loop. A disabled component syncs exactly once (that
+// sync is its cleanup) and then has nothing to poll.
 func Run(ctx context.Context, name string, enabled bool, interval time.Duration, sync func(context.Context) error) error {
 	if err := sync(ctx); err != nil {
 		return fmt.Errorf("initial %s reconciliation failed: %w", name, err)
@@ -46,9 +54,19 @@ func Run(ctx context.Context, name string, enabled bool, interval time.Duration,
 	if !enabled {
 		return nil
 	}
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
+	budget := cycleDeadlines * interval
 	log := logf.FromContext(ctx).WithName(name)
 	tick.Every(ctx, interval, nil, nil, func(ctx context.Context) {
-		if err := sync(ctx); err != nil {
+		cycle, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		err := sync(cycle)
+		if errors.Is(cycle.Err(), context.DeadlineExceeded) {
+			err = errors.Join(fmt.Errorf("%s cycle passed its %s deadline", name, budget), err)
+		}
+		if err != nil {
 			log.Error(err, "Periodic reconciliation failed")
 		}
 	})

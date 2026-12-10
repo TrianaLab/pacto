@@ -119,7 +119,10 @@ type FleetOptions struct {
 	// workload source. Empty adds none.
 	Fingerprints    string
 	FreshnessWindow time.Duration
-	Concurrency     int
+	// AdapterSilence is fleet.BuildOptions.AdapterSilence; zero keeps
+	// fleet.DefaultAdapterSilence.
+	AdapterSilence time.Duration
+	Concurrency    int
 	// DisallowPartial makes a single source failure fatal instead of yielding a
 	// partial snapshot with explicit limitations.
 	DisallowPartial bool
@@ -310,6 +313,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 		ExternalCatalogLimitations: catLims,
 		Now:                        opts.Now,
 		FreshnessWindow:            opts.FreshnessWindow,
+		AdapterSilence:             opts.AdapterSilence,
 		Concurrency:                opts.Concurrency,
 		DisallowPartial:            opts.DisallowPartial,
 		// The product answers say when freshness was not checked; the delivery

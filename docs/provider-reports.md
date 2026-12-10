@@ -67,6 +67,95 @@ lists it under `provisioning` on the targets endpoint, never as a target. The
 the offering's uses. A v2 target-state file carries the same reports unsigned,
 for tests and demos.
 
+### Unchanged requests
+
+A new revision that asks for the same resources as the one before raises no
+provision, so no adapter reports about it. A report about an earlier revision
+covers a configuration of the current revision only when all of these hold:
+
+- it is signed, fresh and `Observed` `Ready`;
+- the earlier revision lives in the current revision's repository;
+- the resource its `externalRef` names (`<Kind> <namespace>/<name>`) is in the
+  namespace the current revision runs in, in that environment;
+- both revisions ask the same of the configuration in that environment: the
+  same `ref`, pinned by digest and resolving to an offering, never an
+  interface, and the same values, with the environment's values file applied.
+  Both declare the environment, unless one declares none;
+- no report is about the current revision itself, and every other fresh
+  report on the configuration in that environment covers it too.
+
+The current revision's own report always speaks for it, so a `Failed`,
+`Deleting` or `Provisioning` report about it is never covered by the past. A
+newer `Deleting` or `Failed` report about the earlier revision, from any
+adapter, leaves the configuration `Unknown`.
+
+The operational graph then reads the report's phase and names the earlier
+revision in `revision`. The Kubernetes integration's `contractStatus` and the
+promoter's verify gate apply the same rule to the contract as published,
+before the Pacto's `spec.overrides`, as the provision plan compares it. If any
+condition fails, the configuration stays `Unknown`, and a required
+configuration reads `EVIDENCE_INSUFFICIENT`.
+
+An adapter that deletes a resource reports `Deleting` about the revision whose
+request the resource served, which replaces that revision's last `Ready`
+report. The first-party adapter reads that revision from the resource's
+`pacto.trianalab.io/revision` annotation.
+
+### Resources deleted outside Pacto
+
+A `Ready` report stands until a newer report replaces it, the provisioning
+window of 24 hours passes or its adapter falls silent. So when someone deletes a resource outside Pacto,
+for example with `kubectl delete`, its adapter must report it. Every adapter
+must follow this rule:
+
+- when a resource it reported on no longer exists, report `Deleting` about the
+  revision whose request the resource served, with a `reason`;
+- report it only after it reads the resource as not found. A resource it
+  cannot read keeps its last report: the adapter cannot observe it, which
+  contradicts nothing;
+- remember the resources it reports on across restarts, so it also reports a
+  resource deleted while it was down.
+
+The `Deleting` report makes a configuration about the current revision
+NonCompliant with the reason. It leaves a configuration whose earlier
+revision's report carried it `Unknown`. While an adapter is down, nothing
+replaces its last report, so its reports read `Unknown` once the adapter
+falls silent (see [Adapter liveness](#adapter-liveness)).
+
+The first-party adapter checks on every tick and reports `Deleting` with the
+reason `the resource no longer exists on the cluster`. It keeps the resources
+it reports on in its state ConfigMap.
+
+### Adapter liveness
+
+A signed `Ready` report is evidence only while its adapter keeps observing
+the resource. Pacto reads when an adapter last reported from its reports
+themselves: the newest provisioning report signed by the same key, about any
+consumer, resource, phase or outcome. An unsigned report never renews a signed
+one, and only the freshness window ages it.
+
+When an adapter has not reported for longer than the adapter silence, three
+hours by default, every report it signed reads `Unknown`, stale, with the reason
+`the provisioning adapter has not reported since <T>`. This includes a report
+about an earlier revision that would otherwise cover an
+[unchanged request](#unchanged-requests). A required configuration then reads
+`EVIDENCE_INSUFFICIENT` in the Kubernetes integration's `contractStatus`, and
+the operational graph raises `PROVISIONING_STALE` for it.
+
+To set a longer or shorter bound, use the `controller.adapterSilence` chart
+value, which sets `--adapter-silence` on the operator and the promoter, or the
+`--adapter-silence` flag of every command that takes `--freshness`, such as
+`pacto fleet`, `pacto impact` and `pacto mcp`. A program sets `BuildOptions.AdapterSilence` or
+`ConfigurationsRead.AdapterSilence`. The bound must be positive.
+
+Every adapter must follow this rule:
+
+- report again at least once an hour, even when nothing changed, so a running
+  adapter never falls silent;
+- sign every report with the same key, so each one renews the others.
+
+The first-party adapter reports every unchanged resource again each hour.
+
 ## Usage reports
 
 A provider adapter reports how much of a resource a consumer uses, and what it

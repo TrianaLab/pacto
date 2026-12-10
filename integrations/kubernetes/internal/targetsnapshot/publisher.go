@@ -137,6 +137,10 @@ type TargetPublisher struct {
 	Interval time.Duration
 	// Tick, when set, replaces the ticker (tests).
 	Tick tick.Ticker
+	// Wake, when set, publishes at once whenever it fires, between ticks: the
+	// member intake signals it when the approver issuers change, so a new
+	// issuer does not wait a whole Interval to reach the join block.
+	Wake <-chan struct{}
 	Log  logr.Logger
 	// maxBytes overrides core.MaxTargetSnapshotBytes (tests).
 	maxBytes int
@@ -153,7 +157,7 @@ const (
 	linkWaits = 120
 )
 
-// Start publishes at once, then on every tick until ctx ends. A failed publish
+// Start publishes at once, then on every tick and every Wake until ctx ends. A failed publish
 // is logged and retried on the next tick; CI sees the previous snapshot turn
 // stale. The manager runs a plain Runnable only on the elected leader, so one
 // operator per cluster is the snapshot's writer.
@@ -166,7 +170,7 @@ func (p *TargetPublisher) Start(ctx context.Context) error {
 		}
 	}
 	p.attempt(ctx)
-	tick.Every(ctx, p.Interval, p.Tick, nil, p.attempt)
+	tick.Every(ctx, p.Interval, p.Tick, p.Wake, p.attempt)
 	return nil
 }
 
