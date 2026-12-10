@@ -41,8 +41,13 @@ approver, from that person or a member of that team, whatever
 [waves](integrations/kubernetes/delivery-waves.md) and the
 [error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's
 gates do. An `agent-access` grant names only tools `tools/list` holds at the
-running version, renders a read-only Role per namespace and needs a person for
-a widening change; an agent may publish a narrowing one.
+running version and needs a person for a widening change; an agent may publish
+a narrowing one. The operator applies the newest grant that verifies from
+`<registry>/pacto-agent-access`: in each namespace the grant names, it binds
+the grant's identities to the chart's read-only ClusterRole
+`<release>-agent-read`, and it removes the bindings a newer grant drops.
+Admission refuses a labelled binding written by anyone else
+(`WrittenOutsideBlock`).
 
 `pacto block get <ref> --detail schema --path <field>` explains a field from
 the kind's schema: type, enum, bounds, default, description, deprecation, the

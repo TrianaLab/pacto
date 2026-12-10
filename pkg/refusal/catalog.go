@@ -138,6 +138,10 @@ const (
 	RawInfraInArtifact     Code = "RawInfraInArtifact"
 	OtherEnvironmentValues Code = "OtherEnvironmentValues"
 	ObjectNotLabeled       Code = "ObjectNotLabeled"
+	// WrittenOutsideBlock: an object a published building block declares
+	// is written by someone other than the operator that reconciles it
+	// from OCI.
+	WrittenOutsideBlock Code = "WrittenOutsideBlock"
 	// A block whose adapter renders its fixture values unlike the golden
 	// render committed beside it (pacto block test check 9).
 	RenderDiffers Code = "RenderDiffers"
@@ -571,6 +575,7 @@ var catalog = []Entry{
 	{Code: RawInfraInArtifact, Family: FamilyApply, Meaning: "Pacto checked the artifact for raw infrastructure objects and found some", Next: "move the infrastructure into an offering and consume it from the contract", MCP: explain},
 	{Code: OtherEnvironmentValues, Family: FamilyApply, Meaning: "Pacto checked the values the applier renders and they belong to another environment", Next: "publish the version with values for this environment", MCP: explain},
 	{Code: ObjectNotLabeled, Family: FamilyApply, Meaning: "Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing", Next: "add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto", MCP: explain},
+	{Code: WrittenOutsideBlock, Family: FamilyApply, Meaning: "Pacto checked who writes an object a published building block declares and the request does not come from the operator that reconciles it from OCI", Next: "change the block instead: pacto block plan <kind>/<name>, then a person publishes it", MCP: "pacto_block_plan"},
 	{Code: RenderDiffers, Family: FamilyApply, Meaning: "Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ", Next: "fix the render, or commit the new golden render when the change is meant", MCP: "pacto_block_test"},
 	{Code: ConnectionContainerAmbiguous, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service", Next: "rename the container that takes the connection Secrets to the service name and publish again", MCP: explain},
 	{Code: ConnectionContainersUnread, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers, or the Secrets, from the version", Next: "make the version and its offerings readable, with the workload as a plain manifest, or accept the unknown as a person", MCP: explain},

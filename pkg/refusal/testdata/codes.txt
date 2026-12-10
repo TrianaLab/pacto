@@ -105,6 +105,7 @@ ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
+WrittenOutsideBlock
 RenderDiffers
 ConnectionContainerAmbiguous
 ConnectionContainersUnread

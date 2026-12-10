@@ -51,6 +51,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/agentaccess"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
@@ -1345,6 +1346,9 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if err == nil {
 		err = addSettings(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
 	}
+	if err == nil {
+		err = addAgentAccess(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1382,6 +1386,27 @@ func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc 
 	r := &settings.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
 		Deployment: deployment, Newest: settings.Newest(repo), Registry: o.registry,
 		Level: strings.Join(o.profiles[:min(1, len(o.profiles))], "")} // the level is the first profile, "" before parsing
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return mgr.Add(r)
+}
+
+// addAgentAccess binds the agent identities the signed agent-access grant in <registry>/pacto-agent-access
+// names to the chart's read-only ClusterRole <deployment>-agent-read when --registry is set, the operator runs
+// inside the chart and writes (profile observe binds nothing). Each grant verifies under the approver signers
+// of --delivery-policy-configmap; without it none does, so nothing is bound.
+func addAgentAccess(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
+	if o.registry == "" || deployment == "" || o.readOnly() {
+		return nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.AgentAccessRepository),
+		ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return fmt.Errorf("the agent-access repository: %w", err)
+	}
+	r := &agentaccess.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
+		Deployment: deployment, Newest: settings.NewestOf(repo, core.AgentAccessTagPrefix)}
 	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
 		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
 	}

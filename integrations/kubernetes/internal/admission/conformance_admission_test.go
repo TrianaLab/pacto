@@ -42,6 +42,16 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.SetNamespace("")
 		return as(producerInstaller).Create(context.Background(), u)
 	},
+	// A person binds an identity to the agents' read-only role by hand
+	// instead of publishing the agent-access block.
+	"agent access binding written by hand": func(t *testing.T) error {
+		u := obj("rbac.authorization.k8s.io/v1", "RoleBinding", uniq("pacto-agent-access"), map[string]string{"pacto.trianalab.io/block": "agent-access"}, nil)
+		delete(u.Object, "spec")
+		u.SetNamespace("prod")
+		u.Object["roleRef"] = map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "d-pacto-operator-agent-read"}
+		u.Object["subjects"] = []any{map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "User", "name": "mallory@evil.io"}}
+		return as("alice").Create(context.Background(), u)
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")

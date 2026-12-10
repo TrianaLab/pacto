@@ -240,6 +240,15 @@ func setup() error {
 	if err := apply(ctx, argo); err != nil {
 		return err
 	}
+	agents, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/agent-access.yaml", "--set", "registry=reg.example/acme",
+		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy").Output()
+	if err != nil {
+		return fmt.Errorf("helm template agent-access: %w", err)
+	}
+	if err := apply(ctx, agents); err != nil {
+		return err
+	}
 	// The policies reach the admission plugin through an informer: wait for
 	// one that denies, then give the rest the same moment.
 	for {

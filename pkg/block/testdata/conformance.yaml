@@ -486,6 +486,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: agent access binding written by hand
+    kinds: [agent-access]
+    fixture: ""
+    input: "a person creates, changes or deletes a RoleBinding or ClusterRoleBinding labelled pacto.trianalab.io/block: agent-access instead of publishing the agent-access block"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
   - name: composites unchecked
     kinds: [catalog]
     fixture: ""
