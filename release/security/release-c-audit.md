@@ -11,8 +11,8 @@ It is written from the committed ledger,
 | Item | Value |
 |---|---|
 | Base (`C_BASE`) | `b0d768f62` (`chore: version packages (#616)`), the last release-B Version PR on `main`: core `v4.6.0` and operator `v6.6.0`. The `v4.6.1` tag is not reachable from `main`, so it is not used as the base |
-| Head audited | `0801e3361` on `feat/sec2-trust` (PR #648), plus this report |
-| Diff size | `git diff --shortstat b0d768f62...0801e3361`: 4936 files changed, 584981 insertions, 51287 deletions (published demo bundles and generated files included) |
+| Head audited | `0801e3361` on `feat/sec2-trust` (PR #648). The merged head is `c09e29b9f`: this report (`c94f2c2de`) and two test-only commits after the audited head (`c68e647ed`, `c09e29b9f`). PR #648 merged into `main` as the squash commit `1c8b47135` |
+| Diff size | `git diff --shortstat b0d768f62...0801e3361`: 4936 files changed, 584981 insertions, 51287 deletions (published demo bundles and generated files included). At the merged head (`b0d768f62...c09e29b9f`, the same tree as `1c8b47135`): 4937 files changed, 585420 insertions, 51287 deletions |
 | Earlier carriers | PR #641 (batch-1 integration), PR #646 (wave 8 follow-ups) and PR #648 (this branch); a fixed row cites its commit or the PR that carried it |
 
 ## Method
@@ -177,8 +177,8 @@ finding. The control that bounds it is named.
 
 The maintainer delegated release C to the orchestrator until 2026-12-09.
 The orchestrator ran the audit, its fix phases and PR #648 under that
-delegation. The sign-off block below is left for the maintainer.
+delegation. The maintainer signed off on 2026-12-09.
 
 ## Sign-off
 
-Signed off by: ______ Date: ______ Commit: ______
+Signed off by: Eduardo Díaz Asencio Date: 2026-12-09 Commit: 1c8b47135

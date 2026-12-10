@@ -91,6 +91,39 @@ func TestVClusterExposesIdentity(t *testing.T) {
 		if pvc["retentionPolicy"] != "Retain" {
 			t.Errorf("%s: the volume is not kept: %v", c, pvc)
 		}
+		vclusterSurvivesLoad(t, c, values["controlPlane"])
+	}
+}
+
+// vclusterSurvivesLoad: on a loaded node the control plane of class c keeps
+// a share of CPU and memory and is restarted only after it stops answering
+// for 3 minutes, each probe waiting 10s (the chart's default restarts it
+// after 2 minutes of 3s timeouts).
+func vclusterSurvivesLoad(t *testing.T, c string, controlPlane any) {
+	t.Helper()
+	cp, _ := controlPlane.(map[string]any)
+	sts, ok := cp["statefulSet"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: no controlPlane.statefulSet in the vcluster values: %v", c, controlPlane)
+	}
+	probes, _ := sts["probes"].(map[string]any)
+	live, _ := probes["livenessProbe"].(map[string]any)
+	if live["timeoutSeconds"] != 10 || live["periodSeconds"] != 10 || live["failureThreshold"] != 18 {
+		t.Errorf("%s: liveness probe %v", c, live)
+	}
+	for _, p := range []string{"readinessProbe", "startupProbe"} {
+		if pr, _ := probes[p].(map[string]any); pr["timeoutSeconds"] != 10 {
+			t.Errorf("%s: %s %v", c, p, pr)
+		}
+	}
+	want := map[string]map[string]any{"vcluster-small": {"cpu": "500m", "memory": "512Mi"}, "vcluster-standard": {"cpu": "1", "memory": "2Gi"}}[c]
+	res, _ := sts["resources"].(map[string]any)
+	req, ok := res["requests"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: no controlPlane.statefulSet.resources.requests: %v", c, sts["resources"])
+	}
+	if want == nil || req["cpu"] != want["cpu"] || req["memory"] != want["memory"] {
+		t.Errorf("%s: control plane requests %v, want %v", c, req, want)
 	}
 }
 
