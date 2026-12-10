@@ -7,4 +7,4 @@
   const who = $derived(o.pub.replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/\.github\/workflows\/([^@]+).*$/, '$1 ($2)'));
 </script>
 
-{#if o.prov === 'inferred'}<span class="tag dash">inferred</span>{:else if o.requestable}<span class="tag" data-tour="offering-pub" title="Accepted from {o.pub}">declared, publisher {who}</span>{:else}<span class="tag" title="Who accepted it is not visible to you">declared{o.pub ? `, owner ${o.pub}` : ''}</span>{/if}
+{#if o.prov === 'inferred'}<span class="tag dash">inferred</span>{:else if o.requestable}<span class="tag" title="Accepted from {o.pub}">declared, publisher {who}</span>{:else}<span class="tag" title="Who accepted it is not visible to you">declared{o.pub ? `, owner ${o.pub}` : ''}</span>{/if}

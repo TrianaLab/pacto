@@ -38,11 +38,6 @@
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
-  // The browser demo's controls (its guided tours) have a place in the shell: a host that sets __pactoDemoSlot is handed
-  // the slot inside Start here, and the strip that takes its place once Start here is dismissed, as each mounts. Rendered
-  // from the first paint, so the controls the host fills in later never push the page down.
-  const demoHost = (window as unknown as { __pactoDemoSlot?: (el: HTMLElement, where: string) => void }).__pactoDemoSlot;
-  const demoSlot = (el: HTMLElement, where: string) => { demoHost?.(el, where); };
   let path = $state(pathOf());
   const current = $derived(overview ? 'home' : navKey(path));
 
@@ -163,7 +158,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
 <header class="topbar">
-  <button class="icon-btn menu-btn" id="menu-btn" data-tour="menu" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
@@ -189,7 +184,7 @@
     </div>
     <div class="side-foot">
       {#if user}<span class="prof side-mob">Signed in as <b>{user.email}</b></span>{/if}
-      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" data-tour="switch-person" onclick={signOut}>{hostSignsIn() ? 'Switch person' : 'Sign out'}</button>{/if}
+      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" onclick={signOut}>{hostSignsIn() ? 'Switch person' : 'Sign out'}</button>{/if}
       <button type="button" class="apv side-mob" data-theme-toggle="1" onclick={toggleTheme}>Switch theme</button>
       {#if level}<a class="prof" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings">Level <b>{level}</b></a>{/if}
       {#if portal}<span class="prof" title="{portal.name} at {portal.host} was detected; entity pages link to it">Portal <b>{portal.name}</b></span>{/if}
@@ -198,8 +193,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
-  <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or cluster</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Waiting for you</b> stays on top of Home</li></ol>{#if demoHost}<span class="demo-slot" data-demo-slot="hint" use:demoSlot={'hint'}></span>{/if}<button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
-  {#if demoHost && !hint}<nav id="pacto-demo-band" class="hint" aria-label="Demo" data-demo-slot="band" use:demoSlot={'band'}></nav>{/if}
+  <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or cluster</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Waiting for you</b> stays on top of Home</li></ol><button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
   <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>

@@ -98,7 +98,7 @@ var entityRoutes = []struct{ prefix, kind string }{
 // TestDemoHubAndMembersKeepHrefs: the demo is a hub with two members, so its
 // target keys are cluster-qualified, and every href published outside the
 // app still names exactly one entity: no 409 (a 3-part key that names targets
-// in two clusters) and no 404, including the tours' addresses that name an
+// in two clusters) and no 404, including the addresses that name an
 // entity by its name (#/services/legacy-billing), as a real caller asks.
 func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 	snap := demoFleet(t)

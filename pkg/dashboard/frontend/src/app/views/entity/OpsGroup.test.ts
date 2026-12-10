@@ -69,7 +69,7 @@ describe('the day-2 operations dialog', () => {
     frame().querySelector<HTMLButtonElement>('[data-op^="promote|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
-    expect(dlg.querySelector('[data-tour="promote-to"]')!.textContent).toContain('3.0.0');
+    expect(dlg.querySelector('.promote-to')!.textContent).toContain('3.0.0');
     // an agent names who asked it: with none named, nothing is planned
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();

@@ -106,27 +106,27 @@ describe('a service\'s Changes', () => {
     const held = consumer('gift-cards', 'unknown', 'declared', { effect: 'breaks', resources: [{ entry: 'PostgreSQLInstance prod/gift-cards-db', environment: 'production', phase: 'Ready', provenance: 'observed', verified: true }, { phase: 'Unknown', provenance: 'observed', verified: false }], resourcesTotal: 2 } as Partial<Consumer>);
     const imp = impact({ event: { kind: 'removed', service: 'billing' }, consumers: { ...impact().consumers, items: [held], byOutcome: [{ key: 'breaks', count: 1 }] } });
     const body = draw(ViewChanges, { ...props, pair: null, mode: 'removed', imp });
-    expect(body.querySelector('[data-tour="change-mode"]')!.getAttribute('data-mode')).toBe('removed');
+    expect(body.querySelector('.chg-f')!.getAttribute('data-mode')).toBe('removed');
     expect(body.querySelector('.gate b')!.textContent).toContain('If billing is removed, 3 consumers lose a dependency.');
-    const row = body.querySelector('[data-tour="change-resources"] li')!;
+    const row = body.querySelector('[aria-labelledby="chg-res-h"] li')!;
     expect(row.textContent).toBe('gift-cardsPostgreSQLInstance prod/gift-cards-db in production: Ready · 1 more Pacto cannot name');
   });
 
   it('cites what delivery recorded against a regressed digest, and says a version names no artifact', () => {
     const lim = { total: 1, count: 1, truncated: false, items: [{ code: 'DELIVERY_EVIDENCE_UNAVAILABLE', message: 'name the artifact digest (sha256:...) to read delivery evidence: a version does not identify one artifact' }] };
     let body = draw(ViewChanges, { ...props, pair: null, mode: 'regressed', rev: '2.0.1', imp: impact({ limitations: lim }) });
-    expect(body.querySelector('[data-tour="change-evidence"] p')!.textContent).toContain('Delivery recorded nothing Pacto can cite against 2.0.1');
-    expect(body.querySelector('[data-tour="change-limits"] .mono')!.textContent).toBe('DELIVERY_EVIDENCE_UNAVAILABLE');
+    expect(body.querySelector('[aria-labelledby="chg-ev-h"] p')!.textContent).toContain('Delivery recorded nothing Pacto can cite against 2.0.1');
+    expect(body.querySelector('[aria-labelledby="chg-lim-h"] .mono')!.textContent).toBe('DELIVERY_EVIDENCE_UNAVAILABLE');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     body = draw(ViewChanges, { ...props, pair: null, mode: 'regressed', rev: 'sha256:a', imp: impact({ regression: [{ kind: 'failed', namespace: 'test', stage: 'payments', message: 'listed as failed' }, { kind: 'rollback', namespace: 'test', stage: 'payments', operation: 'payments-rollback-9', record: 'sha256:1dc4b024abe2aa' }] }) });
-    expect([...body.querySelectorAll('[data-tour="change-evidence"] .t1')].map((x) => x.textContent)).toEqual(['listed as failed in test/payments', 'rolled back in test/payments']);
-    expect(body.querySelector('[data-tour="change-limits"]')).toBeNull();
+    expect([...body.querySelectorAll('[aria-labelledby="chg-ev-h"] .t1')].map((x) => x.textContent)).toEqual(['listed as failed in test/payments', 'rolled back in test/payments']);
+    expect(body.querySelector('[aria-labelledby="chg-lim-h"]')).toBeNull();
   });
 
   it('keeps the first two limitations in view and folds the rest under More details', () => {
     const items = ['A', 'B', 'C', 'D'].map((code) => ({ code, message: code.toLowerCase() }));
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 4, count: 4, truncated: false, items } }) });
-    const box = body.querySelector('[data-tour="change-limits"]')!;
+    const box = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
     expect(box.querySelector('details summary')!.textContent).toBe('More details (2)');
   });
