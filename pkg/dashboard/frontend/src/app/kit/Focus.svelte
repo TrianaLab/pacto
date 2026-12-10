@@ -39,7 +39,8 @@
 
   // a marked node's label lines and its height: every line of the label, then its code on a line of its own
   const markLines = (n: FocusNode, w: number) => wrapAll(n.label, (GL[n.tone || 'none'] ? w - 40 : w - 20), 7.4);
-  const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + (n.sub ? 22 : 0) + 12 : 0);
+  const subLines = (n: FocusNode, w: number) => (n.sub ? wrapAll(n.sub, w - 18, 6.2) : []);
+  const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + subLines(n, w).length * 14 + (n.sub ? 8 : 0) + 12 : 0);
   const layout = $derived.by(() => {
     const L = cap(spec.left || []), R = cap(spec.right || []); const out: Item[] = []; let H: number; let W = W0;
     if (!narrow) {
@@ -107,7 +108,7 @@
 {#snippet nodeInner(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
   {@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
   {@const NL = n.mark ? Object.assign(markLines(n, w), { small: false }) : wrap2(n.label, g ? w - 40 : w - 20, 7.4)}{@const two = NL.length > 1}
-  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}<text x={x + 10} y={y + h - 10} class="fn-s">{sub}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
+  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
   {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>{/if}
 {/snippet}
 
