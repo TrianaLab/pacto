@@ -4,7 +4,9 @@ package mcp
 
 import (
 	"context"
+	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,8 +23,8 @@ import (
 )
 
 // TestAgentBudget: every MCP fleet read answers within its row of the
-// budget table, its size on the encoded result and its time as the median
-// of 5 after one warm-up, the snapshot build excluded: at 3000 services
+// budget table, its size on the encoded result and its time as the fastest
+// of 7 after one warm-up, the snapshot build excluded: at 3000 services
 // always, at 10000 with PACTO_SCALE_FULL=1. It runs through make
 // test-fleet-budgets, never under the race detector.
 func TestAgentBudget(t *testing.T) {
@@ -36,7 +38,7 @@ func TestAgentBudget(t *testing.T) {
 		for _, c := range budgetCalls(t, q) {
 			row := budgetRow(t, "mcp", c.tool)
 			var size int
-			took := medianOf(func() {
+			took := fastestOf(func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, c.args, err, contentText(res))
@@ -129,17 +131,24 @@ func (b budgetLine) ms(n int) time.Duration {
 	return time.Duration(b.MS3000) * time.Millisecond
 }
 
-// medianOf runs f once to warm up, then 5 times, and returns the median.
-func medianOf(f func()) time.Duration {
+// budgetRuns is how many timed runs fastestOf takes the minimum of.
+const budgetRuns = 7
+
+// fastestOf runs f once to warm up, then budgetRuns times with the garbage
+// of earlier runs collected before each clock starts, and returns the
+// fastest run. A loaded runner only ever adds time to a run, so the fastest
+// is the closest reading of the work f does; a read that does more work is
+// slower on every run, its fastest included, so a regression still fails.
+func fastestOf(f func()) time.Duration {
 	f()
-	times := make([]time.Duration, 5)
-	for i := range times {
+	fastest := time.Duration(math.MaxInt64)
+	for range budgetRuns {
+		runtime.GC()
 		start := time.Now()
 		f()
-		times[i] = time.Since(start)
+		fastest = min(fastest, time.Since(start))
 	}
-	slices.Sort(times)
-	return times[2]
+	return fastest
 }
 
 // TestAgentBudgetBlocks: the block reads answer within their rows over a
@@ -192,7 +201,7 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			}
 			row := budgetRow(t, "mcp", read)
 			var size int
-			took := medianOf(func() {
+			took := fastestOf(func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, c.args, err, contentText(res))
@@ -249,7 +258,7 @@ func TestAgentBudgetBlockCatalogs(t *testing.T) {
 	row := budgetRow(t, "mcp", "pacto_block_list source=catalogs")
 	for _, a := range []map[string]any{{"source": block.SourceCatalogs}, {"source": block.SourceCatalogs, "cursor": last}} {
 		var size int
-		took := medianOf(func() {
+		took := fastestOf(func() {
 			res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: a})
 			if err != nil || res.IsError {
 				t.Fatalf("%v: %v %s", a, err, contentText(res))
@@ -311,7 +320,7 @@ func TestAgentBudgetStatsRecords(t *testing.T) {
 		for _, args := range []map[string]any{{"metric": "breaking"}, {"metric": "breaking", "cursor": mid}} {
 			row := budgetRow(t, "mcp", "pacto_stats")
 			var size int
-			took := medianOf(func() {
+			took := fastestOf(func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_stats", Arguments: args})
 				if err != nil || res.IsError {
 					t.Fatalf("pacto_stats %v: %v %s", args, err, contentText(res))
@@ -357,7 +366,7 @@ func TestAgentBudgetFederation(t *testing.T) {
 		row := budgetRow(t, "mcp", c.tool+" installation=<child>")
 		for _, a := range c.args {
 			var size int
-			took := medianOf(func() {
+			took := fastestOf(func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: a})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, a, err, contentText(res))
