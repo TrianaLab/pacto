@@ -537,6 +537,39 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
     await expect(view(page).getByRole('button', { name: 'Publish the platform map' }), 'the reviewed plan can be published').toBeEnabled({ timeout: 15_000 });
     await view(page).getByRole('button', { name: 'Discard' }).click();
   });
+  // the product DRY audit (#600 M15l): every edit of the platform map is a draft edit the one Review and publish plans
+  test('[UC-ENVIRONMENTS] edge: an environment\'s limits and a new placement are draft edits Review and publish plans', async ({ page }) => {
+    await open(page, '#/build/environments');
+    const d = await env(page, 'test');
+    await d.locator('.envp-lim > summary').click();
+    await d.locator('[data-env-lim="test|pods"]').fill('50'); await d.locator('[data-env-lim="test|pods"]').blur();
+    // a joined cluster it is not placed on yet (the native select under the kit's combobox)
+    await d.locator('.plc-add select').evaluate((sel: HTMLSelectElement) => { const on = [...document.querySelectorAll<HTMLElement>('[role=dialog] [data-plc]')].map((x) => (x.dataset.plc ?? '').split('/')[0]); const o = [...sel.options].find((x) => !on.includes(x.value)); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } });
+    await d.locator('[data-plc-add="test"]').click();
+    await expect(d.locator('[data-plc] .more').filter({ hasText: 'added in this draft' }), 'the placement waits in the draft').toHaveCount(1);
+    await closes(page);
+    await open(page, '#/build/environments?step=3');
+    await expect(view(page), 'What changes names the limits').toContainText('Limits of test');
+    await expect(view(page), 'and the placement').toContainText(/Place test on cluster /);
+    await expect(view(page).locator('[role=alert]'), 'the ladders and the placement plan with no refusal').toHaveCount(0, { timeout: 15_000 });
+    await open(page, '#/build/environments?step=4');
+    await view(page).getByRole('button', { name: 'Discard' }).click();
+  });
+  test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
+    await open(page, '#/build?list=1');
+    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout: waves and error budget');
+    await expect(view(page).getByRole('link', { name: 'Refusals' }), 'Refusals opens the refused changes').toHaveAttribute('href', '#/delivery/published');
+    await open(page, '#/build');
+    await view(page).locator('[data-mnewl]').click();
+    await expect(page, 'New ladder adds one on Build > Environments').toHaveURL(/#\/build\/environments$/);
+    await expect(view(page).locator('[data-edl="ladder-1"]'), 'the new ladder opens its card').toBeVisible();
+  });
+  test('[UC-ENVIRONMENTS] edge: Temporary environments have one address that lists them and caps how long they run', async ({ page }) => {
+    await open(page, '#/delivery?focus=env:temporary');
+    const d = page.locator('[role=dialog]:visible').last();
+    await expect(d, 'their section of the environment panel opens').toContainText('Temporary environments');
+    await expect(d.getByLabel('Longest a temporary environment runs'), 'the platform map caps them').toBeVisible();
+  });
   test('[UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement', async ({ page }) => {
     await open(page, '#/build/environments');
     const l = await api(page, 'GET', '/api/block/list?kind=placement');

@@ -13,6 +13,9 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
+  # Stage holds its own (delivery.spec.ts walks it) ----
+  - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }
   # the one environment, ladder and gate panels (#600 M15i): Build opens an environment's definition first, so its live
   # state's find box is folded; the name field is Name; a ladder adds a step with Add an environment to <ladder>; the
   # gate panel's menu floats outside the view on a desktop (crud.spec.ts UC-ENVIRONMENTS and UC-PROMOTE walk them)
@@ -38,6 +41,23 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- #600 M15l (the product DRY audit, delivery group): one flow per edit of the platform map, one step view for the gates,
+  # one member lifecycle, one name per gate type, one New ladder action; each is a control the journeys walk ----
+  - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env (missing|copy) (button:\* > .+|button:<data rows> > .+|button:(Pause delivery|Resume delivery|Restart|Restore|Roll back|Rotate secret|Scale|Promote|Break-glass|claim)( > .+)?)$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove from this step', match: '^(delivery|delivery-stages|build-envs|x-delivery-env) (extra|missing) button:Gate into <env>: (approval|person|waves)( > button:(Remove from this step|Close))?$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^(build-envs|x-delivery-env) extra button:(Gates on the way in|<env> > button:[^>]+: from \w+|<env> > button:Gate into <env>: approval|\* → \*: from \*)( > (button|select):.+)?$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-delivery-env extra button:<gate markers>$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-build-gate (extra button:Remove from <env> in <env>|missing link:on the way into .+)$' }
+  - { spec: UC-PROMOTE, asserts: 'opens its environment on the Delivery map', match: '^stage missing link:Stages$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^(build-envs|x-build-env|x-delivery-env) extra (button:(<env> > )?button:(Limits none|Nothing .+)|button:Limits none|button:Nothing .+|text:(CPU for all services together|Default CPU per container|Ingress class|Memory for all services together|Pods)|toggle:Stop traffic from other namespaces)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^x-build-env missing button:Remove <offering> from <block> > opens$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout: waves and error budget|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt: Renew or expire .+$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Publish the platform map', match: '^x-envs-step4 (missing button:Publish the ladders|extra button:Publish the platform map)$' }
+  - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
+  - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
   # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
   - { spec: UC-OWNERS, asserts: 'Edit owner', match: '^(service|x-service-2) extra button:Edit owner( > .+)?$' }

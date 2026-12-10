@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import PageHeader from '../../PageHeader.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -54,7 +55,8 @@
   function newLadder() { let id = ''; edit((x) => { id = edNewLadder(x); }); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-ld-name="${id}"]`)?.focus()); }
   // New ladder from anywhere (the Build map, the Create menu, the chooser, the palette) arrives as ?new=ladder: the one
   // action adds it to the draft once and opens its card here, the address replaced so Back or a reload adds no second one
-  $effect(() => { if (map && route.query.get('new') === 'ladder') { history.replaceState(null, '', withQ(pathOf(), { new: '' })); newLadder(); } });
+  let added = false;
+  $effect(() => { if (map && route.query.get('new') === 'ladder' && !added) { added = true; history.replaceState(null, '', withQ(pathOf(), { new: '' })); untrack(newLadder); } });
   // + Add environment: a new one in the draft, opened in the environment panel where it is named and placed
   function addEnv() { let id = ''; edit((x) => { id = edAddEnv(x); }); onenv(id, true); }
   const discard = () => { if (map) { edSave(null); d = edFrom(map); codeSrc = null; flow.reset(); unErr = null; } };
@@ -156,7 +158,7 @@
       <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(codeSrc); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); unErr = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
     {:else}
       <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}
-        <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><LadderPanel id={l.id} place="inline" {map} draft={d} {onedit} {ongate} first="definition" /></section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
+        <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><LadderPanel id={l.id} place="inline" {map} draft={d} {onedit} first="definition" /></section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
       <section class="sec" id="ed-order" aria-labelledby="ede-h"><h2 id="ede-h" class="h4">Environments</h2><ul class="rows ed-envs">{#each d.envs as e (e.id)}{@const r = G.rungs.find((x) => x.id === e.id)}{@const off = e.sel ? undefined : e.off ?? offOf(e.id)}
         <li data-edk={e.id}><span class="t1"><button type="button" class="linkb" data-env-open={e.id} aria-haspopup="dialog" onclick={() => onenv(e.id, true)}>{e.name}</button>{#if !map.rungs.some((x) => x.id === e.id)} <span class="tag acc">new</span>{:else if r?.source === 'inferred'} <span class="tag dash">inferred</span>{/if}</span><span class="s">{e.sel ? `runs on ${e.sel}` : off ? 'runs on an environment offering' : r?.envs.length ? `today: ${plural(r.envs.length, 'target')}` : 'no target yet'} · {r?.ladders.length ? `on ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'on no ladder'}</span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button>{#if proposed}<a class="btn" href={proposed.href}>{proposed.names}: proposed</a>{/if}</div>
         {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}{#if !offs}<p class="more">Pacto could not read the placements: the environment offering each environment runs on is unknown.</p>{/if}</section>
