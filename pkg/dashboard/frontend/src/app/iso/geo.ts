@@ -242,7 +242,14 @@ export function blocks(groups: Group[], x0: number, y0: number, sp = 2.9, pad = 
    ink, sampled on a grid. The cardinality checks bound both, so a drawing never spends its area on a thin line. ── */
 export function shapeOf(L: Layout, n = 48) {
   const polys = L.plats.flatMap((p) => p.faces.flatMap((f) => (f.e === 'polygon' && f.c.startsWith('qt') ? [f.p.split(' ').map((xy) => xy.split(',').map(Number))] : [])));
-  const rects = L.nodes.map((o) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(o.tf)!; const s = o.n.scale || 1; return [+m[1] - 0.56 * U * s, +m[2] - 1.15 * U * s, +m[1] + 0.56 * U * s, +m[2] + 0.35 * U * s]; });
+  const rects = L.nodes.map((o) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(o.tf)!; return silhouette(+m[1], +m[2], o.n.scale || 1); });
+  return inkOf(polys, rects, n);
+}
+// a model's silhouette at its ground point (x, y), scaled by k: the box the shape and ink sampler counts
+export const silhouette = (x: number, y: number, k = 1) => [x - 0.56 * U * k, y - 1.15 * U * k, x + 0.56 * U * k, y + 0.35 * U * k];
+// inkOf: the aspect ratio of the box the platform tops (polys) and model silhouettes (rects) span, and the share of it
+// they ink, sampled on an n by n grid; the one sampler the unit layout checks and the browser checks (e2e/iso-overlap.ts) use
+export function inkOf(polys: number[][][], rects: number[][], n = 48) {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (const P of polys) for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
   for (const [x0, y0, x1, y1] of rects) { a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); }
@@ -253,7 +260,7 @@ export function shapeOf(L: Layout, n = 48) {
     if (rects.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1) || polys.some((P) => inPoly(P, x, y))) hit++; }
   return { aspect: Math.max((c - a) / (d - b), (d - b) / (c - a)), ink: hit / (n * n) };
 }
-// the bounds the cardinality checks hold every isometric drawing to (e2e/iso-overlap.ts states the same numbers)
+// the bounds the cardinality checks hold every isometric drawing to (e2e/iso-overlap.ts reads them from here)
 export const SHAPE = { aspect: 4, ink: 0.15 };
 
 /* ── Delivery as one nested composition, shared by every scene that draws it: the ladder is the base platform, each

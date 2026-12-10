@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { inkOf, silhouette, SHAPE } from '../src/app/iso/geo';
 
 // The isometric overlap check (#600 M15e): every visible label of an
 // isometric stage (node plates, conduit labels, engraved platform names and the HTML controls laid over the stage) is a
@@ -7,16 +8,16 @@ import type { Page } from '@playwright/test';
 // its plate, pill or flag and clear of its state badge, and that no platform is an empty slab: each carries a name or a model.
 // The cardinality checks (#600 M15n2): no conduit label or platform name is shortened (an ellipsis or ".."), no text at all
 // ends in "..", the drawing's box is no more than 4:1 and its platforms and models ink at least 15% of it (never a thin
-// line), and nothing in the stage sends the reader to a table. The bounds are geo.ts SHAPE.
+// line), and nothing in the stage sends the reader to a table. The bounds and the sampler are geo.ts SHAPE and inkOf.
 export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promise<{ count: number; problems: string[] }> {
-  return page.evaluate((tol: number) => {
+  const r = await page.evaluate((tol: number) => {
     const sat = (A, B) => { for (const Q of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Q[i], [x2, y2] = Q[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } const n = Math.hypot(nx, ny) || 1; if (a1 - b0 <= tol * n || b1 - a0 <= tol * n) return false; } return true; };
     const quadSvg = (el) => { const b = el.getBBox(); const m = el.getScreenCTM(); const pt = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; return [pt(b.x, b.y), pt(b.x + b.width, b.y), pt(b.x + b.width, b.y + b.height), pt(b.x, b.y + b.height)]; };
     const quadHtml = (el) => { const r = el.getBoundingClientRect(); return [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]]; };
     const inside = (q, r) => q.every(([x, y]) => x >= r.left - tol && x <= r.right + tol && y >= r.top - tol && y <= r.bottom + tol);
     // checkVisibility() reports display:none SVG groups as visible in Chromium, so walk the computed style instead
     const vis = (el) => { for (let x = el; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; } return true; };
-    const problems = []; let count = 0;
+    const problems = []; let count = 0; const shapes: { id: string; polys: number[][][]; grounds: number[][] }[] = [];
     for (const stage of document.querySelectorAll('.iso-stage')) {
       if (!vis(stage) || !stage.getBoundingClientRect().width) continue; const svg = stage.querySelector('svg.iso-svg'); if (!svg) continue;
       const sr = stage.getBoundingClientRect(), dr = svg.getBoundingClientRect(); const L = [];
@@ -40,19 +41,19 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       // overflow goes to the drawing's side panel, never a table
       const words = [stage.querySelector('.iso-note')?.textContent || '', ...[...stage.querySelectorAll('[aria-label], text')].map((e) => e.getAttribute('aria-label') || e.textContent || '')];
       for (const w of words) if (/\btable\b/i.test(w)) problems.push(`${id}: sends the reader to a table (${w.trim().slice(0, 60)})`);
-      // the drawing's shape, in its own units: the box of its platform tops and model silhouettes, and the share they ink
-      const U = 30, polys = [...svg.querySelectorAll('.iso-p polygon[class^="qt"]')].map((g) => [...(g as SVGPolygonElement).points].map((p) => [p.x, p.y]));
-      const rects = [...svg.querySelectorAll('.iso-n > use')].map((u) => { const m = /translate\(([-\d.]+),([-\d.]+)\)(?: scale\(([\d.]+)\))?/.exec(u.getAttribute('transform') || ''); if (!m) return null; const k = +(m[3] || 1); return [+m[1] - 0.56 * U * k, +m[2] - 1.15 * U * k, +m[1] + 0.56 * U * k, +m[2] + 0.35 * U * k]; }).filter(Boolean) as number[][];
-      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-      for (const P of polys) for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-      for (const [x0, y0, x1, y1] of rects) { a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); }
-      if (c > a && d > b) { const N = 48; let hit = 0;
-        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = a + ((i + 0.5) * (c - a)) / N, y = b + ((j + 0.5) * (d - b)) / N; if (rects.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1) || polys.some((P) => inPoly(P, [x, y]))) hit++; }
-        const aspect = Math.max((c - a) / (d - b), (d - b) / (c - a)), ink = hit / (N * N);
-        if (aspect > 4) problems.push(`${id}: the drawing is ${aspect.toFixed(1)}:1, wider than 4:1`);
-        if (ink < 0.15) problems.push(`${id}: the drawing inks ${(ink * 100).toFixed(0)}% of its box, under 15%: a thin line`); }
+      // the drawing's shape, in its own units: its platform tops and model ground points, sampled in Node by geo.ts inkOf
+      const polys = [...svg.querySelectorAll('.iso-p polygon[class^="qt"]')].map((g) => [...(g as SVGPolygonElement).points].map((p) => [p.x, p.y]));
+      const feet = [...svg.querySelectorAll('.iso-n > use')].map((u) => { const m = /translate\(([-\d.]+),([-\d.]+)\)(?: scale\(([\d.]+)\))?/.exec(u.getAttribute('transform') || ''); return m ? [+m[1], +m[2], +(m[3] || 1)] : null; }).filter(Boolean) as number[][];
+      shapes.push({ id, polys, grounds: feet });
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (!(L[i].clip === false && L[j].clip === false) && sat(L[i].q, L[j].q)) problems.push(`${id}: ${L[i].what} overlaps ${L[j].what}`);
     }
-    return { count, problems };
+    return { count, problems, shapes };
   }, tolerance);
+  const { count, problems, shapes } = r;
+  for (const sh of shapes) {
+    const { aspect, ink } = inkOf(sh.polys, sh.grounds.map(([x, y, k]) => silhouette(x, y, k)));
+    if (aspect > SHAPE.aspect) problems.push(`${sh.id}: the drawing is ${aspect.toFixed(1)}:1, wider than ${SHAPE.aspect}:1`);
+    if (ink < SHAPE.ink) problems.push(`${sh.id}: the drawing inks ${(ink * 100).toFixed(0)}% of its box, under ${SHAPE.ink * 100}%: a thin line`);
+  }
+  return { count, problems };
 }
