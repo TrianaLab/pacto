@@ -8838,6 +8838,8 @@ export interface components {
         };
         "Fleet.OverviewAdvisory": {
             id: string;
+            /** @description The package that carries it, as the first scan to name it reads */
+            package?: string;
             /** Format: int64 */
             production: number;
             productionKnown: boolean;
@@ -8846,8 +8848,17 @@ export interface components {
             /** @enum {string} */
             severity: "critical" | "high" | "medium" | "low" | "unknown";
         };
+        "Fleet.OverviewException": {
+            /** Format: date-time */
+            expires: string;
+            id: string;
+            reason?: string;
+            service: string;
+            signer: string;
+            version?: string;
+        };
         "Fleet.OverviewSecurity": {
-            /** @description The open advisories a running revision carries, critical first, at most 3 */
+            /** @description The open advisories a running revision carries, critical first, at most 100 */
             advisories: components["schemas"]["Fleet.OverviewAdvisory"][] | null;
             /** @description The services whose running revision carries an open advisory, by name, at most 500: the security lens lists them */
             carriers: string[] | null;
@@ -8856,6 +8867,8 @@ export interface components {
              * @description The open advisories of critical severity
              */
             critical: number;
+            /** @description The signed, unexpired exceptions on the running revisions, the soonest to expire first, at most 100 */
+            exceptions: components["schemas"]["Fleet.OverviewException"][] | null;
             /**
              * Format: int64
              * @description Running services with vulnerability evidence read

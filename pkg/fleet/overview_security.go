@@ -10,8 +10,12 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
-// MaxOverviewAdvisories bounds OverviewSecurity.Advisories.
-const MaxOverviewAdvisories = 3
+// MaxOverviewAdvisories bounds OverviewSecurity.Advisories: the Security lens
+// lists each one and search finds it by id or package.
+const MaxOverviewAdvisories = 100
+
+// MaxOverviewExceptions bounds OverviewSecurity.Exceptions.
+const MaxOverviewExceptions = 100
 
 // MaxOverviewCarriers bounds OverviewSecurity.Carriers.
 const MaxOverviewCarriers = 500
@@ -19,12 +23,24 @@ const MaxOverviewCarriers = 500
 // OverviewSecurity is what the running revisions carry: the open advisories,
 // worst first, and how many running services Pacto could not judge.
 type OverviewSecurity struct {
-	Advisories []OverviewAdvisory `json:"advisories" doc:"The open advisories a running revision carries, critical first, at most 3"`
-	Total      int                `json:"total" doc:"Every open advisory a running revision carries"`
-	Critical   int                `json:"critical" doc:"The open advisories of critical severity"`
-	Services   int                `json:"services" doc:"Running services with vulnerability evidence read"`
-	Unknown    int                `json:"unknown" doc:"Running services whose worst revision reads unknown (no SBOM, no fresh scan): never clean"`
-	Carriers   []string           `json:"carriers" doc:"The services whose running revision carries an open advisory, by name, at most 500: the security lens lists them"`
+	Advisories []OverviewAdvisory  `json:"advisories" doc:"The open advisories a running revision carries, critical first, at most 100"`
+	Total      int                 `json:"total" doc:"Every open advisory a running revision carries"`
+	Critical   int                 `json:"critical" doc:"The open advisories of critical severity"`
+	Services   int                 `json:"services" doc:"Running services with vulnerability evidence read"`
+	Unknown    int                 `json:"unknown" doc:"Running services whose worst revision reads unknown (no SBOM, no fresh scan): never clean"`
+	Carriers   []string            `json:"carriers" doc:"The services whose running revision carries an open advisory, by name, at most 500: the security lens lists them"`
+	Exceptions []OverviewException `json:"exceptions" doc:"The signed, unexpired exceptions on the running revisions, the soonest to expire first, at most 100"`
+}
+
+// OverviewException is one exception in force on a running revision: the
+// advisory it accepts, the service, when it expires, who signed it and why.
+type OverviewException struct {
+	ID      string    `json:"id"`
+	Service string    `json:"service"`
+	Version string    `json:"version,omitempty"`
+	Expires time.Time `json:"expires"`
+	Signer  string    `json:"signer"`
+	Reason  string    `json:"reason,omitempty"`
 }
 
 // OverviewAdvisory is one open advisory: the services whose running revision
@@ -32,6 +48,7 @@ type OverviewSecurity struct {
 // unknown (ProductionKnown false) when no such target names its environment.
 type OverviewAdvisory struct {
 	ID              string        `json:"id"`
+	Package         string        `json:"package,omitempty" doc:"The package that carries it, as the first scan to name it reads"`
 	Severity        vuln.Severity `json:"severity" enum:"critical,high,medium,low,unknown"`
 	Services        int           `json:"services"`
 	Production      int           `json:"production"`
@@ -47,10 +64,12 @@ var vulnSeverityRank = map[vuln.Severity]int{vuln.SeverityCritical: 0, vuln.Seve
 func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	type agg struct {
 		sev        vuln.Severity
+		pkg        string
 		svcs, prod map[ServiceKey]bool
 		envKnown   bool
 	}
 	byID, judged, unknown, carriers := map[string]*agg{}, map[ServiceKey]bool{}, map[ServiceKey]bool{}, map[string]bool{}
+	excs := map[string]OverviewException{}
 	for _, t := range q.snap.Targets {
 		rev := q.snap.Revisions[t.ContractRevision]
 		if rev == nil || rev.Security == nil || rev.evidence == nil {
@@ -60,10 +79,11 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 		if rev.Security.Status == vuln.SecurityUnknown {
 			unknown[rev.ServiceKey] = true
 		}
+		q.addExceptions(excs, rev, now)
 		for _, f := range vuln.OpenFindings(*rev.evidence, vuln.Options{Now: now}, rev.exceptions) {
 			a := byID[f.ID]
 			if a == nil {
-				a = &agg{sev: f.Severity, svcs: map[ServiceKey]bool{}, prod: map[ServiceKey]bool{}}
+				a = &agg{sev: f.Severity, pkg: f.Package.Name, svcs: map[ServiceKey]bool{}, prod: map[ServiceKey]bool{}}
 				byID[f.ID] = a
 			}
 			a.svcs[rev.ServiceKey] = true
@@ -84,7 +104,7 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	out := &OverviewSecurity{Advisories: []OverviewAdvisory{}, Total: len(byID), Services: len(judged), Unknown: len(unknown)}
 	for id, a := range byID {
 		out.Critical += b2i(a.sev == vuln.SeverityCritical)
-		out.Advisories = append(out.Advisories, OverviewAdvisory{ID: id, Severity: a.sev, Services: len(a.svcs), Production: len(a.prod), ProductionKnown: a.envKnown})
+		out.Advisories = append(out.Advisories, OverviewAdvisory{ID: id, Package: a.pkg, Severity: a.sev, Services: len(a.svcs), Production: len(a.prod), ProductionKnown: a.envKnown})
 	}
 	slices.SortFunc(out.Advisories, func(x, y OverviewAdvisory) int {
 		return cmp.Or(cmp.Compare(vulnSeverityRank[x.Severity], vulnSeverityRank[y.Severity]), cmp.Compare(y.Services, x.Services), cmp.Compare(x.ID, y.ID))
@@ -92,7 +112,27 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	out.Advisories, _, _ = boundSlice(out.Advisories, MaxOverviewAdvisories)
 	out.Carriers = append([]string{}, slices.Sorted(maps.Keys(carriers))...)
 	out.Carriers, _, _ = boundSlice(out.Carriers, MaxOverviewCarriers)
+	out.Exceptions = slices.SortedFunc(maps.Values(excs), func(x, y OverviewException) int {
+		return cmp.Or(x.Expires.Compare(y.Expires), cmp.Compare(x.Service, y.Service), cmp.Compare(x.ID, y.ID))
+	})
+	out.Exceptions = append([]OverviewException{}, out.Exceptions...)
+	out.Exceptions, _, _ = boundSlice(out.Exceptions, MaxOverviewExceptions)
 	return out
+}
+
+// addExceptions puts each signed, unexpired exception of a running revision
+// in m, once per service and advisory.
+func (q *Query) addExceptions(m map[string]OverviewException, rev *ContractRevision, now time.Time) {
+	sv := q.snap.Services[rev.ServiceKey]
+	if sv == nil {
+		return
+	}
+	for _, e := range rev.exceptions {
+		if e.Signer == "" || !now.Before(e.Until) {
+			continue
+		}
+		m[sv.Name+"|"+e.ID] = OverviewException{ID: e.ID, Service: sv.Name, Version: rev.Version, Expires: e.Until, Signer: e.Signer, Reason: e.Reason}
+	}
 }
 
 // EvidenceTally counts the revisions in view by their evidence state, as

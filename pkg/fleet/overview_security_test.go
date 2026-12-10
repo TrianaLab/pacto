@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -59,5 +60,39 @@ func TestOverviewSecurityCountsUnknownAndRanks(t *testing.T) {
 	s := q.overviewSecurity(fixedNow())
 	if s == nil || s.Unknown == 0 || len(s.Advisories) < 2 {
 		t.Fatalf("security = %+v", s)
+	}
+}
+
+// TestOverviewSecurityListsExceptionsAndPackages: the overview names each
+// open advisory's package, and each signed, unexpired exception on a running
+// revision once, the soonest to expire first; an unsigned or expired one stays
+// out.
+func TestOverviewSecurityListsExceptionsAndPackages(t *testing.T) {
+	q := securityFleet(t)
+	now := fixedNow()
+	for _, tg := range q.snap.Targets {
+		if r := q.snap.Revisions[tg.ContractRevision]; r != nil && r.evidence != nil {
+			r.exceptions = []vuln.Exception{
+				{ID: "CVE-2026-0009", Until: now.Add(72 * time.Hour), Signer: "ana", Reason: "not reachable"},
+				{ID: "CVE-2026-0008", Until: now.Add(24 * time.Hour), Signer: "ana"},
+				{ID: "CVE-2026-0007", Until: now.Add(-time.Hour), Signer: "ana"},
+				{ID: "CVE-2026-0006", Until: now.Add(time.Hour)},
+			}
+		}
+	}
+	s := q.overviewSecurity(now)
+	if s == nil || len(s.Exceptions) < 2 {
+		t.Fatalf("security = %+v", s)
+	}
+	if s.Exceptions[0].ID != "CVE-2026-0008" || s.Exceptions[0].Signer != "ana" || s.Exceptions[0].Service == "" {
+		t.Fatalf("first exception = %+v, want the soonest to expire", s.Exceptions[0])
+	}
+	for _, e := range s.Exceptions {
+		if e.ID == "CVE-2026-0007" || e.ID == "CVE-2026-0006" {
+			t.Fatalf("an expired or unsigned exception is listed: %+v", e)
+		}
+	}
+	if len(s.Advisories) == 0 || s.Advisories[0].Package == "" {
+		t.Fatalf("advisories = %+v, want the package named", s.Advisories)
 	}
 }
