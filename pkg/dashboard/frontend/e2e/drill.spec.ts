@@ -14,6 +14,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await appReady(page, '/index.html?live=0#/');
     const fams = await oneOfEachFamily(page);
     expect(fams.length, 'the demo holds findings of several families').toBeGreaterThan(8);
+    expect(fams.map((it) => FAMILY[it.category]), 'an open advisory has its drill').toContain('security');
+    expect(fams.some((it) => !it.service), 'an entity that is no service has its drill').toBe(true);
     const problems: string[] = [];
     for (const it of fams) {
       const key = itemPk(it);
@@ -43,4 +45,18 @@ test('the drill is a panel sized to its content, full screen on request', async 
   await full.click();
   await expect(full).toHaveAttribute('aria-pressed', 'true');
   expect((await drill.boundingBox())!.width, 'full screen spans the window').toBeGreaterThanOrEqual(1430);
+});
+
+// An entity that is no service explains its findings from its own page too (#600 M15o2): an external system's Explain
+// cause opens the drill keyed by its kind and key, with the cause and next step on screen.
+test('an external system explains its findings from its page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await appReady(page, '/index.html?live=0#/');
+  const fams = await oneOfEachFamily(page);
+  const ext = fams.find((it) => !it.service && it.entity?.kind === 'external');
+  test.skip(!ext, 'the demo fleet holds no finding on an external system');
+  await page.evaluate((k) => { location.hash = `#/externals/${encodeURIComponent(k)}`; }, ext!.entity.key);
+  await page.getByRole('link', { name: 'Explain cause' }).click();
+  await expect(page.locator('.drill .dcause .dc-why').first()).toBeInViewport({ timeout: 15_000 });
+  await expect(page.locator('.drill .dcause .dc-next').first()).toBeInViewport();
 });
