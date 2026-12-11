@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lexicon lint > bans exactly these terms 1`] = `
+[
+  "idp /\\bIDPs?\\b/",
+  "hold /\\b(?:hold|holds|holding|held)\\b/i",
+  "needs-you /\\bneeds attention\\b|\\bneeds someone\\b|\\bthings need you\\b/i",
+  "mock /\\bmock-?ups?\\b/i",
+  "release-path /\\brelease (?:paths?|checks?)\\b/i",
+  "confirm-placement /\\bconfirm (?:placement|perf)\\b/i",
+  "break-glass /\\bbreak-?glass\\b/i",
+  "dri /\\bDRIs?\\b/",
+  "successor /\\bsuccessors?\\b/i",
+  "did-for-you /\\bwhat pacto did for you\\b/i",
+  "autonomy /\\bautonomy levels?\\b/i",
+  "explain-cause /\\bexplain cause\\b/i",
+  "digest /sha256:/",
+  "service-account /system:serviceaccount:/",
+  "cli /\\bpacto [a-z][a-z-]+/",
+  "tool /\\bpacto_[a-z_]+/",
+  "code /\\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\\b/",
+]
+`;

@@ -284,6 +284,7 @@
     }
   },
   "anyRoute": [
+    "e2e/lexicon.spec.ts",
     "e2e/rich-fleet.spec.ts",
     "e2e/story-timing.spec.ts"
   ],

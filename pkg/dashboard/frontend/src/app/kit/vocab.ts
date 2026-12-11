@@ -51,3 +51,79 @@ export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
 export const NEW_LADDER = '#/build/environments?new=ladder';
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
+
+// The lexicon (#600 M16 phase 2): the only visible vocabulary, one word per idea. Each entry is the word a person reads
+// and its one plain line, which the glossary and the term's first appearance say. ladder, gate and Stage stay the
+// visible words: the CLI, the CRDs, MCP and the docs use them, so the dashboard does too.
+export const LEXICON = {
+  todo: ['to do', 'Something a person decides, fixes or reviews. One subject and one action is one item.'],
+  waiting: ['waiting', 'A delivery state only: a version stopped at a gate until it passes or a person decides.'],
+  ladder: ['ladder', 'The order of environments a version moves through, such as test then prod.'],
+  step: ['Step', 'One environment on a ladder.'],
+  gate: ['gate', 'A check a version passes before it enters the next environment.'],
+  stage: ['Stage', "One service in one environment, titled '<service> in <env>'."],
+  approve: ['Approve', 'Let a waiting version move on, signed with your name.'],
+  reject: ['Reject', 'Stop a waiting version, signed with your name.'],
+  freeze: ['Freeze', 'Stop every promotion into a Stage until someone unfreezes it.'],
+  unfreeze: ['Unfreeze', 'Let promotions into a frozen Stage move again.'],
+  whoApproves: ['Who approves', 'A person approves every change, safe changes go on their own or everything goes on its own.'],
+  pactoMode: ['Pacto mode', 'How much Pacto does on this installation, set in Settings > Advanced.'],
+  foundRunning: ['Found running', 'Seen in a cluster or a catalog with no contract that describes it.'],
+  notOffered: ['Not offered yet', 'Runs on the platform but no offering lets teams request it.'],
+  uses: ['Uses', 'The resources and services a service depends on.'],
+  usedBy: ['Used by', 'The services that use an offering.'],
+  calls: ['Calls', 'The services this one sends requests to.'],
+  calledBy: ['Is called by', 'The services that send requests to this one.'],
+  ok: ['OK', 'Pacto checked it and it is fine.'],
+  problem: ['Problem', 'Pacto checked it and something is wrong.'],
+  cantTell: ["Can't tell", 'Pacto cannot see enough to judge. It never counts as OK.'],
+  version: ['version', 'The software version, such as payments-service 2.2.0.'],
+  revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
+  history: ['History', "The Audit log filtered to one object, on that object's page."],
+} as const satisfies Record<string, readonly [string, string]>;
+
+// The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
+// up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.
+export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
+  ['idp', /\bIDPs?\b/],
+  ['hold', /\b(?:hold|holds|holding|held)\b/i],
+  ['needs-you', /\bneeds attention\b|\bneeds someone\b|\bthings need you\b/i],
+  ['mock', /\bmock-?ups?\b/i],
+  // the decision vocabulary 'release path' and 'release check' replaced ladder and gate in a draft; the product words stay
+  ['release-path', /\brelease (?:paths?|checks?)\b/i],
+  ['confirm-placement', /\bconfirm (?:placement|perf)\b/i],
+  ['break-glass', /\bbreak-?glass\b/i],
+  ['dri', /\bDRIs?\b/],
+  ['successor', /\bsuccessors?\b/i],
+  ['did-for-you', /\bwhat pacto did for you\b/i],
+  ['autonomy', /\bautonomy levels?\b/i],
+  ['explain-cause', /\bexplain cause\b/i],
+];
+// Machine strings: allowed only inside { } Code or a Details fold.
+export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
+  ['digest', /sha256:/],
+  ['service-account', /system:serviceaccount:/],
+  ['cli', /\bpacto [a-z][a-z-]+/],
+  ['tool', /\bpacto_[a-z_]+/],
+  ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
+];
+// a list of three or more with a comma before its last 'and' or 'or' (no Oxford comma in UI copy)
+// ponytail: list items of at most two words, so a clause between commas ('contract, pinned by digest, and goes') passes
+const OXFORD = /\b[\w'’-]+, [\w'’-]+(?: [\w'’-]+)?, (?:and|or) /;
+
+// What a page shows a person: all its visible copy, the copy outside Code and Details folds, its H1s and its first line
+// (the line under the H1).
+export type PageCopy = { text: string; bare: string; h1: string[]; first: string };
+// lexiconLint lists the rules a page breaks, each with a short sample: a banned word anywhere, a machine string outside
+// Code or Details, no H1, a first line of 15 words or more, an Oxford comma.
+export function lexiconLint(c: PageCopy): { rule: string; sample: string }[] {
+  const out: { rule: string; sample: string }[] = [];
+  const hit = (rule: string, re: RegExp, s: string) => { const m = s.match(re); if (m) out.push({ rule, sample: s.slice(Math.max(0, m.index! - 30), m.index! + m[0].length + 30).replace(/\s+/g, ' ').trim() }); };
+  for (const [rule, re] of BANNED) hit(rule, re, c.text);
+  for (const [rule, re] of MACHINE) hit(rule, re, c.bare);
+  hit('oxford-comma', OXFORD, c.text);
+  if (!c.h1.some((h) => h.trim())) out.push({ rule: 'no-h1', sample: '' });
+  const words = c.first.trim().split(/\s+/).filter(Boolean).length;
+  if (words >= 15) out.push({ rule: 'first-line', sample: `${words} words: ${c.first.trim().slice(0, 80)}` });
+  return out;
+}
