@@ -65,7 +65,7 @@ const approve = () => q<HTMLElement>('#app .actions button[data-act^="approve"]'
 const signed = () => /Approved by you|Done at/.test(q('#app .headline')?.textContent ?? '');
 
 const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
-  ...f, optional: false, detected: '', pace: 'button', route: () => f.route,
+  ...f, detected: '', pace: 'button', route: () => f.route,
   target: () => null, result: () => null, done: () => false, skip: async () => {},
 });
 
@@ -73,7 +73,7 @@ export const FRAMES: Frame[] = [
   bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.',
     narration: 'An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.' }),
   {
-    id: 'proposal', act: 'see', world: 1, pace: 'settle',
+    id: 'proposal', act: 'see', world: 1, pace: 'hold',
     narration: 'An agent proposed payments-api 5.0.0 for alice@acme.io. Open what it changes.',
     action: 'Open What changed: it removes /v1/refunds.', detected: 'change opened',
     route: () => stay(onProposal(), proposalUrl()),
@@ -103,7 +103,7 @@ export const FRAMES: Frame[] = [
     skip: async () => perform(proposalRow(), proposalUrl())(),
   },
   {
-    id: 'why', act: 'gate', world: 1, pace: 'hold', optional: true,
+    id: 'why', act: 'gate', world: 1, pace: 'hold',
     narration: 'Every refusal names its origin: the range checkout-api accepts and the calls Pacto saw in production.',
     action: 'Select checkout-api among the incompatible.', detected: 'checkout-api selected',
     route: () => stay(onProposal(), proposalUrl()),

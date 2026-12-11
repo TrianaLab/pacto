@@ -76,8 +76,7 @@ is needed.
 A bare `/demo/` opens the story: one agent change in three acts (See, Gate and
 Deliver) over the real dashboard. Any URL with a hash route, such as
 `/demo/#/`, opens the dashboard with the whole story world and no story
-chrome. `?frame=<id>` opens one frame directly and `&short=1` drops the optional
-frame.
+chrome. `?frame=<id>` opens one frame directly.
 
 | Where | What |
 |---|---|

@@ -10,8 +10,8 @@ import ThumbBar from './ThumbBar.svelte';
 
 const flags: Record<string, boolean> = {};
 function fixture(): Frame[] {
-  const f = (id: Frame['id'], act: Frame['act'], pace: Frame['pace'], optional = false): Frame => ({
-    id, act, pace, optional, world: 1,
+  const f = (id: Frame['id'], act: Frame['act'], pace: Frame['pace']): Frame => ({
+    id, act, pace, world: 1,
     route: () => (act === 'open' ? '' : `#/fixture/${id}`),
     narration: `Narration of ${id}.`,
     action: `Action of ${id}.`,
@@ -26,7 +26,7 @@ function fixture(): Frame[] {
     f('proposal', 'see', 'settle'),
     f('callers', 'see', 'hold'),
     f('refused', 'gate', 'hold'),
-    f('why', 'gate', 'hold', true),
+    f('why', 'gate', 'hold'),
     f('published', 'gate', 'hold'),
     f('request', 'deliver', 'hold'),
     f('approve', 'deliver', 'hold'),
@@ -75,7 +75,7 @@ describe('story chrome', () => {
     expect(text).toContain('An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.');
     expect(text).toContain('Downloads about 7 MB, then runs in your browser. Nothing leaves this page.');
     expect(byText('Start the demo')).toBeTruthy();
-    expect(byText('Shorter story')).toBeTruthy();
+    expect(byText('Shorter story')).toBeFalsy();
     expect(byText('Open the dashboard without the story')).toBeTruthy();
     for (const line of ['Seewho owns it and who calls it', 'Gatewhat breaks and what passes', 'Deliverinfrastructure through an offering']) {
       expect([...document.querySelectorAll('[data-testid="story-act-line"]')].map((e) => e.textContent?.replace(/\s+/g, ''))).toContain(line.replace(/\s+/g, ''));
@@ -98,12 +98,14 @@ describe('story chrome', () => {
     expect(world).toHaveBeenCalledWith(1);
   });
 
-  it('Shorter story drops the optional frame', async () => {
+  it('the opening offers one Start and no shorter story', async () => {
     open();
-    byText('Shorter story')!.click();
+    expect(byText('Shorter story')).toBeFalsy();
+    expect(q('[data-testid="story-short"]')).toBeNull();
+    q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(location.search).toBe('?frame=proposal&short=1');
-    expect(q('[data-act="gate"]')?.querySelectorAll('.sx-dot').length).toBe(2);
+    expect(location.search).toBe('?frame=proposal');
+    expect(q('[data-act="gate"]')?.querySelectorAll('.sx-dot').length).toBe(3);
   });
 
   it('TestNextHiddenWhileActingOnHoldFrames', async () => {
@@ -173,13 +175,17 @@ describe('story chrome', () => {
     history.replaceState(null, '', '/demo/?frame=callers');
     vi.stubGlobal('matchMedia', media(false));
     open();
+    // the spotlight waits for the window to rest (two quiet ticks) before it shows
     await vi.advanceTimersByTimeAsync(200);
+    expect(q('[data-testid="story-spotlight"]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(800);
     expect(q('[data-testid="story-spotlight"]')!.style.transition).not.toBe('none');
     unmount(app!);
     vi.stubGlobal('matchMedia', media(true));
     open();
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(q('[data-testid="story-spotlight"]')!.style.transition).toBe('none');
+    expect(q('[data-testid="story-spotlight"]')!.classList.contains('still')).toBe(true);
   });
 
   it('TestThumbBarTargets44px', () => {
@@ -256,7 +262,7 @@ describe('story chrome', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'published', short: true }));
     open();
     expect(q('[data-testid="story-narration"]')?.textContent).toBe('Narration of published.');
-    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot').length).toBe(2);
+    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot').length).toBe(3);
   });
 
   it('the ending lists what changed and the platform, then Explore freely leaves', async () => {

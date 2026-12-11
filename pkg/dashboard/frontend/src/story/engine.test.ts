@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACTS, STORAGE_KEY, createStory, parseDeepLink, progress, resume, type StoryFrame, type StoryStorage } from './engine.ts';
 
-// A frame table shaped like the real one (P6): the opening, eight story frames, frame 4 optional.
+// A frame table shaped like the real one (P6): the opening, eight story frames, all in one story.
 function table(): StoryFrame[] & { flags: Record<string, boolean>; skipped: string[] } {
   const flags: Record<string, boolean> = {};
   const skipped: string[] = [];
-  const f = (id: string, act: StoryFrame['act'], pace: StoryFrame['pace'], optional = false): StoryFrame => ({
-    id, act, pace, optional,
+  const f = (id: string, act: StoryFrame['act'], pace: StoryFrame['pace']): StoryFrame => ({
+    id, act, pace,
     done: () => flags[id] === true,
     skip: async () => { skipped.push(id); flags[id] = true; },
   });
@@ -15,7 +15,7 @@ function table(): StoryFrame[] & { flags: Record<string, boolean>; skipped: stri
     f('proposal', 'see', 'settle'),
     f('callers', 'see', 'hold'),
     f('refused', 'gate', 'hold'),
-    f('why', 'gate', 'hold', true),
+    f('why', 'gate', 'hold'),
     f('published', 'gate', 'hold'),
     f('request', 'deliver', 'hold'),
     f('approve', 'deliver', 'hold'),
@@ -130,19 +130,16 @@ describe('story engine', () => {
     expect(o.state.frame).toBe('open');
   });
 
-  it('TestShortDropsOptional', () => {
-    const full = createStory({ frames: table() });
-    expect(progress(full.state, full.frames).total).toBe(8);
-    const s = createStory({ frames: table(), short: true, frame: 'published' });
-    expect(s.frames.map((f) => f.id)).not.toContain('why');
+  it('TestOneStoryKeepsEveryFrame', () => {
+    const s = createStory({ frames: table(), frame: 'published' });
+    expect(s.frames.map((f) => f.id)).toContain('why');
     const p = progress(s.state, s.frames);
-    expect(p.total).toBe(7);
+    expect(p.total).toBe(8);
     expect(p.acts.map((a) => [a.act, a.total, a.done, a.current])).toEqual([
-      ['see', 2, 2, false], ['gate', 2, 1, true], ['deliver', 2, 0, false],
+      ['see', 2, 2, false], ['gate', 3, 2, true], ['deliver', 2, 0, false],
     ]);
     expect(ACTS).toEqual(['see', 'gate', 'deliver']);
-    // a deep link to the dropped frame lands on the next frame the short story keeps
-    expect(createStory({ frames: table(), short: true, frame: 'why' }).state.frame).toBe('published');
+    expect(createStory({ frames: table(), frame: 'why' }).state.frame).toBe('why');
   });
 
   it('TestJumpToActFirstFrame', () => {
@@ -154,20 +151,21 @@ describe('story engine', () => {
   });
 
   it('TestDeepLinkUnknownFrameOpensOpening', () => {
-    expect(parseDeepLink('?frame=callers&short=1')).toEqual({ frame: 'callers', short: true });
-    expect(parseDeepLink('')).toEqual({ frame: null, short: false });
+    // an old link's short=1 is ignored: there is one story
+    expect(parseDeepLink('?frame=callers&short=1')).toEqual({ frame: 'callers' });
+    expect(parseDeepLink('')).toEqual({ frame: null });
     expect(createStory({ frames: table(), frame: 'nope' }).state.frame).toBe('open');
     expect(createStory({ frames: table(), frame: null }).state.frame).toBe('open');
   });
 
-  it('TestResumeRestoresFrameAndShort', () => {
+  it('TestResumeRestoresFrame', () => {
     const storage = memStorage();
-    const s = createStory({ frames: table(), short: true, storage, frame: 'request' });
-    expect(resume(storage)).toEqual({ frame: 'request', short: true });
+    const s = createStory({ frames: table(), storage, frame: 'request' });
+    expect(resume(storage)).toEqual({ frame: 'request' });
     s.next();
-    expect(resume(storage)).toEqual({ frame: 'request', short: true }); // Next waits for the detection
+    expect(resume(storage)).toEqual({ frame: 'request' }); // Next waits for the detection
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'approve', short: true }));
-    expect(resume(storage)).toEqual({ frame: 'approve', short: true });
+    expect(resume(storage)).toEqual({ frame: 'approve' });
     storage.setItem(STORAGE_KEY, '{broken');
     expect(resume(storage)).toBeNull();
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 3 }));

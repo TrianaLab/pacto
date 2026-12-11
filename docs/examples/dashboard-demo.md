@@ -51,7 +51,7 @@ entry reads `agent:refunds-agent on behalf of alice@acme.io`.
    was applied. The Audit log lists the proposal and the refusal with its code.
 2. **Why it was refused.** Select checkout-api among the incompatible
    consumers. Its page shows the range it accepts, where it runs and who owns
-   it. The shorter story leaves this screen out.
+   it.
 3. **The safe change.** The agent follows the next command and publishes
    payments-api 4.3.0, which marks the operation deprecated and keeps it. Press
    **Check impact of the next version**: 4.3.0 is clear and breaks nobody.
@@ -82,8 +82,8 @@ same data. **Replay the story** starts again, and **Install Pacto** opens the
 
 Add `?frame=` to the demo address with a screen's name: `proposal`,
 `callers`, `refused`, `why`, `published`, `request`, `approve` or `explore`.
-For example, `demo/?frame=refused` opens the refusal. Add `&short=1` for the
-shorter story. A reload reopens the screen you were on. Any address with a
+For example, `demo/?frame=refused` opens the refusal. A reload reopens the
+screen you were on. Any address with a
 dashboard route, such as `demo/#/`, opens the dashboard with the whole story
 already played and no story controls.
 

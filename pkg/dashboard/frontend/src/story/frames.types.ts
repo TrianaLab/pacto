@@ -6,7 +6,6 @@ type Pace = 'settle' | 'hold' | 'button';
 export interface Frame {
   id: 'open' | 'proposal' | 'callers' | 'refused' | 'why' | 'published' | 'request' | 'approve' | 'explore';
   act: Act;
-  optional?: boolean;
   // The agent request the world must have run before the frame opens.
   world: 1 | 2 | 3;
   route(world: number): string;

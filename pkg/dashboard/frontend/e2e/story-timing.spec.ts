@@ -128,3 +128,106 @@ test('iPhone WebKit: frame 1 soon after the download', async ({ page }, info) =>
   expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.webkit * k);
   expect(r.startToFrame1, 'Start to frame 1').toBeLessThanOrEqual(Math.max(0, wasm.end - clicked) + PAST_DOWNLOAD_MS.webkit * k);
 });
+
+// The story's motion guides the reader (#600 M15t), on a desktop and a laptop window in both themes. On each frame and
+// again once its action is detected: the story scrolls first and only then shows the spotlight (it never shows while
+// the page scrolls under it); what it points at is in the window; the coach line stands beside it and never covers it;
+// the outline reads against the dimmed page (an accent line on a ring of the page's background, 3:1 at least); and
+// nothing moves faster than 400 ms. Set STORY_SHOTS to a folder to keep a screenshot of every step.
+const SHOTS = process.env.STORY_SHOTS;
+const STEPS = ['proposal', 'callers', 'refused', 'why', 'published', 'request', 'approve'];
+
+/** The spotlight's rules on the frame shown now; an empty list passes. */
+async function guided(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const spot = document.querySelector<HTMLElement>('[data-testid="story-spotlight"]');
+    const coach = document.querySelector<HTMLElement>('[data-testid="story-coach"]');
+    if (!spot || !coach) return ['no spotlight or no coach line'];
+    const PAD = 6;
+    const s = spot.getBoundingClientRect(), el = { top: s.top + PAD, bottom: s.bottom - PAD, left: s.left + PAD, right: s.right - PAD };
+    if (el.top < 0 || el.bottom > innerHeight + 1 || el.left < 0 || el.right > innerWidth + 1) out.push(`the target (${Math.round(el.top)} to ${Math.round(el.bottom)}px) is not in the ${innerHeight}px window`);
+    const c = coach.getBoundingClientRect();
+    if (c.left < s.right && c.right > s.left && c.top < s.bottom && c.bottom > s.top) out.push(`the coach line (${Math.round(c.top)} to ${Math.round(c.bottom)}px) covers the target (${Math.round(s.top)} to ${Math.round(s.bottom)}px)`);
+    const host = coach.closest<HTMLElement>('.sx-coach-host');
+    if (host?.dataset.float === 'next' && Math.min(Math.abs(c.top - s.bottom), Math.abs(s.top - c.bottom)) > 40) out.push('the coach line stands away from the target');
+    const cs = getComputedStyle(spot);
+    const rgb = (v: string) => (v.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = (v: string) => { const [r, g, b] = rgb(v).map((x) => { const k = x / 255; return k <= 0.03928 ? k / 12.92 : ((k + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const [a, b] = [lum(cs.borderTopColor), lum(cs.outlineColor)].sort((x, y) => y - x);
+    const ratio = (a + 0.05) / (b + 0.05);
+    if (!(ratio >= 3)) out.push(`the outline's contrast against its ring is ${ratio.toFixed(2)}:1`);
+    const slow = (v: string) => v.split(',').map((d) => parseFloat(d) * (d.includes('ms') ? 1 : 1000)).every((ms) => ms === 0 || ms >= 400);
+    if (!slow(cs.transitionDuration) || !slow(cs.animationDuration)) out.push(`motion under 400 ms: ${cs.transitionDuration} / ${cs.animationDuration}`);
+    return out;
+  });
+}
+
+/** Waits until the story is at rest: the spotlight shows, and neither it nor the window has moved for three samples. */
+async function atRest(page: Page) {
+  let last = '';
+  for (let still = 0, i = 0; still < 3 && i < 80; i++) {
+    await page.waitForTimeout(250); // the sampling interval, not a guess at an end
+    const now = await page.evaluate(() => { const s = document.querySelector('[data-testid="story-spotlight"]')?.getBoundingClientRect(); return s ? `${scrollY}:${s.top}:${s.left}:${s.width}:${s.height}` : ''; });
+    still = now && now === last ? still + 1 : 0;
+    last = now;
+  }
+}
+
+for (const [w, h] of [[1440, 900], [1280, 800]] as const) for (const theme of ['dark', 'light'] as const) {
+  test(`the story guides the reader at ${w}x${h} (${theme})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'the desktop and laptop windows');
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: w, height: h });
+    if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
+    // every animation frame: whether the story is scrolling the window (from its scrollBy until the window stays put for
+    // three frames) and whether the spotlight shows
+    await page.addInitScript(() => {
+      const log: { m: boolean; s: boolean; f: string | null }[] = [];
+      const w = window as unknown as { __motion: typeof log };
+      w.__motion = log;
+      let moving = false, y = -1, same = 0;
+      const by = window.scrollBy.bind(window) as (...a: unknown[]) => void;
+      window.scrollBy = ((...a: unknown[]) => { moving = true; same = 0; by(...a); }) as typeof window.scrollBy;
+      const tick = () => {
+        same = scrollY === y ? same + 1 : 0; y = scrollY;
+        if (same >= 3) moving = false;
+        log.push({ m: moving, s: !!document.querySelector('[data-testid="story-spotlight"]'), f: new URLSearchParams(location.search).get('frame') });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto('/');
+    await page.getByTestId('story-start').click({ timeout: 60_000 });
+    const coach = page.getByTestId('story-coach');
+    const spot = page.getByTestId('story-spotlight');
+    const frame = () => new URL(page.url()).searchParams.get('frame');
+    for (const id of STEPS) {
+      await expect.poll(frame, { timeout: 60_000 }).toBe(id);
+      for (const step of ['target', 'result'] as const) {
+        await atRest(page);
+        await expect(spot).toBeVisible();
+        expect(await guided(page), `${id}, ${step}`).toEqual([]);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${w}x${h}-${theme}-${STEPS.indexOf(id) + 1}-${id}-${step}.png` });
+        if (step === 'target') await coach.getByRole('button', { name: 'Skip' }).click({ timeout: 30_000 });
+        await expect(coach.getByRole('button', { name: 'Next' })).toBeVisible({ timeout: 30_000 });
+      }
+      await coach.getByRole('button', { name: 'Next' }).click();
+    }
+    // the spotlight never showed while the story scrolled the window
+    const log = await page.evaluate(() => (window as unknown as { __motion: { m: boolean; s: boolean; f: string | null }[] }).__motion);
+    expect([...new Set(log.filter((x) => x.m && x.s).map((x) => `${x.f}: the spotlight showed while the story scrolled`))]).toEqual([]);
+  });
+}
+
+test('with reduced motion the spotlight is a still highlight', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop only');
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?frame=callers');
+  const spot = page.getByTestId('story-spotlight');
+  await expect(spot).toBeVisible({ timeout: 60_000 });
+  const cs = await spot.evaluate((e) => { const s = getComputedStyle(e); return { t: s.transitionDuration, a: s.animationName }; });
+  expect(Math.max(...cs.t.split(',').map((d) => parseFloat(d)))).toBeLessThan(0.01);
+  expect(cs.a).toBe('none');
+});

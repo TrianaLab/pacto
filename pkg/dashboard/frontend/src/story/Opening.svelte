@@ -7,7 +7,7 @@
     downloadBytes: number | null;
     // Seconds spent waiting for the engine after Start, or null while not waiting.
     waiting: number | null;
-    onstart: (short: boolean) => void;
+    onstart: () => void;
     onleave: () => void;
   }
   let { downloadBytes, waiting, onstart, onleave }: Props = $props();
@@ -27,10 +27,9 @@
     <h1>Let agents change your platform safely.</h1>
     <p class="sx-lead">An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.</p>
     <div class="sx-actions">
-      <button type="button" class="btn primary" onclick={() => onstart(false)} aria-busy={waiting !== null} data-testid="story-start">
+      <button type="button" class="btn primary" onclick={onstart} aria-busy={waiting !== null} data-testid="story-start">
         {waiting === null ? 'Start the demo' : `Starting the engine, ${waiting} s`}
       </button>
-      <button type="button" class="btn" onclick={() => onstart(true)} disabled={waiting !== null} data-testid="story-short">Shorter story</button>
     </div>
     <p class="sx-fine">{size}, then runs in your browser. Nothing leaves this page.</p>
     <button type="button" class="sx-link" onclick={onleave} data-testid="story-skip-all">Open the dashboard without the story</button>

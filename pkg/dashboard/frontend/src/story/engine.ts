@@ -3,28 +3,27 @@
 // frame's detector, so every rule here runs under Vitest without a browser.
 import type { Act, Frame } from './frames.types.ts';
 
-export type StoryFrame = Pick<Frame, 'act' | 'pace' | 'done' | 'skip'> & { id: string; optional?: boolean };
+export type StoryFrame = Pick<Frame, 'act' | 'pace' | 'done' | 'skip'> & { id: string };
 type Phase = 'acting' | 'settling' | 'holding' | 'done';
-export interface State { frame: string; phase: Phase; detected: boolean; short: boolean }
+export interface State { frame: string; phase: Phase; detected: boolean }
 export interface StoryStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
 export const ACTS = ['see', 'gate', 'deliver'] as const satisfies readonly Act[];
 export const STORAGE_KEY = 'pacto-demo-story';
 export const SETTLE_MS = 2000;
 
-export function parseDeepLink(search: string): { frame: string | null; short: boolean } {
-  const q = new URLSearchParams(search);
-  return { frame: q.get('frame'), short: q.get('short') === '1' };
+export function parseDeepLink(search: string): { frame: string | null } {
+  return { frame: new URLSearchParams(search).get('frame') };
 }
 
 function persist(storage: StoryStorage, s: State): void {
-  storage.setItem(STORAGE_KEY, JSON.stringify({ frame: s.frame, short: s.short }));
+  storage.setItem(STORAGE_KEY, JSON.stringify({ frame: s.frame }));
 }
 
-export function resume(storage: StoryStorage): { frame: string; short: boolean } | null {
+export function resume(storage: StoryStorage): { frame: string } | null {
   try {
     const v = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');
-    return typeof v?.frame === 'string' ? { frame: v.frame, short: v.short === true } : null;
+    return typeof v?.frame === 'string' ? { frame: v.frame } : null;
   } catch {
     return null;
   }
@@ -45,21 +44,18 @@ export function progress(s: State, frames: StoryFrame[]) {
 
 interface StoryOptions {
   frames: StoryFrame[];
-  short?: boolean;
   frame?: string | null;
   now?: () => number;
   storage?: StoryStorage;
   onChange?: (s: State) => void;
 }
 
-export function createStory({ frames: all, short = false, frame = null, now = Date.now, storage, onChange }: StoryOptions) {
-  const frames = short ? all.filter((f) => !f.optional) : all;
-  // A frame the short story drops opens the next frame it keeps; an unknown id opens the opening.
-  const wanted = all.findIndex((f) => f.id === frame);
-  let index = wanted < 0 ? 0 : Math.max(0, frames.findIndex((f) => all.indexOf(f) >= wanted));
+export function createStory({ frames, frame = null, now = Date.now, storage, onChange }: StoryOptions) {
+  // One story: an unknown id opens the opening.
+  let index = Math.max(0, frames.findIndex((f) => f.id === frame));
   let detectedAt = 0;
   let quietFrom = 0;
-  const state: State = { frame: frames[index].id, phase: 'acting', detected: false, short };
+  const state: State = { frame: frames[index].id, phase: 'acting', detected: false };
 
   const emit = () => {
     if (storage) state.phase === 'done' ? storage.removeItem(STORAGE_KEY) : persist(storage, state);

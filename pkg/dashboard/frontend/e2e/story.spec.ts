@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { settle, storyAtRest, storyProblems, touchProblems } from './page';
 
 // The demo story on the built WASM demo: one story in three acts (See, Gate and Deliver) over the real dashboard. Each
-// frame asks for one action, the story detects it and then settles (frame 1) or holds until Next; Skip performs the
+// frame asks for one action, the story detects it and holds until Next; Skip performs the
 // same action. Times are the engine's clock, so they are never pinned. The walks run on desktop Chromium, then by touch
 // on the iPhone and the iPad (WebKit); axe runs on every frame in both themes.
 
@@ -23,9 +23,9 @@ const app = (page: Page) => page.locator('#app');
 // A model of a page's isometric drawing that links an entity's page; its name reads "<kind> <name>, <state>".
 const model = (page: Page, name: string) => app(page).locator(`figure svg.iso-svg [role="link"][aria-label*=" ${name},"]`);
 
-async function start(page: Page, short = false) {
+async function start(page: Page) {
   await page.goto('/');
-  await page.getByTestId(short ? 'story-short' : 'story-start').click({ timeout: T });
+  await page.getByTestId('story-start').click({ timeout: T });
   await expect.poll(() => frameOf(page), { timeout: T }).toBe('proposal');
 }
 
@@ -45,7 +45,6 @@ async function held(page: Page, id: string, then: string) {
 async function skip(page: Page) {
   const id = frameOf(page)!;
   await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
-  if (id === 'proposal') return; // settles on its own
   await expect(next(page)).toBeVisible({ timeout: T });
   await next(page).click();
 }
@@ -90,11 +89,11 @@ test.describe('the demo story', () => {
   test('walks frames 0 to 8 by performing each action', async ({ page }) => {
     test.setTimeout(300_000);
     await start(page);
-    // 1: what the proposal changes; it detects without a confirm and settles.
+    // 1: what the proposal changes; the reader reads it, then presses Next.
     const changed = app(page).locator('figure details.md', { has: page.locator('summary', { hasText: /^What changed/ }) });
     await changed.locator('summary').click({ timeout: T });
     await expect(changed).toContainText('/v1/refunds');
-    await at(page, 'callers');
+    await held(page, 'proposal', 'callers');
     // 2: a caller in the drawing.
     await model(page, 'checkout-api').click({ timeout: T });
     await held(page, 'callers', 'refused');
@@ -148,17 +147,15 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
   });
 
-  test('the shorter story has seven frames and no frame 4', async ({ page }) => {
-    test.setTimeout(300_000);
-    await start(page, true);
-    expect(new URL(page.url()).searchParams.get('short')).toBe('1');
-    const seen: string[] = [];
-    while (frameOf(page) !== 'explore') {
-      seen.push(frameOf(page)!);
-      await skip(page);
-      await expect.poll(() => frameOf(page), { timeout: T }).not.toBe(seen[seen.length - 1]);
-    }
-    expect(seen).toEqual(FRAMES.slice(1, -1).filter((f) => f !== 'why'));
+  test('the opening offers one Start and no shorter story', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('story-start')).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('story-short')).toHaveCount(0);
+    await expect(page.getByText('Shorter story')).toHaveCount(0);
+    // an old link's short=1 opens the one story, frame 4 included
+    await page.goto('/?frame=refused&short=1');
+    await at(page, 'refused');
+    expect(new URL(page.url()).searchParams.get('short')).toBeNull();
   });
 
   test('every frame opens from its own link', async ({ page }) => {
@@ -355,12 +352,10 @@ test.describe('the demo story by touch', () => {
       await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
       await fits(page, id);
       await bar.getByRole('button', { name: phone && id === 'approve' ? 'Approve as alice@acme.io' : 'Skip' }).tap({ timeout: T });
-      if (id !== 'proposal') {
-        const nx = bar.getByRole('button', { name: 'Next' });
-        await expect(nx).toBeVisible({ timeout: T });
-        await fits(page, `${id}, detected`);
-        await nx.tap();
-      }
+      const nx = bar.getByRole('button', { name: 'Next' });
+      await expect(nx).toBeVisible({ timeout: T });
+      await fits(page, `${id}, detected`);
+      await nx.tap();
       await expect.poll(() => frameOf(page), { timeout: T }).not.toBe(id);
     }
     expect(seen).toEqual(FRAMES.slice(1, -1));
