@@ -120,10 +120,11 @@ for comp in "$WORK/starter-fed/adapters/pacto/helm/crossplane/composition-pacto-
   "$WORK/starter-fed/crossplane/pacto/composition-pacto-installation.yaml"; do
   perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/charts/pacto-operator$|$1url: oci://'"$REG_HOST"'/charts/pacto-operator\n$1insecure: true|; s|ref: \{digest: sha256:[0-9a-f]{64}\}|ref: {digest: '"$CHART_DIGEST"'}|' "$comp"
   grep -q "$CHART_DIGEST" "$comp" || fail "the pacto composition copy $comp does not read the pushed chart"
-  # The catalog maps its profiles to the names of the chart it pins (6.6.0:
-  # idp, default); this build's chart names them platform and govern.
-  perl -pi -e 's|\(ternary "idp" "default" \(eq \$spec\.profile "platform"\)\)|(ternary "platform" "govern" (eq \$spec.profile "platform"))|' "$comp"
-  grep -qF '(ternary "platform" "govern"' "$comp" || fail "the pacto composition copy $comp does not map the profiles to this build's chart"
+  # The catalog maps profile platform to the name of the chart it pins
+  # (6.6.0: idp); this build's chart takes platform and names default govern.
+  perl -pi -e 's|\{\{ \$_ := set \$values "profile" "idp" \}\}|{{ \$_ := set \$values "profile" "platform" }}{{ else if eq (toString \$values.profile) "default" }}{{ \$_ := set \$values "profile" "govern" }}|' "$comp"
+  # shellcheck disable=SC2016  # the template text, never expanded
+  grep -qF 'set $values "profile" "govern"' "$comp" || fail "the pacto composition copy $comp does not map the profiles to this build's chart"
 done
 PACK="$(IDP_CATALOG_DIR="$WORK/starter-fed" idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
