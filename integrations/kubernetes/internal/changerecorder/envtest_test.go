@@ -227,7 +227,7 @@ func TestRecorderOnAPIServer(t *testing.T) {
 func (w *world) agentEdit() {
 	t, ctx := w.t, w.t.Context()
 	replicas := int32(1)
-	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: "api", Labels: map[string]string{"pacto.trianalab.io/environment": "prod"}},
+	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: "api", Labels: map[string]string{"delivery.pacto.trianalab.io/environment": "prod"}},
 		Spec: appsv1.DeploymentSpec{Replicas: &replicas, Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "api"}},
 			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "api"}},
 				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "api", Image: "ghcr.io/acme/api:1"}}}}}}

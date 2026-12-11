@@ -1727,10 +1727,11 @@ the adoption namespace selector.
 */}}
 {{/*
 Whether the change recorder is installed: changeRecorder.enabled with a
-registry its records go to.
+registry its records go to. A namespace-scoped install (scope namespace)
+renders no cluster-scoped object, so no webhook configuration either.
 */}}
 {{- define "pacto-operator.changeRecorder" -}}
-{{- if and .Values.changeRecorder.enabled .Values.registry }}true{{ end }}
+{{- if and .Values.changeRecorder.enabled .Values.registry (not (include "pacto-operator.hardened" .)) }}true{{ end }}
 {{- end }}
 
 {{/*

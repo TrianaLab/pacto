@@ -311,8 +311,9 @@ changeRecorder:
   # every cluster Pacto manages that always allows, fails open and records
   # each write made outside a plan (who, what, when and where) as a signed
   # record in `<registry>/pacto-targets`, shown in the Audit log with an
-  # "outside a plan" badge. Needs `registry`. Turning it off is a setting a
-  # person publishes, recorded like any other.
+  # "outside a plan" badge. Needs `registry`; a namespace-scoped install
+  # (`scope: namespace`) renders none. Turning it off is a setting a person
+  # publishes, recorded like any other.
   enabled: true
 
 hub:

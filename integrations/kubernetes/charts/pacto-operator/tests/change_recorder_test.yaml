@@ -6,7 +6,8 @@
 # every resource except high-churn noise, the system namespaces, cluster
 # machinery and Pacto's own controllers. It adds no Role, ClusterRole or
 # binding: the operator signs with its installation key and pushes with the
-# registry access it already has. Turning it off is changeRecorder.enabled.
+# registry access it already has. Turning it off is changeRecorder.enabled; a
+# namespace-scoped install renders none.
 suite: change recorder
 templates:
   - templates/change-recorder.yaml
@@ -20,7 +21,7 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: renders nothing without a registry, or when turned off
+  - it: renders nothing without a registry
     template: templates/change-recorder.yaml
     asserts:
       - hasDocuments: {count: 0}
@@ -30,6 +31,15 @@ tests:
     set:
       registry: ghcr.io/acme
       changeRecorder.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: a namespace-scoped install renders no webhook configuration, as it renders no cluster-scoped object
+    template: templates/change-recorder.yaml
+    set:
+      registry: ghcr.io/acme
+      scope: namespace
+      controller.watchNamespaces: [shop]
     asserts:
       - hasDocuments: {count: 0}
 

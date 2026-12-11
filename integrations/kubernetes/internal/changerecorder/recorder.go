@@ -51,6 +51,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 )
 
@@ -254,7 +255,7 @@ func (r *Recorder) outsidePlan(ctx context.Context, c change) delivery.OutsidePl
 	case req.Operation == admissionv1.Connect && req.SubResource != "":
 		p.Group, p.Kind, p.Fields = req.Resource.Group, "Pod", []string{req.SubResource}
 	}
-	p.Environment = cmp.Or(obj.Labels[block.LabelEnvironment], r.environment(ctx, req.Namespace))
+	p.Environment = cmp.Or(obj.Labels[fleet.TargetEnvironmentLabel], obj.Labels[block.LabelEnvironment], r.environment(ctx, req.Namespace))
 	return p
 }
 
