@@ -82,10 +82,10 @@ describe('the verdict source', () => {
     const D = decisionOf(A, modelOf(env, null), env, null);
     setHeld([{ namespace: 'prod', name: 'payments-service-2-2-0', service: 'payments-service', stage: 'payments-service', toVersion: '2.2.0', type: 'delivery.pacto.trianalab.io/promote' }]);
     const sp = await decisionPlan('approve:prod/payments-service-2-2-0', async () => A);
-    const gates = (f: [string, string][]) => f.filter(([k]) => k.endsWith(' gate'));
-    expect(gates(D.facts).length).toBe(3);
-    expect(gates(sp!.facts!)).toEqual(gates(D.facts));
+    expect(D.checks!.length).toBe(3);
+    expect(sp!.checks).toEqual(D.checks);
+    expect(sp!.facts!.some(([k]) => k.endsWith(' gate'))).toBe(false);
     // a digest in a check's words reads as the version it names, on both
-    expect(gates(D.facts)[1][1]).toBe("Impact: Can't tell, 2.2.0 is new");
+    expect(D.checks![1].text).toBe("Impact: Can't tell, 2.2.0 is new");
   });
 });

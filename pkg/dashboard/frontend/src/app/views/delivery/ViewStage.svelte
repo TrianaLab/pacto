@@ -25,6 +25,7 @@
   import Pager from '../../kit/Pager.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import OpsGroup from '../entity/OpsGroup.svelte';
+  import SvcLadder from '../entity/SvcLadder.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { G, plural, detailHref, pageParam } from '../../kit/kit.ts';
@@ -52,6 +53,7 @@
 <PageHeader title="{S.svc} → {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>{#snippet sub()}{S.running ? `running ${S.running}` : ''}{/snippet}</PageHeader>
 {#if held.length}<p class="more" data-stexc>Held by {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 {#if S.budget}<p class="more" data-budget>{gateName('waves')}: error budget {S.budget} · <a href="#/delivery?focus=env:{encodeURIComponent(S.env)}" data-stgates>Change the gates into {S.env}</a></p>{/if}
+{#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 {#if S.targets.length}<section class="sec" id="st-auto" aria-labelledby="st-auto-h"><h2 id="st-auto-h" class="h4">Autonomy <span class="more">how far each Stage goes with no person</span></h2><ul class="rows">{#each S.targets as t (t.ns + t.stage)}<li><span class="t1">{t.stage}</span><span class="s">{t.level ? levelWords(t.level) : 'unknown: Pacto could not read its level'}</span><span class="actions">{#if t.up}<button type="button" class="btn sm" data-act={t.up}>Raise to {levelWords(t.up.slice(t.up.lastIndexOf(':') + 1))}</button>{/if}{#if t.down}<button type="button" class="btn sm" data-act={t.down}>Lower to {levelWords(t.down.slice(t.down.lastIndexOf(':') + 1))}</button>{/if}</span></li>{/each}</ul></section>{/if}
 <Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>

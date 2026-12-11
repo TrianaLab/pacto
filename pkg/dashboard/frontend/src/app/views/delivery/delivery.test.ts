@@ -223,7 +223,8 @@ describe('the Delivery data layer', () => {
       setHeld(INBOX.held!);
       // with no step drawn, the dialog lists the operation's own verdicts before the signer
       const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
-      expect(sp!.facts!.map(([k]) => k).slice(-3)).toEqual(['Impact gate', 'Readiness gate', 'Signer']);
+      expect(sp!.checks!.map((c) => c.label)).toEqual(['Impact', 'Readiness']);
+      expect(sp!.facts!.map(([k]) => k).at(-1)).toBe('Signer');
       const write = vi.fn(async () => ({}));
       const cancel = vi.fn(async () => ({}));
       const undo = vi.fn(async () => ({}));
@@ -295,14 +296,14 @@ describe('a decision and a Stage', () => {
   it('folds the cause of a verdict that could not complete a call into its proof', () => {
     const verdicts = [{ gate: 'health', phase: 'verify', result: 'Unknown', message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }];
     const D = decisionOf({ ...OP, explanation: { summary: 'waits for a person', verdicts } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
-    expect(D.facts).toContainEqual(['Health gate', "Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why (cause: dial tcp 10.0.0.1:5000: connect: connection refused)"]);
+    expect(D.checks!.map((c) => c.text)).toContain("Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why (cause: dial tcp 10.0.0.1:5000: connect: connection refused)");
   });
 
   it('reads a held operation as a decision: the facts it rests on, unknown gates kept unknown, and who may decide', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     expect(D.title).toBe('Approve: payments-service 1.5.0 to prod');
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
-    expect(D.facts).toContainEqual(['Readiness gate', "Readiness: Can't tell, the check gave no reason"]); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
+    expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
     expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');

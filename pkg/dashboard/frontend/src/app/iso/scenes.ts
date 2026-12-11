@@ -8,6 +8,7 @@ import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import type { Gate } from '../data/api/delivery.ts';
+import { checkCount, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
@@ -32,7 +33,7 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
 /* ── One service's ladder in two dimensions (the service page, #600 M15h): each environment rung in promotion order, the
    gate on the step into it, the version and compliance of what runs there and its clusters; each rung opens its Stage, or
    its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
-export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; gate: { label: string; tone: string } | null; clusters: { name: string; href: string }[] };
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; gate: { label: string; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
   const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets';
@@ -42,7 +43,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown),
-      gate: gs.length ? { label: gs.map((g) => g.label).join(', '), tone: gs.some((g) => g.state === 'holding') ? 'warn' : gs.every((g) => g.state === 'clear') ? 'ok' : 'unknown' } : null,
+      gate: gs.length ? { label: gs.map((g) => g.label).join(', '), count: checkCount(gs), tone: gs.some((g) => g.state === 'holding') ? 'warn' : gs.every((g) => g.state === 'clear') ? 'ok' : 'unknown' } : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };

@@ -95,3 +95,16 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
   const sentence = tri === 'Problem' ? `Problem: ${probs.join(', ')}` : tri === "Can't tell" ? `Can't tell: ${unk.join(', ')}` : 'OK on every check Pacto reads';
   return { kind: s.kind, name: s.name, tri, dims, checks, sentence };
 }
+
+// One count rule for the release checks on a step (#600 M16 phase 5): the ladder strip, its popover, Build's diamond, the
+// Stage and the service all say it through this. A check is the platform's when the platform map names its gate block or
+// every Stage on the step runs it (the floor every service gets); a check only some of the step's Stages run is one their
+// services added. The step's Stage count is the most any of its checks runs on (the contract check runs on every Stage).
+export type CheckCount = { platform: number; services: number; text: string; said: string };
+export function checkCount(gs: readonly { block?: string; stages?: number }[]): CheckCount {
+  const all = Math.max(0, ...gs.map((g) => g.stages ?? 0));
+  const services = gs.filter((g) => !g.block && (g.stages ?? 0) < all).length;
+  const platform = gs.length - services;
+  return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
+    said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
+}

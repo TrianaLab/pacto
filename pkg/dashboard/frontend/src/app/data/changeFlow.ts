@@ -1,0 +1,38 @@
+// The change flow's words (#600 M16 phase 5): edit, plan, Review and publish, result. One verb per outcome, the change
+// as before and after, and what the result says, so every page that changes something says it the same way.
+import type { BlockPlan, BlockPublished } from '../../lib/api.ts';
+import { parseYaml } from '../yaml.ts';
+
+// One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
+export type Delta = { key: string; from: string; to: string };
+const word = (v: unknown): string => (v == null ? '' : typeof v === 'string' ? v : Array.isArray(v) && v.every((x) => typeof x !== 'object' || x == null) ? v.join(', ') : JSON.stringify(v));
+function flat(v: unknown, at: string, out: Map<string, string>) {
+  if (v && typeof v === 'object' && !Array.isArray(v)) { for (const [k, x] of Object.entries(v)) flat(x, at ? `${at}.${k}` : k, out); return; }
+  if (at) out.set(at, word(v));
+}
+const tree = (y: unknown): unknown => { if (typeof y !== 'string') return y ?? {}; try { return parseYaml(y) ?? {}; } catch { return {}; } };
+// beforeAfter lists every field that differs between two documents (YAML text or parsed), in the order the new one names them.
+export function beforeAfter(before: unknown, after: unknown): Delta[] {
+  const a = new Map<string, string>(), b = new Map<string, string>();
+  flat(tree(before), '', a); flat(tree(after), '', b);
+  const keys = [...new Set([...b.keys(), ...a.keys()])];
+  return keys.filter((k) => (a.get(k) ?? '') !== (b.get(k) ?? '')).map((k) => ({ key: k, from: a.get(k) ?? '', to: b.get(k) ?? '' }));
+}
+
+// The one verb a change ends with: Request for what someone else provides, Approve and publish for a draft someone else
+// planned, Send for approval when a second person must sign, else Publish.
+export type Verb = 'Publish' | 'Send for approval' | 'Request' | 'Approve and publish';
+export function verbOf(o: { request?: boolean; review?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null }): Verb {
+  if (o.request) return 'Request';
+  if (o.review) return 'Approve and publish';
+  return o.plan?.needsPerson?.length || o.plan?.personKeys?.length ? 'Send for approval' : 'Publish';
+}
+
+// What the result says once the write answered: a draft waiting for a second signature is never Published.
+export type Result = { state: 'Published' | 'Waiting for a signature'; text: string; ref: string };
+export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
+  const rev = p.ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
+  return p.draft
+    ? { state: 'Waiting for a signature', text: `Saved as a draft: a second person signs it before it changes anything.`, ref: rev }
+    : { state: 'Published', text: `Published ${rev}.`, ref: rev };
+}

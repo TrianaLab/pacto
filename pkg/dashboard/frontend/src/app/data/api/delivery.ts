@@ -525,7 +525,7 @@ export type DecisionM = {
   // the Stage page of the service in that environment; '' when the read names neither
   stageHref?: string;
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; where: Station[]; plan: string[]; impact: string;
-  facts: [string, string][]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
+  facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
   // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
@@ -596,7 +596,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const long = prose(A.explanation?.summary || s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'not listed by the decision']];
   const q = s.question || plan?.question || '';
-  for (const c of decisionChecklist(A)) facts.push([`${c.label} gate`, c.text]);
+  const checks = decisionChecklist(A);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   facts.push(['Proposed by', actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
@@ -624,7 +624,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'held' ? 'Held' : 'Withdrawn'} by you: signed when the undo window ends.` : status, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : consumers.length ? `${plural(consumers.length, 'consumer')} move with it: ${consumers.join(', ')}.` : 'No consumer is listed as moving with it.',
-    facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
+    facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }
@@ -860,7 +860,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   if (!cl.length) return sp;
   // the operation's checks replace the map's step states, so the confirm step lists what the decision page lists
   const facts = (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate'));
-  return { ...sp, facts: [...facts.slice(0, -1), ...cl.map((c) => [`${c.label} gate`, c.text] as [string, string]), ...facts.slice(-1)] };
+  return { ...sp, facts, checks: cl };
 }
 
 // A refusal only a person can clear (AgentsMayNotApprove) opens the prompt that prepares the decision for a person.

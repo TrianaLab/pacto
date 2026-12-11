@@ -509,6 +509,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .stn b { font: 600 var(--text-base)/1.3 var(--font-display); } .stn .sub { font-size: var(--text-xs); color: var(--c-text-3); overflow-wrap: anywhere; }
 .stn > .g { position: absolute; top: 6px; right: 8px; }
 .stn.st-ok { border-color: var(--c-ok-border); } .stn.st-err { border-color: var(--c-err); } .stn.st-warn { border-color: var(--c-warn); } .stn.st-unknown { border-style: dashed; } .stn.st-inferred { border-style: dashed; opacity: .85; }
+.stn.stn-here { border-color: var(--c-accent); }
 .fork { display: inline-flex; flex-direction: column; gap: var(--sp-2); padding-left: 14px; border-left: 2px solid var(--c-text-3); }
 @media (max-width: 640px) { .flow { flex-direction: column; align-items: stretch; } .flow .arrow { flex: 0 0 22px; inline-size: 2px; block-size: 22px; margin: 2px auto; } .flow .arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--c-text-3); border-bottom: 0; } .flow .arrow.dash { border-top: 0; border-left: 2px dashed var(--c-text-3); inline-size: 0; } .stn { max-inline-size: none; } .fork { padding-left: 10px; } }
 .svgfig { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
@@ -2006,3 +2007,6 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .umenu [role=menuitem][aria-current] { font-weight: var(--weight-semibold); }
 .umenu-h { margin: var(--sp-2) var(--sp-3) 2px; font-size: var(--text-xs); color: var(--c-text-2); }
 #gloss-q { inline-size: 100%; margin: var(--sp-2) 0 var(--sp-3); } .gloss .on { outline: 2px solid var(--c-accent); outline-offset: 4px; border-radius: var(--radius-xs); }
+/* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
+.deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
+.checklist .rows li { align-items: baseline; }
