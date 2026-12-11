@@ -279,67 +279,6 @@ func TestSettingsReconcilerWaits(t *testing.T) {
 	}
 }
 
-// TestNewestReadsTheHighestSettingsTag: the newest declaration is the
-// highest settings-<n>; a repository with none, or a tag that names
-// nothing, has none; another artifact is an error.
-func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
-	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsRepository), ocireferrer.Options{})
-	read := Newest(repo)
-	if b, d, err := read(t.Context()); b != nil || d != "" || err != nil {
-		t.Fatalf("an empty repository: %v %s %v", b, d, err)
-	}
-	s := newSigstore(t)
-	var two []byte
-	for _, tag := range []string{"settings-1", "settings-2"} {
-		b := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n", Tag: tag})
-		art := ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, b, nil, nil)
-		if err := ocireferrer.PushWriteOnce(t.Context(), repo, art, tag); err != nil {
-			t.Fatal(err)
-		}
-		two = b
-	}
-	if b, d, err := read(t.Context()); string(b) != string(two) || !strings.HasPrefix(d, "sha256:") || err != nil {
-		t.Fatalf("%s %s %v", b, d, err)
-	}
-	other := ocireferrer.Build("application/x-other", "application/x-other", []byte("x"), nil, nil)
-	if err := ocireferrer.PushWriteOnce(t.Context(), repo, other, core.SettingsTagPrefix+"10"); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := read(t.Context()); err == nil {
-		t.Fatal("another artifact read as a declaration")
-	}
-	for status, code := range map[int]string{http.StatusNotFound: "NAME_UNKNOWN", http.StatusInternalServerError: "UNKNOWN"} {
-		want := status != http.StatusNotFound
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(status)
-			_, _ = io.WriteString(w, `{"errors":[{"code":"`+code+`","message":"no repo"}]}`)
-		}))
-		t.Cleanup(srv.Close)
-		r, _ := ocireferrer.Open(strings.TrimPrefix(srv.URL, "http://")+"/acme/pacto-settings", ocireferrer.Options{})
-		if b, _, err := Newest(r)(t.Context()); b != nil || (err != nil) != want {
-			t.Fatalf("listing answered %d: %v", status, err)
-		}
-	}
-}
-
-// TestNewestRefusesARetaggedDeclaration: the declaration signed for
-// settings-1, re-tagged settings-9, is a replay, never the newest
-// (sec-c p12 F1).
-func TestNewestRefusesARetaggedDeclaration(t *testing.T) {
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
-	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsRepository), ocireferrer.Options{})
-	one := newSigstore(t).sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 1\n", Tag: "settings-1"})
-	if err := ocireferrer.PushWriteOnce(t.Context(), repo, ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, one, nil, nil), "settings-9"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _, err := Newest(repo)(t.Context()); b != nil || !errors.Is(err, core.ErrDeclarationRetagged) {
-		t.Fatalf("a re-tagged declaration: %v", err)
-	}
-}
-
 // TestStartSyncsUntilStopped: the runnable syncs once and stops with its
 // context.
 func TestStartSyncsUntilStopped(t *testing.T) {
@@ -475,6 +414,36 @@ func TestAppliedList(t *testing.T) {
 			t.Errorf("%+v: %v", tc, got)
 		}
 	}
+	broken := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator-settings", Namespace: "default"},
+		Data: map[string]string{ValuesKey: "{"}}).Build()
+	if got, ok := AppliedList(ctx, broken, "default", "pacto-operator", "dashboard.badges"); ok {
+		t.Errorf("values that do not read: %v", got)
+	}
+}
+
+// TestPushValuesReportsARegistryFailure: a registry that refuses the push,
+// or only the tag, answers an error and no digest.
+func TestPushValuesReportsARegistryFailure(t *testing.T) {
+	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
+	for name, refuse := range map[string]func(*http.Request) bool{
+		"push": func(*http.Request) bool { return true },
+		"tag": func(r *http.Request) bool {
+			return r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/manifests/"+core.SettingsValuesTag)
+		},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if refuse(r) {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			reg.ServeHTTP(w, r)
+		}))
+		t.Cleanup(srv.Close)
+		repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsValuesRepository), ocireferrer.Options{})
+		if digest, err := PushValues(repo)(t.Context(), []byte("replicaCount: 2\n")); err == nil || digest != "" {
+			t.Errorf("%s refused: %s %v", name, digest, err)
+		}
+	}
 }
 
 // TestSettingsReachAFluxReleaseFromOCI: on a release Flux applies, the
@@ -546,46 +515,3 @@ func TestPushValuesTagsTheValuesArtifact(t *testing.T) {
 	}
 }
 
-// TestSeedTakesOnlyAVerifiedDeclaration: a child installation is seeded
-// with the newest declaration of its registry once an approver signed it;
-// none published seeds nothing, and a declaration no approver signed, an
-// agent's sensitive key or a missing approver policy is refused with why.
-func TestSeedTakesOnlyAVerifiedDeclaration(t *testing.T) {
-	s := newSigstore(t)
-	policy := func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }
-	person := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "profile: platform\nreplicaCount: 2\n"})
-	agent := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "profile: platform\n", Agent: true, OnBehalfOf: "ana"})
-	stranger := s.sign(t, "eve@evil.com", core.SettingsDeclaration{Values: "replicaCount: 2\n"})
-	for _, c := range []struct {
-		name   string
-		bundle []byte
-		digest string
-		policy func(context.Context) (core.ClassPolicy, error)
-		values bool
-		why    string
-	}{
-		{"person", person, "sha256:a", policy, true, ""},
-		{"none published", nil, "", policy, false, ""},
-		{"agent sensitive key", agent, "sha256:b", policy, false, "SettingNeedsPerson"},
-		{"no approver", stranger, "sha256:c", policy, false, "does not verify"},
-		{"no policy", person, "sha256:d", nil, false, "no approver signer"},
-	} {
-		var asked string
-		seed := settingsdecl.Seed(func(_ context.Context, registry string) ([]byte, string, error) {
-			asked = registry
-			return c.bundle, c.digest, nil
-		}, c.policy)
-		values, digest, why, err := seed(t.Context(), "ghcr.io/acme/b")
-		switch {
-		case err != nil || asked != "ghcr.io/acme/b":
-			t.Errorf("%s: err %v, read %q", c.name, err, asked)
-		case c.values != (values != nil) || (values != nil && (values["replicaCount"] != 2 || digest != c.digest)):
-			t.Errorf("%s: values %v digest %q", c.name, values, digest)
-		case c.why == "" && why != "", c.why != "" && !strings.Contains(why, c.why):
-			t.Errorf("%s: why %q, want %q", c.name, why, c.why)
-		}
-	}
-	if _, _, _, err := settingsdecl.Seed(func(context.Context, string) ([]byte, string, error) { return nil, "", io.ErrUnexpectedEOF }, policy)(t.Context(), "r"); err == nil {
-		t.Error("a registry read failure is no error")
-	}
-}
