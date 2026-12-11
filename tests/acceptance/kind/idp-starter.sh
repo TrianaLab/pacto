@@ -51,7 +51,8 @@
 #      into another namespace is refused;
 #   6b. exposure: an internal route answers on the pacto-internal proxy only,
 #      a second service claiming the same host is refused HostNotAllowed, raw
-#      XRs outside the lists compose nothing;
+#      XRs written outside a block are refused WrittenOutsideBlock and compose
+#      nothing;
 #   7. refusals: each code with its next step on the CLI's JSON, the cluster
 #      unchanged after each;
 #   8. expiry: invoices asks for a certificate valid ten days
@@ -272,7 +273,7 @@ redirected() { local r; r="$(https_to "$HOST")"; [[ "$r" == "302 $DEX_ISSUER/"* 
 eventually 100 redirected || fail "an unauthenticated GET https://$HOST/ through $PUBLIC_SVC was not sent to Dex: $(https_to "$HOST")"
 pass "GET https://$HOST/ is served with the e2e CA's certificate and answers $(https_to "$HOST" | cut -c1-120)"
 
-section "STEP 6b (exposure): an internal route, a held host and raw XRs outside the lists"
+section "STEP 6b (exposure): an internal route, a held host and raw XRs outside a block"
 TIMING_PHASE=exposure
 deliver invoices 0.2.0
 P2="$(provisioned invoices 0.2.0)"
@@ -306,7 +307,9 @@ B1="$(wait_prov billing-staging "$(c billing 0.1.0)")"
 refused_with "$B1" HostNotAllowed "held by invoices in staging"
 xr routes billing-route-staging >/dev/null && fail "billing's refused route was created anyway"
 pass "billing claiming $HOST is refused HostNotAllowed: the host is held by invoices in staging"
-kubectl apply -f - >/dev/null <<YAML
+# A raw XR is a composite no block declared: admission refuses it before a
+# composition could read its host or namespace.
+raw="$(kubectl apply -f - 2>&1 <<YAML
 apiVersion: $GROUP/v1
 kind: Route
 metadata: {name: raw-route, namespace: $APP_NS, labels: {pacto.trianalab.io/service: invoices}}
@@ -317,17 +320,11 @@ kind: OIDCAuth
 metadata: {name: raw-login, namespace: $OTHER_NS}
 spec: {identityProvider: dex, route: raw-route, crossplane: {compositionRef: {name: oidc-auth-envoy-gateway}}}
 YAML
-# raw_refused KIND NS NAME REASON — the raw XR reads Ready False with the
-# composition's REASON on its Composed condition.
-raw_refused() {
-  kubectl -n "$2" get "$1.$GROUP" "$3" -o json 2>/dev/null | jq -e --arg r "$4" \
-    'any(.status.conditions[]?; .type == "Composed" and .status == "False" and .reason == $r) and any(.status.conditions[]?; .type == "Ready" and .status == "False")' >/dev/null
-}
-eventually 60 raw_refused routes "$APP_NS" raw-route HostNotAllowed || fail "the raw Route outside the allowed domains does not read HostNotAllowed: $(kubectl -n "$APP_NS" get "routes.$GROUP" raw-route -o jsonpath='{.status}')"
-eventually 60 raw_refused oidcauths "$OTHER_NS" raw-login NamespaceNotAllowed || fail "the raw OIDCAuth in $OTHER_NS does not read NamespaceNotAllowed: $(kubectl -n "$OTHER_NS" get "oidcauths.$GROUP" raw-login -o jsonpath='{.status}')"
-always 5 sh -c "! kubectl -n $APP_NS get gateways.gateway.networking.k8s.io/raw-route httproutes.gateway.networking.k8s.io/raw-route >/dev/null 2>&1 && ! kubectl -n $OTHER_NS get secret raw-login-oidc-client >/dev/null 2>&1" \
-  || fail "a raw XR outside the lists composed a Gateway, an HTTPRoute or a Secret"
-pass "raw XRs outside the lists compose nothing: raw-route reads HostNotAllowed, raw-login reads NamespaceNotAllowed"
+)" && fail "raw XRs outside a block were admitted: $raw"
+[ "$(grep -c WrittenOutsideBlock <<<"$raw")" = 2 ] || fail "the raw Route and OIDCAuth were refused, but not both WrittenOutsideBlock: $raw"
+always 5 sh -c "! kubectl -n $APP_NS get routes.$GROUP/raw-route gateways.gateway.networking.k8s.io/raw-route httproutes.gateway.networking.k8s.io/raw-route >/dev/null 2>&1 && ! kubectl -n $OTHER_NS get oidcauths.$GROUP/raw-login secret/raw-login-oidc-client >/dev/null 2>&1" \
+  || fail "a raw XR outside a block exists or composed a Gateway, an HTTPRoute or a Secret"
+pass "raw XRs outside a block are refused WrittenOutsideBlock and compose nothing"
 
 section "STEP 7 (refusals): every refusal names its code and next step and changes nothing"
 TIMING_PHASE=refusals

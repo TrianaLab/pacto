@@ -64,9 +64,17 @@ _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # attributes; Kustomize then fails to decode ._deployment.yaml. GNU tar
 # ignores it.
 export COPYFILE_DISABLE=1
-# The chart under test, always from the working tree.
-# shellcheck disable=SC2034  # read by the scenarios that source this file
-PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
+# The chart under test, always from the working tree, staged once per run with
+# selfContracts off: the self contract bundles of a version not yet released
+# are not published, so the operator's own Pactos would never reconcile and
+# every impact graph would read partial (PACTO_NOT_RECONCILED). A scenario that
+# observes the installation itself sets selfContracts back.
+if [ -z "${PACTO_CHART:-}" ]; then
+  PACTO_CHART="$(mktemp -d)/pacto-operator"
+  cp -R "$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator" "$PACTO_CHART"
+  awk '/^selfContracts:/ { print "selfContracts: \"\""; next } { print }' "$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator/values.yaml" > "$PACTO_CHART/values.yaml"
+  export PACTO_CHART
+fi
 # HAND — kubectl flags that write as break-glass. Admission (stage-writes)
 # lets only the promoter write a Stage, so a scenario that writes a Stage by
 # hand, as a person before Pacto or a GitOps commit would, does it under
