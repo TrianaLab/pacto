@@ -19,8 +19,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
@@ -181,4 +184,54 @@ func objectMeta(name string) metav1.ObjectMeta { return metav1.ObjectMeta{Name: 
 
 func objectMetaIn(ns, name string) metav1.ObjectMeta {
 	return metav1.ObjectMeta{Namespace: ns, Name: name}
+}
+
+// TestAgentAccessEdges: the runnable syncs once and stops with its context;
+// a grant with no approver signer configured is refused; an unreadable
+// state waits; a failed binding list and a failed state write are logged.
+func TestAgentAccessEdges(t *testing.T) {
+	var getErr, listErr, applyErr error
+	c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if getErr != nil {
+				return getErr
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if listErr != nil {
+				return listErr
+			}
+			return c.List(ctx, list, opts...)
+		},
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if applyErr != nil {
+				return applyErr
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
+	}).Build()
+	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator",
+		Newest: func(context.Context) ([]byte, string, error) { return []byte("x"), "sha256:x", nil }}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := r.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(t, c); !strings.Contains(st, "no approver signer is configured") {
+		t.Fatalf("%q", st)
+	}
+	getErr = errors.New("api down")
+	if err := r.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	getErr = nil
+	listErr, applyErr = errors.New("list refused"), errors.New("apply refused")
+	r.Newest = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("registry down") }
+	if err := r.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(t, c); !strings.Contains(st, "no approver signer is configured") {
+		t.Fatalf("a failed state write changed the state: %q", st)
+	}
 }

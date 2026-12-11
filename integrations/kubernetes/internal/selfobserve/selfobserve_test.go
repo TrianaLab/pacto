@@ -10,6 +10,7 @@ package selfobserve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -54,5 +55,25 @@ func TestObserverAppliesOwnPactos(t *testing.T) {
 	want := `{"apiVersion":"pacto.trianalab.io/v1","kind":"Pacto","metadata":{"labels":{"app.kubernetes.io/component":"self-observation","app.kubernetes.io/managed-by":"pacto","app.kubernetes.io/name":"pacto-operator"},"name":"pacto-operator","namespace":"pacto-system"},"spec":{"contractRef":{"oci":"ghcr.io/trianalab/pacto/operator-contract:7.1.0"},"target":{"serviceName":"pacto-operator","workloadRef":{"kind":"Deployment","name":"pacto"}}}}`
 	if string(raw) != want {
 		t.Fatalf("got  %s\nwant %s", raw, want)
+	}
+}
+
+// TestStartLogsAFailedSync: a Pacto the API refuses to delete or apply
+// leaves the manager running.
+func TestStartLogsAFailedSync(t *testing.T) {
+	refused := errors.New("refused")
+	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error { return refused },
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return refused },
+	}).Build()
+	o := &Observer{Client: c, Namespace: "pacto-system", Components: []Component{
+		{Service: "pacto-operator", Deployment: "pacto", Contract: "ghcr.io/trianalab/pacto/operator-contract:7.1.0"},
+		{Service: "pacto-evidence", Deployment: "pacto-evidence"},
+	}}
+	if err := o.Sync(t.Context()); !errors.Is(err, refused) {
+		t.Fatalf("%v", err)
+	}
+	if err := o.Start(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

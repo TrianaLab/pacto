@@ -10,14 +10,17 @@ package adoptdecl
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -163,5 +166,86 @@ func TestObjectPrefixes(t *testing.T) {
 	got := objectPrefixes([]string{"application.a.b-1", "application.a.b-2", "kustomization.x.y-z-3", "settings-1", "a.b-c", "-1", "x"})
 	if strings.Join(got, ",") != "application.a.b-,kustomization.x.y-z-" {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestAdoptionEdges: the runnable syncs once and stops with its context; no
+// approver signer leaves every object unknown, and more than MaxObjects
+// objects wait; an unreadable tag, object or patch is unknown; a declaration
+// already applied changes nothing; a state write failure is logged.
+func TestAdoptionEdges(t *testing.T) {
+	ss := testutil.New(t)
+	g := &registry{ss: ss, decls: map[string][]byte{}}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	none := fake.NewClientBuilder().Build()
+	r := &Reconciler{Reader: none, Writer: none, Namespace: "pacto", Deployment: "pacto-operator", Tags: g.tags, Fetch: g.fetch}
+	if err := r.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i := range MaxObjects + 1 {
+		g.decls[fmt.Sprintf("application.payments.app%03d-1", i)] = nil
+	}
+	if err := r.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st := stateOf(t, none); !strings.Contains(st["registry"], "the rest wait") || !strings.Contains(st["application.payments.app000"], "no approver signer") {
+		t.Fatalf("%v", st["registry"])
+	}
+
+	const key = "application.payments.payments"
+	g.decls = map[string][]byte{}
+	g.publish(t, "ana@acme.com", key+"-1", "Application", "payments", "gate", false)
+	policy := func(context.Context) (core.ClassPolicy, error) {
+		return core.ClassPolicy{Signers: []core.PersonSigner{{Issuer: issuer, Subjects: `.*@acme\.com`, TrustedRoot: string(ss.RootJSON)}}}, nil
+	}
+	var getErr, patchErr, applyErr error
+	c := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(app(nil)).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*unstructured.Unstructured); ok && getErr != nil {
+				return getErr
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if patchErr != nil {
+				return patchErr
+			}
+			return c.Patch(ctx, obj, patch, opts...)
+		},
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if applyErr != nil {
+				return applyErr
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
+	}).Build()
+	r = &Reconciler{Reader: c, Writer: c, Namespace: "pacto", Deployment: "pacto-operator", Tags: g.tags, Fetch: g.fetch, Policy: policy}
+	state := func(want string) {
+		t.Helper()
+		if err := r.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if st := stateOf(t, c)[key]; !strings.HasPrefix(st, want) {
+			t.Fatalf("want %q, got %q", want, st)
+		}
+	}
+	patchErr = errors.New("patch refused")
+	state("unknown sha256:" + key + "-1: patching")
+	patchErr = nil
+	state("applied")
+	state("applied") // already applied: no patch, no state write
+	getErr = errors.New("api down")
+	state("unknown sha256:" + key + "-1: reading")
+	getErr = nil
+	r.Fetch = func(context.Context, string) ([]byte, string, error) { return nil, "", errors.New("fetch failed") }
+	state("unknown: " + key + "-1 could not be read")
+	applyErr = errors.New("apply refused")
+	r.Fetch = g.fetch
+	if err := r.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st := stateOf(t, c)[key]; !strings.HasPrefix(st, "unknown:") {
+		t.Fatalf("a failed state write changed the state: %q", st)
 	}
 }
