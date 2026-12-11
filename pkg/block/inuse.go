@@ -9,6 +9,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -130,10 +131,11 @@ func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
 }
 
 // head is the digest of the repository of the block c names at its
-// registry ("" for a new block, or when c names no registry and name), read
-// for a plan to compare and swap at publish.
+// registry, or at its own oci:// reference with or without one ("" for a
+// new block, or when c names no repository), read for a plan to compare and
+// swap at publish.
 func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) {
-	if c.Registry == "" || c.Name == "" || k.o.Registry == nil {
+	if c.Registry == "" && !strings.HasPrefix(c.Name, contract.OCIScheme) || c.Name == "" || k.o.Registry == nil {
 		return "", nil
 	}
 	repo := repoOf(c.Kind, c.Registry, c.Name)

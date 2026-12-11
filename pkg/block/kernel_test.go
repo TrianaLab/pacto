@@ -516,3 +516,21 @@ func TestPlanGrade(t *testing.T) {
 		t.Errorf("grade %q", g)
 	}
 }
+
+// TestKernelPlanReadsTheHeadOfAReferenceWithNoRegistry: a block named by
+// its own oci:// reference is bound to that repository's head whether or
+// not a registry is passed, so a plan made without --registry publishes
+// with one.
+func TestKernelPlanReadsTheHeadOfAReferenceWithNoRegistry(t *testing.T) {
+	b := Block{Kind: KindService, Name: "invoices", Ref: pinned("reg.io/acme/invoices")}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Registry: (&fakeRegistry{}).add(b)})
+	name := "oci://reg.io/acme/invoices"
+	bare, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: name, Registry: "reg.io/acme"})
+	if err != nil || bare.IntentDigest != with.IntentDigest || bare.IntentDigest == "" {
+		t.Fatalf("intent %q without a registry, %q with one: %v", bare.IntentDigest, with.IntentDigest, err)
+	}
+}
