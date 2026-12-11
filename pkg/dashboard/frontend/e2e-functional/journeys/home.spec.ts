@@ -1,7 +1,7 @@
 // Home, map, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, LIVE } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -17,9 +17,10 @@ test.describe('UC-HOME', () => {
     if (rows < 50) await expect(fold.locator('button[aria-label^="Page "]'), 'a fleet that fits one page draws no page numbers').toHaveCount(0);
     await pagesIfLong(page, fold);
   });
-  test('[UC-HOME] happy: Home leads with now live, wins and what waits for me, with real work', async ({ page }) => {
+  test('[UC-HOME] happy: Home leads with what there is to do, in Decide, Fix and Review, with real work', async ({ page }) => {
     await open(page, '#/');
-    for (const h of ['Now live', 'Needs you']) await expect(view(page)).toContainText(h);
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    for (const h of ['Decide', 'Fix', 'Review']) await expect(view(page).locator('#me-queue h3', { hasText: h })).toBeVisible();
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
   });
@@ -36,26 +37,30 @@ test.describe('UC-HOME', () => {
     await expect.poll(async () => Buffer.compare(await cv.screenshot(), before) !== 0, { message: 'the map redraws with what has no problem dimmed' }).toBe(true);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
-  // #600 M15t: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the problems on its left;
-  // selecting a problem opens its service in 3D, the list narrows to what the drawing shows and Whole fleet leads back
-  test('[UC-HOME] edge: selecting a problem opens its service in 3D and Whole fleet leads back to the 2D map', async ({ page }) => {
-    for (const h of ['#/', '#/?group=team', '#/?group=env', '#/me']) {
+  // #600 M16 phase 6: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the to do list on its
+  // left; clicking a node filters the list to it and offers its page, the drawing opens that service in 3D and Whole
+  // fleet leads back
+  test('[UC-HOME] edge: clicking a node filters the list to it, offers Open <service> and Whole fleet leads back to 2D', async ({ page }) => {
+    for (const h of ['#/', '#/?group=team']) {
       await open(page, h);
-      const st = page.locator('#mapwrap .graph > .iso-stage'), cv = page.locator('#mapwrap canvas#cv'), first = page.locator('#me-queue .mq-i').filter({ has: page.locator('.mq-t b') }).first();
+      const st = page.locator('#mapwrap .graph > .iso-stage'), cv = page.locator('#mapwrap canvas#cv');
       await expect(cv, `${h} draws the fleet in 2D`).toBeVisible();
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
-      expect(q && g && q.x + q.width <= g.x + 1, `${h} the problems sit left of the map`).toBe(true);
-      await expect(first, `${h} the queue fills from the attention read`).toBeVisible();
-      const name = (await first.locator('.mq-t b').innerText()).trim();
-      await first.locator('a.mq-main').focus();
-      await expect(st.locator('.iso-crumb'), `${h} the problem opens its service in 3D`).toHaveText(new RegExp(`^Whole fleet › .* › ([^›]+: )?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits left of the map`).toBe(true);
+      const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
+      const at = await page.evaluate((n) => (window as unknown as { __nodeAt: (n: string) => Promise<{ x: number; y: number } | null> }).__nodeAt(n), name);
+      expect(at, `${h} draws ${name}`).not.toBeNull();
+      await page.mouse.click(at!.x, at!.y); // 1
+      const pick = page.locator('#me-queue [data-mq-pick]');
+      await expect(pick, `${h} the list names the node`).toContainText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ of the \\d+`));
+      await expect(pick.locator('a[data-open]')).toHaveText(`Open ${name}`);
+      for (const b of await page.locator('#me-queue .mq-i .mq-t b').allInnerTexts()) expect(b, `${h} the list holds only ${name}`).toBe(name);
       await expect(page.locator('#mapwrap')).toHaveAttribute('data-focus', name);
-      const listed = await page.locator('#me-queue .mq-i .mq-t b').allInnerTexts();
-      expect(listed, `${h} the list holds the focused service`).toContain(name);
-      await st.locator('[data-iso-up]').click();
-      await expect(st, `${h} Whole fleet leaves the 3D`).toHaveCount(0);
+      await pick.locator('[data-back]').click();
+      await expect(st, `${h} the way back leaves the 3D`).toHaveCount(0);
       await expect(cv, `${h} the 2D map is back`).toBeVisible();
+      await expect(pick).toHaveCount(0);
     }
   });
   // meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
@@ -71,7 +76,7 @@ test.describe('UC-HOME', () => {
       await open(page, '#/');
       await page.evaluate((i) => sessionStorage.setItem('wfy-n', String(i + 1)), n);
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
-      await expect(q.getByRole('heading', { name: /^Needs you/ }), `reload ${n}: Waiting for you is beside the map`).toBeVisible();
+      await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is beside the map`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
       const [a, b] = [await q.boundingBox(), await g.boundingBox()];
       expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
@@ -102,8 +107,9 @@ test.describe('UC-HOME layout', () => {
       await open(page, '#/');
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
       await expect(q).toBeVisible();
-      const [qb, gb] = [await q.boundingBox(), await g.boundingBox()];
-      expect(qb && gb && qb.x + qb.width <= gb.x + 1 && Math.abs(qb.y - gb.y) < 2, 'the queue is left of the map, level with it').toBe(true);
+      await expect(g).toBeVisible();
+      const [qb, gb, mb] = await page.evaluate(() => ['#me-queue', '#mapwrap .graph', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
+      expect(qb.x + qb.width <= gb.x + 1 && Math.abs(qb.y - mb.y) < 2, `the queue is left of the map, level with its controls (${JSON.stringify([qb, gb, mb])})`).toBe(true);
       await expect(page.locator('#wfy'), 'no Waiting for you above the map').toHaveCount(0);
     });
   }
@@ -114,10 +120,10 @@ test.describe('UC-HOME layout', () => {
 test.describe('UC-SECURITY-LENS from Home', () => {
   test('[UC-SECURITY-LENS] happy: Home names the critical advisory and opens it', async ({ page }) => {
     await open(page, '#/');
-    const row = page.locator('#home-now #home-adv');
-    await expect(row).toContainText(/critical advisor(y|ies) affects? \d+ services?, (\d+ in production|production unknown)/);
-    await expect(row.getByRole('link', { name: 'Security lens' })).toHaveAttribute('href', /lens=security/);
-    await row.locator('a[href^="#/vulnerabilities/"]').first().click();
+    await page.locator('#sec-lens').click();
+    const bar = page.locator('#modebar');
+    await expect(bar).toContainText(/open advisor/);
+    await bar.locator('a[href^="#/vulnerabilities/"]').first().click();
     await expect(page).toHaveURL(/#\/vulnerabilities\/CVE-/);
     await open(page, '#/?show=all&lens=security');
     await expect(page.locator('#modebar')).toContainText(/open advisor/);
@@ -135,8 +141,8 @@ test.describe('UC-MAP', () => {
       await page.locator(`#seg-group [data-v="${g}"]`).click();
       await expect(page.locator('#mapwrap')).toHaveAttribute('data-group', g === 'env' ? 'environment' : g);
       await expect(cv).toBeVisible();
-      await expect(page.locator('#summary')).toContainText(g === 'team' ? /teams?/ : g === 'env' ? /environments?/ : /domains?/);
     }
+    await expect(page.locator('#summary'), 'no stats strip over the drawing').toHaveCount(0);
     await expect(page.locator('#seg-group [data-v="cluster"]'), 'no Cluster grouping').toHaveCount(0);
     // grouped by environment, each environment holds its clusters
     const m = await api(page, 'GET', '/api/fleet/map?groupBy=environment');
@@ -154,7 +160,7 @@ test.describe('UC-MAP', () => {
     const st = page.locator('#mapwrap .graph > .iso-stage');
     await expect(st, 'the focus is the isometric neighbourhood').toBeVisible();
     await expect(st.locator('.iso-crumb')).toHaveText(/^Whole fleet › \S+ › payments-service$/);
-    await expect(page.locator('#modebar'), 'the mode bar counts callers and callees').toContainText(/Focus: payments-service · \d+ call it · it calls \d+/);
+    await expect(page.locator('#me-queue [data-mq-pick]'), 'the list names the service and offers its page').toContainText(/^payments-service · \d+ of the \d+Open payments-service/);
     await expect(page.locator('#modebar [data-hops]'), 'no 2D hop control').toHaveCount(0);
     const home = await st.locator('g.iso-n').count();
     const labels = (await st.locator('.iso-e .lb text').allTextContents()).sort();
@@ -388,5 +394,94 @@ test.describe('UC-OWNERS', () => {
       if (/not found/i.test((await title(page).textContent()) ?? '')) bad.push(h);
     }
     expect(bad, 'member links that lead to Person not found').toEqual([]);
+  });
+});
+
+// Home rebuilt on the shared parts (#600 M16 phase 6): the to do list left, the 2D drawing right, the first actionable
+// item above the fold at 1280x800, no fix text only in a tooltip, a skeleton while it reads, and the journeys that start
+// on it. Click budgets count visible navigation only.
+test.describe('UC-HOME rebuilt', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test('[UC-HOME] happy: "What needs me?" takes 0 clicks: the headline, the groups and the first action are above the fold', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    const sum = await view(page).locator('#mq-sum').innerText();
+    const [, d, f, r, t] = sum.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
+    expect(d + f + r, 'the parts add up to the total').toBe(t);
+    expect((await view(page).locator('#home-n').innerText()).trim(), 'the headline is the total').toBe(String(t));
+    const first = view(page).locator('#me-queue .mq-acts > button, #me-queue .mq-acts > a').first();
+    await expect(first).toBeVisible();
+    const b = (await first.boundingBox())!;
+    expect(b.y + b.height, 'the first actionable item is above the fold at 1280x800').toBeLessThanOrEqual(800);
+    // one total on the page: no stats strip, no second count, no Now strip, one as-of
+    for (const gone of ['#summary', '.meline', '#home-now', '#me-bar']) await expect(view(page).locator(gone), gone).toHaveCount(0);
+    await expect(view(page)).not.toContainText(/things need you|need you\b|Needs someone/);
+    await expect(view(page).getByText(/as of /i), 'one as-of on the page').toHaveCount(1);
+    await expect(view(page).locator('#home-stopped'), 'one line closes the page').toContainText(/^(Last 24 h: .* stopped before prod\.|Pacto reads no run records here)/);
+  });
+  test('[UC-HOME] edge: no fix text exists only in a tooltip, and every Fix says which release it keeps waiting', async ({ page }) => {
+    await open(page, '#/');
+    const q = view(page).locator('#me-queue');
+    await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
+    const shown = await q.innerText();
+    for (const t of await q.locator('[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
+    const keeps = await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').allInnerTexts();
+    expect(keeps.length, 'every Fix item').toBe(await q.locator('#mq-fix ~ ol .mq-i').count());
+    for (const k of keeps) expect(k).toMatch(/^(Keeps \S+ \S+ waiting at \S+|Not keeping a release waiting)$/);
+    // a decision names its environment, never a digest
+    for (const t of await q.locator('#mq-decide ~ ol .mq-t').allInnerTexts()) expect(t).not.toMatch(/sha256:/);
+  });
+  test('[UC-HOME] edge: Home draws a skeleton in both columns while its first answers read', async ({ page }) => {
+    await page.addInitScript(() => {
+      let real: ((...a: unknown[]) => unknown) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => (/^\/api\/fleet\/map\b/.test(p) ? new Promise((ok) => setTimeout(ok, 2500)) : Promise.resolve()).then(() => real!(m, p, ...r))), set: (f) => { real = f; } });
+    });
+    await page.goto(`?live=0&n=${Math.random().toString(36).slice(2)}#/`);
+    await expect(page.locator('main .home-skel'), 'the skeleton while the map reads').toBeVisible({ timeout: 30_000 });
+    await settled(page);
+    await expect(page.locator('main .home-skel'), 'the page replaces it').toHaveCount(0);
+  });
+  // FIND WHAT BLOCKS A SERVICE: from #/, "Why is chargebacks-service 1.3.0 not reaching prod?" in 3 clicks or fewer, by the
+  // Fix row or by the node; the Why? drawer names the failing check, its owner and Fix
+  test('[UC-HOME] happy: why chargebacks-service 1.3.0 is not reaching prod takes 3 clicks or fewer, from the Fix row or the node', async ({ page }) => {
+    test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
+    const check = async () => {
+      const c = page.locator('.drill .dcause').first();
+      await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50 of 80/);
+      await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team will be asked to fix it\.$/);
+      await expect(c.locator('[data-fix]'), 'and Fix').toBeVisible();
+    };
+    await open(page, '#/');
+    const row = view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first();
+    await expect(row.locator('.mq-keeps')).toHaveText('Keeps chargebacks-service 1.3.0 waiting at prod');
+    await row.locator('[data-why]').click(); // 1
+    await check();
+    await open(page, '#/');
+    const at = await page.evaluate(() => (window as unknown as { __nodeAt: (n: string) => Promise<{ x: number; y: number } | null> }).__nodeAt('chargebacks-service'));
+    expect(at, 'the drawing draws chargebacks-service').not.toBeNull();
+    await page.mouse.click(at!.x, at!.y); // 1
+    await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();
+    await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
+    await check();
+  });
+  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line says what to do', async ({ page }) => {
+    await open(page, '#/');
+    const q = view(page).locator('#me-queue');
+    await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
+    const range = q.locator('#mq-fix ~ ol .mq-i', { hasText: /: accept \S+ \d/ }).first();
+    test.skip(!(await range.count()), 'no range finding in this fleet');
+    await range.locator('[data-fix]').click();
+    const d = dialog(page);
+    await expect(d.locator('[data-fix-line]'), 'the line as the contract holds it').toContainText(/dependencies:\n\s+- name: \S+\n\s+compatibility: /);
+    await expect(d.locator('[data-fix-to]'), 'prefilled with the range that fixes it').toHaveValue(/\|\| \^\d+\.0\.0$/);
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('.cf-sents'), 'the change in a plain sentence').toContainText(/accept .* → /);
+    await expect(d.locator('[data-cf-publish]')).toBeVisible();
+    await d.locator('[data-dclose]').last().click();
+    const other = q.locator('#mq-fix ~ ol .mq-i', { hasText: 'raise readiness' }).first();
+    if (await other.count()) {
+      await other.locator('[data-fix]').click();
+      await expect(dialog(page).locator('[data-fix-next]'), 'what to do, in words').not.toBeEmpty();
+    }
   });
 });

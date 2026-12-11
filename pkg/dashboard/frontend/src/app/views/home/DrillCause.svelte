@@ -2,6 +2,9 @@
   // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
   // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import FixFlow from '../../kit/FixFlow.svelte';
+  import { attention } from '../../data/attention.svelte.ts';
+  import { keepsText } from '../../data/verdict.ts';
   import Focus from '../../kit/Focus.svelte';
   import { asOfText, plural } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
@@ -11,9 +14,10 @@
   import type { ProductNeighborhood } from '../../../lib/api.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
-  // kind: the entity kind of a drill on something that is no service; a source has no callers to name
-  let { it, edges = [], callers = [], nbErr = false, find, asOf = '', partial = false, impactHref, drawEvidence = true, kind }: {
-    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string;
+  // kind: the entity kind of a drill on something that is no service; a source has no callers to name. owner: the team
+  // asked to fix it (the finding's owner, else the service's)
+  let { it, edges = [], callers = [], nbErr = false, find, asOf = '', partial = false, impactHref, drawEvidence = true, kind, owner = '' }: {
+    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string; owner?: string;
   } = $props();
   const c = $derived(causeOf(it, edges));
   const svc = $derived(it.service || it.entity?.label || it.label);
@@ -22,6 +26,9 @@
   // the prompt of the problem row this finding is (an info finding has no row: the generic one)
   const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
   const pk = $derived(itemPk(it));
+  // the release it keeps waiting and the check that keeps it there, from the one attention answer Home's list draws
+  const todo = $derived(attention()?.fix.find((x) => x.finding?.pk === pk));
+  const who = $derived(it.entity?.owner || owner);
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
 </script>
@@ -29,12 +36,14 @@
 <section class="dcause sev-{it.severity}" aria-label="Cause: {it.summary || it.label}">
   <h3>{c.title}</h3>
   <p class="dc-why">{f0?.message ? sentenceOf(f0.message) : c.sentence}</p>
+  {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
+  <p class="dc-owner">{who ? `The ${who} team will be asked to fix it.` : 'Its contract names no owner yet, so anyone who may change it can fix it.'}</p>
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}<dt>Observed by</dt><dd>{f0.by || 'unknown'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd><dt>Check</dt><dd class="dc-code">{f0.code}</dd></dl>{/if}
   {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
   <div class="dc-acts">
     {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
-    {:else if c.verb === 'edit-contract' || c.verb === 'declare'}<a class="btn sm primary" href="#/services/{encodeURIComponent(svc)}/contract">Fix it in the contract</a>{/if}
+    {:else if !kind}<FixFlow {it} />{/if}
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}

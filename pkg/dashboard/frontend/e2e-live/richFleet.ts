@@ -64,11 +64,11 @@ export async function checkRichFleet(page: Page, { at = 'index.html', login = ''
   }
   test.info().annotations.push({ type: 'counts checked', description: got.join(', ') });
 
-  // Home draws them: changes moving, and never an empty fix list for a
-  // fleet with work.
+  // Home draws them: what there is to do (the moving changes are Delivery's),
+  // and never an empty fix list for a fleet with work.
   await openHome(page, at);
   const main = page.locator('main');
   await expect(main.locator('h1').first()).toBeVisible({ timeout: T });
-  if (!skip.has('moving')) await expect(page.locator('.home-now .lm-sum').first()).toContainText(/\b[1-9]\d* moving\b/, { timeout: T });
+  await expect(page.locator('#home-lead')).toContainText(/to do for /, { timeout: T });
   if (!skip.has('fix')) await expect(main).not.toContainText('Nothing to fix.');
 }

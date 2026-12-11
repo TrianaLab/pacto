@@ -433,7 +433,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: a heading that appears twice in one view gives one count (home-11)', async ({ page }) => {
     await open(page, '#/?show=payments');
-    await expect(view(page).getByRole('heading', { name: /^Needs you/ }).first()).toBeVisible();
+    await expect(view(page).getByRole('heading', { name: /^To do/ }).first()).toBeAttached();
     const hs = (await view(page).locator('h2, h3').allInnerTexts()).map((h) => h.replace(/\s+/g, ' ').trim());
     const counts = new Map<string, Set<string>>();
     for (const h of hs) { const m = h.match(/^(\D+?)\s*\(?(\d+)\)?$/); if (m) counts.set(m[1], (counts.get(m[1]) ?? new Set()).add(m[2])); }

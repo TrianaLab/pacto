@@ -32,14 +32,8 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
       - id: waiting
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -59,22 +53,14 @@ routes:
       - Observed
       - Only problems
       - Security
-      - Prompt to fix all of these
-      - Explain cause
   - id: home-team
     dashboard: '#/?group=team'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
       - id: waiting
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-team
         heading: h2:Teams by attention team
@@ -94,22 +80,14 @@ routes:
       - Observed
       - Only problems
       - Security
-      - Prompt to fix all of these
-      - Explain cause
   - id: home-env
     dashboard: '#/?group=env'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
       - id: waiting
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-cluster
         heading: 'h2:Environments in promotion order · their clusters: hub, members · Add a cluster'
@@ -129,33 +107,25 @@ routes:
       - Observed
       - Only problems
       - Security
-      - Prompt to fix all of these
-      - Explain cause
   - id: home-security
     dashboard: '#/?show=all&lens=security'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
       - id: installations
         heading: h2:Installations
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
+      - id: needs-you
+        heading: h2:To do
         aboveFold: true
       - id: open-advisories
         heading: h2:Open advisories advisories in the running revisions
         aboveFold: false
       - id: exceptions
         heading: h2:Exceptions in force exception
-        aboveFold: false
-      - id: needs-you
-        heading: h2:Needs you
         aboveFold: false
       - id: by-domain
         heading: h2:Domains by attention domains
@@ -169,12 +139,9 @@ routes:
       - id: contracts-give
         heading: h2:What the contracts give you
         aboveFold: false
-    relations:
-      - platform-blocks-built left-of pacto-did
     actions:
       - 'Agent prompt: …'
       - Approve
-      - Reject
       - Domain
       - Team
       - Environment
@@ -188,14 +155,8 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
       - id: waiting
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -215,22 +176,14 @@ routes:
       - Observed
       - Only problems
       - Security
-      - Prompt to fix all of these
-      - Explain cause
   - id: home-drill
     dashboard: '#/?drill=checks%3Aorders-service%3Aruntime'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
       - id: waiting
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
@@ -250,22 +203,17 @@ routes:
       - Observed
       - Only problems
       - Security
-      - Prompt to fix all of these
-      - Explain cause
   - id: graph
     dashboard: '#/?full=1'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: installations
-        heading: h2:Installations
-        aboveFold: true
       - id: needs-you
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: true
       - id: by-domain
-        heading: h2:Domains by attention domains
+        heading: h2:Domains by attention domain
         aboveFold: false
     actions:
       - Domain
@@ -294,7 +242,7 @@ routes:
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
       - id: needs-you
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: false
       - id: audit-log
         heading: h2:Audit log events about payments-reconciler, newest
@@ -302,7 +250,6 @@ routes:
         heading: h2:Cost last days · from OpenCost · as of {mon}
     actions:
       - 'Agent prompt: …'
-      - Request an offering
       - Deprecate service
       - Remove request postgresql
       - Remove request objectstore
@@ -391,7 +338,7 @@ routes:
         heading: h2:What is around payments-reconciler
         aboveFold: false
       - id: needs-you
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
@@ -427,7 +374,7 @@ routes:
         heading: h2:What is around payments-reconciler
         aboveFold: false
       - id: needs-you
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
@@ -465,7 +412,7 @@ routes:
         heading: h2:What is around payments-reconciler
         aboveFold: false
       - id: needs-you
-        heading: h2:Needs you
+        heading: h2:To do
         aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?

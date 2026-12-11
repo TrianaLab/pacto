@@ -878,7 +878,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .myslice { list-style: none; margin: 0; padding: 0; } .sth { font-weight: var(--weight-semibold); }
 /* My work d: the map, calm */
 .mebar:empty { display: none; }
-body.me-mode #tiles, body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose, body.me-mode #modebar { } body.me-mode #tiles:not(#\#):not(#\#):not(#\#), body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#), body.me-mode #modebar:not(#\#):not(#\#):not(#\#) { display: none; }
+body.me-mode #tiles, body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode #tiles:not(#\#):not(#\#):not(#\#), body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 body.me-mode .graph { block-size: clamp(420px, calc(100dvh - 230px), 1200px); border-color: var(--c-border); }
 body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
@@ -2014,3 +2014,20 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .map-leg { position: relative; } .map-leg > summary { cursor: pointer; }
 .map-leg > ul { position: absolute; inset-inline-end: 0; z-index: var(--z-float); min-inline-size: 16rem; margin: 0; padding: var(--sp-2); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
 .map-leg li { white-space: nowrap; } .fleet-table { flex: 1; min-inline-size: 0; }
+/* Home (#600 M16 phase 6): the headline under the title, the to do list left and the drawing with its controls right,
+   the node picked on the drawing at the top of the list, and one line that closes the page */
+.home-lead { min-block-size: 1.5em; margin: 0 0 var(--sp-3); font-size: var(--text-md); color: var(--c-text); }
+.fv-main { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.mq-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--c-accent-border); border-radius: var(--radius-sm); background: var(--c-accent-bg); }
+.mq-pick-t { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.mq-keeps.mq-waits { color: var(--c-err); font-weight: var(--weight-semibold); }
+.mq-sum { margin: 0; }
+.home-stopped { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-4) 0 0; padding-block-start: var(--sp-3); border-block-start: 1px solid var(--c-border); color: var(--c-text-2); }
+/* Home's loading skeleton: rows in both columns while the first answers read */
+.home-skel { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-3); margin-block-start: var(--sp-5); }
+.home-skel > div { display: flex; flex-direction: column; gap: var(--sp-2); }
+.home-skel i { display: block; block-size: 44px; border-radius: var(--radius-sm); background: var(--c-surface-raised); animation: skel-pulse 1.4s ease-in-out infinite; }
+.home-skel .skel-map { block-size: 420px; }
+@keyframes skel-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
+.mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

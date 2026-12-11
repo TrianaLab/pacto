@@ -40,6 +40,18 @@ describe('RenderView', () => {
     expect(h.textContent).toBe('2');
   });
 
+  it('draws Home\'s skeleton while its first answers read, and Home in its place once they do (#600 M16)', async () => {
+    let done!: () => void;
+    AREAS[''] = one(() => new Promise<Record<string, unknown>>((r) => (done = () => r({ n: 1 }))));
+    app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+    await settle();
+    expect(document.querySelector('.home-skel')).not.toBeNull();
+    done();
+    await settle();
+    expect(document.querySelector('.home-skel')).toBeNull();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('1');
+  });
+
   it('says so when a page cannot load', async () => {
     AREAS.audit = one(async () => { throw new Error('forbidden'); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });

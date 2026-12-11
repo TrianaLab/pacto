@@ -26,7 +26,8 @@ export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn
   findingTri(it) !== 'Problem' ? 'unknown' : it.severity === 'error' ? 'err' : 'warn';
 
 // A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
-export type Waits = { svc: string; ver: string; env: string; dim: string };
+// why and href: the failing check in words ('Readiness 50 of 80: Problem') and the Stage it waits at, when the read names them
+export type Waits = { svc: string; ver: string; env: string; dim: string; why?: string; href?: string };
 export const keepsText = (w?: Waits | null) => (w ? `Keeps ${w.svc}${w.ver ? ' ' + w.ver : ''} waiting at ${w.env}` : 'Not keeping a release waiting');
 
 export type Finding = {

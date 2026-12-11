@@ -13,7 +13,6 @@ import { cached, soft } from './core.ts';
 import { findingOf, checkOf, gateDim, keepsText, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
 import { plural } from '../kit/kit.ts';
-import { CI_STEP } from '../kit/vocab.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -27,8 +26,9 @@ export type AttItem = {
   acts: [string, string][];
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
   keeps?: string;
-  // the finding a Fix item is about (its name and owner, from the verdict source)
+  // the finding a Fix item is about (its name and owner, from the verdict source), and the server's item it reads
   finding?: Finding;
+  raw?: AttRaw;
 };
 // known: a group whose read failed is unknown, never empty: the list says so instead of 'Nothing to decide'
 export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean } };
@@ -66,6 +66,19 @@ export function supersede<T extends { svc: string; env: string; ver: string }>(l
   return list.filter((d) => best.get(`${d.svc}\u0000${d.env}`) === d);
 }
 
+// actionOf: what a person does about a finding, the words a Fix item leads with ('accept postgresql 17.0.0'); a finding
+// with no action of its own reads its summary
+const minOf = (s = '') => s.match(/minimum of (\d+)/)?.[1];
+export function actionOf(it: AttRaw): string {
+  const p = it.provider?.label;
+  if (it.code === 'SUCCESSOR_OUT_OF_RANGE' && p) return `accept ${p}${it.successor ? ' ' + it.successor : "'s next version"}`;
+  if (it.category === 'lifecycle' && p) return `move off ${p} before it retires`;
+  if (it.category === 'out-of-range' && p) return `accept the ${p} version that runs`;
+  if (it.category === 'readiness') return `raise readiness${minOf(it.reason) ? ' to ' + minOf(it.reason) : ''}`;
+  const t = it.summary || it.label || '';
+  return t ? t[0].toLowerCase() + t.slice(1) : 'look at it';
+}
+
 // attentionOf is the attention query over what the data layer read. Agents get no count: null.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
@@ -87,20 +100,22 @@ export function attentionOf(i: AttInput): Attention | null {
     const k = `fix:${f.pk}`;
     const prev = out.get(k);
     // one subject plus one action: two findings of one dimension of one service are one Fix; a waiting one wins
-    if (prev) { if (!prev.finding?.waits && f.waits) out.set(k, { ...prev, keeps: keepsText(f.waits), finding: f }); continue; }
-    add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc} ${f.text}`, why: f.owner ? `${f.owner} is asked to fix it` : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f });
+    if (prev) { if (!prev.finding?.waits && f.waits) out.set(k, { ...prev, keeps: keepsText(f.waits), finding: f, raw: it }); continue; }
+    add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc}: ${actionOf(it)}`, why: f.owner ? `The ${f.owner} team is asked to fix it` : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f, raw: it });
   }
   // a waiting change with no open finding of its dimension is its own Fix
   for (const w of waits) {
     if (seenWait.has(w)) continue;
-    add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc} ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
+    add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc}: pass ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
   }
   for (const d of decs) if (!(d.type === PROMOTE || !d.type)) add({ key: d.key, group: 'review', svc: d.svc, title: d.title, why: d.why, href: d.href, acts: d.acts });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `${plural(i.ciGap.n, 'repository', 'repositories')} ${i.ciGap.n === 1 ? 'has' : 'have'} a contract but no CI run`, why: `To check each push, ${CI_STEP}`, href: '#/?rf=gap', acts: [] });
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
   const items = [...out.values()];
-  const decide = items.filter((x) => x.group === 'decide'), fix = items.filter((x) => x.group === 'fix'), review = items.filter((x) => x.group === 'review');
+  // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
+  const decide = items.filter((x) => x.group === 'decide'), review = items.filter((x) => x.group === 'review');
+  const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
 }
 
@@ -114,19 +129,21 @@ export type Sq = { scope?: 'me' | 'teams' | 'fleet'; teams?: string };
 const verOf = (d: Pick<Dec, 'toVersion'>) => d.toVersion ?? '';
 const decisionHref = (name: string) => `#/delivery/decisions/${encodeURIComponent(name)}`;
 const opKey = (ns: string, name: string) => `${ns}/${name}`;
-// where a change waits, as a person names it: a digest target reads as its Stage (the digest stays on the decision page)
-const placeOf = (d: Pick<Held, 'to' | 'stage'>) => (d.to && !d.to.startsWith('sha256:') ? d.to : d.stage);
-const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'to' | 'stage' | 'type'>) =>
-  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${placeOf(d)}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${placeOf(d)}`).replace(/\s+/g, ' ').trim();
+// where a change waits, as a person names it: the environment of its Stage, never a digest (it stays on the decision page)
+// envOf: the environment the delivery read names for a Stage (namespace, stage); the Stage's namespace when it names none
+export type EnvOf = (ns: string, stage: string) => string;
+const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: string) =>
+  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${env}`).replace(/\s+/g, ' ').trim();
 
 // decisionsOf joins the scope's waiting changes (in flight) with the person's own (the delivery inbox). Only a change this
 // person may decide carries Approve and Reject.
-export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null): WaitingDecision[] {
+export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const mine = new Set((inbox?.held ?? []).filter((h) => !h.readOnly).map((h) => opKey(h.namespace, h.name)));
   const all = new Map<string, WaitingDecision>();
-  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'to' | 'type' | 'question' | 'reason'>, may: boolean) => {
+  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env: d.to || d.stage, type: d.type ?? '', title: waitingTitle(d), why: (d.question || d.reason || '').replace(/sha256:[0-9a-f]{6,}/g, verOf(d) || 'this artifact'), href: decisionHref(d.name),
+    const env = envOf(d.namespace, d.stage) || d.namespace;
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: (d.question || d.reason || '').replace(/sha256:[0-9a-f]{6,}/g, verOf(d) || 'this artifact'), href: decisionHref(d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
@@ -137,7 +154,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
 // draftsOf: one Review item per draft the viewer may see; an agent's draft asks for a review, a person's for a sign-off
 export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string) {
   return (l?.drafts ?? []).map((d) => ({
-    key: `draft:${d.id}`, title: `${d.kind}${d.name ? ' ' + d.name : ''}: ${d.actorClass === 'agent' ? "an agent's draft to review" : 'a change to sign off'}`,
+    key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${actorWord(d.author).replace(/ \(agent\)$/, '')}'s draft of` : 'Sign off'} ${d.kind}${d.name ? ' ' + d.name : ''}`,
     why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
   }));
@@ -169,7 +186,7 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
     agent: caller?.class === 'agent', label,
     findings: att?.items ?? [],
     waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
-    decisions: decisionsOf(raw?.inflight ?? null, raw?.inbox ?? null),
+    decisions: decisionsOf(raw?.inflight ?? null, raw?.inbox ?? null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],

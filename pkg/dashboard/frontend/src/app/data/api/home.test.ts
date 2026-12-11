@@ -44,17 +44,18 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
   });
 
-  it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {
+  it('asks again for what is in flight on every read, as it moves without a new snapshot', async () => {
     const inf = vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ moving: 1 } as never);
     const feed = vi.spyOn(api, 'fleetFeed').mockResolvedValue({ events: [] } as never);
     for (const k of ['stats', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     await homeExtra('2026-11-22T09:40:00Z');
     await homeExtra('2026-11-22T09:40:00Z');
     expect(inf).toHaveBeenCalledTimes(2);
-    expect(feed).toHaveBeenCalledTimes(2);
+    // Home draws no feed any more (#600 M16 phase 6): the Audit log holds it
+    expect(feed).not.toHaveBeenCalled();
   });
 
   it('reads for the full-screen map only what it draws: no wins, feed or audit', async () => {
@@ -62,7 +63,7 @@ describe('home data: sections', () => {
     for (const k of ['deliveryInflight', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     const ex = await homeExtra('2026-11-22T09:40:00Z', true);
     for (const s of asked) expect(s).not.toHaveBeenCalled();
-    expect(ex).toMatchObject({ wins: null, now: null, done: null, externals: null });
+    expect(ex).toMatchObject({ wins: null, done: null, externals: null });
   });
 
   it('counts Build\'s offerings and golden paths from the server\'s totals, with no offering detail read', async () => {

@@ -117,23 +117,31 @@ describe('the fleet view', () => {
     await vi.waitFor(() => expect(location.hash).toBe('#/services/payments-0'));
   });
 
-  it('lists the problems of the whole fleet, and of the focused service and its neighbours only', async () => {
+  it('lists the problems of the whole fleet; a selected node filters the list to it and offers its page', async () => {
     const { target } = await mountView();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(expect.arrayContaining(['payments-0', 'cart'])));
-    setFocus(model('ledger', ['payments-0']) as never);
+    setFocus(model('payments-0', ['cart']) as never);
     flushSync();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(['payments-0']));
-    expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('ledger');
+    expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');
     expect(target.querySelector('.graph > .iso-stage')).not.toBeNull();
+    const pick = target.querySelector('[data-mq-pick]')!;
+    expect(pick.textContent).toContain('payments-0 · 1 of the 2');
+    expect(pick.querySelector('a[data-open]')?.textContent).toBe('Open payments-0');
+    expect(pick.querySelector('a[data-open]')?.getAttribute('href')).toBe('#/services/payments-0');
+    (pick.querySelector('[data-back]') as HTMLElement).click();
+    flushSync();
+    expect(focus.S).toBeNull();
+    expect(target.querySelector('[data-mq-pick]')).toBeNull();
   });
 
-  it('selecting a problem opens its service in 3D', async () => {
-    vi.mocked(loadFocus).mockResolvedValue(model('cart') as never);
+  it('moving through the list lights a service and never swaps the drawing', async () => {
     const { target } = await mountView();
     await vi.waitFor(() => expect(target.querySelector('#me-queue .mq-i[data-mq="1"] a')).not.toBeNull());
-    (target.querySelector('#me-queue .mq-i[data-mq="1"] .mq-cmd') as HTMLElement).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    await vi.waitFor(() => expect(focus.S?.name).toBe('cart'));
-    expect(vi.mocked(loadFocus)).toHaveBeenCalledWith('cart');
+    (target.querySelector('#me-queue .mq-i[data-mq="1"] a') as HTMLElement).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await tick();
+    expect(focus.S).toBeNull();
+    expect(vi.mocked(loadFocus)).not.toHaveBeenCalled();
   });
 
   it('leaving a focus clears ?focus= and brings the 2D map back', async () => {

@@ -61,11 +61,10 @@ const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNu
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
 // stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
 export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
-export type Move = { text: string; href: string; at: string };
-export type Win = { t: string; s: string; h: string };
+// k: which total it is; n: its count
+export type Win = { t: string; s: string; h: string; k?: 'breaking' | 'gates' | 'consumers'; n?: number };
 export type HomeExtra = {
   inflight: { moving: number; atGate: number; held: number; needYou: number; decisions: Decision[]; complete: boolean } | null;
-  now: Move[] | null;
   wins: Win[] | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
@@ -109,7 +108,7 @@ export const decisionAction = (type: string) => (type === PROMOTE ? 'Confirm pla
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
   if (!t) return [];
   const W: Win[] = [];
-  if (t.breakingCaught?.distinct) W.push({ t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
+  if (t.breakingCaught?.distinct) W.push({ k: 'breaking', n: t.breakingCaught.distinct, t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
   if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: '#/audit' });
   if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
   return W;
@@ -134,11 +133,10 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
     return { environments: rs.flatMap((r) => r?.environments ?? []) };
   });
-  const [inf, stats, feed, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
+  const [inf, stats, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
     infP,
-    // the full-screen map draws no lead, no Now strip and no queue: their wins, feed, audit and blocks are not read there
+    // the full-screen map draws no lead and no closing line: their wins, audit and blocks are not read there
     full ? Promise.resolve(null) : soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
-    full ? Promise.resolve(null) : soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
     soft(readClusters()),
@@ -154,7 +152,6 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
-    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/audit', at: e.at })),
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
     teams: owners ?? [],

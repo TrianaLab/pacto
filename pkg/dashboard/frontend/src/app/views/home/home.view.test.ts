@@ -20,11 +20,10 @@ const seed = (a: ProductAttentionList, x: HomeExtra) => {
     known: { decide: !!x.inflight, fix: true } };
 };
 
-const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
+const none: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
   inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
-  now: [{ text: 'orders 1.2.0 published', href: '#/services/orders', at: '2026-11-22T09:31:00Z' }],
-  wins: [{ t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
+  wins: [{ k: 'breaking', n: 2, t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
   externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
   teams: ['payments'], clusters: null,
 };
@@ -54,7 +53,7 @@ describe('Home', () => {
     expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toBe('40%of judged services fully described');
     expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
     expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings need someone/);
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings are open/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
@@ -74,23 +73,26 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with Now, the decisions that need you (one list) and the wins when it shows the whole fleet', async () => {
+  it('leads with the headline, the to do list beside the drawing and the installations, and closes on one line', async () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
-    await vi.waitFor(() => expect(h2().slice(0, 4)).toEqual(['Now live', 'Installations', 'Your platform blocks unknown', 'What Pacto did for you last 24 hours']));
-    expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
-    // Needs you is the one list beside the drawing, on every scope
-    expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Needs you')).length).toBe(1);
+    await vi.waitFor(() => expect(h2().slice(0, 3)).toEqual(['Installations', 'Your platform blocks unknown', 'To do']));
+    // one total on the page: the headline; no Now strip, no second count, no stats strip
+    expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
+    for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
     expect(document.querySelector('#me-queue a[href="#/delivery/decisions/payments-promote-2"]')).not.toBeNull();
     expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
+    expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');
   });
 
-  it('names Needs you once under a team scope: the queue beside the map holds it (home-11)', () => {
+  it('draws the controls over the drawing, never above the to do list (home-11)', () => {
     show(mapAnswer(), attention(), '#/?show=payments', full);
-    expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Needs you')).length).toBe(1);
+    expect(document.querySelector('#mapwrap > #me-queue')).not.toBeNull();
+    expect(document.querySelector('#mapwrap .fv-main > .bar #seg-group')).not.toBeNull();
+    expect(document.querySelector('#mapwrap ~ .bar, .page > .bar')).toBeNull();
   });
 
   it('keeps the team scope when the map lens moves to Expected (home-07)', () => {
@@ -102,9 +104,8 @@ describe('Home', () => {
 
   it('says unknown when delivery, the feed and the run records do not answer', () => {
     show(mapAnswer(), attention(), '#/', none);
-    expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
     expect(document.querySelector('#me-queue')?.textContent).toMatch(/the decisions are unknown/);
-    expect(document.querySelector('.wins')?.textContent).toMatch(/what it did is unknown/);
+    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/what it stopped before prod is unknown/);
   });
 
   it('counts the repositories that publish contracts and lists each with its CI and last plan, or says unknown', async () => {
@@ -155,7 +156,9 @@ describe('Home', () => {
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
     expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0, then run pacto ci.");
-    expect(c.querySelector('.dc-acts a')?.getAttribute('href')).toBe('#/services/orders/contract');
+    // Fix opens the change on the exact contract line; the owner the drawer names is the service's
+    expect(c.querySelector('.dc-acts [data-fix]')?.textContent).toBe('Fix');
+    expect(c.querySelector('.dc-keeps')?.textContent).toBe('Not keeping a release waiting');
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
     // the failing nodes name the cause in words; the code is their second line
     const labels = [...document.querySelectorAll('.drill .focusd .fn-l')].map((t) => t.textContent?.replace(/\s+/g, ' '));
@@ -272,7 +275,7 @@ describe('Home', () => {
       show(mapAnswer(), attention(), '#/', full);
       att.input = i; flushSync();
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
-      expect(r?.querySelector('.mq-t')?.textContent).toBe('1 repository has a contract but no CI run');
+      expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
       expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
     } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
   });

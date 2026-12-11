@@ -8,6 +8,9 @@
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
   import NotYet from './NotYet.svelte';
+  // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read; small and
+  // drawn before the area's chunk arrives, so it is the one page part imported here
+  import HomeSkel from './views/home/HomeSkel.svelte';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
@@ -16,7 +19,8 @@
   let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
   let error = $state('');
-  let shown = $state('');
+  // the key of the address drawn; null until the first page is (Home's key is '')
+  let shown = $state<string | null>(null);
   let seq = 0;
 
   // the page region says it is busy while its data reads (assistive technology and the suite's settle wait on it)
@@ -70,7 +74,7 @@
   // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
   let top = '';
   $effect(() => {
-    const k = res.kind === 'area' ? shown : res.kind === 'missing' ? res.route.path : '';
+    const k = res.kind === 'area' ? shown ?? '' : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
     if (k !== top) scrollTo(0, 0);
     top = k;
@@ -80,6 +84,8 @@
 
 {#if res.kind === 'missing'}
   <NotYet />
+{:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
+  <HomeSkel />
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>

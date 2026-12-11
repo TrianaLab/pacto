@@ -8,27 +8,22 @@
   // back and share keep the view.
   import FleetMap from '../../map/FleetMap.svelte';
   import ShowChip from './ShowChip.svelte';
-  import HomeNow from './HomeNow.svelte';
   import FedSection from './FedSection.svelte';
   import RenderOvLead from './RenderOvLead.svelte';
-  import WinsCard from './WinsCard.svelte';
-  import MeLine from './MeLine.svelte';
   import MapList from './MapList.svelte';
   import OvFolds from './OvFolds.svelte';
   import SecLens from './SecLens.svelte';
   import OvChip from './OvChip.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { focus, exitFocus } from '../../map/focus.svelte.ts';
-  import { svcLink } from '../../kit/selection.ts';
   import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
-  import { problemsOf, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import { scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import HomeLead from './HomeLead.svelte';
   import { groupOf } from '../../data/api/map.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
-  import { live } from '../../../lib/live.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { Route } from '../../router.ts';
@@ -76,14 +71,8 @@
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
-  const groups = $derived((map.groups ?? []).filter((g) => !isSpecial(g)).length);
-  // the summary line: services, external, dependencies (every judged dependency of the match) and the groups
-  const GN: Record<string, [string, string]> = { domain: ['domain', 'domains'], team: ['team', 'teams'], env: ['environment', 'environments'] };
-  const sumParts = $derived.by((): [number, string][] => {
-    const w = (n: number, one: string, many: string) => [n, n === 1 ? one : many] as [number, string];
-    const d = M?.dependencies; const deps = d ? d.matched + d.expectedOnly + d.observedOnly + d.insufficient : null;
-    return [w(T?.services ?? 0, 'service', 'services'), w(T?.externals ?? 0, 'external', 'external'), ...(deps == null ? [] : [w(deps, 'dependency', 'dependencies')]), w(groups, ...GN[group])];
-  });
+  // one line closes the page: what the gate stopped before prod in the last 24 hours, from the run records
+  const stopped = $derived(extra.wins?.find((w) => w.k === 'breaking')?.n ?? 0);
   // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
   // the platform and its decisions first, coverage folded)
   const hash = $derived('#' + route.path + '?' + route.query.toString());
@@ -96,9 +85,6 @@
     document.body.classList.toggle('me-mode', !fs && !fleet);
     return () => document.body.classList.remove('me-mode');
   });
-  const probs = $derived(problemsOf(items));
-  const Fo = $derived(focus.S);
-  const fi = $derived(focus.item);
 </script>
 
 <!-- Esc leaves Gaps only, as the mode bar says -->
@@ -107,17 +93,15 @@
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
     {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
+    {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
-  {#if !fs}<ShowChip teams={extra.teams} />
-  <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />
-  {/if}
-  <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
+  {#if !fs}<HomeLead />{/if}
   <!-- full screen hides the lead, never the installations -->
   {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
-  {#if fleet && !fs}<RenderOvLead {extra} />{/if}
+  {#if fleet && !fs}<RenderOvLead />{/if}
   {#snippet answerTiles()}
   <!-- setLayout('graph') hides the answer and the tiles: full screen is the map -->
-  <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
+  <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
   {/snippet}
   {#snippet tilesBlock()}
   <section class="tiles" id="tiles" aria-label="Headline figures" hidden={fs}>
@@ -138,26 +122,22 @@
       <span class="wide"><span class="segbar" id="svc-bar" aria-hidden="true"></span><span class="keys" id="svc-keys"></span></span>
     </div>
     <div class="tile">
-      <span class="tile-label">Needs attention</span>
+      <span class="tile-label">Problems</span>
       <span class="wide sev-row" id="att-row" style="margin-top:0">{#each SEV as [k, cls, g, word] (k)}{@const n = sev?.[k] ?? 0}<span class="sev {cls}"><span class="n">{fmt(n)}</span><span class="g" aria-hidden="true">{g}</span>{k === 'infos' ? 'Info' : word + (n === 1 ? '' : 's')}</span>{/each}</span>
       <span class="tile-sub" id="att-cats" style="--fg:var(--c-text-2)">{cats}</span>
     </div>
   </section>
   {/snippet}
-  {#if fleet || fs}<div id="me-bar" class="mebar" aria-label="What needs you" role="region"></div><Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>
-  {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
+  {#if fleet || fs}<Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>{/if}
 
-<FleetMap scope={sq} items={fs ? null : items} decisions={extra.inflight?.decisions ?? null} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
   <OvChip {hash} />
-  <div class="modebar" id="modebar" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}<b>Focus: <bdi>{Fo.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.consumers.length)} call it{#if Fo.hiddenConsumers}{' '}({fmt(Fo.hiddenConsumers)} more hidden by your permissions){/if} · it calls {fmt(Fo.deps.length)}
-      <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.name, external: Fo.team === 'external system' }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
-  {#if sec && extra.sec && !Fo}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
-
-  <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>
+  <div class="modebar" id="modebar" hidden={!sec && !gaps} role="status">{#if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
+  {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
   <MapList {map} {group} clusters={extra.clusters} {hash} />
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
+  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if extra.wins}Last 24 h: {stopped ? `${plural(stopped, 'breaking change')} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>
 <RenderDrill {items} />

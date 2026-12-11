@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from '../map/MeQueueHTML.svelte';
+import HomeLead from '../views/home/HomeLead.svelte';
 import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
@@ -56,15 +57,16 @@ function surfaces(input: AttInput, team: AttInput) {
   const A = attention();
   const target = document.body.appendChild(document.createElement('div'));
   const q = mount(MeQueueHTML, { target, props: { probs: [] } });
+  const h = mount(HomeLead, { target });
   flushSync();
   const read = () => ({
     A: attention(),
     badge: attention()?.total ?? null,
-    headline: target.querySelector('#mq-n') ? +target.querySelector('#mq-n')!.textContent! : null,
+    headline: target.querySelector('#home-lead') && attention() ? +(target.querySelector('#home-n')?.textContent ?? 0) : null,
     rows: [...target.querySelectorAll('[data-att]')].map((e) => (e as HTMLElement).dataset.att!),
     team: attentionOf({ ...team, acted: new Set(att.acted) })?.total ?? null,
   });
-  return { A, read, done: () => { unmount(q); target.remove(); } };
+  return { A, read, done: () => { unmount(q); unmount(h); target.remove(); } };
 }
 
 describe('the one attention count', () => {
