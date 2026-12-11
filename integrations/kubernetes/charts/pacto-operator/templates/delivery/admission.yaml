@@ -878,15 +878,18 @@ spec:
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     {{- if $createAppliers }}
-    # The one Secret the promoter writes: pacto-trusted-root, of type Opaque,
-    # holding only trusted_root.json. Never a service account token, which
-    # would mint credentials, and never another key.
+    # The Secrets the promoter writes, of type Opaque: pacto-trusted-root,
+    # holding only trusted_root.json, and a break-glass hand-over
+    # <operation>-break-glass, created once holding only the token the
+    # apiserver minted for the role. Never a service account token Secret,
+    # which would mint credentials, and never another key.
     - expression: >-
         request.resource.resource != 'secrets' ||
         (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' :
-        object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') &&
-        has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)
-      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json" | quote }}
+        (!has(object.type) || object.type == 'Opaque') && has(object.data) && object.data.size() == 1 &&
+        (object.metadata.name == 'pacto-trusted-root' && 'trusted_root.json' in object.data ||
+        request.operation == 'CREATE' && object.metadata.name.endsWith('-break-glass') && 'token' in object.data))
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json, and creates a break-glass hand-over <operation>-break-glass with the one key token" | quote }}
       reason: Forbidden
     {{- end }}
 ---
