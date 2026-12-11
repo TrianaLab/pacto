@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
@@ -121,7 +122,7 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 }
 
 // addExceptions puts each signed, unexpired exception of a running revision
-// in m, once per service and advisory.
+// in m, once per service and advisory: the newest running revision's.
 func (q *Query) addExceptions(m map[string]OverviewException, rev *ContractRevision, now time.Time) {
 	sv := q.snap.Services[rev.ServiceKey]
 	if sv == nil {
@@ -131,7 +132,13 @@ func (q *Query) addExceptions(m map[string]OverviewException, rev *ContractRevis
 		if e.Signer == "" || !now.Before(e.Until) {
 			continue
 		}
-		m[sv.Name+"|"+e.ID] = OverviewException{ID: e.ID, Service: sv.Name, Version: rev.Version, Expires: e.Until, Signer: e.Signer, Reason: e.Reason}
+		// two running revisions of the service with the same exception: the newest names it, whatever order the
+		// targets are read in
+		k := sv.Name + "|" + e.ID
+		if old, ok := m[k]; ok && cmp.Or(semver.Compare(old.Version, rev.Version), cmp.Compare(old.Version, rev.Version)) > 0 {
+			continue
+		}
+		m[k] = OverviewException{ID: e.ID, Service: sv.Name, Version: rev.Version, Expires: e.Until, Signer: e.Signer, Reason: e.Reason}
 	}
 }
 

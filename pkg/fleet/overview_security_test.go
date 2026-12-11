@@ -96,3 +96,24 @@ func TestOverviewSecurityListsExceptionsAndPackages(t *testing.T) {
 		t.Fatalf("advisories = %+v, want the package named", s.Advisories)
 	}
 }
+
+// TestOverviewExceptionNamesTheNewestRunningRevision: two running revisions of
+// one service with the same exception list it once, with the newest version,
+// whichever is read first.
+func TestOverviewExceptionNamesTheNewestRunningRevision(t *testing.T) {
+	now := fixedNow()
+	sk := ServiceKey("acme/pay")
+	q := &Query{snap: &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{sk: {Key: sk, Name: "pay"}}}}
+	exc := []vuln.Exception{{ID: "CVE-1", Until: now.Add(time.Hour), Signer: "ana"}}
+	older := &ContractRevision{ServiceKey: sk, Version: "1.9.0", exceptions: exc}
+	newer := &ContractRevision{ServiceKey: sk, Version: "1.10.0", exceptions: exc}
+	for _, revs := range [][]*ContractRevision{{older, newer}, {newer, older}} {
+		m := map[string]OverviewException{}
+		for _, r := range revs {
+			q.addExceptions(m, r, now)
+		}
+		if len(m) != 1 || m["pay|CVE-1"].Version != "1.10.0" {
+			t.Errorf("exceptions = %+v, want one at 1.10.0", m)
+		}
+	}
+}
