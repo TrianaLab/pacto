@@ -37,7 +37,7 @@ func TestMainSkipsWithoutCredential(t *testing.T) {
 func TestMainCheckMode(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := realMain(t.Context(), []string{"-check", "-tasks", "tasks.yaml", "-baseline", "baseline.json"}, &out, &errb, noKey); code != exitOK ||
-		!strings.Contains(out.String(), "task set v9:") {
+		!strings.Contains(out.String(), "task set v10:") {
 		t.Fatalf("check: code %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
 	if code := realMain(t.Context(), []string{"-check", "-tasks", "tasks.yaml", "-baseline", "missing.json"}, &out, &errb, noKey); code != exitHarness {

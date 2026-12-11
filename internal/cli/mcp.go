@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
@@ -192,7 +193,41 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	// The rest are the fleet source flags, from the one declaration `pacto fleet`
 	// uses, and they apply in --fleet mode only.
 	addFleetSourceFlags(cmd.Flags())
+	cmd.AddCommand(newMCPConfigCommand())
 
+	return cmd
+}
+
+// newMCPConfigCommand is pacto mcp config: the MCP client configuration for
+// a stdio pacto mcp, or with --url for a served /mcp, read without MCP.
+func newMCPConfigCommand() *cobra.Command {
+	var url, scope string
+	cmd := &cobra.Command{
+		Use:   "config",
+		Short: "Print the MCP client configuration that connects an agent to Pacto",
+		Long: "Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, " +
+			"the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. " +
+			"What the agent is told about acting goes to stderr; with --output-format json both come as one document.",
+		Example: `  # A stdio server on this machine
+  pacto mcp config
+
+  # The dashboard's /mcp, narrowed to reads
+  pacto mcp config --url https://pacto.example.com --scope read-only`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := dashboard.ConnectRecipe(url, scope)
+			if err != nil {
+				return err
+			}
+			if f, _ := cmd.Flags().GetString(outputFormatKey); f == "json" {
+				return printJSON(cmd, c)
+			}
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), c.Note)
+			return printJSON(cmd, c.Client)
+		},
+	}
+	cmd.Flags().StringVar(&url, "url", "", "the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp")
+	cmd.Flags().StringVar(&scope, "scope", "", "with --url, narrows the tools the agent's grant allows: read-only or authoring")
 	return cmd
 }
 

@@ -138,7 +138,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	serveRemote(server, m.Transport)
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
-		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
+		registerFleetTools(server, src, fleetOptions(m), servedBy(a, m))
 	}
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
@@ -273,6 +273,16 @@ func editOptions(a Authoring, m Modes) EditOptions {
 // published version still reads as held.
 func heldVersion(view *fleet.ServiceView, version string) bool {
 	return slices.ContainsFunc(view.Revisions, func(r *fleet.ContractRevision) bool { return r.Version == version })
+}
+
+// fleetOptions are m's fleet options, finding Stages through its delivery
+// API when it serves delivery.
+func fleetOptions(m Modes) FleetOptions {
+	fo := m.Fleet.Opts
+	if m.Delivery != nil {
+		fo.Stages = deliveryStages(m.Delivery.API)
+	}
+	return fo
 }
 
 // servedBy reports whether a server with contract tools a and modes m

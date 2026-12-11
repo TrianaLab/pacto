@@ -235,6 +235,11 @@ Claude Code subagent (the report's model `claude-code-subagent`, effort
 | Feedback reports | 0 |
 | Tagging failures | 1 |
 
+Task set v10 adds `restart-staging` (restart a service's staging target
+with an agent that may only prepare), so run 11 is no baseline for it: the
+summary reads `no baseline` until the next local run, which re-baselines
+over all 22 tasks.
+
 valkey-cache read `unknown`: the Evidence Server refused the adapter's
 report about a `<repo>:<tag>@<digest>` revision, since fixed. The tagging
 failure was a person's Operation the grader took for the agent's, since

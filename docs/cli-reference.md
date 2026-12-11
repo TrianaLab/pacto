@@ -209,12 +209,13 @@ pacto block check [dir | oci://ref] [flags]
 **Flags:**
 
 ```
-      --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
-  -h, --help[=true|false]        help for check
-      --profile string           the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
-      --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
-      --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
-  -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --closure[=true|false]        also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
+  -h, --help[=true|false]           help for check
+      --profile string              the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
+      --readiness[=true|false]      also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
+      --set stringArray             set a contract value (e.g. --set service.version=2.0.0)
+  -f, --values stringArray          values file to merge into the contract (can be repeated; last wins)
 ```
 
 ### `pacto block drafts`
@@ -1767,8 +1768,9 @@ pacto delivery refusals [flags]
 **Flags:**
 
 ```
-  -h, --help[=true|false]   help for refusals
-      --registry string     on a hub: also read the requests its members refused, from the request streams of the members that publish to this registry
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+  -h, --help[=true|false]           help for refusals
+      --registry string             on a hub: also read the requests its members refused, from the request streams of the members that publish to this registry
 ```
 
 ### `pacto delivery status`
@@ -3410,6 +3412,32 @@ With `--fleet`, the server rebuilds its snapshot when a call arrives 30 seconds 
 
 See [MCP Integration](mcp-integration.md) for setup and the [MCP reference](mcp-reference.md) for serving a bundle's operations as tools and the catalog surface.
 
+### `pacto mcp config`
+
+Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. What the agent is told about acting goes to stderr; with --output-format json both come as one document.
+
+```
+pacto mcp config [flags]
+```
+
+**Examples:**
+
+```
+  # A stdio server on this machine
+  pacto mcp config
+
+  # The dashboard's /mcp, narrowed to reads
+  pacto mcp config --url https://pacto.example.com --scope read-only
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for config
+      --scope string        with --url, narrows the tools the agent's grant allows: read-only or authoring
+      --url string          the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp
+```
+
 ---
 
 ## `pacto migrate`
@@ -3858,12 +3886,13 @@ pacto validate [dir | oci://ref] [flags]
 **Flags:**
 
 ```
-      --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
-  -h, --help[=true|false]        help for validate
-      --profile string           the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
-      --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
-      --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
-  -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --closure[=true|false]        also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
+  -h, --help[=true|false]           help for validate
+      --profile string              the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
+      --readiness[=true|false]      also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
+      --set stringArray             set a contract value (e.g. --set service.version=2.0.0)
+  -f, --values stringArray          values file to merge into the contract (can be repeated; last wins)
 ```
 
 The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/readiness.md#readiness) for the score and gate semantics.

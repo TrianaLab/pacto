@@ -5,7 +5,7 @@
 #     or the MCP prompt that gives the same text;
 #   person-only: the catalog code that keeps an agent out (Person: true);
 #   not-a-capability: why it is no capability (health, metrics, refresh,
-#     fleet-snapshot and session only).
+#     fleet-snapshot, session and connect only).
 # TestEveryUIOperationHasAnAgentPath (internal/cli) and the frontend's
 # uiCallsOnlyMappedOperations read it.
 agent-prompt: {tool: fix_problem} # with fix_all_in_scope and prepare_decision: the MCP prompts give the same text
@@ -20,6 +20,7 @@ block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
+connect: {not-a-capability: "the client configuration a person adds before the agent connects: pacto mcp config prints the same"}
 delivery-adoptions: {tool: pacto_block_plan}
 delivery-autonomy: {tool: pacto_delivery_autonomy}
 delivery-blame: {tool: pacto_delivery_blame}
