@@ -138,10 +138,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
-	serveRemote(server, m.Transport)
-	if m.ToolGrant != nil {
-		server.AddReceivingMiddleware(grantedTools(m.ToolGrant))
-	}
+	serveRemote(server, m.Transport, m.ToolGrant)
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
