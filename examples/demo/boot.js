@@ -125,46 +125,11 @@
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;
           // The simulated sign-in the dashboard opens instead of leaving for /auth/login (signIn in lib/session.svelte.ts):
-          // leaving would reload the page and lose the tab's whole simulation. A write that asks for a fresh sign-in signs
-          // the same person in again; Switch person picks another person's existing session.
+          // leaving would reload the page and lose the tab's whole simulation. The dashboard draws it in its own dialog
+          // (pacto:signin): a write that asks for a fresh sign-in signs the same person in again, Switch person picks
+          // another person's existing session through __pactoSetPersona.
           window.__pactoSignIn = function (hash, fresh) {
-            var dlg = document.createElement("dialog");
-            dlg.id = "pacto-signin";
-            dlg.setAttribute("data-testid", "demo-signin");
-            dlg.setAttribute("aria-labelledby", "pacto-signin-title");
-            // ?as= is untrusted URL input: it only ever reaches the dialog as text and an attribute, never as markup.
-            var el = function (tag, parent, text, cls) {
-              var n = document.createElement(tag);
-              if (text) { n.textContent = text; }
-              if (cls) { n.className = cls; }
-              parent.appendChild(n);
-              return n;
-            };
-            var form = el("form", dlg);
-            form.setAttribute("method", "dialog");
-            var now = window.__pactoAs;
-            el("h2", form, fresh ? "Simulated sign-in" : "Switch person").id = "pacto-signin-title";
-            el("p", form, fresh ? "A real install sends you to your company login, and Pacto signs with the identity it returns."
-              : "Each person here is already signed in, and a person on the asked team decides with that sign-in.");
-            (fresh ? [[now, now, ""]] : PEOPLE).forEach(function (p) {
-              var b = el("button", el("p", form), fresh ? "Sign in again as " + p[0] : "", fresh ? "btn primary" : "btn");
-              if (!fresh) { el("strong", b, p[1]); b.appendChild(document.createTextNode(" — " + p[2])); }
-              if (!fresh && p[0] === now) { b.setAttribute("aria-current", "true"); }
-              b.type = "submit";
-              b.value = p[0];
-              b.setAttribute("data-testid", fresh ? "demo-signin-submit" : "demo-persona-" + p[0]);
-            });
-            var cancel = el("button", el("p", form), "Cancel", "btn");
-            cancel.type = "submit";
-            cancel.value = "";
-            cancel.setAttribute("data-testid", "demo-signin-cancel");
-            dlg.addEventListener("close", function () {
-              var go = function () { if (hash && window.location.hash !== hash) { window.location.hash = hash; } };
-              if (dlg.returnValue) { window.__pactoSetPersona(dlg.returnValue, !!fresh).then(go, go); } else { go(); }
-              dlg.parentNode.removeChild(dlg);
-            });
-            document.body.appendChild(dlg);
-            dlg.showModal();
+            window.dispatchEvent(new CustomEvent("pacto:signin", { detail: { hash: hash || "", fresh: !!fresh } }));
           };
           call("persona", [as, false]).then(resolveReady, resolveReady);
         } else {

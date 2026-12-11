@@ -77,6 +77,21 @@
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
     if (set) void set(id, false).then((err) => err && toast(`Switching person failed: ${err}`));
   }
+  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin): sign in again as the same
+  // person, or switch to another, in the shared dialog; then the page goes on at the address that asked
+  let signinReq = $state<{ hash: string; fresh: boolean } | null>(null);
+  $effect(() => {
+    const f = (e: Event) => { signinReq = (e as CustomEvent<{ hash: string; fresh: boolean }>).detail; openDialog({ kind: 'custom', label: signinReq.fresh ? 'Simulated sign-in' : 'Switch person', body: signinDlg }); };
+    window.addEventListener('pacto:signin', f);
+    return () => window.removeEventListener('pacto:signin', f);
+  });
+  function signinPick(id: string) {
+    const r = signinReq;
+    closeDialog();
+    const go = () => { if (r?.hash && location.hash !== r.hash) location.hash = r.hash; };
+    const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
+    if (id && set) void set(id, !!r?.fresh).then(go, go); else go();
+  }
   const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
   // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page and leaves the address clean
@@ -196,6 +211,8 @@
     catch (e) { toast(`Signing out failed: ${(e as Error)?.message || e}`); }
   }
 </script>
+
+{#snippet signinDlg()}{#if signinReq}{@const r = signinReq}<div id="pacto-signin" data-testid="demo-signin"><h2 tabindex="-1">{r.fresh ? 'Simulated sign-in' : 'Switch person'}</h2><p class="more">{r.fresh ? 'A real install sends you to your company login, and Pacto signs with the identity it returns.' : 'Each person here is already signed in, and a person on the asked team decides with that sign-in.'}</p><div class="actions">{#if r.fresh}<button type="button" class="btn primary" value={actingAs()} data-testid="demo-signin-submit" onclick={() => signinPick(actingAs())}>Sign in again as {actingAs()}</button>{:else}{#each people() as [id, name, who] (id)}<button type="button" class="btn" value={id} data-testid="demo-persona-{id}" aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => signinPick(id)}>{name}</button>{/each}{/if}<button type="button" class="btn" data-testid="demo-signin-cancel" onclick={() => signinPick('')}>Cancel</button></div></div>{/if}{/snippet}
 
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
 

@@ -15,7 +15,7 @@ const words = (e: HTMLElement) => (e.getAttribute('aria-label') || e.textContent
 export function guard(root: ParentNode): number {
   let n = 0;
   for (const b of root.querySelectorAll<HTMLButtonElement>('button:not([disabled]), button[data-agent-guard]')) {
-    if (b.closest('#user-menu, .crumb') || !PERSON_ONLY.test(words(b))) continue;
+    if (b.closest('#user-menu, #pacto-signin, .crumb') || !PERSON_ONLY.test(words(b))) continue;
     if (!b.disabled) { b.disabled = true; n++; }
     b.dataset.agentGuard = '1';
     b.title = AGENTS_PROPOSE;
