@@ -237,6 +237,11 @@ func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time)
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
 	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v}}
+	if id == delivery.TypePromote {
+		// a promote carries its version through pacto.published, so once it verifies here the Stage offers it downstream:
+		// prod's candidate is the newest version test verified (chargebacks-service 1.3.0 waits at prod, the seed spec)
+		o.Status.Verdicts = append(o.Status.Verdicts, delivery.Verdict{Gate: delivery.GatePublished, Phase: "pre", Result: delivery.Pass, Message: v + " is signed by a trusted publisher"})
+	}
 	w.d.ops = append(w.d.ops, o)
 	return o
 }

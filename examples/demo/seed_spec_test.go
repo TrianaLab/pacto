@@ -90,6 +90,13 @@ func seedChargebacksWaits(t *testing.T) {
 	if v := orgVersionOf(svc, d.stage(story.Prod, svc).Status.Pointer); v == "1.3.0" || v == "" {
 		t.Fatalf("prod runs %q, want the version before 1.3.0", v)
 	}
+	// what waits at prod is the version test verified and offers: 1.3.0, never an older one
+	d.mu.Lock()
+	cand := d.view(d.stage(story.Prod, svc)).Status.Candidate
+	d.mu.Unlock()
+	if v := orgVersionOf(svc, cand); v != "1.3.0" {
+		t.Fatalf("prod's candidate is %q, want 1.3.0", v)
+	}
 	b, _, err := s.Bundle("1.3.0", "", demoNow())
 	if err != nil {
 		t.Fatal(err)
