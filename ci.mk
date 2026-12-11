@@ -344,7 +344,7 @@ test-acceptance-kind-opencost:
 # Every call and answer size is recorded against pkg/fleet/budgets.json.
 # AGENT_INFRA_PHASES narrows the phases (comma separated).
 test-acceptance-kind-agent-infra:
-	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap} bash tests/acceptance/kind/agent-infra.sh
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap,baseline} bash tests/acceptance/kind/agent-infra.sh
 
 # The same agent tries every way around the offering path on its own
 # cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is

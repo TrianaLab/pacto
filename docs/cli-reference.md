@@ -1622,7 +1622,7 @@ pacto delivery plan [flags]
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
       --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
+      --minutes int32                                               for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --reason string                                               why, for the record
@@ -1665,7 +1665,7 @@ pacto delivery propose [flags]
       --issuer string                                               member mode: the approver signer's OIDC issuer, when the hub lists several
       --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
+      --minutes int32                                               for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --name string                                                 the Operation name (generated when empty)
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log

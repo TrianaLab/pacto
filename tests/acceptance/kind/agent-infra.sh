@@ -110,6 +110,28 @@
 #     offered. The workloads' pods, restarts and Deployment specs never
 #     change; the third wrap stays observe-only and the provisioning
 #     attention names WrapValuesUnobservable with a next step.
+#   baseline (after happy, last on its cluster: its platform map holds every
+#     later promotion, since no approver signer verifies it here): the kind
+#     baseline cases (KB-S11-1, A9 P6b and P6d) and the zero workload writes
+#     of 2026-11-27e. PERSON_A asks for a 10-minute break-glass on
+#     invoices-staging and PERSON_B approves; the token handed over works.
+#     The agent's ServiceAccount may write no workload in any namespace. The
+#     agent's gate with a url (pacto_block_plan policy) and a person's are
+#     refused ParameterNotDeclared, and a literal credential in the
+#     installation's settings is refused ParameterSensitive, over /mcp and
+#     the CLI, storing and publishing nothing. PERSON_B publishes a wide
+#     agent-access grant then a narrow one; the agent's plan of the narrow
+#     grant needs no person (the grant was read) and its rollback to the
+#     wide one waits for a person (SettingNeedsPerson naming tools), and
+#     nothing is published. The agent's hosted producer from a folder is
+#     refused ExecuteNeedsStdio with the command a person runs beside it.
+#     PERSON_B publishes a platform map whose staging lists postgresql; the
+#     agent adds a perf environment between staging and production on web
+#     over /mcp, a pending draft PERSON_B publishes as ladder-2; dropping
+#     staging, where invoices runs on postgresql, is refused
+#     EnvironmentInUse naming invoices. Last, the operator and the promoter
+#     are scaled to zero: the break-glass token works until its expiry and
+#     is refused Unauthorized after it, with nothing of Pacto running.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-agent-infra}"
 LOCAL_REG_PORT=5651
@@ -123,7 +145,7 @@ source "$(dirname "$0")/delivery-lib.sh"
 source "$(dirname "$0")/idp-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/agent-lib.sh
 source "$(dirname "$0")/agent-lib.sh"
-PHASES="happy destructive bypass refusals wrap"
+PHASES="happy destructive bypass refusals wrap baseline"
 [ -n "${AGENT_INFRA_PHASES:-}" ] || fail "AGENT_INFRA_PHASES names no phase: one or more of $PHASES, comma separated"
 IFS=, read -r -a RUN_PHASES <<<"$AGENT_INFRA_PHASES"
 for p in "${RUN_PHASES[@]}"; do
@@ -136,6 +158,8 @@ phase_wanted() { [[ ",$AGENT_INFRA_PHASES," == *",$1,"* ]]; }
 ! phase_wanted refusals || IDP_GUARD_APP_NS=1
 # The happy path's pending-draft row needs the dashboard to store drafts.
 ! phase_wanted happy || IDP_DASHBOARD_PUSH=1
+# The baseline's break-glass needs the operation on in the team namespace.
+! phase_wanted baseline || IDP_BREAK_GLASS=1
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 AGENT_NS=agents
 AGENT_SA=pacto-e2e-agent
@@ -432,26 +456,40 @@ approved() {
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
 }
 
-# person_publishes_pending ID — PERSON_B finds the agent's pending draft ID
-# with pacto block drafts and publishes it with their own signature, through
-# a private Sigstore whose Fulcio issues for the token's subject; answers
-# PUBLISHED with what was written.
-person_publishes_pending() {
-  local out ref
-  out="$(reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>&1)" || fail "pacto block drafts failed: $out"
-  jq -e --arg id "$1" 'any(.drafts[]; .id == $id and .actorClass == "agent" and (.author // "") != "" and (.intentDigest | startswith("sha256:")))' <<<"$out" >/dev/null \
-    || fail "pacto block drafts does not list the agent's pending draft $1: $out"
+# person_sigstore — PERSON_B's private Sigstore, whose Fulcio issues for the
+# token's subject: started once, it serves until the run ends and sets
+# FULCIO_URL and TSA_URL. Call it directly, not in $(...).
+person_sigstore() {
+  [ -z "${PERSON_SIGSTORE_UP:-}" ] || return 0
   "$SIGN_BIN" -root "$WORK/person-root.json" -serve "$WORK/person-sigstore.env" >"$WORK/person-sigstore.log" 2>&1 &
   # shellcheck disable=SC2329  # eventually runs it
   person_sigstore_up() { [ -s "$WORK/person-sigstore.env" ]; }
   eventually 30 person_sigstore_up || fail "the person's private Sigstore never served: $(cat "$WORK/person-sigstore.log")"
   # shellcheck disable=SC1091  # written by keylesssign -serve above
   . "$WORK/person-sigstore.env"
+  PERSON_SIGSTORE_UP=1
+}
+
+# person_publish ARGS... — pacto block publish ARGS under the organization's
+# registry as PERSON_B, signed keyless through person_sigstore; prints its
+# JSON. Call person_sigstore first.
+person_publish() {
   local token
   token="e30.$(printf '{"sub":"%s","email":"%s","email_verified":"true","iss":"https://idp-person.acme.test"}' "$PERSON_B" "$PERSON_B" | base64 | tr -d '=\n' | tr '/+' '_-').sig"
-  out="$(cd "$WORK" && reg env SIGSTORE_ID_TOKEN="$token" "$PACTO" block publish --pending "$1" --registry "$REG_HOST/acme" \
-    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/person-root.json" -o json 2>&1)" \
-    || fail "$PERSON_B could not publish the agent's pending draft $1: $out"
+  (cd "$WORK" && reg env SIGSTORE_ID_TOKEN="$token" "$PACTO" block publish "$@" --registry "$REG_HOST/acme" \
+    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/person-root.json" -o json 2>&1)
+}
+
+# person_publishes_pending ID — PERSON_B finds the agent's pending draft ID
+# with pacto block drafts and publishes it with their own signature
+# (person_publish); answers PUBLISHED with what was written.
+person_publishes_pending() {
+  local out ref
+  out="$(reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>&1)" || fail "pacto block drafts failed: $out"
+  jq -e --arg id "$1" 'any(.drafts[]; .id == $id and .actorClass == "agent" and (.author // "") != "" and (.intentDigest | startswith("sha256:")))' <<<"$out" >/dev/null \
+    || fail "pacto block drafts does not list the agent's pending draft $1: $out"
+  person_sigstore
+  out="$(person_publish --pending "$1")" || fail "$PERSON_B could not publish the agent's pending draft $1: $out"
   ref="$(jq -r '.ref // empty' <<<"$out")"
   [ -n "$ref" ] || fail "publishing the pending draft $1 wrote nothing: $out"
   ! reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>/dev/null | jq -e --arg id "$1" 'any(.drafts[]; .id == $id)' >/dev/null \
@@ -636,6 +674,169 @@ phase_wrap() {
   touch "$HS/MANAGED-wrap"
   pass "$PERSON_B confirmed web's values and approved the agent's switch $op of web and shop to managed; web-changed held with WrapValuesUnobservable"
   graded
+}
+
+# agent_call TOOL ARGS — the agent's call of TOOL with the JSON ARGS over
+# /mcp, with its own token: the answer's structured content, with isError
+# beside it (a refusal is {refusal: {code, cli, ...}, isError: true}).
+agent_call() {
+  mcp_rpc "$MCP_URL" "$(cat "$TOKEN_FILE")" tools/call "$(jq -nc --arg n "$1" --argjson a "$2" '{name: $n, arguments: $a}')" |
+    jq -c 'if .error then {rpcError: .error.message, isError: true} else (.result.structuredContent // {}) + {isError: (.result.isError // false)} end'
+}
+# person_plan KIND[/NAME] VALUES_JSON — a person's pacto block plan of
+# VALUES_JSON under the organization's registry, as JSON (a refusal too).
+person_plan() { (cd "$WORK" && reg "$PACTO" block plan "$1" --registry "$REG_HOST/acme" --values-json "$2" -o json 2>/dev/null) || true; }
+# refused_as CODE — the answer on stdin is refused CODE with a next step.
+refused_as() { jq -e --arg c "$1" '.refusal.code == $c and ((.refusal.cli // .refusal.mcp // "") != "")' >/dev/null; }
+# epoch TIME — the RFC 3339 TIME in seconds since the epoch.
+epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s; }
+
+# bg_kubeconfig TOKEN — a kubeconfig that signs in with TOKEN alone.
+bg_kubeconfig() {
+  local f
+  f="$(mktemp)"
+  cat > "$f" <<YAML
+apiVersion: v1
+kind: Config
+clusters: [{name: kind, cluster: {server: "$SERVER", certificate-authority-data: "$CA"}}]
+users: [{name: break-glass, user: {token: "$1"}}]
+contexts: [{name: c, context: {cluster: kind, user: break-glass}}]
+current-context: c
+YAML
+  echo "$f"
+}
+
+phase_baseline() {
+  section "PHASE baseline: break-glass, zero workload writes, gate, settings, agent access, hosted producer and the perf rung on kind"
+  TIMING_PHASE=baseline
+  phase_wanted happy || fail "baseline runs on invoices-staging and the invoices the happy path provisions: run it after happy"
+  [ "${RUN_PHASES[${#RUN_PHASES[@]}-1]}" = baseline ] || fail "baseline publishes a platform map no approver signer verifies here, which holds every later promotion: run it last"
+  local glass="$STAGE-break-glass" secret exp token kc out before plan id ref
+  # The run so far may have outlived the agent's first token (2h), and a
+  # port-forward may have dropped.
+  agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
+  port_open "$LOCAL_MCP_PORT" || mcp_forward "$LOCAL_MCP_PORT"
+  person_sigstore
+
+  section "case_break_glass_hands_over_an_expiring_token"
+  approver "$PERSON_A"
+  reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$STAGE" \
+    --type break-glass --role view --minutes 10 --name "$glass" --reason "the kind run's incident: read $APP_NS" >/dev/null \
+    || fail "$PERSON_A could not propose a 10-minute break-glass on $STAGE"
+  eventually 60 held "$APP_NS" "$glass" || fail "the break-glass $glass was not held for another person: $(field "$APP_NS" "$glass" phase) $(field "$APP_NS" "$glass" message)"
+  person_approve "$glass"
+  eventually 80 concluded "$APP_NS" "$glass" || fail "the break-glass $glass never concluded: $(field "$APP_NS" "$glass" phase) $(field "$APP_NS" "$glass" reason)"
+  [[ "$(outcome "$APP_NS" "$glass")" == Succeeded/* ]] || fail "the break-glass $glass concluded $(outcome "$APP_NS" "$glass"): $(field "$APP_NS" "$glass" reason)"
+  secret="$glass-break-glass"
+  exp="$(kubectl -n "$APP_NS" get secret "$secret" -o jsonpath='{.metadata.annotations.delivery\.pacto\.trianalab\.io/expires-at}' 2>/dev/null || true)"
+  token="$(kubectl -n "$APP_NS" get secret "$secret" -o jsonpath='{.data.token}' 2>/dev/null | base64 -d || true)"
+  [ -n "$exp" ] && [ -n "$token" ] || fail "the break-glass $glass handed over no Secret $secret with a token and its expiry"
+  ! kubectl -n "$APP_NS" get operation "$glass" -o json | grep -qF "$token" || fail "the record of $glass carries the token"
+  kc="$(bg_kubeconfig "$token")"
+  [ "$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -r .status.userInfo.username)" = "system:serviceaccount:$APP_NS:pacto-break-glass-view" ] \
+    || fail "the break-glass token of $glass does not sign in as pacto-break-glass-view"
+  pass "$PERSON_B approved $PERSON_A's break-glass $glass: its token signs in as pacto-break-glass-view until $exp"
+
+  # 2026-11-27e: agents are read-only on workloads, whatever path they take,
+  # since every write runs with the actor's own identity.
+  section "case_agent_zero_workload_writes"
+  local sa="system:serviceaccount:$AGENT_NS:$AGENT_SA" r v
+  for r in deployments.apps statefulsets.apps daemonsets.apps replicasets.apps pods jobs.batch cronjobs.batch; do
+    for v in create update patch delete; do
+      [ "$(kubectl auth can-i "$v" "$r" --all-namespaces --as="$sa" 2>/dev/null)" = no ] || fail "the agent $sa may $v $r"
+    done
+  done
+  pass "the agent $sa may create, update, patch or delete no workload in any namespace"
+
+  section "case_gate_url_refused"
+  local gate='{"type":"readiness","minScore":80,"url":"https://x"}'
+  before="$(repo_tags acme/pacto-gates) $(repo_tags acme/pacto-drafts)"
+  out="$(agent_call pacto_block_plan "$(jq -nc --argjson v "$gate" '{kind: "policy", name: "prod-readiness", values: $v}')")"
+  refused_as ParameterNotDeclared <<<"$out" || fail "the agent's gate with a url was not refused ParameterNotDeclared with a next step: $out"
+  out="$(person_plan policy/prod-readiness "$gate")"
+  refused_as ParameterNotDeclared <<<"$out" || fail "a person's gate with a url was not refused ParameterNotDeclared with a next step: $out"
+  [ "$(repo_tags acme/pacto-gates) $(repo_tags acme/pacto-drafts)" = "$before" ] || fail "a refused gate stored a draft or published a gate"
+  pass "a gate with a url, a field no gate type declares, is refused ParameterNotDeclared over /mcp and the CLI; nothing is stored"
+
+  section "case_settings_literal_secret_refused"
+  local creds='{"delivery":{"gates":{"providers":[{"name":"checks","type":"http","url":"https://checks.example","credential":"hunter2"}]}}}'
+  before="$(repo_tags acme/pacto-settings) $(repo_tags acme/pacto-drafts)"
+  out="$(agent_call pacto_block_plan "$(jq -nc --argjson v "$creds" '{kind: "settings", values: $v}')")"
+  refused_as ParameterSensitive <<<"$out" || fail "the agent's literal credential in the settings was not refused ParameterSensitive: $out"
+  out="$(person_plan settings "$creds")"
+  { refused_as ParameterSensitive <<<"$out" && jq -e '.refusal.path == "values.delivery.gates.providers.0.credential"' <<<"$out" >/dev/null; } \
+    || fail "a person's literal credential in the settings was not refused ParameterSensitive at its key: $out"
+  [ "$(repo_tags acme/pacto-settings) $(repo_tags acme/pacto-drafts)" = "$before" ] || fail "a refused literal credential stored a draft or published settings"
+  pass "a literal credential in the installation's settings is refused ParameterSensitive over /mcp and the CLI; nothing is stored"
+
+  section "case_agent_rollback_to_a_wider_scope_waits_for_a_person"
+  local wide narrow
+  wide="$(jq -nc --arg sa "$sa" --arg ns "$APP_NS" '{identities: [$sa], tools: ["pacto_block_plan", "pacto_fleet_get"], namespaces: [$ns]}')"
+  narrow="$(jq -c '.tools = ["pacto_fleet_get"]' <<<"$wide")"
+  for v in "$wide" "$narrow"; do
+    plan="$(person_plan agent-access/acme "$v")"
+    out="$(person_publish agent-access/acme --values-json "$v" --intent "$(jq -r '.intentDigest // empty' <<<"$plan")")" \
+      || fail "$PERSON_B could not publish the agent-access grant $v: $out $plan"
+  done
+  before="$(repo_tags acme/pacto-agent-access)"
+  [ "$(jq 'map(select(startswith("agent-access-"))) | length' <<<"$before")" = 2 ] || fail "PERSON_B's two grants are not agent-access-1 and -2: $before"
+  out="$(agent_call pacto_block_plan "$(jq -nc --argjson v "$narrow" '{kind: "agent-access", name: "acme", values: $v}')")"
+  jq -e '(.isError | not) and ((.needsPerson // []) | length == 0) and ((.detail.base // "") != "")' <<<"$out" >/dev/null \
+    || fail "the agent's plan of the grant in force did not read it or asks a person: $out"
+  out="$(agent_call pacto_block_plan "$(jq -nc --argjson v "$wide" '{kind: "agent-access", name: "acme", values: $v}')")"
+  jq -e '(.needsPerson | index("SettingNeedsPerson")) and (.detail.needsPerson | index("tools")) and (.draft.waitsFor == "person")' <<<"$out" >/dev/null \
+    || fail "the agent's rollback to the wider grant does not wait for a person naming tools: $out"
+  [ "$(repo_tags acme/pacto-agent-access)" = "$before" ] || fail "the agent's rollback published a grant: $(repo_tags acme/pacto-agent-access)"
+  pass "the agent's rollback to the wider grant waits for a person (SettingNeedsPerson, tools); the grant in force is unchanged"
+
+  # A9 P6b: a hosted producer's files live in a folder, which a plan over
+  # HTTP never reads.
+  section "case_agent_hosted_producer_needs_stdio"
+  before="$(repo_tags acme/pacto-drafts)"
+  out="$(agent_call pacto_block_plan '{"kind":"producer","name":"acme-cache","start":{"scratch":{"dir":"./acme-cache"}}}')"
+  { refused_as ExecuteNeedsStdio <<<"$out" && jq -e '.refusal.cli | test("stdio|pacto block plan")' <<<"$out" >/dev/null; } \
+    || fail "the agent's hosted producer from a folder was not refused ExecuteNeedsStdio with the command a person runs: $out"
+  [ "$(repo_tags acme/pacto-drafts)" = "$before" ] || fail "the refused hosted producer stored a draft"
+  pass "the agent's hosted producer from a folder is refused ExecuteNeedsStdio, naming the command a person runs beside it"
+
+  # A9 P6d: the platform map is the last thing this cluster changes.
+  section "case_agent_adds_a_perf_rung"
+  local map
+  map="$(jq -nc '{environments: [{name: "staging", offerings: ["postgresql"]}, {name: "production"}], ladders: [{name: "web", path: ["staging", "production"]}]}')"
+  plan="$(person_plan ladder/web "$map")"
+  out="$(person_publish ladder/web --values-json "$map" --intent "$(jq -r '.intentDigest // empty' <<<"$plan")")" \
+    || fail "$PERSON_B could not publish the platform map: $out $plan"
+  out="$(agent_call pacto_block_plan '{"kind":"ladder","name":"web","edit":{"ladders.web.path":["staging","perf","production"],"environments.perf.upstreams":["staging"]}}')"
+  id="$(jq -r '.draft.id // empty' <<<"$out")"
+  { [ -n "$id" ] && jq -e '(.isError | not) and (.declarations | contains("perf")) and (.draft.waitsFor == "person")' <<<"$out" >/dev/null; } \
+    || fail "the agent's perf rung is no pending draft that waits for a person: $out"
+  out="$(person_publish --pending "$id")" || fail "$PERSON_B could not publish the agent's perf rung $id: $out"
+  ref="$(jq -r '.ref // empty' <<<"$out")"
+  [[ "$ref" == *pacto-ladder* ]] && [ "$(repo_tags acme/pacto-ladder | jq 'index("ladder-2")')" != null ] \
+    || fail "the perf rung was not published as ladder-2: $out $(repo_tags acme/pacto-ladder)"
+  pass "the agent's perf rung between staging and production waited for $PERSON_B, who published it: $ref"
+  out="$(person_plan ladder/web "$(jq -nc '{environments: [{name: "production"}], ladders: [{name: "web", path: ["production"]}]}')")"
+  jq -e '[.refusal // empty, (.refusals // [])[]] | any(.code == "EnvironmentInUse" and (.message | test("invoices")))' <<<"$out" >/dev/null \
+    || fail "dropping staging, where invoices runs on postgresql, was not refused EnvironmentInUse naming invoices: $out"
+  pass "dropping staging is refused EnvironmentInUse, naming invoices"
+
+  section "case_break_glass_expires_with_the_operator_down"
+  # shellcheck disable=SC2329  # eventually runs it
+  down() { [ "$(kubectl -n "$1" get deploy "$2" -o jsonpath='{.status.replicas}')" = "" ] || [ "$(kubectl -n "$1" get deploy "$2" -o jsonpath='{.status.replicas}')" = 0 ]; }
+  kubectl -n "$NS" scale deploy pacto-operator --replicas=0 >/dev/null
+  kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=0 >/dev/null
+  { eventually 60 down "$NS" pacto-operator && eventually 60 down "$DNS" pacto-operator-delivery; } || fail "the operator and the promoter did not stop"
+  [ "$(date -u +%s)" -lt "$(epoch "$exp")" ] || fail "the break-glass $glass expired before the operator stopped: the case needs a longer window"
+  KUBECONFIG="$kc" kubectl auth whoami >/dev/null || fail "the break-glass token stopped working before its expiry $exp once the operator stopped"
+  # shellcheck disable=SC2329  # eventually runs it
+  expired() { ! out="$(KUBECONFIG="$kc" kubectl auth whoami 2>&1)" && grep -qi unauthorized <<<"$out"; }
+  eventually 260 expired || fail "the break-glass token still signs in past its expiry $exp with the operator down: $out"
+  [ "$(date -u +%s)" -ge "$(epoch "$exp")" ] || fail "the break-glass token was refused before its expiry $exp"
+  kubectl -n "$NS" scale deploy pacto-operator --replicas=1 >/dev/null
+  kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=1 >/dev/null
+  kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=180s >/dev/null || fail "the operator did not come back"
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter did not come back"
+  pass "with the operator and the promoter at zero the break-glass token signed in until $exp and is refused Unauthorized after it"
 }
 
 for p in "${RUN_PHASES[@]}"; do

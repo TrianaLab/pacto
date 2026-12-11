@@ -977,7 +977,7 @@ rows:
     plan: ParameterNotDeclared
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: ParameterNotDeclared
   - name: interface core invalid
     kinds: [interface]
     fixture: interface-invalid

@@ -503,7 +503,11 @@ YAML
       --from-file=.dockerconfigjson="$WORK/dashboard-push.json" >/dev/null
     push=(--set dashboard.declare.registryCredentials.secretName=pacto-dashboard-push)
   fi
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" \
+  # IDP_BREAK_GLASS set: the break-glass operation is on in $APP_NS with the
+  # shortest window the apiserver issues a token for, 10 minutes.
+  local bg=()
+  [ -z "${IDP_BREAK_GLASS:-}" ] || bg=(--set delivery.breakGlass.enabled=true --set "delivery.breakGlass.namespaces[0]=$APP_NS" --set delivery.breakGlass.windowMinutes=10)
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" "${bg[@]}" \
     --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
     --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
     --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
@@ -569,7 +573,7 @@ idp_install_key() {
   lib="$(dirname "${BASH_SOURCE[0]}")"
   [ ! -d "$chart" ] || chart="$(package_chart "$chart")"
   { tar -xzOf "$chart"; cat "$lib/idp-catalog-lib.sh" "$lib/lib.sh"
-    echo "$VER $IDP_RELEASE $NS $DNS $APP_NS $OTHER_NS $DOMAIN $DEX_ISSUER ${IDP_GUARD_APP_NS:-}"; } | cksum | cut -d' ' -f1
+    echo "$VER $IDP_RELEASE $NS $DNS $APP_NS $OTHER_NS $DOMAIN $DEX_ISSUER ${IDP_GUARD_APP_NS:-} ${IDP_BREAK_GLASS:-}"; } | cksum | cut -d' ' -f1
 }
 
 # idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the

@@ -309,7 +309,7 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("claim", "", "for rotate-secret: the secrets-store offering claim")
 	cmd.Flags().String("key", "", "for rotate-secret: the key of the claim to rotate; never a value")
 	cmd.Flags().String("role", "", "for break-glass, the only way to elevate (never edit RBAC directly): the fixed role ("+strings.Join(delivery.BreakGlassRoles, ", ")+") in the Stage's namespace")
-	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, at most the installation's window")
+	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window")
 	cmd.Flags().String("idempotency-key", "", "for day-2 types: a retry with the same key on the same Stage does nothing")
 }
 
