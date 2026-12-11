@@ -43,7 +43,6 @@
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
     readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
   });
-  const shortDig = (ref: string) => { const d = ref.split('@')[1] ?? ''; return d ? `${d.slice(0, 19)}…` : ''; };
   const missing = (d: Detail | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);
 
   // one plan-then-publish flow for every write of this panel
@@ -172,7 +171,7 @@
 {#if page === undefined}<p class="more" role="status">Pacto is reading the producers it installs…</p>
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
-  <span class="t1"><b>{b.name}</b> <span class="mono more" title={b.ref}>{d?.version ?? ''} · {shortDig(d?.producer ?? b.ref)}</span></span>
+  <span class="t1"><b>{b.name}</b> <span class="mono more" title={d?.producer ?? b.ref}>{d?.version ?? ''}</span></span>
   {#if d}<span class="more">{d.signer ? `signed by ${d.signer.replace(/^oidc:/, '')}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
     <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = c.state === 'installed' ? 'ok' : c.state === 'missing' ? 'warn' : 'unknown'}<span class="stw"><span class="g g-{t}" aria-hidden="true">{G[t]}</span><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {c.state === 'installed' ? 'healthy' : c.state === 'missing' ? 'missing, needed' : 'not read'}</span>{' '}{/each}</span>
     {#if miss.length}<span class="more">{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} <Term k="render" text={(d.usedBy?.length ?? 0) > 1 ? 'render' : 'renders'} /> where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}

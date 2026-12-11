@@ -448,7 +448,7 @@ test.describe('UC-DECLARE', () => {
     expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
     const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    const hints = (await view(page).innerText()).split('\n').map((t) => t.match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
+    const hints = (await view(page).locator('.agentline').allTextContents()).map((t) => t.replace(/\s+/g, ' ').match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
     expect(hints.length).toBeGreaterThan(0);
     expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
     expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);

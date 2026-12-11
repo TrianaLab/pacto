@@ -25,7 +25,7 @@
     center: { label: m.name, sub: `${m.tkind} · ${m.comp}`, tone: TT(m.comp) },
     lt: 'Declared', rt: 'Observed',
     left: m.service ? [{ label: `${m.service} ${m.version}`.trim(), sub: `revision match ${m.revisionMatch}`, tone: exact ? 'ok' : 'unknown', href: m.version ? `#/services/${encodeURIComponent(m.service)}/v/${m.version}` : detailHref('svc', m.service), edge: { label: 'declares' } }] : [],
-    right: m.runtime.map((r) => ({ label: `${r.key} ${r.value.includes('@') ? r.value.split('@')[1].slice(0, 19) : r.value}`, sub: r.value, tone: (r.key === 'image' && has('IMAGE_DIGEST_MISMATCH') ? 'err' : 'ok'), edge: { label: 'runs' } })),
+    right: m.runtime.map((r) => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: (r.key === 'image' && has('IMAGE_DIGEST_MISMATCH') ? 'err' : 'ok'), edge: { label: 'runs' } })),
   });
   const answer = $derived(`${m.version ? `Revision ${m.version} ` : 'The revision '}${exact ? 'matched exactly: the running image digest is the published one' : 'matched by its contract annotation, not by digest'}. ${m.findings.length ? `${plural(m.findings.length, 'finding')}; each names the contract path it contradicts.` : 'No finding.'}`);
 </script>

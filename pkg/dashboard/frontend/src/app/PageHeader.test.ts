@@ -72,3 +72,23 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     expect(lines()).toEqual(['Owned by team platform, view only.']);
   });
 });
+
+describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('orders the page actions, the primary button, Ask an agent and More, then draws the tabs under the header', () => {
+    app = mount(PageHeader, { target: document.body, props: {
+      title: 'payments-service', actions: html('<a class="btn" href="#/a">Own</a>'), primary: html('<a class="btn primary" href="#/p">Fix it</a>'),
+      ask: { goal: 'Fix payments-service', text: 'x' }, more: html('<div><button type="button" class="ovm-i" data-del="d">Retire</button></div>'),
+      tabs: { items: [['Overview', '#/o', null, 'o'], ['Changes', '#/c', 2, 'c']], cur: 'c' },
+    } });
+    flushSync();
+    const row = document.querySelector('.ph-actions')!;
+    expect([...row.children].map((e) => e.className.split(' ')[0])).toEqual(['btn', 'btn', 'ap', 'ovm']);
+    expect(row.querySelector('.ph-more summary')?.textContent).toBe('More');
+    expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
+    const tabs = document.querySelector('.ph + nav.tabs')!;
+    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
+  });
+});

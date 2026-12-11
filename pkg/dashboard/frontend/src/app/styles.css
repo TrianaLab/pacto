@@ -1540,9 +1540,10 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ed-add select { min-block-size: 34px; }
 .ovm { position: relative; display: inline-block; } .ovm > summary { list-style: none; cursor: pointer; min-inline-size: 40px; display: inline-flex; align-items: center; justify-content: center; } .ovm > summary::-webkit-details-marker { display: none; }
 .ovm-l { position: absolute; z-index: var(--z-sticky); inset-block-start: calc(100% + 4px); inset-inline-end: 0; display: flex; flex-direction: column; min-inline-size: 12rem; max-inline-size: min(18rem, 86vw); padding: 4px; background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-0-6px-20px-rgba-0-0-0-18); }
-.ovm-i { border: 0; background: none; text-align: start; padding: 8px 10px; min-block-size: 36px; border-radius: var(--radius-xs); color: var(--c-err); font: inherit; font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
-.ovm-i:hover, .ovm-i:focus-visible { background: var(--c-err-bg); }
-.ovm-i.ovm-ask { color: var(--c-text); } .ovm-i.ovm-ask:hover, .ovm-i.ovm-ask:focus-visible { background: var(--c-surface-hover); }
+.ovm-i { border: 0; background: none; text-align: start; padding: 8px 10px; min-block-size: 36px; border-radius: var(--radius-xs); color: var(--c-text); font: inherit; font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
+.ovm-i:hover, .ovm-i:focus-visible { background: var(--c-surface-hover); }
+/* a More menu's destructive items (DelMenu, data-del) come last and read in red */
+.ovm-i[data-del] { color: var(--c-err); } .ovm-i[data-del]:hover, .ovm-i[data-del]:focus-visible { background: var(--c-err-bg); }
 .owner-line { display: inline-flex; align-items: center; margin-inline-end: var(--sp-2); }
 .ph-line { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); }
 .ph-verdict { color: var(--c-text-2); }

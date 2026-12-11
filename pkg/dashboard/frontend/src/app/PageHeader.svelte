@@ -4,7 +4,9 @@
   // declarations, then the purpose line (frontend-13: one header, so no page drops its as-of or its Code).
   import { setContext, type Snippet } from 'svelte';
   import OwnerLine from './kit/OwnerLine.svelte';
-  import type { CodeSpec } from './ui.svelte.ts';
+  import type { CodeSpec, PromptSpec } from './ui.svelte.ts';
+  import AgentPrompt from './AgentPrompt.svelte';
+  import Tabs from './kit/Tabs.svelte';
   import AsOf from './kit/AsOf.svelte';
   import CodeBtn from './kit/CodeBtn.svelte';
   import { changing } from './data/blockFlow.svelte.ts';
@@ -27,9 +29,13 @@
     // what the page shows, read through the session (OwnerLine): 'You can change it', 'view only' or, for an agent,
     // that agents propose and a person publishes. A DelMenu in the header then draws only its ask, never a second line.
     verdict?: string; owner?: string;
+    // the shell's fixed order after the page's own actions: primary, the page's one main button; ask, the Ask an agent
+    // prompt; more, the More menu, whose destructive items (a DelMenu) go last and read in red; tabs, the page's
+    // sections under the header
+    primary?: Snippet; ask?: PromptSpec | null; more?: Snippet; tabs?: { items: [string, string, string | number | null | undefined, string][]; cur: string };
   };
-  let { title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, verdict, owner }: Props = $props();
+  let { title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, verdict, owner, primary, ask, more, tabs }: Props = $props();
   setContext('pacto:ph-owner', () => !!owner);
 </script>
 
-<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code}<span class="ph-actions">{@render actions?.()}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || owner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if owner}<OwnerLine {owner} />{/if}</div>{/if}</div>{#if purpose}<p class="purpose">{purpose}</p>{/if}
+<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code || primary || ask || more}<span class="ph-actions">{@render actions?.()}{@render primary?.()}{#if ask}<AgentPrompt spec={ask} />{/if}{#if more}<details class="ovm ph-more"><summary class="btn">More</summary><div class="ovm-l">{@render more()}</div></details>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || owner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if owner}<OwnerLine {owner} />{/if}</div>{/if}</div>{#if purpose}<p class="purpose">{purpose}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}

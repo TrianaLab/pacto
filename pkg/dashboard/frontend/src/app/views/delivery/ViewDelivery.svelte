@@ -5,11 +5,17 @@
   import { pageParam } from '../../kit/kit.ts';
   import { ladderCode, passedOn } from './delivery.ts';
   import { readTeams } from '../../data/api/fleet.ts';
+  import { loadIso } from '../../data/api/entity.ts';
   import type { Route } from '../../router.ts';
 
   export async function load(r: Route): Promise<Record<string, unknown>> {
     const sub = r.seg[1] ?? '';
-    if (sub === 'decisions') { const id = r.seg.slice(2).join('/'); return { sub, id, D: await readDecision(id) }; }
+    if (sub === 'decisions') {
+      // the owner line names the service's team: a decision's model carries none, so the service is read beside it
+      const id = r.seg.slice(2).join('/'); const D = await readDecision(id);
+      const svc = D?.svc ? await loadIso(D.svc).catch(() => null) : null;
+      return { sub, id, D, team: svc?.team ?? '' };
+    }
     if (sub === 'history') {
       const [h, m, teams] = await Promise.all([readHistory(pageParam('hp', Infinity, r.query), r.query.get('env') || '', r.query.get('correlationID') || ''), readModel().catch(() => null), readTeams()]);
       return { sub, H: withDecided(historyOf(h)), page: h.page, counts: h.counts ?? null, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null, teams };
@@ -33,4 +39,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} stages={props.stages} route={props.route} teams={props.teams} passed={props.passed} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} stages={props.stages} route={props.route} teams={props.teams} passed={props.passed} />{/if}

@@ -29,11 +29,11 @@
  },
  "cli": {
   "call": "cli('pacto fleet get x')",
-  "html": "<p class=\"agentline cli\"><span class=\"k\">Agent</span> <span class=\"mono\">pacto fleet get x</span></p>"
+  "html": "<details class=\"agentline cli\"><summary class=\"k\">Agent</summary> <code class=\"mono\">pacto fleet get x</code></details>"
  },
  "cli-mcp": {
   "call": "cli('pacto fleet get x', 'pacto_fleet_get')",
-  "html": "<p class=\"agentline cli\"><span class=\"k\">Agent</span> <span class=\"mono\">pacto fleet get x</span> · MCP <span class=\"mono\">pacto_fleet_get</span></p>"
+  "html": "<details class=\"agentline cli\"><summary class=\"k\">Agent</summary> <code class=\"mono\">pacto fleet get x</code> · MCP <code class=\"mono\">pacto_fleet_get</code></details>"
  },
  "stamp": {
   "call": "stamp('Clear <now>', 'ok')",
