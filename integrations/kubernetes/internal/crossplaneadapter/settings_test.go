@@ -10,6 +10,7 @@ package crossplaneadapter
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -63,6 +64,12 @@ func TestSeedSettingsFromThePublishedBlock(t *testing.T) {
 	}
 	if _, err := seed(nil, "", "", errors.New("down")).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); err == nil {
 		t.Error("a registry failure is not retried")
+	}
+	if why, err := (&Runner{}).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); why != "" || err != nil {
+		t.Errorf("no settings reader: why %q err %v", why, err)
+	}
+	if why, _ := seed(map[string]any{"bad": make(chan int)}, "sha256:b", "", nil).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); !strings.Contains(why, "is no object the composite takes") {
+		t.Errorf("values no composite takes: why %q", why)
 	}
 	other := pactoInstallation("Bucket")
 	if why, err := seed(nil, "", "refused", nil).seedSettings(t.Context(), other, values); why != "" || err != nil {

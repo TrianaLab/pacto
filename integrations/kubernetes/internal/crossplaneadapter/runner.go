@@ -561,10 +561,11 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if why := cmp.Or(labelBlock(obj, c.ProvisionChange, p.Service, p.Environment, sch.version), labelExpires(obj, c.ProvisionChange)); why != "" {
 		return why, nil
 	}
-	if why, err := r.annotate(ctx, obj, existing, p, c, sch, kind); why != "" || err != nil {
-		return why, err
+	why, err = r.annotate(ctx, obj, existing, p, c, sch, kind)
+	if why == "" && err == nil {
+		why, err = r.seedSettings(ctx, obj, values)
 	}
-	if why, err := r.seedSettings(ctx, obj, values); why != "" || err != nil {
+	if why != "" || err != nil {
 		return why, err
 	}
 	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
