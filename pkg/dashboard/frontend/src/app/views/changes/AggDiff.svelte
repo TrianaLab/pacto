@@ -13,6 +13,8 @@
 
   const text = (c: C) => (c.type === 'modified' && (c.from || c.to) ? `${c.path}: ${c.from || '∅'} → ${c.to || '∅'}` : `${c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} ${c.path}`);
   const all = $derived(cmp.changes ?? []);
+  // a section shows eight changes; +N more opens the rest of the section in place, never a table
+  let wide = $state<Record<string, boolean>>({});
   const known = $derived(all.filter((c) => c.introducedBy));
   const of = (cat: string, type?: string) => known.filter((c) => c.category === cat && (!type || c.type === type));
   // [heading, changes, chip class, glyph, drill]: the eleven sections, then policies and other when they hold any
@@ -42,6 +44,6 @@
 
 {#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: {plural(of('operations', 'removed').length, 'removed operation')}, {of('operations', 'added').length} added, {plural(of('dependencies', 'modified').length, 'range change')}, {plural(all.length - known.length, 'section')} Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
-  <div class="vdiff">{#each sections as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{text(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<span class="more">{arr.length - 8} more in the table view</span>{/if}{#if !arr.length}<span class="more">none</span>{/if}</section>{/each}</div>
+  <div class="vdiff">{#each sections as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{text(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}{#if !arr.length}<span class="more">none</span>{/if}</section>{/each}</div>
 </Fig>
 <Tv n={plural(rows.length, 'change')}><Table {cols} {rows} {page} label="Changes in range" /></Tv>

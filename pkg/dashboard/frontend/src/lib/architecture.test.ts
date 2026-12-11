@@ -138,6 +138,8 @@ describe('the ported dashboard (#600)', () => {
   // The poll and Refresh read the next snapshot; a POST /api/refresh a local dashboard refuses would only be swallowed.
   it('never asks the server to refresh, so no refused refresh is swallowed', () =>
     expect(files.filter((f) => f.body.includes("'/api/refresh'")).map((f) => f.rel)).toEqual([]));
+  // A drawing or a list that caps opens the rest in place (+N more), never sends the reader to a table (#600 M15s).
+  it('never caps a list into the table view', () => expect(port.filter((f) => /(more|links are) in the table view/.test(f.body)).map((f) => f.rel)).toEqual([]));
 });
 
 // noHandWrittenBlockValidation (#600, M10b; the building-block system): a block parameter's control comes from its
