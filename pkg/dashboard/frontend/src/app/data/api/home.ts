@@ -91,19 +91,17 @@ export type HomeExtra = {
   clusters: { hub: string; members: number; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
-  // platformBlocks() on Home showing everything: each kind of block Build draws, built and found; null when
-  // Pacto reads neither the environments nor the catalog
-  blocks?: { t: string; built: number; found: number }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
   installations?: { name: string; ok: boolean; total: number; asOf: string; doms: [string, number][] }[] | null;
   // the open advisories the running revisions carry (the overview's security section); null when no source reads evidence
   sec?: NonNullable<ProductOverview['security']> | null;
 };
 
-// readBlocks counts what Build draws: environments, ladders and gates from Build's map read; offerings and golden paths
+// readBlocks counts what Build draws (RenderOvLead reads it after the page draws, so Home never waits on it): environments, ladders and gates from Build's map read; offerings and golden paths
 // from the server's totals (limit=1 reads), never one detail read per offering; found are the ones Pacto inferred and
 // nobody declared yet. A read that fails leaves its kinds out.
-async function readBlocks(): Promise<HomeExtra['blocks']> {
+export type Blocks = { t: string; built: number; found: number }[] | null;
+export async function readBlocks(): Promise<Blocks> {
   const { readMap } = await import('./arrives.ts');
   const [m, off, inf, gp] = await Promise.all([
     readMap(),
@@ -155,7 +153,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
     return { environments: rs.flatMap((r) => r?.environments ?? []) };
   });
-  const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov, dlv] = await Promise.all([
+  const [inf, stats, feed, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
     infP,
     // the full-screen map draws no lead, no Now strip and no queue: their wins, feed, audit and blocks are not read there
     full ? Promise.resolve(null) : soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
@@ -164,7 +162,6 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     readTeams(),
     soft(readClusters()),
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
-    fleetWide && !full ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
     dlvP,
@@ -182,7 +179,6 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
-    blocks,
     sec: ov?.security ?? null,
     installations: st && (st.installations ?? []).map((g) => ({ name: g.name, ok: !g.error && g.completeness !== 'unknown', total: g.total, asOf: g.asOf ?? '', doms: (g.domains ?? []).map((d) => [d.domain, (d.services ?? []).length] as [string, number]) })),
   };

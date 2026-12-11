@@ -62,10 +62,11 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with Now, the decisions that need you (one list) and the wins when it shows the whole fleet', () => {
+  it('leads with Now, the decisions that need you (one list) and the wins when it shows the whole fleet', async () => {
     show(mapAnswer(), attention(), '#/', full);
-    const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
-    expect(h2.slice(0, 4)).toEqual(['Now live', 'Installations', 'Your platform blocks unknown', 'What Pacto did for you last 24 hours']);
+    const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
+    // the platform blocks are read after the page draws: unknown once their reads fail, never zero
+    await vi.waitFor(() => expect(h2().slice(0, 4)).toEqual(['Now live', 'Installations', 'Your platform blocks unknown', 'What Pacto did for you last 24 hours']));
     expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
     // Needs you is the one list beside the drawing, on every scope
     expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Needs you')).length).toBe(1);
