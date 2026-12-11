@@ -55,7 +55,7 @@ usecases:
     title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
     kind: write
     routes: [offering-accept]
-    actions: [Declare, Plan it, Close]
+    actions: [Declare]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
     cli: [pacto block plan, pacto block publish]
@@ -261,7 +261,6 @@ usecases:
     title: See which repositories run Pacto in CI, the caller version and last plan, and who may show badges
     kind: write
     routes: [repository]
-    actions: [Change who may show badges]
     sections: ['Repositories:']
     cli: [pacto ci init, pacto ci comment, pacto fleet repositories]
     stories: [508-S8, 508-S9, 515-S13a]
@@ -376,7 +375,7 @@ usecases:
     title: See what needs attention across the fleet - the map, grouping, lenses, folds and drills
     kind: read
     routes: [home, home-team, home-env, home-externals, home-drill, me]
-    actions: [Domain, Team, Cluster, Environment, Both, Expected, Observed, Only problems]
+    actions: [Domain, Team, Environment, Both, Expected, Observed, Only problems]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
@@ -387,7 +386,7 @@ usecases:
     title: Explore the dependency graph and a service's neighbourhood
     kind: read
     routes: [graph]
-    actions: [Groups, Services, Names]
+    actions: [Domain, Team, Environment]
     ops: [fleet-neighborhood, get-global-graph]
     cli: [pacto fleet graph, pacto fleet neighborhood, pacto fleet snapshot]
     mcp: [pacto_fleet_graph, pacto_fleet_neighborhood]
