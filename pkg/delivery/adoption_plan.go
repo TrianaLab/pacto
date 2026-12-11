@@ -110,8 +110,8 @@ var adoptionChecks = []adoptionCheck{checkReadOnly, checkDeliveryOn, checkParent
 // PlanAdoption turns what the operator or the CLI read into the plan of one
 // adoption step. It is pure. The gate step switches nothing; the OCI step
 // switches the source to the signed bundle of the version that runs, and a
-// step back from OCI returns to the recorded source. Anything Pacto could not
-// read leaves the plan partial and asks a person, never clears.
+// step back from OCI (delivery: oci) returns to the recorded source. Anything
+// Pacto could not read leaves the plan partial and asks a person, never clears.
 func PlanAdoption(in AdoptionInput) AdoptionPlan {
 	current, _, _ := ParseDeclaration(in.Object, annotationsOf(in.Obj), false, false)
 	p := AdoptionPlan{Object: in.Object, Step: in.Step, Patch: DeclarationPatch(in.Object, in.Step),
@@ -121,7 +121,9 @@ func PlanAdoption(in AdoptionInput) AdoptionPlan {
 	case in.Step == AdoptionOCI:
 		planSwitch(in, &p)
 		p.Revert = "publish a revert (pacto block plan adoption/" + in.Object.Name + " --step revert); Pacto plans the return to the " + p.Source.From.Kind + " source"
-	case isOCI(in.Object.Kind, in.Obj):
+	case current == AdoptionOCI && isOCI(in.Object.Kind, in.Obj):
+		// Only a source Pacto switched has a way back: an object that already
+		// applies from OCI takes the gate and its revert like any other.
 		planReturn(in, &p)
 		p.Revert = "publish the oci step again; Pacto plans the switch to the signed bundle"
 	default:

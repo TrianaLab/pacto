@@ -204,14 +204,15 @@ func TestPlanAdoptionRevertRestoresRecordedSource(t *testing.T) {
 		!strings.Contains(p.Commit, ApplyRefLabel+": null") {
 		t.Fatal(p.Commit)
 	}
+	switched := map[string]any{"annotations": map[string]any{AnnotationDelivery: "oci"}}
 	in.Object.Kind = KindKustomization
-	in.Obj = map[string]any{"spec": map[string]any{"sourceRef": map[string]any{"kind": "OCIRepository"}}}
+	in.Obj = map[string]any{"metadata": switched, "spec": map[string]any{"sourceRef": map[string]any{"kind": "OCIRepository"}}}
 	if p := PlanAdoption(in); strings.Contains(p.Commit, "sourceRef") {
 		t.Fatal(p.Commit)
 	}
 	// Nothing recorded: a person names the source.
 	in.Parent, in.Recorded, in.Object.Kind = nil, nil, KindHelmRelease
-	in.Obj = map[string]any{"spec": map[string]any{"chartRef": map[string]any{"kind": "OCIRepository"}}}
+	in.Obj = map[string]any{"metadata": switched, "spec": map[string]any{"chartRef": map[string]any{"kind": "OCIRepository"}}}
 	if p := PlanAdoption(in); p.Completeness != "partial" || !strings.Contains(p.Approval, "Pacto recorded none") {
 		t.Fatalf("%+v", p)
 	}
@@ -282,6 +283,22 @@ func TestPlanAdoptionGateSwitchesNothing(t *testing.T) {
 	in.Step = AdoptionGate
 	if p := PlanAdoption(in); p.Declaration != "unchanged on Application payments/payments" {
 		t.Fatal(p.Declaration)
+	}
+	// An object that already applies from OCI, which Pacto never switched,
+	// takes the gate and its revert with delivery off: neither moves a source.
+	in.DeliveryOn = false
+	for kind, spec := range map[string]map[string]any{
+		KindApplication:   {"source": map[string]any{"repoURL": "oci://ghcr.io/acme/payments-deploy"}},
+		KindKustomization: {"sourceRef": map[string]any{"kind": "OCIRepository"}},
+		KindHelmRelease:   {"chartRef": map[string]any{"kind": "OCIRepository"}},
+	} {
+		in.Object.Kind = kind
+		for step, annotations := range map[AdoptionStep]map[string]any{AdoptionGate: {}, AdoptionObserve: {AnnotationGate: "impact"}} {
+			in.Step, in.Obj = step, map[string]any{"metadata": map[string]any{"annotations": annotations}, "spec": spec}
+			if p := PlanAdoption(in); p.Source != nil || len(p.Refusals) != 0 {
+				t.Fatalf("%s %s: %+v", kind, step, p)
+			}
+		}
 	}
 	// The live inventory unread leaves the diff partial.
 	in = argoInput(t)
