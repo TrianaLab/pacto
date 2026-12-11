@@ -1,0 +1,5 @@
+---
+"@pacto/core": minor
+---
+
+The GitLab template moves into this repository as `integrations/gitlab/pacto.yml`, and the archived `TrianaLab/pacto-actions` is no longer used anywhere. On GitLab, `pacto ci init` now adds `https://raw.githubusercontent.com/trianalab/pacto/<commit>/integrations/gitlab/pacto.yml` to the `include` list, pinned the same way as the GitHub caller: a release of Pacto writes the commit of its own release, and any other build writes the major tag. A run on a project that still includes the pacto-actions template moves that entry. The template installs the Pacto release of its commit, which each release now writes into it, and checks it the same way the `trianalab/pacto` action does: the binary against the release's `checksums.txt`, and `checksums.txt` against the SLSA provenance that `release.yml` signs on main. A cosign pinned by sha256 verifies the provenance. Each GitHub Release now carries `checksums.txt.sigstore.json`, the provenance bundle the template reads. `pacto-version: latest` is refused, as it is in the action.

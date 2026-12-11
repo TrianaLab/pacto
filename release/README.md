@@ -238,17 +238,26 @@ declared coordinate.
 1. Accept the GitHub Marketplace Developer Agreement for the `TrianaLab`
    organization (once).
 2. Edit the 5.0.0 GitHub Release and tick **Publish this Action to the GitHub
-   Marketplace** (listing name `Pacto`). Releases the pipeline creates are not
-   listed until someone ticks it, so tick it again on each later release that
-   should appear there; `@v5` callers get every release through the tag either
-   way.
+   Marketplace** (listing name `Pacto Contract CI`). Releases the pipeline
+   creates are not listed until someone ticks it, so tick it again on each
+   later release that should appear there; `@v5` callers get every release
+   through the tag either way. The listing name is only the display name:
+   callers still write `uses: trianalab/pacto@v5`. GitHub refuses a listing
+   name that matches a GitHub user or organization the publisher does not own
+   (the user `pacto` exists, so plain `Pacto` is taken) and the archived
+   pacto-actions still holds `Pacto CLI`. If the form refuses the name, change
+   `name:` in `action.yml` (and `marketplaceProblems` in
+   `tests/release/action_test.go`) to a free name before the release. The
+   workflows and `.github/actions/*` do not block the listing: GitHub dropped
+   the no-workflow-files rule, and action metadata in sub-folders is allowed
+   but not listed.
 3. Confirm no tag ruleset or protection blocks `GITHUB_TOKEN` from moving `v5`
    (Settings, Rules, Rulesets): the `release` job's last step force-pushes it.
    GitHub refuses a `GITHUB_TOKEN` tag push at a commit whose workflow files
    differ from `main`, so a recovery dispatched after a workflow change may
    end red at that step; move `v5` by hand with
    `release/orchestrator/move-major-tag.sh <tag> <sha>`.
-4. Open the final README pull request on `trianalab/pacto-actions` ("Moved to
-   `trianalab/pacto`: replace `uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@…`
-   with the caller `pacto ci init` writes"), merge it and archive the
-   repository.
+4. `trianalab/pacto-actions` stays archived: nothing in this repository
+   depends on it. The GitLab template is `integrations/gitlab/pacto.yml`
+   here; `apply-release-plan.mjs` moves its `PACTO_VERSION` and the `release`
+   job uploads the `checksums.txt.sigstore.json` it verifies.

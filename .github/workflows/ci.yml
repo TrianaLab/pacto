@@ -13,6 +13,8 @@ on:
   pull_request:
     branches:
       - main
+  # The merge queue runs every required check again on the queued merge commit.
+  merge_group:
   schedule:
     - cron: '0 0 * * *'
   # Lets the heavy nightly legs (kind e2e, release dry-run) be invoked on demand so
@@ -60,8 +62,20 @@ jobs:
       - name: Select the affected packages, kind scenarios and dashboard shards
         id: select
         timeout-minutes: 10
+        env:
+          # A queued merge commit can carry several pull requests, so the change
+          # is the queue's base to its head, not HEAD^1..HEAD.
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            git fetch --no-tags --depth=1 origin "$MQ_BASE"
+            git diff --name-only "$MQ_BASE" HEAD > "$RUNNER_TEMP/changed"
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          else
+            : > "$RUNNER_TEMP/changed"
+          fi
+          go run ./tests/ciselect < "$RUNNER_TEMP/changed"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:

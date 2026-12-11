@@ -11,12 +11,11 @@ import (
 // ponytail: GitHub and GitLab only; other CI systems use examples/ci/any-ci.sh.
 
 // ActionRepo is the repository whose root action.yml every GitHub caller
-// pacto ci init writes runs. The GitLab component still lives in the archived
-// pacto-actions repository, at a commit that stays readable.
+// pacto ci init writes runs, and whose GitLabTemplate every GitLab include
+// names.
 const (
-	ActionRepo          = "trianalab/pacto"
-	GitLabComponentRepo = "TrianaLab/pacto-actions"
-	GitLabComponentSHA  = "8b64cfe46f01f82a1b990afc5b64a01a73d0f4d0"
+	ActionRepo     = "trianalab/pacto"
+	GitLabTemplate = "integrations/gitlab/pacto.yml"
 )
 
 // Build is the pacto that writes the caller: a release build pins the action
@@ -39,10 +38,25 @@ var (
 // ActionRef is the uses: value of the action b's caller runs: the release
 // commit with its version as a comment, which Dependabot bumps, or vN.
 func (b Build) ActionRef() string {
-	if releaseVersion.MatchString(b.Version) && releaseCommit.MatchString(b.Commit) {
+	if b.release() {
 		return ActionRepo + "@" + b.Commit + " # " + b.Version
 	}
 	return ActionRepo + "@" + moduleMajor
+}
+
+// GitLabIncludeURL is the GitLab template of b's release commit, or of the
+// vN tag for any other build: the pin ActionRef uses. Dependabot reads no
+// GitLab file, so pacto ci init moves it.
+func (b Build) GitLabIncludeURL() string {
+	ref := moduleMajor
+	if b.release() {
+		ref = b.Commit
+	}
+	return "https://raw.githubusercontent.com/" + ActionRepo + "/" + ref + "/" + GitLabTemplate
+}
+
+func (b Build) release() bool {
+	return releaseVersion.MatchString(b.Version) && releaseCommit.MatchString(b.Commit)
 }
 
 // The permissions of the two jobs of the GitHub caller. A composite action
@@ -77,15 +91,9 @@ func Caller(platform string, b Build) (path, content string) {
 			job("plan", "github.event_name == 'pull_request'", PlanPermissions) +
 			job("publish", "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", PublishPermissions)
 	case "gitlab":
-		return ".gitlab-ci.yml", "include:\n  - remote: " + GitLabIncludeURL() + "\n"
+		return ".gitlab-ci.yml", "include:\n  - remote: " + b.GitLabIncludeURL() + "\n"
 	}
 	return "", ""
-}
-
-// GitLabIncludeURL is the pacto-actions GitLab component at the pinned
-// commit: a commit URL never moves.
-func GitLabIncludeURL() string {
-	return "https://raw.githubusercontent.com/" + GitLabComponentRepo + "/" + GitLabComponentSHA + "/templates/pacto.yml"
 }
 
 // DetectPlatform is the CI platform a repository uses: "github" when it has a
