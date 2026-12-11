@@ -64,8 +64,8 @@ metadata:
 ```
 
 When the gate changes, the
-operator sets `argocd.argoproj.io/refresh: hard` on the live Application once,
-never in Git, so Argo CD drops a render it cached before the gate. The declaration takes effect
+operator sets `argocd.argoproj.io/refresh: hard` on the live Application once
+so Argo CD drops a render it cached before the gate. The declaration takes effect
 within one snapshot interval. The Application's line on the service page and
 the Adoption block read the verdict with its `asOf`: `clear`, `blocked` or
 `unverified`. Argo CD's status alone never reads `clear`: Pacto also needs

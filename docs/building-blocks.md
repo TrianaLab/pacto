@@ -2,8 +2,8 @@
 
 A building block is one versioned, signed thing Pacto plans and publishes: a
 service, an [offering](platform-offerings.md), a
-[golden path](golden-paths.md) and the kinds below. One kernel gives every
-kind the same checks. `pacto block list`,
+[golden path](golden-paths.md) and the kinds below. One kernel gives all
+kinds the same checks. `pacto block list`,
 `get`, `check`, `plan`, `publish` and `test` are the commands over it; the
 [CLI reference](cli-reference.md#pacto-block) lists their flags.
 
@@ -20,7 +20,8 @@ Each block kind is one data row in the kernel, naming:
 - the changes that always need a person, such as a delete or a retire
 - the record its publish writes
 
-A field that does not apply records why; a kind lacking one fails the build. The seventeen kinds: `service`, `offering`,
+A field that does not apply records why, or the build fails. The seventeen
+kinds: `service`, `offering`,
 `golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
 `settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog`,
 `placement`, `interface`, `adapter` and `stage`. A kind whose row is still
@@ -44,9 +45,8 @@ identities to `<release>-agent-read` in each namespace it names (admission
 refuses other writers: `WrittenOutsideBlock`), and over HTTP MCP they call
 only its tools (`ToolNotGranted`).
 
-`pacto block get <ref> --detail schema --path <field>` explains a field:
-type, enum, bounds, default, description, deprecation, its parameter and
-reference page.
+`pacto block get <ref> --detail schema --path <field>` explains a field
+from its schema.
 `pacto block plan --explain <field>` answers the same for the block a start
 pins, without planning. `--detail consumers` pages who uses any revision of a
 block, each with its source revision, and `--detail history` pages published
@@ -87,10 +87,9 @@ closed core of inputs, outputs, conditions and guarantees every
 implementation honours. An `adapter` block implements one interface. Its
 `service.implements` names the interface by digest and an adapter key, such
 as `awsRds`, and its `producers.yaml` names the composite kind it writes and
-where each core field lands. Consumers keep referencing an offering. A new
-revision of either is a block plan with edit paths, such as
-`core.properties.<property>` or `outputs.keyMap.<key>` (see
-[Interfaces and adapters](interfaces-and-adapters.md#change-an-interface-or-an-adapter)).
+where each core field lands. Consumers keep referencing an offering. A
+[new revision](interfaces-and-adapters.md#change-an-interface-or-an-adapter)
+of either is a block plan with edit paths.
 
 `pacto block test` runs the conformance kit on an adapter against its
 interface. The kit refuses an unmapped core input (`AdapterCoreUnmapped`), a

@@ -90,8 +90,7 @@ reads it beside `blocks.catalogs`, up to 16 catalogs in all:
 pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
 ```
 
-`catalog.yaml` holds the same four fields: `name`, `ref`, `identity` and
-`issuer`. The plan reads the catalog and refuses one whose signature does not
+`catalog.yaml` holds the same four fields. The plan reads the catalog and refuses one whose signature does not
 carry that identity (`BlockSignatureUnverified`). A person publishes it with
 `pacto block publish`. On MCP, call `pacto_block_plan` with
 `{kind: "catalog", name, values}`. Removing it
@@ -132,14 +131,12 @@ plans its signed declaration as your own gate. Other kinds are refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.
-It shows both verdicts and who trusts the publisher. Each failed check refuses with its own code.
+Each failed check refuses with its own code.
 
 `pacto block publish` copies the block by digest with its signature
 referrers, so the publisher's signature still verifies on
 your copy. It then writes the overlay and, last, your acceptance, both
-signed by the person who publishes. A block is consumable only once that
-acceptance exists. An acceptance without its overlay is not
-accepted.
+signed by the person who publishes. A block is consumable only once both exist.
 
 The overlay is a JSON Schema that may only refuse more. Pacto checks values
 against the publisher's schema and the overlay together:

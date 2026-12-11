@@ -49,10 +49,9 @@ policies:
   Offerings page, in `pacto fleet search --offering postgresql` and in
   `pacto_fleet_search`.
 
-Plan each version with `pacto block plan offering/<name>` and publish it
-signed with `pacto block publish`; `--start wrap:<file>` drafts one from a
-workload that already runs. `pacto publish` from the folder also works.
-Consumers pin each published version.
+Plan each version with `pacto block plan offering/<name>` (`--start
+wrap:<file>` drafts one from a running workload) and publish it with
+`pacto block publish`. Consumers pin each published version.
 
 ## Consume it
 
@@ -189,9 +188,8 @@ the public keys and set `evidence.trust.configKey` to its key; see
 [Provisioning reports](integrations/kubernetes/evidence-server.md#provisioning-reports).
 Without it, the operator's Evidence Server accepts runtime evidence only.
 
-[Plugins](plugins.md) are another seam: `pacto generate` hands a contract to
-a program that writes files, such as the manifests your provisioning tool
-applies.
+[Plugins](plugins.md) are another seam: `pacto generate` writes files, such
+as manifests, from a contract.
 
 ### Use the first-party adapter
 
@@ -231,11 +229,9 @@ When no provider has reported, the status may carry one suggestion:
 The CLI, `pacto_fleet_entity` (as `suggestion`) and the dashboard show it
 beside the status.
 
-Reports from a target-state file show as unsigned. A viewer restricted to some
-namespaces sees a provider with no Kubernetes target, its owner and versions,
-and none of its targets. Consumers the viewer may not read appear only as a
-count, with their provisioning status hidden, and a conflict reflects only the
-reports the viewer can see.
+Reports from a target-state file show as unsigned. A restricted viewer sees
+consumers it may not read only as a count, and a conflict among the reports
+it can see.
 
 ## Resources a service consumes
 
@@ -279,19 +275,14 @@ and cost stay out.
 Each status also shows the provider's external reference for that environment,
 such as `databases/orders-production`, and links the resource to the consuming
 service. The adapter delivers the connection details as a ConfigMap or Secret.
-On Kubernetes, bind that object to the configuration in the consumer's
-service block, never on a Pacto resource by hand: `set_bindings` on
-`pacto_edit`, or on `pacto_block_plan` with kind `service` and `edit`,
-writes the block's `bindings.yaml`:
+On Kubernetes, bind that object to the configuration with `set_bindings` on
+the consumer's service block (`pacto_edit` or `pacto_block_plan`):
 
 ```json
 {"set_bindings": {"configurations": [{"configuration": "database", "kind": "Secret", "name": "orders-database"}]}}
 ```
 
-Publish the new revision. A version that ships a deploy artifact carries its
-Pacto resource with it; for a service with no deploy artifact, the promoter
-writes the Pacto resource of each environment from `bindings.yaml`.
-The operator checks that the object exists, never its values. An offering that
+Publish the new revision; its Pacto resource carries the binding. The operator checks that the object exists, never its values. An offering that
 gives no keys needs no binding: its report decides. See
 [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
 
