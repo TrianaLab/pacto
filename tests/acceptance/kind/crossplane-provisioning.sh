@@ -672,10 +672,11 @@ eventually 60 held "$APP_NS" "$PP" || fail "$PP was never held: $(field "$APP_NS
 kubectl -n "$APP_NS" get operation "$PP" -o json | jq -e '.status.plan.floor.human == true and (.status.plan.question | contains("production is production"))
   and (.status.plan.provision.changes | any(.action == "create" and .name == "payroll-database-production"))' >/dev/null \
   || fail "$PP does not ask a person because production is production: $(plan_of "$PP")"
-# carol_inbox — carol's pacto delivery inbox in $APP_NS, as JSON.
-carol_inbox() { reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery inbox -n "$APP_NS" --output-format json 2>&1; }
+# carol_inbox — carol's pacto delivery inbox in $APP_NS, as JSON; a warning
+# (carol reads no Argo CD Application) goes to stderr, out of the JSON.
+carol_inbox() { reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery inbox -n "$APP_NS" --output-format json 2>"$WORK/inbox.err"; }
 in_inbox() { carol_inbox | jq -e --arg op "$PP" '.held | any(.name == $op)' >/dev/null 2>&1; }
-eventually 60 in_inbox || fail "$PP is not in carol's pacto delivery inbox: $(carol_inbox | head -c 600)"
+eventually 60 in_inbox || fail "$PP is not in carol's pacto delivery inbox: $(carol_inbox | head -c 600) $(head -c 400 "$WORK/inbox.err")"
 no_xr() { held "$APP_NS" "$PP" && [ -z "$(xr payroll-database-production)" ]; }
 always 10 no_xr || fail "$PP left Held or the XR payroll-database-production was written: $(field "$APP_NS" "$PP" phase)"
 pass "$PP is Held for a person on autonomous payroll-production and waits in carol's inbox: $(field "$APP_NS" "$PP" question)"
