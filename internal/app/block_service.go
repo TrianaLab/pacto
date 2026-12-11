@@ -161,9 +161,7 @@ func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, e
 	if nc.Service.Version == "" {
 		files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"service", "version"}, firstVersion)
 	}
-	if nc.PactoVersion == "" {
-		files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"pactoVersion"}, contract.Current())
-	}
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
 	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }
 

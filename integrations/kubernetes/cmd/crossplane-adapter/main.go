@@ -32,8 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -139,14 +138,14 @@ func seedSettings(kube client.Reader, approvers string,
 	insecure []string) func(context.Context, string) (map[string]any, string, string, error) {
 	var policy func(context.Context) (core.ClassPolicy, error)
 	if ns, name, ok := strings.Cut(approvers, "/"); ok {
-		policy = member.ClassPolicyFrom(kube, types.NamespacedName{Namespace: ns, Name: name})
+		policy = settingsdecl.ClassPolicyFrom(kube, types.NamespacedName{Namespace: ns, Name: name})
 	}
 	opts := ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: insecure}
-	return settings.Seed(func(ctx context.Context, registry string) ([]byte, string, error) {
+	return settingsdecl.Seed(func(ctx context.Context, registry string) ([]byte, string, error) {
 		repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.SettingsRepository), opts)
 		if err != nil {
 			return nil, "", err
 		}
-		return settings.Newest(repo)(ctx)
+		return settingsdecl.Newest(repo)(ctx)
 	}, policy)
 }

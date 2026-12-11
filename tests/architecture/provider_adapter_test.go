@@ -17,6 +17,7 @@ var adapterOperatorPkgs = []string{
 	operatorRoot + "internal/crossplaneadapter",
 	operatorRoot + "internal/xrdoffering",
 	operatorRoot + "internal/installkey",
+	operatorRoot + "internal/settingsdecl",
 	operatorRoot + "cmd/crossplane-adapter",
 }
 

@@ -35,6 +35,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -261,11 +262,11 @@ func TestSettingsReconcilerWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Policy = func(context.Context) (core.ClassPolicy, error) { return core.ClassPolicy{}, errors.New("no policy") }
-	if _, _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no policy") {
+	if _, _, _, why := settingsdecl.Open(ctx, r.Policy, n.bundle, nil); !strings.Contains(why, "no policy") {
 		t.Fatal(why)
 	}
 	r.Policy = nil
-	if _, _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no approver signer") {
+	if _, _, _, why := settingsdecl.Open(ctx, r.Policy, n.bundle, nil); !strings.Contains(why, "no approver signer") {
 		t.Fatal(why)
 	}
 	rolls := fake.NewClientBuilder().WithObjects(operator()).WithInterceptorFuncs(interceptor.Funcs{
@@ -443,7 +444,7 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 			want  string
 		}{{true, "SettingNeedsPerson: only a person changes " + key}, {false, ""}} {
 			bundle := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: values, Agent: who.agent, OnBehalfOf: "ana"})
-			got, _, _, why := r.open(t.Context(), bundle, map[string]any{})
+			got, _, _, why := settingsdecl.Open(t.Context(), r.Policy, bundle, map[string]any{})
 			if (who.want == "") != (why == "") || !strings.HasPrefix(why, who.want) || (why == "") != (got != nil) {
 				t.Errorf("%s agent=%v: why %q values %v", key, who.agent, why, got)
 			}
@@ -570,7 +571,7 @@ func TestSeedTakesOnlyAVerifiedDeclaration(t *testing.T) {
 		{"no policy", person, "sha256:d", nil, false, "no approver signer"},
 	} {
 		var asked string
-		seed := Seed(func(_ context.Context, registry string) ([]byte, string, error) {
+		seed := settingsdecl.Seed(func(_ context.Context, registry string) ([]byte, string, error) {
 			asked = registry
 			return c.bundle, c.digest, nil
 		}, c.policy)
@@ -584,7 +585,7 @@ func TestSeedTakesOnlyAVerifiedDeclaration(t *testing.T) {
 			t.Errorf("%s: why %q, want %q", c.name, why, c.why)
 		}
 	}
-	if _, _, _, err := Seed(func(context.Context, string) ([]byte, string, error) { return nil, "", io.ErrUnexpectedEOF }, policy)(t.Context(), "r"); err == nil {
+	if _, _, _, err := settingsdecl.Seed(func(context.Context, string) ([]byte, string, error) { return nil, "", io.ErrUnexpectedEOF }, policy)(t.Context(), "r"); err == nil {
 		t.Error("a registry read failure is no error")
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
 )
 
 // The child Pacto installation composite, whose chart values the adapter
@@ -63,7 +63,7 @@ func (r *Runner) seedSettings(ctx context.Context, obj *unstructured.Unstructure
 	if ann == nil {
 		ann = map[string]string{}
 	}
-	ann[settings.DigestAnnotation] = digest
+	ann[settingsdecl.DigestAnnotation] = digest
 	obj.SetAnnotations(ann)
 	return "", nil
 }

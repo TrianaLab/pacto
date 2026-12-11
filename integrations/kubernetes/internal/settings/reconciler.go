@@ -22,7 +22,6 @@ package settings
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -34,18 +33,16 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
-	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -55,7 +52,7 @@ const (
 	ValuesKey = "values.yaml"
 	// DigestAnnotation names the applied declaration on the ConfigMap, and
 	// on the pod template the declaration the pods last rolled for.
-	DigestAnnotation = "pacto.trianalab.io/settings-digest"
+	DigestAnnotation = settingsdecl.DigestAnnotation
 	// StateAnnotation says what the newest declaration did: applied, or
 	// why it was not and which one stays.
 	StateAnnotation = "pacto.trianalab.io/settings-state"
@@ -136,7 +133,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	}
 	var was map[string]any
 	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
-	values, tag, changed, why := r.open(ctx, bundle, was)
+	values, tag, changed, why := settingsdecl.Open(ctx, r.Policy, bundle, was)
 	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]))
 	if why != "" {
 		r.write(ctx, deploy, cm, "refused "+digest+": "+why+keep)
@@ -156,63 +153,6 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// open verifies bundle under the approver signers, as an approver the
-// policy names, and decodes its values: the tag it was signed for, the keys
-// they change against was, or why the declaration is not applied. An agent's declaration (signed by
-// the approver it acts for) never changes a sensitive key.
-func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any) (map[string]any, string, []string, string) {
-	var policy core.ClassPolicy
-	var err error
-	if r.Policy != nil {
-		policy, err = r.Policy(ctx)
-	}
-	if err == nil && len(policy.Signers) == 0 {
-		err = errors.New("no approver signer is configured")
-	}
-	if err != nil {
-		return nil, "", nil, "the approver signers could not be read: " + err.Error()
-	}
-	d, err := Verified(bundle, "", policy)
-	var values map[string]any
-	if err == nil {
-		err = yaml.Unmarshal([]byte(d.Values), &values)
-	}
-	if err != nil {
-		return nil, "", nil, "it does not verify: " + err.Error()
-	}
-	changed := block.ChangedKeys(was, values)
-	if needs := block.Covered(block.SensitiveKeys(block.DocumentOf(block.KindSettings)), changed); len(needs) > 0 && d.Agent {
-		return nil, "", nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
-	}
-	return values, d.Tag, changed, ""
-}
-
-// Verified opens bundle as the declaration of kind ("" for the settings)
-// once a signer of policy signed it as an approver the policy names.
-func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.SettingsDeclaration, error) {
-	var who core.PublisherIdentity
-	d, err := core.OpenDeclaration(bundle, kind, func(b []byte) error {
-		var errs []error
-		for _, s := range policy.Signers {
-			id, _, err := signing.VerifyPerson(b, s.Issuer, s.TrustedRoot)
-			if err == nil {
-				who = id
-				return nil
-			}
-			errs = append(errs, err)
-		}
-		return errors.Join(errs...)
-	})
-	var source core.ClassSource
-	if err == nil {
-		_, source, err = core.ApproverIdentity(who.Issuer, who.Subject, policy)
-	}
-	if err == nil && source != core.ClassByUser {
-		err = errors.New(who.Subject + " is no approver the policy names")
-	}
-	return d, err
 }
 
 // older is why the declaration signed for tag is not applied after the one
@@ -331,43 +271,6 @@ func (r *Reconciler) apply(ctx context.Context, deploy *appsv1.Deployment, cm *c
 	return true
 }
 
-// Newest reads the newest settings-<n> declaration of repo: its bundle and
-// manifest digest, "" when the repository holds none.
-func Newest(repo *remote.Repository) func(context.Context) ([]byte, string, error) {
-	return NewestOf(repo, core.SettingsTagPrefix)
-}
-
-// NewestOf reads the newest <prefix><n> declaration in repo: its bundle
-// and manifest digest, "" when none is published.
-func NewestOf(repo *remote.Repository, prefix string) func(context.Context) ([]byte, string, error) {
-	return func(ctx context.Context) ([]byte, string, error) {
-		tags, err := ocireferrer.Tags(ctx, repo, prefix)
-		if ocireferrer.RepositoryNotFound(err) {
-			return nil, "", nil
-		}
-		tag, _ := core.NewestTag(tags, prefix)
-		if err != nil || tag == "" {
-			return nil, "", err
-		}
-		return FetchDeclaration(ctx, repo, tag)
-	}
-}
-
-// FetchDeclaration reads the declaration tag names in repo: its bundle and
-// manifest digest. A declaration signed for another tag (an older one, or
-// another document's, re-tagged) is refused: the signature the reader
-// checks next covers the tag it was published under.
-func FetchDeclaration(ctx context.Context, repo *remote.Repository, tag string) ([]byte, string, error) {
-	bundle, desc, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
-	if err == nil {
-		err = core.CheckDeclarationTag(bundle, tag)
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	return bundle, desc.Digest.String(), nil
-}
-
 // AppliedList is the string list at the dotted key of the values this
 // reconciler last applied to <deployment>-settings, and whether that
 // declaration sets it: a key it leaves unset, a ConfigMap that cannot be
@@ -399,25 +302,11 @@ func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, ke
 	return out, ok
 }
 
-// Seed reads the settings another installation starts with: the newest
-// declaration newest returns for its registry, verified under the approver
-// signers of policy as the reconciler verifies its own. It returns the
-// values and the declaration's digest, nil and "" when the registry holds
-// none, or why a published declaration is not taken (it does not verify,
-// or an agent set a sensitive key). The provider adapter seeds a child
-// installation's chart values with it.
-func Seed(newest func(ctx context.Context, registry string) ([]byte, string, error),
-	policy func(context.Context) (core.ClassPolicy, error)) func(context.Context, string) (map[string]any, string, string, error) {
-	r := &Reconciler{Policy: policy}
-	return func(ctx context.Context, registry string) (map[string]any, string, string, error) {
-		bundle, digest, err := newest(ctx, registry)
-		if err != nil || digest == "" {
-			return nil, "", "", err
-		}
-		values, _, _, why := r.open(ctx, bundle, nil)
-		if why != "" {
-			return nil, "", "the settings declaration " + digest + " in " + registry + " is not taken: " + why, nil
-		}
-		return values, digest, "", nil
-	}
-}
+// The declaration readers live in settingsdecl, which the Crossplane
+// provider adapter imports without the operator's internals.
+var (
+	Verified         = settingsdecl.Verified
+	Newest           = settingsdecl.Newest
+	NewestOf         = settingsdecl.NewestOf
+	FetchDeclaration = settingsdecl.FetchDeclaration
+)

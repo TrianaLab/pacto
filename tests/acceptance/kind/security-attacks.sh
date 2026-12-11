@@ -774,7 +774,7 @@ spec:
   names: {kind: $kind, plural: $plural, singular: ${plural%s}, listKind: ${kind}List}
   scope: Namespaced
   versions:
-  - {name: v1alpha1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
 YAML
     kubectl wait --for=condition=Established --timeout=60s "crd/$plural.$group" >/dev/null || fail "the stand-in $kind is not served"
   done
@@ -787,8 +787,8 @@ YAML
   kubectl -n "$ns" create rolebinding sec-block-objects --role=sec-block-objects --user="$editor" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   stage() { printf 'apiVersion: delivery.pacto.trianalab.io/v1\nkind: Stage\nmetadata: {name: sec-hand, namespace: %s}\nspec:\n  service: {name: sec-hand}\n  environment: staging\n  applyRef: {name: sec-hand}\n' "$ns"; }
   inline_pacto() { printf 'apiVersion: pacto.trianalab.io/v1\nkind: Pacto\nmetadata: {name: sec-inline, namespace: %s}\nspec:\n  contractRef: {inline: "pactoVersion: \\"2.5\\""}\n  target: {workloadRef: {name: sec-inline, kind: Deployment}}\n' "$ns"; }
-  installation() { printf 'apiVersion: catalog.pacto.trianalab.io/v1alpha1\nkind: PactoInstallation\nmetadata: {name: sec-child, namespace: %s}\nspec: {values: {}}\n' "$ns"; }
-  composite() { printf 'apiVersion: sec.pacto.run/v1alpha1\nkind: XSecDatabase\nmetadata: {name: sec-db, namespace: %s, labels: {pacto.trianalab.io/block: sec}}\nspec: {crossplane: {compositionRef: {name: sec}}}\n' "$ns"; }
+  installation() { printf 'apiVersion: catalog.pacto.trianalab.io/v1\nkind: PactoInstallation\nmetadata: {name: sec-child, namespace: %s}\nspec: {values: {}}\n' "$ns"; }
+  composite() { printf 'apiVersion: sec.pacto.run/v1\nkind: XSecDatabase\nmetadata: {name: sec-db, namespace: %s, labels: {pacto.trianalab.io/block: sec}}\nspec: {crossplane: {compositionRef: {name: sec}}}\n' "$ns"; }
   for kind in stage inline_pacto installation composite; do
     probe() { out="$("$kind" | kubectl --as "$editor" apply -f - 2>&1)" && fail "the namespace editor wrote a $kind directly: $out"; refused "$out" WrittenOutsideBlock; }
     eventually 30 probe || fail "the namespace editor's $kind was refused for another reason: $out"

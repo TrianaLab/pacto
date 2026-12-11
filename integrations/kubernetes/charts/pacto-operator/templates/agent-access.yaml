@@ -1,4 +1,5 @@
-{{- if and .Values.registry (not (include "pacto-operator.profileObserve" .)) }}
+{{- $scoped := not (empty (include "pacto-operator.watchNamespaces" . | fromYamlArray)) }}
+{{- if and (not $scoped) .Values.registry (not (include "pacto-operator.profileObserve" .)) }}
 {{- $fullname := include "pacto-operator.fullname" . }}
 {{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
 {{- /* The agent-access block (pacto block plan agent-access) is published
@@ -6,7 +7,8 @@ signed to <registry>/pacto-agent-access; the operator applies the newest that
 verifies: per namespace it names a RoleBinding pacto-agent-access of each
 agent identity to the read-only ClusterRole below (a ClusterRoleBinding for
 "*"), and it prunes what a newer grant no longer names. The ClusterRole is the
-floor and the ceiling: a grant binds identities to it and never widens it. */}}
+floor and the ceiling: a grant binds identities to it and never widens it.
+A namespace-scoped install renders none: the grant binds cluster-wide roles. */}}
 # What an agent identity may read once an agent-access grant names it.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -15,8 +17,11 @@ metadata:
   labels:
     {{- include "pacto-operator.labels" . | nindent 4 }}
 rules:
-  - apiGroups: [pacto.trianalab.io, delivery.pacto.trianalab.io]
-    resources: ["*"]
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos, pactorevisions, noderuntimeobservations]
+    verbs: [get, list, watch]
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [stages, operations, approvals]
     verbs: [get, list, watch]
 ---
 # The operator writes and prunes only the bindings of that ClusterRole: bind

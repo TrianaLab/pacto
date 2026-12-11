@@ -50,6 +50,10 @@ var ownObjectAppliers = map[string]string{
 	// producer declaration (producer.Manifests): a version carries none of it.
 	"integrations/kubernetes/internal/producerinstaller/runner.go": "the Crossplane packages the producer installer renders from verified producer declarations",
 	"integrations/kubernetes/internal/component/applier.go":        "the provider adapter's and the producer installer's own objects, each under its own field manager",
+	// Each renders its objects itself from a signed declaration published to
+	// OCI (block.AgentAccessBindings, the adoption step): a version carries none.
+	"integrations/kubernetes/internal/agentaccess/reconciler.go": "the agent identities' bindings the published agent-access grant declares",
+	"integrations/kubernetes/internal/adoptdecl/reconciler.go":   "the adoption annotations a published adoption declaration sets on an applier object",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production

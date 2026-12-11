@@ -111,7 +111,7 @@ type Runner struct {
 	// Pull reads an offering bundle by its digest reference.
 	Pull func(ctx context.Context, ref string) (*contract.Bundle, error)
 	// Settings reads the verified settings declaration a child Pacto
-	// installation starts with from its registry (settings.Seed): values
+	// installation starts with from its registry (settingsdecl.Seed): values
 	// and digest, nil and "" when none is published, or why one is refused.
 	// nil seeds nothing.
 	Settings func(ctx context.Context, registry string) (values map[string]any, digest, why string, err error)

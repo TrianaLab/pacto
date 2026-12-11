@@ -456,17 +456,32 @@
       },
       "gitops-argocd-sync": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/gitserver",
+          "tests/acceptance/kind/keylesssign"
         ],
         "paths": [
+          "tests/acceptance/kind/adoption-lib.sh",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-argocd-sync.sh"
+          "tests/acceptance/kind/fixtures/gitserver/**",
+          "tests/acceptance/kind/gitops-argocd-sync.sh",
+          "tests/acceptance/kind/gitserver/**",
+          "tests/acceptance/kind/keylesssign/**"
         ]
       },
       "gitops-flux": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/gitserver",
+          "tests/acceptance/kind/keylesssign"
+        ],
         "paths": [
+          "tests/acceptance/kind/adoption-lib.sh",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-flux.sh"
+          "tests/acceptance/kind/fixtures/gitserver/**",
+          "tests/acceptance/kind/gitops-flux.sh",
+          "tests/acceptance/kind/gitserver/**",
+          "tests/acceptance/kind/keylesssign/**"
         ]
       },
       "gitops-kargo": {

@@ -1407,10 +1407,10 @@ func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc 
 
 // addAgentAccess binds the agent identities the signed agent-access grant in <registry>/pacto-agent-access
 // names to the chart's read-only ClusterRole <deployment>-agent-read when --registry is set, the operator runs
-// inside the chart and writes (profile observe binds nothing). Each grant verifies under the approver signers
-// of --delivery-policy-configmap; without it none does, so nothing is bound.
+// inside the chart, writes and watches the whole cluster (profile observe and a namespace scope bind nothing).
+// Each grant verifies under the approver signers of --delivery-policy-configmap; without it none does.
 func addAgentAccess(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
-	if o.registry == "" || deployment == "" || o.readOnly() {
+	if o.registry == "" || deployment == "" || o.readOnly() || len(o.namespaces) > 0 {
 		return nil
 	}
 	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.AgentAccessRepository),

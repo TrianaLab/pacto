@@ -56,6 +56,7 @@ func TestAddAgentAccess(t *testing.T) {
 		"no registry":       {options{}, "pacto-operator"},
 		"outside the chart": {options{registry: "registry.example/acme"}, ""},
 		"profile observe":   {options{registry: "registry.example/acme", profiles: []string{"observe"}}, "pacto-operator"},
+		"namespace scope":   {options{registry: "registry.example/acme", namespaces: []string{"payments"}}, "pacto-operator"},
 	} {
 		mgr := newFakeManager()
 		if err := addAgentAccess(mgr, &tc.o, "pacto", tc.deployment, nil); err != nil || mgr.has(isAgentAccess) {
