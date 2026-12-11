@@ -2579,7 +2579,7 @@
   fix: "#648"
   tests:
     - 'pkg/delivery.TestDeclarationTagIsSigned'
-    - 'integrations/kubernetes/internal/settings.TestNewestRefusesARetaggedDeclaration'
+    - 'integrations/kubernetes/internal/settingsdecl.TestNewestRefusesARetaggedDeclaration'
     - 'integrations/kubernetes/internal/settings.TestSettingsReconcilerRollsOnRestartKey'
     - 'integrations/kubernetes/internal/delivery.TestOlderDeclarationsAreNeverRead'
     - 'internal/app.TestSettingsHistoryOfNothing'
