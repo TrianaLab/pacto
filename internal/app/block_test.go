@@ -804,13 +804,13 @@ func TestServiceScratchStart(t *testing.T) {
 	}
 	p, err := plan("payments", "team-payments")
 	if err != nil || p.Name != "payments" || !strings.HasPrefix(p.IntentDigest, "sha256:") ||
-		string(p.Declarations) != "pactoVersion: \""+contract.Current()+"\"\nservice:\n  {name: payments, version: 1.0.0, owner: {team: team-payments}}\n" {
+		string(p.Declarations) != "pactoVersion: \""+contract.Current()+"\"\nservice: {name: payments, version: 1.0.0, owner: {team: team-payments}}\n" {
 		t.Fatalf("%s %s %v", p.Declarations, p.IntentDigest, err)
 	}
 	if _, err := contract.Parse(strings.NewReader(string(p.Declarations))); err != nil {
 		t.Fatalf("the blank draft does not parse: %v", err)
 	}
-	if p, err := plan("payments", ""); err != nil || !strings.HasSuffix(string(p.Declarations), "service:\n  {name: payments, version: 1.0.0}\n") {
+	if p, err := plan("payments", ""); err != nil || !strings.HasSuffix(string(p.Declarations), "service: {name: payments, version: 1.0.0}\n") {
 		t.Fatalf("%s %v", p.Declarations, err)
 	}
 	for _, c := range [][2]string{{"", "team-payments"}, {"payments", "Team Payments"}} {

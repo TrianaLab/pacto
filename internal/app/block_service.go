@@ -182,6 +182,6 @@ func blankContract(c block.Change) (block.Plan, error) {
 	default:
 		fields += ", owner: {team: " + c.Owner + "}"
 	}
-	files := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"" + contract.Current() + "\"\nservice:\n  {" + fields + "}\n")}
+	files := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n")}
 	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }
