@@ -224,7 +224,7 @@ func TestDemoClusterListMatchesSources(t *testing.T) {
 // and in the fleet by those names, ap-dev is pending, hosts dev and is not.
 func checkDemoJoinList(t *testing.T, l delivery.ClusterJoinList, clusters map[string]string) {
 	t.Helper()
-	if l.Hub.UID != demoClusterID || clusters[demoClusterID] != "production" || !l.CanApprove || l.Completeness != fleet.CompletenessComplete {
+	if l.Hub.UID != demoClusterID || clusters[demoClusterID] != demoHubName || !l.CanApprove || l.Completeness != fleet.CompletenessComplete {
 		t.Errorf("hub = %+v, clusters = %v", l.Hub, clusters)
 	}
 	states := map[delivery.JoinState][]string{}
@@ -272,7 +272,7 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 		}
 	}
 	for _, tg := range snap.Targets {
-		if tg.Cluster == demoClusterID && (tg.ClusterName != "production" || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
+		if tg.Cluster == demoClusterID && (tg.ClusterName != demoHubName || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
 			t.Errorf("%s: name %q source %q, want the hub", tg.Key, tg.ClusterName, tg.ClusterNameSource)
 		}
 		if tg.Cluster != demoClusterID && hub[tg.Scope] {

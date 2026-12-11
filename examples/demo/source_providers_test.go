@@ -39,7 +39,7 @@ func TestDemoProviderRows(t *testing.T) {
 	}
 	rows := map[string]fleet.Provider{}
 	for _, p := range reported {
-		if p.Cluster != "production" || p.Status != fleet.SourceAvailable {
+		if p.Cluster != demoHubName || p.Status != fleet.SourceAvailable {
 			t.Errorf("row %s/%s: cluster %q status %q", p.Source, p.ID, p.Cluster, p.Status)
 		}
 		rows[p.Source+"/"+p.ID] = p

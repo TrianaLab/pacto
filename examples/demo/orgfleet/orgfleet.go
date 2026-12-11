@@ -116,8 +116,11 @@ func Services() []Service {
 			switch n {
 			case "payments-reconciler", "payments-worker", "media-transcoder", "sms-gateway":
 				s.Failing = true
-			case "payments-batch", "chargebacks-service":
+			case "payments-batch":
 				s.BelowMin = true
+			case "chargebacks-service":
+				// the seed spec's change waiting at prod on readiness: 1.3.0, the next version, scores 50 of 80
+				s.BelowMin, s.Minor = true, 2
 			case "payments-webhooks":
 				s.OutOfRange = true
 			}

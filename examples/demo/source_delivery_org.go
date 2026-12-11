@@ -120,15 +120,14 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 			w.done(s, story.Test, 1, now.Add(-95*time.Minute+time.Duration(k)*8*time.Minute))
 		}
 	}
-	// Held for a person: four for team payments, which alice answers for
-	// (three placements and a rollback she approves), and one for team
+	// Held for a person: three for team payments, which alice answers for
+	// (two placements and a rollback she approves), and one for team
 	// search, which she does not. Home lists the newest
 	// three: search-query's, the newest of alice's and audit-log's new signer
 	// (a trust raise she approves, source_delivery_trust.go).
 	w.heldAs(delivery.TypeRollback, svcs[3], story.Prod, -1, now.Add(-200*time.Minute), "payments-worker fails its runtime checks in prod since its last change. Roll it back to 1.%d.0?")
 	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
 	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
-	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 changes only its version since the release prod runs. Promote it to prod?")
 	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
 	// An agent's break-glass on payments-worker in prod, approved by alice
 	// 20 minutes ago for an hour: Settings lists it among the open grants.
@@ -175,7 +174,46 @@ func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
 		st.Status.Pointer, st.Status.Verified, st.Status.Offered = rev.Digest, []string{rev.Digest}, []string{rev.Digest}
 		d.stages = append(d.stages, st)
 	}
+	d.flagshipWaits(rev, now)
 }
+
+// flagshipNextVersion is the payments-service version that waits at prod.
+const flagshipNextVersion = "2.2.0"
+
+// flagshipWaits is the seed spec's decision (seed_spec_test.go): payments-service
+// 2.2.0 verified in test, and its promote into prod waits for a person of team
+// payments-leads. 2.2.0 is 2.1.3's contract at the next version, built in memory
+// and never published, like the organization's revisions.
+func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
+	const svc = "payments-service"
+	c := *cur.Bundle.Contract
+	c.Service.Version = flagshipNextVersion
+	b := *cur.Bundle
+	b.Contract = &c
+	dg := recordID("artifact " + svc + " " + flagshipNextVersion)
+	next := delivery.Revision{Digest: dg, ContractRef: demoRegistry + svc + "@" + dg, Bundle: &b}
+	d.locked[dg] = next
+	test := d.stage(story.Test, svc)
+	test.Status.Pointer, test.Status.Verified, test.Status.Offered = dg, []string{cur.Digest, dg}, []string{cur.Digest, dg}
+	prod := d.stage(story.Prod, svc)
+	typ, _ := delivery.TypeByID(delivery.TypePromote)
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Params: delivery.Params{From: cur.Digest, To: dg}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, prod.Spec)
+	at := now.Add(-25 * time.Minute)
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Prod, Name: svc + "-" + path.Base(typ.ID) + "-" + dg[7:17], UID: "op-flagship-" + dg[7:23], CreationTimestamp: stamp(at)}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + flagshipNextVersion},
+		delivery.ReadinessVerdict(&c, now)}
+	q := svc + " " + flagshipNextVersion + " passed test and every caller accepts it. Promote it to prod?"
+	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest, Verdicts: o.Status.Verdicts,
+		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{flagshipApprovers}}}
+	o.Status.Plan, o.Status.Phase, o.Status.Question = &p, delivery.PhaseHeld, q
+	o.Status.Times.Admitted, o.Status.Times.Held = stamp(at), stamp(at)
+	d.ops = append(d.ops, o)
+}
+
+// flagshipApprovers is the team whose person approves payments-service into prod.
+const flagshipApprovers = "payments-leads"
 
 // stage is the Stage of s in env.
 func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
@@ -314,7 +352,8 @@ func (w *orgWorld) tick(now time.Time) {
 		if prod < test {
 			env, m = story.Prod, test
 		}
-		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen {
+		// a service below its readiness minimum never moves into prod: chargebacks-service 1.3.0 waits there (seed spec)
+		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen || env == story.Prod && s.BelowMin {
 			continue
 		}
 		w.admit(s, env, m, now)

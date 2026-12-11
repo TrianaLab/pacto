@@ -59,6 +59,10 @@ func demoNow() time.Time { return demoClock }
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
 
+// demoHubName is the hub cluster's name, from its kubeconfig context: no
+// environment shares it (the seed spec, seed_spec_test.go).
+const demoHubName = "hub-eu-west"
+
 // demoInstallationConfig is the dashboard's InstallationConfig: the demo
 // operator's Installation block from an available detection; cluster
 // demoObserveCluster is the second demo cluster, which runs profile observe.
@@ -118,7 +122,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	attestDemoRevision(col)
 	// invoices is a person's declaration of a running workload: it replaces
 	// the inferred invoices Deployment the cluster below reports.
-	prodCluster := &fleet.Cluster{ID: prodClusterID, Name: "production", NameSource: fleet.ClusterNameFromContext}
+	prodCluster := &fleet.Cluster{ID: prodClusterID, Name: demoHubName, NameSource: fleet.ClusterNameFromContext}
 	handover, handoverBundle, handedOver := demoHandover(demoNow(), prodCluster.ID)
 	col.Revisions = append(col.Revisions, handover)
 	byRef[handover.ResolvedRef] = handoverBundle

@@ -1213,7 +1213,7 @@ routes:
       - Add a cluster
       - What Pacto found at install
       - Connect it
-      - productioncontrol plane
+      - hub-eu-westcontrol plane
   - id: sources-connect
     dashboard: '#/sources?connect=1'
     landmarks:
@@ -1255,7 +1255,7 @@ routes:
       - Add a cluster
       - What Pacto found at install
       - Connect it
-      - productioncontrol plane
+      - hub-eu-westcontrol plane
   - id: source
     dashboard: '#/sources/k8s-production-mesh'
     landmarks:

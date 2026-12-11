@@ -189,7 +189,7 @@ func demoOfferingRow() fleet.Provider {
 	recorded, _ := demoOfferingTimes()
 	row, _ := fleet.ProducerRow(fleet.ProducerFacts{Producer: demoOfferingProducer, Repository: demoOfferingRepository,
 		Read: 2, NewestContribution: &recorded}, demoNow(), demoFreshness)
-	row.Cluster, row.ClusterID = "production", prodClusterID
+	row.Cluster, row.ClusterID = demoHubName, prodClusterID
 	return row
 }
 

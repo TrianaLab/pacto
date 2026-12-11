@@ -1140,8 +1140,8 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 
 func TestSessionGroupsNameTheTeam(t *testing.T) {
 	got := sessionGroups(story.Alice.Groups)
-	if !slices.Equal(got, []string{"team-payments", "payments"}) {
-		t.Fatalf("alice's session groups = %v, want team-payments and payments", got)
+	if !slices.Equal(got, []string{"team-payments", "team-payments-leads", "payments", "payments-leads"}) {
+		t.Fatalf("alice's session groups = %v, want team-payments, team-payments-leads, payments and payments-leads", got)
 	}
 	if got := sessionGroups(story.PayAgent.Groups); len(got) != 0 {
 		t.Fatalf("pay-agent's session groups = %v, want none", got)
@@ -1450,16 +1450,17 @@ func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
 }
 
 // TestDemoFlagshipStages: payments-service runs through Stages in test and
-// prod, each reading 2.1.3 from the narrative's bundle, and prod's Stage
-// judges each release, so the service's ladder has a gate into production.
+// prod: prod runs 2.1.3 from the narrative's bundle and test the 2.2.0 that
+// waits at prod (the seed spec), and prod's Stage judges each release, so the
+// service's ladder has a gate into production.
 func TestDemoFlagshipStages(t *testing.T) {
 	src, _ := demoNarrativeFleet(t)
 	d, h := demoServer(t)
 	d.flagship(src, time.Now())
 	rows := environments(t, h, "payments-service")
-	for _, env := range []string{story.Test, story.Prod} {
-		if r := rowOf(t, rows, env, "payments-service"); r.Version != "2.1.3" {
-			t.Errorf("%s version = %q, want 2.1.3", env, r.Version)
+	for env, want := range map[string]string{story.Test: flagshipNextVersion, story.Prod: "2.1.3"} {
+		if r := rowOf(t, rows, env, "payments-service"); r.Version != want {
+			t.Errorf("%s version = %q, want %s", env, r.Version, want)
 		}
 	}
 	if st := d.stage(story.Prod, "payments-service"); st.Spec.Gates.Verify.Window == "" {

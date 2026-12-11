@@ -31,7 +31,7 @@ func TestDemoManagedOutsideContract(t *testing.T) {
 		t.Fatalf("orders-db resources = %+v, want one", rs)
 	}
 	r := rs[0]
-	if r.Source != "crossplane" || r.Type != "rds.aws.upbound.io/Instance" || r.ClusterName != "production" || r.Engine != "postgres 16" ||
+	if r.Source != "crossplane" || r.Type != "rds.aws.upbound.io/Instance" || r.ClusterName != demoHubName || r.Engine != "postgres 16" ||
 		r.Contract != fleet.ContractOutside || r.Offering != nil || r.Provenance != fleet.ProvenanceInferred || r.ObservedAt == nil {
 		t.Errorf("orders-db resource = %+v, want an inferred Crossplane object outside the contract", r)
 	}

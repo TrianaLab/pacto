@@ -200,7 +200,7 @@ usecases:
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
     routes: [sources, sources-connect, cluster]
-    actions: [Add a cluster, What Pacto found at install, productioncontrol plane]
+    actions: [Add a cluster, What Pacto found at install, hub-eu-westcontrol plane]
     ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_cluster_list, pacto_fleet_clusters]

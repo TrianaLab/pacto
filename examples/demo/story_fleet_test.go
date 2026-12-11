@@ -88,7 +88,7 @@ func TestStoryFleetCompletenessPartial(t *testing.T) {
 				t.Errorf("cluster %s status %s, want unavailable", c.Name, c.Status)
 			}
 		case storyEUClusterID:
-			if c.Status != fleet.SourceAvailable || c.Name != "prod-eu" {
+			if c.Status != fleet.SourceAvailable || c.Name != "eu-central" {
 				t.Errorf("cluster %s status %s, want prod-eu available", c.Name, c.Status)
 			}
 		}

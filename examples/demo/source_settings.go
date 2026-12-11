@@ -130,7 +130,7 @@ const demoPlatformMapDoc = `environments:
 - name: test
   offerings: [postgresql, redis, messaging, objectstore]
 - name: prod
-  upstreams: [test, edge-cluster-staging]
+  upstreams: [test, staging]
   offerings: [postgresql, redis, messaging, objectstore]
 - name: prod-eu
   upstreams: [test]
@@ -138,27 +138,27 @@ const demoPlatformMapDoc = `environments:
 - name: prod-us
   upstreams: [prod-eu]
   offerings: [postgresql]
-- name: edge-cluster-staging
+- name: staging
   offerings: [redis]
 ladders:
-- name: test-prod
+- name: main
   path: [test, prod]
   gates:
     test>prod: [check, impact, readiness, vuln, person, rollout]
-- name: test-prod-eu
+- name: eu
   path: [test, prod-eu]
-- name: test-prod-eu-prod-us
+- name: eu-us
   path: [test, prod-eu, prod-us]
-- name: edge-cluster-staging-prod
-  path: [edge-cluster-staging, prod]
+- name: edge
+  path: [staging, prod]
 assignments:
-- ladder: test-prod
+- ladder: main
   default: true
-- ladder: test-prod-eu
-  domain: payments
-- ladder: test-prod-eu-prod-us
-  team: payments
-- ladder: edge-cluster-staging-prod
+- ladder: eu
+  domain: loyalty
+- ladder: eu-us
+  team: growth-team
+- ladder: edge
   label: tier=edge
 `
 

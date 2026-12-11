@@ -26,7 +26,7 @@ import (
 // (each producer per member, its cloud identity and the policy generated
 // from the offerings that use it) and /api/block/get on the offering (its
 // producer per environment). Two producer declarations sit on the hub's
-// registry: cloudnative-pg installs on the hub (production) and is
+// registry: cloudnative-pg installs on the hub (hub-eu-west) and is
 // installed there; provider-aws installs on the hub and eu-prod, runs under
 // an IRSA role on each and is missing on eu-prod. postgresql names
 // cloudnative-pg for test and provider-aws for prod. The registry lives in
@@ -52,11 +52,11 @@ func demoProducerBlock(name, version, doc string) block.Block {
 func demoProducerBlocks() []block.Block {
 	return []block.Block{
 		demoProducerBlock("cloudnative-pg", "0.23.0", "kind: Producer\nname: cloudnative-pg\nversion: 0.23.0\nspec:\n  type: chart\n"+
-			"  package: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@"+makerDigest("cloudnative-pg 0.23.0")+"\n  install:\n    - member: production\n"),
+			"  package: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@"+makerDigest("cloudnative-pg 0.23.0")+"\n  install:\n    - member: "+demoHubName+"\n"),
 		demoProducerBlock("provider-aws", "1.14.0", "kind: Producer\nname: provider-aws\nversion: 1.14.0\nspec:\n  type: provider\n"+
-			"  package: xpkg.upbound.io/upbound/provider-aws@"+makerDigest("provider-aws 1.14.0")+"\n  install:\n    - member: production\n    - member: eu-prod\n"+
+			"  package: xpkg.upbound.io/upbound/provider-aws@"+makerDigest("provider-aws 1.14.0")+"\n  install:\n    - member: "+demoHubName+"\n    - member: eu-prod\n"+
 			"  identity:\n"+
-			"    - {member: production, cloud: aws, source: IRSA, principal: \"arn:aws:iam::123456789012:role/pacto-provider-aws-production\"}\n"+
+			"    - {member: "+demoHubName+", cloud: aws, source: IRSA, principal: \"arn:aws:iam::123456789012:role/pacto-provider-aws-"+demoHubName+"\"}\n"+
 			"    - {member: eu-prod, cloud: aws, source: IRSA, principal: \"arn:aws:iam::210987654321:role/pacto-provider-aws-eu-prod\"}\n"),
 	}
 }
@@ -127,7 +127,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 	held := func(name, version string) block.InstalledProducer {
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
-	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
+	inventory := map[string][]block.InstalledProducer{demoHubName: {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
 	svc := demoServicePlanner{q, byRef}
 	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
 		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},

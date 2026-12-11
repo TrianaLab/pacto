@@ -24,8 +24,8 @@ const (
 // workload runs in a namespace named after it, which the hub never uses, so
 // every 3-part target href still names one target.
 func storySources(src *EmbedSource) []fleet.Source {
-	eu := &fleet.Cluster{ID: storyEUClusterID, Name: "prod-eu", NameSource: fleet.ClusterNameFromContext}
-	us := &fleet.Cluster{ID: storyUSClusterID, Name: "prod-us", NameSource: fleet.ClusterNameFromContext}
+	eu := &fleet.Cluster{ID: storyEUClusterID, Name: "eu-central", NameSource: fleet.ClusterNameFromContext}
+	us := &fleet.Cluster{ID: storyUSClusterID, Name: "us-east", NameSource: fleet.ClusterNameFromContext}
 	seen := demoNow().Add(-3 * time.Minute)
 	target := func(svc, version string) fleet.RawTarget {
 		digest := demoDigest(src, svc, version)
@@ -45,6 +45,6 @@ func storySources(src *EmbedSource) []fleet.Source {
 			target("ledger-sync", "2.3.0")}}),
 		fleet.NewMemorySource("otel-prod-us", fleet.SourceKindTraces, &fleet.Collection{State: &fleet.SourceState{
 			Status: fleet.SourceUnavailable, Cluster: us,
-			Error: &fleet.SourceError{Code: fleet.LimitationSourceUnavailable, Message: "the trace collector in prod-us is unreachable"}}}),
+			Error: &fleet.SourceError{Code: fleet.LimitationSourceUnavailable, Message: "the trace collector in us-east is unreachable"}}}),
 	}
 }

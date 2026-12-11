@@ -121,7 +121,7 @@ func demoPreviewProvisioning(preview, vcluster fleet.RawRevision) fleet.RawProvi
 // 1.3.0 in pr-482.
 func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fleet.Source {
 	at := demoNow().Add(-3 * time.Minute)
-	cl := &fleet.Cluster{ID: demoPreviewClusterUID, Name: demoPreviewEnv, NameSource: fleet.ClusterNameFromApproval,
+	cl := &fleet.Cluster{ID: demoPreviewClusterUID, Name: "vc-" + demoPreviewEnv, NameSource: fleet.ClusterNameFromApproval,
 		ProducedBy: &fleet.EnvironmentRef{Name: demoPreviewEnv, Offering: vcluster.Bundle.Contract.Service.Offering, Revision: vcluster.Digest}}
 	target := func(scope, service, digest string) fleet.RawTarget {
 		return fleet.RawTarget{Scope: scope, Kind: "Deployment", Name: service, Service: service, Digest: digest,
@@ -129,7 +129,7 @@ func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fl
 			Labels: map[string]string{fleet.TargetEnvironmentLabel: demoPreviewEnv, "app.kubernetes.io/name": service}}
 	}
 	st := &fleet.SourceState{Status: fleet.SourceAvailable, Ref: demoTargetsRepository + "@sha256:" + vcluster.Digest[len("sha256:"):],
-		Signer: "member:" + demoPreviewEnv, Cluster: cl, LastSuccessfulSync: &at}
+		Signer: "member:" + cl.Name, Cluster: cl, LastSuccessfulSync: &at}
 	return fleet.NewMemorySource("targets-"+demoPreviewClusterUID, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, State: st,
 		Targets: []fleet.RawTarget{target("pr-482-checkout", "checkout-web", preview.Digest),
 			target("pr-482-catalog", "catalog-service", demoDigest(src, "catalog-service", "1.3.0"))}})

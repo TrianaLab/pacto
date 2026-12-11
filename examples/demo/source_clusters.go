@@ -214,7 +214,7 @@ func (d *demoDelivery) ApproveCluster(_ context.Context, uid, keyID, name string
 // the Data sources page shows on the hub, with the candidate clusters matched
 // by the UID they state.
 func demoClusterJoins() delivery.ClusterJoinList {
-	l := delivery.ClusterJoinList{Hub: delivery.ClusterRef{UID: prodClusterID, Name: "production"}, Repository: demoTargetsRepository,
+	l := delivery.ClusterJoinList{Hub: delivery.ClusterRef{UID: prodClusterID, Name: demoHubName}, Repository: demoTargetsRepository,
 		AsOf: demoNow().Format(time.RFC3339), Completeness: fleet.CompletenessComplete, CanApprove: true}
 	for _, m := range demoMembers() {
 		pub, keyID := demoMemberKey(m)
