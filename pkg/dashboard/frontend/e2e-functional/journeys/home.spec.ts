@@ -274,7 +274,7 @@ test.describe('UC-SEARCH', () => {
 
 test.describe('UC-CHECK-CHANGE', () => {
   test('[UC-CHECK-CHANGE] happy: checking a change shows who it breaks, with verdicts', async ({ page }) => {
-    await open(page, '#/services/payments-service/changes');
+    await open(page, '#/services/payments-service/changes?compare=2.1.2..2.1.3');
     await expect(view(page)).toContainText(/Who does .* break/);
     const r = await api(page, 'POST', '/api/fleet/impact', { serviceKey: 'service:payments-service' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeLessThan(500);

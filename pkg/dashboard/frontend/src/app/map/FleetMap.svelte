@@ -334,7 +334,8 @@
   });
 
   // f toggles full screen unless the reader is typing; full screen keeps the query and the focus
-  const fsHash = () => { const qs = new URLSearchParams(location.hash.split('?')[1] ?? ''); if (S && !fs) qs.set('focus', S.name); if (fs) qs.delete('full'); else qs.set('full', '1'); const s = qs.toString(); return '#/' + (s ? '?' + s : ''); };
+  // a service page's Full screen opens Home's, focused on the service, without the page's own query
+  const fsHash = () => { const qs = new URLSearchParams(svc ? '' : location.hash.split('?')[1] ?? ''); if (S && !fs) qs.set('focus', S.name); if (fs) qs.delete('full'); else qs.set('full', '1'); const s = qs.toString(); return '#/' + (s ? '?' + s : ''); };
   const toggleFs = () => (location.hash = fsHash());
   const keys = (e: KeyboardEvent) => {
     if (document.querySelector('.drill, [role=dialog][aria-modal=true]')) return;
@@ -373,8 +374,9 @@
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
-<div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
-  <MeQueueHTML {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S && !svc ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />
+<!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
+<div class="mapwrap fleet-view" class:has-q={!svc} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
+  {#if !svc}<MeQueueHTML {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}
@@ -397,7 +399,7 @@
         <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
       {/if}
     {/if}
-    {#if S}<IsoStage cls="iso-fleet" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}{#if !svc}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/if}{/snippet}</IsoStage>
+    {#if S}<IsoStage cls="iso-fleet" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>

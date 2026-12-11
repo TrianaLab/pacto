@@ -7,9 +7,10 @@
   // strip4(): one truth per entity, four named dimensions (contract valid, runtime conforms, dependencies
   // fit, health) and the headline, the worst dimension with its reason. A glyph that is not fine opens its drill.
   import { G } from './kit.ts';
-  let { name, status }: { name: string; status: Status | null } = $props();
+  // headline: false where the page header already says the verdict in one sentence (the service page)
+  let { name, status, headline = true }: { name: string; status: Status | null; headline?: boolean } = $props();
   const DIMN: Record<string, string> = { contract: 'Contract valid', runtime: 'Runtime conforms', deps: 'Dependencies fit', health: 'Health' };
   const WORD: Record<string, string> = { ok: 'yes', err: 'no', warn: 'warnings', unknown: 'unknown' };
 </script>
 
-{#if status}<div class="strip4" role="group" aria-label="Status of {name}">{#each ['contract', 'runtime', 'deps', 'health'] as const as k (k)}{@const x = status.dims[k]}<span class="s4 s4-{x.s}" title={x.r}><span class="g g-{x.s}" data-drill={x.s !== 'ok' ? x.pk || `checks:${name}:${k}` : undefined} data-reason={x.s !== 'ok' ? DIMN[k] + ': ' + x.r : undefined} aria-hidden={x.s !== 'ok' ? undefined : 'true'}>{G[x.s]}</span><span class="s4n">{DIMN[k]}</span><span class="s4w">{WORD[x.s]}</span></span>{/each}</div><p class="headline hl-{status.worst}">{#if status.wd}<span class="g g-{status.worst}" data-drill={status.dims[status.wd as 'contract'].pk || `checks:${name}:${status.wd}`} data-reason={status.headline}>{G[status.worst]}</span>{:else}<span class="g g-ok" aria-hidden="true">✓</span>{/if}{' ' + status.headline}</p>{/if}
+{#if status}<div class="strip4" role="group" aria-label="Status of {name}">{#each ['contract', 'runtime', 'deps', 'health'] as const as k (k)}{@const x = status.dims[k]}<span class="s4 s4-{x.s}" title={x.r}><span class="g g-{x.s}" data-drill={x.s !== 'ok' ? x.pk || `checks:${name}:${k}` : undefined} data-reason={x.s !== 'ok' ? DIMN[k] + ': ' + x.r : undefined} aria-hidden={x.s !== 'ok' ? undefined : 'true'}>{G[x.s]}</span><span class="s4n">{DIMN[k]}</span><span class="s4w">{WORD[x.s]}</span></span>{/each}</div>{#if headline}<p class="headline hl-{status.worst}">{#if status.wd}<span class="g g-{status.worst}" data-drill={status.dims[status.wd as 'contract'].pk || `checks:${name}:${status.wd}`} data-reason={status.headline}>{G[status.worst]}</span>{:else}<span class="g g-ok" aria-hidden="true">✓</span>{/if}{' ' + status.headline}</p>{/if}{/if}

@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
@@ -68,6 +68,17 @@ describe('the entity data', () => {
     // a dimension the server does not report is unknown, never fine
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
   });
+  it('a dependency error turns Dependencies red: a finding the page lists never reads Can\'t tell or fine on the strip', () => {
+    const s = withFindings(statusOf(es as never), [{ dim: 'deps', sev: 'err', text: 'payments-service accepts postgresql ^16.0.0, which excludes 17.0.0', pk: 'range:payments-service' }])!;
+    expect(s.dims.deps).toEqual({ s: 'err', r: 'payments-service accepts postgresql ^16.0.0, which excludes 17.0.0', pk: 'range:payments-service' });
+    expect([s.wd, s.worst]).toEqual(['deps', 'err']);
+    // a weaker finding never softens a worse dimension, and a finding of no dimension changes nothing
+    expect(withFindings(s, [{ dim: 'deps', sev: 'warn', text: 'x', pk: 'p' }, { dim: 'owner', sev: 'err', text: 'y', pk: 'q' }])).toEqual(s);
+    expect(withFindings(null, [])).toBeNull();
+    // a lifecycle finding that names a provider is about the dependency
+    const succ = { service: 'payments-service', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', reason: 'payments-service accepts postgresql ^16.0.0, which excludes its successor 17.0.0', provider: { kind: 'service', key: 'postgresql', label: 'postgresql' }, entity: { kind: 'service', key: 'payments-service', label: 'payments-service' } };
+    expect(toProblem(succ as never).dim).toBe('deps');
+  });
 
   it('resolves a name in the address by label, by key or by an inferred workload key\'s last step', () => {
     const list = [{ kind: 'service', key: 'payments-service', label: 'payments-service' }, { kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing' }, { kind: 'service', key: 'payments-service-v2', label: 'payments-service-v2' }];
@@ -107,7 +118,9 @@ describe('the entity pages', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('payments-service');
-    expect(text('.headline')).toContain(m.status!.headline);
+    // the verdict sentence is the header's; the strip under it carries the four dimensions only
+    expect(text('.ph-verdict')).toContain(m.status!.headline);
+    expect(document.querySelector('.headline')).toBeNull();
     expect(text('figure .fa, figure details p.fa')).toContain(m.status!.headline);
     expect(text('.plist .k a')).toBe('payments-service');
     expect(text('.plist')).toContain('Namespace prod on production');
@@ -154,8 +167,9 @@ describe('the entity pages', () => {
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
-    // the ladder comes before the status strip: near the top
-    expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('.strip, .strip4, .headline')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Where it runs comes before the drawing and More details: near the top
+    expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('#svc-map')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text('#s-lad')).toContain('Where it runs');
     const where = [...document.querySelectorAll<HTMLAnchorElement>('#s-where a.aggb:is([href^="#/targets"], [href^="#/stages"])')].map((a) => [a.textContent!.replace(/\s+/g, ' ').trim().split(' 1')[0], a.getAttribute('href')]);
     expect(where).toEqual([['Environment qa on cluster production', `#/targets/${UID}/qa/Deployment/payments-service`], ['Stage production on cluster production', '#/stages/payments-service/production']]);
     expect(document.querySelector('.plist a[href="#/stages/payments-service/production"]')).not.toBeNull();
@@ -301,27 +315,34 @@ describe('the entity pages', () => {
     expect(text('#s-where')).toContain('partial: namespace shop: forbidden, so a missing Stage is unknown');
   });
 
-  it('service: Operations never pretend to run; an operation without a write path says when it arrives', () => {
+  it('service: operations live on each Stage page, never on the service; an unread cost is Unknown, never 0', () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
-    expect([...document.querySelectorAll('.ops [data-op]')].map((b) => b.textContent)).toEqual(['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
-    (document.querySelector('[data-op^="restart|"]') as HTMLButtonElement).click();
-    flushSync();
-    expect(ui.dialog?.kind).toBe('custom');
-    // with no cost read the figure is Unknown, never 0
-    expect(text('.cost-sec .r')).toBe('?Unknown');
+    expect(document.querySelector('.ops, [data-op]')).toBeNull();
+    // no fleet list on a service route: its drawing carries no to do list of its own
+    expect(document.querySelector('#me-queue')).toBeNull();
     // no revision read: the Environments fold stays out rather than claiming none
     expect(document.querySelector('#s-envs')).toBeNull();
-    ui.dialog = null;
+    // the tabs are Overview | Changes | History | Cost, Overview current
+    expect([...document.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['Overview', '#/services/payments-service', 'page'], ['Changes', '#/services/payments-service/changes', null], ['History', '#/services/payments-service?tab=history', null], ['Cost', '#/services/payments-service?tab=cost', null]]);
+    unmount(app); app = undefined; document.body.innerHTML = '';
+    history.replaceState(null, '', '#/services/payments-service?tab=cost');
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('.cost-sec .r')).toBe('?Unknown');
+    expect(text('.crumb')).toBe('Home›payments-service›Cost');
+    history.replaceState(null, '', '#/');
   });
 
   it('service: the cost section reads the OpenCost row that names the service, in the currency its source reports', () => {
     const m0 = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     const cost = { by: 'service', window: '30d', completeness: 'complete', managed: 'unknown', total: 1, meta: { asOf: '2026-12-01T10:00:00Z' }, sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }],
       items: [{ key: 'service:registry.example/' + m0.name, amounts: [{ amount: 1716, currency: 'EUR' }] }] };
+    history.replaceState(null, '', '#/services/payments-service?tab=cost');
     app = mount(ViewService, { target: document.body, props: { m: { ...m0, cost: cost as never } } });
     flushSync();
+    history.replaceState(null, '', '#/');
     expect(text('.cost-sec .r')).toMatch(/^EUR\s1,716$/);
     expect(text('.cost-sec .s')).toContain('from OpenCost on eu-prod');
   });
@@ -348,9 +369,10 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(9);
-    // Declare it is a header action, never the primary (the header has none, so it carries no second Agent
-    // prompt); a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
-    expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn:not(.primary)')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
+    // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
+    // range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
+    const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
+    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/services/legacy-billing?declare=1']);
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
     expect(document.querySelector('.actions .btn.primary')!.hasAttribute('title')).toBe(false);
   });
@@ -374,6 +396,15 @@ describe('the entity pages', () => {
     expect(text('.ph .tag.dash')).toBe('Unclaimed');
     expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+  it('external: says Pacto cannot check it yet and offers no operation or retirement, owned or not', () => {
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', sources: [], change: null, code };
+    app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
+    flushSync();
+    expect(text('.ph-verdict')).toBe("Pacto can't check this yet: no contract validation, no runtime signal.");
+    expect(document.body.textContent).not.toContain('every dimension checks out');
+    expect(document.querySelector('.ops, [data-op], [data-del]')).toBeNull();
+    expect([...document.querySelectorAll('button, a.btn, a.ovm-i')].map((b) => b.textContent!).filter((b) => /Retire|Deprecate|Restart|Roll back/.test(b))).toEqual([]);
   });
 
   it('person: teams and decisions only from the answer', () => {
@@ -474,18 +505,26 @@ describe('the frame on every entity page', () => {
     });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
-    expect(heads().slice(0, 3)).toEqual(['Infrastructure 2 claims', 'What Pacto did for you last 24 hours', 'Needs attention 1']);
-    expect(text('#svc-infra')).toContain('phase unknown'); // a phase no provider reported is never ready
-    expect(heads()).toContain('Audit log about payments-service');
-    expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
+    // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
+    expect(heads().slice(0, 3)).toEqual(['To do', 'Uses 3', 'Is called by 1']);
+    expect(heads()).toEqual(expect.arrayContaining(['What Pacto did for you last 24 hours', 'All findings 1']));
+    expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent)).toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio", "fraud-service?Can't tellaccepts ^1.0.0"]);
     // what runs, read from one target, and the Stage history of each environment it is delivered to
     expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
     expect(text('#s-rt')).toContain('replicas3');
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Request an offering', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
+    for (const a of ['Request a resource', 'View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
+    // History: the Audit log about it
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    history.replaceState(null, '', '#/services/payments-service?tab=history');
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    history.replaceState(null, '', '#/');
+    expect(heads()).toContain('Audit log about payments-service');
+    expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
   });
 
   it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', () => {
@@ -493,7 +532,12 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('.wins')).toContain('Nothing Pacto did for payments-service in the last 24 hours is on record.');
-    expect(text('#svc-infra')).toContain('It claims no offering yet.');
+    expect(text('#svc-infra')).toContain("fraud-service?Can't tell");
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    history.replaceState(null, '', '#/services/payments-service?tab=history');
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    history.replaceState(null, '', '#/');
     expect(text('.aud-mini')).toContain('events about payments-service are unknown');
   });
 
@@ -511,14 +555,14 @@ describe('the frame on every entity page', () => {
     expect(heads()).toContain('Audit log 1 event about payments-team');
   });
 
-  it("contract of an inferred service: says it has no contract yet and offers Declare it, never not found", () => {
+  it("contract of an inferred service: says it has no contract yet and offers Describe it in a contract, never not found", () => {
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'legacy-billing', model: { kind: 'nocontract', name: 'legacy-billing' } } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing has no contract yet');
     expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
   });
 
-  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', async () => {
+  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Describe it in a contract', async () => {
     // a hashchange an earlier test queued (a navigating click) fires here first, never after the Frame below opens a dialog
     await new Promise((r) => setTimeout(r));
     history.replaceState(null, '', '#/services/legacy-billing?declare=1&drafts=1');
@@ -528,7 +572,7 @@ describe('the frame on every entity page', () => {
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Declare', 'Accept', 'Edit', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
+    for (const a of ['Declare', 'Accept', 'Edit', 'Describe it in a contract', 'Withdraw draft']) expect(b).toContain(a);
     expect(heads()).toContain('Audit log about legacy-billing');
     unmount(app);
     // the one Declare dialog (M15l services P3): Edit marks the draft the new one supersedes; Declare plans with the

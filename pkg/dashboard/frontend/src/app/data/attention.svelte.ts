@@ -24,6 +24,8 @@ export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
   acts: [string, string][];
+  // a Decide item's version and environment: '2.2.0 is waiting for you at prod'
+  ver?: string; env?: string;
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
   keeps?: string;
   // the finding a Fix item is about (its name and owner, from the verdict source), and the server's item it reads
@@ -88,7 +90,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
   const decs = supersede(i.decisions);
   const promos = decs.filter((d) => d.type === PROMOTE || !d.type);
-  for (const d of promos) add({ key: d.key, group: 'decide', svc: d.svc, title: d.title, why: d.why, href: d.href, acts: d.acts });
+  for (const d of promos) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: d.acts });
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
   const waits = i.waits.filter((w) => !decided.has(`${w.svc}\u0000${w.env}`));

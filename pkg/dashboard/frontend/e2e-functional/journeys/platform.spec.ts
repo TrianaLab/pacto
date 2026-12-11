@@ -101,7 +101,7 @@ test.describe('UC-AUDIT', () => {
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
     // an entity's Audit log draws its newest object's chain; a block opens that event's zoom card in the Chain view
-    await open(page, '#/services/payments-service');
+    await open(page, '#/services/payments-service?tab=history');
     await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?view=chain&focus=sha256/);
     await open(page, '#/audit');

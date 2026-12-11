@@ -1,12 +1,12 @@
 <script lang="ts">
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
-  import { W } from '../../kit/words.ts';
   import { gateName } from '../../kit/vocab.ts';
-  // viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
-  // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
-  // the figure's answer and the problem rows read the same statusOf answer. Its claims, what Pacto did for it, its
-  // security and its Audit log keep the frame; what the API does not answer yet (recent runs, the observed
-  // runtime, vulnerability matching, cost) says unknown or when it arrives.
+  // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
+  // "is it OK?" above the fold: the verdict sentence and its one primary action, its part of the one to do list, Where it
+  // runs (each box opens its Stage), Uses (dependencies and claimed offerings in one list) and Is called by, then the
+  // isometric neighbourhood with the shared drawing controls; the rest folds under More details. Changes is its own
+  // address (the changes area); History is its Timeline and contract changes; Cost its OpenCost rows. Operations live on
+  // each Stage page. One truth: the strip, the verdict and the drawing read the same statusOf answer.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
@@ -27,9 +27,8 @@
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import CostSection from './CostSection.svelte';
-  import OpsGroup from './OpsGroup.svelte';
   import SvcChangeLog from './SvcChangeLog.svelte';
-  import Infra from './Infra.svelte';
+  import FixFlow from '../../kit/FixFlow.svelte';
   import Wins from './Wins.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import SecSection from './SecSection.svelte';
@@ -37,18 +36,40 @@
   import OwnerEdit from './OwnerEdit.svelte';
   import ContactLinks from '../../kit/ContactLinks.svelte';
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink } from '../../kit/kit.ts';
-  import { useOfferingHref } from '../../data/api/offerings.ts';
+  import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import { scopeQuery } from '../../data/api/home.ts';
-  import { attention, todoOf } from '../../data/attention.svelte.ts';
+  import { attention, att, todoOf } from '../../data/attention.svelte.ts';
   let { m }: { m: ServiceModel } = $props();
-  // this service's part of the one attention answer: '2 of the payments team's 21 to do'
-  const A = $derived(attention());
-  const todo = $derived(todoOf(A, m.name).length);
-
   const p = $derived(q());
+  // this service's part of the one attention answer: '2 of the payments team's 21'
+  const A = $derived(attention());
+  const todo = $derived(todoOf(A, m.name));
+  const enc = $derived(encodeURIComponent(m.name));
+  const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
+  // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
+  const dec = $derived(todo.find((x) => x.group === 'decide'));
+  const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw));
+  const verdict = $derived(dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : m.status?.headline);
+  const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
+  // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
+  // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
+  type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
+  const TRI: Record<string, [string, string]> = { 'in-range': ['ok', 'OK'], 'out-of-range': ['err', 'Problem'] };
+  const PH: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
+  // the machine strings fold under Details: each claim's pinned digest
+  const pinned = $derived(m.claims.filter((c) => c.digest));
+  const uses = $derived.by<Use[]>(() => {
+    const prov = new Set(m.claims.map((c) => c.provider));
+    // a finding about the dependency (it names it as its provider) makes it a Problem whatever its range reads
+    const bad = (n: string) => m.problems.some((x) => x.dim === 'deps' && x.ref?.name === n && x.sev !== 'unknown') || m.deps.find((d) => d.name === n)?.rangeStatus === 'out-of-range';
+    const cl = m.claims.map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    return [...cl, ...ds];
+  });
+
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
   const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER as readonly string[]).indexOf(TT(a.comp)) - (ORDER as readonly string[]).indexOf(TT(b.comp))));
   const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
@@ -77,55 +98,67 @@
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
   const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
-  // Use an offering: the one picker, carrying this service (#600 M15l D5)
-  const useHref = $derived(useOfferingHref(m.name));
+  // Request a resource: the Offerings page's Add to a service, carrying this service
+  const useHref = $derived(`#/offerings?tab=add&for=${enc}`);
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
-<Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} verdict={m.status?.headline} owner={m.team || undefined} {dels} delOwner={m.team || undefined}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet primary()}{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}{/snippet}{#snippet more()}<a class="ovm-i" href={useHref}>{W.requestOffering}</a><a class="ovm-i" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/snippet}</PageHeader>
+{#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href} data-why>Why?</a>{#if x.raw}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
+<Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu /><a class="ovm-i" href={useHref}>Request a resource</a>{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+{#if tab === 'overview'}
+<Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-{#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
-<SvcLadder {m} />
-<Infra claims={m.claims} />
-<Strip4 name={m.name} status={m.status} />
-{#if m.summary}<p class="lede">{m.summary}</p>{/if}
-<Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if A && todo}<p class="more" id="s-todo">To do: {todo} of {A.label}'s {A.total}</p>{/if}{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
-<div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
-{#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
-<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>
-<div class="folds">
-  <Fold id="s-where" title="Where it runs" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown" open>
-    {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
-    {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, observed by the promoter{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}><span class="stw">{#if b.completeness === 'complete' && b.remaining != null}<span class="g g-{b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'}" aria-hidden="true">{b.remaining < 0 ? '✕' : b.remaining < 20 ? '▲' : '✓'}</span>{b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}{:else}<span class="g g-unknown" aria-hidden="true">?</span>Unknown{/if}</span></span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
-    <p class="rowlab">By Stage and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a class="aggb" href={g.href}>{g.place} on cluster {g.cluster} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</a>{/each}</div>
-    <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', nComp('NonCompliant')], ['Warning', '▲ warnings', nComp('Warning')], ['Unknown', '? unknown', nComp('Unknown')]]} />
-    <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />
-    <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/snippet}</PagedList>
-  </Fold>
-  {#if m.envs || observedEnvs.length}{@const E = m.envs ?? []}<Fold id="s-envs" title="Environments" summary={envCounts(m.envs ? m.envTotal : null, m.targets, E.filter((e) => e.expired).length)}>
-    {#if observedEnvs.length}<p class="rowlab">Observed <span class="more">where its targets run</span></p><div class="chips">{#each observedEnvs as t (t.env)}<a class="chipl" href={stageHref(t) || tHref(t)} title="{t.env}: {stageHref(t) ? 'open its Stage' : 'no Stage delivers it; open its target'}"><Sw status={TT(t.comp)} word={t.env} /></a>{/each}</div>{/if}
-    {#if m.envs}<p class="rowlab">Declared <span class="more">in the contract</span></p><div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto could not read the current revision, so the environments it declares are unknown.</p>{/if}
-  </Fold>{/if}
-  <SvcChangeLog svc={m} kind={p.get('chg') || ''} />
-  <SecSection name={m.name} sbom={m.sbom} sec={m.security} />
-  <Fold id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed}{' · '}{m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'} <Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Fold>
-  <Fold id="s-comp" title="Contract completeness" summary="{declared} of {plural(m.completeness.length, 'section')} declared">
-    <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
-  </Fold>
-  <Fold id="s-runs" title="Recent runs" summary={m.runs ? `${m.runs.length} newest` : 'unknown'}>
-    <p><a href={withQ('#/metrics/runs', { svc: m.name })}>Every run of {m.name}</a></p>{#if m.runs}<ul class="rows">{#each m.runs as r (r.id)}<li><span class="t1">{r.kind} {r.rev}</span><span class="more">{asOfText(r.at)}</span><span class="r"><Sw status={r.verdict === 'clear' ? 'ok' : r.verdict === 'blocked' ? 'err' : 'unknown'} word={r.verdict} /></span><span class="s">{r.outcome || 'no outcome'} · {r.consumers == null ? 'consumers unknown' : plural(r.consumers, 'consumer')} · <a href={withQ('#/metrics/runs', { svc: m.name, run: r.id })}>record</a></span></li>{:else}<li class="more">No CI gate record of {m.name} in the last 30 days.</li>{/each}</ul>{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto read no run records, so the recent runs of {m.name} are unknown.</p>{/if}
-  </Fold>
-  <Fold id="s-ev" title="Evidence" summary="{plural(m.sources.length, 'source')} · {plural(m.capabilities.length, 'capability', 'capabilities')}">
-    <h3 class="h4">Sources <span class="more">{m.sources.length}</span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{s.status === 'available' ? 'ok' : s.status === 'partial' ? 'warn' : 'unknown'}">{s.status === 'available' ? '✓' : s.status === 'partial' ? '▲' : '?'}</span>{s.label}</a>{/each}</div><h3 class="h4">Capabilities <span class="more">{m.capabilities.length}</span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>
-  </Fold>
-  <Fold id="s-lim" title="What Pacto cannot see" summary={plural(m.limitations.length, 'limitation')}>
-    <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{:else}<li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li>{/each}</ul>
-  </Fold>
+<section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
+  {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
+<SvcLadder {m} title="Where it runs" />
+<div class="grid g2 svc-uses">
+  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span></h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
+  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{m.consumers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if m.consumers.length}<p class="svc-by">{#each m.consumers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)}>{c.name}</a>{/each}{#if m.consumers.length > 8} · {m.consumers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
+<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>
+<Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">
+  {#if m.summary}<p class="lede">{m.summary}</p>{/if}
+  <Wins W={m.wins} id="svc" max={3} of={m.name} />
+  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Findings of ' + m.name, empty: 'No finding: every dimension checks out.' }} /></section>
+  <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
+  {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
+  <div class="folds">
+    <Fold id="s-where" title="Targets" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown">
+      {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
+      {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
+      {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, observed by the promoter{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}><span class="stw">{#if b.completeness === 'complete' && b.remaining != null}<span class="g g-{b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'}" aria-hidden="true">{b.remaining < 0 ? '✕' : b.remaining < 20 ? '▲' : '✓'}</span>{b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}{:else}<span class="g g-unknown" aria-hidden="true">?</span>Unknown{/if}</span></span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
+      <p class="rowlab">By Stage and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a class="aggb" href={g.href}>{g.place} on cluster {g.cluster} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</a>{/each}</div>
+      <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', nComp('NonCompliant')], ['Warning', '▲ warnings', nComp('Warning')], ['Unknown', '? unknown', nComp('Unknown')]]} />
+      <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />
+      <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/snippet}</PagedList>
+    </Fold>
+    {#if m.envs || observedEnvs.length}{@const E = m.envs ?? []}<Fold id="s-envs" title="Environments" summary={envCounts(m.envs ? m.envTotal : null, m.targets, E.filter((e) => e.expired).length)}>
+      {#if observedEnvs.length}<p class="rowlab">Observed <span class="more">where its targets run</span></p><div class="chips">{#each observedEnvs as t (t.env)}<a class="chipl" href={stageHref(t) || tHref(t)} title="{t.env}: {stageHref(t) ? 'open its Stage' : 'no Stage delivers it; open its target'}"><Sw status={TT(t.comp)} word={t.env} /></a>{/each}</div>{/if}
+      {#if m.envs}<p class="rowlab">Declared <span class="more">in the contract</span></p><div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto could not read the current revision, so the environments it declares are unknown.</p>{/if}
+    </Fold>{/if}
+    <SecSection name={m.name} sbom={m.sbom} sec={m.security} />
+    <Fold id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed}{' · '}{m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'} <Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Fold>
+    <Fold id="s-comp" title="Contract completeness" summary="{declared} of {plural(m.completeness.length, 'section')} declared">
+      <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
+    </Fold>
+    <Fold id="s-runs" title="Recent runs" summary={m.runs ? `${m.runs.length} newest` : 'unknown'}>
+      <p><a href={withQ('#/metrics/runs', { svc: m.name })}>Every run of {m.name}</a></p>{#if m.runs}<ul class="rows">{#each m.runs as r (r.id)}<li><span class="t1">{r.kind} {r.rev}</span><span class="more">{asOfText(r.at)}</span><span class="r"><Sw status={r.verdict === 'clear' ? 'ok' : r.verdict === 'blocked' ? 'err' : 'unknown'} word={r.verdict} /></span><span class="s">{r.outcome || 'no outcome'} · {r.consumers == null ? 'consumers unknown' : plural(r.consumers, 'consumer')} · <a href={withQ('#/metrics/runs', { svc: m.name, run: r.id })}>record</a></span></li>{:else}<li class="more">No CI gate record of {m.name} in the last 30 days.</li>{/each}</ul>{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto read no run records, so the recent runs of {m.name} are unknown.</p>{/if}
+    </Fold>
+    <Fold id="s-ev" title="Evidence" summary="{plural(m.sources.length, 'source')} · {plural(m.capabilities.length, 'capability', 'capabilities')}">
+      <h3 class="h4">Sources <span class="more">{m.sources.length}</span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{s.status === 'available' ? 'ok' : s.status === 'partial' ? 'warn' : 'unknown'}">{s.status === 'available' ? '✓' : s.status === 'partial' ? '▲' : '?'}</span>{s.label}</a>{/each}</div><h3 class="h4">Capabilities <span class="more">{m.capabilities.length}</span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>
+    </Fold>
+    <Fold id="s-lim" title="What Pacto cannot see" summary={plural(m.limitations.length, 'limitation')}>
+      <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{:else}<li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li>{/each}</ul>
+    </Fold>
+  </div>
+  <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
+  <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
+</Fold>
+{:else if tab === 'history'}
 <AuditSection {...m.aud} ref="service/{m.name}" />
-<Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
-<Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
+<SvcChangeLog svc={m} kind={p.get('chg') || ''} />
+{:else}
 <CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />
-<OpsGroup svc={m.name} consumers={m.consumers.length} claims={[...new Set(m.claims.map((c) => c.offering))]} ns={m.targets[0]?.ns ?? ''} />
+{/if}

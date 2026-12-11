@@ -25,8 +25,9 @@
   const G2: Record<string, [string, string]> = { waiting: ['acc', 'wait'], done: ['ok', 'ok'], failed: ['err', 'err'], moving: ['acc', 'run'] };
   const GL: Record<string, string> = { wait: '⧗', ok: '✓', err: '✕', run: '→' };
   // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
-  // dialog of the same type opens for the new request, which supersedes the withdrawn one
-  const again = $derived(D?.svc && D.op ? (DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] ?? '') && `#/services/${encodeURIComponent(D.svc)}?op=${DAY2.find((o) => o[3] === D.op!.spec.type)![0]}` : '');
+  // dialog of the same type opens for the new request, on its Stage page (operations live there only, #600 M16 phase 7),
+  // which supersedes the withdrawn one
+  const again = $derived.by(() => { const id = D?.op ? DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] : ''; return id && D?.stageHref ? `${D.stageHref}?op=${id}` : ''; });
 </script>
 
 {#if !D}<NotFound kind="Decision" name={id} back={['Delivery', '#/delivery']} />{:else}

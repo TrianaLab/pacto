@@ -36,6 +36,6 @@
 
 {#if missing}<NotYet />
 {:else if drawn}<drawn.V m={drawn.m} />
-{:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Declare it to publish its first contract.<a class="btn primary" href="#/services/{encodeURIComponent(name)}?declare=1">Declare it</a></div>
+{:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Declare it to publish its first contract.<a class="btn primary" href="#/services/{encodeURIComponent(name)}?declare=1">Describe it in a contract</a></div>
 {:else if candidates.length}<Crumb parts={[[name]]} /><PageHeader title="{plural(candidates.length, 'entity', 'entities')} named {name}" /><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
 {:else}<NotFound kind={noun[0].toUpperCase() + noun.slice(1)} {name} />{/if}

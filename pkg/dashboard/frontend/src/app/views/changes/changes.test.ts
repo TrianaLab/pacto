@@ -10,8 +10,9 @@ import ViewExtChanges from './ViewExtChanges.svelte';
 import AggDiff from './AggDiff.svelte';
 import HistorySection from './HistorySection.svelte';
 import { canonAll } from '../../kit/canon.ts';
+import { gateOf } from './changes.ts';
 import { api, type ProductImpact, type HistoryWindow, type RevisionCompare } from '../../../lib/api.ts';
-import { resolve, pairOf, runningOf, impactProposal, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
+import { resolve, pairOf, runningOf, runningVersion, impactProposal, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
 import { forget } from '../../data/core.ts';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -85,6 +86,16 @@ describe('a service\'s Changes', () => {
     expect(unk.getAttribute('title')).toContain('on a cluster Pacto cannot see right now');
     expect(body.querySelector('.gate b')!.textContent).toContain('1 on a cluster Pacto cannot see right now count as unknown');
   });
+  it('counts its callers for real: the direct ones, apart from the services that reach it through them', () => {
+    let body = draw(ViewChanges, props);
+    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible;');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const base = impact();
+    const far = consumer('reports-ui', 'unknown', 'inferred', { direct: false, depth: 2 });
+    body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, items: [...base.consumers.items!, far], total: 4, direct: 3 } } });
+    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible, and 1 more service depends on it through them');
+    expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
+  });
 
   it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
     const base = impact();
@@ -138,6 +149,18 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.crumb a, nav a[href^="#/offerings/"]')).not.toBeNull();
   });
 
+  it('is the service\'s Changes tab: running now, the next version preselected, the older ones and View file', () => {
+    let body = draw(ViewChanges, props);
+    expect([...body.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([['Overview', null], ['Changes', 'page'], ['History', null], ['Cost', null]]);
+    expect([...body.querySelectorAll('.chg-vers li')].map((l) => l.textContent)).toEqual(['Running now1.4.0 · View file', 'Next2.0.0, not running yet', 'Older1.3.0']);
+    expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // with the newest running there is no next change: the page says so instead of comparing older versions
+    body = draw(ViewChanges, { ...props, svc: { ...svc, version: '2.0.0' }, pair: null, imp: null });
+    expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
+    expect(body.querySelector('.empty b')!.textContent).toBe('No unpublished change yet');
+    expect(body.querySelector('.chg-vers [data-ver="next"]')!.textContent).toBe('Nextnothing newer than 2.0.0');
+  });
   it('says a service with one revision has nothing to compare', () => {
     const body = draw(ViewChanges, { ...props, revs: revs.slice(0, 1), pair: null, imp: null });
     expect(body.querySelector('.empty b')!.textContent).toBe('billing has one revision');
@@ -204,6 +227,20 @@ describe('the changes data', () => {
     expect(pairOf(revs, svc, null)!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
     expect(pairOf(revs, svc, '1.3.0..1.4.0')!.map((r) => r.v)).toEqual(['1.3.0', '1.4.0']);
     expect(pairOf(revs.slice(0, 1), svc, null)).toBeNull();
+    // the next change is one not running yet: with the newest running there is none, unless the address names a pair
+    expect(pairOf(revs, { ...svc, version: '2.0.0' }, null)).toBeNull();
+    expect(pairOf(revs, { ...svc, version: '2.0.0' }, '1.4.0..2.0.0')!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
+  });
+  it('reads what runs now as the oldest version its targets run; none named is unknown', () => {
+    expect(runningVersion(['2.2.0', '2.1.3', '', '2.1.3'])).toBe('2.1.3');
+    expect(runningVersion(['10.0.0', '9.1.0'])).toBe('9.1.0');
+    expect(runningVersion(['', ''])).toBe('');
+  });
+  it('never reads Clear with an incompatible caller', () => {
+    expect(gateOf('clear', { inc: 1, unk: 0, ok: 4 })).toEqual(['Blocked', 'err']);
+    expect(gateOf('unverified', { inc: 0, unk: 2, ok: 4 })).toEqual(['Unverified', 'unk']);
+    expect(gateOf('clear', { inc: 0, unk: 0, ok: 4 })).toEqual(['Clear', 'ok']);
+    expect(gateOf('', { inc: 0, unk: 0, ok: 0 })).toEqual(['Unknown', 'unk']);
   });
 
   it('resolves a key first, then an exact name; several names are ambiguous', async () => {

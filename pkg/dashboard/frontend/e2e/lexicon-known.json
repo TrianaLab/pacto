@@ -17,7 +17,6 @@
   "offering-accept": ["no-h1"],
   "owner": ["confirm-placement", "did-for-you", "explain-cause", "hold", "needs-you", "successor"],
   "revision": ["hold"],
-  "service": ["break-glass", "did-for-you", "explain-cause", "needs-you", "successor"],
   "service-changes": ["cli", "code"],
   "service-declare": ["break-glass"],
   "service-inferred": ["break-glass"],
@@ -34,7 +33,6 @@
   "x-delivery-env": ["confirm-placement", "hold"],
   "x-gate-step1": ["hold"],
   "x-request-step4": ["cli"],
-  "x-service-2": ["break-glass", "did-for-you", "explain-cause", "needs-you", "successor"],
   "x-settings-breakglass": ["break-glass", "hold", "tool"],
   "x-sources-crossplane": ["hold"]
 }

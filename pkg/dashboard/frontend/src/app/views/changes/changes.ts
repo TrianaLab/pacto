@@ -1,8 +1,15 @@
 // The changes area's helpers (#600, phase M6): chgHref and the words a change and a verdict read as. The
 // words come from the answer's own fields (a change's type and path, the gate, an effect), never invented.
 import type { ProductImpact } from '../../../lib/api.ts';
+import type { Tally } from '../../data/api/changes.ts';
 
 export const chgHref = (n: string) => `#/services/${encodeURIComponent(n)}/changes`;
+// svcTabs: a service page's tabs (#600 M16 phase 7), Overview | Changes | History | Cost; Changes is its own address
+export type SvcTab = 'overview' | 'changes' | 'history' | 'cost';
+export const svcTabs = (n: string, cur: SvcTab): { items: [string, string, null, string][]; cur: string } => {
+  const h = `#/services/${encodeURIComponent(n)}`;
+  return { items: [['Overview', h, null, 'overview'], ['Changes', chgHref(n), null, 'changes'], ['History', `${h}?tab=history`, null, 'history'], ['Cost', `${h}?tab=cost`, null, 'cost']], cur };
+};
 
 type Change = NonNullable<ProductImpact['changes']['items']>[number];
 // pathWords names an OpenAPI change the way a reader says it ("GET /payments/{id} response 200 field currency"); any
@@ -22,4 +29,7 @@ export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeT
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
 
 export const GATE: Record<string, [string, string]> = { blocked: ['Blocked', 'err'], unverified: ['Unverified', 'unk'], clear: ['Clear', 'ok'] };
+// gateOf: the verdict a reader sees, counted on the consumers the answer lists: an incompatible one blocks whatever the
+// gate says, so the page never reads Clear beside a caller it breaks; otherwise the gate's own word
+export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => (n.inc ? GATE.blocked : GATE[gate] ?? ['Unknown', 'unk']);
 export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Needs attention', unknown: 'Unknown' };

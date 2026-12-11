@@ -113,8 +113,9 @@ test.describe('the demo story', () => {
     await app(page).locator('.vlane.vl-err a.chipl[data-ent="svc:checkout-api"]').click({ timeout: T });
     await held(page, 'why', 'published');
     // 5: the agent's publish arrives once the frame is entered, and breaks nobody.
-    await expect(app(page).locator('.aud-mini li', { hasText: 'published' }).first()).toContainText('payments-api@4.3.0', { timeout: T });
-    await app(page).locator('a.btn[href="#/services/payments-api/changes"]').first().click({ timeout: T });
+    // on payments-api's History tab, then its Changes tab (#600 M16 phase 7)
+    await expect(app(page).locator('.aud-mini li', { hasText: 'published' }).first()).toContainText('published payments-api 4.3.0', { timeout: T });
+    await app(page).locator('nav.tabs a[href="#/services/payments-api/changes"]').click({ timeout: T });
     await expect(app(page).locator('.gate .stamp')).toHaveText('Clear', { timeout: T });
     await held(page, 'published', 'request');
     // 6: the offering refunds-worker claims, and what a consumer may set on it.
@@ -211,7 +212,7 @@ test.describe('the demo story', () => {
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Replay the story' })).toBeVisible();
-    await page.goto('/#/services/refunds-worker');
+    await page.goto('/#/services/refunds-worker?tab=history');
     await expect(app(page).locator('.aud-mini li', { hasText: 'approved' }).first()).toContainText('alice@acme.io', { timeout: T });
   });
 });

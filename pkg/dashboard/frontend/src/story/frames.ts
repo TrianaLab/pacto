@@ -57,7 +57,8 @@ const node = (name: string) => q<HTMLElement>(`#app figure svg.iso-svg [role="li
 const changed = () => [...document.querySelectorAll<HTMLDetailsElement>('#app figure details.md')].find((d) => /^What changed/.test(d.querySelector('summary')?.textContent ?? '')) ?? null;
 const proposalRow = () => q<HTMLElement>('#app .aud-mini a[href*="proposal="]');
 const lane = (name: string) => q<HTMLElement>(`#app .vlane.vl-err a.chipl[data-ent="svc:${name}"]`);
-const impactAsk = () => q<HTMLElement>(`#app .ph-actions a[href="#${changesOf}"], #app a.btn[href="#${changesOf}"]`);
+// the service page's Changes tab (#600 M16 phase 7) asks what the next version breaks
+const impactAsk = () => q<HTMLElement>(`#app nav.tabs a[href="#${changesOf}"], #app .ph-actions a[href="#${changesOf}"], #app a.btn[href="#${changesOf}"]`);
 const onPublished = () => path() === changesOf && !query().get('proposal') && !query().get('event') && !!facts.published && (q('.chg-f')?.getAttribute('data-from') ?? '') !== '' && !!q(`#app figure h2.fq`)?.textContent?.includes(`${facts.published} break`);
 const claim = () => q<HTMLElement>(`#svc-infra a[href="#/offerings/${OFFERING}"]`);
 const approve = () => q<HTMLElement>('#app .actions button[data-act^="approve"]');
@@ -96,7 +97,8 @@ export const FRAMES: Frame[] = [
     id: 'refused', act: 'gate', world: 1, pace: 'hold',
     narration: "Pacto refused the agent's change with one code, named the services that would break in production and gave the next command.",
     action: 'Open the proposal from the Audit log on payments-api.', detected: 'proposal opened',
-    route: () => stay(onService([SERVICE]), svcHref(SERVICE)),
+    // the Audit log about a service is its History tab
+    route: () => stay(onService([SERVICE]) && query().get('tab') === 'history', `${svcHref(SERVICE)}?tab=history`),
     target: proposalRow,
     done: onProposal,
     result: () => q('#app .chg-ref') ?? q('#app .gate'),
@@ -116,7 +118,8 @@ export const FRAMES: Frame[] = [
     id: 'published', act: 'gate', world: 2, pace: 'hold',
     narration: 'The agent followed the next command and published 4.3.0, which deprecates the operation and keeps it. Check who it breaks.',
     action: 'Check the impact of the next version.', detected: 'impact checked',
-    route: () => stay(onService([SERVICE]), svcHref(SERVICE)),
+    // its History tab shows the agent's publish arriving, and its Changes tab what it breaks
+    route: () => stay(onService([SERVICE]) && query().get('tab') === 'history', `${svcHref(SERVICE)}?tab=history`),
     target: impactAsk,
     done: onPublished,
     result: () => q('#app .gate'),

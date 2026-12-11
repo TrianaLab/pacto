@@ -452,7 +452,7 @@ test.describe('UC-HOME', () => {
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] edge: the header names each control once and the CLI hint matches its MCP tool (contracts-12)', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-    await expect(btn(page, /^Declare it$/)).toBeVisible();
+    await expect(btn(page, /^Describe it in a contract$/)).toBeVisible();
     expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
     const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);

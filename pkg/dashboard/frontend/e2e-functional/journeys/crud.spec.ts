@@ -699,7 +699,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     const again = view(page).locator('[data-askagain]');
     await expect(again, 'Ask again with changes opens a new request').toBeVisible();
     await again.click();
-    await expect(page, 'the service\'s dialog of the same type opens for the new request').toHaveURL(/#\/services\/payments-worker\?op=rollback/);
+    await expect(page, 'the Stage\'s dialog of the same type opens for the new request').toHaveURL(/#\/stages\/payments-worker\/[^?]+\?op=rollback/);
     await expect(dlg(page)).toContainText('Roll back');
   });
 });

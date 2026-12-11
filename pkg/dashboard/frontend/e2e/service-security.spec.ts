@@ -17,6 +17,8 @@ test('payments-ledger reads not affected (VEX), with no open vulnerability', asy
   const errs = await openPort(page, '#/services/payments-ledger');
   const s = view(page).locator('#s-sec');
   await expect(s).toContainText('no open vulnerabilities');
+  // Security sits under the service page's More details (#600 M16 phase 7)
+  await view(page).locator('#s-more > summary').click();
   await s.locator('summary').first().click();
   await expect(s).toContainText('not affected (VEX)');
   noErrors(errs);

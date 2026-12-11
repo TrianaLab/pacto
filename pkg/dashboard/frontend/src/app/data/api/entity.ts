@@ -61,6 +61,12 @@ export const tone = (s?: string): Dim['s'] => (s === 'ok' ? 'ok' : s === 'warn' 
 const RANK: Record<string, number> = { err: 3, warn: 2, unknown: 1, ok: 0 };
 const worse = (a: Dim, b: Dim) => (RANK[b.s] > RANK[a.s] ? b : a);
 
+// finish names the worst dimension and its reason, the headline every zone reads
+function finish(dims: Status['dims']): Status {
+  const order = ['contract', 'runtime', 'deps', 'health'] as const;
+  const wd = order.reduce<(typeof order)[number] | null>((w, k) => (dims[k].s !== 'ok' && (!w || RANK[dims[k].s] > RANK[dims[w].s]) ? k : w), null);
+  return { dims, worst: wd ? dims[wd].s : 'ok', wd, headline: wd ? dims[wd].r : 'Every dimension checks out' };
+}
 // statusOf folds the server's entityStatus into the four dimensions. Readiness is part of Contract valid, as
 // the page says under its completeness ring; a dimension the server does not report is unknown.
 export function statusOf(es: EntityStatus | undefined): Status | null {
@@ -69,9 +75,16 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
   const none: Dim = { s: 'unknown', r: 'Pacto does not report this yet' };
   const c = part('contract'), rd = part('readiness');
   const dims = { contract: c && rd ? worse(c, rd) : c || rd || none, runtime: part('runtime') || none, deps: part('dependencies') || none, health: part('health') || none };
-  const order = ['contract', 'runtime', 'deps', 'health'] as const;
-  const wd = order.reduce<(typeof order)[number] | null>((w, k) => (dims[k].s !== 'ok' && (!w || RANK[dims[k].s] > RANK[dims[w].s]) ? k : w), null);
-  return { dims, worst: wd ? dims[wd].s : 'ok', wd, headline: wd ? dims[wd].r : 'Every dimension checks out' };
+  return finish(dims);
+}
+// withFindings: the service's own findings worsen the dimension they are about (a dependency error turns Dependencies
+// red), so the strip never reads Can't tell or fine beside a Problem the same page lists. Readiness is part of Contract.
+const FDIM: Record<string, keyof Status['dims']> = { contract: 'contract', readiness: 'contract', runtime: 'runtime', deps: 'deps', health: 'health' };
+export function withFindings(st: Status | null, problems: Pick<Problem, 'dim' | 'sev' | 'text' | 'pk'>[]): Status | null {
+  if (!st) return st;
+  const dims = { ...st.dims };
+  for (const p of problems) { const k = FDIM[p.dim], s = tone(p.sev); if (k && RANK[s] > RANK[dims[k].s]) dims[k] = { s, r: p.text, pk: p.pk }; }
+  return finish(dims);
 }
 
 // The list state of an entity, from the server's compliance word.
@@ -83,10 +96,12 @@ type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
 export function toProblem(it: AttentionItem, team?: string): Problem {
   const svc = svcOf(it) || '';
   const reason = it.reason || it.summary || it.label || '';
-  const dim = (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
+  // a finding that names a provider is about a dependency (a range that excludes the provider's successor is a lifecycle
+  // finding of the dependency): it reads on Dependencies
+  const dim = it.provider ? 'deps' : (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: sevOf(it), dim, src: it.source };
+  return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: sevOf(it), dim, src: it.source, ...(it.provider?.label ? { ref: { name: it.provider.label } } : {}) };
 }
 // limit 1 reads only the worst item (the server sorts worst first): a tone, never a list.
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, limit = 50): Promise<{ list: Problem[]; total: number }> {
@@ -292,7 +307,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
-    summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
+    summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
     consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),

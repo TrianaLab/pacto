@@ -230,24 +230,21 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: ladder
-        heading: h2:Ladder…
-      - id: infrastructure-claims
-        heading: h2:Infrastructure claims
+      - id: to-do
+        heading: h2:To do…
         aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-      - id: needs-attention
-        heading: h2:Needs attention
+      - id: where-it-runs
+        heading: h2:Where it runs…
+      - id: uses
+        heading: h2:Uses
+      - id: called-by
+        heading: h2:Is called by
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
-      - id: needs-you
-        heading: h2:To do
-        aboveFold: false
-      - id: audit-log
-        heading: h2:Audit log events about payments-reconciler, newest
-      - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+      - id: pacto-did
+        heading: h2:What Pacto did for you last hours
+      - id: all-findings
+        heading: h2:All findings
     actions:
       - 'Agent prompt: …'
       - Deprecate service
@@ -277,7 +274,7 @@ routes:
       - '{ } Code'
       - Declare
       - Accept
-      - Declare it
+      - Describe it in a contract
       - Restart
       - Scale
       - Rotate secret
@@ -303,7 +300,7 @@ routes:
       - '{ } Code'
       - Declare
       - Accept
-      - Declare it
+      - Describe it in a contract
       - Restart
       - Scale
       - Rotate secret
@@ -311,14 +308,19 @@ routes:
       - Resume delivery
       - Roll back
   - id: service-changes
-    dashboard: '#/services/postgresql/changes'
+    dashboard: '#/services/postgresql/changes?compare=17.0.1..17.1.0'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: versions
+        heading: h2:Versions
+        aboveFold: true
+      - id: who-breaks
+        heading: h2:Who a change would break
+        aboveFold: true
       - id: break-every-cluster
         heading: h2:Who does postgresql break, in every cluster?
-        aboveFold: true
     actions:
       - '{ } Code'
       - Contract diff

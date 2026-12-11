@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
-  // right, then Declare this service (the fields a source proposes, picked one by one, then the one Declare dialog: the
+  // viewInferred: a service nobody declared (Found running), titled by its workload name, its one primary Describe it in a
+  // contract. What Pacto saw on the left, what a contract would say on the right, then Declare this service (the fields a source proposes, picked one by one, then the one Declare dialog: the
   // server's plan, signed as yourself or saved as a draft for its owner) and its drafts.
   // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
   import Crumb from '../../kit/Crumb.svelte';
@@ -59,7 +59,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet actions()}<a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a>{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet primary()}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}?declare=1">Describe it in a contract</a>{/snippet}</PageHeader>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded || !!editing}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>

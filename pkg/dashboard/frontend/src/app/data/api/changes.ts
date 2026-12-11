@@ -2,8 +2,8 @@
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
 // resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
-import { resolve as resolveEntity } from './entity.ts';
-import { api, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
+import { resolve as resolveEntity, detail } from './entity.ts';
+import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -22,9 +22,17 @@ const svcOf = (r: Ref): Svc => ({ key: r.key, name: r.label || r.key, version: r
 export async function resolve(kind: 'service' | 'external', seg: string): Promise<Svc | 'ambiguous' | null> {
   const r = await resolveEntity(kind, seg, { withRef: true });
   if (!r) return null;
-  return 'candidates' in r ? 'ambiguous' : r.ref ? svcOf(r.ref) : null;
+  if ('candidates' in r) return 'ambiguous';
+  if (!r.ref) return null;
+  const s = svcOf(r.ref);
+  // a service's list entry names no version: what runs now is what its targets run, read as its page reads them
+  if (kind === 'service' && !s.version) { const d = await detail('service', s.key).catch(() => null); s.version = d && isServiceDetail(d) ? runningVersion((d.service.deployments?.items ?? []).map((t) => t.running?.version ?? '')) : ''; }
+  return s;
 }
 
+// runningVersion: the oldest version its targets run, so the next change is what has not reached every target yet; ''
+// when no target names one (then the next change is the newest against the one before it)
+export const runningVersion = (vs: string[]): string => vs.filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0] ?? '';
 // ponytail: numeric localeCompare orders x.y.z; a pre-release sorts after its release, which a picker can live with
 const byVersionDesc = (a: Rev, b: Rev) => b.v.localeCompare(a.v, undefined, { numeric: true });
 
@@ -45,8 +53,9 @@ export function pairOf(revs: Rev[], svc: Svc, compare: string | null): [Rev, Rev
     const fa = find(a), fb = find(b);
     if (fa && fb) return [fa, fb];
   }
-  if (revs.length < 2) return null;
-  const from = (svc.version && revs[0].v !== svc.version && find(svc.version)) || revs[1];
+  // the next change is the newest revision when it does not run yet; with the newest running there is none
+  if (revs.length < 2 || (svc.version && revs[0].v === svc.version)) return null;
+  const from = (svc.version && find(svc.version)) || revs[1];
   return [from, revs[0]];
 }
 

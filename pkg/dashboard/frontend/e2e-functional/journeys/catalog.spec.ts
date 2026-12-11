@@ -28,7 +28,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
-    await open(page, '#/services/postgresql/changes');
+    await open(page, '#/services/postgresql/changes?compare=17.0.1..17.1.0');
     const port = view(page).locator('#chg-port');
     await expect(port.locator(':scope > summary'), 'the changes page folds the portability of a rebind').toContainText('Portability');
     await expect(port.locator(':scope > summary')).toContainText(/\d+ rebinds? · \d+ consumer lines?/);

@@ -100,11 +100,11 @@ test.describe('UC-FEED', () => {
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
-    // the publishes name each version as name@version: the newest page of every publish, which settings publishes may
+    // the publishes name each version as name@version or, in the Timeline's sentences, 'name version': the newest page of every publish, which settings publishes may
     // fill, and the publishes of one service
     const seen: string[] = [];
     for (const u of ['#/audit?act=published', '#/audit?act=published&obj=payments-service']) { await open(page, u); seen.push(await text(page)); }
-    const named = [...new Set(seen.flatMap((t) => [...t.matchAll(/\b([a-z][a-z0-9-]+)@(?:ref-)?(\d+\.\d+\.\d+)/g)]).map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
+    const named = [...new Set(seen.flatMap((t) => [...t.matchAll(/\b([a-z][a-z0-9-]+)(?:@| )(?:ref-)?(\d+\.\d+\.\d+)\b/g)]).map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
     expect(named.length, 'the Audit log names versions').toBeGreaterThan(0);
     const closed: string[] = [];
     for (const n of named) { await open(page, `#/services/${n}`); const t = await text(page); if (/not found|No service named/i.test(t) || !t.includes(n.split('/v/')[1])) closed.push(n); }
@@ -124,7 +124,7 @@ test.describe('UC-CONTRACT', () => {
     const off: string[] = [];
     for (const s of ['payments-ledger', 'payments-service', 'checkout-web']) {
       await open(page, `#/services/${s}/contract`); const c = obs(await text(page), 'Workload, state and capabilities\n');
-      await open(page, `#/services/${s}`); const v = obs(await text(page), 'Observed runtime\n');
+      await open(page, `#/services/${s}`); await view(page).locator('#s-more').evaluate((d) => { (d as HTMLDetailsElement).open = true; }); const v = obs(await text(page), 'Observed runtime\n');
       expect(v, `${s}: the service page says what is observed`).not.toBe('');
       if (c !== v) off.push(`${s}: contract "${c}", service "${v}"`);
     }
@@ -161,8 +161,8 @@ test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
     await unfold(page);
-    const t = between(await text(page), 'Infrastructure', 'To request another');
-    const claims = await view(page).locator('#svc-infra li').count();
+    const t = await view(page).locator('#svc-infra').innerText();
+    const claims = await view(page).locator('#svc-infra li[data-claim]').count();
     expect(claims, 'the service has claims').toBeGreaterThan(0);
     expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
     expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);

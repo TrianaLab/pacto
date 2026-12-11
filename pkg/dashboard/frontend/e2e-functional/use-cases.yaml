@@ -94,7 +94,7 @@ usecases:
     title: Declare an inferred service, save and withdraw drafts, accept the declaration
     kind: write
     routes: [service-inferred, service-declare]
-    actions: [Declare, Accept, Declare it, Withdraw draft]
+    actions: [Declare, Accept, Describe it in a contract, Withdraw draft]
     ops: [fleet-declare, fleet-declare-accept]
     cli: [pacto block plan, pacto block publish]
     mcp: [pacto_block_plan, pacto_block_publish]

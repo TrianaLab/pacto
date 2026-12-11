@@ -30381,7 +30381,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Declare it": {
+  "link:Describe it in a contract": {
    "kind": "link",
    "eff": "nav"
   },
@@ -31083,7 +31083,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Declare it": {
+  "link:Describe it in a contract": {
    "kind": "link",
    "eff": "nav"
   },
@@ -31720,7 +31720,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Declare it": {
+  "link:Describe it in a contract": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32357,7 +32357,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Declare it": {
+  "link:Describe it in a contract": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32419,17 +32419,6 @@
   "button:* > button:Request approval": {
    "kind": "button",
    "eff": "text+focus+toast"
-  },
-  "button:* > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:* > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:*#c#d#d#d": {
    "kind": "button",
@@ -32967,42 +32956,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
   },
-  "button:Pause delivery": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Pause delivery * in *",
-    "buttons": [
-     "Agent prompt: Pause delivery * in producti",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Pause delivery * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Pause delivery > button:Agent prompt: Pause delivery * in producti": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Pause delivery > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Pause delivery > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Pause delivery > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Platform map (environments in promotion order) *": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -33014,42 +32967,6 @@
   "button:Producer (what makes an offering) * provider, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
-  },
-  "button:Promote": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Promote * in *",
-    "buttons": [
-     "Agent prompt: Promote * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Promote * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Promote > button:Agent prompt: Promote * in * thro": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Promote > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Promote > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Prompt to fix all of these": {
    "kind": "button",
@@ -33092,134 +33009,6 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Restart": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restart * in *",
-    "buttons": [
-     "Agent prompt: Restart * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restart * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Restart > button:Agent prompt: Restart * in * thro": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restart > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restore * in *",
-    "buttons": [
-     "Agent prompt: Restore * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in * thro": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text+focus+toast"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Restore > text:Point in timeAny moment in the last # days: the ": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
-  "button:Resume delivery": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Resume delivery * in *",
-    "buttons": [
-     "Agent prompt: Resume delivery * in product",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Resume delivery * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Resume delivery > button:Agent prompt: Resume delivery * in product": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Resume delivery > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Resume delivery > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Resume delivery > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Review and publish": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -33244,138 +33033,9 @@
    "kind": "button",
    "eff": "text+ctl+focus+toast"
   },
-  "button:Roll back": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Roll back * in *",
-    "buttons": [
-     "Agent prompt: Roll back * in * th",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Roll back * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Roll back > button:Agent prompt: Roll back * in * th": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Roll back > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Roll back > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Roll back > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Rotate secret": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Rotate secret * in *",
-    "buttons": [
-     "Agent prompt: Rotate secret * in productio",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Rotate secret * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Rotate secret > button:Agent prompt: Rotate secret * in productio": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Rotate secret > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Rotate secret > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Rotate secret > toggle:Restart the # consumer that read it after the ro": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
   "button:SBOM attachedrepo:acme/*:ref:*#c#f": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Scale": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Scale * in *",
-    "buttons": [
-     "Agent prompt: Scale * in * throug",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Scale * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Scale > button:Agent prompt: Scale * in * throug": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Scale > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
   },
   "button:SecuritySBOM SPDX # · # package · # critical · l": {
    "kind": "button",
@@ -33786,17 +33446,6 @@
   "button:* > button:Request approval": {
    "kind": "button",
    "eff": "text+focus+toast"
-  },
-  "button:* > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:* > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:*#c#d#d#d": {
    "kind": "button",
@@ -34342,42 +33991,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
   },
-  "button:Pause delivery": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Pause delivery * in *",
-    "buttons": [
-     "Agent prompt: Pause delivery * in producti",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Pause delivery * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Pause delivery > button:Agent prompt: Pause delivery * in producti": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Pause delivery > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Pause delivery > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Pause delivery > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Platform map (environments in promotion order) *": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -34389,42 +34002,6 @@
   "button:Producer (what makes an offering) * provider, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
-  },
-  "button:Promote": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Promote * in *",
-    "buttons": [
-     "Agent prompt: Promote * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Promote * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Promote > button:Agent prompt: Promote * in * thro": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Promote > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Promote > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Prompt to fix all of these": {
    "kind": "button",
@@ -34499,134 +34076,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
   },
-  "button:Restart": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Restart * in *",
-    "buttons": [
-     "Agent prompt: Restart * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restart * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Restart > button:Agent prompt: Restart * in * thro": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restart > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Restore * in *",
-    "buttons": [
-     "Agent prompt: Restore * in * thro",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in * thro": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text+focus+toast"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Restore > text:Point in timeAny moment in the last # days: the ": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
-  "button:Resume delivery": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Resume delivery * in *",
-    "buttons": [
-     "Agent prompt: Resume delivery * in product",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Resume delivery * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Resume delivery > button:Agent prompt: Resume delivery * in product": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Resume delivery > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Resume delivery > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Resume delivery > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Retire version #": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -34678,138 +34127,9 @@
    "kind": "button",
    "eff": "text+ctl+focus+toast"
   },
-  "button:Roll back": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Roll back * in *",
-    "buttons": [
-     "Agent prompt: Roll back * in * th",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Roll back * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Roll back > button:Agent prompt: Roll back * in * th": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Roll back > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Roll back > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Roll back > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Rotate secret": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Rotate secret * in *",
-    "buttons": [
-     "Agent prompt: Rotate secret * in productio",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Rotate secret * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Rotate secret > button:Agent prompt: Rotate secret * in productio": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Rotate secret > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Rotate secret > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Rotate secret > toggle:Restart the # consumer that read it after the ro": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
   "button:SBOM attachedrepo:acme/*:ref:*#c#f": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Scale": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Scale * in *",
-    "buttons": [
-     "Agent prompt: Scale * in * throug",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Scale * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may * it"
-    ]
-   }
-  },
-  "button:Scale > button:Agent prompt: Scale * in * throug": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Scale > button:Cancel": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
   },
   "button:SecuritySBOM SPDX # · # package · # critical · l": {
    "kind": "button",

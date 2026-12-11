@@ -27,9 +27,9 @@ const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3
 const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
-// ---- day-2 operations: the dialogs, field by field (#/services/<svc>, More actions) ----
+// ---- day-2 operations: the dialogs, field by field, on the Stage page (their only home since #600 M16 phase 7) ----
 async function day2(page: Page, op: string, svc = SVC) {
-  await open(page, `#/services/${svc}`);
+  await open(page, `#/stages/${svc}/prod`);
   await act(page, new RegExp(`^${op}$`));
   const d = dlg(page);
   await expect(d, `${op} opens its dialog`).toBeVisible();
@@ -84,7 +84,7 @@ test.describe('UC-BREAK-GLASS', () => {
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: the declare panel lists saved drafts that can be withdrawn or accepted, field by field', async ({ page }) => {
     await open(page, `#/services/${INF}`);
-    { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
+    { const d = ctl(page, /^Describe it in a contract$/); await expect(d, 'an inferred service offers Describe it in a contract').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
@@ -101,7 +101,7 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   test('[UC-SERVICE-LIFECYCLE] edge: Delete claim shows the deletion policy of a stateful claim and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
+    await expect(view(page).locator('#svc-infra [data-claim]').first(), 'Uses lists its claims').toBeVisible();
     { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close

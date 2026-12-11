@@ -12,7 +12,9 @@ test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: an inferred service shows what Pacto saw and what a contract would say, with its drafts', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
-    await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible();
+    // Found running is titled by its workload name; its one primary is Describe it in a contract (#600 M16 phase 7)
+    await expect(title(page)).toHaveText('legacy-billing');
+    await expect(view(page).locator('.ph-actions a.btn.primary'), 'the inferred service offers Describe it in a contract').toHaveText('Describe it in a contract');
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
@@ -169,12 +171,54 @@ test.describe('UC-SERVICE', () => {
     await st.getByRole('button', { name: 'Models' }).click();
     await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
   });
-  test('[UC-SERVICE] happy: a service shows its claims, what is around it, its audit log and cost', async ({ page }) => {
+  test('[UC-SERVICE] happy: a service shows what it uses and what calls it, its History and its Cost', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
     await expect(title(page)).toContainText(SVC);
-    await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
+    await expect(view(page).locator('#svc-infra'), 'Uses lists its claimed offerings beside its dependencies').toContainText('postgresql');
+    await expect(view(page).locator('#s-by-h')).toContainText(/Is called by \d+/);
+    const tab = (n: string) => view(page).locator('nav.tabs a', { hasText: n });
+    await tab('History').click();
     await expect(view(page)).toContainText(/Audit log .*about/);
+    await tab('Cost').click();
     await expect(view(page)).toContainText(/Cost last \d+ days/);
+  });
+  // #600 M16 phase 7: the service page answers 'Is it OK?' above the fold, its drawing carries no fleet list, and a
+  // dependency error turns Dependencies red
+  test('[UC-SERVICE] happy: Is payments-service OK? in 2 clicks or fewer, answered above the fold', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, '#/');
+    // the search field (a shortcut, outside the budget), then the result: one click
+    await page.keyboard.press('Control+k');
+    await page.locator('[role=dialog] input, .pal input, #pal input').first().pressSequentially(SVC, { delay: 30 });
+    await page.locator(`#sres [role=option][data-h="#/services/${SVC}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}$`));
+    for (const sel of ['.ph-verdict', '.strip4', '#s-todo-h']) {
+      const b = await view(page).locator(sel).first().boundingBox();
+      expect(b && b.y + b.height <= 800, `${sel} is above the fold at 1280x800`).toBe(true);
+    }
+    await expect(view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }), 'a dependency error turns Dependencies red').toHaveClass(/s4-err/);
+    await expect(view(page).locator('#me-queue'), 'no fleet list on a service route').toHaveCount(0);
+  });
+  test('[UC-SERVICE] happy: What would my next change break? in 1 click', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await view(page).locator('nav.tabs a', { hasText: 'Changes' }).click();
+    await expect(view(page).locator('#chg-next-h')).toHaveText('What would my next change break?');
+    await expect(view(page).locator('.chg-vers [data-ver="running"]')).toContainText('View file');
+    await expect(view(page).locator('#me-queue'), 'no fleet list on a service route').toHaveCount(0);
+  });
+  test('[UC-SERVICE] happy: Change the owner in 3 clicks or fewer', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
+    await menuItem(page, 'Change owner').click();
+    await expect(dialog(page)).toContainText(`Change owner ${SVC}`);
+  });
+  test('[UC-SERVICE] edge: the impact verdict is never Clear with an incompatible caller, and counts callers for real', async ({ page }) => {
+    await open(page, `#/services/${SVC}/changes?compare=2.1.2..2.1.3`);
+    const gate = view(page).locator('.gate');
+    await expect(gate).toBeVisible();
+    const inc = +((await view(page).locator('.vlane.vl-err .vh b').textContent()) ?? '0');
+    if (inc) await expect(gate.locator('.stamp')).not.toHaveText('Clear');
+    await expect(gate.locator('b')).toContainText(/of \d+ callers? (is|are) incompatible/);
   });
   test('[UC-SERVICE] happy: from a service page each of its Stage pages opens by a click on its ladder', async ({ page }) => {
     await open(page, '#/');
@@ -294,6 +338,9 @@ test.describe('UC-EXTERNAL', () => {
   test('[UC-EXTERNAL] happy: an external shows who depends on it and who a change reaches', async ({ page }) => {
     await open(page, '#/externals/stripe');
     await expect(view(page)).toContainText(/Who depends on stripe\b/i); // the page names it by its label, Stripe (catalog-28)
+    // an external page has no operate or retire actions and says what Pacto cannot check (#600 M16 phase 7)
+    await expect(view(page).locator('.ph-verdict')).toContainText("Pacto can't check this yet");
+    await expect(view(page).locator('[data-op], [data-del]')).toHaveCount(0);
     await open(page, '#/externals/stripe/changes');
     await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
   });
@@ -392,12 +439,12 @@ test.describe('UC-AUTHOR', () => {
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
     await draws(page, '#/services/legacy-billing/contract');
     await expect(view(page)).toContainText(/has no contract yet/);
-    await expect(ctl(page, 'Declare it')).toHaveAttribute('href', /legacy-billing\?declare=1/);
+    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /legacy-billing\?declare=1/);
   });
 });
 
 test('[UC-SERVICE] edge: the service changes page pages', async ({ page }) => {
-  await open(page, `#/services/${SVC}/changes`);
+  await open(page, `#/services/${SVC}/changes?compare=2.1.2..2.1.3`);
   await expect(view(page)).toContainText(/Who does .* break/);
   await pagesIfLong(page);
 });
