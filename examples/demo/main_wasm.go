@@ -161,7 +161,7 @@ func main() {
 	// postgresql's prod needs it (source_producers.go): the offering kind
 	// plans in the tab; a publish is refused, nobody signs.
 	opts.Blocks = demoBlockKernel(byRef, cur.Load)
-	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }}
+	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }}
 	opts.BlockWrites = writer
 	opts.Drafts = newDemoDrafts(writer)
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo

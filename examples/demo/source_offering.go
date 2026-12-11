@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -433,6 +434,25 @@ func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { ret
 type demoBlockWriter struct {
 	k   *block.Kernel
 	who func(*http.Request) string
+	// groups are the caller's groups; nil checks no team (a test's writer).
+	groups func(*http.Request) []string
+}
+
+// demoPlatformTeam is the group whose people remove platform objects.
+const demoPlatformTeam = "team-platform"
+
+// mayRemove refuses a person who is not on the platform team a delete or
+// retire of a platform object (every kind but a service), as the dashboard
+// hides those items from them (canChange): a plan forged past the page is
+// refused here too. An agent's change stays a draft a person publishes.
+func (w demoBlockWriter) mayRemove(r *http.Request, c block.Change) error {
+	if w.groups == nil || c.Kind == block.KindService || (c.Action != block.ActionDelete && c.Action != block.ActionRetire) || !w.person(r) {
+		return nil
+	}
+	if slices.Contains(w.groups(r), demoPlatformTeam) {
+		return nil
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only the platform team removes a "+string(c.Kind)+": ask for this change, and a person on team platform publishes it")
 }
 
 func (w demoBlockWriter) person(r *http.Request) bool { return w.who != nil && person(w.who(r)) }
@@ -444,6 +464,9 @@ func (w demoBlockWriter) WritesSettings(r *http.Request) bool { return w.who != 
 
 func (w demoBlockWriter) Plan(r *http.Request, _ *dashboard.DeclareWorkload, c block.Change) (block.Plan, string, error) {
 	c.Registry = cmp.Or(c.Registry, demoDeclareRegistry)
+	if err := w.mayRemove(r, c); err != nil {
+		return block.Plan{Kind: c.Kind, Name: c.Name, Change: c}, "", err
+	}
 	p, err := w.k.PlanChange(reqContext(r), c)
 	if err == nil && w.person(r) {
 		return p, p.IntentDigest, nil

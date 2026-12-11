@@ -47,11 +47,12 @@ var personas = map[string]story.Persona{
 	story.PayAgent.Name: story.PayAgent,
 	story.Alice.Name:    story.Alice,
 	story.Carol.Name:    story.Carol,
+	story.Pat.Name:      story.Pat,
 	storyAlice.Name:     storyAlice,
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", storyAlice.Name: storyPerson}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", storyAlice.Name: storyPerson}
 
 type stream struct {
 	recs       []delivery.StoredRecord
@@ -138,7 +139,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.shift = story.Now.Sub(t)
-	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
+	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), story.Pat.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
 	// The replay steps its clock 7 minutes per event, about 12 hours in all:
 	// starting 13 hours back keeps every replayed event in the past, so the
 	// newest is the newest in History.
@@ -1351,7 +1352,7 @@ func (d *demoDelivery) replanHeld() {
 }
 
 func personaOf(user string) story.Persona {
-	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Promoter, storyAlice} {
+	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Pat, story.Promoter, storyAlice} {
 		if p.User == user {
 			return p
 		}

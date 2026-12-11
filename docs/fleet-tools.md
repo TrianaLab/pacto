@@ -281,6 +281,7 @@ dash marks a surface without the answer; the note says where it lives.
 | Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | A local dashboard and MCP over stdio write a draft a person accepts; a shared dashboard signs with your fresh login |
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
 | Which agent drafts wait for a person? | `pacto block drafts` | `pacto_block_drafts` | `GET /api/block/drafts` | Drafts an agent planned over HTTP, unsigned and never applied; MCP and the dashboard list those in your view |
+| Ask for a change you may not publish | - | `pacto_block_plan` | `POST /api/block/drafts/ask` | Kept as a pending draft named by you for a person who may publish it; an agent's plan is kept the same way |
 | Withdraw a pending draft | `pacto block drafts --withdraw` | `pacto_block_withdraw` | `POST /api/block/drafts/withdraw` | Over MCP only the draft's author withdraws it |
 | Publish a pending draft | `pacto block publish --pending` | - | `POST /api/block/drafts/plan`, then `POST /api/block/drafts/publish` | A person publishes a draft of any kind with their own signature; nothing over MCP publishes |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |

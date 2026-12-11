@@ -823,6 +823,8 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyLocal+": --attach signs the report with the person's key", "attach"),
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
+		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "service-key"),
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
 			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
 			{"block publish --variables", "", pub + " body.variables", whyPub}},

@@ -4,6 +4,10 @@ import (
 	"context"
 	"net/http"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestDemoDraftsSeedAPendingDraft: the tab opens with one pending agent
@@ -28,5 +32,34 @@ func TestDemoDraftsSeedAPendingDraft(t *testing.T) {
 	}
 	if err := s.Close(context.Background(), ds[0].ID, "withdrawn", "alice", ""); err == nil {
 		t.Error("closed twice")
+	}
+}
+
+// TestDemoDraftsKeepAnAsk: a person's ask is the newest pending draft.
+func TestDemoDraftsKeepAnAsk(t *testing.T) {
+	s := newDemoDrafts(demoBlockWriter{k: demoBlocks(nil)})
+	d, err := s.Put(context.Background(), blockdraft.Draft{Kind: block.KindOffering, Name: "postgresql", Author: "alice@example.com", ActorClass: "person"})
+	ds, _ := s.List(context.Background())
+	if err != nil || d.ID == "" || len(ds) == 0 || ds[0].ID != d.ID || ds[0].ActorClass != "person" {
+		t.Fatalf("ask = %+v, %v; drafts = %+v", d, err, ds)
+	}
+}
+
+// TestDemoWriterRefusesAForgedRemoval: a person off team platform cannot plan
+// the removal of a platform object, a person on it can, and a service stays
+// its own team's.
+func TestDemoWriterRefusesAForgedRemoval(t *testing.T) {
+	as := func(groups ...string) demoBlockWriter {
+		return demoBlockWriter{k: demoBlocks(nil), who: func(*http.Request) string { return "x@example.com" }, groups: func(*http.Request) []string { return groups }}
+	}
+	del := block.Change{Kind: block.KindOffering, Name: "postgresql", Action: block.ActionDelete}
+	if _, _, err := as("team-payments").Plan(nil, nil, del); func() bool { r, ok := refusal.As(err); return !ok || r.Code != refusal.NotAllowed }() {
+		t.Fatalf("alice removed an offering: %v", err)
+	}
+	if err := as("team-platform").mayRemove(nil, del); err != nil {
+		t.Fatalf("pat could not: %v", err)
+	}
+	if err := as("team-payments").mayRemove(nil, block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire}); err != nil {
+		t.Fatalf("a service removal was refused here: %v", err)
 	}
 }

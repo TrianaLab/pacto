@@ -62,12 +62,14 @@ type Persona struct {
 // team no change asks, so the person it names never has to decide; alice is
 // on team payments and is never asked by the story, and leads it (team
 // payments-leads, who approve payments-service into prod in the demo); carol is on team orders and is asked;
-// promoter is the delivery controller itself.
+// pat is on team platform, the team that owns and removes the platform objects (offerings, golden paths, ladders,
+// environments, gates, producers, clusters, sources and settings); promoter is the delivery controller itself.
 var (
 	PayAgent = Persona{Name: "pay-agent", User: "system:serviceaccount:agents:pay-agent"}
 	Dana     = Persona{Name: "dana", User: "dana@example.com", Groups: []string{"team-web"}}
 	Alice    = Persona{Name: "alice", User: "alice@example.com", Groups: []string{"team-payments", "team-payments-leads"}}
 	Carol    = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders"}}
+	Pat      = Persona{Name: "pat", User: "pat@example.com", Groups: []string{"team-platform"}}
 	Promoter = Persona{Name: "promoter", User: "system:serviceaccount:pacto-delivery:pacto-operator-delivery"}
 )
 

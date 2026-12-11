@@ -698,6 +698,8 @@ export const api = {
   blockDraftPlan: (id: string): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/plan', { body: { id } })),
   /** Publishes a pending draft, bound to its intent digest, signed by the person's fresh login on a shared dashboard. */
   blockDraftPublish: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/publish', { body: { id } })),
+  /** Asks for a change the person may not publish: planned and kept as a pending draft for a person who may. */
+  blockDraftAsk: (body: BlockChangeBody): Promise<components['schemas']['BlockDraftView']> => unwrap(client.POST('/api/block/drafts/ask', { body })),
   /** Withdraws a pending draft, so nobody publishes it. */
   blockDraftWithdraw: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/withdraw', { body: { id } })),
   /** Plans creating a service from a declared golden path. It writes nothing. */

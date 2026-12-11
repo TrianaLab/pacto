@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -12,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // BlockDrafts is the pending agent drafts the dashboard's /mcp stores
@@ -22,6 +25,16 @@ type BlockDrafts interface {
 	Close(ctx context.Context, id, state, by, ref string) error
 }
 
+// BlockAsker is a drafts store that also keeps a person's ask: a change they
+// may not publish themselves, pending for a person who may
+// (pkg/blockdraft/registry's Put, the one pacto_block_plan stores an agent's
+// draft with).
+type BlockAsker interface {
+	Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, error)
+}
+
+type blockAskOutput struct{ Body BlockDraftView }
+
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
 	ID           string    `json:"id" doc:"The draft's id"`
@@ -29,7 +42,7 @@ type BlockDraftView struct {
 	Name         string    `json:"name,omitempty" doc:"The block's name"`
 	Author       string    `json:"author" doc:"Who planned the draft, as the server knew them"`
 	AuthorSource string    `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
-	ActorClass   string    `json:"actorClass" doc:"Always agent: a draft is an agent's, unsigned and never applied"`
+	ActorClass   string    `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
 	IntentDigest string    `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
 	CreatedAt    time.Time `json:"createdAt"`
 	ExpiresAt    time.Time `json:"expiresAt" doc:"After it the draft is no longer pending"`
@@ -105,6 +118,15 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 		}
 		return &blockDraftClosedOutput{Body: BlockDraftClosed{ID: d.ID, State: blockdraft.StateWithdrawn}}, nil
 	})
+	if a, ok := st.(BlockAsker); ok && s.opts.Blocks != nil {
+		huma.Register(api, huma.Operation{
+			OperationID: "block-draft-ask", Method: http.MethodPost, Path: "/api/block/drafts/ask", Tags: []string{"Blocks"},
+			Summary:     "Ask for a change you may not publish",
+			Description: "Plans one change of a building block, as POST /api/block/plan takes it, and keeps it as a pending draft named by you: it waits in the Review group of a person who may publish it, as an agent's draft planned with pacto_block_plan does. It writes nothing else. A change your view of the fleet does not hold is refused.",
+		}, func(ctx context.Context, in *blockPlanInput) (*blockAskOutput, error) {
+			return s.askDraft(ctx, a, in.Body)
+		})
+	}
 	if w := s.opts.BlockWrites; w != nil {
 		huma.Register(api, huma.Operation{
 			OperationID: "block-draft-plan", Method: http.MethodPost, Path: "/api/block/drafts/plan", Tags: []string{"Blocks"},
@@ -130,6 +152,42 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 			return s.publishDraft(ctx, st, w, in.Body)
 		})
 	}
+}
+
+// askDraft plans the change in, refused as a missing one when the viewer's
+// view hides it, and stores it as a pending draft named by the caller.
+func (s *Server) askDraft(ctx context.Context, st BlockAsker, in BlockChangeInput) (*blockAskOutput, error) {
+	_, c, err := s.blockChange(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	visible, err := s.draftVisible(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !visible(blockdraft.Draft{Change: c}) {
+		return nil, blockError(refusal.New(refusal.NotAllowed, "name", "your view of the fleet does not hold "+string(c.Kind)+" "+c.Name))
+	}
+	p, err := s.opts.Blocks.PlanChange(ctx, c)
+	if err != nil {
+		out := planView(p, "")
+		return nil, planError(err, &out)
+	}
+	st0 := s.authState(ctx)
+	src, class := "reviewed", "person"
+	if st0.User == "" {
+		src = "local"
+	}
+	// ponytail: the agent rule the frontend's actorOf reads; the delivery
+	// classification is the stricter source when it is served
+	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
+		class = "agent"
+	}
+	d, err := st.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: c, IntentDigest: p.IntentDigest, Author: s.draftPerson(ctx), AuthorSource: src, ActorClass: class})
+	if err != nil {
+		return nil, blockError(err)
+	}
+	return &blockAskOutput{Body: draftView(d)}, nil
 }
 
 // draftPerson names the person behind a drafts request.

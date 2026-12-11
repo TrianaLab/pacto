@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/drafts/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a change you may not publish
+         * @description Plans one change of a building block, as POST /api/block/plan takes it, and keeps it as a pending draft named by you: it waits in the Review group of a person who may publish it, as an agent's draft planned with pacto_block_plan does. It writes nothing else. A change your view of the fleet does not hold is refused.
+         */
+        post: operations["block-draft-ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/drafts/plan": {
         parameters: {
             query?: never;
@@ -2630,7 +2650,7 @@ export interface components {
             nextCursor?: string;
         };
         BlockDraftView: {
-            /** @description Always agent: a draft is an agent's, unsigned and never applied */
+            /** @description agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way */
             actorClass: string;
             /** @description Who planned the draft, as the server knew them */
             author: string;
@@ -15151,6 +15171,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockDraftList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockChangeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDraftView"];
                 };
             };
             /** @description Error */

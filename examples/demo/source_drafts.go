@@ -74,3 +74,15 @@ func (s *demoDrafts) Close(_ context.Context, id, _, _, _ string) error {
 	}
 	return nil
 }
+
+// Put keeps a person's ask (POST /api/block/drafts/ask) as the newest
+// pending draft, named as the registry store names one.
+func (s *demoDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d.CreatedAt = demoNow().UTC().Truncate(time.Second)
+	d.ExpiresAt = d.CreatedAt.Add(7 * 24 * time.Hour)
+	d.ID = fmt.Sprintf("%d-ask-%d", d.ExpiresAt.Unix(), len(s.drafts))
+	s.drafts = append([]blockdraft.Draft{d}, s.drafts...)
+	return d, nil
+}

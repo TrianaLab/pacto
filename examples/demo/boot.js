@@ -119,6 +119,7 @@
           var PEOPLE = [
             ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
             ["carol", "Carol", "team orders; asked when a change breaks orders"],
+            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
             ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
             ["acme-alice", "alice@acme.io", "team payments-ops; the person the story's agent works for"]
           ];

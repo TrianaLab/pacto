@@ -157,3 +157,42 @@ func TestBlockDraftLocalPerson(t *testing.T) {
 		t.Fatalf("%+v", st.closed)
 	}
 }
+
+// askDrafts is a drafts store that keeps a person's ask.
+type askDrafts struct {
+	fakeDrafts
+	put []blockdraft.Draft
+}
+
+func (a *askDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
+	d.ID = "ask-1"
+	a.put = append(a.put, d)
+	return d, nil
+}
+
+// askPlanner plans every change with one intent digest.
+type askPlanner struct{}
+
+func (askPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask"}, nil
+}
+
+func (askPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, errors.New("an ask publishes nothing")
+}
+
+// TestBlockDraftAsk: a store that keeps asks serves POST
+// /api/block/drafts/ask; a change outside the viewer's view is refused and
+// stores nothing, and one in view is stored named by the person who asked.
+func TestBlockDraftAsk(t *testing.T) {
+	expectStatus(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{}), Drafts: &fakeDrafts{}})+"/api/block/drafts/ask", http.StatusNotFound)
+	_, _, _, o := draftHost(t)
+	st := &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}
+	o.Drafts, o.Blocks = st, block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})
+	base := serveOptions(t, o)
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "hidden", Action: "delete", Registry: "reg.io/acme"}, http.StatusForbidden, nil)
+	expect(t, len(st.put) == 0, "a hidden change was stored: %+v", st.put)
+	var v BlockDraftView
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}, http.StatusOK, &v)
+	expect(t, v.ID == "ask-1" && v.Author == "ana" && v.ActorClass == "person" && v.IntentDigest == "sha256:ask" && len(st.put) == 1, "ask = %+v", v)
+}
