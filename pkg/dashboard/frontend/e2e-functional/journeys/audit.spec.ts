@@ -30,6 +30,7 @@ test.describe('UC-SEARCH', () => {
 
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page (metrics-04, metrics-05)', async ({ page }) => {
+    test.slow(); // seven page loads, each booting the engine: past 90 s on a loaded runner
     const missing: string[] = [];
     for (const h of ['#/', '#/delivery', '#/build', '#/offerings', '#/sources', '#/metrics']) {
       await open(page, h);

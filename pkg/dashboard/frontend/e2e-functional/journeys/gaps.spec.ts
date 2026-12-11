@@ -278,6 +278,8 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'controls-baseline.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
 const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-env': '#/?group=env', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
+// any other route the baseline records is at its route-map.yaml address
+for (const m of fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8').matchAll(/^  - id: (\S+)\n    dashboard: '([^']+)'/gm)) DASH[m[1]] ??= m[2];
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));

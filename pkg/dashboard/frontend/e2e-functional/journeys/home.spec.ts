@@ -266,7 +266,7 @@ test.describe('UC-CHECK-CHANGE', () => {
 
 test.describe('UC-GLOSSARY', () => {
   test('[UC-GLOSSARY] happy: the glossary defines terms', async ({ page }) => {
-    await page.goto('?live=0#/glossary');
+    await open(page, '#/glossary'); // open waits for the engine's boot, which a loaded runner takes longer than 10 s for
     { await expect(view(page).locator('h1')).toBeVisible({ timeout: 10_000 }); await expect(view(page).locator('dt, dfn, h2, h3').first()).toBeVisible({ timeout: 3000 }); }
   });
   test('[UC-GLOSSARY] edge: a term link on a page opens its definition', async ({ page }) => {

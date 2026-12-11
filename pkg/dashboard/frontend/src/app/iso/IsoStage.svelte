@@ -47,6 +47,13 @@
   const f1 = (n: number) => Math.round(n * 10) / 10;
   const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
+  // panTo(g): g's box outside what the drawing shows (the host clipped by the window) moves to its middle, as a drag would
+  const panTo = (g: Element) => {
+    const b = g.getBoundingClientRect(), h = host.getBoundingClientRect();
+    const L = Math.max(h.left, 0), T = Math.max(h.top, 0), R = Math.min(h.right, innerWidth), B = Math.min(h.bottom, innerHeight);
+    if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return;
+    const { s } = unit(); tx += ((L + R) / 2 - (b.left + b.right) / 2) / s; ty += ((T + B) / 2 - (b.top + b.bottom) / 2) / s; apply();
+  };
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
   // a new scene: the SVG starts below the controls, however they wrap, a small scene is not blown up past 1.1x and a
@@ -110,7 +117,8 @@
     on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
     on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
     on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
-    on(host, 'focusin', (e: FocusEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
+    // a model that takes focus outside the visible drawing pans into its middle first, so focus is never off screen
+    on(host, 'focusin', (e: FocusEvent) => { const pl = (e.target as Element).closest('.iso-p'); if (pl) panTo(pl); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; panTo(g); const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
     on(host, 'click', act);
     on(host, 'keydown', (e: KeyboardEvent) => {
       const t = e.target as Element;
