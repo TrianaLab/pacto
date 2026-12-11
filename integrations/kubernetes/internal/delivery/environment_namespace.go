@@ -16,12 +16,15 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // namespaceRetireBound is how long the namespace of a retired temporary
@@ -59,9 +62,13 @@ func (r *EnvironmentReconciler) claimNames(ctx context.Context, name string) ([]
 
 // retireNamespace deletes the namespace of environment name that Pacto
 // created for it, after op, the retire that deletes it, handed the
-// composite's delete to the adapter and the adapter reports it deleting:
-// the namespace then terminates once the composite and every object in it,
-// volume claims included, are gone. Only the namespace whose UID the
+// composite's delete to the adapter, the adapter reports it deleting and
+// the composite and any HelmRelease in the namespace are gone (lingers):
+// deleting it sooner takes the virtual cluster's Service away while Flux
+// still uninstalls the member release through it. The wait is bounded by
+// namespaceRetireBound from the retire's end, after which the namespace is
+// deleted with a Warning event naming what was left. Every pass that waits
+// says why in the pass's missed objects. Only the namespace whose UID the
 // private state records is deleted, with that UID as a precondition. One
 // still terminating past namespaceRetireBound is reported on every pass,
 // in the pass's missed objects, as a Warning event on op and in the log;
@@ -89,9 +96,19 @@ func (r *EnvironmentReconciler) retireNamespace(ctx context.Context, st *placeme
 		}
 		return
 	}
-	if why := r.compositeDeleting(ctx, name); why != "" {
+	rep, why := r.compositeDeleting(ctx, name)
+	if why != "" {
 		st.missed = append(st.missed, "namespace "+ns+" of retired environment "+name+" waits: "+why)
 		return
+	}
+	if why := r.lingers(ctx, ns, rep); why != "" {
+		since := r.Now().Sub(finishedAt(op))
+		if since <= namespaceRetireBound {
+			st.missed = append(st.missed, "namespace "+ns+" of retired environment "+name+" waits: "+why)
+			return
+		}
+		event(r.Events, op, true, "NamespaceWaitEnded", fmt.Sprintf("deleting namespace %s of retired environment %s %s after its retire although %s",
+			ns, name, since.Round(time.Second), why))
 	}
 	uid := o.UID
 	if err := r.Client.Delete(ctx, cur, client.Preconditions{UID: &uid}); err != nil && !apierrors.IsNotFound(err) {
@@ -120,21 +137,86 @@ func forgetNamespace(st *placementState, ns string) {
 	st.state.Objects = slices.DeleteFunc(st.state.Objects, func(m managedObject) bool { return m.Name == ns && m.Kind == kindNamespace || m.Namespace == ns })
 }
 
-// compositeDeleting is "" once the adapter reports the composite of
-// environment name deleting or reports it no more, else why the namespace
-// waits.
-func (r *EnvironmentReconciler) compositeDeleting(ctx context.Context, name string) string {
+// compositeDeleting is the newest report on the composite of environment
+// name, and "" once the adapter reports it deleting or reports it no more,
+// else why the namespace waits.
+func (r *EnvironmentReconciler) compositeDeleting(ctx context.Context, name string) (*fleet.RawProvisioning, string) {
 	if r.Cluster.Provisioned == nil {
-		return "the provisioning reports are not read here, so Pacto cannot tell the composite is deleting"
+		return nil, "the provisioning reports are not read here, so Pacto cannot tell the composite is deleting"
 	}
 	reports, why := r.Cluster.Provisioned(ctx)
 	if why != "" {
-		return "the provisioning reports could not be read: " + why
+		return nil, "the provisioning reports could not be read: " + why
 	}
-	if rep := delivery.NewestEnvironmentReport(reports, name); rep != nil && rep.Phase != string(evidence.PhaseDeleting) {
-		return "the adapter has not reported the composite deleting yet (" + rep.Phase + ")"
+	rep := delivery.NewestEnvironmentReport(reports, name)
+	if rep != nil && rep.Phase != string(evidence.PhaseDeleting) {
+		return nil, "the adapter has not reported the composite deleting yet (" + rep.Phase + ")"
+	}
+	return rep, ""
+}
+
+// lingers is why namespace ns still waits once the adapter reports its
+// composite deleting: the composite rep names (its ExternalRef, "<kind>
+// <namespace>/<name>") still exists, or a Flux HelmRelease in ns is still
+// there, uninstalling the member release through the virtual cluster's
+// Service that deleting the namespace would take away. "" once neither
+// is left.
+func (r *EnvironmentReconciler) lingers(ctx context.Context, ns string, rep *fleet.RawProvisioning) string {
+	var why []string
+	if rep != nil {
+		if kind, ref, ok := strings.Cut(rep.ExternalRef, " "); ok {
+			if w := r.compositeLeft(ctx, kind, ref); w != "" {
+				why = append(why, w)
+			}
+		}
+	}
+	hrs := &metav1.PartialObjectMetadataList{}
+	hrs.SetGroupVersionKind(gvkHelmRelease.GroupVersion().WithKind(gvkHelmRelease.Kind + "List"))
+	switch err := r.APIReader.List(ctx, hrs, client.InNamespace(ns)); {
+	case meta.IsNoMatchError(err): // the cluster serves no HelmRelease, so no release is left
+	case err != nil:
+		why = append(why, "its HelmReleases could not be read: "+err.Error())
+	case len(hrs.Items) > 0:
+		names := make([]string, 0, len(hrs.Items))
+		for _, h := range hrs.Items {
+			names = append(names, h.Name)
+		}
+		slices.Sort(names)
+		why = append(why, "HelmRelease "+strings.Join(names, ", ")+" is still uninstalling the member release")
+	}
+	return strings.Join(why, "; ")
+}
+
+// compositeLeft is why the composite of kind at ref (<namespace>/<name>)
+// is not gone, "" once no API that serves kind holds it.
+func (r *EnvironmentReconciler) compositeLeft(ctx context.Context, kind, ref string) string {
+	ns, name, ok := strings.Cut(ref, "/")
+	if !ok {
+		return ""
+	}
+	gvs, known := r.Cluster.Discovery.Kind(kind)
+	if !known {
+		return "Pacto cannot tell whether composite " + kind + " " + ref + " is gone: the cluster's APIs could not be listed"
+	}
+	for _, gv := range gvs {
+		o := &metav1.PartialObjectMetadata{}
+		o.SetGroupVersionKind(gv.WithKind(kind))
+		switch err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, o); {
+		case err == nil:
+			return "composite " + kind + " " + ref + " is still deleting"
+		case !apierrors.IsNotFound(err) && !meta.IsNoMatchError(err):
+			return "composite " + kind + " " + ref + " could not be read: " + err.Error()
+		}
 	}
 	return ""
+}
+
+// finishedAt is when op concluded, else when it was created.
+func finishedAt(op *dv1.Operation) time.Time {
+	if t, err := time.Parse(time.RFC3339, op.Status.Times.Finished); err == nil {
+		return t
+	}
+	return op.CreationTimestamp.Time
 }
 
 // namespaceNotRetired reports why the namespace of a retired environment

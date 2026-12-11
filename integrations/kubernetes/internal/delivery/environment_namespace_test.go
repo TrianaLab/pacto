@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -159,6 +161,82 @@ func TestRetireTemporaryDeletesItsNamespace(t *testing.T) {
 	}
 	if st := w.pass482(st.state); len(st.missed) != 0 {
 		t.Fatalf("a namespace Pacto no longer records: %v", st.missed)
+	}
+}
+
+// TestRetireWaitsForLingeringComposite: once the adapter reports the
+// composite deleting, the namespace still waits while the composite it
+// names is there and while a HelmRelease in the namespace is still
+// uninstalling the member release, saying so on every pass; it is
+// deleted once both are gone, or past the bound from the retire's end
+// with a Warning naming what was left.
+func TestRetireWaitsForLingeringComposite(t *testing.T) {
+	envNS := delivery.EnvironmentNamespaceOf("pr-482")
+	setup := func(t *testing.T) (*envWorld, managedState, *record.FakeRecorder, *unstructured.Unstructured, *unstructured.Unstructured) {
+		w, state, rec := namespaceWorld(t)
+		w.retired("pr-482", "retire", 2, retire482(true), "")
+		op := &dv1.Operation{}
+		must(t, w.c.Get(context.Background(), client.ObjectKey{Namespace: ns, Name: "retire"}, op))
+		op.Status.Times.Finished = w.now.Format(time.RFC3339)
+		must(t, w.c.Status().Update(context.Background(), op))
+		w.envs.Cluster.Provisioned = func(context.Context) ([]fleet.RawProvisioning, string) {
+			return []fleet.RawProvisioning{{Verified: true, Name: fleet.EnvironmentUse, Environment: "pr-482", Phase: string(evidence.PhaseDeleting),
+				ExternalRef: fleet.ManagedObjectRef("XEnvironment", envNS, "pr-482-env")}}, ""
+		}
+		w.envs.Cluster.Discovery = served(apiList(gvkXEnvironment.GroupVersion().String(), "XEnvironment"))
+		xr := &unstructured.Unstructured{}
+		xr.SetGroupVersionKind(gvkXEnvironment)
+		xr.SetNamespace(envNS)
+		xr.SetName("pr-482-env")
+		w.create(xr)
+		hr := &unstructured.Unstructured{}
+		hr.SetGroupVersionKind(gvkHelmRelease)
+		hr.SetNamespace(envNS)
+		hr.SetName("pr-482-member")
+		w.create(hr)
+		return w, state, rec, xr, hr
+	}
+	namespaceLeft := func(w *envWorld) bool {
+		return w.c.Get(context.Background(), client.ObjectKey{Name: envNS}, &corev1.Namespace{}) == nil
+	}
+
+	w, state, rec, xr, hr := setup(t)
+	waits := "namespace pacto-env-pr-482 of retired environment pr-482 waits: "
+	st := w.pass482(state)
+	if want := waits + "composite XEnvironment pacto-env-pr-482/pr-482-env is still deleting; HelmRelease pr-482-member is still uninstalling the member release"; len(st.missed) != 1 || st.missed[0] != want || !namespaceLeft(w) {
+		t.Fatalf("lingering composite: missed %v", st.missed)
+	}
+	must(t, w.c.Delete(context.Background(), xr))
+	st = w.pass482(state)
+	if want := waits + "HelmRelease pr-482-member is still uninstalling the member release"; len(st.missed) != 1 || st.missed[0] != want || !namespaceLeft(w) {
+		t.Fatalf("lingering release: missed %v", st.missed)
+	}
+	must(t, w.c.Delete(context.Background(), hr))
+	if st = w.pass482(state); len(st.missed) != 0 || namespaceLeft(w) {
+		t.Fatalf("both gone: missed %v, namespace left %v", st.missed, namespaceLeft(w))
+	}
+	if got := <-rec.Events; !strings.HasPrefix(got, "Normal NamespaceDeleting deleting namespace pacto-env-pr-482") {
+		t.Fatalf("event %q", got)
+	}
+
+	// Past the bound the namespace goes, with a Warning naming what was left.
+	w, state, rec, _, _ = setup(t)
+	w.envs.Now = func() time.Time { return w.now.Add(namespaceRetireBound + time.Minute) }
+	if st := w.pass482(state); len(st.missed) != 0 || namespaceLeft(w) {
+		t.Fatalf("past the bound: missed %v", st.missed)
+	}
+	if got := <-rec.Events; !strings.HasPrefix(got, "Warning NamespaceWaitEnded deleting namespace pacto-env-pr-482 of retired environment pr-482 11m0s after its retire although composite XEnvironment") {
+		t.Fatalf("event %q", got)
+	}
+
+	// What cannot be read waits too.
+	w, state, _, _, _ = setup(t)
+	w.envs.Cluster.Discovery = &Discovery{Client: brokenDiscovery{err: errors.New("connection refused")}, Now: time.Now}
+	w.fails["list/*v1.PartialObjectMetadata"] = true
+	st = w.pass482(state)
+	if len(st.missed) != 1 || !strings.Contains(st.missed[0], "Pacto cannot tell whether composite XEnvironment pacto-env-pr-482/pr-482-env is gone") ||
+		!strings.Contains(st.missed[0], "its HelmReleases could not be read: injected list failure") {
+		t.Fatalf("unread: missed %v", st.missed)
 	}
 }
 
