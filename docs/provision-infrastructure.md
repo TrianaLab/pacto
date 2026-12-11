@@ -49,8 +49,10 @@ policies:
   Offerings page, in `pacto fleet search --offering postgresql` and in
   `pacto_fleet_search`.
 
-Publish each version with `pacto push` or `pacto publish`; consumers pin each
-published version.
+Plan each version with `pacto block plan offering/<name>` and publish it
+signed with `pacto block publish`; `--start wrap:<file>` drafts one from a
+workload that already runs. `pacto publish` from the folder also works.
+Consumers pin each published version.
 
 ## Consume it
 

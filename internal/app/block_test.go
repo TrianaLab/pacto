@@ -245,7 +245,7 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = k.Publish(t.Context(), wrapped, block.Approval{})
-	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.NoRegistry {
 		t.Fatal(err)
 	}
 }
@@ -794,7 +794,8 @@ func TestRequiresOfExternalWithoutReadiness(t *testing.T) {
 }
 
 // TestServiceScratchStart: a scratch start with only a name and an owner
-// drafts the two-line contract that names them, reading no folder, and a
+// drafts the contract that names them at the first version,
+// reading no folder, and a
 // name or owner outside the pattern is refused.
 func TestServiceScratchStart(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
@@ -803,13 +804,13 @@ func TestServiceScratchStart(t *testing.T) {
 	}
 	p, err := plan("payments", "team-payments")
 	if err != nil || p.Name != "payments" || !strings.HasPrefix(p.IntentDigest, "sha256:") ||
-		string(p.Declarations) != "service:\n  {name: payments, owner: {team: team-payments}}\n" {
+		string(p.Declarations) != "pactoVersion: \""+contract.Current()+"\"\nservice:\n  {name: payments, version: 1.0.0, owner: {team: team-payments}}\n" {
 		t.Fatalf("%s %s %v", p.Declarations, p.IntentDigest, err)
 	}
 	if _, err := contract.Parse(strings.NewReader(string(p.Declarations))); err != nil {
 		t.Fatalf("the blank draft does not parse: %v", err)
 	}
-	if p, err := plan("payments", ""); err != nil || string(p.Declarations) != "service:\n  {name: payments}\n" {
+	if p, err := plan("payments", ""); err != nil || !strings.HasSuffix(string(p.Declarations), "service:\n  {name: payments, version: 1.0.0}\n") {
 		t.Fatalf("%s %v", p.Declarations, err)
 	}
 	for _, c := range [][2]string{{"", "team-payments"}, {"payments", "Team Payments"}} {
@@ -820,8 +821,8 @@ func TestServiceScratchStart(t *testing.T) {
 }
 
 // TestServiceScratchStartFromFolder: a scratch start with a folder plans it
-// as pacto init does and writes nothing; a file is refused, and no scratch
-// draft publishes: the person writes the files and runs pacto publish.
+// as pacto init does, at the first version, and writes nothing; a file is
+// refused, and a publish with no registry names the flag it needs.
 func TestServiceScratchStartFromFolder(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
 	dir := t.TempDir()
@@ -830,15 +831,14 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	}
 	c := block.Change{Kind: block.KindService, Name: "payments", Owner: "team-payments", Start: &block.Start{Scratch: &block.Scratch{Dir: dir}}}
 	p, err := k.PlanChange(t.Context(), c)
-	if err != nil || !strings.Contains(string(p.Declarations), "name: payments") || p.Files["pacto.yaml"] == nil {
+	if err != nil || !strings.Contains(string(p.Declarations), "name: payments") || !strings.Contains(string(p.Declarations), "version: 1.0.0") || p.Files["pacto.yaml"] == nil {
 		t.Fatalf("%v %v", p.Files, err)
 	}
 	if _, err := os.Stat(dir + "/pacto.yaml"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("planning a folder wrote its pacto.yaml")
 	}
-	// The reviewed plan itself is refused: a new contract is published from its folder.
 	_, err = k.Publish(t.Context(), p, block.Approval{})
-	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.NoRegistry {
 		t.Fatal(err)
 	}
 	c.Start.Scratch.Dir = dir + "/Dockerfile"

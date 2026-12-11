@@ -392,8 +392,7 @@ func (p pendingDrafts) has(id string) bool {
 // and a person publishes the other with their own signature (PENDING,
 // answered PUBLISHED with what was written), after which it is no longer
 // pending. Both claim an external system, which a person publishes as
-// planned; a new contract from scratch, which only its folder publishes, is
-// refused at plan time with no draft stored.
+// planned; a new contract from scratch is a pending draft too, withdrawn.
 func (h *agentRun) pending(ctx context.Context) error {
 	keep, err := h.pendingPlan(ctx, "ledger", "ledger.acme.test")
 	if err != nil {
@@ -403,7 +402,7 @@ func (h *agentRun) pending(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := h.scratchRefused(ctx)
+	list, err := h.scratchDrafted(ctx)
 	if err != nil {
 		return err
 	}
@@ -433,34 +432,31 @@ func (h *agentRun) pending(ctx context.Context) error {
 	return nil
 }
 
-// scratchRefused plans a new contract from scratch over /mcp, which only
-// its folder publishes: it answers its plan with the publish refusal,
-// ArgumentInvalid at start, as folderOnly and stores no pending draft. It
-// answers the pending drafts listed after it.
-func (h *agentRun) scratchRefused(ctx context.Context) (pendingDrafts, error) {
+// scratchDrafted plans a new contract from scratch over /mcp, which
+// publishes from its plan as every start does: it is stored as the agent's
+// pending draft that waits for a person, then withdrawn. It answers the
+// pending drafts listed while it was pending.
+func (h *agentRun) scratchDrafted(ctx context.Context) (pendingDrafts, error) {
 	var list pendingDrafts
 	var plan struct {
-		Declarations string          `json:"declarations"`
-		Draft        json.RawMessage `json:"draft"`
-		FolderOnly   *struct {
-			Code string `json:"code"`
-			Path string `json:"path"`
-		} `json:"folderOnly"`
+		Declarations string `json:"declarations"`
+		Draft        *struct {
+			ID string `json:"id"`
+		} `json:"draft"`
 	}
 	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger-scratch",
 		"owner": h.c.namespace, "registry": h.c.registry, "start": map[string]any{"scratch": map[string]any{}},
 		"on_behalf_of": h.c.onBehalfOf}, &plan)
-	if err != nil || plan.Declarations == "" || plan.Draft != nil || plan.FolderOnly == nil ||
-		plan.FolderOnly.Code != "ArgumentInvalid" || plan.FolderOnly.Path != "start" {
-		return list, fmt.Errorf("a scratch plan over /mcp did not answer its files with folderOnly ArgumentInvalid at start: %v %+v", err, plan)
+	if err != nil || plan.Declarations == "" || plan.Draft == nil || plan.Draft.ID == "" {
+		return list, fmt.Errorf("a scratch plan over /mcp did not store a pending draft: %v %+v", err, plan)
 	}
 	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
 		return list, err
 	}
-	if slices.ContainsFunc(list.Drafts, func(d pendingDraft) bool { return d.Name == "ledger-scratch" }) {
-		return list, fmt.Errorf("the refused scratch plan left a pending draft: %+v", list)
+	if !list.has(plan.Draft.ID) {
+		return list, fmt.Errorf("the scratch draft %s is not pending: %+v", plan.Draft.ID, list)
 	}
-	return list, nil
+	return list, h.call(ctx, "pacto_block_withdraw", map[string]any{"id": plan.Draft.ID}, nil)
 }
 
 // pendingPlan plans the new contract name, claiming the external system

@@ -449,8 +449,8 @@ path or any other kind the installation registers.
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an
   agent and a person get the same digest for the same import.
-- A new contract is published from its folder: write the plan's `files`,
-  review them, then run `pacto publish` there.
+- A new contract from scratch is a pending draft like any other: a person
+  publishes it signed to `<registry>/<name>`.
 
 Refusals of the plans behind these tools carry these codes, beside the
 catalog's:
@@ -560,8 +560,11 @@ contract and writes nothing.
   [Pactify a service](pactify.md)) and returns the files it would add.
   External dependencies are classified with the catalog the server was
   started with (`--external-catalog`). Over HTTP `dir` is refused.
-- The contract has no publish section and no `service.version`:
-  `pacto ci --publish` derives both.
+- The draft pins `service.version` 1.0.0 when the contract names none.
+  `pacto_block_publish`, `pacto block publish` or, for a pending draft, a
+  person's `pacto block publish --pending <id>` signs it and pushes it to
+  `<registry>/<name>`. `pacto ci --publish` on the folder stays an
+  alternative.
 
 ## Change a published service
 

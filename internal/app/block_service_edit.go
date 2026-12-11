@@ -168,8 +168,32 @@ func publishRevisionEdit(ctx context.Context, s *Service, p block.Plan, a block.
 	if err != nil {
 		return block.Ref{}, err
 	}
-	if filesDigest(d.files) != p.IntentDigest {
-		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the edited revision changed since it was reviewed: plan again")
+	return publishDraft(ctx, s, p, a, d.repo, d.version, d.files, "an edited revision")
+}
+
+// publishNew publishes d, the draft of a new block p planned again, to
+// <registry>/<its name> at the version its contract pins.
+func publishNew(ctx context.Context, s *Service, p block.Plan, d block.Plan, a block.Approval, what string) (block.Ref, error) {
+	c := p.Change
+	c.Name = d.Name
+	repo := subjectRepo(c, BlockCallerOf(ctx).Declare.Registry)
+	if repo == "" {
+		return block.Ref{}, refusal.New(refusal.NoRegistry, "--registry", what+" is published to your registry: pass --registry <host/path>")
+	}
+	nc, err := contract.Parse(bytes.NewReader(d.Files[DefaultContractPath]))
+	if err != nil {
+		return block.Ref{}, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	}
+	return publishDraft(ctx, s, p, a, repo, nc.Service.Version, d.Files, what)
+}
+
+// publishDraft publishes files, the draft p planned and a person reviewed,
+// to repo at version, signed by the caller, while they still have p's
+// intent digest; a version the repository already holds is
+// VersionConflict. what names the draft in a refusal.
+func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approval, repo, version string, files map[string][]byte, what string) (block.Ref, error) {
+	if filesDigest(files) != p.IntentDigest {
+		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", what+" changed since it was reviewed: plan again")
 	}
 	caller := BlockCallerOf(ctx)
 	sc, err := s.declareSigner(ctx, caller.Declare.Signing, a.Agent)
@@ -177,21 +201,21 @@ func publishRevisionEdit(ctx context.Context, s *Service, p block.Plan, a block.
 		return block.Ref{}, err
 	}
 	if sc.Source == signerNone {
-		return block.Ref{}, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published: an edited revision is signed by you, and "+sc.Why).
+		return block.Ref{}, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published: "+what+" is signed by you, and "+sc.Why).
 			WithCLI(signCatalogCLI)
 	}
 	reg := s.store(caller.Declare)
-	switch head, err := reg.Head(ctx, d.repo+":"+d.version); {
+	switch head, err := reg.Head(ctx, repo+":"+version); {
 	case err != nil:
-		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, d.repo, "reading "+d.repo+":"+d.version+": "+err.Error())
+		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+":"+version+": "+err.Error())
 	case head != nil:
-		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", d.repo+" already holds version "+d.version+": set the next version")
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
-	digest, err := pushSignedBundle(ctx, reg, d.repo, d.version, d.files, sc.Signer, nil)
+	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
 	if err != nil {
 		return block.Ref{}, err
 	}
-	return block.Ref{Repo: d.repo, Version: d.version, Digest: digest}, nil
+	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
 }
 
 // revisionDraft reads the revision c edits (the one its revision start
@@ -204,6 +228,19 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 	if caller.EditContract == nil {
 		return revisionDraft{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no published revision: edit the service's folder with pacto_edit")
 	}
+	return s.revisionDraftWith(ctx, c, func(name string, old map[string][]byte) (map[string][]byte, any, error) {
+		return editInFolder(ctx, caller, name, old, c.Edit.Set)
+	})
+}
+
+// fileEditor edits old, every file of the revision of the block name, and
+// answers the edited files and the edit's own result.
+type fileEditor func(name string, old map[string][]byte) (map[string][]byte, any, error)
+
+// revisionDraftWith is revisionDraft with edit in place of the caller's
+// contract editor.
+func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fileEditor) (revisionDraft, error) {
+	caller := BlockCallerOf(ctx)
 	d := revisionDraft{repo: subjectRepo(c, caller.Declare.Registry)}
 	if d.repo == "" {
 		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: pass --registry <host/path>")
@@ -213,13 +250,12 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 	if err != nil {
 		return d, revisionUnread(d.repo, err)
 	}
-	if c.Start != nil {
+	if c.Start != nil && c.Start.Revision != nil {
 		if b, err = reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest); err != nil {
 			return d, refusal.New(refusal.NotFound, "start.revision", "reading "+d.repo+"@"+c.Start.Revision.Digest+": "+err.Error())
 		}
 	}
-	old := adapterkit.FilesOf(b.FS)
-	if d.files, d.detail, err = editInFolder(ctx, caller, path.Base(d.repo), old, c.Edit.Set); err != nil {
+	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
 	nc, err := contract.Parse(bytes.NewReader(d.files[DefaultContractPath]))
@@ -252,7 +288,7 @@ func (d *revisionDraft) raise(newest string, set any) error {
 // read: none published, or the registry unread.
 func revisionUnread(repo string, err error) error {
 	if r, ok := refusal.As(err); ok && r.Code == refusal.NotPublished {
-		return refusal.New(refusal.NotPublished, "name", repo+" holds no published version to edit: a new service is published from its folder")
+		return refusal.New(refusal.NotPublished, "name", repo+" holds no published version to edit: plan a new service with start scratch")
 	}
 	return refusal.New(refusal.RegistryUnreadable, repo, err.Error())
 }
