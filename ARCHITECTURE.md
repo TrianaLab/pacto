@@ -140,6 +140,72 @@ own `EvidenceSet` (`internal/observer/kernel.go`) with the same
 new interface. `tests/architecture/collector_docs_test.go` fails if a `pkg/collector`
 package reappears without a real implementation behind it.
 
+## The Kubernetes operator's reconciliation
+
+The reader-facing [Kubernetes overview](docs/how-pacto-works.md#clusters)
+describes what the operator reads and reports. Inside
+`integrations/kubernetes/internal`, one reconciliation of a `Pacto` resource
+runs four parts in order:
+
+1. **Loader** (`internal/loader`) resolves the contract from an OCI registry,
+   choosing the highest semver tag, or parses inline YAML.
+2. **Observer** (`internal/observer`) reads runtime state from the Kubernetes
+   API and turns it into an `EvidenceSet`, folding in the node agent's kernel
+   socket evidence when that is on.
+3. **Validator** is the engine's pure `Evaluate` (see the next section). It
+   returns findings and coverage and keeps no state.
+4. **Controller** (`internal/controller`) coordinates the pass, writes the
+   `PactoRevision` snapshots and updates the `Pacto` status, conditions and
+   metrics.
+
+`PactoRevision` names are keyed by content (`internal/controller/revisions.go`):
+the controller looks a name up before it creates it, so reconciling the same
+bytes again adds nothing, and each revision is owned by its `Pacto`, so deleting
+the `Pacto` garbage-collects its history.
+
+## The evaluation engine
+
+[The model](docs/how-pacto-works.md) tells readers that Pacto compares a contract with
+evidence. In code that comparison is one pure function in `pkg/validation`:
+
+```text
+Evaluate(contract.Contract, evidence.EvidenceSet) -> ([]finding.Finding, Coverage)
+```
+
+It keeps no state. Each observation carries an `Outcome` the collector set
+(`Observed`, `Unsupported`, `Failed`, `Stale` or `Insufficient`), and `Evaluate`
+applies no timing, network or Kubernetes logic of its own. `Coverage` counts the
+required assertions it evaluated against those declared. Every collector path,
+the runtime watcher, the Kubernetes observer and a remote producer, ends in the
+same `Evaluate`.
+
+In-process, a custom Go collector builds an `EvidenceSet` (`pkg/evidence`) and
+calls `Evaluate` (`pkg/validation`) directly. This is the compiled, run
+`ExampleEvaluate` in `pkg/validation/collector_example_test.go`:
+
+```go
+// 1. The contract declares intent (loaded from a bundle in real use).
+c := contract.Contract{
+    Service:    contract.Service{Name: "orders", Version: "1.0.0"},
+    Interfaces: []contract.Interface{{Name: "public-api", Type: "openapi", Ref: "interfaces/openapi.yaml"}},
+}
+
+// 2. A collector observes the environment and produces an EvidenceSet.
+prov := evidence.Provenance{Collector: "example", DetectedAt: time.Unix(0, 0)}
+ev := evidence.EvidenceSet{
+    Subject:     evidence.SubjectRef{Kind: "service", Name: "orders"},
+    ContractRef: "oci://example/orders:1.0.0",
+    Source:      "example",
+    ObservedAt:  time.Unix(0, 0),
+    Observations: []evidence.Observation{
+        evidence.NewInterfaceObserved(evidence.SubjectRef{Kind: "interface", Name: "public-api"}, "openapi", true, prov),
+    },
+}
+
+// 3. The pure engine evaluates Contract x Evidence.
+findings, coverage := validation.Evaluate(c, ev)
+```
+
 ## The OCI bundle cache key
 
 `pkg/oci`'s `CachedStore` wraps any `BundleStore` with in-memory and disk
@@ -222,13 +288,13 @@ The reader pages on pacto.run leave package names out. For contributors:
 
 | Page | Code |
 |---|---|
-| [The model](docs/model.md) | `pkg/contract` (the `Contract` type), `pkg/evidence` (`EvidenceSet`), `pkg/validation/evaluate.go` (`Evaluate`); the runtime watcher in `internal/runtimewatch`, its facts in `pkg/runtimefacts` and its probes in `pkg/probe` |
-| [Operational graph](docs/operational-graph.md) | `pkg/fleet`. The frozen view is the **Fleet Snapshot** and the query layer over it the **Fleet Query** |
-| [Impact analysis](docs/impact.md) | `pkg/impact`, over `pkg/diff` and the `pkg/fleet` snapshot. It imports no Kubernetes, OCI, dashboard, MCP or HTTP code, so the CLI, the MCP tool and the dashboard return the same answer for the same snapshot |
+| [The model](docs/how-pacto-works.md) | `pkg/contract` (the `Contract` type), `pkg/evidence` (`EvidenceSet`), `pkg/validation/evaluate.go` (`Evaluate`); the runtime watcher in `internal/runtimewatch`, its facts in `pkg/runtimefacts` and its probes in `pkg/probe` |
+| [Operational graph](docs/how-pacto-works.md) | `pkg/fleet`. The frozen view is the **Fleet Snapshot** and the query layer over it the **Fleet Query** |
+| [Impact analysis](docs/how-pacto-works.md#check-a-change-before-it-ships) | `pkg/impact`, over `pkg/diff` and the `pkg/fleet` snapshot. It imports no Kubernetes, OCI, dashboard, MCP or HTTP code, so the CLI, the MCP tool and the dashboard return the same answer for the same snapshot |
 
 ## See also
 
-- [The Pacto model](docs/model.md) — the engine, the compliance states and the
+- [The Pacto model](docs/how-pacto-works.md) — the engine, the compliance states and the
   ten roles this layout keeps apart
 - [CONTRIBUTING.md](CONTRIBUTING.md) — build, test levels and the pull-request
   workflow

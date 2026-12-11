@@ -3,9 +3,14 @@ package architecture
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// outOfScopeURN matches the fleet and evidence schema URNs, which predate
+// delivery and keep pacto.dev (a delivery page may document them).
+var outOfScopeURN = regexp.MustCompile(`pacto\.dev/(fleet|evidence)[a-z-]*/`)
 
 // TestDeliveryNamesNoParkedDomain keeps delivery identifiers off pacto.dev, a
 // domain Pacto does not own: operation types, record predicates and apiserver
@@ -37,7 +42,7 @@ func TestDeliveryNamesNoParkedDomain(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(string(b), "pacto.dev/") {
+		if strings.Contains(outOfScopeURN.ReplaceAllString(string(b), ""), "pacto.dev/") {
 			t.Errorf("%s names pacto.dev/: delivery identifiers live under delivery.pacto.trianalab.io", rel)
 		}
 		return nil

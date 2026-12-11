@@ -89,7 +89,7 @@ func TestFingerprintsDecodeBounds(t *testing.T) {
 	}
 }
 
-const offerDoc = "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"
+const offerDoc = "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"
 
 func promoterWithOffer(id, text, doc string) string {
 	return "promoters:\n- product: Promoter\n  crd: stages.promoter.example.com\n  offer:\n    id: " + id + "\n    text: " + text + "\n    doc: " + doc + "\n"

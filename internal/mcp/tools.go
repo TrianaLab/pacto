@@ -208,7 +208,7 @@ func schemaTool() *mcpsdk.Tool {
 		Description: "Returns how to describe a service and an AI agent, the documentation link and the parts " +
 			"of the Pacto contract JSON Schema, each with the path that reads it: pass path, a JSON pointer " +
 			"such as /properties/service, for that part. " +
-			"Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			"Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies. " +
 			"Call this FIRST before creating or editing contracts to understand the format.",
 		InputSchema: inputSchema(map[string]property{
 			"path": {Type: "string", Description: "A JSON pointer into the contract JSON Schema, such as /properties/service; " +
@@ -232,7 +232,7 @@ const agentGuidance = "An AI agent is a service and uses the same sections. The 
 	"of type mcp whose ref is a tools/list result; removing a tool is breaking, adding one is non-breaking. " +
 	"The model it calls is a dependency: one with a contract is compared by its range, one without is " +
 	"external: true with its version, so swapping it is potentially breaking. Its eval suite is a checks entry, " +
-	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/checks/#an-agent-is-a-service"
+	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/#an-agent-is-a-service"
 
 // schemaResult is pacto_schema's answer: the parts of the schema by path
 // when the call names none, else the part at path.
@@ -259,7 +259,7 @@ func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[schemaArgs, any] {
 	_ = json.Unmarshal(validation.SchemaBytes(), &doc) // the embedded schema always decodes (pkg/validation)
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a schemaArgs) (*mcpsdk.CallToolResult, any, error) {
 		result := schemaResult{
-			Description: "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			Description: "Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies. " +
 				"A pacto.yaml file describes one service: who owns it (service.owner.team, a bare team name such as billing), " +
 				"its interfaces, the services it calls and the versions of each it accepts, its configuration, " +
 				"workload and state semantics, health and policies. The publish section is opt-in and only pacto publish reads it. " +

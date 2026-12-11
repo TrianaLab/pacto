@@ -1,4 +1,4 @@
-# The README's "Who breaks before you ship" GIF: pacto impact on auth 2.1.0 -> 3.0.0,
+# The README's "Breaking-change impact" GIF: pacto impact on auth 2.1.0 -> 3.0.0,
 # run against the contracts in fixtures/impact (two auth revisions, two consumers).
 # Regenerate from the repository root (needs vhs and Go): vhs docs/assets/tapes/impact.tape
 

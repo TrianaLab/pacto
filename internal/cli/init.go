@@ -90,7 +90,7 @@ last environment's Stage also asks a person to approve every promote.
 the workload. --domain is the business domain, such as payments. An AI agent
 is a service too: its tools are an mcp interface, the model it calls is a
 dependency and its eval suite is a checks entry; see
-https://pacto.run/latest/contract-reference/checks/#an-agent-is-a-service.
+https://pacto.run/latest/contract-reference/#an-agent-is-a-service.
 
 Several folders are each pactified, with a summary at the end. --cluster
 drafts a contract for every workload in the namespaces that no Pacto

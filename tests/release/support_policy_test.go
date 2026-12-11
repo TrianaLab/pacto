@@ -54,7 +54,7 @@ func TestSupportPolicy(t *testing.T) {
 		Policy:        doc("docs/support-policy.md"),
 		Security:      doc("SECURITY.md"),
 		ContractIndex: doc("docs/contract-reference/index.md"),
-		Install:       doc("docs/installation.md"),
+		Install:       doc("docs/support-policy.md"),
 		Compat:        doc("integrations/kubernetes/docs/generated/_compatibility.md"),
 		Supported:     contract.SupportedVersions,
 		Now:           time.Now(),
@@ -213,7 +213,7 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			[]string{
 				"SECURITY.md names operator 7.x but the next release is operator 8.0.0",
 				"support-policy.md: Release lines name operator 7.x but the next release is operator 8.0.0",
-				"installation.md: Versions names Kubernetes integration 7.x but the next release is operator 8.0.0",
+				"support-policy.md: Versions names Kubernetes integration 7.x but the next release is operator 8.0.0",
 				"support-policy.md: pacto.trianalab.io " + old + " is removed in chart 8.0, and the next release is chart 8.0.0: remove it first or move its removal to chart 9.0",
 				"support-policy.md: delivery.pacto.trianalab.io " + old + " is removed in chart 8.0, and the next release is chart 8.0.0: remove it first or move its removal to chart 9.0",
 				"chart 8.0.0 is pending but the manifest has chart 7.0.0: the CRD window needs chart 7.2.0 released first",
@@ -223,8 +223,8 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			func(in *supportInputs) { in.NextCore = relver{5, 0, 0} },
 			append(append([]string{}, coreLines...),
 				"support-policy.md: pactoVersion rows 2.0, 2.1, 2.2, 2.3, 2.4, 2.5 name core 4.x but the next release is core 5.0.0",
-				"installation.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
-				"installation.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
+				"support-policy.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
+				"support-policy.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 				"_compatibility.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 			),
 		},
@@ -274,8 +274,8 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 				swap(&in.Install, "| The operator and chart | 7.x |", "| The operator and chart | latest |")
 			},
 			[]string{
-				"installation.md: Versions has no Pacto core row; the next release is core 4.7.0",
-				"installation.md: Versions names Kubernetes integration no operator major; the next release is operator 7.0.0",
+				"support-policy.md: Versions has no Pacto core row; the next release is core 4.7.0",
+				"support-policy.md: Versions names Kubernetes integration no operator major; the next release is operator 7.0.0",
 			},
 		},
 		"crd_row_short": {
@@ -306,7 +306,7 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			// No drop finding: only the fixture docs still naming core 4.x.
 			append(append([]string{}, coreLines...),
 				"support-policy.md: pactoVersion rows 2.1, 2.2, 2.3, 2.4, 2.5 name core 4.x but the next release is core 5.0.0",
-				"installation.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
+				"support-policy.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
 			),
 		},
 		"pactoVersion_dropped_before_date": {
@@ -314,8 +314,8 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			append(append([]string{}, coreLines...),
 				"support-policy.md: pactoVersion rows 2.1, 2.2, 2.3, 2.4, 2.5 name core 4.x but the next release is core 5.0.0",
 				"support-policy.md: pactoVersion 2.0 is dropped before 2027-10-28, the date its row commits to",
-				"installation.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
-				"installation.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
+				"support-policy.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
+				"support-policy.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 				"_compatibility.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 			),
 		},
@@ -327,8 +327,8 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			},
 			append(append([]string{}, coreLines...),
 				"support-policy.md: pactoVersion rows 2.1, 2.2, 2.3, 2.4, 2.5 name core 4.x but the next release is core 5.0.0",
-				"installation.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
-				"installation.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
+				"support-policy.md: Versions names Pacto core 4.x but the next release is core 5.0.0",
+				"support-policy.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 				"_compatibility.md: pactoVersion 2.6 needs core 4.7.0 but the next release is core 5.0.0",
 			),
 		},
@@ -406,9 +406,9 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			[]string{
 				"SECURITY.md names operator 7.x but the next release is operator 8.0.0",
 				"support-policy.md: Release lines name operator 7.x but the next release is operator 8.0.0",
-				"installation.md: Versions names Kubernetes integration 7.x but the next release is operator 8.0.0",
+				"support-policy.md: Versions names Kubernetes integration 7.x but the next release is operator 8.0.0",
 				"chart 8.0.0 is pending but the manifest has chart 7.1.0: the CRD window needs chart 7.2.0 released first",
-				"installation.md: pactoVersion 2.6 needs operator 7.0.0 but the next release is operator 8.0.0",
+				"support-policy.md: pactoVersion 2.6 needs operator 7.0.0 but the next release is operator 8.0.0",
 				"_compatibility.md: pactoVersion 2.6 needs operator 7.0.0 but the next release is operator 8.0.0",
 			},
 		},
@@ -424,15 +424,15 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 		},
 		"newest_compat_stale_operator": {
 			func(in *supportInputs) { swap(&in.Install, "operator 7.0.0 or later", "operator 6.7.0 or later") },
-			[]string{"installation.md: pactoVersion 2.6 needs operator 6.7.0 but the next release is operator 7.0.0"},
+			[]string{"support-policy.md: pactoVersion 2.6 needs operator 6.7.0 but the next release is operator 7.0.0"},
 		},
 		"newest_compat_released_ok": {
 			func(in *supportInputs) {
 				swap(&in.Install, "core 4.7.0 or later and\noperator 7.0.0", "core 4.6.0 or later and\noperator 6.1.0")
 			},
 			[]string{
-				"installation.md: pactoVersion 2.6 needs core 4.6.0, not later than 2.5's 4.6.0",
-				"installation.md: pactoVersion 2.6 needs operator 6.1.0, not later than 2.5's 6.6.0",
+				"support-policy.md: pactoVersion 2.6 needs core 4.6.0, not later than 2.5's 4.6.0",
+				"support-policy.md: pactoVersion 2.6 needs operator 6.1.0, not later than 2.5's 6.6.0",
 			},
 		},
 		"contract_index_stale_newest": {
@@ -472,7 +472,7 @@ func TestSupportPolicyGateFindings(t *testing.T) {
 			[]string{
 				"SECURITY.md has no table under ## Supported Versions",
 				"SECURITY.md has no link to docs/support-policy.md",
-				"installation.md has no table under ## Versions",
+				"support-policy.md has no table under ## Versions",
 			},
 		},
 	}
@@ -1063,7 +1063,7 @@ func checkReleaseLines(in supportInputs) []string {
 func checkInstallMajors(in supportInputs) []string {
 	rows, ok := mdTable(in.Install, "Versions")
 	if !ok {
-		return []string{noTable("installation.md", "Versions")}
+		return []string{noTable("support-policy.md", "Versions")}
 	}
 	var out []string
 	for _, line := range []struct {
@@ -1072,12 +1072,12 @@ func checkInstallMajors(in supportInputs) []string {
 	}{{"Pacto core", "core", in.NextCore}, {"Kubernetes integration", "operator", in.NextK8s}} {
 		i := slices.IndexFunc(rows, func(r []string) bool { return r[0] == line.cell })
 		if i < 0 {
-			out = append(out, fmt.Sprintf("installation.md: Versions has no %s row; the next release is %s %s", line.cell, line.label, line.next))
+			out = append(out, fmt.Sprintf("support-policy.md: Versions has no %s row; the next release is %s %s", line.cell, line.label, line.next))
 			continue
 		}
 		named := regexp.MustCompile(`\d+\.x`).FindString(rows[i][len(rows[i])-1])
 		if named != fmt.Sprintf("%d.x", line.next.Major) {
-			out = append(out, majorFinding("installation.md: Versions names "+line.cell, named, line.label, line.next))
+			out = append(out, majorFinding("support-policy.md: Versions names "+line.cell, named, line.label, line.next))
 		}
 	}
 	return out
@@ -1219,7 +1219,7 @@ var compatRE = regexp.MustCompile("`pactoVersion: \"2\\.(\\d+)\"` needs? Pacto c
 func checkNewestCompat(in supportInputs) []string {
 	install, _ := section(in.Install, "Versions")
 	var out []string
-	for _, doc := range []struct{ file, text string }{{"installation.md", install}, {"_compatibility.md", in.Compat}} {
+	for _, doc := range []struct{ file, text string }{{"support-policy.md", install}, {"_compatibility.md", in.Compat}} {
 		ms := compatRE.FindAllStringSubmatch(strings.Join(strings.Fields(doc.text), " "), -1)
 		minor := func(m []string) int { n, _ := strconv.Atoi(m[1]); return n }
 		slices.SortStableFunc(ms, func(a, b []string) int { return minor(a) - minor(b) })

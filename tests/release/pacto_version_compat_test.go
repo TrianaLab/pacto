@@ -15,7 +15,7 @@ import (
 // so a new contract version must be added to both.
 func TestEveryPactoVersionNamesItsRelease(t *testing.T) {
 	root := repoRoot(t)
-	for _, page := range []string{"docs/installation.md", "integrations/kubernetes/docs/generated/_compatibility.md"} {
+	for _, page := range []string{"docs/support-policy.md", "integrations/kubernetes/docs/generated/_compatibility.md"} {
 		b, err := os.ReadFile(filepath.Join(root, page))
 		if err != nil {
 			t.Fatal(err)

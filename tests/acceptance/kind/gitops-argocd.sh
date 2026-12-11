@@ -2,7 +2,7 @@
 # Kind acceptance for the Argo CD half of the GitOps promotion gate: a violated
 # Pacto contract turns its Argo Application red, and satisfying it turns it green.
 #
-# The health customization published in integrations/kubernetes/docs/gitops.md is
+# The health customization published in integrations/kubernetes/docs/delivery-operations.md is
 # the thing under test, and it fails SILENTLY. A `data` key Argo does not
 # recognise is ignored, a Lua slip leaves the object unjudged, and both look
 # exactly like having configured nothing: the Application stays green and nobody

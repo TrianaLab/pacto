@@ -23,7 +23,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get, pacto_block_check, pacto_fleet_entities.consumable, pacto_fleet_versions]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get", "POST /api/block/check", "GET /api/fleet/entities", "GET /api/fleet/versions"]
     dashboard: ["#/fleet/offerings", "#/fleet/offerings/<key>"]
-    docs: [docs/platform-offerings.md, docs/offering-schema.md, docs/offering-availability.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [OfferingInUse, OfferingNotAccepted, OfferingInvalid, OfferingSchemaOpen, OfferingWithoutProducer, ParameterRequired, ParameterOutOfRange, ClassNotOffered, DestructiveNeedsPerson]
   interface:
     block_kind: interface
@@ -31,7 +31,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get, pacto_fleet_entities]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get", "GET /api/fleet/entities"]
     dashboard: "pending: #600"
-    docs: [docs/interfaces-and-adapters.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [InterfaceInvalid, InterfaceTaxonomyUnknown, InterfaceNotServed, ExtensionShadowsCore]
   adapter:
     block_kind: adapter
@@ -39,7 +39,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_get]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get"]
     dashboard: "pending: #600"
-    docs: [docs/interfaces-and-adapters.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [AdapterInterfaceMismatch, AdapterCoreUnmapped, AdapterFieldTargetInvalid, AdapterOutputMissing, AdapterOutputUndeclared, AdapterKeyConflict, AdapterNotConformant, LiveTestNeedsLocalCredentials]
   golden-path:
     block_kind: golden-path
@@ -47,7 +47,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_test]
     api: ["POST /api/block/plan", "POST /api/block/publish", "POST /api/fleet/services", "POST /api/fleet/services/accept"]
     dashboard: ["#/fleet/golden-paths"]
-    docs: [docs/golden-paths.md, docs/golden-paths-reference.md, docs/golden-path-templates.md]
+    docs: [docs/developers.md, docs/contract-reference/index.md]
     refusals: [GoldenPathInUse, GoldenPathUnknown, GoldenPathNotDeclared, TemplateNotFound, TemplateSourceUnverified, OriginUpgradeConflict, DestructiveNeedsPerson]
   skeleton:
     block_kind: "n/a: a skeleton is the language part a golden path bundle ships under skeletons/; it is picked with the golden path's language, never planned alone"
@@ -55,7 +55,7 @@ kinds:
     mcp: [pacto_block_plan.language]
     api: ["POST /api/block/plan", "POST /api/fleet/services"]
     dashboard: "pending: #600"
-    docs: [docs/golden-path-templates.md, docs/golden-paths-reference.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [ArgumentInvalid, TemplateFileSensitive, BlockInUse]
   claim:
     block_kind: service
@@ -63,7 +63,7 @@ kinds:
     mcp: [pacto_block_plan.values, pacto_block_plan.environments, pacto_edit]
     api: ["POST /api/block/plan", "POST /api/fleet/declare"]
     dashboard: ["#/fleet/services/<key>"]
-    docs: [docs/expose-a-service.md, docs/provision-infrastructure.md]
+    docs: [docs/contract-reference/index.md, docs/provision-infrastructure.md]
     refusals: [OfferingNotAccepted, ParameterNotDeclared, ParameterRequired, ParameterOutOfRange, ClassNotOffered, TierNotTunable]
   service:
     block_kind: service
@@ -71,7 +71,7 @@ kinds:
     mcp: [pacto_check, pacto_edit, pacto_schema, pacto_block_plan, pacto_fleet_get, pacto_fleet_entity]
     api: ["POST /api/block/plan", "GET /api/fleet/service", "GET /api/fleet/entities/{kind}", "POST /api/fleet/declare"]
     dashboard: ["#/fleet/services", "#/fleet/services/<key>"]
-    docs: [docs/quickstart.md, docs/contract-reference/index.md, docs/publishing.md]
+    docs: [docs/quickstart.md, docs/contract-reference/index.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [VersionInUse, ServiceExists, ContractInvalid, VersionBumpRequired, AlreadyDeclared, DestructiveNeedsPerson]
   environment:
     block_kind: ladder
@@ -79,7 +79,7 @@ kinds:
     mcp: [pacto_fleet_entity, pacto_delivery_environments, pacto_block_plan]
     api: ["GET /api/fleet/entities/{kind}", "GET /api/delivery/environments", "POST /api/block/plan"]
     dashboard: ["#/fleet/environments/<key>", "#/delivery/environments"]
-    docs: [docs/contract-reference/environments.md, docs/environment-compositions.md]
+    docs: [docs/contract-reference/index.md, docs/provision-infrastructure.md]
     refusals: [EnvironmentInUse, EnvironmentNotDeclared, EnvironmentDeleteNeedsPerson]
   environment-offering:
     block_kind: environment-offering
@@ -87,7 +87,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_edit]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: ["#/fleet/environments/<key>"]
-    docs: [docs/environment-compositions.md, docs/contract-reference/environments.md]
+    docs: [docs/provision-infrastructure.md, docs/contract-reference/index.md]
     refusals: [ENVIRONMENT_OFFERING_NOT_CLUSTER, ProviderConfigMissing, EnvironmentInUse, EnvironmentDeleteNeedsPerson]
   placement:
     block_kind: placement
@@ -95,7 +95,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: [integrations/kubernetes/docs/delivery-idp.md]
+    docs: [integrations/kubernetes/docs/delivery-setup.md]
     refusals: [PlacementUnknown, MemberNotPlaced, EnvironmentInUse]
   ladder:
     block_kind: ladder
@@ -103,7 +103,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: ["#/delivery/autonomy"]
-    docs: [docs/autonomy.md, docs/autonomy-reference.md, integrations/kubernetes/docs/delivery-environments.md]
+    docs: [docs/how-pacto-works.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [LadderInUse]
   gate:
     block_kind: policy
@@ -111,7 +111,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_delivery_explain]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/delivery/operations/{namespace}/{name}"]
     dashboard: ["#/delivery/changes/<namespace>/<name>"]
-    docs: [docs/building-blocks.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [GateFailed, PolicyUnknown, NeedsApproval, GateAlreadyOnStep, NotFound]
   agent-access:
     block_kind: agent-access
@@ -119,7 +119,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: [docs/building-blocks.md, docs/mcp-integration.md]
+    docs: [docs/contract-reference/index.md, docs/mcp-integration.md]
     refusals: [NotPermitted, AgentsMayNotApprove]
   settings:
     block_kind: settings
@@ -127,7 +127,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get"]
     dashboard: "pending: #600"
-    docs: [integrations/kubernetes/docs/settings.md, integrations/kubernetes/docs/profiles.md]
+    docs: [integrations/kubernetes/docs/installation.md]
     refusals: [SettingNeedsPerson, PlanStale]
   adoption:
     block_kind: adoption
@@ -135,7 +135,7 @@ kinds:
     mcp: [pacto_block_plan]
     api: ["POST /api/fleet/declare", "POST /api/fleet/declare/accept"]
     dashboard: ["#/fleet/services/<key>"]
-    docs: [docs/pactify.md, docs/bootstrap-contracts.md]
+    docs: [docs/contract-reference/index.md, docs/developers.md]
     refusals: [WorkloadNotFound, WorkloadAmbiguous, AlreadyDeclared]
   source:
     block_kind: source
@@ -143,7 +143,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_fleet_entities.kind]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/fleet/entities", "GET /api/sources"]
     dashboard: ["#/fleet/sources", "#/fleet/sources/<key>"]
-    docs: [docs/write-a-source.md, docs/operational-graph-providers.md]
+    docs: [docs/any-platform.md, docs/operational-graph-reference.md]
     refusals: [BlockInUse, ApplierOverlap, DestructiveNeedsPerson]
   producer:
     block_kind: producer
@@ -151,7 +151,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get.provider]
     api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get"]
     dashboard: "pending: #600"
-    docs: [docs/producers.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [BlockInUse, ProducerNeedsPerson, ProducerNotInstalled, ProducerNotFound, ProducerVersionMissing, ProducerResourceNotAllowed]
   cluster-member:
     block_kind: cluster-member
@@ -159,7 +159,7 @@ kinds:
     mcp: [pacto_fleet_clusters]
     api: ["GET /api/fleet/clusters", "GET /api/fleet/clusters/install"]
     dashboard: ["#/fleet/sources"]
-    docs: [docs/member-clusters.md, docs/install-members.md]
+    docs: [docs/multi-cluster.md]
     refusals: [MemberRequestNeedsPerson, NotAMember, ClusterUnknown, ClusterRefused, EnvironmentInUse]
   pacto-installation:
     block_kind: offering
@@ -167,7 +167,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_fleet_status.installation]
     api: ["POST /api/block/plan", "GET /api/fleet/installations", "GET /api/fleet/federation"]
     dashboard: "pending: #600"
-    docs: [docs/installation.md, docs/starter-catalog.md]
+    docs: [docs/quickstart.md, docs/contract-reference/index.md]
     refusals: [FederationCycle, FederationDepthExceeded, OfferingNotAccepted]
   model:
     block_kind: offering
@@ -175,7 +175,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_fleet_entities]
     api: ["POST /api/block/plan", "GET /api/fleet/entities"]
     dashboard: ["#/fleet/offerings", "#/fleet/offerings/<key>"]
-    docs: [docs/starter-catalog.md, docs/expose-a-service.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [OfferingNotAccepted, ParameterOutOfRange]
   shared-catalog:
     block_kind: catalog
@@ -183,7 +183,7 @@ kinds:
     mcp: [pacto_block_list.source]
     api: ["GET /api/block/list"]
     dashboard: "pending: #600"
-    docs: [docs/share-building-blocks.md]
+    docs: [docs/contract-reference/index.md]
     refusals: [CatalogInUse, BlockPublisherNotTrusted, BlockSignatureUnverified]
   operation:
     block_kind: "n/a: operations are delivery operation types (pacto delivery types), not block kinds"
@@ -191,7 +191,7 @@ kinds:
     mcp: [pacto_delivery_operation_propose, pacto_delivery_operation_plan, pacto_delivery_operation_types, pacto_delivery_cancel, pacto_delivery_undo_plan, prompt pacto_promote]
     api: ["POST /api/delivery/operations", "POST /api/delivery/plan", "POST /api/delivery/operations/{namespace}/{name}/decision", "DELETE /api/delivery/operations/{namespace}/{name}", "GET /api/delivery/undo"]
     dashboard: ["#/delivery", "#/delivery/changes/<namespace>/<name>"]
-    docs: [docs/mcp-delivery-tools.md, docs/autonomy-reference.md]
+    docs: [docs/mcp-reference.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [NeedsApproval, AgentsMayNotApprove, ApproveFromCLI, OperationInvalid, StageFrozen, UnboundRollback]
   vulnerability:
     block_kind: "n/a: an advisory is read from the scanners' results, never planned"
@@ -199,7 +199,7 @@ kinds:
     mcp: [pacto_fleet_affected]
     api: ["GET /api/fleet/affected"]
     dashboard: "pending: #600"
-    docs: [docs/vulnerabilities.md, docs/fleet-tools.md]
+    docs: [docs/operational-graph-reference.md, docs/mcp-reference.md]
     refusals: [VulnerabilityBlocksPromotion, VulnerabilityUnknown, ArgumentInvalid]
   sbom:
     block_kind: "n/a: an SBOM is an evidence referrer of the image a publish writes, never planned"
@@ -207,7 +207,7 @@ kinds:
     mcp: [pacto_fleet_affected, pacto_fleet_entity]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: [docs/publishing.md, docs/publish-from-ci.md, docs/vulnerabilities.md]
+    docs: [integrations/kubernetes/docs/delivery-setup.md, docs/operational-graph-reference.md]
     refusals: [SBOMNotProduced]
   scan:
     block_kind: "n/a: a scan result is an evidence referrer of the image CI writes, never planned"
@@ -215,7 +215,7 @@ kinds:
     mcp: [pacto_fleet_affected.max_scan_age, pacto_fleet_entity]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: [docs/vulnerabilities.md, docs/github-actions.md]
+    docs: [docs/operational-graph-reference.md, docs/ci.md]
     refusals: [ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown]
   vex-statement:
     block_kind: "n/a: a VEX statement is an OpenVEX or CycloneDX VEX document in the contract directory's vex/ folder that pacto publish and pacto ci scan attach as an evidence referrer of the image, never planned as a block"
@@ -223,7 +223,7 @@ kinds:
     mcp: [pacto_fleet_affected, pacto_fleet_entity]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: [docs/vulnerabilities.md, docs/contract-reference/publish.md]
+    docs: [docs/operational-graph-reference.md, docs/contract-reference/index.md]
     refusals: "n/a: an untrusted VEX statement is not refused: it counts as untrusted and clears nothing"
   vulnerability-exception:
     block_kind: "n/a: an exception is a service edit, planned with the service kind (pacto block plan service/<ref> --accept-vulnerability)"
@@ -231,7 +231,7 @@ kinds:
     mcp: [pacto_block_plan.accept_vulnerability, pacto_block_publish]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: [docs/vulnerabilities.md]
+    docs: [docs/operational-graph-reference.md]
     refusals: [ArgumentInvalid, NotPublished, SignerUnverified, DraftNotFound]
   audit-event:
     block_kind: "n/a: an audit event is a record an operation, a publish or a decision writes, never planned"
@@ -239,6 +239,6 @@ kinds:
     mcp: [pacto_delivery_history, pacto_delivery_record_get, pacto_delivery_record_verify]
     api: ["GET /api/delivery/history", "GET /api/delivery/record"]
     dashboard: ["#/delivery/history"]
-    docs: [docs/verify-a-record.md, docs/run-record-reference.md]
+    docs: [docs/investigate-a-problem.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [InvalidRecord, RecordsUnreadable]
     waits: ["#600: pacto audit export and its route (security audit R-13)"]

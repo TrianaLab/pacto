@@ -1,0 +1,24 @@
+extends: existence
+message: "'%s' overstates what Pacto does. See .vale/styles/Pacto/Absolute.yml."
+level: error
+ignorecase: true
+# Absolute claims. Pacto checks a change against what it can observe; what it
+# cannot observe is Unknown. A page that says the tool proves something, or
+# makes a failure impossible, promises more than any check can give.
+#
+#   proves, proven, prove that, proof that   say "checks" or "shows"
+#   impossible                               name the check that refuses it
+#   safe by construction                     an internal design phrase; public
+#                                            copy says "infrastructure only
+#                                            through offerings; every change
+#                                            planned and checked before it
+#                                            applies"
+#
+# "proof" alone is not banned: a proof object or a proof-of-possession token is
+# a real noun, and only "proof that" makes it a claim.
+tokens:
+  - prove[sn]
+  - prove that
+  - proof that
+  - impossible
+  - safe by construction

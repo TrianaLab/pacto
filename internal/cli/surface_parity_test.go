@@ -258,7 +258,7 @@ func agentFlowRows() []surfaceRow {
 		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the first page of the attention list, where pacto_investigate starts"},
 		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the first page of the Stages, where pacto_promote starts"},
 		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
-		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
+		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as agent-context.txt; the resource serves the variant for its own server"},
 		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
 		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
 		{"", "prompt prepare_decision", "", "a code only a person clears: fix_problem and the route give the same text for it"},
@@ -1467,21 +1467,21 @@ func TestEveryDashboardCapabilityHasAnAgentPath(t *testing.T) {
 }
 
 // TestFleetToolsDocListsSurfaceRows: the "One question, three surfaces" table
-// in docs/fleet-tools.md names every MCP tool and dashboard route a row of
+// in docs/mcp-reference.md names every MCP tool and dashboard route a row of
 // surfaceRows names, so the hand-written table follows the harness.
 func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "fleet-tools.md"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "mcp-reference.md"))
 	expect(t, err == nil, "read: %v", err)
-	_, table, ok := strings.Cut(string(raw), "## One question, three surfaces")
-	expect(t, ok, "docs/fleet-tools.md has no One question, three surfaces section")
-	table, _, _ = strings.Cut(table, "\n## ")
+	_, table, ok := strings.Cut(string(raw), "### One question, three surfaces")
+	expect(t, ok, "docs/mcp-reference.md has no One question, three surfaces section")
+	table, _, _ = strings.Cut(table, "\n#")
 	for _, r := range surfaceRows {
 		tool, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.MCP, "resource "), "prompt "), ".")
 		route, _, _ := strings.Cut(r.HTTP, "?")
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {
 			if name != "" && !strings.Contains(table, "`"+name+"`") {
-				t.Errorf("the surfaces table in docs/fleet-tools.md does not name `%s`", name)
+				t.Errorf("the surfaces table in docs/mcp-reference.md does not name `%s`", name)
 			}
 		}
 	}

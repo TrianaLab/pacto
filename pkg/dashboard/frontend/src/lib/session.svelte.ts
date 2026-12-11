@@ -34,7 +34,7 @@ export function loadSession(): Promise<void> {
 }
 
 /** How to get a Kubernetes token to sign in with. */
-export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/dashboard-authentication/#token-sign-in';
+export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/access-and-security/#token-sign-in';
 
 /** Who the signed-in person is, as personLabel reads it. */
 export interface Me {

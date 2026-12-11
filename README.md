@@ -2,14 +2,27 @@
 
 # Pacto
 
-**Pacto tells you which services a change breaks before it ships, and checks
-what is actually running.**
+**Let agents change your platform safely.**
+
+**Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.**
+
+It knows who owns what, who calls whom, what runs where and what a change
+breaks, and that operational context is what makes the checks possible.
+
+- **See what runs:** people and agents ask who owns a service, what it calls
+  and what runs where. Every answer says what is declared, observed or
+  inferred, and what Pacto cannot observe is Unknown, never counted as fine.
+- **Gate every change:** each dependency records the version range it
+  accepts, so `pacto diff` says whether a change is breaking and
+  `pacto impact` names the consumers it breaks before it ships.
+- **Deliver through Stages:** opt-in promotion on top of the platform you
+  run, or platform mode with Crossplane and Flux when you have none.
 
 A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
 the OCI registry you already run.
 
-**[Documentation](https://pacto.run)** · **[Quickstart](https://pacto.run/latest/quickstart)** · **[Specification](https://pacto.run/latest/contract-reference)** · **[Examples](https://pacto.run/latest/examples)** · **[Live demo](https://pacto.run/latest/demo/#/fleet)**
+**[Live demo](https://pacto.run/latest/demo/#/fleet)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster)** · **[Documentation](https://pacto.run)**
 
 > **Why Pacto exists:** [MANIFEST.md](MANIFEST.md)
 
@@ -18,7 +31,7 @@ the OCI registry you already run.
 
 ---
 
-## Who breaks before you ship
+## Breaking-change impact
 
 When `auth` is about to ship 3.0 and both consumer contracts are in the
 current folder, `pacto impact` reads the version range each consumer declares:
@@ -87,11 +100,11 @@ pacto init --cluster --namespace shop --out drafts --plan
 
 `--cluster` drafts a contract for every workload in the namespace that no
 Pacto resource describes. See
-[Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).
+[Draft from a running cluster](https://pacto.run/latest/contract-reference/#draft-from-a-running-cluster).
 
 ## Delivery and the autonomy ladder
 
-Delivery is the third pillar beside context and breaking-change impact. When
+Delivery is the third rung, after seeing what runs and gating each change. When
 you are ready, Pacto's opt-in delivery component promotes the changes the
 contract graph clears and gates each one within the approvals you set. Flux
 or Argo CD still apply every version. When another tool already promotes,
@@ -102,19 +115,15 @@ delivery only gates.
 > that serves the OCI Referrers API. GHCR does not serve it.
 
 Each Stage, one service in one environment, climbs
-[the autonomy ladder](https://pacto.run/latest/autonomy/) from observe, where
+[the autonomy ladder](https://pacto.run/latest/how-pacto-works/#the-four-levels) from observe, where
 Pacto moves nothing, to autonomous. A person confirms every step up. A change
 that breaks a consumer waits for that consumer's owners, and when Pacto cannot
 see enough it answers Unknown and waits for a person.
 
-GitlessOps means signed artifacts in your registry and evidence decide which
-version runs where, while your code and manifests stay in git. Read
-[how delivery works](https://pacto.run/latest/integrations/kubernetes/delivery/)
-and [what GitlessOps means](MANIFEST.md#what-gitlessops-means).
-
-Pacto delivery builds on Flux's Gitless GitOps, ConfigHub's configuration as
-data and Anthropic's Scion; [the manifesto](MANIFEST.md#credits) says what it
-takes from each.
+OCIOps means signed artifacts in your registry and evidence decide which
+version runs where, and Git is optional. Read
+[how delivery works](https://pacto.run/latest/how-pacto-works/#stages-and-records)
+and [what OCIOps means](https://pacto.run/latest/why-pacto/#ociops-the-registry-is-the-source-of-truth).
 
 ## Known limitations
 
@@ -123,25 +132,26 @@ takes from each.
   health passively and reports declared metrics `Unsupported`. Set
   `controller.probing` and `controller.metricsObservation` to `on` to check
   them in every namespace; see
-  [opt-in features](https://pacto.run/latest/integrations/kubernetes/limitations/#opt-in-features).
+  [opt-in features](https://pacto.run/latest/integrations/kubernetes/troubleshooting/#opt-in-features).
 - The opt-in node agent needs Linux 5.11 or later with BTF on every node; see
   [requirements](https://pacto.run/latest/runtime-conformance/#requirements).
 - Signed delivery records and evidence need a registry that serves the OCI
   Referrers API; see
-  [registry conformance](https://pacto.run/latest/evidence/#registry-conformance).
+  [registry conformance](https://pacto.run/latest/how-pacto-works/#registry-conformance).
 - Delivery runs only on Kubernetes; see
-  [delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
-- `pacto init` skips Helm chart templates and does not read Compose files; see
-  [Generate contracts from what you already have](https://pacto.run/latest/bootstrap-contracts/).
+  [delivery](https://pacto.run/latest/how-pacto-works/#stages-and-records).
+- `pacto init` never renders Helm chart templates and reads Compose files only
+  into the inferred record; see
+  [Folders init cannot read whole](https://pacto.run/latest/contract-reference/#folders-init-cannot-read-whole).
 
 The operator's limits are listed in
-[Limitations](https://pacto.run/latest/integrations/kubernetes/limitations/).
+[Limitations](https://pacto.run/latest/integrations/kubernetes/troubleshooting/#known-limits).
 
 ## What you keep if you stop using Pacto
 
 Pacto invents three files:
-`pacto.yaml`, an optional [`.pactoignore`](https://pacto.run/latest/pactoignore/) and the
-`pacto.lock` that [`pacto lock`](https://pacto.run/latest/lockfile/) writes. Nothing outside Pacto reads any
+`pacto.yaml`, an optional [`.pactoignore`](https://pacto.run/latest/contract-reference/#pactoignore) and the
+`pacto.lock` that [`pacto lock`](https://pacto.run/latest/contract-reference/#lockfile) writes. Nothing outside Pacto reads any
 of them. In a cluster, the `Pacto` and delivery custom resources are Pacto's
 too. That is the whole of the lock-in. Everything those files wrap stays
 yours, and you can check that:
@@ -157,7 +167,7 @@ yours, and you can check that:
   operated by the project. Pacto can record what it catches as unsigned
   statistics in a registry you name; `pacto stats` and the dashboard Metrics
   page total them, and nothing leaves your registry.
-  [Measure what Pacto does](https://pacto.run/latest/measure-what-pacto-does/)
+  [Measure what Pacto does](https://pacto.run/latest/investigate-a-problem/#measure-what-pacto-does)
   shows how.
 - **A published bundle opens without Pacto.** It is a gzipped tar layer, so
   standard OCI tooling is enough to get the files back out (below).
@@ -170,7 +180,7 @@ yours, and you can check that:
   with it: the managed dashboard and Evidence Server are garbage-collected
   along with the controller, and a few cluster-scoped objects outlive the
   release and need deleting by hand. Both removal paths, and every object that
-  survives them, are written down: [uninstall the CLI](https://pacto.run/latest/installation/#uninstall)
+  survives them, are written down: [uninstall the CLI](https://pacto.run/latest/quickstart/#uninstall)
   and [uninstall the operator](https://pacto.run/latest/integrations/kubernetes/installation/#uninstall).
 
 Unpacking a published bundle with no Pacto binary anywhere in reach needs
@@ -192,7 +202,7 @@ schemas, and complements the deploy tools, such as Helm and Terraform. Its
 core makes no deployment decisions. The opt-in delivery component decides
 which version runs where and leaves applying it to Flux or Argo CD.
 
-[How Pacto relates to other tools](https://pacto.run/latest/comparison/)
+[How Pacto relates to other tools](https://pacto.run/latest/why-pacto/#how-pacto-compares)
 compares Pacto with nearby projects, with the criteria, a source for each row
 and where each tool wins.
 
@@ -202,7 +212,7 @@ and where each tool wins.
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
 ```
 
-[Installation](https://pacto.run/latest/installation) covers `go install`,
+[Installation](https://pacto.run/latest/quickstart/#step-1-of-5-install-pacto) covers `go install`,
 building from source, pinning a version, installing without `sudo` and
 uninstalling.
 
@@ -220,8 +230,17 @@ its checksum and provenance. `pacto ci init` writes the caller; see
 
 Full documentation at **[pacto.run](https://pacto.run)**.
 
-[Where to start](https://pacto.run/latest/#where-to-start) picks the page for
-what you came to do.
+Start where the site starts: the
+[live demo](https://pacto.run/latest/demo/#/fleet), then the path for what you
+came to do.
+
+- **Context:** [Pacto for agents](https://pacto.run/latest/mcp-integration/)
+  connects an agent over MCP.
+- **Breaking-change impact:** the [Quickstart](https://pacto.run/latest/quickstart/)
+  writes a contract and checks a change.
+- **Delivery and the platform side:**
+  [Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster) puts
+  Pacto on your platform.
 
 Every term is in the [glossary](https://pacto.run/latest/glossary/), and every
 command in the [CLI reference](https://pacto.run/latest/cli-reference).

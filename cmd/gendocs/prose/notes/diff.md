@@ -6,4 +6,4 @@ When both bundles include an `sbom/` directory with recognized SBOM files (`.spd
 
 When dependencies change between the old and new contracts (version upgrades, additions or removals), a dependency graph diff section is displayed showing the tree of affected nodes.
 
-See [Change Classification](contract-reference/diff.md#change-classification-rules) for the full rules.
+See [Change Classification](contract-reference/index.md#diff) for the full rules.

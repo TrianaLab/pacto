@@ -1,6 +1,6 @@
 # Flux promotion gate driven by the Pacto contract verdict.
 #
-# This file is published verbatim in integrations/kubernetes/docs/gitops.md and
+# This file is published verbatim in integrations/kubernetes/docs/delivery-operations.md and
 # applied verbatim by tests/acceptance/kind/gitops-flux.sh. Edit it and you edit
 # both; the documented snippet cannot drift from the tested one.
 ---

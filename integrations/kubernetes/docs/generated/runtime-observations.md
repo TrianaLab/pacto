@@ -6,7 +6,7 @@
 
 # Runtime observations
 
-What the operator looks at in your cluster, and every status and finding it can report. It gathers evidence (typed observations of what is running) from two sources, and the Pacto engine turns that evidence into findings and a contract status. The Kubernetes collector reads Kubernetes resources and always runs. The optional node agent watches TCP sockets in the Linux kernel with eBPF and publishes one `NodeRuntimeObservation` per node; the operator merges it into some dimensions when kernel evidence is on (`--enable-kernel-evidence`). See [Runtime conformance](runtime-conformance.md). This page is generated from the operator's observer and the shared engine packages.
+What the operator looks at in your cluster, and every status and finding it can report. It gathers evidence (typed observations of what is running) from two sources, and the Pacto engine turns that evidence into findings and a contract status. The Kubernetes collector reads Kubernetes resources and always runs. The optional node agent watches TCP sockets in the Linux kernel with eBPF and publishes one `NodeRuntimeObservation` per node; the operator merges it into some dimensions when kernel evidence is on (`--enable-kernel-evidence`). See [Runtime conformance](../../runtime-conformance.md). This page is generated from the operator's observer and the shared engine packages.
 
 ## Observation dimensions
 

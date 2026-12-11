@@ -154,7 +154,7 @@ func TestNothingOnTheComposeDemoPathTouchesOras(t *testing.T) {
 	root := repoRoot(t)
 	subjects := map[string]string{
 		"tests/acceptance/local/compose-demo.sh": readFile(t, root, "tests", "acceptance", "local", "compose-demo.sh"),
-		"docs/examples/compose-demo.md":          readFile(t, root, "docs", "examples", "compose-demo.md"),
+		"docs/examples/dashboard-demo.md":        readFile(t, root, "docs", "examples", "dashboard-demo.md"),
 	}
 	// The SHELL of the two jobs that run that harness / publish the unit. The ban
 	// is on ORAS touching THIS ARTIFACT, not on the job having ORAS installed:
@@ -376,7 +376,7 @@ func TestTheDemoIsExecutedFromTheArtifactByDigest(t *testing.T) {
 	root := repoRoot(t)
 	subjects := map[string]string{
 		"tests/acceptance/local/compose-demo.sh": readFile(t, root, "tests", "acceptance", "local", "compose-demo.sh"),
-		"docs/examples/compose-demo.md":          readFile(t, root, "docs", "examples", "compose-demo.md"),
+		"docs/examples/dashboard-demo.md":        readFile(t, root, "docs", "examples", "dashboard-demo.md"),
 		"release/orchestrator/dry-run.sh":        readFile(t, root, "release", "orchestrator", "dry-run.sh"),
 	}
 	var executions int
@@ -416,7 +416,7 @@ func TestEveryDemoProjectIsNamedExplicitly(t *testing.T) {
 	root := repoRoot(t)
 	for name, text := range map[string]string{
 		"tests/acceptance/local/compose-demo.sh": readFile(t, root, "tests", "acceptance", "local", "compose-demo.sh"),
-		"docs/examples/compose-demo.md":          readFile(t, root, "docs", "examples", "compose-demo.md"),
+		"docs/examples/dashboard-demo.md":        readFile(t, root, "docs", "examples", "dashboard-demo.md"),
 	} {
 		projects := map[string]bool{}
 		for _, inv := range composeInvocations(name, text) {
@@ -586,7 +586,7 @@ func TestCIRunsAComposeThatOwnsThisArtifact(t *testing.T) {
 // teach a download-and-enter-a-directory install that no longer exists.
 func TestTheDemoDocumentationTeachesTheNativeJourney(t *testing.T) {
 	root := repoRoot(t)
-	doc := readFile(t, root, "docs", "examples", "compose-demo.md")
+	doc := readFile(t, root, "docs", "examples", "dashboard-demo.md")
 	floor := composeFloor(t)
 
 	for _, want := range []struct{ needle, why string }{
@@ -598,12 +598,12 @@ func TestTheDemoDocumentationTeachesTheNativeJourney(t *testing.T) {
 		{fmt.Sprintf("%d.%d", floor.Major(), floor.Minor()), "the minimum Compose version"},
 	} {
 		if !strings.Contains(doc, want.needle) {
-			t.Errorf("docs/examples/compose-demo.md never mentions %q — %s", want.needle, want.why)
+			t.Errorf("docs/examples/dashboard-demo.md never mentions %q — %s", want.needle, want.why)
 		}
 	}
 	for _, gone := range []string{"oras pull", "mkdir pacto-demo", "cd pacto-demo"} {
 		if strings.Contains(doc, gone) {
-			t.Errorf("docs/examples/compose-demo.md still teaches %q, which is not how this artifact is consumed", gone)
+			t.Errorf("docs/examples/dashboard-demo.md still teaches %q, which is not how this artifact is consumed", gone)
 		}
 	}
 }

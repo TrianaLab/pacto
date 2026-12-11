@@ -9,7 +9,7 @@ import (
 
 // TestOTelObserverStaysOffline guards the section 9 narrowing: pkg/otelobserver is an
 // OFFLINE OTLP/JSON trace-FILE analyzer. It has no OTLP/HTTP receiver, no live
-// endpoint and nothing deployed. The docs (docs/operational-graph.md) claim
+// endpoint and nothing deployed. The docs (docs/how-pacto-works.md) claim
 // exactly that. If someone re-introduces a receiver — an HTTP listener, the
 // /v1/traces path, or the OTLP ports — without updating those claims, this test
 // fails, forcing the narrative and the code back into agreement.
@@ -42,7 +42,7 @@ func TestOTelObserverStaysOffline(t *testing.T) {
 		src := string(b)
 		for _, tok := range forbidden {
 			if strings.Contains(src, tok) {
-				t.Errorf("%s contains %q — pkg/otelobserver must stay an offline trace-file analyzer; a receiver contradicts the docs' claims (docs/operational-graph.md). Add the receiver's shipped surface to the docs before removing this guard.", filepath.Base(f), tok)
+				t.Errorf("%s contains %q — pkg/otelobserver must stay an offline trace-file analyzer; a receiver contradicts the docs' claims (docs/how-pacto-works.md). Add the receiver's shipped surface to the docs before removing this guard.", filepath.Base(f), tok)
 			}
 		}
 	}
@@ -55,7 +55,7 @@ func TestOTelObserverStaysOffline(t *testing.T) {
 // chart's NetworkPolicy. The operator never deploys a collector, never opens
 // OTLP/gRPC and never routes the chart Service (and so no Ingress or
 // HTTPRoute) to the receiver. A collector image, an ingest path or a second
-// copy of the port in the wiring would make docs/operational-graph.md wrong
+// copy of the port in the wiring would make docs/how-pacto-works.md wrong
 // without a single line of pkg/otelobserver changing.
 func TestOperatorObservationPackagingStaysOffline(t *testing.T) {
 	root := repoRoot(t)
@@ -82,7 +82,7 @@ func TestOperatorObservationPackagingStaysOffline(t *testing.T) {
 		"otel-collector",
 		"opentelemetry-collector",
 	}
-	const why = " — the dashboard receives OTLP/HTTP JSON on OTLPPort only; the operator never deploys a collector or a second ingest surface. Update docs/operational-graph.md before changing this guard."
+	const why = " — the dashboard receives OTLP/HTTP JSON on OTLPPort only; the operator never deploys a collector or a second ingest surface. Update docs/how-pacto-works.md before changing this guard."
 
 	var port int
 	for _, f := range files {

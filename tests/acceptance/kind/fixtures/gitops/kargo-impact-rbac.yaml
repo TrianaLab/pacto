@@ -1,4 +1,4 @@
-# This file is published verbatim in integrations/kubernetes/docs/gitops-kargo.md.
+# This file is published verbatim in integrations/kubernetes/docs/delivery-operations.md.
 # Only for targets: k8s. It is what `pacto impact --k8s` reads: the cluster
 # identity, the Pacto CRs and the workload lists. The default targets: snapshot
 # needs none of it.

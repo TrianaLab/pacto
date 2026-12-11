@@ -21,18 +21,18 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
-// sourceScript is the first bash fence of docs/write-a-source.md: the whole
+// sourceScript is the first bash fence of docs/any-platform.md: the whole
 // producer the page shows.
 func sourceScript(t *testing.T) string {
 	t.Helper()
-	page, err := os.ReadFile(filepath.Join(repoRoot, "docs", "write-a-source.md"))
+	page, err := os.ReadFile(filepath.Join(repoRoot, "docs", "any-platform.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, rest, ok := strings.Cut(string(page), "```bash\n")
 	script, _, closed := strings.Cut(rest, "\n```")
 	if !ok || !closed {
-		t.Fatal("docs/write-a-source.md has no bash fence")
+		t.Fatal("docs/any-platform.md has no bash fence")
 	}
 	return script
 }

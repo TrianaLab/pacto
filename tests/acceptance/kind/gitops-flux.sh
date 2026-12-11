@@ -12,7 +12,7 @@
 #
 # The Kustomizations are applied VERBATIM from
 # tests/acceptance/kind/fixtures/gitops/flux-kustomization.yaml, which is the same
-# file published in integrations/kubernetes/docs/gitops.md. The documented snippet
+# file published in integrations/kubernetes/docs/delivery-operations.md. The documented snippet
 # and the tested one cannot drift because they are one file.
 #
 # The operator runs at its DEFAULT stabilization window (two minutes), unlike

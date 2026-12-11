@@ -58,8 +58,8 @@ func TestCIGuideDocumentsInMemoryMigration(t *testing.T) {
 			t.Errorf("docs/ci.md does not mention %q", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "validation.md"), "migratedFrom") {
-		t.Error("docs/contract-reference/validation.md does not document migratedFrom")
+	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "index.md"), "migratedFrom") {
+		t.Error("docs/contract-reference/index.md does not document migratedFrom")
 	}
 }
 
@@ -73,7 +73,7 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 	}
 	for _, path := range [][]string{
 		{"docs", "ci.md"},
-		{"integrations", "kubernetes", "docs", "delivery-records.md"},
+		{"integrations", "kubernetes", "docs", "delivery-setup.md"},
 		{"integrations", "kubernetes", "charts", "pacto-operator", "templates", "NOTES.txt"},
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(readRepoFile(t, path...)), " "), "provisioning and usage record (cost included)") {
@@ -86,22 +86,38 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 // it cannot check against a cluster, and that an empty contract publishes
 // only once it declares service.name.
 func TestCIGuidesStateDefaultGateAndPublishName(t *testing.T) {
+	// The page is diagram-first: these facts live in the details of the arrow
+	// "On every pull request" and of the box "What to commit".
 	ci := readRepoFile(t, "docs", "ci.md")
-	intro, _, _ := strings.Cut(ci, "## ")
-	for _, want := range []string{"passes with a warning", "fail-on:\nunverified", "declares `service.name`"} {
-		if !strings.Contains(intro, want) {
-			t.Errorf("the docs/ci.md intro does not say %q", want)
+	drawer := func(key string) string {
+		_, rest, ok := strings.Cut(ci, `<section data-for="`+key+`"`)
+		if !ok {
+			t.Fatalf("docs/ci.md has no details for %q", key)
+		}
+		body, _, _ := strings.Cut(rest, "</section>")
+		return strings.Join(strings.Fields(body), " ")
+	}
+	for key, wants := range map[string][]string{
+		"pipeline-to-plan": {"passes with a warning", "fail-on: unverified"},
+		"commit":           {"declares `service.name`"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(drawer(key), want) {
+				t.Errorf("the docs/ci.md details of %q do not say %q", key, want)
+			}
 		}
 	}
-	from := readRepoFile(t, "docs", "ci-from-pipeline.md")
+	// The step map of "Move an existing pipeline" (the box "old") says it too.
+	from := drawer("old")
 	for _, row := range []string{"| `pacto diff ", "| `pacto impact "} {
 		i := strings.Index(from, row)
 		if i < 0 {
-			t.Fatalf("docs/ci-from-pipeline.md has no %q row", row)
+			t.Fatalf("docs/ci.md (old) has no %q row", row)
 		}
-		line, _, _ := strings.Cut(from[i:], "\n")
+		// The drawer text is flattened: a row ends where "| |" opens the next one.
+		line, _, _ := strings.Cut(from[i:], " | | ")
 		if !strings.Contains(line, "`unverified`") {
-			t.Errorf("docs/ci-from-pipeline.md %s row does not say a change with consumers reads unverified", row)
+			t.Errorf("docs/ci.md (old) %s row does not say a change with consumers reads unverified", row)
 		}
 	}
 }

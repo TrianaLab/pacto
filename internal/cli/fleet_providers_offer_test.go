@@ -35,7 +35,7 @@ func TestFleetProvidersPrintsOffer(t *testing.T) {
 // kargoProvider is the promotion row the workload source makes from the
 // chart's two default Kargo fingerprints, both carrying the template offer.
 func kargoProvider() fleet.Provider {
-	o := fleet.ProviderOffer{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}
+	o := fleet.ProviderOffer{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}
 	return fleet.Provider{ID: "promotion/Kargo", Name: "Kargo", Evidence: fleet.PromotionOwnedBy + "Kargo (API group kargo.akuity.io served)", UsedFor: []string{fleet.UsePromotion}, Offers: []fleet.ProviderOffer{o, o}}
 }
 
@@ -47,7 +47,7 @@ func TestProviderOfferSameOnCLIAndMCP(t *testing.T) {
 		want string
 	}{
 		{argoProvider(), `"id":"argocd-repo-server-plugin"`},
-		{kargoProvider(), `[{"id":"kargo-analysis-template","text":"Gate every Kargo promotion with one shared AnalysisTemplate","doc":"https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}]`},
+		{kargoProvider(), `[{"id":"kargo-analysis-template","text":"Gate every Kargo promotion with one shared AnalysisTemplate","doc":"https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}]`},
 	} {
 		q := providersQuery(t, clusterSource("k8s", "prod", tc.row))
 		src := func(context.Context) (*fleet.Query, error) { return q, nil }

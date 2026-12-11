@@ -17,29 +17,30 @@ contract graph says who depends on a service and which versions each accepts,
 checks say whether the new version behaves and a person is asked only when
 the evidence runs out.
 
-## What GitlessOps means
+## What OCIOps means
 
-GitlessOps means signed artifacts in your registry and evidence decide which
-version runs where, while your code and manifests stay in git. GitlessOps is
-three principles, and each one holds only under its stated condition:
+OCIOps means signed artifacts in your registry and evidence decide which
+version runs where. Git is optional: teams that keep their code and manifests
+in Git still can. OCIOps is three principles, and each one holds only under
+its stated condition:
 
 1. **Desired versions are immutable artifacts in a registry.** Every version
    Pacto promotes is an OCI digest that `pacto publish` signed. Which digest
    runs where is a pointer Pacto writes onto a Flux
    [OCIRepository](https://pacto.run/latest/glossary/#ocirepository) or an OCI-sourced
-   [Argo CD](https://pacto.run/latest/glossary/#argo-cd) Application. Source code and manifests stay in git, and
-   Flux or Argo CD still apply them.
+   [Argo CD](https://pacto.run/latest/glossary/#argo-cd) Application. Flux or Argo CD still apply them, from Git
+   or from the bundle.
 2. **Evidence moves a change** on a Stage set to an
    automatic level. A person is asked only when the evidence runs out, and
    only the team concerned;
-   [Why you were asked](https://pacto.run/latest/pactify-decide/#why-you-were-asked)
+   [Why you were asked](https://pacto.run/latest/integrations/kubernetes/delivery-operations/#why-you-were-asked)
    lists every case.
 
 3. **Every decision can be verified without Pacto.** With the
    [recorder](https://pacto.run/latest/glossary/#recorder) on, each finished
    operation leaves a signed [in-toto](https://pacto.run/latest/glossary/#in-toto) record as an OCI
    referrer, checkable with [oras](https://pacto.run/latest/glossary/#oras) and [cosign](https://pacto.run/latest/glossary/#cosign); see
-   [Verify a record](https://pacto.run/latest/verify-a-record/).
+   [Verify a record](https://pacto.run/latest/investigate-a-problem/#verify-a-record).
 
 ## Contracts are the foundation
 
@@ -79,8 +80,9 @@ that comparison before it concludes anything.
 
 ## Tenets
 
-Pacto tells you which services a change breaks before it ships, and checks
-what is actually running. These tenets decide its design questions. They are
+Pacto is the control plane for what agents and people change in your
+platform: every change goes through a contract and is planned and checked
+against who it affects before it applies. These tenets decide its design questions. They are
 in priority order: when two conflict, the earlier one wins.
 
 1. **Every feature answers who a change breaks.** A feature belongs in Pacto
@@ -106,8 +108,8 @@ in priority order: when two conflict, the earlier one wins.
    immutable OCI artifact, carried by the registries and the auth that
    already move container images. A contract references the schemas its
    interfaces already have, so it stays correct when they change.
-8. **The core observes. Acting is opt-in.** The core never changes what runs.
-   The opt-in delivery component moves a version only when this change's
+8. **The core observes. When acting is opted in, Pacto acts only through declared, planned, gated and refusable operations.**
+   The core never changes what runs. The opt-in delivery component moves a version only when this change's
    compatibility, its impact on the consumers and its checks back it. A
    [Stage](https://pacto.run/latest/glossary/#stage) earns the right to move
    on its own one level at a time, and a person confirms each level. When
@@ -134,7 +136,7 @@ The admission policies decide who may write an Operation, an Approval and a
 pointer's digest. They do not cover workloads, objects without the pointer
 label or anyone allowed to delete the policies. RBAC alone limits
 `kubectl apply` on a workload. Your platform closes the rest with RBAC and
-its own admission. The [delivery security model](https://pacto.run/latest/integrations/kubernetes/delivery-security/)
+its own admission. The [delivery security model](https://pacto.run/latest/integrations/kubernetes/access-and-security/#admission-policies)
 gives the detail.
 
 ## Credits
