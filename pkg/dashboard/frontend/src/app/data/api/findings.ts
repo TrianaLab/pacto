@@ -20,7 +20,7 @@ export const itemPk = (it: AttItem) => (!it.service && it.entity?.kind && !SVC_K
 
 // the page an item's name opens: the entity it is about when that is no service (an external system, a source, a cluster,
 // an offering), else its service; one map, so Home's rows, the queue and entity pages link a name the same way
-const KIND_PAGE: Record<string, string> = { external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'owners', domain: 'domains' };
+const KIND_PAGE: Record<string, string> = { external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
 export const itemHref = (it: AttItem) => {
   const pg = !it.service && it.entity?.kind ? KIND_PAGE[it.entity.kind] : undefined;
   const name = pg ? (it.entity!.key.includes(':') ? it.entity!.key.slice(it.entity!.key.indexOf(':') + 1) : it.entity!.key) || it.entity!.label : svcOf(it);

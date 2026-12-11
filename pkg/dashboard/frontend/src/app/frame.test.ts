@@ -15,28 +15,25 @@ function canon(n: Node): string {
 }
 const canonAll = (root: ParentNode) => [...root.childNodes].map(canon).join('');
 
-// The boot script on its static shell, at 1440 with nothing saved, on Home: setNavC(false), the first-visit hint,
-// refreshCounts(), renderView('/'). The Live button's title never says "Simulated live data".
+// The boot script on its static shell, at 1440 with nothing saved, on Home: setNavC(false), renderView('/').
 function booted() {
   const t = document.createElement('template');
   t.innerHTML = fixture;
   const f = t.content;
   f.querySelector('#nav-col')!.setAttribute('data-tip', '');
-  f.querySelector('#hint')!.removeAttribute('hidden');
-  f.querySelector('#nav-inbox')!.setAttribute('aria-label', '3 decisions waiting');
   f.querySelector('a[data-route="home"]')!.setAttribute('aria-current', 'page');
   f.querySelector('#v-overview')!.classList.add('on');
-  f.querySelector('#live-toggle')!.setAttribute('title', 'Live data: the page follows what Pacto observes. Press to pause or resume.');
   return canonAll(f);
 }
 
-const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', portal: { name: 'Backstage', host: 'catalog.acme.io' }, attention: 0, inbox: 3, sources: { current: 11, total: 12 }, overview: true };
+const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: 0, sources: { current: 11, total: 12 }, overview: true };
 
 describe('Frame', () => {
   let app: ReturnType<typeof mount> | undefined;
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('pacto-nav', 'e');
+    document.documentElement.dataset.theme = 'dark';
     document.body.innerHTML = '';
   });
   afterEach(() => {
@@ -55,7 +52,7 @@ describe('Frame', () => {
   it('leaves out a figure it cannot answer instead of inventing one', () => {
     app = mount(Frame, { target: document.body, props: {} });
     flushSync();
-    for (const s of ['.who', '#nav-att', '#nav-inbox', '.side .frac', '#prof-level', '.ver']) expect(document.querySelector(s), s).toBeNull();
+    for (const s of ['#nav-att', '#nav-src-down', '#user-menu', '.ver']) expect(document.querySelector(s), s).toBeNull();
   });
 
   it('collapses the sidebar with its toggle and remembers it', () => {
@@ -67,13 +64,58 @@ describe('Frame', () => {
     expect(localStorage.getItem('pacto-nav')).toBe('c');
   });
 
-  it('switches the theme and its label', () => {
+  it('switches the theme from the User menu', () => {
     app = mount(Frame, { target: document.body, props });
+    flushSync();
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
     (document.querySelector('#theme') as HTMLButtonElement).click();
     flushSync();
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(document.querySelector('#theme')!.getAttribute('aria-label')).toBe('Switch to dark theme');
+    expect(document.querySelector('#theme')!.textContent).toBe('Switch to dark theme');
+  });
+
+  it('holds who you are in the User menu: profile, theme, Pacto mode, Connect an agent and the Glossary (#600 M16 phase 3)', () => {
+    app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
+    flushSync();
+    expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
+    expect([...document.querySelectorAll('.side [role=group] > .side-h')].map((x) => x.textContent)).toEqual(['Your work', 'Platform', 'Admin']);
+    expect([...document.querySelectorAll('.side a[data-route]')].map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
+    expect(document.querySelectorAll('.side .count').length, 'one badge, on Home').toBe(1);
+    for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform', 'Connect an agent', 'Glossary']);
+    expect(document.querySelector('#user-menu a[role=menuitem]')!.getAttribute('href')).toBe('#/people/alice%40acme.io');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    flushSync();
+    expect(document.querySelector('#user-menu')).toBeNull();
+  });
+
+  it('lists the people a host signs in itself, so Switch person is one click from the menu', () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoSetPersona?: (n: string) => Promise<string> };
+    const asked: string[] = [];
+    w.__pactoPeople = [['alice', 'Alice', 'team payments'], ['pay-agent', 'pay-agent', 'an agent']];
+    w.__pactoSetPersona = async (n) => { asked.push(n); return ''; };
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
+    flushSync();
+    (document.querySelector('#user-menu [data-person="pay-agent"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(asked).toEqual(['pay-agent']);
+    expect(document.querySelector('#user-menu')).toBeNull();
+    delete w.__pactoPeople; delete w.__pactoSetPersona;
+  });
+
+  it('opens the Glossary over the page from #/?glossary=<word>, on that word', () => {
+    location.hash = '#/?glossary=rung';
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
+    expect(document.querySelector('#dlg-root .gloss .on dt')!.textContent).toBe('Step');
+    expect(location.hash).toBe('#/');
+    closeDialog();
   });
 
   it('opens a dialog modal: the shell goes inert, Escape closes it', () => {

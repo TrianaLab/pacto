@@ -20,9 +20,11 @@ describe('RenderView', () => {
     document.body.innerHTML = '';
   });
 
-  it('says there is nothing at an address no page serves, with the way Home', () => {
+  it('says Page not found at an address no page serves, with search and the way Home', () => {
     app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
-    expect(document.body.innerHTML).toContain('<div class="empty"><b>Nothing at this address</b><a href="#/">Go to Home</a></div>');
+    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
+    expect(document.querySelector('.empty button')?.textContent).toBe('Search for it');
+    expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
 
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {
@@ -70,7 +72,7 @@ describe('RenderView', () => {
     unmount(app);
     app = mount(RenderView, { target: document.body, props: { res: route('#/metrics/nope') } });
     await settle();
-    expect(document.body.innerHTML).toContain('<b>Nothing at this address</b>');
+    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
   });
 
   it('renders Home, whose page key is the empty string', async () => {

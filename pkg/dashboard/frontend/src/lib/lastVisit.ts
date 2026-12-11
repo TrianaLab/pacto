@@ -16,8 +16,3 @@ function swap(): string {
 }
 
 export const lastVisit = swap();
-
-/** isNew says whether a change happened after the last visit; nothing is new on a first visit. */
-export function isNew(at: string, since: string = lastVisit): boolean {
-  return !!since && Date.parse(at) > Date.parse(since);
-}

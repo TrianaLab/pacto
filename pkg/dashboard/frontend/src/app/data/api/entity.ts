@@ -155,8 +155,8 @@ export async function feedAbout(names: string[]): Promise<FeedEvent[] | null> {
 }
 export function winsOf(ev: FeedEvent[] | null, o: { origin?: { path: string; revision: string }; claims?: string[]; offerings?: { offering: string; services: number }[] }): Win[] {
   const W: Win[] = [];
-  const pro = (ev ?? []).filter((e) => e.type === 'promotion'); if (pro.length) W.push({ t: `${plural(pro.length, 'promotion')} went through the gate`, s: `Newest: ${pro[0].text}`, h: '#/feed?ty=promotion' });
-  const acc = (ev ?? []).filter((e) => e.type === 'approval'); if (acc.length) W.push({ t: `${plural(acc.length, 'approval')} recorded with a signed record`, s: `Newest: ${acc[0].text}`, h: '#/feed?ty=approval' });
+  const pro = (ev ?? []).filter((e) => e.type === 'promotion'); if (pro.length) W.push({ t: `${plural(pro.length, 'promotion')} went through the gate`, s: `Newest: ${pro[0].text}`, h: '#/audit' });
+  const acc = (ev ?? []).filter((e) => e.type === 'approval'); if (acc.length) W.push({ t: `${plural(acc.length, 'approval')} recorded with a signed record`, s: `Newest: ${acc[0].text}`, h: '#/audit' });
   if (o.origin) W.push({ t: `Created from the golden path ${o.origin.path} ${o.origin.revision}`.trim(), s: 'It started with a valid contract, CI and the offerings the path requests', h: `#/golden-paths/${encodeURIComponent(o.origin.path)}` });
   if (o.claims?.length) W.push({ t: `Requested ${o.claims.join(', ')} through offerings`, s: 'Each claim is a contract change with an impact check; no ticket', h: `#/offerings/${encodeURIComponent(o.claims[0])}` });
   const top = (o.offerings ?? []).filter((x) => x.services).sort((a, b) => b.services - a.services)[0];
@@ -839,44 +839,6 @@ export async function loadCluster(name: string) {
   return { model };
 }
 
-// ── the owners and domains lists ─────────────────────────────────────────────
-// viewOwners and viewDomains, read from fleet-map's groups: a group's attention counts its findings (errors
-// and warnings), its match percent is the declared and observed ring, and a ribbon is the calls from one group into
-// another. Past 40 teams the server nests teams in their domain, so a team's own findings are not in the answer.
-type MapGroup = components['schemas']['Fleet.MapGroup'];
-// kind is the group's: a team or domain, or a special group (unowned: declares no owner; unknown, none: Pacto cannot
-// tell or nothing is declared), which has no page of its own.
-export type GroupRow = Row & { key: string; kind: string; name: string; n: number; err?: number; warn?: number; match?: number; doms: string[] };
-export type OwnersModel = { kind: 'owners'; nested: boolean; rows: GroupRow[]; frames: { name: string; items: GroupRow[] }[]; unowned: number; meta: Meta };
-export type DomainLink = Row & { a: string; b: string; n: number; bad: number; aDomain: boolean };
-export type DomainsModel = { kind: 'domains'; domains: GroupRow[]; links: DomainLink[]; meta: Meta };
-const listed = (g: MapGroup) => g.kind !== 'external' && g.kind !== 'previews';
-const rowOf = (g: MapGroup): GroupRow => ({ key: g.key, kind: g.kind, name: g.label || g.key, n: g.services, err: g.attention.errors, warn: g.attention.warnings, match: g.match.percent, doms: [] });
-const unownedN = (rows: GroupRow[]) => rows.filter((r) => r.kind === 'unowned').reduce((a, r) => a + r.n, 0);
-
-export function ownersModel(m: components['schemas']['Fleet.FleetMap']): OwnersModel {
-  const gs = (m.groups ?? []).filter(listed);
-  if (!m.nested) {
-    const rows = gs.map(rowOf);
-    return { kind: 'owners', nested: false, rows, frames: [], unowned: unownedN(rows), meta: metaOf(m.meta) };
-  }
-  const by = new Map<string, GroupRow>();
-  const frames = gs.map((g) => ({ name: g.label || g.key, items: (g.subs ?? []).map((s) => {
-    const r = by.get(s.key) ?? { key: s.key, kind: s.key === '(unowned)' ? 'unowned' : 'team', name: s.label || s.key, n: 0, doms: [] };
-    r.n += s.services; r.doms.push(g.label || g.key); by.set(s.key, r);
-    return { ...r, n: s.services, doms: [] };
-  }) }));
-  const rows = [...by.values()];
-  return { kind: 'owners', nested: true, rows, frames, unowned: unownedN(rows), meta: metaOf(m.meta) };
-}
-export function domainsModel(m: components['schemas']['Fleet.FleetMap']): DomainsModel {
-  const all = m.groups ?? [];
-  const links = (m.ribbons ?? []).filter((r) => r.from !== r.to && listed(all[r.from]) && listed(all[r.to]))
-    .map((r) => ({ a: all[r.from].label || all[r.from].key, b: all[r.to].label || all[r.to].key, n: r.total, bad: r.problems ?? 0, aDomain: all[r.from].kind === 'domain' })).sort((x, y) => y.n - x.n);
-  return { kind: 'domains', domains: all.filter(listed).map(rowOf).sort((x, y) => y.n - x.n), links, meta: metaOf(m.meta) };
-}
 // Every answer an entity page draws, by kind (EntityPage's VIEWS): nocontract is a service with no contract yet.
 export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
-  | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | OwnersModel | DomainsModel | { kind: 'nocontract'; name: string };
-export const loadOwners = async () => ({ model: ownersModel(await cached('map:team', () => api.fleetMap({ groupBy: 'team' }))) });
-export const loadDomains = async () => ({ model: domainsModel(await cached('map:domain', () => api.fleetMap({ groupBy: 'domain' }))) });
+  | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | { kind: 'nocontract'; name: string };

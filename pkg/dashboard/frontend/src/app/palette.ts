@@ -1,8 +1,8 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
 import { NEW_LADDER } from './kit/vocab.ts';
+import { GLOSSARY } from './kit/kit.ts';
 
-export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Golden paths', ['Golden path']], ['Interfaces and adapters', ['Interface', 'Adapter']], ['Clusters and environments', ['Cluster', 'Environment', 'Ladder']], ['Stages', ['Stage']], ['Repositories', ['Repository']], ['Advisories', ['Advisory']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
@@ -21,17 +21,62 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Request an offering for a service', '#/offerings/-/create?step=0', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
-  A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check impact', '#/changes', 'check a change who would a change break? impact compare revisions'),
-  A('Go to the change feed', '#/feed'), A('Go to Needs you', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
-  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', '#/glossary'),
+  A('Home: everything', '#/?show=all', 'overview fleet map platform'),
+  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
+  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
-  A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here, and connect one', 'ap:agents', 'mcp connect tools'),
+  A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
 ];
+
+// Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
+// its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
+export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[] } {
+// A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
+// the last 24 hours. ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
+// text search, which matches every field.
+const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
+const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
+export function auditAnswer(input: string): PaletteItem | null {
+  const m = norm(input).replace(/\?$/, '').match(/^who (changed|approved|published|promoted|deployed|rejected|froze|unfroze|edited|deleted|signed)\b(.*)$/);
+  if (!m) return null;
+  const words = m[2].split(' ').filter(Boolean);
+  const p = new URLSearchParams();
+  const rest: string[] = [];
+  for (const w of words) {
+    if (w === 'yesterday' || w === 'today') p.set('range', '24h');
+    else if (w === 'week') p.set('range', '7d');
+    else if (w === 'month') p.set('range', '30d');
+    else if (ENV_WORDS.has(w)) p.set('env', w);
+    else if (!STOP.has(w)) rest.push(w);
+  }
+  if (rest.length) p.set('q', rest.join(' '));
+  const where = [p.get('env') && `Where ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
+}
+
+// A person by email address or @handle opens their page, which resolves either.
+const personOf = (input: string): PaletteItem | null => {
+  const t = input.trim();
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t)) return { k: 'Person', t, s: 'person', h: '#/people/' + encodeURIComponent(t) };
+  if (/^@[\w.-]+$/.test(t)) return { k: 'Person', t: t.slice(1), s: 'person', h: '#/people/' + encodeURIComponent(t.slice(1)) };
+  return null;
+};
+
+// Which kind stands for a name several kinds share: the concept's main page first.
+const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Owner', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Term'];
+const rank = (k: string) => { const i = KIND_RANK.indexOf(k); return i < 0 ? KIND_RANK.length : i; };
+// One concept, several kinds: an offering and the interface and adapters behind it, a service and its contract. Any
+// other kind is its own concept, so a team and a domain that share a name stay two results.
+const FAMILY: Record<string, string> = { Offering: 'offering', Interface: 'offering', Adapter: 'offering', Service: 'service', Contract: 'service', 'Inferred service': 'service' };
+const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + norm(r.t);
+// Results show one per concept, at most eight; everything else is folded under 'More results (N)'.
+export const TOP = 8;
+
+export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[] } {
   const all = items.map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
   let s = norm(input);
   let ver: string | null = null;
@@ -40,17 +85,21 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   const words = s ? s.split(' ') : [];
   if (!s) {
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
-    return { words, groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }] };
+    return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
   }
-  let res = all.filter((r) => words.every((w) => norm(r.t).includes(w) || norm(r.s || '').includes(w) || norm(r.kw || '').includes(w)));
+  let res = all.filter((r) => words.every((w) => norm(r.t).includes(w) || (r.k !== 'Term' && norm(r.s || '').includes(w)) || norm(r.kw || '').includes(w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
-  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || a.t.length - b.t.length);
-  const seen = new Set<string>();
+  for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
+  // an exact name first, then yours, then a name that starts with what was typed
+  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => !seen.has(r.h) && !!seen.add(r.h));
-  const groups = PAL_G.map(([g, ks]) => { const list = res.filter((r) => ks.includes(r.k)); return { g, list, n: list.length }; }).filter((x) => x.list.length);
-  const pinned = res.find((r) => r.pin);
-  if (pinned) groups.sort((a, b) => (b.list.includes(pinned) ? 1 : 0) - (a.list.includes(pinned) ? 1 : 0));
-  return { groups, words };
+  const top: PaletteItem[] = [], more: PaletteItem[] = [];
+  for (const r of res) {
+    const c = conceptOf(r);
+    if (top.length < TOP && !concepts.has(c)) { concepts.add(c); top.push(r); } else more.push(r);
+  }
+  return { groups: top.length ? [{ g: 'Results', list: top, n: top.length }] : [], words, more };
 }
 
 // palMark: the first occurrence of each typed word, marked; text segments only, so nothing is parsed as markup.

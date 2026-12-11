@@ -16,7 +16,6 @@
   import CreateMenu from './CreateMenu.svelte';
   import HlYaml from './HlYaml.svelte';
   import { fcSize } from './arrives.ts';
-  import SelfBanner from './SelfBanner.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import EnvPanel from '../delivery/EnvPanel.svelte';
   import GateDialog, { stepAdd } from '../delivery/GateDialog.svelte';
@@ -183,7 +182,7 @@
 </PageHeader>
 <PendingDrafts build />
 <p class="purpose">Where platform engineers create and arrange every kind: offerings, golden paths, interfaces, adapters, producers, catalogs, environments, ladders and gates. Stations are environments, lines are ladders; drag an offering onto a station to make it available there.</p>
-<SelfBanner />
+
 <svelte:window onkeydown={delKey} />
 <div class="cvb" class:open={!!sel} id="cvb">
   <aside class="cv-pal" aria-labelledby="cvp-h"><h2 id="cvp-h" class="h4">Blocks</h2><p class="more">Select a block to see where it is used and what it holds.</p>
@@ -239,4 +238,4 @@
 </div>
 <DelMenu items={[]} bind:this={dm} />
 <AgentLine tools={['pacto_block_list', 'pacto_block_plan', 'pacto_block_publish']} note="the same builder over MCP; publishing needs agent access that proposes changes" />
-<p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a> · <a href="#/welcome">everything Pacto found</a></p>
+<p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a></p>

@@ -10,7 +10,7 @@ import EnvPanel from './EnvPanel.svelte';
 import { ladderHref, targetWhy } from './delivery.ts';
 import { envHref } from '../../kit/kit.ts';
 import { gateName, GATE_WORDS, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts';
-import { PAL_ACTIONS, PAL_G } from '../../palette.ts';
+import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
 import {
   mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edAddGate, edDropGate,
@@ -147,7 +147,6 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     expect(src('views/home/MapList.svelte')).toContain('href={envHref(nm(g))}');
     expect(src('views/entity/ViewCluster.svelte')).toContain('href={envHref(e)}');
     expect(src('views/ops/SrcHub.svelte')).toContain('href={envHref(e.name!)}');
-    expect(PAL_G.find(([g]) => g === 'Clusters and environments')?.[1]).toEqual(['Cluster', 'Environment', 'Ladder']);
     expect(PAL_ACTIONS.map((a) => a.h)).toEqual(expect.arrayContaining(['#/build/new?goal=environment&step=1', NEW_LADDER]));
   });
 

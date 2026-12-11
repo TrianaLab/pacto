@@ -9,12 +9,10 @@ const BASE = ENV.PAGE + '?live=0';
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m); const errs = [];
 const page = async (w, h = 900) => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const p = await c.newPage(); const g0 = p.goto.bind(p); p.goto = async (u) => { for (let i = 0; ; i++) { try { return await g0(u); } catch (e) { if (i === 3 || !/ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 600)); } } }; p.on('pageerror', (e) => errs.push(e.message)); return p; };
 let p = await page(1440); await p.goto(BASE + '#/build'); await p.waitForTimeout(800);
-const navAll = await p.$$eval('.side a[data-route]', (a) => a.map((x) => x.dataset.route)); const navTop = await p.$$eval('.side > a[data-route]', (a) => a.map((x) => x.dataset.route)); const navBot = await p.$$eval('.side .side-bot a[data-route]', (a) => a.map((x) => x.dataset.route));
-ok(navTop.join(',') === 'home,build,offerings,delivery,metrics' && navBot[0] === 'sources' && navBot[navBot.length - 1] === 'settings' && navAll.join(',') === [...navTop, ...navBot].join(','), `order: Home, Build, Offerings, Delivery, Metrics, then the bottom group from Data sources to Settings (${navAll.join(',')})`);
-ok(!(await p.$('.side .navh, .side h4')), 'no section labels');
+const navAll = await p.$$eval('.side a[data-route]', (a) => a.map((x) => x.dataset.route)); const groups = await p.$$eval('.side [role=group] > .side-h', (h) => h.map((x) => x.textContent.trim()));
+ok(navAll.join(',') === 'home,delivery,offerings,build,metrics,sources,audit,settings', `order: Home, Delivery, Offerings, then Build and Metrics, then Data sources, Audit log and Settings (${navAll.join(',')})`);
+ok(groups.join(',') === 'Your work,Platform,Admin', `three groups: ${groups.join(',')}`);
 ok(await p.evaluate(() => document.querySelector('#nav-col').getBoundingClientRect().top < document.querySelector('.side a[data-route="home"]').getBoundingClientRect().top), 'the collapse toggle sits at the top of the sidebar');
-const yS = await p.$eval('.side a[data-route="sources"]', (a) => a.getBoundingClientRect().top); const yM = await p.$eval('.side a[data-route="metrics"]', (a) => a.getBoundingClientRect().bottom); const yF = await p.$eval('.side-foot', (a) => a.getBoundingClientRect().top);
-ok(yS - yM > 120 && yF > yS, `Data sources and Settings pinned at the bottom above the profile (gap ${Math.round(yS - yM)}px)`);
 ok(!(await p.evaluate(() => document.body.classList.contains('nav-c'))), '1440 without a saved choice: expanded');
 await p.click('#nav-col'); await p.waitForTimeout(250);
 ok(await p.evaluate(() => document.body.classList.contains('nav-c')), 'the bottom toggle collapses to icons');
@@ -23,9 +21,9 @@ const names = await p.$$eval('.side a[data-route]', (as) => as.map((a) => { cons
 ok(await p.$$eval('.side .nl', (n) => n.every((x) => x.getBoundingClientRect().width <= 1)), 'labels are hidden visually when collapsed');
 const ax = await new AxeBuilder({ page: p }).include('#side').analyze(); ok(!ax.violations.length, `axe 0 on the collapsed sidebar: ${ax.violations.map((v) => v.id).join(',') || 0}`);
 const acc = await p.$$eval('.side a[data-route]', (as) => as.map((a) => [a.querySelector('.nl')?.textContent.trim() || '', a.dataset.tip || '']));
-ok(acc.length === navAll.length && acc.every(([n, t]) => n && n === t) && acc.slice(0, 5).map((x) => x[0]).join(',') === 'Home,Build,Offerings,Delivery,Metrics' && acc[navTop.length][0] === 'Data sources' && acc[acc.length - 1][0] === 'Settings', `icon-only links keep their accessible names (${acc.map((x) => x[0]).join(',')})`);
+ok(acc.length === navAll.length && acc.every(([n, t]) => n && n === t) && acc.map((x) => x[0]).join(',') === 'Home,Delivery,Offerings,Build,Metrics,Data sources,Audit log,Settings', `icon-only links keep their accessible names (${acc.map((x) => x[0]).join(',')})`);
 await p.hover('.side a[data-route="delivery"]'); await p.waitForTimeout(150); const tip = await p.$eval('.side a[data-route="delivery"]', (a) => getComputedStyle(a, '::after').content); ok(/Delivery/.test(tip), `tooltip on hover shows the label (${tip})`);
-ok(await p.waitForSelector('.side a[data-route="delivery"] .count', { state: 'visible', timeout: 15000 }).then(() => true, () => false), 'the decisions count stays as a badge on the icon'); // the real build reads the inbox after it boots
+ok(await p.waitForSelector('.side a[data-route="home"] .count', { state: 'visible', timeout: 15000 }).then(() => true, () => false) && !(await p.$('.side a[data-route="delivery"] .count')), 'one badge, on the Home icon'); // the real build reads the attention after it boots
 await p.reload(); await p.waitForTimeout(700); ok(await p.evaluate(() => document.body.classList.contains('nav-c')), 'collapsed state remembered across reloads');
 await p.locator('#main').click({ position: { x: 5, y: 5 } }).catch(() => {}); await p.keyboard.press('['); await p.waitForTimeout(200); ok(!(await p.evaluate(() => document.body.classList.contains('nav-c'))), '"[" expands it again');
 await p.keyboard.press('?'); await p.waitForTimeout(200); ok(/Collapse or expand the sidebar/.test(await p.textContent('#dlg-root')), 'the keys dialog lists "["'); await p.keyboard.press('Escape');

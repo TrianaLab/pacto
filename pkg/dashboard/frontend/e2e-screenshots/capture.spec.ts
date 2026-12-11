@@ -26,8 +26,8 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clipTo?: strin
   { name: 'service-resources', open: (p) => go(p, '#/services/catalog-service') },
   { name: 'service-changes', open: (p) => go(p, '#/services/payments-service/contract') },
   // The dependency map full screen, grouped by domain and by team, and one service's callers and callees.
-  { name: 'graph', open: (p) => go(p, '#/graph') },
-  { name: 'fleet-map', open: (p) => go(p, '#/graph?group=team') },
+  { name: 'graph', open: (p) => go(p, '#/?full=1') },
+  { name: 'fleet-map', open: (p) => go(p, '#/?full=1&group=team') },
   { name: 'fleet-map-focus', open: (p) => go(p, '#/services/orders-service') },
   { name: 'change-analysis', open: (p) => go(p, '#/services/payments-service/changes') },
   { name: 'change-analysis-event', open: (p) => go(p, '#/services/redis/changes?event=unavailable') },

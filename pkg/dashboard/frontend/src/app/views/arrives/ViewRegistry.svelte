@@ -42,7 +42,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><DelMenu items={dels} />{/snippet}</PageHeader>
+<Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} /><a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><DelMenu items={dels} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What does your registry hold?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}

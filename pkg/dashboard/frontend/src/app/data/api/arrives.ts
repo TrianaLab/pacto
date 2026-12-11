@@ -25,7 +25,6 @@ import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
-export const readAdopt = (): Promise<Adopt> => soft(cached('arr:adopt', () => api.deliveryAdoptions({ limit: 200 })));
 
 // The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
@@ -196,7 +195,6 @@ type Registry = components['schemas']['Auditlog.RegistryState'];
 type Count = components['schemas']['Auditlog.Count'];
 
 export type RegistryData = { registries: Registry[]; kinds: Count[]; total: number; hidden: number; asOf: string; completeness: string } | null;
-export type Found = { services: number; inferred: number; goldenPaths: number; providers: { name: string; status: string }[]; asOf: string; completeness: string } | null;
 
 // A read that fails is unknown: the page says so instead of failing whole.
 
@@ -259,34 +257,6 @@ export function repoPath(e: { registry: string; repository: string; object?: str
   const x = e[0];
   return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${repoKind(x.kind) === 'contract' ? 'service' : 'name'}>` : `${plural(paths.length, 'repository', 'repositories')}`;
 }
-export const readFound = (): Promise<Found> => cached('arr:found', async () => {
-  const [o, p] = await Promise.all([soft(api.fleetOverview()), soft(api.fleetProviders())]);
-  if (!o) return null;
-  return { services: o.summary.services, inferred: o.summary.inferredServices, goldenPaths: o.summary.goldenPaths, providers: (p?.providers ?? []).map((x) => ({ name: x.name, status: x.status })), asOf: o.meta.asOf, completeness: o.meta.completeness };
-});
-// Who a real change would break, the welcome page's preview: the service most others call and the services that call it,
-// as Pacto read them. A breaking next major of it would reach each of them; nothing here says one is planned.
-export type Breaks = { name: string; version: string; next: string; key: string; consumers: { name: string; href: string }[]; total: number } | null;
-// ponytail: no read ranks services by callers, so the page asks the neighborhood of the first eight declared services (yours
-// first) and keeps the one most others call; a fleet-wide ranking read replaces it when one exists.
-export const readBreaks = (): Promise<Breaks> => cached('arr:breaks', async () => {
-  const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, limit: 8 };
-  const mine = (await soft(api.fleetEntities({ ...q, viewScope: 'me' })))?.entities ?? [];
-  const list = mine.length ? mine : (await soft(api.fleetEntities(q)))?.entities ?? [];
-  const nbs = await Promise.all(list.map((e) => soft(api.fleetNeighborhood({ kind: 'service', key: e.key, direction: 'dependents', depth: 1, maxNodes: 12 }))));
-  let best = -1, n = 0;
-  nbs.forEach((nb, i) => { const c = (nb?.nodes ?? []).filter((x) => !x.focus).length; if (c > n) { n = c; best = i; } });
-  if (best < 0) return null;
-  const top = list[best];
-  const consumers = (nbs[best]?.nodes ?? []).filter((x) => !x.focus).map((x) => ({ name: x.ref.label, href: '#/services/' + encodeURIComponent(x.ref.label) }));
-  // a list row may carry no version: the neighborhood's own node names the version it read
-  // a service row carries no version: its detail's current revision names the version it runs
-  const det = await soft(api.fleetEntityDetail('service', top.key));
-  const version = top.version || (det && isServiceDetail(det) ? det.service.currentRevision?.version : '') || '';
-  const major = parseInt(version, 10);
-  return { name: top.label, version, next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
-});
-
 // The platform map (#600, M10b): the metro builder over the environments read. Stations are environments, each
 // ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
 // and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
@@ -906,7 +876,6 @@ export async function readRegistryPage(r: Route) {
   return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
 }
 export async function readEnvironmentsPage() { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
-export async function readWelcomePage() { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), foundOfferings(), readAdopt()]); return { found, breaks, cat, adopt }; }
 export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {

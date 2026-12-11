@@ -10,7 +10,7 @@ vi.mock('../../lib/api.ts', () => ({
   },
 }));
 
-const { liveTick, setPaused, forceTick, poll, stopLive, drawsMoves } = await import('./live.svelte.ts');
+const { liveTick, forceTick, poll, stopLive, drawsMoves } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
 const { frame, loadInbox } = await import('./frame.svelte.ts');
@@ -90,18 +90,17 @@ describe('live data from the real poll', () => {
     expect(live.announced).toMatch(/2 updates are waiting/);
   });
 
-  it('polls every 10 s, and not at all while paused', async () => {
+  it('polls every 10 s, and not at all while paused (?live=0)', async () => {
     overview.mockResolvedValue(answer('s1'));
     await liveTick();
     expect(overview).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(overview).toHaveBeenCalledTimes(2);
-    setPaused(true);
+    poll.paused = true;
+    await liveTick();
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(overview).toHaveBeenCalledTimes(2);
-    setPaused(false);
-    await vi.advanceTimersByTimeAsync(0);
     expect(overview).toHaveBeenCalledTimes(3);
+    poll.paused = false;
   });
 
   it('drops the counts when the poll gets no answer, instead of showing them as current', async () => {

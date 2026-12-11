@@ -103,8 +103,8 @@ usecases:
   - id: UC-CHECK-CHANGE
     title: Check a change before it ships and see which consumers break, with verdicts and the diff
     kind: write
-    routes: [changes, service-changes]
-    actions: [Check impact, Check another, Contract diff]
+    routes: [service-changes]
+    actions: [Check another, Contract diff]
     sections: ['Change analysis']
     ops: [fleet-impact, fleet-impact-post, get-diff]
     cli: [pacto impact, pacto diff, pacto ci, pacto validate, pacto ci comment]
@@ -126,7 +126,7 @@ usecases:
     title: Approve or hold a promotion that waits for me; a person-only decision refuses an agent
     kind: write
     routes: [delivery-decision]
-    actions: [Approve, Hold, Withdraw request, Back to Delivery]
+    actions: [Approve, Reject, Hold, Withdraw request, Back to Delivery]
     ops: [delivery-decide, delivery-inbox, delivery-operation]
     cli: [pacto delivery approve, pacto delivery inbox, pacto delivery get, pacto delivery describe]
     mcp: [pacto_delivery_inbox, pacto_delivery_get]
@@ -195,7 +195,7 @@ usecases:
   - id: UC-SEARCH-SUGGEST
     title: Every input that suggests (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
     kind: read
-    routes: [home, home-team, home-env, home-security, home-externals, me, graph, changes, contract, revision, offering-create]
+    routes: [home, home-team, home-env, home-security, home-externals, graph, contract, revision, offering-create]
   - id: UC-ADD-CLUSTER
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
@@ -266,10 +266,9 @@ usecases:
     stories: [508-S8, 508-S9, 515-S13a]
     docs: [Check a change in CI]
   - id: UC-WELCOME
-    title: First run - choose the production gate and agent access that proposes changes, copy the setup, find where the platform lives
+    title: First run - the old first-run address opens Home, and Build says where the platform lives
     kind: write
-    routes: [welcome]
-    actions: [Use Production gate, Use Propose changes agent access, Copy as Markdown, Where your platform lives]
+    routes: [build]
     sections: ['First run', 'Overview leads with the platform']
     stories: [510-S8, 515-S2]
     docs: [Install and upgrade]
@@ -374,7 +373,7 @@ usecases:
   - id: UC-HOME
     title: See what needs attention across the fleet - the map, grouping, lenses, folds and drills
     kind: read
-    routes: [home, home-team, home-env, home-externals, home-drill, me]
+    routes: [home, home-team, home-env, home-externals, home-drill]
     actions: [Domain, Team, Environment, Both, Expected, Observed, Only problems]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
@@ -395,7 +394,7 @@ usecases:
   - id: UC-FEED
     title: Read what changed, page through it, and open a change's record and blame
     kind: read
-    routes: [feed, changes, delivery-history]
+    routes: [audit, delivery-history]
     actions: [Previous page, Next page]
     ops: [fleet-feed, fleet-history, delivery-history, delivery-blame, delivery-record]
     cli: [pacto delivery history, pacto delivery blame]
@@ -461,9 +460,9 @@ usecases:
     stories: [468, 493-s3, 493-s4, 493-s5, 597]
     docs: [Investigate a problem]
   - id: UC-GLOSSARY
-    title: Read one sentence per term, in context and on the glossary page
+    title: Read one sentence per term, in context and in the Glossary dialog
     kind: read
-    routes: [glossary]
+    routes: [offerings]
     sections: ['Glossary']
   - id: UC-LIVE
     title: The dashboard updates live, calmly, and refreshes on demand

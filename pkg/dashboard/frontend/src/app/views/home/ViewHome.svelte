@@ -35,7 +35,7 @@
   type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra; route: Route };
   let { map, attention, extra, route }: Props = $props();
 
-  const fs = $derived(route.seg[0] === 'graph');
+  const fs = $derived(route.query.get('full') === '1');
   const p = $derived(route.query);
   const group = $derived(groupOf(p));
   // the map lens is ?layer= (home-07): it once shared ?show= with the team scope, so picking Expected dropped the team;
@@ -52,7 +52,7 @@
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
   function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
-  const ovGo = (o: Record<string, string>) => (location.hash = withQ('#' + (fs ? '/graph' : '/'), o));
+  const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
     document.title = (fs ? 'Fleet map, full screen' : 'Home') + ' - Pacto';
@@ -107,7 +107,6 @@
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
     {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
-    {#snippet actions()}<a class="btn" href="#/changes">Check impact</a>{/snippet}
   </PageHeader>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />
@@ -152,7 +151,7 @@
   <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec && !Fo && !gaps} role="status">{#if Fo}<b>Focus: <bdi>{Fo.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.consumers.length)} call it{#if Fo.hiddenConsumers}{' '}({fmt(Fo.hiddenConsumers)} more hidden by your permissions){/if} · it calls {fmt(Fo.deps.length)}
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.name, external: Fo.team === 'external system' }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
   {#if sec && extra.sec && !Fo}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 
   <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>

@@ -48,8 +48,7 @@ asymmetry:
   - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
   # P9: one word, agent access, and one pair of levels: the row names its document, Revoke names the agent access
   - { spec: UC-SETTINGS, asserts: 'Revoke agent access ', match: '^(settings|x-settings-breakglass) (missing|copy|extra) button:Revoke (\*|Authoring|agent access \*|agent access [a-z-]+) ?(scope)?( > .+)?$' }
-  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^welcome (missing|copy|extra) (link:Use (Authoring scope|Propose changes \* access|Propose changes agent access)|button:Agent prompt: Build the block (Authoring scope|Propose changes) .*)( > .+)?$' }
-  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^x-build-list (missing|copy|extra) link:(Authoring scope|Read-only scope|Agent access|\* access)$' }
+  - { spec: UC-WELCOME, asserts: 'New agent access', match: '^x-build-list (missing|copy|extra) link:(Authoring scope|Read-only scope|Agent access|\* access)$' }
   # P11, P12: who may show a badge is dashboard.badges, linked from the fold; CI publisher trust is linked by its name
   - { spec: UC-REPO-BADGE, asserts: 'data-badgeset', match: '^repository (missing|copy|extra) (link:Turn \* \*|link:Change who may show badges|button:Badges.*)( > .+)?$' }
   # P13: connecting a source is named one way, Connect a data source, in the create chooser as on Data sources

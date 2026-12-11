@@ -28,5 +28,5 @@ ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .
 
 await p.go('#/settings'); const s = await p.textContent('#app');
 ok(/observe/.test(s) && /govern/.test(s) && /platform/.test(s) && /Scope/.test(s), 'Settings: one write scale observe, govern, platform and a separate Scope');
-ok(/Level govern/.test(await p.textContent('#prof-level')), 'the sidebar names the level');
+await p.click('#user-btn'); ok(/Pacto mode: govern/.test(await p.textContent('#prof-level')), 'the User menu names the Pacto mode'); await p.keyboard.press('Escape');
 await done('ops');

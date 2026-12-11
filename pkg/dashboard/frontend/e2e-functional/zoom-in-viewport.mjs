@@ -13,7 +13,7 @@ const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message);
 const CASES = (process.env.CASES ?? '#/audit|.aud-e|18 #/audit?view=chain|.ch-blk|14 #/sources|#src-cards [data-srcz]|-1').split(/\s+(?=#\/)/).filter(Boolean); // the Audit/Sources agent's cases (split where the next one starts with #/)
-const ROUTES0 = (process.env.ROUTES || '#/audit #/audit?view=chain #/build #/delivery #/sources #/services/invoices #/services/payments-reconciler-2 #/targets/production/team-billing/Deployment/invoices #/me #/graph #/?group=team #/delivery/history #/offerings/postgresql').split(' '); const ROUTES = [...CASES, ...ROUTES0];
+const ROUTES0 = (process.env.ROUTES || '#/audit #/audit?view=chain #/build #/delivery #/sources #/services/invoices #/services/payments-reconciler-2 #/targets/production/team-billing/Deployment/invoices #/?full=1 #/?group=team #/delivery/history #/offerings/postgresql').split(' '); const ROUTES = [...CASES, ...ROUTES0];
 const ZSEL = '[data-chz], [data-ev], .ch-blk, a[href*="focus="], .mt-st button, .mt-gate, .mt-mk, [data-tok], .lm-nb, .src-n, .src-c, [data-drill], [data-zoom], [data-envd], .cdot, a.fn';
 const CAP = +process.env.CAP || 3; const W = +process.env.W || 1440;
 const b = await chromium.launch(); const bad = []; let tested = 0;

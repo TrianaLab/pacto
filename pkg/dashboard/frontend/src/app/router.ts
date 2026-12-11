@@ -1,5 +1,5 @@
 // The dashboard's router (#600): the hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>, …).
-// route() resolves an address to a redirect, a page of an area or the "Nothing at this address". Each area is
+// route() resolves an address to a redirect, a page of an area or "Page not found". Each area is
 // its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
@@ -20,39 +20,40 @@ const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] 
 // through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
-  graph: () => import('./views/home/index.ts'),
-  feed: () => import('./views/home/feed.ts'),
   changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
-  ...Object.fromEntries(['build', 'welcome', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
+  ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
-  ...Object.fromEntries(['services', 'targets', 'externals', 'owners', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
+  ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
   delivery: only(() => import('./views/delivery/ViewDelivery.svelte')),
   stages: only(() => import('./views/delivery/ViewStage.svelte')),
-  glossary: only(() => import('./views/arrives/ViewGlossary.svelte')),
 };
 // The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
 export const DRILL = () => import('./views/home/RenderDrill.svelte');
 
-// The REDIRECTS: old routes and the superseded #/fleet scheme land on the addresses (its ovHref and
-// listRedirect: the old list pages land on Home with their grouping).
+// The REDIRECTS: every deleted address lands on the live page that answers it now (router.test.ts walks each one to a
+// page). The superseded #/fleet scheme lands on the same addresses, and the old list pages land on Home with their
+// grouping. Redirects chain: #/fleet/owners/x is #/owners/x, which is #/teams/x.
 export const REDIRECTS: [RegExp, string][] = [
-  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
-  [/^\/(fleet\/)?golden-paths\/?$/, '/offerings?tab=golden-paths'], [/^\/fleet\/golden-paths\/(.+)/, '/golden-paths/$1'], [/^\/fleet\/externals\/(.+)/, '/externals/$1'], [/^\/fleet\/externals/, '/services?tab=externals'],
-  [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
-  [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed)(.*)/, '/$1$2'],
+  [/^\/fleet\/?$/, '/'], [/^\/fleet\/(graph|attention)/, '/'], [/^\/fleet\/externals\/?$/, '/externals'], [/^\/fleet\/vulnerabilities\/?$/, '/vulnerabilities'],
+  [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed|golden-paths|externals)(.*)/, '/$1$2'],
   [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
-  [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
+  // the full-screen map is Home's Full screen (?full=1), the feed is the Audit log, the glossary is a dialog over Home
+  [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
+  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=golden-paths'],
+  [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
+  [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/?fold=repos'], [/^\/registry\/?$/, '/sources'],
+  [/^\/connect\/?$/, '/settings'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
 ];
 
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
 export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/\/$/, '');
-// The address without what never changes the page's data (pins, an open drill): the same key reads the same data.
+// The address without what never changes the page's data (an open drill): the same key reads the same data.
 export const viewKey = (hash = location.hash) => {
   const p = queryOf(hash);
-  for (const k of ['pin', 'drill', 'dp']) p.delete(k);
+  for (const k of ['drill', 'dp']) p.delete(k);
   return pathOf(hash) + '?' + p.toString();
 };
 
@@ -65,11 +66,34 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
-// The redirect an address takes, if any.
-function redirectOf(hash: string): string | null {
-  const path = pathOf(hash);
-  for (const [re, to] of REDIRECTS) if (re.test(path)) return '#' + keepQuery(path.replace(re, to), queryOf(hash));
+// The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
+// it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
+function queryMove(path: string, q: URLSearchParams): string | null {
+  if (/^\/changes\/?$/.test(path) && !q.get('offering')) {
+    const s = q.get('svc') || q.get('service');
+    q.delete('svc'); q.delete('service');
+    if (!s) return '#/';
+    return '#/services/' + encodeURIComponent(s) + '/changes' + (q.size ? '?' + q : '');
+  }
+  const d = path.match(/^\/(?:services\/([^/]+)\/)?diff\/?$/);
+  if (d) {
+    const s = d[1] ? decodeURIComponent(d[1]) : q.get('service') || q.get('svc');
+    const from = q.get('from'), to = q.get('to');
+    return s ? '#/services/' + encodeURIComponent(s) + '/contract' + (from && to ? '?compare=' + encodeURIComponent(from) + '..' + encodeURIComponent(to) : '') : '#/';
+  }
   return null;
+}
+// The redirect an address takes, if any, followed to the address it finally lands on.
+function redirectOf(hash: string): string | null {
+  let cur = hash, moved = false;
+  for (let hop = 0; hop < 6; hop++) {
+    const path = pathOf(cur), m = queryMove(path, queryOf(cur));
+    const next = m ?? REDIRECTS.find(([re]) => re.test(path));
+    if (!next) break;
+    cur = typeof next === 'string' ? next : '#' + keepQuery(path.replace(next[0], next[1]), queryOf(cur));
+    moved = true;
+  }
+  return moved ? cur : null;
 }
 // appHref turns a server href (/fleet/<kind>/<key>, or an address already in the scheme) into the address the
 // app shows, through the same redirect table an old link takes. A revision has no page of its own: it opens the service

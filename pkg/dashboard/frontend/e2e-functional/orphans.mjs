@@ -2,8 +2,7 @@
 // #/stages/* included) is reachable by clicking from Home. It boots the app once at 1440x900, then walks the in-page
 // links breadth first: each page it opens adds every #/ link on it (sidebar, page body, closed folds), and a link whose
 // page shape (area, depth, sub-page) it has opened three times already is skipped. It stops when every area is reached.
-// The few areas a control opens rather than a link (CONTROLS) are reached by clicking that control. A page a person can
-// only reach by typing its address is an orphan, and the run fails naming it and the pages it read.
+// A page a person can only reach by typing its address is an orphan, and the run fails naming it and the pages it read.
 //
 // Usage (from pkg/dashboard/frontend): BASE=http://127.0.0.1:8026/index.html?live=0 node e2e-functional/orphans.mjs
 // MAX (default 250) caps the pages opened.
@@ -49,16 +48,6 @@ while (queue.length && opened < MAX && [...want].some((v) => !reached.has(v))) {
     const s = shapeOf(l), n = shapes.get(s) || 0;
     if (n < 3) { shapes.set(s, n + 1); queue.push(l); }
   }
-}
-// the areas a control opens rather than a link: each one is clicked here, never assumed (the full-screen map is a button
-// on Home's map, the glossary a palette command and a term tooltip's link)
-const CONTROLS = {
-  graph: ['the Full screen button on Home', async () => { await p.evaluate(() => { location.hash = '/'; }); await drawn(); await p.locator('#map-fs').click(); }],
-  glossary: ['Open the glossary in the command palette', async () => { await p.keyboard.press('Control+k'); await p.locator('#sq').fill('glossary'); await p.locator('[role=option][data-h="#/glossary"]').first().click(); }],
-};
-for (const [v, [how, go]] of Object.entries(CONTROLS)) {
-  if (reached.has(v) || !want.has(v)) continue;
-  try { await go(); await p.waitForFunction((a) => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === a, v, { timeout: 10000 }); await drawn(); reached.set(v, `by ${how}`); } catch (e) { console.log(`control for ${v} (${how}) failed: ${e.message.split('\n')[0]}`); }
 }
 await b.close();
 

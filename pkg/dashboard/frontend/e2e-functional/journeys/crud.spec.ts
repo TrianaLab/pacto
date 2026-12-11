@@ -133,8 +133,8 @@ test.describe('CRUD: interfaces and adapters', () => {
 test.describe('CRUD: agent drafts', () => {
   test('[UC-AGENT-DRAFTS] edge: Connect an agent with the authoring scope says its plans wait as drafts for a person', async ({ page }) => {
     await open(page, '#/delivery');
-    await page.locator('#connect-btn').click();
-    await dlg(page).locator('[data-connect]').click();
+    await page.locator('#user-btn').click();
+    await page.locator('#user-menu').getByRole('menuitem', { name: 'Connect an agent' }).click();
     const d = dlg(page);
     await d.locator('[data-cnscope="authoring"]').click();
     await expect(d, 'an authoring agent drafts; a person signs').toContainText('Narrows to drafts and contract edits; signing and approvals stay with a person.');

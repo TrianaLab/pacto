@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (theme,
-  // sidebar collapse, the phone drawer, Start here, Live, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive as props from the data layer; a figure it cannot answer is left out.
+  // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (the
+  // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
+  // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
+  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import Palette from './Palette.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
+  import GlossaryDialog from './GlossaryDialog.svelte';
   import ConnectDialog from './ConnectDialog.svelte';
   import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
@@ -22,21 +24,17 @@
     version?: string;
     user?: { email: string; name: string } | null;
     level?: string;
-    portal?: { name: string; host: string } | null;
     attention?: number | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
-    inbox?: number | null;
     sources?: { current: number; total: number } | null;
-    paused?: boolean;
     overview?: boolean;
     agents?: () => { tools: AgentTool[]; page?: PromptSpec };
     home?: Snippet;
     children?: Snippet;
   };
   let {
-    version = '', user = null, level = '', portal = null, attention = null, attLabel = '', inbox = null, sources = null,
-    paused = $bindable(new URLSearchParams(location.search).get('live') === '0'), overview = false,
+    version = '', user = null, level = '', attention = null, attLabel = '', sources = null, overview = false,
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
@@ -50,6 +48,8 @@
   $effect(() => {
     document.documentElement.dataset.theme = theme;
   });
+  // the palette's Switch theme
+  $effect(() => { const t = () => toggleTheme(); window.addEventListener('pacto:theme', t); return () => window.removeEventListener('pacto:theme', t); });
   function toggleTheme() {
     theme = theme === 'light' ? 'dark' : 'light';
     localStorage.setItem('pacto-theme', theme);
@@ -63,7 +63,42 @@
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
   }
   let navOpen = $state(false);
-  let hint = $state(!localStorage.getItem('pacto-hint-scope'));
+  // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
+  let menuOpen = $state(false);
+  // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
+  const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
+  const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
+  function setPerson(id: string) {
+    menuOpen = false;
+    const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
+    if (set) void set(id, false).then((err) => err && toast(`Switching person failed: ${err}`));
+  }
+  const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
+  const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
+  // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page and leaves the address clean
+  function glossaryFromAddress() {
+    const [p, q] = location.hash.split('?');
+    const sp = new URLSearchParams(q ?? '');
+    if (!sp.has('glossary')) return;
+    const term = sp.get('glossary') ?? '';
+    sp.delete('glossary');
+    history.replaceState(null, '', location.pathname + location.search + (p || '#/') + (sp.size ? '?' + sp : ''));
+    nav.hash = location.hash;
+    openGlossary(term === '1' ? '' : term);
+  }
+  $effect(() => { glossaryFromAddress(); });
+  $effect(() => {
+    if (!menuOpen) return;
+    queueMicrotask(() => document.querySelector<HTMLElement>('#user-menu [role=menuitem]')?.focus());
+    const out = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.('#user-menu, #user-btn')) menuOpen = false; };
+    document.addEventListener('click', out, true);
+    return () => document.removeEventListener('click', out, true);
+  });
+  function onmenukey(e: KeyboardEvent) {
+    const items = [...document.querySelectorAll<HTMLElement>('#user-menu [role=menuitem]')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+  }
 
   $effect(() => {
     document.body.classList.toggle('nav-c', navC);
@@ -76,8 +111,10 @@
   function onhash() {
     path = pathOf();
     navOpen = false;
+    menuOpen = false;
     // a link inside a panel navigates: the panel closes
     if (ui.dialog) ui.dialog = null;
+    glossaryFromAddress();
   }
 
   const typing = () => {
@@ -86,6 +123,7 @@
   };
   let gPrefix = 0;
   function onkeydown(e: KeyboardEvent) {
+    if (menuOpen && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
     // focus stays inside an open dialog, palette, drill or drawer; Escape closes the dialog or the palette
     const d = document.querySelector('#dlg-root .dlg, #search .spal, .drill, .drawer');
     if (d) {
@@ -119,7 +157,7 @@
       return;
     }
     if (e.key === 'g') { gPrefix = Date.now(); return; }
-    if (Date.now() - gPrefix < 1200 && 'mof'.includes(e.key)) { location.hash = ({ m: '#/?scope=me', o: '#/', f: '#/feed' } as Record<string, string>)[e.key]; gPrefix = 0; return; }
+    if (Date.now() - gPrefix < 1200 && e.key === 'm') { location.hash = '#/'; gPrefix = 0; return; }
     // on Home with your team (me-mode) j and k walk the queue beside the map, from its highlighted item
     if ((e.key === 'j' || e.key === 'k') && document.body.classList.contains('me-mode') && !ui.drill) {
       const L = [...document.querySelectorAll<HTMLElement>('#me-queue .mq-main')];
@@ -142,7 +180,7 @@
     if (t.closest('[data-dclose]')) closeDialog();
     if (t.closest('[data-sclose]')) closeSearch();
     if (t.closest('[data-connect]')) { e.preventDefault(); openDialog({ kind: 'connect' }); return; }
-    if (t.closest('[data-agents]')) { e.preventDefault(); openDialog({ kind: 'agents', ...agents() }); return; }
+    if (t.closest('[data-agents]')) { e.preventDefault(); openAgents(); return; }
     const c = t.closest<HTMLElement>('.drawer-bg[data-close]');
     if (c) location.hash = c.dataset.close ?? '#/';
   }
@@ -164,38 +202,41 @@
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
-    <button class="btn live" id="live-toggle" type="button" aria-pressed={!paused} title="Live data: the page follows what Pacto observes. Press to pause or resume." onclick={() => (paused = !paused)}>{paused ? 'Paused' : 'Live'}</button>
-    <button class="btn connect" id="connect-btn" type="button" title="What an agent can do on this page, and how to connect one" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'agents', ...agents() })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg><span>Agents</span></button>
-    <button class="icon-btn" id="theme" aria-label="Switch to {theme === 'light' ? 'dark' : 'light'} theme" onclick={toggleTheme}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
-    {#if user}<span class="who" title="Signed in as {user.email} through the cluster's OIDC; reads are scoped to what {user.name} can list"><i>{user.name.slice(0, 1).toUpperCase()}</i><span>{user.email}</span></span>{/if}
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}><i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
+      {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
+      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}</button>{/each}
+      {:else if user && session.data?.mode === 'shared' && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
+      <button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button>
+      {#if level}<a role="menuitem" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings" onclick={() => (menuOpen = false)}>Pacto mode: {level}</a>{/if}
+      <button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
+      <button type="button" role="menuitem" onclick={() => openGlossary()}>Glossary</button>
+      {#if user && session.data?.mode === 'shared' && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}
+    </div>{/if}
   </div>
 </header>
 <div id="ctx" role="region" aria-label="Selection" aria-live="polite" hidden></div>
 <div class="shell">
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
-    <a data-tip="Home" href="#/" data-route="home" aria-current={current === 'home' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}<span class="count" id="nav-att" title="{attention} {attention === 1 ? 'thing' : 'things'} to do{attLabel ? ` for ${attLabel}` : ''}"><span class="visually-hidden">{', '}</span>{attention}</span>{/if}</a>
-    <a data-tip="Build" href="#/build" data-route="build" aria-current={current === 'build' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
+    <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}` : undefined} aria-current={current === 'home' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
+    <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={current === 'delivery' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={current === 'offerings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
-    <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={current === 'delivery' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span>{#if inbox != null}<span class="count n" id="nav-inbox" aria-label="{inbox} decisions waiting">{inbox}</span>{/if}</a>
-    <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={current === 'metrics' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
-    <div class="side-bot">
-      <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={current === 'sources' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources}<span class="frac" title="Data sources that answered in the last window">{sources.current} of {sources.total}</span><span class="visually-hidden">{' current'}</span>{/if}</a>
-      <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={current === 'audit' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
-      <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={current === 'settings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
     </div>
-    <div class="side-foot">
-      {#if user}<span class="prof side-mob">Signed in as <b>{user.email}</b></span>{/if}
-      {#if user && session.data?.mode === 'shared'}<button type="button" class="apv" data-signout="1" onclick={signOut}>{hostSignsIn() ? 'Switch person' : 'Sign out'}</button>{/if}
-      <button type="button" class="apv side-mob" data-theme-toggle="1" onclick={toggleTheme}>Switch theme</button>
-      {#if level}<a class="prof" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings">Level <b>{level}</b></a>{/if}
-      {#if portal}<span class="prof" title="{portal.name} at {portal.host} was detected; entity pages link to it">Portal <b>{portal.name}</b></span>{/if}
+    <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
+    <a data-tip="Build" href="#/build" data-route="build" aria-current={current === 'build' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
+    <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={current === 'metrics' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
+    </div>
+    <div role="group" aria-labelledby="nav-g-admin"><p class="side-h" id="nav-g-admin">Admin</p>
+    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={current === 'sources' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources && sources.current < sources.total}<span class="dot" id="nav-src-down" title="{sources.total - sources.current} of {sources.total} data sources did not answer"><span class="visually-hidden">{', a source is down'}</span></span>{/if}</a>
+    <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={current === 'audit' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
+    <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={current === 'settings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
     </div>
   </nav>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
-  <nav id="hint" class="hint" aria-label="Start here" hidden={!hint}><b>Start here</b><ol><li><a href="#/">Home</a> lists what needs you and groups the fleet by domain, team or environment</li><li><a href="#/build">Build</a> is where you create offerings, golden paths, environments and gates; teams request from Offerings</li><li><b>Showing</b> on Home, Delivery and Metrics filters by team; <b>Needs you</b> sits beside the drawing on Home</li></ol><button type="button" class="btn sm" id="hint-x" onclick={() => { localStorage.setItem('pacto-hint-scope', '1'); hint = false; }}>Got it</button></nav>
   <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>
@@ -206,6 +247,7 @@
 <div id="dlg-root">{#if ui.dialog}{@const d = ui.dialog}
   {#if d.kind === 'help'}<ShortcutsDialog />
   {:else if d.kind === 'connect'}<ConnectDialog />
+  {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
   {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}<CodeDialog code={d.code} file={d.file ?? 0} />

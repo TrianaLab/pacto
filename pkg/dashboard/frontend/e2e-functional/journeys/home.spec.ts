@@ -1,7 +1,7 @@
-// Home, map, feed, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
-// UC-MAP, UC-FEED, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
+// Home, map, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
+// UC-MAP, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pages, pagesIfLong, settled } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -41,11 +41,12 @@ test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: selecting a problem opens its service in 3D and Whole fleet leads back to the 2D map', async ({ page }) => {
     for (const h of ['#/', '#/?group=team', '#/?group=env', '#/me']) {
       await open(page, h);
-      const st = page.locator('#mapwrap .graph > .iso-stage'), cv = page.locator('#mapwrap canvas#cv'), first = page.locator('#me-queue .mq-i[data-mq="0"]');
+      const st = page.locator('#mapwrap .graph > .iso-stage'), cv = page.locator('#mapwrap canvas#cv'), first = page.locator('#me-queue .mq-i').filter({ has: page.locator('.mq-t b') }).first();
       await expect(cv, `${h} draws the fleet in 2D`).toBeVisible();
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
       expect(q && g && q.x + q.width <= g.x + 1, `${h} the problems sit left of the map`).toBe(true);
+      await expect(first, `${h} the queue fills from the attention read`).toBeVisible();
       const name = (await first.locator('.mq-t b').innerText()).trim();
       await first.locator('a.mq-main').focus();
       await expect(st.locator('.iso-crumb'), `${h} the problem opens its service in 3D`).toHaveText(new RegExp(`^Whole fleet › .* › ([^›]+: )?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
@@ -126,7 +127,7 @@ test.describe('UC-SECURITY-LENS from Home', () => {
 
 test.describe('UC-MAP', () => {
   test('[UC-MAP] happy: full screen draws the same 2D fleet map, and each Group by draws its groups', async ({ page }) => {
-    await open(page, '#/graph');
+    await open(page, '#/?full=1');
     const cv = page.locator('#mapwrap.fleet-view canvas#cv');
     await expect(cv).toBeVisible();
     await expect(page.locator('#mapwrap .iso-stage'), 'no 3D of the whole fleet').toHaveCount(0);
@@ -197,21 +198,23 @@ test.describe('UC-MAP', () => {
     await expect(page).toHaveURL(/#\/(\?|$)/);
   });
   test('[UC-MAP] edge: the neighbourhood of an unknown entity is refused, never invented', async ({ page }) => {
-    await open(page, '#/graph');
+    await open(page, '#/?full=1');
     const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:no-such-e2e');
     expect(n.status >= 400 || !JSON.stringify(n.body).includes('"no-such-e2e"') || /not found|unknown/i.test(JSON.stringify(n.body))).toBe(true);
   });
 });
 
 test.describe('UC-FEED', () => {
-  test('[UC-FEED] happy: the feed lists more than one page of changes', async ({ page }) => {
+  test('[UC-FEED] happy: the old feed address opens the Audit log, which lists the changes', async ({ page }) => {
     await open(page, '#/feed');
-    await pages(page);
+    await expect(page).toHaveURL(/#\/audit/);
+    await expect(title(page)).toHaveText('Audit log');
     const f = await api(page, 'GET', '/api/fleet/feed'); expect(f.status).toBe(200);
   });
-  test('[UC-FEED] edge: a page past the end is honest and the changes page draws', async ({ page }) => {
-    await draws(page, '#/feed?page=9999');
-    await draws(page, '#/changes');
+  test('[UC-FEED] edge: an address nothing answers says Page not found, with search', async ({ page }) => {
+    await open(page, '#/nowhere-e2e');
+    await expect(title(page)).toHaveText('Page not found');
+    await expect(view(page).getByRole('button', { name: 'Search for it' })).toBeVisible();
   });
 });
 
@@ -222,7 +225,8 @@ test.describe('UC-SEARCH', () => {
     const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
     await expect(box).toBeVisible();
     await box.pressSequentially('payments-se', { delay: 40 });
-    const hit = page.locator('[role=option]').filter({ hasText: 'payments-service' }).first();
+    // the service itself, which the server's search adds to the list as the typing pauses
+    const hit = page.locator('#sres [role=option][data-h="#/services/payments-service"]');
     await expect(hit).toBeVisible();
     await hit.click(); await settled(page);
     await expect(page).toHaveURL(/payments-service/);
@@ -266,20 +270,23 @@ test.describe('UC-CHECK-CHANGE', () => {
     const r = await api(page, 'POST', '/api/fleet/impact', { serviceKey: 'service:payments-service' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeLessThan(500);
   });
-  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and Check impact opens from Home', async ({ page }) => {
+  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and the old Check impact address lands on Home', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'POST', '/api/fleet/impact', { fromRevisionKey: 'rev:no-such', toRevisionKey: 'rev:no-such-2' });
     expect(r.status >= 400 || /not found|unknown|refus/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200)).toBe(true);
-    await btn(page, 'Check impact').click();
-    await expect(title(page)).toHaveText('Check impact');
-    await expect(view(page)).toContainText('see who it would break');
+    await open(page, '#/changes?svc=payments-service');
+    await expect(page, 'a service named lands on its Changes').toHaveURL(/#\/services\/payments-service\/changes/);
+    await open(page, '#/changes');
+    await expect(page, 'no service named lands on Home').toHaveURL(/#\/(\?|$)/);
   });
 });
 
 test.describe('UC-GLOSSARY', () => {
-  test('[UC-GLOSSARY] happy: the glossary defines terms', async ({ page }) => {
+  test('[UC-GLOSSARY] happy: the glossary defines terms, in a dialog over the page', async ({ page }) => {
     await open(page, '#/glossary'); // open waits for the engine's boot, which a loaded runner takes longer than 10 s for
-    { await expect(view(page).locator('h1')).toBeVisible({ timeout: 10_000 }); await expect(view(page).locator('dt, dfn, h2, h3').first()).toBeVisible({ timeout: 3000 }); }
+    const d = dialog(page);
+    await expect(d.locator('h2')).toHaveText('Glossary', { timeout: 10_000 });
+    await expect(d.locator('dt').first()).toBeVisible({ timeout: 3000 });
   });
   test('[UC-GLOSSARY] edge: a term link on a page opens its definition', async ({ page }) => {
     await open(page, '#/offerings');
@@ -334,5 +341,52 @@ test.describe('UC-LEGACY-READS', () => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object');
     expect(r.body?.code).toBe('NotFound');
+  });
+});
+
+// The navigation model (#600 M16 phase 3): the grouped sidebar, the User menu and search. Click budgets count visible
+// navigation only; typing in search does not count.
+test.describe('UC-GLOSSARY', () => {
+  test('[UC-GLOSSARY] edge: "What does rung mean" takes 2 clicks: search, then the Step result', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click(); // 1
+    await page.locator('#sq').fill('rung');
+    await page.locator('#sres [role=option][data-h="gloss:step"]').click(); // 2
+    const d = dialog(page);
+    await expect(d.locator('h2')).toHaveText('Glossary');
+    await expect(d.locator('.gloss .on dt')).toHaveText('Step');
+    await expect(d.locator('.gloss .on dd')).toContainText('One environment on a ladder');
+  });
+});
+
+test.describe('UC-AGENT', () => {
+  test('[UC-AGENT] edge: switching to pay-agent takes 2 clicks from any page: the User menu, then pay-agent', async ({ page }) => {
+    test.skip(!!process.env.BASE_URL, 'a live install signs people in through its identity provider, not a person list');
+    await open(page, '#/delivery');
+    await page.locator('#user-btn').click(); // 1
+    await page.locator('#user-menu [data-person="pay-agent"]').click(); // 2
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pactoAs?: string }).__pactoAs)).toBe('pay-agent');
+    await expect(page.locator('#user-menu')).toHaveCount(0);
+  });
+});
+
+test.describe('UC-OWNERS', () => {
+  test('[UC-OWNERS] edge: every member link on every team page resolves to a person, by handle or email (#600 M16)', async ({ page }) => {
+    test.slow(); // one page per team and per member
+    await open(page, '#/?group=team');
+    const teams = [...new Set(await page.locator('main a[href^="#/teams/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.split('?')[0])))];
+    expect(teams.length, 'Home grouped by team links its teams').toBeGreaterThan(0);
+    const people = new Set<string>();
+    for (const t of teams) {
+      await open(page, t);
+      for (const h of await view(page).locator('a[href^="#/people/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))) people.add(h);
+    }
+    expect(people.size, 'the team pages list members').toBeGreaterThan(0);
+    const bad: string[] = [];
+    for (const h of [...people, '#/people/alice%40example.com']) {
+      await open(page, h);
+      if (/not found/i.test((await title(page).textContent()) ?? '')) bad.push(h);
+    }
+    expect(bad, 'member links that lead to Person not found').toEqual([]);
   });
 });

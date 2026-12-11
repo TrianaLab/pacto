@@ -3,7 +3,7 @@
     "scale-unlimited/declaration-strict-value": 3
   },
   "src/app/styles.css": {
-    "scale-unlimited/declaration-strict-value": 960
+    "scale-unlimited/declaration-strict-value": 950
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1
@@ -13,9 +13,6 @@
   },
   "src/app/views/changes/Sankey.svelte": {
     "scale-unlimited/declaration-strict-value": 2
-  },
-  "src/app/views/entity/ViewDomains.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
   },
   "src/app/views/entity/ViewInferred.svelte": {
     "scale-unlimited/declaration-strict-value": 1

@@ -60,7 +60,7 @@ attention count sits on **Home**.
 
 The map keeps its state in the address (grouping, lens and the problems
 shown), so a link opens the same view and the browser's back button restores
-the last one. `#/graph` opens the map full screen, and `#/services/<name>`
+the last one. `#/?full=1` opens the map full screen, and `#/services/<name>`
 opens a service with its callers and what it calls. Links from earlier
 versions of the dashboard (`#/fleet/...`) still open the matching page.
 

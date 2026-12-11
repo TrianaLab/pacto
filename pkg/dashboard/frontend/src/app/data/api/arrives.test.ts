@@ -164,14 +164,6 @@ describe('the arrives-with routes (M10)', () => {
     expect(reg.runs).toEqual({ by: { 'sha256:aa': ['prod'] }, partial: false });
     expect(reg.cur).toMatchObject({ k: 'contract', t: 'Contracts' });
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
-    api.fleetOverview.mockResolvedValue({ summary: { services: 9, inferredServices: 4, goldenPaths: 2 }, meta });
-    api.fleetProviders.mockRejectedValue(new Error('down'));
-    api.fleetEntities.mockRejectedValue(new Error('down'));
-    api.deliveryAdoptions.mockRejectedValue(new Error('down'));
-    const w = await loadAt(pages, at('#/welcome'));
-    expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
-    expect(w.breaks).toBeNull();
-    expect(w.adopt).toBeNull();
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     resetCore(); // the environments read is shared by every page within a snapshot: new ladders are a new snapshot
     api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
@@ -828,23 +820,6 @@ describe('the arrives-with routes (M10)', () => {
     expect(repoPath([{ registry: 'r', repository: 'platform/map', kind: 'ladder' }])).toBe('r/platform/map');
   });
 
-  it('suggests what Pacto found on the welcome page and previews who a breaking change would reach', () => {
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/welcome'), found: { services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta }, cat: CAT,
-      breaks: { name: 'ledger', version: '2.1.0', next: '3.0.0', key: 'service:ledger', consumers: [{ name: 'billing', href: '#/services/billing' }], total: 1 } } });
-    flushSync();
-    expect([...document.body.querySelectorAll('.welcome-sug a.btn')].map((a) => a.textContent)).toEqual(['Use xbucket', 'Use Production gate', 'Use Propose changes agent access']);
-    expect(document.body.querySelector('.welcome-sug a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
-    expect(document.body.textContent).toContain('ledger 3.0.0');
-    (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
-    flushSync();
-    // every kind has its one entry in Create (#600 M15l D3): Create a service, the six goals, a ladder, interface, adapter, producer and catalog, and settings
-    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(13);
-    expect([...document.body.querySelectorAll('.menu-pop [role=menuitem]')].find((a) => a.textContent?.startsWith('Install a producer'))?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
-    // the most common creation is in the menu people open first (M15l services P12): a service, from a golden path
-    const svcItem = document.body.querySelector<HTMLAnchorElement>('.menu-pop [role=menuitem]')!;
-    expect([svcItem.textContent?.trim().startsWith('Create a service'), svcItem.getAttribute('href')]).toEqual([true, '#/offerings?tab=golden-paths']);
-    unmount(app);
-  });
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {
     expect((cfChartPick('bitnami/redis:19.0.1') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'redis', chartVersion: '19.0.1', repository: 'bitnami' } });
     expect((cfChartPick(' oci://ghcr.io/acme/producers/objectstore:v1.2.0 ') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'objectstore', chartVersion: '1.2.0', repository: 'oci://ghcr.io/acme/producers' } });

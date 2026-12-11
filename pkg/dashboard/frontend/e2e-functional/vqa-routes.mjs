@@ -16,16 +16,8 @@ export const MOCK_ROUTES = `#/
 #/sources?focus=src:opencost
 #/build?focus=env:production
 #/sources/connect?kind=argocd&step=2&scope=hub/platform-system
-#/graph
-#/me
-#/me?demo=clear
-#/me?variant=d&demo=one
-#/me?variant=d&load=big
-#/me?variant=a
-#/me?variant=b&load=big
-#/me?variant=c
+#/?full=1
 #/build
-#/welcome
 #/build/new?step=1
 #/build/new?from=found&step=1
 #/build/new?from=found&step=2
@@ -80,7 +72,7 @@ export const MOCK_ROUTES = `#/
 #/targets/hub/team-billing/Deployment/invoices
 #/?group=team
 #/?group=team&fold=list
-#/owners/payments-edge
+#/teams/payments-edge
 #/people/sven.T
 #/?group=env
 #/build?mode=code
@@ -99,10 +91,7 @@ export const MOCK_ROUTES = `#/
 #/offerings/postgresql/create?step=1
 #/golden-paths/go-http-postgres
 #/golden-paths/go-http-postgres/create
-#/changes
-#/changes?svc=checkout-cache-2
-#/changes?external=stripe
-#/feed #/delivery?ladder=regulated #/build/environments?step=3 #/build/environments?step=4 #/build/new?block=ladder&step=2 #/changes #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/build/new?block=dns-record&step=2 #/build/new?block=certificate&step=2 #/build/new?block=oidc-auth&step=2 #/build/new?from=starter&step=1 #/services?ctx=cl%3Aeu-prod
+#/delivery?ladder=regulated #/build/environments?step=3 #/build/environments?step=4 #/build/new?block=ladder&step=2 #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/build/new?block=dns-record&step=2 #/build/new?block=certificate&step=2 #/build/new?block=oidc-auth&step=2 #/build/new?from=starter&step=1 #/services?ctx=cl%3Aeu-prod
 #/delivery
 #/build/environments
 #/delivery/stages
@@ -131,7 +120,6 @@ export const MOCK_ROUTES = `#/
 #/settings?xerr=person&as=viewer
 #/audit?act=exported
 #/audit?act=exported&view=chain
-#/glossary
 #/build/new?goal=offer&step=1
 #/build/new?goal=offer&step=2
 #/build/new?goal=offer&step=3

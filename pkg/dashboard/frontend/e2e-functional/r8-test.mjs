@@ -11,17 +11,17 @@ const p = await open(1440, 900);
 const text = (s) => p.locator(s).first().textContent().then((t) => (t || '').replace(/\s+/g, ' ').trim());
 
 // full screen is one surface; Home opens it
-await p.go('#/graph');
+await p.go('#/?full=1');
 const fs = await p.evaluate(() => [document.body.classList.contains('fs'), getComputedStyle(document.querySelector('.shell')).backgroundImage]);
 ok(fs[0] && fs[1] === 'none', `full screen is one surface: no sidebar band behind the map (${fs[1].slice(0, 40)})`);
 await p.go('#/');
 ok(await p.isVisible('#map-fs') && /Full screen/.test(await p.textContent('#map-fs')), 'Home: a visible Full screen control on the map');
-await p.click('#map-fs'); await p.waitForFunction(() => location.hash === '#/graph').catch(() => {}); await p.waitForTimeout(400);
-ok((await p.hash()) === '#/graph' && /Exit full screen/.test(await p.textContent('#map-fs')), 'it opens the fleet map full screen');
+await p.click('#map-fs'); await p.waitForFunction(() => location.hash === '#/?full=1').catch(() => {}); await p.waitForTimeout(400);
+ok((await p.hash()) === '#/?full=1' && /Exit full screen/.test(await p.textContent('#map-fs')), 'it opens the fleet map full screen');
 await p.keyboard.press('Escape'); await p.waitForFunction(() => location.hash === '#/').catch(() => {});
 ok((await p.hash()) === '#/', 'Esc comes back');
-await p.settle(); await p.locator('body').focus(); await p.keyboard.press('f'); await p.waitForFunction(() => location.hash === '#/graph').catch(() => {});
-ok((await p.hash()) === '#/graph', 'the f key opens it too');
+await p.settle(); await p.locator('body').focus(); await p.keyboard.press('f'); await p.waitForFunction(() => location.hash === '#/?full=1').catch(() => {});
+ok((await p.hash()) === '#/?full=1', 'the f key opens it too');
 
 // the Showing listbox
 await p.go('#/delivery'); await p.click('#app .show-btn'); await p.waitForTimeout(300);
@@ -47,7 +47,7 @@ await p.go('#/build'); ok((await p.locator('#cvb .metro .mt-map').count()) === 1
 // the live part starts in the first screen
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const q = w === 1440 ? p : await open(w, h);
-  for (const [r, sel, name] of [['#/', '#home-now', 'Home: Now'], ['#/delivery', '#lm-host .mt-map, #lm-host .lm-flow, #lm-host .mt-list', 'Delivery: the live map'], ['#/graph', '#mapwrap .graph', 'Fleet map: the map']]) {
+  for (const [r, sel, name] of [['#/', '#home-now', 'Home: Now'], ['#/delivery', '#lm-host .mt-map, #lm-host .lm-flow, #lm-host .mt-list', 'Delivery: the live map'], ['#/?full=1', '#mapwrap .graph', 'Fleet map: the map']]) {
     await q.go(r); await q.evaluate(() => scrollTo(0, 0));
     const top = await q.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().height > 0); return e ? Math.round(e.getBoundingClientRect().top) : 99999; }, sel);
     ok(top < h, `${w} ${name} starts in the first screen (top ${top} < ${h})`);

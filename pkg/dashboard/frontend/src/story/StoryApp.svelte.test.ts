@@ -249,15 +249,6 @@ describe('story chrome', () => {
     expect(byText('Replay the story')).toBeTruthy();
   });
 
-  it('hides the dashboard\'s Start here strip while the story runs and gives it back on leaving', async () => {
-    history.replaceState(null, '', '/demo/?frame=callers');
-    open();
-    expect(document.documentElement.hasAttribute('data-story')).toBe(true);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(document.documentElement.hasAttribute('data-story')).toBe(false);
-  });
-
   it('resumes the saved frame on reload', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'published', short: true }));
     open();

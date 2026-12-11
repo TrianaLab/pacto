@@ -1,17 +1,17 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
-import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
+import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS } from '../../palette.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
-import { fmt, plural, withQ, complianceTone, detailHref } from '../../kit/kit.ts';
+import { fmt, plural, complianceTone, detailHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -35,34 +35,6 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
 export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
   return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
-}
-
-export const FEED_TYPES = ['publish', 'promotion', 'approval', 'ownership', 'status'] as const;
-export const FEED_WINDOWS = ['1h', '24h', '7d'] as const;
-export type FeedWindow = (typeof FEED_WINDOWS)[number];
-export type FeedRow = { at: string; type: string; text: string; href: string; key: string };
-export type FeedPage = { rows: FeedRow[]; total: number; counts: Record<string, number>; hidden: number; complete: boolean; since: string; asOf: string; completeness: string; limitations: string[] };
-
-// two changes of one entity can share a second and a type, so the position keeps every row's key distinct
-const row = (e: FeedEvent, i: number): FeedRow => ({ at: e.at, type: e.type, text: e.text, href: appHref(e.entity?.href), key: `${e.at}|${e.type}|${e.entity?.key ?? ''}|${i}` });
-
-// feedPage reads the change feed far enough to show page p of per rows: the API pages by cursor, so the pages before it
-// are read once (200 at a time) and cached with the snapshot. The total, the counts and what is hidden are the server's.
-// ponytail: walks cursors from the start for page p; a server offset param would make deep pages O(1).
-export async function feedPage(window: FeedWindow, type: string, p: number, per: number): Promise<FeedPage> {
-  const sq = scopeQuery();
-  const ask = (cursor: string) => cached(`feed:${window}:${type}:${sq.scope ?? ''}:${sq.teams ?? ''}:${cursor}`, () => api.fleetFeed({ window, type: (type || undefined) as FeedEvent['type'] | undefined, cursor: cursor || undefined, pageSize: 200, ...sq }));
-  let a: FeedAnswer = await ask('');
-  const first = a;
-  const evs = [...(a.events ?? [])];
-  while (evs.length < p * per && a.nextCursor) {
-    a = await ask(a.nextCursor);
-    evs.push(...(a.events ?? []));
-  }
-  return {
-    rows: evs.map((e, i) => row(e, i)), total: first.total, counts: first.counts ?? {}, hidden: first.hidden ?? 0, complete: first.complete, since: first.since,
-    asOf: first.meta?.asOf ?? '', completeness: first.meta?.completeness ?? '', limitations: (first.meta?.limitations ?? []).map((l) => l.message ?? l.code ?? '').filter(Boolean),
-  };
 }
 
 // ── Home's sections ──
@@ -138,7 +110,7 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
   if (!t) return [];
   const W: Win[] = [];
   if (t.breakingCaught?.distinct) W.push({ t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
-  if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: withQ('#/feed', { ty: 'promotion' }) });
+  if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: '#/audit' });
   if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
   return W;
 }
@@ -182,7 +154,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
-    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/feed', at: e.at })),
+    now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: appHref(e.entity?.href) || '#/audit', at: e.at })),
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
     teams: owners ?? [],
@@ -332,8 +304,8 @@ export const drillStages = (svc: string) => readEnvironments({ service: svc });
 export const drillNeighborhood = (svc: string, kind = 'service') => cached(`drill:nb:${kind}:${svc}`, () => api.fleetNeighborhood({ kind: kind as never, key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index ──
-// Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under its
-// groups (PAL_G) and replace the previous search's hits. Actions and recent items stay as they are.
+// Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items (one result
+// per concept, the rest folded) and replace the previous search's hits. Actions and recent items stay as they are.
 // a golden path is a service with a template, and each catalog kind opens its own page (#600 M15l D15)
 const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter' };
 const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'iface', Adapter: 'adp' };
@@ -383,7 +355,7 @@ export async function placeItems(text: string): Promise<PaletteItem[]> {
     ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
 }
 export function installPalette(wait = 200) {
-  palette.items = [...PAL_ACTIONS];
+  palette.items = [...PAL_ACTIONS, ...PAL_TERMS];
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {

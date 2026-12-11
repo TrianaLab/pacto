@@ -15,9 +15,9 @@
 # Gaps are waived per route in waivers.yaml, each dated, with an owner (landmarks.mjs).
 sidebar:
   - Home
-  - Build
-  - Offerings
   - Delivery
+  - Offerings
+  - Build
   - Metrics
   - Data sources
   - Audit log
@@ -52,7 +52,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check impact
       - Domain
       - Team
       - Both
@@ -88,7 +87,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check impact
       - Domain
       - Team
       - Both
@@ -124,7 +122,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check impact
       - Domain
       - Team
       - Both
@@ -176,7 +173,6 @@ routes:
       - platform-blocks-built left-of pacto-did
     actions:
       - 'Agent prompt: …'
-      - Check impact
       - Approve
       - Reject
       - Domain
@@ -212,7 +208,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check impact
       - Domain
       - Team
       - Both
@@ -248,43 +243,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Check impact
-      - Domain
-      - Team
-      - Both
-      - Expected
-      - Observed
-      - Only problems
-      - Security
-      - Prompt to fix all of these
-      - Explain cause
-  - id: me
-    dashboard: '#/me'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: now-live
-        heading: h2:Now live
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did for you last hours
-        aboveFold: true
-      - id: waiting
-        heading: h2:Needs you
-        aboveFold: true
-      - id: by-domain
-        heading: h2:Domains by attention domain
-        aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
-        aboveFold: false
-      - id: externals
-        heading: h2:Which outside systems do the services depend on, and who owns them?
-        aboveFold: false
-    actions:
-      - 'Agent prompt: …'
-      - Check impact
       - Domain
       - Team
       - Both
@@ -295,7 +253,7 @@ routes:
       - Prompt to fix all of these
       - Explain cause
   - id: graph
-    dashboard: '#/graph'
+    dashboard: '#/?full=1'
     landmarks:
       - id: title
         heading: h1
@@ -318,22 +276,6 @@ routes:
       - Observed
       - Only problems
       - Security
-  - id: feed
-    dashboard: '#/feed'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-    actions:
-      - Previous page
-      - Next page
-  - id: changes
-    dashboard: '#/changes'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-    actions: []
   - id: service
     dashboard: '#/services/payments-reconciler'
     landmarks:
@@ -590,7 +532,7 @@ routes:
     actions:
       - 'Agent prompt: …'
   - id: owner
-    dashboard: '#/owners/payments'
+    dashboard: '#/teams/payments'
     landmarks:
       - id: title
         heading: h1
@@ -963,34 +905,6 @@ routes:
       - Move test later
       - Remove test from test → prod
       - Move prod earlier
-  - id: welcome
-    dashboard: '#/welcome'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: build-from
-        heading: h2:What can you build from?
-        aboveFold: true
-      - id: build-first-block
-        heading: h2:Build your first block
-        aboveFold: true
-      - id: would-real-change
-        heading: h2:Who would a real change break?
-        aboveFold: true
-      - id: built-gives-teams
-        heading: h2:What you built and what it gives your teams
-        aboveFold: true
-      - id: argo-cd-applications
-        heading: h2:Your Argo CD Applications and Flux objects
-        aboveFold: false
-    actions:
-      - 'Agent prompt: …'
-      - '{ } Code'
-      - Use Production gate
-      - Use Propose changes agent access
-      - Copy as Markdown
-      - Where your platform lives
   - id: delivery
     dashboard: '#/delivery'
     landmarks:
@@ -1344,13 +1258,6 @@ routes:
       - Only problems
       - Next problem (j)
       - Previous (k)
-  - id: glossary
-    dashboard: '#/glossary'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-    actions: []
   - id: vulnerability
     dashboard: '#/vulnerabilities/CVE-2026-48213'
     landmarks:

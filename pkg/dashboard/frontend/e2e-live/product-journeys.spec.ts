@@ -96,7 +96,7 @@ test('D: the checkout target is a distinct entity matched to its running revisio
 
 // E — the map draws the fleet, and the edge from orders to checkout is the backend's matched edge.
 test('E: the dependency map draws the fleet and the matched orders edge', async ({ page }) => {
-  await open(page, '#/graph');
+  await open(page, '#/?full=1');
   await expect(view(page).locator('canvas, svg').filter({ visible: true }).first()).toBeVisible({ timeout: T });
   const focus = await api(page, `/api/fleet/map/focus?service=${encodeURIComponent(fixture.ordersService)}`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

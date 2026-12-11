@@ -12,6 +12,7 @@ export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: 
 
 export type Dialog =
   | { kind: 'help' }
+  | { kind: 'glossary'; term?: string }
   | { kind: 'connect' }
   | { kind: 'agents'; tools: AgentTool[]; page?: PromptSpec }
   | { kind: 'prompt'; spec: PromptSpec }
@@ -108,11 +109,11 @@ export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/'
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
 
-// Which sidebar entry a route belongs to.
+// Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
+// Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).
 const NAV: Record<string, string> = {
-  welcome: 'build', services: 'home', owners: 'home', domains: 'home', externals: 'home', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery',
-  clusters: 'sources', people: 'home', targets: 'home', repositories: 'home', feed: 'home', me: 'home', glossary: 'home', changes: 'home',
-  vulnerabilities: 'home', graph: 'home',
+  services: 'home', teams: 'home', owners: 'home', domains: 'home', externals: 'home', people: 'home', targets: 'home', changes: 'home', vulnerabilities: 'home',
+  'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', repositories: 'sources',
 };
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];

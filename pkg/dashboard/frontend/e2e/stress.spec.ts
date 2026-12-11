@@ -261,7 +261,7 @@ for (const level of LEVELS) {
 }
 
 // The fleet map at real sizes (509-S12, AC12; #600 M11, M15t): the story grown by N generated services (?scale=services:N)
-// and the full-screen 2D map (#/graph) draws it: no refusal, the Groups level asks for no node page and the map paints;
+// and the full-screen 2D map (#/?full=1) draws it: no refusal, the Groups level asks for no node page and the map paints;
 // then the story's fan-in service's 3D neighbourhood (the detail level of one service) passes the isometric checks.
 // The first paint after ready and the p95 frame while zooming are asserted within their budgets where the spec runs
 // alone; PACTO_LAYOUT_FULL=1 adds 10000. The engine's snapshot build in wasm is logged, never asserted.
@@ -277,7 +277,7 @@ for (const n of MAP_SIZES) {
     test.setTimeout(900_000);
     await page.addInitScript(recordServed);
     const t0 = Date.now();
-    await page.goto(`/index.html?scale=services:${n}#/graph`);
+    await page.goto(`/index.html?scale=services:${n}#/?full=1`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const ready = Date.now();
     await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
@@ -310,7 +310,7 @@ for (const n of MAP_SIZES) {
     await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
     const b = await page.evaluate(() => (window as unknown as MapWin).__perf!.bench(48));
     // one service's detail level: its 3D neighbourhood, focused from the 2D map, passes the isometric checks
-    await page.evaluate(() => { location.hash = '#/graph?focus=api-gateway'; });
+    await page.evaluate(() => { location.hash = '#/?full=1&focus=api-gateway'; });
     const st = wrap.locator('.graph > .iso-stage');
     await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached({ timeout: 120_000 });
     const iso = (await overlapCheck(page)).problems;

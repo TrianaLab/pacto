@@ -202,7 +202,7 @@
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
 {#if published}<p class="callout info" role="status">{#if published.draft}{draftSaid(published.ref)} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published and signed: <span class="mono">{published.ref}</span>{/if}</p>{/if}
-<SelfBanner settings version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />
+<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />
 <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label={viewer ? 'Show as' : 'Edit as'}><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>
 {#if code}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="settings.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'settings.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
 {:else}

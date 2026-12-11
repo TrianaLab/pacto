@@ -138,7 +138,7 @@
 
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
 
-<Crumb parts={[['Your platform', '#/build'], [label]]} /><PageHeader title={label} code={code ?? other?.code ?? null} />
+<Crumb parts={[['Build', '#/build'], [label]]} /><PageHeader title={label} code={code ?? other?.code ?? null} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}

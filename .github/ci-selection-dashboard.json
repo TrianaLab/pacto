@@ -90,6 +90,12 @@
         "e2e/iso3d.spec.ts"
       ]
     },
+    "connect": {
+      "views": [
+        "arrives"
+      ],
+      "specs": []
+    },
     "delivery": {
       "views": [
         "delivery"
@@ -100,6 +106,12 @@
         "e2e/offline-export.spec.ts",
         "e2e/webkit.spec.ts"
       ]
+    },
+    "diff": {
+      "views": [
+        "entity"
+      ],
+      "specs": []
     },
     "domains": {
       "views": [
@@ -126,7 +138,7 @@
     },
     "feed": {
       "views": [
-        "home"
+        "ops"
       ],
       "specs": []
     },
@@ -138,7 +150,7 @@
     },
     "glossary": {
       "views": [
-        "arrives"
+        "home"
       ],
       "specs": []
     },
@@ -154,10 +166,7 @@
       "views": [
         "home"
       ],
-      "specs": [
-        "e2e/csp.spec.ts",
-        "e2e/stress.spec.ts"
-      ]
+      "specs": []
     },
     "interfaces": {
       "views": [
@@ -201,6 +210,12 @@
       "specs": [
         "e2e/iso3d.spec.ts"
       ]
+    },
+    "registry": {
+      "views": [
+        "ops"
+      ],
+      "specs": []
     },
     "repositories": {
       "views": [
@@ -266,6 +281,12 @@
         "e2e/iso3d.spec.ts"
       ]
     },
+    "teams": {
+      "views": [
+        "entity"
+      ],
+      "specs": []
+    },
     "vulnerabilities": {
       "views": [
         "arrives"
@@ -278,7 +299,7 @@
     },
     "welcome": {
       "views": [
-        "arrives"
+        "home"
       ],
       "specs": []
     }
@@ -294,7 +315,6 @@
       "UC-BUILD-WRITE",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
-      "UC-GLOSSARY",
       "UC-INSTALL",
       "UC-OFFER-AUTHOR",
       "UC-REPO-BADGE",
@@ -305,9 +325,7 @@
     ],
     "changes": [
       "UC-CHECK-CHANGE",
-      "UC-EXTERNAL",
-      "UC-FEED",
-      "UC-SEARCH-SUGGEST"
+      "UC-EXTERNAL"
     ],
     "delivery": [
       "UC-AGENT",
@@ -343,7 +361,6 @@
       "UC-AGENT",
       "UC-ASK-OWNER",
       "UC-EXPLAIN-CAUSE",
-      "UC-FEED",
       "UC-HOME",
       "UC-LEGACY-READS",
       "UC-LIVE",
@@ -356,6 +373,7 @@
       "UC-AGENT",
       "UC-BACKSTAGE",
       "UC-EXPLAIN-CAUSE",
+      "UC-GLOSSARY",
       "UC-GP-ACCEPT",
       "UC-GP-CREATE",
       "UC-INTERFACES",
@@ -368,6 +386,7 @@
       "UC-AUDIT",
       "UC-CONNECT-SOURCE",
       "UC-EVIDENCE",
+      "UC-FEED",
       "UC-INSTALL",
       "UC-METRICS"
     ]

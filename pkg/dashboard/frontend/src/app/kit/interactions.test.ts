@@ -32,7 +32,7 @@ describe('ProbRows Message owner', () => {
   it("opens the owning team's page", () => {
     put(ProbRows, { list: [run] });
     const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
-    expect(a.getAttribute('href')).toBe('#/owners/team-a');
+    expect(a.getAttribute('href')).toBe('#/teams/team-a');
   });
 });
 
@@ -138,7 +138,7 @@ describe('linked selection', () => {
     expect(document.body.classList.contains('selecting')).toBe(true);
   });
 
-  it('previews the relation on hover and pins with shift-click', () => {
+  it('previews the relation on hover', () => {
     marks();
     history.replaceState(null, '', '#/services');
     relations.of = () => ({ svc: new Set(['b']) });
@@ -146,8 +146,6 @@ describe('linked selection', () => {
     $('[data-ent="svc:a"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     expect($('[data-ent="svc:b"]').classList.contains('hrel')).toBe(true);
     expect($('[data-ent="team:t"]').classList.contains('hdim')).toBe(true);
-    $('[data-ent="svc:b"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
-    expect(location.hash).toBe('#/services?pin=svc%3Ab');
     off();
   });
 });

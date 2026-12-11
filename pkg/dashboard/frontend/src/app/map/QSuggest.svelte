@@ -3,7 +3,7 @@
   // domains from fleet-entities. A team or domain groups the fleet view by it; a service focuses it. Arrow keys move, Enter picks,
   // Escape closes.
   import { api } from '../../lib/api.ts';
-  import { fmt, plural, withQ, pathOf } from '../kit/kit.ts';
+  import { fmt, plural, withQ } from '../kit/kit.ts';
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   import { rankHits } from './rank.ts';
@@ -30,7 +30,7 @@
   }
   function pick(h: Hit) {
     text = h.name; open = false;
-    if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#' + (pathOf() === '/graph' ? '/graph' : '/'), { group: g, [g]: h.name }); return; }
+    if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#/', { group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
     void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
   }

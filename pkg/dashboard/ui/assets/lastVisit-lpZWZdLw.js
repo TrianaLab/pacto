@@ -1,1 +1,0 @@
-var e=`pacto.lastVisit`;function t(){try{let t=localStorage.getItem(e)??``;return localStorage.setItem(e,new Date().toISOString()),t}catch{return``}}var n=t();function r(e,t=n){return!!t&&Date.parse(e)>Date.parse(t)}export{n,r as t};

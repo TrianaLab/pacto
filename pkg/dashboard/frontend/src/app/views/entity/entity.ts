@@ -2,11 +2,11 @@
 // EntityPage renders the ported page for it. An address no entity view draws shows the not-yet state.
 import { page, type Route } from '../../router.ts';
 import { compareOf, loadHistory } from '../../data/api/changes.ts';
-import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, loadOwners, loadDomains } from '../../data/api/entity.ts';
+import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/api/entity.ts';
 import EntityPage from './EntityPage.svelte';
 
 
-const NOUN: Record<string, string> = { services: 'service', externals: 'external system', owners: 'owner', people: 'person', domains: 'domain', clusters: 'cluster', targets: 'target' };
+const NOUN: Record<string, string> = { services: 'service', externals: 'external system', teams: 'team', people: 'person', domains: 'domain', clusters: 'cluster', targets: 'target' };
 
 // routeCode is the registry of routes whose header carries Code: every entity page does.
 export const routeCode = (seg: string[]) => !!NOUN[seg[0]] && seg.length > 1;
@@ -15,9 +15,7 @@ async function load(r: Route) {
   const [area, name = '', sub, ver] = r.seg;
   const base = { noun: NOUN[area] ?? 'entity', name };
   const missing = { ...base, missing: true };
-  if (!name && area === 'owners') return { ...base, ...(await loadOwners()) };
-  if (!name && area === 'domains') return { ...base, ...(await loadDomains()) };
-  // the #/clusters is viewCluster with no name: the cluster page, here the hub's, and like every address
+    // the #/clusters is viewCluster with no name: the cluster page, here the hub's, and like every address
   // outside the routeCode registry it has no Code button
   if (!name && area === 'clusters') { const c = await loadCluster(''); return 'model' in c && c.model ? { ...base, name: c.model.name, model: { ...c.model, code: null } } : { ...base, ...c }; }
   if (!name || sub === 'changes' || sub === 'upgrade-origin') return missing;
@@ -36,7 +34,7 @@ async function load(r: Route) {
     }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? missing : await loadExternal(name)) };
-    case 'owners': return { ...base, ...(await loadOwner(name)) };
+    case 'teams': return { ...base, ...(await loadOwner(name)) };
     case 'people': return { ...base, ...(await loadPerson(name)) };
     case 'domains': return { ...base, ...(await loadDomain(name)) };
     case 'clusters': return { ...base, ...(await loadCluster(name)) };

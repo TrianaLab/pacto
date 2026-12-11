@@ -27,27 +27,12 @@ entries:
     cli: fleet overview
     mcp: pacto_fleet_overview
     aka: [home page]
-  - id: route.graph
-    kind: route
-    view: graph
-    url: '#/graph'
-    nav: home
-    question: How do my services depend on each other?
-    cli: fleet map
-    mcp: pacto_fleet_map
-  - id: route.feed
-    kind: route
-    view: feed
-    url: '#/feed'
-    nav: home
-    question: What happened lately, in order?
-    reason: the feed reads the same events as the fleet overview's activity and the audit log; pacto fleet audit and pacto_fleet_audit answer it in a terminal
   - id: route.changes
     kind: route
     view: changes
-    url: '#/changes'
+    url: '#/changes?offering=postgresql&event=unavailable'
     nav: home
-    question: Which consumers does a change between two revisions break?
+    question: Which services break if every provider of an offering becomes unavailable?
     cli: impact
     mcp: pacto_impact
     aka: [impact page]
@@ -92,10 +77,10 @@ entries:
     question: Which external system is this, and who depends on it?
     cli: fleet entities
     mcp: pacto_fleet_entities
-  - id: route.owners
+  - id: route.teams
     kind: route
-    view: owners
-    url: '#/owners/payments'
+    view: teams
+    url: '#/teams/payments'
     nav: home
     question: What does this team own, and what needs it?
     cli: fleet get
@@ -126,8 +111,8 @@ entries:
   - id: route.repositories
     kind: route
     view: repositories
-    url: '#/repositories'
-    nav: home
+    url: '#/repositories/github.com/acme/payments'
+    nav: sources
     question: Which repositories publish contracts, and what did their runs publish?
     cli: fleet entities
     mcp: pacto_fleet_entities
@@ -147,13 +132,6 @@ entries:
     question: How do I describe a new service, environment or piece of infrastructure?
     cli: init
     reason: Build plans a new contract or building block; pacto init writes a contract and the authoring MCP server's pacto_create does the same for an agent
-  - id: route.welcome
-    kind: route
-    view: welcome
-    url: '#/welcome'
-    nav: build
-    question: Where do I start with Pacto on this platform?
-    reason: the guided start is the dashboard's own; pacto init and pacto_create are where a terminal starts
   - id: route.settings
     kind: route
     view: settings
@@ -239,14 +217,6 @@ entries:
     cli: fleet audit
     mcp: pacto_fleet_audit
     aka: [audit log page]
-  - id: route.glossary
-    kind: route
-    view: glossary
-    url: '#/glossary'
-    nav: home
-    question: What does this word mean in Pacto?
-    reason: the glossary explains the dashboard's own words; pacto --help and pacto_schema describe the terms in a terminal
-
   - id: nav.home
     kind: nav
     nav: home

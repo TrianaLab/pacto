@@ -122,6 +122,8 @@
             ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
             ["acme-alice", "alice@acme.io", "team payments-ops; the person the story's agent works for"]
           ];
+          // The User menu lists them under Switch person, so switching is one click from the menu.
+          window.__pactoPeople = PEOPLE;
           // The simulated sign-in the dashboard opens instead of leaving for /auth/login (signIn in lib/session.svelte.ts):
           // leaving would reload the page and lose the tab's whole simulation. A write that asks for a fresh sign-in signs
           // the same person in again; Switch person picks another person's existing session.

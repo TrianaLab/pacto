@@ -5,7 +5,7 @@ import * as ENV from './env.mjs';
 // Usage: node bench.mjs [frames]; ORG=large opens the demo engine's large profile (M11).
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const BUDGET = +(process.env.BUDGET || 18);
-const url = `${ENV.PAGE}?live=0${process.env.ORG ? '&org=' + process.env.ORG : ''}#/graph`;
+const url = `${ENV.PAGE}?live=0${process.env.ORG ? '&org=' + process.env.ORG : ''}#/?full=1`;
 const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(url); await p.waitForSelector('#cv', { timeout: 60000 }); await p.waitForTimeout(2000);

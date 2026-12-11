@@ -15,8 +15,6 @@
   import ViewPerson from './ViewPerson.svelte';
   import ViewDomain from './ViewDomain.svelte';
   import ViewCluster from './ViewCluster.svelte';
-  import ViewOwners from './ViewOwners.svelte';
-  import ViewDomains from './ViewDomains.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import type { ProductEntityRef } from '../../../lib/api.ts';
   import type { EntityModel } from '../../data/api/entity.ts';
@@ -27,7 +25,7 @@
   type Drawn = Exclude<EntityModel, { kind: 'nocontract' }>;
   const VIEWS: { [K in Drawn['kind']]: Component<{ m: Extract<Drawn, { kind: K }> }> } = {
     service: ViewService, inferred: ViewInferred, contributed: ViewContributed, contract: ViewContract, target: ViewTarget, external: ViewExternal,
-    owner: ViewOwner, person: ViewPerson, domain: ViewDomain, cluster: ViewCluster, owners: ViewOwners, domains: ViewDomains,
+    owner: ViewOwner, person: ViewPerson, domain: ViewDomain, cluster: ViewCluster,
   };
   // the one view for this answer; TypeScript cannot pair a union of views with a union of models, so the pairing the
   // map above checks is widened here

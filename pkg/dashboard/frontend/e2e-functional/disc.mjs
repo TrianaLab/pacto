@@ -25,19 +25,11 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
   }
 })()));
 
-// Check a change: one global entry (Overview + Ctrl K), picker with autocomplete, no preselection, lands on the service Changes view
+// Check a change (#600 M16): no global picker; the old #/changes addresses land on the service's Changes, or on Home
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
-  await p.goto(BASE + '#/'); await ENV.booted(p, 60000); await p.waitForTimeout(900); const ov = p.getByRole('link', { name: 'Check impact' }).first(); out.push(`${w} overview Check a change visible=${await ov.isVisible()}`); await ov.click(); await p.waitForTimeout(400);
-  out.push(`${w} picker opens empty (no preselection): ${(await p.inputValue('#chg-q')) === '' && /#\/changes$/.test(await p.evaluate(() => location.hash))}`);
-  out.push(`${w} picker suggests before typing: ${(await p.locator('#chg-l .chg-o').count()) > 0}`);
-  await p.fill('#chg-q', 'zzzz'); await p.waitForTimeout(100); out.push(`${w} empty state says what to type: ${await p.isVisible('.chg-empty')}`);
-  await p.fill('#chg-q', 'invoi'); await p.waitForTimeout(100); out.push(`${w} type-ahead finds invoices: ${/invoices/.test(await p.textContent('#chg-l'))}`);
-  await p.fill('#chg-q', 'pay'); await p.waitForTimeout(100); await p.keyboard.press('ArrowDown'); const sel = await p.getAttribute('#chg-l [aria-selected="true"]', 'data-chgv'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
-  out.push(`${w} keyboard Enter lands on ${sel} Changes: ${(await p.evaluate(() => location.hash)).startsWith('#/services/' + sel + '/changes')}`);
-  await p.goto(BASE + '#/changes'); await ENV.booted(p, 60000); await p.waitForTimeout(400); out.push(`${w} recent item first: ${(await p.getAttribute('#chg-l .chg-o', 'data-chgv')) === sel}`);
-  await p.keyboard.press('Control+k'); await p.fill('#sq', 'check a change'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(400); out.push(`${w} Ctrl K "check a change" -> picker: ${/#\/changes$/.test(await p.evaluate(() => location.hash))}`);
   await p.goto(BASE + '#/changes?svc=invoices'); await ENV.booted(p, 60000); await p.waitForTimeout(500); out.push(`${w} old #/changes?svc= redirects: ${(await p.evaluate(() => location.hash)).startsWith('#/services/invoices/changes')}`);
+  await p.goto(BASE + '&n=' + Math.random() + '#/changes'); await ENV.booted(p, 60000); await p.waitForTimeout(500); out.push(`${w} old #/changes lands on Home: ${/^#\/(\?|$)/.test(await p.evaluate(() => location.hash))}`);
   out.push(`${w} no Change analysis nav item: ${!(await p.$('.side a[data-route=changes]'))}`);
 })()));
 
@@ -49,10 +41,9 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
     const hsh = await p.evaluate(() => location.hash); const pressed = await p.getAttribute(`#seg-group [data-v="${g}"]`, 'aria-pressed');
     out.push(`${w} Ctrl K "${term}" -> Overview grouped by ${g}: ${hsh === '#/?group=' + g && pressed === 'true'}`); }
   const nav = await p.$$eval('.side a[data-route]', (as) => as.map((a) => a.dataset.route).join(','));
-  out.push(`${w} nav is Home, Build, Offerings, Delivery, Metrics, Data sources, Audit log, Settings: ${nav === 'home,build,offerings,delivery,metrics,sources,audit,settings'}`);
+  out.push(`${w} nav is Home, Delivery, Offerings, Build, Metrics, Data sources, Audit log, Settings: ${nav === 'home,delivery,offerings,build,metrics,sources,audit,settings'}`);
   for (const [old, g] of [['#/services', 'domain'], ['#/owners', 'team'], ['#/domains', 'domain'], ['#/services?domain=billing', 'domain']]) { await p.goto(BASE + '&n=' + Math.random() + old); await ENV.booted(p, 60000); await p.waitForTimeout(700); const hsh = await p.evaluate(() => location.hash); out.push(`${w} ${old} redirects to Overview group=${g}${/domain=billing/.test(old) ? ' with the chip' : ''}: ${hsh.startsWith('#/?') && hsh.includes('group=' + g) && (!/domain=billing/.test(old) || (await p.isVisible('#ov-chip')))}`); }
-  await p.goto(BASE + '&n=' + Math.random() + '#/glossary'); await ENV.booted(p, 60000); await p.waitForTimeout(500); out.push(`${w} glossary explains Group by: ${/Group by/.test(await p.textContent('#app'))}`);
-  out.push(`${w} Start here names the Overview grouping: ${/groups the fleet by domain, team or environment/.test(await p.textContent('#hint'))}`);
+  await p.goto(BASE + '&n=' + Math.random() + '#/glossary'); await ENV.booted(p, 60000); await p.waitForTimeout(500); out.push(`${w} glossary explains Group by: ${/Group by/.test(await p.textContent('#dlg-root'))}`);
 })()));
 // Build: a first-time user reaches "from scratch <kind>" in 1 click from #/build through a visible labelled control, for every kind
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
@@ -67,7 +58,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
   for (const [r, t] of [['#/offerings', '+ New offering'], ['#/offerings?tab=golden-paths', '+ New golden path'], ['#/sources', 'Connect a data source'], ['#/settings', '+ New agent access']]) { await p.goto(BASE + '&n=' + Math.random() + r); await ENV.booted(p, 60000); await p.waitForTimeout(600); out.push(`${w} ${r} "${t}" visible: ${await p.getByRole('link', { name: t.replace('+ ', '') }).first().isVisible()}`); }
 })()));
 
-// Home: My work and Overview are one page; Ctrl K "my work", "overview", "home" land on it; #/me redirects to Home with scope Me
+// Home: My work and Overview are one page; Ctrl K "my work", "overview", "home" land on it; #/me redirects to Home on your team
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
   for (const term of ['my work', 'overview', 'home']) { await p.goto(BASE + '&n=' + Math.random() + '#/metrics'); await ENV.booted(p, 60000); await p.waitForTimeout(600); await p.keyboard.press('Control+k'); await p.fill('#sq', term); await p.waitForTimeout(200); const first = (await p.textContent('#sres [role=option]')).trim(); await p.keyboard.press('Enter'); await p.waitForTimeout(700); out.push(`${w} Ctrl K "${term}" -> Home (first "${first.slice(0, 30)}"): ${/^#\/(\?|$)/.test(await p.evaluate(() => location.hash)) && (await p.textContent('#title')) === 'Home'}`); }

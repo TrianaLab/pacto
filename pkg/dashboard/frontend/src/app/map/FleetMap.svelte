@@ -322,7 +322,7 @@
   });
 
   // f toggles full screen unless the reader is typing; full screen keeps the query and the focus
-  const fsHash = () => { const qs = new URLSearchParams(location.hash.split('?')[1] ?? ''); if (S && !fs) qs.set('focus', S.name); const s = qs.toString(); return (fs ? '#/' : '#/graph') + (s ? '?' + s : ''); };
+  const fsHash = () => { const qs = new URLSearchParams(location.hash.split('?')[1] ?? ''); if (S && !fs) qs.set('focus', S.name); if (fs) qs.delete('full'); else qs.set('full', '1'); const s = qs.toString(); return '#/' + (s ? '?' + s : ''); };
   const toggleFs = () => (location.hash = fsHash());
   const keys = (e: KeyboardEvent) => {
     if (document.querySelector('.drill, [role=dialog][aria-modal=true]')) return;

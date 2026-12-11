@@ -24,7 +24,7 @@ test('the dashboard runs under its Content-Security-Policy with no violation', a
   await appReady(page, '/?live=0#/');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /script-src 'self' 'wasm-unsafe-eval';/);
 
-  for (const hash of ['#/graph', '#/delivery', '#/services/payments-service/contract']) {
+  for (const hash of ['#/?full=1', '#/delivery', '#/services/payments-service/contract']) {
     await page.goto(`/?live=0${hash}`);
     await loaded(page);
   }

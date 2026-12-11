@@ -2,7 +2,7 @@
 // Every 10 s (2 s while Pacto is still discovering) the poll reads the overview, keyed on meta.snapshotId and meta.asOf.
 // A new snapshot empties the answer cache; the page re-reads in place when the reader is not touching a live region,
 // otherwise the update waits behind the "n updates waiting" bar (lib/live.svelte.ts holds that state and the 30 s
-// announcement throttle). Live pauses the poll; ?live=0 starts paused.
+// announcement throttle). ?live=0 keeps the poll paused (the journeys and screenshots read a still page).
 import { api } from '../../lib/api.ts';
 import { live, observe, touching } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
@@ -50,13 +50,6 @@ export async function liveTick(asked = false): Promise<void> {
     busy = false;
     schedule();
   }
-}
-
-// setPaused is the Live button: paused stops the poll, resumed reads at once.
-export function setPaused(p: boolean) {
-  poll.paused = p;
-  if (p) clearTimeout(timer);
-  else void liveTick();
 }
 
 export function startLive() {

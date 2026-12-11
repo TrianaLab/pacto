@@ -61,7 +61,7 @@ export const LEXICON = {
   ladder: ['ladder', 'The order of environments a version moves through, such as test then prod.'],
   step: ['Step', 'One environment on a ladder.'],
   gate: ['gate', 'A check a version passes before it enters the next environment.'],
-  stage: ['Stage', "One service in one environment, titled '<service> in <env>'."],
+  stage: ['Stage', 'One service in one environment, such as payments-service in prod.'],
   approve: ['Approve', 'Let a waiting version move on, signed with your name.'],
   reject: ['Reject', 'Stop a waiting version, signed with your name.'],
   freeze: ['Freeze', 'Stop every promotion into a Stage until someone unfreezes it.'],
@@ -81,6 +81,15 @@ export const LEXICON = {
   revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
   history: ['History', "The Audit log filtered to one object, on that object's page."],
 } as const satisfies Record<string, readonly [string, string]>;
+
+// The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
+// lexicon entry that replaced it, so searching 'rung' finds Step.
+export const ALIASES: Record<string, keyof typeof LEXICON> = {
+  rung: 'step', environment: 'step', 'promotion order': 'ladder', 'release path': 'ladder', path: 'ladder', 'release check': 'gate', check: 'gate',
+  hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
+  level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
+  unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
+};
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
 // up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The ported dashboard (#600): the frame with the page for the address, fed by the data layer. Home and the
-  // full-screen map draw in the overview section, every other page in the app section.
+  // The ported dashboard (#600): the frame with the page for the address, fed by the data layer. Home (with its full-screen
+  // map, ?full=1) draws in the overview section, every other page in the app section.
   import Frame from './Frame.svelte';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
@@ -8,7 +8,6 @@
   import { frame } from './data/frame.svelte.ts';
   import { attention, refreshAttention } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
-  import { poll, setPaused } from './data/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
 
@@ -21,13 +20,13 @@
   $effect(() => {
     if (res.kind === 'redirect') location.replace(res.to);
   });
-  const overview = $derived(res.kind === 'area' && (res.route.seg[0] ?? 'graph') === 'graph');
+  const overview = $derived(res.kind === 'area' && !res.route.seg.length);
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} portal={frame.portal} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} inbox={frame.inbox} sources={frame.sources} bind:paused={() => poll.paused, setPaused} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>

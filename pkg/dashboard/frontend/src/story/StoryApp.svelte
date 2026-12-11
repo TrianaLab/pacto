@@ -293,14 +293,6 @@
     };
   });
 
-  // The story is the first visit: the dashboard's Start here strip waits while it runs and
-  // shows once the visitor leaves (html[data-story] hides #hint below).
-  $effect(() => {
-    const on = !!view && view.phase !== 'done';
-    document.documentElement.toggleAttribute('data-story', on);
-    return () => document.documentElement.removeAttribute('data-story');
-  });
-
   // The opening and the ending cover the app: keep it out of the tab order meanwhile.
   $effect(() => {
     const app = document.getElementById('shell-wrap');
@@ -366,7 +358,6 @@
 {/if}
 
 <style>
-  :global(html[data-story] #hint) { display: none; }
   .sx-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-topbar); display: grid; padding: 0 var(--sp-4) var(--sp-4); pointer-events: none; }
   .sx-dock > :global(*) { pointer-events: auto; width: 100%; max-width: 72rem; justify-self: center; }
   :global(.sx-coach-host[data-inline='true']) { margin: var(--sp-3) 0; }

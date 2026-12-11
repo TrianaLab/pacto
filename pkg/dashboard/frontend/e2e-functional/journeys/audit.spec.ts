@@ -7,6 +7,8 @@ import { test, expect, open, view, api, settled, title, act as actIn } from './l
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 const num = (s: string | null | undefined) => +(String(s ?? '').match(/\d+/)?.[0] ?? NaN);
+// the per-page Agents panel, from search
+const agentsPanel = async (page: Page) => { await page.keyboard.press('Control+k'); await page.locator('#sq').fill('Agents: what'); await page.locator('#sres [role=option]').first().waitFor(); await page.keyboard.press('Enter'); };
 // slowMe: the demo serves the API inside the tab; hold /api/me back by 1.5 s at the engine's entry point
 const slowMe = (page: Page) => page.addInitScript(() => {
   let real: unknown;
@@ -29,12 +31,12 @@ test.describe('UC-SEARCH', () => {
 });
 
 test.describe('UC-AGENT', () => {
-  test('[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page (metrics-04, metrics-05)', async ({ page }) => {
+  test('[UC-AGENT] happy: the Agents panel (search: Agents) lists pacto tools on every page (metrics-04, metrics-05)', async ({ page }) => {
     test.slow(); // seven page loads, each booting the engine: past 90 s on a loaded runner
     const missing: string[] = [];
     for (const h of ['#/', '#/delivery', '#/build', '#/offerings', '#/sources', '#/metrics']) {
       await open(page, h);
-      await page.locator('#connect-btn').click();
+      await agentsPanel(page);
       const d = dialog(page);
       await expect(d).toBeVisible();
       if (!/pacto_[a-z_]+/.test(await d.innerText())) missing.push(h);
@@ -44,7 +46,7 @@ test.describe('UC-AGENT', () => {
     await open(page, '#/');
     // the panel's tools are the server's (/api/agent-tools), never a list of the UI's own
     const served: string[] = (await api(page, 'GET', '/api/agent-tools')).body.tools ?? [];
-    await page.locator('#connect-btn').click();
+    await agentsPanel(page);
     expect(served.length, 'the server registers its MCP tools').toBeGreaterThan(20);
     await expect(dialog(page).locator('.agt .t1').first()).toBeVisible();
     for (const t of await dialog(page).locator('.agt .t1').allInnerTexts()) expect(served, `${t} is a tool the server registers`).toContain(t.trim());
@@ -57,9 +59,10 @@ test.describe('UC-AGENT', () => {
 test.describe('UC-HOME', () => {
   test('[UC-HOME] happy: j and k walk the queue and say where you are (home-02)', async ({ page }) => {
     await open(page, '#/');
+    await expect(page.locator('#me-queue .mq-main').first(), 'the queue fills from the attention read').toBeVisible();
     await page.keyboard.press('j'); await page.keyboard.press('j'); await page.keyboard.press('k');
     await expect(page.locator('.mq-i:focus-within, .prob-row:focus'), 'j and k focus a queue item').toHaveCount(1, { timeout: 2000 });
-    await expect(page.locator('#live-sum, [role=status]').filter({ hasText: /\b1 of \d+/ }).first(), 'the status line says "n of N"').toBeAttached({ timeout: 2000 });
+    await expect(page.locator('#live-sum, [role=status]').filter({ hasText: /\b\d+ of \d+/ }).first(), 'the status line says "n of N"').toBeAttached({ timeout: 2000 });
   });
   test('[UC-HOME] happy: Full screen hides the sidebar and Escape leaves it (home-05)', async ({ page }) => {
     await open(page, '#/');
@@ -67,7 +70,7 @@ test.describe('UC-HOME', () => {
     await settled(page);
     await expect(page.locator('#side'), 'the sidebar is hidden in full screen').toBeHidden({ timeout: 3000 });
     await page.keyboard.press('Escape');
-    await expect(page, 'Escape leaves full screen').not.toHaveURL(/#\/graph/, { timeout: 3000 });
+    await expect(page, 'Escape leaves full screen').not.toHaveURL(/full=1/, { timeout: 3000 });
   });
   test('[UC-HOME] edge: a slow sign-in still opens Home on your team (home-01)', async ({ page }) => {
     await slowMe(page);
@@ -239,12 +242,11 @@ test.describe('UC-PROMOTE', () => {
     await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });
     await expect(page.locator('#app, #toast').filter({ hasText: /confirmed/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 4000 });
   });
-  test('[UC-PROMOTE] edge: the sidebar badge equals the changes that need you (delivery-20)', async ({ page }) => {
+  test('[UC-PROMOTE] edge: the sidebar has one badge, on Home, and none on Delivery (delivery-20, #600 M16)', async ({ page }) => {
     await open(page, '#/delivery');
-    const badge = num(await page.locator('#side a[href="#/delivery"]').innerText());
-    const page_ = num((await view(page).getByText(/\d+ need you/).first().innerText().catch(() => '')));
-    expect(badge, 'the sidebar shows a count').not.toBeNaN();
-    expect(badge).toBe(page_);
+    await expect(page.locator('#side a[href="#/delivery"] .count')).toHaveCount(0);
+    await expect(page.locator('#side .count')).toHaveCount(1);
+    await expect(page.locator('#side a[href="#/"]')).toHaveAttribute('aria-label', /^Home, \d+ things? to do/);
   });
 });
 
@@ -390,19 +392,23 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await open(page, '#/sources?focus=src%3Acloud');
     const cloud = await page.locator('main').innerText();
     const kinds = (await view(page).innerText()).match(/(\d+) of (\d+) kinds connected/);
-    const side = (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/);
-    expect(kinds && side, 'the page and the sidebar both count sources').toBeTruthy();
+    expect(kinds, 'the page counts the kinds it connects').toBeTruthy();
     expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
     expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
-    await expect.poll(async () => (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/)?.slice(1), { message: 'the sidebar counts what the page counts', timeout: 5000 }).toEqual(kinds?.slice(1));
+    // the sidebar counts nothing: its dot shows only when a source the page names did not answer (#600 M16)
+    const cur = (await view(page).innerText()).match(/(\d+) of (\d+) sources current/);
+    if (cur) await expect(page.locator('#nav-src-down'), 'the dot follows the sources the page counts').toHaveCount(+cur[1] < +cur[2] ? 1 : 0);
+    await expect(page.locator('#side a[data-route="sources"]'), 'no count beside Data sources').not.toContainText(/\d+ of \d+/);
   });
 });
 
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] edge: each Agent prompt on Home names its own item (catalog-38)', async ({ page }) => {
     await open(page, '#/');
-    const labels = await view(page).getByRole('button', { name: /^Agent prompt:/ }).evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent || b.getClientRects().length).map((b) => b.getAttribute('aria-label') || ''));
-    expect(labels.length).toBeGreaterThan(1);
+    const read = () => view(page).getByRole('button', { name: /^Agent prompt:/ }).evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent || b.getClientRects().length).map((b) => b.getAttribute('aria-label') || ''));
+    // the to-do list fills from the attention read, which lands after the page draws
+    await expect.poll(async () => (await read()).length).toBeGreaterThan(1);
+    const labels = await read();
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });
 });

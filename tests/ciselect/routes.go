@@ -20,17 +20,13 @@ import (
 // spec opens that this table lacks, so neither can be missed.
 var routeViews = map[string][]string{
 	"":                    {"home"},
-	"graph":               {"home"},
-	"feed":                {"home"},
 	"changes":             {"changes"},
 	"services/*/changes":  {"changes"},
 	"externals/*/changes": {"changes"},
 	"build":               {"arrives"},
-	"welcome":             {"arrives"},
 	"settings":            {"arrives"},
 	"vulnerabilities":     {"arrives"},
 	"repositories":        {"arrives"},
-	"glossary":            {"arrives"},
 	"offerings":           {"offerings"},
 	"golden-paths":        {"offerings"},
 	"interfaces":          {"offerings"},
@@ -38,7 +34,7 @@ var routeViews = map[string][]string{
 	"services":            {"entity"},
 	"targets":             {"entity"},
 	"externals":           {"entity"},
-	"owners":              {"entity"},
+	"teams":               {"entity"},
 	"people":              {"entity"},
 	"domains":             {"entity"},
 	"clusters":            {"entity"},
@@ -47,10 +43,18 @@ var routeViews = map[string][]string{
 	"sources":             {"ops"},
 	"delivery":            {"delivery"},
 	"stages":              {"delivery"},
-	// The superseded #/fleet scheme: the router's REDIRECTS land it on Home or
-	// on the page that serves it now.
-	"fleet": {"home"},
-	"me":    {"home"},
+	// Deleted addresses and the superseded #/fleet scheme: the router's
+	// REDIRECTS land each on the page that answers it now.
+	"fleet":    {"home"},
+	"me":       {"home"},
+	"graph":    {"home"},
+	"welcome":  {"home"},
+	"glossary": {"home"},
+	"feed":     {"ops"},
+	"owners":   {"entity"},
+	"connect":  {"arrives"},
+	"registry": {"ops"},
+	"diff":     {"entity"},
 }
 
 // hashRe finds the #/ routes a spec opens, by their first two segments.

@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors, api } from './lib';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
@@ -277,7 +277,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 // ---- search suggestions: every input that suggests (controls-baseline.json, suggest: true) ----
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'controls-baseline.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
-const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-env': '#/?group=env', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
+const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-env': '#/?group=env', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', graph: '#/?full=1', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
 // any other route the baseline records is at its route-map.yaml address
 for (const m of fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8').matchAll(/^  - id: (\S+)\n    dashboard: '([^']+)'/gm)) DASH[m[1]] ??= m[2];
 const SUGGEST_DEFECT: Record<string, string> = {};
@@ -321,6 +321,8 @@ test.describe('UC-SETTINGS', () => {
   });
   test('[UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access and break-glass', async ({ page }) => {
     await open(page, '#/settings');
+    // Expose the dashboard sits inside the Settings version chip (#600 M16)
+    await view(page).locator('.selfm > summary').click({ timeout: 3000 });
     await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
     await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
     await open(page, '#/settings');
@@ -537,17 +539,10 @@ test.describe('UC-CONNECT-SOURCE', () => {
   });
 });
 test.describe('UC-WELCOME', () => {
-  test('[UC-WELCOME] edge: first run offers Use Production gate, which opens the gate', async ({ page }) => {
-    await open(page, '#/welcome');
-    await expect(view(page)).toContainText('What can you build from?');
-    const use = view(page).getByRole('link', { name: /^Use Production gate/ });
-    await expect(use, 'the production gate is offered').toBeVisible({ timeout: 3000 });
-    await navigates(page, () => use.click({ timeout: 3000 }));
-    expect(pageErrors(page)).toEqual([]);
-  });
-  test('[UC-WELCOME] edge: Propose changes agent access starts the agent access form at that level (#600 M15l P9)', async ({ page }) => {
-    await open(page, '#/welcome');
-    const use = view(page).getByRole('link', { name: 'Use Propose changes agent access' });
-    await expect(use).toHaveAttribute('href', '#/build/new?goal=agent&step=1&mode=propose');
+  test('[UC-WELCOME] edge: search offers New agent access, which starts the agent access form (#600 M15l P9)', async ({ page }) => {
+    await open(page, '#/');
+    await page.keyboard.press('Control+k');
+    await page.locator('#sq').fill('agent access');
+    await expect(page.locator('#sres [role=option]').filter({ hasText: 'New agent access' })).toHaveAttribute('data-h', '#/build/new?goal=agent&step=1');
   });
 });

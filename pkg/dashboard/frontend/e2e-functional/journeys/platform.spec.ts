@@ -42,16 +42,14 @@ test.describe('UC-SHARE-CATALOG', () => {
 });
 
 test.describe('UC-WELCOME', () => {
-  test('[UC-WELCOME] happy: first run offers what to build from and the first block', async ({ page }) => {
+  test('[UC-WELCOME] happy: the old first-run address opens Home (#600 M16)', async ({ page }) => {
     await open(page, '#/welcome');
-    await expect(view(page)).toContainText('What can you build from?');
-    await expect(view(page)).toContainText('Build your first block');
+    await expect(page).toHaveURL(/#\/(\?|$)/);
+    await expect(view(page).locator('h1').first()).toBeVisible();
   });
-  test('[UC-WELCOME] edge: choosing the production gate is reflected, and copy-as-Markdown answers', async ({ page }) => {
-    await open(page, '#/welcome');
-    const use = btn(page, 'Use Production gate');
-    await expect(use).toBeVisible({ timeout: 3000 });
-    { const b = await view(page).innerText(); await use.click({ timeout: 3000 }); await expect.poll(() => view(page).innerText()).not.toBe(b); }
+  test('[UC-WELCOME] edge: Build says where your platform lives', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(view(page).getByRole('link', { name: /where your platform lives/i })).toBeVisible({ timeout: 3000 });
   });
 });
 

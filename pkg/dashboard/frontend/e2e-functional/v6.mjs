@@ -24,17 +24,17 @@ ok(!(await p.$('.side-connect')), 'no sidebar connect link'); ok(!(await p.$('#a
 await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('.nu [data-ap-prev]', 'decision'); await p.keyboard.press('Escape');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agent prompt for this page'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); isPrompt(await clip(), 'palette page');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'fix all in scope'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(500); isPrompt(await clip(), 'palette scope');
-await p.keyboard.press('Control+k'); await p.fill('#sq', 'connect one'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
+await p.keyboard.press('Control+k'); await p.fill('#sq', 'agents: what'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
 await p.evaluate(() => document.querySelector('.nu a').focus()); await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
-await p.click('#connect-btn'); await p.waitForTimeout(200); ok(await p.isVisible('.agt'), 'topbar agents'); await p.click('.dlg [data-connect]'); await p.waitForTimeout(200); ok(await p.isVisible('#cn-body'), 'agents -> connect'); await p.keyboard.press('Escape');
+await p.click('#user-btn'); await p.click('#user-menu >> text=Connect an agent'); await p.waitForTimeout(200); ok(await p.isVisible('#cn-body'), 'User menu -> Connect an agent'); await p.keyboard.press('Escape');
 } catch (e) { crash(e); }
 try { await p.goto(BASE + (ENV.REAL ? '#/build/new?goal=offer&use=redis&step=4' : '#/build/new?goal=offer&use=cache&step=4')); await p.waitForTimeout(800); /* the retired wizard had its own Copy YAML; the create flow's YAML copy is Code */
 await p.click('.code-btn'); await p.waitForTimeout(300); await p.click('[data-codecopy]'); await p.waitForTimeout(200); { const t = await clip(); ok((ENV.REAL ? /^kind: offering$/m.test(t) : /apiVersion/.test(t) && t.includes('kind: Offering')) && !/## Goal/.test(t), 'create flow: Code copies the declaration YAML, no task text'); /* the real build's Code is the block plan body the server takes */ } await p.keyboard.press('Escape');
 await viaDrawer('#app [data-ap-prev] >> nth=0', 'create flow step'); await p.keyboard.press('Escape');
 await p.keyboard.press('?'); await p.waitForTimeout(200); ok(!(await p.$('.dlg [data-connect]')), 'keys dialog has no connect'); await p.keyboard.press('Escape');
 await p.goto(BASE + '#/sources'); await p.waitForTimeout(800); ok(!(await p.$('#connect')), 'no connect card on Data sources');
-await p.goto(BASE + '#/glossary'); await p.waitForFunction(() => /Connect your agent/.test(document.querySelector('#app')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); ok((await p.textContent('#app')).includes('Connect your agent to Pacto once'), 'glossary prompt entry');
-await p.goto(BASE + '#/me'); await p.waitForTimeout(1500); await viaDrawer('#me-queue .mq-top [data-ap-prev]', 'my work');
+await p.goto(BASE + '#/glossary'); await p.waitForFunction(() => /Connect your agent/.test(document.querySelector('#dlg-root')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); ok((await p.textContent('#dlg-root')).includes('Connect your agent to Pacto once'), 'glossary prompt entry'); await p.keyboard.press('Escape');
+await p.goto(BASE + '#/'); await p.waitForTimeout(1500); await viaDrawer('#me-queue .mq-top [data-ap-prev]', 'my work');
 } catch (e) { crash(e); }
 
 // Set up panels: each Copy copies only its command, for the chosen provider; the prompt button is a task prompt

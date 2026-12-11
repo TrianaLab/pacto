@@ -1,6 +1,7 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
+import { LEXICON, ALIASES } from './vocab.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
@@ -69,7 +70,7 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
-  svc: `#/services/${encodeURIComponent(n)}`, team: `#/owners/${encodeURIComponent(n)}`, dom: `#/domains/${encodeURIComponent(n)}`,
+  svc: `#/services/${encodeURIComponent(n)}`, team: `#/teams/${encodeURIComponent(n)}`, dom: `#/domains/${encodeURIComponent(n)}`,
   off: `#/offerings/${encodeURIComponent(n)}`, gp: `#/golden-paths/${encodeURIComponent(n)}`, iface: `#/interfaces/${encodeURIComponent(n)}`, adp: `#/adapters/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
   src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
@@ -126,7 +127,7 @@ export const GLOSS: Record<string, [string, string]> = {
   code: ['Code view', 'The exact declarations Pacto generates or reconciles, one click away on every page that has them: copy, download, diff against what runs, and the OCI reference they were published as.'],
   block: ['Block', 'The internal name for anything you define in Pacto; the CLI and agent tools use it (pacto block …, pacto_block_list, pacto_block_plan …). An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
   builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and over MCP (pacto_block_list, pacto_block_plan, pacto_block_publish); publishing needs the authoring scope and records who published.'],
-  prompt: ['Agent prompt', 'Connect your agent to Pacto once (Agents in the top bar: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
+  prompt: ['Agent prompt', 'Connect your agent to Pacto once (Connect an agent in your menu: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
   exact: ['Exact match', 'The running image digest is the one the revision published.'],
   claim: ['Claim', 'A request a team made for an offering, such as a database. The platform provisions it from the offering and the service uses it.'],
   schema: ['Schema', 'The shape a contract follows: its fields, their types and which ones are required.'],
@@ -138,6 +139,21 @@ export const GLOSS: Record<string, [string, string]> = {
   owner: ['Owner (team)', 'The team that owns a service or a block. Who signed a version is shown apart, as signed by.'],
   render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
   xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
+};
+
+// The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS
+// whose word the lexicon does not already explain. aka is the words that also find it (the lexicon's ALIASES).
+export type GlossEntry = { k: string; t: string; d: string; aka: string[] };
+export const GLOSSARY: GlossEntry[] = (() => {
+  const out: GlossEntry[] = Object.entries(LEXICON).map(([k, [t, d]]) => ({ k, t: t[0].toUpperCase() + t.slice(1), d, aka: Object.keys(ALIASES).filter((a) => ALIASES[a] === k) }));
+  const seen = new Set(out.map((e) => e.t.toLowerCase()));
+  for (const [k, [t, d]] of Object.entries(GLOSS)) if (!seen.has(t.toLowerCase())) out.push({ k, t, d, aka: [] });
+  return out;
+})();
+// The entry a word names: its own word, an alias or its key; undefined when none does.
+export const glossaryEntry = (w: string): GlossEntry | undefined => {
+  const n = w.trim().toLowerCase();
+  return GLOSSARY.find((e) => e.k.toLowerCase() === n || e.t.toLowerCase() === n || e.aka.includes(n));
 };
 
 // One contact point a contract declares (owner.contacts: type, value, purpose) as a ContactLinks link. Only https, slack

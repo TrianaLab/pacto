@@ -67,8 +67,8 @@ describe('Home', () => {
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });
 
-  it('draws the full-screen map on #/graph with its title and exit button', async () => {
-    show(mapAnswer(), attention(), '#/graph');
+  it('draws the full-screen map on #/?full=1 with its title and exit button', async () => {
+    show(mapAnswer(), attention(), '#/?full=1');
     expect(document.querySelector('#title')?.textContent).toBe('Fleet map');
     await vi.waitFor(() => expect(document.querySelector('#map-fs')?.textContent).toBe('← Exit full screen'));
     expect(document.body.classList.contains('fs')).toBe(true);
