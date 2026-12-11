@@ -41,18 +41,21 @@ import (
 	"k8s.io/client-go/dynamic"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adoptdecl"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/agentaccess"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/changerecorder"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
@@ -190,11 +193,15 @@ type options struct {
 	profile  string
 	scope    string
 	// profiles is --profile and --scope parsed once in main.
-	profiles     []string
-	hubURL       string
-	hubCAFile    string
-	inventory    detection.InventoryConfig
-	chartVersion string
+	profiles  []string
+	hubURL    string
+	hubCAFile string
+	// changeRecorderCertDir serves the change recorder webhook; empty is
+	// off. changeRecorderOwn are the namespaces of Pacto's own controllers.
+	changeRecorderCertDir string
+	changeRecorderOwn     []string
+	inventory             detection.InventoryConfig
+	chartVersion          string
 	// allowed are the installation's lists (--allowed-*), nil when none was given.
 	allowed *pvalidation.AllowedLists
 	// blocks is the trust list --blocks-file names (blocks.publishers and
@@ -565,6 +572,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"The hub's https:// or wss:// URL. Setting it makes this joined cluster a member: the elected leader dials "+
 			"the hub, proves the installation key and answers the hub's per-person reviews with this cluster's own "+
 			"SubjectAccessReview. Nothing listens for the hub; needs --registry.")
+	fs.StringVar(&o.changeRecorderCertDir, "change-recorder-cert-dir", "",
+		"The directory of the change recorder webhook's serving certificate (tls.crt, tls.key). Set, every replica "+
+			"serves the record-only webhook on :9443"+changerecorder.Path+" and records each write made outside a plan "+
+			"to <registry>/pacto-targets, signed with the installation key; needs --registry.")
+	flagx.List(fs, &o.changeRecorderOwn, "change-recorder-own-namespaces",
+		"Comma-separated namespaces of Pacto's own controllers, whose writes the change recorder leaves out: "+
+			"they have their own records.")
 	fs.BoolVar(&o.inventory.Enabled, "cluster-inventory", false,
 		"List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher know into the detected ConfigMap, "+
 			"as metadata only; nothing joins on its own.")
@@ -956,7 +970,8 @@ func gatewayLogs(mode string, cfg *rest.Config) *observer.GatewayLogs {
 // leader election and the namespaced cache.
 func managerSettings(o *options) managerx.Settings {
 	return managerx.Settings{Scheme: scheme, Metrics: o.metrics, ProbeAddr: o.probeAddr,
-		LeaderElect: o.enableLeaderElection, LeaderElectionID: "a4917283.pacto.io",
+		WebhookCertDir: o.changeRecorderCertDir,
+		LeaderElect:    o.enableLeaderElection, LeaderElectionID: "a4917283.pacto.io",
 		Cache: scope.CacheOptions(o.namespaces, o.kernelEvidenceNamespace, o.enableKernelEvidence)}
 }
 
@@ -1372,7 +1387,41 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if intake, err = addIntake(mgr, o, ident, key, kc, wake); err != nil {
 		return nil, nil, err
 	}
+	if err := addChangeRecorder(mgr, o, namespace, ident, key, kc); err != nil {
+		return nil, nil, err
+	}
 	return inst, offerings, addMember(mgr, o, ident, key)
+}
+
+// addChangeRecorder serves the change recorder webhook when --change-recorder-cert-dir is set: every write it is
+// sent outside Pacto's own controllers becomes an outside-plan record on this cluster's stream in
+// <registry>/pacto-targets, signed with the installation key, so a member's records reach the hub through the
+// registry as its other records do.
+func addChangeRecorder(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity, key crypto.Signer,
+	kc authn.Keychain) error {
+	if o.changeRecorderCertDir == "" {
+		return nil
+	}
+	if key == nil {
+		return errors.New("--change-recorder-cert-dir needs --registry: its records sit in <registry>/pacto-targets")
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.TargetsRepository), ocireferrer.Options{
+		Keychain: kc, Insecure: oci.EnvInsecureRegistries(), Scope: oci.NewPushScope(o.registry)})
+	if err != nil {
+		return fmt.Errorf("the change recorder repository: %w", err)
+	}
+	md, err := metadata.NewForConfig(mgr.GetConfig())
+	if err != nil {
+		return err
+	}
+	kp, _ := signing.FromPrivateKey(key) // an Ed25519 or ML-DSA key always loads
+	rec := &changerecorder.Recorder{Cluster: ident.ID, ClusterName: ident.Name, Signer: signing.Keyed(kp, ""),
+		Push: changerecorder.PushTo(repo), Reader: mgr.GetAPIReader(), Namespace: namespace,
+		Deployment: os.Getenv("OPERATOR_DEPLOYMENT_NAME"), Own: o.changeRecorderOwn, Metadata: md,
+		Now: time.Now, Log: ctrl.Log.WithName("change-recorder")}
+	mgr.GetWebhookServer().Register(changerecorder.Path, &webhook.Admission{Handler: rec})
+	setupLog.Info("The change recorder is on", "cluster", ident.ID, "path", changerecorder.Path)
+	return mgr.Add(rec)
 }
 
 // addSettings reconciles the signed settings declaration in <registry>/pacto-settings into the operator's

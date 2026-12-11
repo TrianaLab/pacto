@@ -45,6 +45,12 @@ import (
 // FieldManager owns the bindings and the state ConfigMap.
 const FieldManager = "pacto-agent-access"
 
+// ForKey is the key of the state ConfigMap naming the person the applied
+// grant was published for: the person who signed it, or the one an agent
+// published it on behalf of. The change recorder writes "<agent> for
+// <person>" of a write an identity it names makes.
+const ForKey = "for"
+
 // interval is how often the grant is read again.
 const interval = time.Minute
 
@@ -89,7 +95,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	if state.values != nil {
 		applied = state.values
 		doc, _ := yaml.Marshal(applied) // decoded values always marshal
-		cm.Data = map[string]string{settings.ValuesKey: string(doc)}
+		cm.Data = map[string]string{settings.ValuesKey: string(doc), ForKey: state.person}
 		cm.Annotations = map[string]string{settings.DigestAnnotation: digest, settings.TagAnnotation: tag}
 	}
 	r.write(ctx, cm, state.text)
@@ -103,6 +109,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 // applied ones) and the state to say.
 type verdict struct {
 	values map[string]any
+	person string
 	text   string
 }
 
@@ -118,20 +125,20 @@ func (r *Reconciler) next(ctx context.Context, cm *corev1.ConfigMap, applied map
 	case digest == "" || digest == was:
 		return "", "", verdict{text: cmp.Or(cm.Annotations[settings.StateAnnotation], "no agent-access grant is published: agents read nothing")}
 	}
-	values, tag, why := r.open(ctx, bundle, applied)
+	values, tag, person, why := r.open(ctx, bundle, applied)
 	if why == "" && was != "" && core.TagSeq(tag) <= core.TagSeq(cm.Annotations[settings.TagAnnotation]) {
 		why = string(refusal.DeclarationReplayed) + ": " + tag + " is not newer than the applied " + cm.Annotations[settings.TagAnnotation]
 	}
 	if why != "" {
 		return "", "", verdict{text: "refused " + digest + ": " + why + keep}
 	}
-	return digest, tag, verdict{values: values, text: "applied " + digest}
+	return digest, tag, verdict{values: values, person: person, text: "applied " + digest}
 }
 
 // open verifies bundle as an agent-access grant an approver signed and
-// decodes it: its values and tag, or why it is not applied. An agent's
-// grant only narrows.
-func (r *Reconciler) open(ctx context.Context, bundle []byte, applied map[string]any) (map[string]any, string, string) {
+// decodes it: its values, tag and the person it was published for, or why
+// it is not applied. An agent's grant only narrows.
+func (r *Reconciler) open(ctx context.Context, bundle []byte, applied map[string]any) (map[string]any, string, string, string) {
 	var policy core.ClassPolicy
 	var err error
 	if r.Policy != nil {
@@ -141,20 +148,20 @@ func (r *Reconciler) open(ctx context.Context, bundle []byte, applied map[string
 		err = errors.New("no approver signer is configured")
 	}
 	if err != nil {
-		return nil, "", "the approver signers could not be read: " + err.Error()
+		return nil, "", "", "the approver signers could not be read: " + err.Error()
 	}
-	d, err := settings.Verified(bundle, string(block.KindAgentAccess), policy)
+	d, signer, err := settings.VerifiedBy(bundle, string(block.KindAgentAccess), policy)
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)
 	}
 	if err != nil {
-		return nil, "", "it does not verify: " + err.Error()
+		return nil, "", "", "it does not verify: " + err.Error()
 	}
 	if wider := block.AgentAccessWidening(jsonValues(applied), jsonValues(values)); d.Agent && len(wider) > 0 {
-		return nil, "", string(refusal.SettingNeedsPerson) + ": only a person widens " + strings.Join(wider, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
+		return nil, "", "", string(refusal.SettingNeedsPerson) + ": only a person widens " + strings.Join(wider, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
 	}
-	return values, d.Tag, ""
+	return values, d.Tag, cmp.Or(d.OnBehalfOf, signer), ""
 }
 
 // jsonValues is v as JSON decodes it, so lists read as []any.

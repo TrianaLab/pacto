@@ -60,10 +60,12 @@ tests:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[*]
           pattern: ^--hub-ca-file
-      - isNull:
+      - notContains:
           path: spec.template.spec.volumes
+          content: {name: hub-ca}
+          any: true
 
-  - it: hub.url keeps the container ports of the default render
+  - it: hub.url opens no port for the hub, only the change recorder's webhook every cluster serves
     template: templates/deployment.yaml
     set:
       registry: ghcr.io/acme
@@ -71,7 +73,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].ports
-          count: 2
+          count: 3
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: webhook, containerPort: 9443, protocol: TCP}
       - notContains:
           path: spec.template.spec.containers[0].ports
           content: {name: hub}

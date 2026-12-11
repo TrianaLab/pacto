@@ -306,6 +306,15 @@ sources:
 # here. The chart grants get on that Secret only.
 registryPullSecret: ""
 
+changeRecorder:
+  # -- The change recorder: a record-only ValidatingWebhookConfiguration on
+  # every cluster Pacto manages that always allows, fails open and records
+  # each write made outside a plan (who, what, when and where) as a signed
+  # record in `<registry>/pacto-targets`, shown in the Audit log with an
+  # "outside a plan" badge. Needs `registry`. Turning it off is a setting a
+  # person publishes, recorded like any other.
+  enabled: true
+
 hub:
   # -- The hub's https:// or wss:// URL. Setting it makes this joined cluster a
   # member: the operator dials out to the hub, proves its installation key and

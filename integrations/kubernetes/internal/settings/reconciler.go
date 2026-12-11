@@ -306,6 +306,7 @@ func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, ke
 // provider adapter imports without the operator's internals.
 var (
 	Verified         = settingsdecl.Verified
+	VerifiedBy       = settingsdecl.VerifiedBy
 	Newest           = settingsdecl.Newest
 	NewestOf         = settingsdecl.NewestOf
 	FetchDeclaration = settingsdecl.FetchDeclaration

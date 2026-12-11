@@ -1,0 +1,105 @@
+{{- if include "pacto-operator.changeRecorder" . }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $name := printf "%s-change-recorder" $fullname }}
+{{- $secret := printf "%s-tls" $name }}
+{{- $host := printf "%s.%s.svc" $name .Release.Namespace }}
+{{- /* The serving certificate, made at install and read back on every
+upgrade, so the CA the webhook trusts stays the one the operator serves. */}}
+{{- $old := (lookup "v1" "Secret" .Release.Namespace $secret).data | default dict }}
+{{- $ca := "" }}
+{{- $crt := "" }}
+{{- $key := "" }}
+{{- if and (get $old "ca.crt") (get $old "tls.crt") (get $old "tls.key") }}
+{{- $ca = get $old "ca.crt" | b64dec }}
+{{- $crt = get $old "tls.crt" | b64dec }}
+{{- $key = get $old "tls.key" | b64dec }}
+{{- else }}
+{{- $gen := genCA (printf "%s-ca" $name) 3650 }}
+{{- $cert := genSignedCert $host nil (list $host (printf "%s.%s.svc.cluster.local" $name .Release.Namespace)) 3650 $gen }}
+{{- $ca = $gen.Cert }}
+{{- $crt = $cert.Cert }}
+{{- $key = $cert.Key }}
+{{- end }}
+# The change recorder's serving certificate; the operator Pods mount it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ $ca | b64enc }}
+  tls.crt: {{ $crt | b64enc }}
+  tls.key: {{ $key | b64enc }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  ports:
+    - name: webhook
+      port: 443
+      targetPort: webhook
+      protocol: TCP
+  selector:
+    {{- include "pacto-operator.controller.selectorLabels" . | nindent 4 }}
+---
+# The change recorder: record-only. It always allows, fails open and
+# answers within two seconds, so a write never waits on it. It is sent
+# every write on every resource except high-churn noise (events, leases,
+# token and access reviews), the system namespaces, cluster machinery and
+# Pacto's own controllers, whose writes have their own records. The
+# admission policies that refuse writes stay separate and unchanged.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+webhooks:
+  - name: record.changes.pacto.trianalab.io
+    admissionReviewVersions: [v1]
+    clientConfig:
+      service:
+        name: {{ $name }}
+        namespace: {{ .Release.Namespace }}
+        path: /record-change
+        port: 443
+      caBundle: {{ $ca | b64enc }}
+    failurePolicy: Ignore
+    sideEffects: NoneOnDryRun
+    timeoutSeconds: 2
+    matchPolicy: Equivalent
+    rules:
+      - operations: [CREATE, UPDATE, DELETE]
+        apiGroups: ["*"]
+        apiVersions: ["*"]
+        resources: ["*"]
+        scope: "*"
+      - operations: [CONNECT]
+        apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods/exec, pods/attach, pods/portforward]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease]
+    matchConditions:
+      - name: not-events
+        expression: "!(request.resource.group == '' && request.resource.resource == 'events') && request.resource.group != 'events.k8s.io'"
+      - name: not-leases
+        expression: "!(request.resource.group == 'coordination.k8s.io' && request.resource.resource == 'leases')"
+      - name: not-reviews
+        expression: "!(request.resource.group in ['authentication.k8s.io', 'authorization.k8s.io'])"
+      - name: not-cluster-machinery
+        expression: "!request.userInfo.username.startsWith('system:node:') && !request.userInfo.username.startsWith('system:serviceaccount:kube-system:') && !(request.userInfo.username in ['system:kube-controller-manager', 'system:kube-scheduler', 'system:apiserver'])"
+      - name: not-pacto
+        expression: {{ printf "!(%s)" (include "pacto-operator.changeRecorder.ownMatch" .) | quote }}
+{{- end }}
