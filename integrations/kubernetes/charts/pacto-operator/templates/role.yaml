@@ -97,11 +97,12 @@ rules:
   # settings schema marks x-pacto-restart rolls the operator's own Deployment
   # through its pod template annotation. The agent-access grant it applied
   # last, and why a newer one was not, live in
-  # {{ include "pacto-operator.fullname" . }}-agent-access.
+  # {{ include "pacto-operator.fullname" . }}-agent-access, and the state of
+  # each adoption declaration in {{ include "pacto-operator.fullname" . }}-adoptions.
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [get, patch]
-    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings, {{ include "pacto-operator.fullname" . }}-agent-access]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings, {{ include "pacto-operator.fullname" . }}-agent-access, {{ include "pacto-operator.fullname" . }}-adoptions]
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [patch]
