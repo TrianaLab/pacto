@@ -10,6 +10,7 @@
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
   import MeQueueHTML from './MeQueueHTML.svelte';
+  import FleetTable from './FleetTable.svelte';
   import { neighbourhood } from '../iso/scenes.ts';
   import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
@@ -17,12 +18,12 @@
   import { problemsOf, itemPk, readAttention, readDecisions, type Decision } from '../data/api/home.ts';
   import type { ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
-  import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { render, readPalette, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -336,6 +337,12 @@
   $effect(() => { if (fs) requestAnimationFrame(() => document.getElementById('summary')?.scrollIntoView?.({ block: 'start' })); });
   onDestroy(() => { if (focus.owner === me) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
   const GROUPS = [['domain', 'Domain'], ['team', 'Team'], ['env', 'Environment']] as const;
+  // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
+  // service lists its neighbourhood
+  const tableV = $derived(p.get('table') === '1');
+  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...S.consumers, ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
+  // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
+  const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -349,11 +356,16 @@
     </span></span>
   <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
+  <details class="map-leg" id="map-leg"><summary>Legend</summary><ul class="rows" aria-label="What the drawing's marks mean">
+    <li><span class="g g-err" aria-hidden="true">{G.err}</span> A problem: a double ring</li><li><span class="g g-warn" aria-hidden="true">{G.warn}</span> A warning: a single ring</li><li><span class="g g-unknown" aria-hidden="true">{G.unknown}</span> Can't tell</li><li><span class="g g-inferred" aria-hidden="true">{G.inferred}</span> Inferred: a dashed ring, muted</li><li><span class="g g-external" aria-hidden="true">{G.external}</span> External system</li>
+    {#each LEG as [k, l] (k)}<li data-leg={k}><svg width="28" height="8" aria-hidden="true"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[k].join(' ') || undefined} /></svg> {l}</li>{/each}</ul></details>
+  <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>
 {@render head?.()}
 <div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
   <MeQueueHTML {probs} decisions={decs} {done} {onhi} {near} />
-  <div class="graph" data-tour="fleet-map">
+  {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}
+  <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
       <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} aria-label="Fleet map grouped by {groupBy}. The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>

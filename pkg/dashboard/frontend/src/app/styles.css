@@ -2010,3 +2010,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 /* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
 .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
 .checklist .rows li { align-items: baseline; }
+/* the fleet drawing's controls (#600 M16 phase 5): the legend opens over the drawing; the Table view takes its place */
+.map-leg { position: relative; } .map-leg > summary { cursor: pointer; }
+.map-leg > ul { position: absolute; inset-inline-end: 0; z-index: var(--z-float); min-inline-size: 16rem; margin: 0; padding: var(--sp-2); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
+.map-leg li { white-space: nowrap; } .fleet-table { flex: 1; min-inline-size: 0; }

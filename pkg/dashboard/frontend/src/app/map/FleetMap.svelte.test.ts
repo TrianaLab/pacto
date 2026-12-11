@@ -82,6 +82,23 @@ describe('the fleet view', () => {
     expect(location.hash).toContain('group=env');
   });
 
+  // the shared drawing controls (#600 M16 phase 5): a legend drawn in the map's own dashes and a Table view over both renderers
+  it('offers a legend in the map\'s own line styles and a Table view that takes the drawing\'s place', async () => {
+    const { EDGE_DASH } = await import('../../lib/fleetMap/render');
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [], total: 0, count: 0, limit: 50, offset: 0, truncated: false } as never);
+    const { target } = await mountView();
+    const leg = target.querySelector('#map-leg')!;
+    expect(leg.hasAttribute('open')).toBe(false);
+    expect(leg.querySelector('[data-leg="expectedOnly"] line')!.getAttribute('stroke-dasharray')).toBe(EDGE_DASH.expectedOnly.join(' '));
+    expect(leg.querySelector('[data-leg="matched"] line')!.hasAttribute('stroke-dasharray')).toBe(false);
+    (target.querySelector('#table-view') as HTMLElement).click();
+    expect(location.hash).toContain('table=1');
+    flushSync();
+    await vi.waitFor(() => expect(target.querySelector('.fleet-table')).not.toBeNull());
+    expect((target.querySelector('.graph') as HTMLElement).hidden).toBe(true);
+    expect(target.querySelector('#table-view')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('opens the 3D neighbourhood of the service under a click, with Whole fleet › domain › service', async () => {
     vi.mocked(loadFocus).mockResolvedValue(model('payments-0', ['web']) as never);
     const { target, cv, at } = await mountView();
