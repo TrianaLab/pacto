@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http/httptest"
@@ -182,7 +183,7 @@ func (w *world) records() []delivery.OutsidePlan {
 	}
 	out := make([]delivery.OutsidePlan, 0, len(got))
 	for _, f := range got {
-		p, err := delivery.OpenOutsidePlan(f.Bundle, w.verify)
+		p, err := openOutsidePlan(f.Bundle, w.verify)
 		w.must(err)
 		out = append(out, p)
 	}
@@ -300,4 +301,25 @@ func (w *world) queueFull(bob client.Client) {
 	if lost.Count < 20-8-1 || !strings.HasPrefix(lost.Line(), "some changes were not recorded: ") {
 		w.t.Fatalf("not recorded: %+v", lost)
 	}
+}
+
+// openOutsidePlan verifies bundle with verify and decodes the record it
+// signs, as a reader of the registry does.
+func openOutsidePlan(bundle []byte, verify func([]byte) error) (delivery.OutsidePlan, error) {
+	if err := verify(bundle); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	var b struct {
+		DSSEEnvelope struct {
+			Payload []byte `json:"payload"`
+		} `json:"dsseEnvelope"`
+	}
+	var st delivery.OutsidePlanStatement
+	if err := json.Unmarshal(bundle, &b); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	if err := json.Unmarshal(b.DSSEEnvelope.Payload, &st); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	return st.Predicate, st.Predicate.Check()
 }

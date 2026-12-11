@@ -3,6 +3,7 @@ package delivery_test
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestOutsidePlanLines(t *testing.T) {
 		t.Errorf("not recorded: %q %q %q", got, n.Object(), n.Action())
 	}
 	d := delivery.OutsidePlan{Cluster: "9f1c", ClusterName: "kind-member", Outcome: delivery.OutsidePlanDelayed, Count: 3, At: p.At, Since: p.At}
-	if got := d.Line(); !strings.HasPrefix(got, "records from kind-member are delayed: 3 waited") || !delivery.IsOutsidePlan(d.Action()) || delivery.IsOutsidePlan("published") {
+	if got := d.Line(); !strings.HasPrefix(got, "records from kind-member are delayed: 3 waited") || !strings.HasPrefix(d.Action(), delivery.OutsidePlanActionPrefix) {
 		t.Errorf("delayed: %q", got)
 	}
 	ns := delivery.OutsidePlan{Kind: "Namespace", Name: "shop"}
@@ -42,8 +43,9 @@ func TestOutsidePlanLines(t *testing.T) {
 	}
 }
 
-// TestOutsidePlanCheck: a record opens under its signer only when it
-// names its cluster, time, outcome and object, or counts a summary.
+// TestOutsidePlanCheck: a record verifies under its signer only, and Check
+// accepts it only when it names its cluster, time, outcome and object, or
+// counts a summary.
 func TestOutsidePlanCheck(t *testing.T) {
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	kp, _ := signing.FromPrivateKey(priv)
@@ -53,14 +55,14 @@ func TestOutsidePlanCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := delivery.OpenOutsidePlan(b, verify); err != nil || got.Name != "api" {
+	if got, err := openOutsidePlan(b, verify); err != nil || got.Name != "api" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	okp, _ := signing.FromPrivateKey(other)
 	opub, _ := delivery.PublicKeyPEM(okp.GetPublicKey())
 	overify, _ := signing.OpenKey(delivery.TrustedKey{PublicKey: opub})
-	if _, err := delivery.OpenOutsidePlan(b, overify); err == nil {
+	if _, err := openOutsidePlan(b, overify); err == nil {
 		t.Fatal("opened under another key")
 	}
 	for name, edit := range map[string]func(p *delivery.OutsidePlan){
@@ -73,7 +75,7 @@ func TestOutsidePlanCheck(t *testing.T) {
 		p := outsidePlan()
 		edit(&p)
 		b, _ := delivery.SignOutsidePlan(t.Context(), signing.Keyed(kp, ""), p)
-		if _, err := delivery.OpenOutsidePlan(b, verify); err == nil {
+		if _, err := openOutsidePlan(b, verify); err == nil {
 			t.Errorf("%s: opened", name)
 		}
 	}
@@ -107,4 +109,25 @@ func TestChangedFields(t *testing.T) {
 	if got, more := delivery.ChangedFields([]byte(a.String()), []byte(b.String())); len(got) != delivery.MaxOutsidePlanFields || more != 4 {
 		t.Fatalf("bound: %d %d", len(got), more)
 	}
+}
+
+// openOutsidePlan verifies bundle with verify and decodes the record it
+// signs, as a reader of the registry does.
+func openOutsidePlan(bundle []byte, verify func([]byte) error) (delivery.OutsidePlan, error) {
+	if err := verify(bundle); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	var b struct {
+		DSSEEnvelope struct {
+			Payload []byte `json:"payload"`
+		} `json:"dsseEnvelope"`
+	}
+	var st delivery.OutsidePlanStatement
+	if err := json.Unmarshal(bundle, &b); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	if err := json.Unmarshal(b.DSSEEnvelope.Payload, &st); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	return st.Predicate, st.Predicate.Check()
 }

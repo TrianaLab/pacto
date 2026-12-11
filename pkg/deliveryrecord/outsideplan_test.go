@@ -9,9 +9,9 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -48,7 +48,7 @@ func TestPushOutsidePlan(t *testing.T) {
 			if err != nil || len(got) != 1 {
 				t.Fatalf("got %d, %v", len(got), err)
 			}
-			back, err := delivery.OpenOutsidePlan(got[0].Bundle, verify)
+			back, err := openOutsidePlan(got[0].Bundle, verify)
 			if err != nil || back.Actor() != "system:serviceaccount:agents:claude for alice@acme.com" || back.Where() != "staging/kind-member" {
 				t.Fatalf("%+v, %v", back, err)
 			}
@@ -68,4 +68,25 @@ func TestPushOutsidePlan(t *testing.T) {
 			}
 		})
 	}
+}
+
+// openOutsidePlan verifies bundle with verify and decodes the record it
+// signs, as a reader of the registry does.
+func openOutsidePlan(bundle []byte, verify func([]byte) error) (delivery.OutsidePlan, error) {
+	if err := verify(bundle); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	var b struct {
+		DSSEEnvelope struct {
+			Payload []byte `json:"payload"`
+		} `json:"dsseEnvelope"`
+	}
+	var st delivery.OutsidePlanStatement
+	if err := json.Unmarshal(bundle, &b); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	if err := json.Unmarshal(b.DSSEEnvelope.Payload, &st); err != nil {
+		return delivery.OutsidePlan{}, err
+	}
+	return st.Predicate, st.Predicate.Check()
 }

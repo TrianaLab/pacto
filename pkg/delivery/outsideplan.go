@@ -39,7 +39,7 @@ const (
 )
 
 // OutsidePlanActionPrefix starts the io.pacto.action of every outside-plan
-// record, so a reader badges them "outside a plan" (IsOutsidePlan).
+// record, so a reader badges them "outside a plan".
 const OutsidePlanActionPrefix = "outsidePlan"
 
 // MaxOutsidePlanFields bounds the field paths one record names.
@@ -107,22 +107,6 @@ func SignOutsidePlan(ctx context.Context, s Signer, p OutsidePlan) ([]byte, erro
 	return bundle, err
 }
 
-// OpenOutsidePlan verifies an outside-plan bundle with verify and returns
-// its record once Check accepts it and its subject is the one it names.
-func OpenOutsidePlan(bundle []byte, verify func(bundle []byte) error) (OutsidePlan, error) {
-	st, _, err := openVerified(bundle, PredicateOutsidePlan, bundleVerifier[OutsidePlan](bundle, verify))
-	if err != nil {
-		return OutsidePlan{}, err
-	}
-	if err := st.Predicate.Check(); err != nil {
-		return OutsidePlan{}, err
-	}
-	if !sameSubject(st.Subject, NewOutsidePlanStatement(st.Predicate).Subject) {
-		return OutsidePlan{}, errors.New("its subject is not the object it records")
-	}
-	return st.Predicate, nil
-}
-
 // Check refuses a record with no cluster, time or known outcome, a write
 // record that names no object, and a summary that counts nothing.
 func (p OutsidePlan) Check() error {
@@ -158,11 +142,6 @@ func (p OutsidePlan) Action() string {
 		}
 	}
 	return b.String()
-}
-
-// IsOutsidePlan reports whether action is an outside-plan record's.
-func IsOutsidePlan(action string) bool {
-	return strings.HasPrefix(action, OutsidePlanActionPrefix)
 }
 
 // Actor is who wrote: the user, or a known agent "for" the person.
