@@ -67,6 +67,8 @@ describe('the verdict source', () => {
     expect(f.owner).toBe('payments');
     expect(keepsText(f.waits)).toBe('Keeps chargebacks-service 1.3.0 waiting at prod');
     expect(keepsText(null)).toBe('Not keeping a release waiting');
+    // a finding named by its repository matches the wait named by its service
+    expect(findingOf(it0('registry.pacto.demo/story/orders', 'readiness', 'error'), { waits: [{ svc: 'orders', ver: '1.4.1', env: 'prod', dim: 'readiness' }] }).waits?.ver).toBe('1.4.1');
   });
 
   it('gives a decision page and its confirm step the same checklist', async () => {
