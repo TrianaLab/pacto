@@ -6,12 +6,15 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 const (
-	frontendEntry = "src/main.js"
-	viewsDir      = "src/views/"
+	frontendEntry = "src/app/main.ts"
+	// viewsDir holds one directory per area of the router (src/app/router.ts AREAS): an area is the unit a route
+	// renders, so a view is the area a file lives in.
+	viewsDir = "src/app/views/"
 )
 
 // importRe finds the relative module specifiers a frontend source names:
@@ -22,9 +25,9 @@ var importRe = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}/[
 // path relative to the frontend directory.
 type frontendGraph struct {
 	importers map[string][]string
-	// shared is what the app shell reaches from the entry without a view in
-	// between: the layout, the router, the design system. A change there can
-	// reach every route.
+	// shared is what the app shell reaches from the entry without an area in
+	// between: the frame, the router, the kit, the data layer. A change there
+	// can reach every route.
 	shared map[string]bool
 }
 
@@ -82,16 +85,17 @@ func resolveImport(dir, p string) string {
 	return ""
 }
 
+// isView is a file of an area: under src/app/views/<area>/.
 func isView(f string) bool {
-	return strings.HasPrefix(f, viewsDir) && strings.HasSuffix(f, ".svelte") && !strings.Contains(f[len(viewsDir):], "/")
+	return strings.HasPrefix(f, viewsDir) && strings.Contains(f[len(viewsDir):], "/")
 }
 
-// viewOf is a view file's name as the route table writes it.
-func viewOf(f string) string { return strings.TrimSuffix(f[len(viewsDir):], ".svelte") }
+// viewOf is the area a view file belongs to, as the route table writes it.
+func viewOf(f string) string { a, _, _ := strings.Cut(f[len(viewsDir):], "/"); return a }
 
-// views returns the views whose page a change to f can alter: every view
-// that imports it, directly or through other modules. ok is false when f is
-// shared (or no module imports it), so every route can be affected.
+// views returns the areas whose page a change to f can alter: its own and
+// every area that imports it, directly or through other modules. ok is false
+// when f is shared (or no module imports it), so every route can be affected.
 func (g *frontendGraph) views(f string) (views []string, ok bool) {
 	if g.shared[f] {
 		return nil, false
@@ -101,11 +105,11 @@ func (g *frontendGraph) views(f string) (views []string, ok bool) {
 	for len(queue) > 0 {
 		c := queue[0]
 		queue = queue[1:]
-		if seen[c] {
-			continue
+		if seen[c] || g.shared[c] {
+			continue // the shell (the router's import of each area) renders no area itself
 		}
 		seen[c] = true
-		if isView(c) {
+		if isView(c) && !slices.Contains(views, viewOf(c)) {
 			views = append(views, viewOf(c))
 		}
 		queue = append(queue, g.importers[c]...)

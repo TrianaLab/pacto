@@ -76,8 +76,8 @@ value.
 The dashboard's [fleet map](fleet-map.md) draws each call by what backs it:
 matched, expected but not observed, or observed but not expected.
 
-![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-light.png#only-light)
-![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-dark.png#only-dark)
+![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-light.png#only-light)
+![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)
 
 ## Sources and queries
 
@@ -148,8 +148,8 @@ In the demo, the `gift-cards` target is Failing and its compliance is
 freshness window, so it stays Compliant, counts in `staleCompliantTargets` and
 its health is Unknown. The dashboard draws stale Compliant targets hatched.
 
-![The overview's Operational health band for the demo: of 19 operational targets, 1 fails its health check, Pacto cannot tell the health of 6 and 12 declare no health check](assets/screenshots/dashboard-overview-health-light.png#only-light)
-![The overview's Operational health band for the demo: of 19 operational targets, 1 fails its health check, Pacto cannot tell the health of 6 and 12 declare no health check](assets/screenshots/dashboard-overview-health-dark.png#only-dark)
+![Home showing the whole fleet: what is moving and held, what Pacto did, and the map with the problems of every team](assets/screenshots/dashboard-overview-health-light.png#only-light)
+![Home showing the whole fleet: what is moving and held, what Pacto did, and the map with the problems of every team](assets/screenshots/dashboard-overview-health-dark.png#only-dark)
 
 ### What the contracts leave out
 
@@ -181,8 +181,8 @@ turns these gaps into an eight-section checklist.
 one. **Owner unknown** means Pacto cannot read
 the contract, so it cannot tell whether an owner is declared.
 
-![The overview's Contract completeness band for the demo: 44% complete on average and 0 of 48 judged services fully described; 40 have no summary, 40 no domain, 41 no readiness assessment and 27 run nowhere](assets/screenshots/dashboard-overview-knowledge-light.png#only-light)
-![The overview's Contract completeness band for the demo: 44% complete on average and 0 of 48 judged services fully described; 40 have no summary, 40 no domain, 41 no readiness assessment and 27 run nowhere](assets/screenshots/dashboard-overview-knowledge-dark.png#only-dark)
+![The Data sources page: every kind of source Pacto reads, by role, with which ones answered](assets/screenshots/dashboard-overview-knowledge-light.png#only-light)
+![The Data sources page: every kind of source Pacto reads, by role, with which ones answered](assets/screenshots/dashboard-overview-knowledge-dark.png#only-dark)
 
 The [tallies reference](operational-graph-tallies.md) lists every field.
 

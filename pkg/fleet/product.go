@@ -96,11 +96,12 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 }
 
 // fieldKind is the one kind that f filters on a field of: services for
-// template, inferred declaration or group, revisions for readiness, targets
-// for scope, sources for their kind or health, else askedOnlyKind.
+// template, inferred declaration, group, needs-someone or linked, revisions
+// for readiness, targets for scope, sources for their kind or health, else
+// askedOnlyKind.
 func (f EntityFilter) fieldKind() EntityKind {
 	switch {
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
+	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "" || f.NeedsSomeone || f.Linked:
 		return KindService
 	case f.Readiness != "":
 		return KindRevision
@@ -187,9 +188,12 @@ type EntityRef struct {
 	OfferingProvenance string `json:"offeringProvenance,omitempty" enum:"declared,observed"`
 	// Environment is the environment a TARGET reference runs in (see
 	// TargetRecord.Environment), empty when unknown.
-	Environment   string `json:"environment,omitempty"`
-	Scope         string `json:"scope,omitempty"`
-	ParentService string `json:"parentService,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	// Running is set only on the deployments of a service detail: what each
+	// target runs, read from the snapshot the detail was built from.
+	Running       *TargetRunning `json:"running,omitempty" doc:"On a target in a service detail's deployments: the version it runs, how that revision was linked and its findings"`
+	Scope         string         `json:"scope,omitempty"`
+	ParentService string         `json:"parentService,omitempty"`
 	// Version is the declared contract version a REVISION reference carries, set only for
 	// revision refs. It is surfaced explicitly (not folded into the display label) so a
 	// consumer can match a requested version to a canonical RevisionKey without parsing a
@@ -295,6 +299,9 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Unclaimed is, on an EXTERNAL list row, that no declared contract claims
+	// it (a claim the viewer may not see still counts as claimed).
+	Unclaimed bool `json:"unclaimed,omitempty" doc:"On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed"`
 	// Publishers is, on an OFFERING list row, who signed its visible
 	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
 	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
@@ -409,6 +416,8 @@ type ProductMeta struct {
 	// when it knows one (see [ClusterSummary]).
 	Clusters          []ClusterSummary `json:"clusters,omitempty" doc:"The status of each cluster the answer knows, least healthy first when truncated. Absent when no cluster is known."`
 	ClustersTruncated bool             `json:"clustersTruncated,omitempty" doc:"The snapshot knows more clusters than the answer carries."`
+	// Scope is the scope a scoped read covers; absent on an unscoped one.
+	Scope *ViewScope `json:"scope,omitempty" doc:"The scope a scoped read covers: me, my teams or the fleet. Absent when the read asked no scope"`
 }
 
 // ClusterSummary is the status of one cluster in an answer: the worst status
@@ -587,6 +596,9 @@ func revisionEntityRef(r *ContractRevision) EntityRef {
 	}
 }
 
+// RevisionRef is revisionEntityRef for callers outside the package.
+func RevisionRef(r *ContractRevision) EntityRef { return revisionEntityRef(r) }
+
 // declaredBusinessDomain is the business domain a revision itself declares, empty
 // when its contract was not read or the value is not a domain slug.
 func declaredBusinessDomain(r *ContractRevision) string {
@@ -597,6 +609,16 @@ func declaredBusinessDomain(r *ContractRevision) string {
 }
 
 // targetEntityRef builds a route-neutral reference to an operational target.
+// TargetRunning is what one target of a service runs. Version is empty when
+// no revision is linked or the viewer may not see it; Match is the target's
+// RevisionMatch (exact, inferred, or empty when there is no link).
+type TargetRunning struct {
+	Version      string `json:"version,omitempty"`
+	Match        string `json:"match,omitempty" enum:"exact,inferred"`
+	Findings     int    `json:"findings"`
+	FirstFinding string `json:"firstFinding,omitempty" doc:"The code of the target's first finding"`
+}
+
 func targetEntityRef(t *TargetRecord) EntityRef {
 	return EntityRef{
 		Kind: KindTarget, Key: string(t.Key), Label: t.DisplayName(), Secondary: t.Scope,
@@ -706,9 +728,19 @@ func offeringProvenance(snap *FleetSnapshot, name string) string {
 // sourceEntityRef builds a route-neutral reference to a source.
 func sourceEntityRef(st SourceState) EntityRef {
 	return EntityRef{
-		Kind: KindSource, Key: st.ID, Label: st.ID, Secondary: st.Kind,
+		Kind: KindSource, Key: st.ID, Label: sourceLabel(st), Secondary: st.Kind,
 		Status: string(st.Status),
 	}
+}
+
+// sourceLabel is the source id a person reads: a per-cluster source id
+// (targets-<kube-system UID>) names its cluster by its display name when one is
+// known. The key stays the id.
+func sourceLabel(st SourceState) string {
+	if c := st.Cluster; c != nil && c.ID != "" && c.Name != "" && c.Name != c.ID {
+		return strings.Replace(st.ID, c.ID, c.Name, 1)
+	}
+	return st.ID
 }
 
 // OverviewSummary is the product landing-page count model. Every count has a
@@ -1001,18 +1033,37 @@ type EvidenceItem struct {
 // tell "10 of 10" from "10 of 500"; neither is a raw bounded
 // array that silently discards its total.
 type Overview struct {
-	Meta           ProductMeta      `json:"meta"`
-	Summary        OverviewSummary  `json:"summary"`
-	Attention      AttentionPreview `json:"attention"`
-	RecentEvidence EvidencePreview  `json:"recentEvidence"`
-	EntryPoints    []EntryPoint     `json:"entryPoints"`
-	FirstRisks     FirstRisks       `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
+	Meta           ProductMeta       `json:"meta"`
+	Summary        OverviewSummary   `json:"summary"`
+	Attention      AttentionPreview  `json:"attention"`
+	RecentEvidence EvidencePreview   `json:"recentEvidence"`
+	EntryPoints    []EntryPoint      `json:"entryPoints"`
+	FirstRisks     FirstRisks        `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
+	Security       *OverviewSecurity `json:"security,omitempty" doc:"The open advisories the running revisions carry; absent when no source read vulnerability evidence for a running revision"`
+	Evidence       EvidenceTally     `json:"evidence" doc:"Every revision's evidence state: scanned (a trusted SBOM and a trusted fresh scan) or unknown, and why"`
 }
 
-// Overview computes the product landing summary in a single pass over the
-// immutable snapshot. The golden paths and their revisions are counted apart.
-func (q *Query) Overview() *Overview {
-	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
+// Overview is the product landing summary, computed once per query (every
+// view polls it); each caller gets its own deep copy.
+func (q *Query) Overview() *Overview { return jsonClone(q.overview()) }
+
+// Precompute builds what a dashboard's first paint reads, the whole-fleet
+// map, the overview, the content identity (the capabilities and the
+// delivery reads name it: hashing the whole snapshot on the first of them
+// held the first paint back) and the offering rows (Home's platform blocks
+// count them), so a host can do it when it publishes a snapshot.
+func (q *Query) Precompute() {
+	_, _ = q.Map(MapQuery{})
+	q.overview()
+	q.ContentID()
+	q.offeringList()
+}
+
+// buildOverview computes the product landing summary in a single pass over
+// the immutable snapshot. The golden paths and their revisions are counted
+// apart.
+func (q *Query) buildOverview() *Overview {
+	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}, Security: q.overviewSecurity(q.snap.GeneratedAt), Evidence: q.evidenceTally()}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {
 		if !s.listed() {
@@ -1246,7 +1297,7 @@ type AttentionItem struct {
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
 	Code     string `json:"code"`
-	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster,adoption"`
+	Category string `json:"category" enum:"non-compliant,invalid,cross-environment,health,provisioning,unknown,stale,unresolved,out-of-range,lifecycle,undeclared,golden-path,readiness,knowledge,unowned,cluster,adoption,vulnerability"`
 	Summary  string `json:"summary"`
 	Reason   string `json:"reason"`
 	Source   string `json:"source,omitempty"`
@@ -1258,6 +1309,21 @@ type AttentionItem struct {
 	// Caller is the inferred service an uncontracted caller is; Entity and
 	// Service stay on the service it calls.
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	// Check is the readiness check a readiness item's drill opens.
+	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
+	// Provider, Accepts, ProviderVersions and Successor are the structured
+	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
+	// reader draws the versions without parsing Reason.
+	Provider         *EntityRef `json:"provider,omitempty" doc:"The provider a dependency item names, by the key the fleet graph uses"`
+	Accepts          string     `json:"accepts,omitempty" doc:"The range of the provider the consumer's contract accepts, empty when it declares none"`
+	ProviderVersions []string   `json:"providerVersions,omitempty" doc:"The versions of the provider the fleet holds that the range is checked against"`
+	Successor        string     `json:"successor,omitempty" doc:"The version of the successor the provider's lifecycle names, when Pacto resolves it"`
+	// Advisory is the open vulnerability a vulnerability item reports.
+	Advisory *AttentionAdvisory `json:"advisory,omitempty" doc:"The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision"`
+	// Also are the entities the item names beside its anchor: the source of
+	// every other cluster an issuer item covers, so a kind and key filter
+	// finds the item from each of those clusters' pages, not only the first.
+	Also []AttentionRef `json:"also,omitempty" doc:"Other entities the item names beside its anchor, each found by a kind and key filter: the source of every other cluster a cluster item covers"`
 	// rank orders items within their category, highest first: how many
 	// services use an unowned external system, 0 for every other item.
 	rank int
@@ -1368,6 +1434,8 @@ const (
 	categoryGoldenPath   = "golden-path"
 	categoryCluster      = "cluster"
 	categoryAdoption     = "adoption"
+	// categoryVulnerability is an open advisory a running revision carries.
+	categoryVulnerability = "vulnerability"
 )
 
 // severity levels.
@@ -1392,6 +1460,9 @@ type AttentionFilter struct {
 	// name contains theirs. They compose.
 	Owner    string
 	OwnerKey string
+	// Audience keeps the items of the services of a person or of some owners
+	// (see [Audience]).
+	Audience *Audience
 	// BusinessDomain keeps the items of services in this business domain, of
 	// services with none for NoBusinessDomain, or of services whose domain is
 	// unknown for UnknownBusinessDomain.
@@ -1469,20 +1540,21 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
-	// The owner question walks a service's revisions, so it is asked once per
-	// service, never once per item: an owner page at 3000 services answered in
-	// 700 ms before.
-	byService := map[string]bool{}
-	for _, it := range items {
-		if !q.attentionMatches(it, f) {
-			continue
-		}
-		ok, seen := byService[it.Service]
+	audience := q.audienceServices(f.Audience)
+	// The service questions (owner, owner key, domain) are asked once per service,
+	// never once per item: an owner question walks the service's revisions, and a
+	// service with a long history carries many items.
+	served := map[string]bool{}
+	inScope := func(svc string) bool {
+		ok, seen := served[svc]
 		if !seen {
-			ok = q.attentionServiceMatches(it.Service, f)
-			byService[it.Service] = ok
+			ok = q.attentionServiceMatches(svc, f)
+			served[svc] = ok
 		}
-		if ok {
+		return ok
+	}
+	for _, it := range items {
+		if q.attentionMatches(it, f) && inScope(it.Service) && audience.has(ServiceKey(it.Service)) {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1517,7 +1589,7 @@ type AttentionCategoryCount struct {
 
 // attentionCategoryOrder is the canonical display order of the triage
 // categories, worst first. It mirrors the AttentionItem.Category enum.
-var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster", "adoption"}
+var attentionCategoryOrder = []string{"non-compliant", "invalid", "cross-environment", "health", "provisioning", "unknown", "stale", "unresolved", "out-of-range", "lifecycle", "undeclared", "golden-path", "readiness", "knowledge", "unowned", "cluster", "adoption", "vulnerability"}
 
 // AttentionCategoriesList returns the canonical display order of the triage
 // categories, worst first, as a fresh copy the caller may modify.
@@ -1582,7 +1654,9 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.crossEnvironmentAttention()...)
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
+	items = append(items, q.readinessAttention()...)
 	items = append(items, q.repositoryAttention()...)
+	items = append(items, q.vulnerabilityAttention()...)
 	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
 }
 
@@ -1594,11 +1668,11 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 	for _, rel := range q.observedOnly("") {
 		from, to := q.snap.Services[rel.FromService].Name, q.snap.Services[rel.ToService].Name
 		out = append(out, AttentionItem{
-			Entity: q.serviceRef(rel.FromService), Service: string(rel.FromService), Label: from + " calls " + to, NextAction: editContract(),
+			Entity: q.serviceRef(rel.FromService), Service: string(rel.FromService), Label: from + " calls " + to, NextAction: editContract(), Provider: new(q.serviceRef(rel.ToService)),
 			Severity: severityWarning, Code: string(finding.CodeDependencyUndeclared), Category: categoryUndeclared,
 			Summary:  "Runtime call with no declared dependency",
 			Reason:   "observed calls from " + from + " to " + to + ", and no contract revision of " + from + " declares " + to,
-			NextStep: "Declare " + to + " in " + from + "'s contract, or find out why " + from + " calls it",
+			NextStep: "Declare " + to + " in the contract of " + from + ", or find out why " + from + " calls it",
 		})
 	}
 	for _, c := range q.snap.UncontractedCallers {
@@ -1618,7 +1692,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 		if c.Ambiguous {
 			it.Summary = "Caller matches more than one service"
 			it.Reason = c.Caller + " matches more than one service, so Pacto cannot tell which one calls " + to
-			it.NextStep = "Make " + c.Caller + "'s name match one contracted service"
+			it.NextStep = "Make the name of " + c.Caller + " match one contracted service"
 		}
 		out = append(out, it)
 	}
@@ -1705,6 +1779,9 @@ func (q *Query) revisionAttention(r *ContractRevision) []AttentionItem {
 // dead pseudo-edge.
 func (q *Query) unresolvedAttention() []AttentionItem {
 	var out []AttentionItem
+	// Each revision of a service declares its dependencies again, so the same
+	// problem arrives once per revision that declares it: it is one item.
+	seen := map[[4]string]bool{}
 	for i := range q.snap.Relationships {
 		rel := q.snap.Relationships[i]
 		// Dependencies only: the unresolved and out-of-range attention judges dependencies.
@@ -1714,27 +1791,47 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		// A declared dependency's FromService always exists: it is the service
 		// whose revision declares the dependency.
 		svc := q.snap.Services[rel.FromService]
-		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning}
-		switch {
-		case rel.missing():
-			item.Code, item.Category = "UNRESOLVED_DEPENDENCY", categoryUnresolved
-			item.Summary = "Declared dependency is unresolved"
-			item.Reason = "the declared dependency " + rel.To + " is not resolved in the fleet"
-			item.NextStep = "Publish or resolve the dependency"
-		case rel.RangeStatus == RangeUnsatisfied:
-			versions := providerVersions(q.snap, rel)
-			sort.Strings(versions)
-			item.Code, item.Category = LimitationRangeUnsatisfied, categoryOutOfRange
-			item.Summary = "Dependency version is outside the accepted range"
-			item.Reason = svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", ")
-			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in " + svc.Name + "'s contract"
-			item.NextAction = editContract()
-		default:
+		code, reason, category, ok := q.dependencyProblem(rel, svc)
+		if !ok || seen[[4]string{string(rel.FromService), rel.To, code, reason}] {
 			continue
+		}
+		seen[[4]string{string(rel.FromService), rel.To, code, reason}] = true
+		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning,
+			Code: code, Category: category, Reason: reason}
+		if category == categoryOutOfRange {
+			item.Accepts, item.ProviderVersions = rel.Compatibility, providerVersions(q.snap, rel)
+			sort.Strings(item.ProviderVersions)
+			if p := q.snap.Services[rel.ToService]; p != nil {
+				ref := serviceEntityRef(p)
+				item.Provider = &ref
+			}
+		}
+		if category == categoryUnresolved {
+			item.Summary, item.NextStep = "Declared dependency is unresolved", "Publish or resolve the dependency"
+		} else {
+			item.Summary = "Dependency version is outside the accepted range"
+			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in the contract of " + svc.Name
+			item.NextAction = editContract()
 		}
 		out = append(out, item)
 	}
 	return out
+}
+
+// dependencyProblem is what the declared dependency rel of svc needs
+// attention for, shared by the attention items and the status strip: an
+// unresolved dependency, or a provider in the fleet outside the declared
+// range. ok is false when it needs none.
+func (q *Query) dependencyProblem(rel Relationship, svc *ServiceRecord) (code, reason, category string, ok bool) {
+	switch {
+	case rel.missing():
+		return "UNRESOLVED_DEPENDENCY", "the declared dependency " + rel.To + " is not resolved in the fleet", categoryUnresolved, true
+	case rel.RangeStatus == RangeUnsatisfied:
+		versions := providerVersions(q.snap, rel)
+		sort.Strings(versions)
+		return LimitationRangeUnsatisfied, svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", "), categoryOutOfRange, true
+	}
+	return "", "", "", false
 }
 
 // attentionMatches applies the filter's guards on one item's own fields. An
@@ -1742,10 +1839,11 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 // constrain the result; attentionServiceMatches asks the rest of the item's
 // service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
+	if !attentionNames(it, f.Kind, f.Key) {
+		return false
+	}
 	fields := [][2]string{
 		{f.Category, it.Category},
-		{f.Kind, string(it.Entity.Kind)},
-		{f.Key, it.Entity.Key},
 		{f.Service, it.Service},
 		{f.Source, it.Source},
 		{f.Severity, it.Severity},
@@ -1759,8 +1857,24 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
 }
 
-// attentionServiceMatches applies the filter's owner and business domain
-// guards to the service an item is about.
+// AttentionRef is an entity an attention item names beside its anchor.
+type AttentionRef struct {
+	Kind  EntityKind `json:"kind"`
+	Key   string     `json:"key"`
+	Label string     `json:"label"`
+}
+
+// attentionNames reports whether it is about the entity of kind and key (an
+// empty one matches anything): its anchor or one of the entities it also names.
+func attentionNames(it AttentionItem, kind, key string) bool {
+	if optEq(kind, string(it.Entity.Kind)) && optEq(key, it.Entity.Key) {
+		return true
+	}
+	return slices.ContainsFunc(it.Also, func(e AttentionRef) bool { return optEq(kind, string(e.Kind)) && optEq(key, e.Key) })
+}
+
+// attentionServiceMatches applies the filters an item answers through its service:
+// owner, owner key and business domain.
 func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
 	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
 		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&

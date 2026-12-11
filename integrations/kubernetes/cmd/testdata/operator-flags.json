@@ -111,6 +111,10 @@
     "",
     "With --dashboard-allow-anonymous, the comma-separated names the dashboard is reached on (its Ingress or HTTPRoute hosts); it answers no other Host beyond loopback, IP addresses and cluster-internal names."
   ],
+  "dashboard-audit-repositories": [
+    "",
+    "Comma-separated repositories (\u003cregistry\u003e/\u003cpath\u003e) the dashboard's Audit log reads beside its sources and the stats repository, such as block, settings and catalog repositories."
+  ],
   "dashboard-backstage-token-key": [
     "token",
     "Key of the reader token in that Secret."

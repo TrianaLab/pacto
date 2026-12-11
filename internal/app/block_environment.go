@@ -83,7 +83,7 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 	}
 	accepted := acceptedRevisions(snap)
 	in := delivery.EnvironmentInput{Name: c.Name, Declarations: delivery.Declarations(accepted, nil, c.Name), Now: time.Now()}
-	if gap := environmentGap(snap); gap != "" {
+	if gap := fleet.EnvironmentGap(snap); gap != "" {
 		in.CreatedWhy = "the fleet was read in part (" + gap + ")"
 	}
 	if len(in.Declarations) == 0 && in.CreatedWhy == "" && !reported(snap, c.Name) {

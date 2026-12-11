@@ -1,0 +1,302 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ViewMetrics from './ViewMetrics.svelte';
+import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
+import { auditQuery, windowOf } from '../../data/api/ops.ts';
+import { route } from '../../router.ts';
+import type { Route } from '../../router.ts';
+
+const at = (h: string) => { location.hash = h; return (route(h) as { route: Route }).route; };
+const bucket = (days: number, gates?: { clear: number; blocked: number; unverified: number }) => ({ since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', days, ...(gates ? { metrics: { changes: 1, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates } } : {}) });
+
+describe('ops helpers', () => {
+  it('labels buckets by week when any spans a week, else by day', () => {
+    expect(bucketLabels([bucket(6), bucket(7), bucket(7)] as never)).toEqual(['2w ago', '1w ago', 'This week']);
+    expect(bucketLabels([bucket(1), bucket(1)] as never)).toEqual(['1d ago', 'Today']);
+  });
+  it('reads the window, defaulting to 90 days', () => {
+    expect(windowOf('7')).toBe('7d');
+    expect(windowOf('x')).toBe('90d');
+  });
+  it('maps the address filters onto the audit API', () => {
+    const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
+    expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
+  });
+  it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1 h ago'));
+  it('names a data source event and links it to its source page', () => {
+    expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
+    expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
+    expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
+    expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX statement recorded', 'published', 'stored']);
+    expect(actGroup('vexAttached')).toBe('pub');
+    expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+    // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
+    expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);
+    expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay', subject: 'sha256:a' } as never)).toBeNull();
+    expect(audRetireOf({ kind: 'application/x-unheard', object: 'x' } as never)).toBeNull();
+    const ev = (digest: string, time: string, kind = 'application/vnd.pacto.evidence.v1+json') => ({ digest, time, kind, subject: 'sha256:s' }) as never;
+    expect((audSupersededBy(ev('sha256:1', '2026-12-01'), [ev('sha256:1', '2026-12-01'), ev('sha256:3', '2026-12-04'), ev('sha256:2', '2026-12-02'), ev('sha256:x', '2026-12-03', 'other')]) as unknown as { digest: string }).digest).toBe('sha256:2');
+    expect(audSupersededBy(ev('sha256:3', '2026-12-04'), [ev('sha256:1', '2026-12-01')])).toBeUndefined();
+    expect(audObjHref({ kind: 'application/vnd.pacto.settings.v1+yaml', object: 'pacto-settings', repository: 'pacto-settings' } as never)).toBe('#/settings');
+    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As');
+  });
+});
+
+describe('Metrics', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('says Metrics are unknown when the host reads no run records, with no figure', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, route: at('#/metrics') } });
+    flushSync();
+    expect(document.querySelector('.empty b')?.textContent).toBe('Metrics are unknown');
+    expect(document.querySelector('.kpis')).toBeNull();
+  });
+
+  it('reads Unknown, never 0, for a figure the answer leaves out', () => {
+    const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7, { clear: 2, blocked: 1, unverified: 0 }), bucket(7)], services: [], completeness: 'partial' };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
+    flushSync();
+    const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown']);
+    // the bucket without records draws no bar; the one with records links each verdict to its run records
+    expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked']);
+  });
+
+  it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    const t = document.querySelector('#app, body')!.textContent!;
+    expect(document.querySelector('.empty b')?.textContent).toBe('Cost is unknown');
+    expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)|arrives with/);
+    expect(document.querySelector('.kpis')).toBeNull();
+  });
+
+  // metrics-09: the lens draws the sources' spend, one group per currency, never one sum across currencies
+  it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
+    const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', window: '7d', total: 2, managed: 'unknown', completeness: 'complete',
+      items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
+      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
+      sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: cost as never, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    expect([...document.querySelectorAll('.cost-v [data-cur]')].map((x) => x.getAttribute('data-cur'))).toEqual(['EUR', 'USD']);
+    expect(document.querySelector('.cost-v [data-cur="EUR"]')?.textContent).toMatch(/EUR\s?500/);
+    expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
+    // idle is a share of everything the EUR source read: 100 of 600
+    expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
+    // the window is the person's to pick (7, 30 or 90 days, as the address holds it); Showing names the teams it reads
+    expect(document.body.textContent).toMatch(/Showing:/);
+    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days']);
+    expect(document.querySelector('.cost-cur .fa')?.textContent ?? document.body.textContent).toMatch(/last 7 days/);
+  });
+
+  // metrics-07, metrics-11, metrics-12, metrics-13
+  it('draws completeness as the share fully described, so the percent agrees with its fraction, plots now when no bucket has coverage, and scales the lead time axis past its slowest dot', () => {
+    const cov = { completeness: 'complete', services: 111, uncontracted: 0, snapshotAsOf: '2026-11-30T10:00:00Z', links: {}, match: { servicesMatched: 1, servicesExpectedOnly: 3, servicesObservedOnly: 0, servicesInsufficient: 0, dependenciesMatched: 0, dependenciesExpectedOnly: 0, dependenciesObservedOnly: 0, dependenciesInsufficient: 0 }, contracts: { judged: 111, fullyDescribed: 39, percentComplete: 75, services: 111, unknown: 0 } };
+    const env = (environment: string, p50: number, p90: number) => ({ environment, leadTime: { p50Seconds: p50, p90Seconds: p90 } });
+    const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(1), bucket(1)], services: [], completeness: 'complete', coverageNow: cov, totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: [env('prod', 13320, 13320)] } };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics?window=7') } });
+    flushSync();
+    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.s')?.textContent).toBe('39 of 111 fully described');
+    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.v')?.textContent).toBe('35%');
+    expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 35% to 35%');
+    const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
+    expect(parseFloat(dot.style.left)).toBeLessThan(90);
+    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);
+    // the Showing filter sits in the header row, as showMount places it
+    expect(document.querySelector('.ph .show-f')).not.toBeNull();
+    expect(document.querySelector('#show-row')).toBeNull();
+  });
+});
+
+describe('Run records', async () => {
+  const { default: ViewRuns } = await import('./ViewRuns.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('copies the image a publish shipped, else the artifact a promote moved to', () => {
+    const rec = (id: string, x: object) => ({ record: { id, kind: 'publish', service: 'web', version: '1.0.0', pactoVersion: '1', recordedAt: '2026-11-30T10:00:00Z', ...x } });
+    const runs = { asOf: '2026-11-30T10:00:00Z', total: 3, items: [rec('a', { images: ['ghcr.io/acme/web@sha256:aa'] }), rec('b', { kind: 'operation', to: 'sha256:bb' }), rec('c', {})] };
+    app = mount(ViewRuns, { target: document.body, props: { runs: runs as never, metric: 'leadTime', weekLabel: '', route: at('#/metrics/runs?metric=leadTime') } });
+    flushSync();
+    expect([...document.querySelectorAll('button.cpb')].map((b) => [b.getAttribute('aria-label'), b.previousElementSibling?.textContent])).toEqual([['Copy ghcr.io/acme/web@sha256:aa', 'image'], ['Copy sha256:bb', 'artifact']]);
+  });
+});
+
+describe('Audit log', async () => {
+  const { default: ViewAudit } = await import('./ViewAudit.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const ev = (o: Record<string, unknown>) => ({ time: '2026-11-29T16:00:00Z', registry: 'ghcr.io', repository: 'acme/a', kind: 'application/vnd.pacto.bundle.v1+tar', action: 'published', actor: 'ci', object: 'a', verdict: 'verified', digest: 'sha256:aa', tags: ['1.0.0'], ...o });
+  const page = (events: unknown[]) => ({ events, total: events.length, hidden: 0, completeness: 'partial', buckets: [], facets: { registries: [], kinds: [], actions: [], actors: [], objects: [], verdicts: [] }, registries: [{ registry: 'ghcr.io', state: 'read', events: 1 }, { registry: 'harbor.example', state: 'unknown', events: 0 }] });
+
+  it('says Unknown, not none, when every chosen registry is unreachable', () => {
+    app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
+    flushSync();
+    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
+  });
+
+  it('names an action in the filter and its chips as the rows name it, never by its id (M15l)', () => {
+    location.hash = '#/audit?act=vexAttached';
+    const w = { ...page([ev({ action: 'vexAttached', kind: 'application/vnd.openvex+json' })]), facets: { registries: [], kinds: [], actions: [{ value: 'vexAttached', count: 1 }], actors: [], objects: [], verdicts: [] } };
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?act=vexAttached') } });
+    flushSync();
+    const filt = document.querySelector('[data-lbx="af-act"]')!.textContent ?? '';
+    expect(filt).toContain('VEX statement recorded');
+    expect(filt).not.toContain('vexAttached');
+    expect(document.querySelector('.lbx-chips')!.textContent).toContain('action: VEX statement recorded');
+    location.hash = '';
+  });
+
+  it('draws a dangling referrer as a break in its chain, in words', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:bb', subject: 'sha256:gone', dangling: true, action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain') } });
+    flushSync();
+    expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
+    expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
+  });
+});
+
+describe('Data sources model', () => {
+  const src = (sources: unknown[], extra: Record<string, unknown> = {}) => ({ providers: { meta: { sources } }, sources: [], clusters: null, caps: null, ...extra }) as never;
+  it('groups snapshot sources by kind, an unreachable one Unknown, never connected', () => {
+    const K = srcModel(src([{ id: 'k8s-a', kind: 'kubernetes', status: 'available', lastSuccessfulSync: '2026-11-30T10:00:00Z' }, { id: 'edge', kind: 'observation', status: 'unavailable', error: { message: 'edge cluster unreachable' } }]));
+    const k8s = K.find((k) => k.id === 'k8s')!;
+    expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
+    expect(k8s.I[1].miss).toBe('edge cluster unreachable');
+    expect(k8s.I.map((x) => x.src)).toEqual(['k8s-a', 'edge']); // each opens its source page, where Edit and Disconnect are
+    expect(srcConnected(K)).toBe(1);
+  });
+  it('leaves a kind no read answers empty, OpenCost a kind to connect like any other', () => {
+    const K = srcModel(src([]));
+    expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
+    expect(K.find((k) => k.id === 'opencost')!.I).toEqual([]);
+    expect(srcConnected(K)).toBe(0);
+  });
+  it('says what an engine covers by cluster, keeping how Pacto detected it as the detail (catalog-26)', () => {
+    const caps = { installation: { provisioning: { engine: 'crossplane', source: 'detected crossplane row: crossplane-system crds=12', provenance: 'observed', asOf: '' } } };
+    const K = srcModel(src([], { providers: { meta: { sources: [] }, providers: [{ name: 'Crossplane', cluster: 'production', status: 'available' }] }, caps }));
+    const x = K.find((k) => k.id === 'crossplane')!.I[0];
+    expect(x.scope).toEqual(['cluster production']);
+    expect(x.why).toBe('detected crossplane row: crossplane-system crds=12');
+    expect(x.src).toBeUndefined(); // a detected engine is no source of the snapshot: no source page to open
+  });
+});
+
+describe('Source page', async () => {
+  const { default: ViewSource } = await import('./ViewSource.svelte');
+  const { sourceOf, connectCheck } = await import('./ops.ts');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
+  const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [s], limitations: [{ code: 'MESH_COVERAGE_PARTIAL', source: 'mesh-a', message: 'no sidecars' }, { code: 'OTHER', source: 'k8s', message: 'x' }] }, providers: [{ id: 'istio', source: 'mesh-a', name: 'Istio', status: 'available', evidence: '', usedFor: [] }] }, sources: [], clusters: null, caps: null } as never;
+
+  it('finds a source with its own limitations and detected systems only', () => {
+    const S = sourceOf(src, 'mesh-a')!;
+    expect(S.lims.map((l) => l.code)).toEqual(['MESH_COVERAGE_PARTIAL']);
+    expect(S.rows.map((r) => r.name)).toEqual(['Istio']);
+    expect(sourceOf(src, 'nope')).toBeNull();
+  });
+  it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', () => {
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    flushSync();
+    expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    // the one page header (frontend-13): the source's as-of (the snapshot's) and its Code, as on every detail page
+    expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
+    expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
+    expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
+    // an unreadable Audit log is unknown, never "no event"
+    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+  });
+  it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {
+    const { sourceEditHref } = await import('./ops.ts');
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    flushSync();
+    expect(document.querySelector('[data-srcedit]')?.getAttribute('href')).toBe('#/sources/connect?kind=k8s&step=2&name=mesh-a&edit=1');
+    expect(document.querySelector('[data-del="source:mesh-a"]')?.textContent).toBe('Disconnect');
+    expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
+    expect(sourceEditHref({ id: 'x', kind: 'unheard-of' })).toBe('');
+  });
+  it('edits and disconnects a child installation by its source block name, its endpoint read from the block (#600 M15l P3)', async () => {
+    const { sourceEditHref, sourceDel, sourceBlockName, sourceQueryOf } = await import('./ops.ts');
+    expect(sourceBlockName('pacto-installation:labs', 'pacto-installation')).toBe('labs');
+    expect(sourceBlockName('mesh-a', 'mesh')).toBe('mesh-a');
+    expect(sourceEditHref({ id: 'pacto-installation:labs', kind: 'pacto-installation' })).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(sourceDel('pacto-installation:labs', 'pacto-installation').change).toEqual({ kind: 'source', name: 'labs', action: 'delete' });
+    const q = new URLSearchParams('kind=pacto&step=2&name=labs&edit=1');
+    expect(sourceQueryOf('pacto', { type: 'pacto-installation', url: 'https://labs.example', token: { secretKeyRef: { name: 'fed', key: 'token' } } }, q)).toEqual({ ep: 'https://labs.example', secret: 'fed/token' });
+    expect(sourceQueryOf('cloud', { type: 'cloud-inventory', provider: 'aws', account: '1234' }, q)).toEqual({ ep: 'aws:1234' });
+    expect(sourceQueryOf('pacto', { url: 'https://labs.example' }, new URLSearchParams('ep=https://typed.example'))).toEqual({});
+    // a source with no pinned reference shows no endpoint, never its kind in its place
+    expect(srcModel({ providers: { meta: { sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable' }] } }, sources: [], clusters: null, caps: null } as never).find((k) => k.id === 'pacto')!.I[0].ep).toBe('');
+  });
+  it('refuses an endpoint Pacto cannot read with its code', () => {
+    expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('')?.code).toBe('ParameterRequired');
+    expect(connectCheck('https://argocd.example')).toBeNull();
+    expect(connectCheck('oci://ghcr.io/acme', 'ref')).toBeNull();
+    expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('aws:123456789012', 'account')).toBeNull();
+    expect(connectCheck('123456789012', 'account')?.code).toBe('ParameterOutOfRange');
+  });
+  it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
+    const { sourceDoc, sourceName } = await import('./ops.ts');
+    const q = (s: string) => new URLSearchParams(s);
+    expect(sourceDoc('argocd', q('ep=https://argocd.example&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', cluster: 'eu-prod', namespace: 'billing' });
+    expect(sourceDoc('opencost', q('ep=https://opencost.example&clusters=eu-prod&currency=XTS'))).toEqual({ type: 'cost', url: 'https://opencost.example', clusters: ['eu-prod'], currency: 'XTS' });
+    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&as=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
+    expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
+    expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
+    expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
+    expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
+    expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
+    expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
+    expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
+    expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
+    expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
+  });
+});
+
+describe('a child installation card', async () => {
+  const { default: SrcHub } = await import('./SrcHub.svelte');
+  const { default: FedSection } = await import('../home/FedSection.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable', revisionCount: 0, targetCount: 0, error: { message: 'no answer' } }] }, providers: [] }, sources: [], clusters: null, caps: null } as never;
+  it('fixes and disconnects the one card of a child installation by its source block, its endpoint never the kind (#600 M15l P3)', () => {
+    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/sources?focus=src:fed:labs') } });
+    flushSync();
+    const card = document.querySelector('.mt-card')!;
+    expect(card.querySelector('[data-fededit]')!.getAttribute('href')).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(card.querySelector('[data-del="source:pacto-installation:labs"]')!.textContent).toBe('Disconnect');
+    expect(card.textContent).not.toContain('endpoint');
+  });
+  it('links each child installation on Home to that card', () => {
+    app = mount(FedSection, { target: document.body, props: { map: { groups: [], match: { percent: 90 } } as never, name: 'hub', group: 'domain', kids: [{ name: 'labs', ok: false, total: 0, asOf: '', doms: [] }] } });
+    flushSync();
+    expect(document.querySelector('[data-fedcard="labs"]')!.getAttribute('href')).toBe('#/sources?focus=src%3Afed%3Alabs');
+  });
+});
+
+describe('ops paged list', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  it('follows the address: after Next, Previous is enabled and the range moves (a stale page kept page 1 buttons)', async () => {
+    const { default: PagedList } = await import('../../kit/PagedList.svelte');
+    const { createRawSnippet } = await import('svelte');
+    const { nav } = await import('../../ui.svelte.ts');
+    location.hash = '#/audit'; nav.hash = location.hash;
+    const row = createRawSnippet((n: () => number) => ({ render: () => `<li>${n()}</li>` }));
+    app = mount(PagedList, { target: document.body, props: { items: Array.from({ length: 120 }, (_, i) => i), row, key: 'ap', per: 50 } as never });
+    flushSync();
+    const prev = () => document.querySelector('[aria-label="Previous page"]') as HTMLButtonElement;
+    expect(prev().disabled).toBe(true);
+    location.hash = '#/audit?ap=2'; nav.hash = location.hash; flushSync();
+    expect(prev().disabled).toBe(false);
+    expect(document.querySelector('.pager span')?.textContent).toBe('51–100 of 120 items');
+  });
+});

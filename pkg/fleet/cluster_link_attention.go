@@ -61,8 +61,15 @@ func (q *Query) issuerDiffersItem(issuer string, clusters []ClusterRecord, model
 		names[i] = cmp.Or(c.Name, c.ID)
 	}
 	list := boundedNames(names)
+	anchor := clusterSourceRef(clusters[0])
+	var also []AttentionRef
+	for _, c := range clusters[1:] {
+		if r := clusterSourceRef(c); r.Key != anchor.Key && !slices.ContainsFunc(also, func(x AttentionRef) bool { return x.Key == r.Key }) {
+			also = append(also, AttentionRef{Kind: r.Kind, Key: r.Key, Label: cmp.Or(c.Name, c.ID)})
+		}
+	}
 	return AttentionItem{
-		Entity: clusterSourceRef(clusters[0]), Label: list, Severity: severityWarning,
+		Entity: anchor, Also: also, Label: list, Severity: severityWarning,
 		Code: CodeClusterIssuerDiffers, Category: categoryCluster,
 		Summary:  "Member clusters do not accept this hub's sign-in tokens, or this hub exchanges none for them",
 		Reason:   "the apiservers of " + list + " refuse tokens from " + issuer + ", or this hub exchanges none, so people signed in with it are read there only under an approved group mapping",

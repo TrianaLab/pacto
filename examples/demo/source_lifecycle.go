@@ -1,0 +1,245 @@
+package main
+
+import (
+	"context"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/Masterminds/semver/v3"
+
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// demoServicePlanner plans, for the tab's kernel, the next version of a
+// service the fleet shows that retires it, sets its lifecycle or drops a
+// dependency, drafted from its current revision as the app's planner
+// drafts it from the newest published one (block.LifecycleDraft). A
+// publish answers what a live host answers: a person publishes it from the
+// service's folder.
+type demoServicePlanner struct {
+	q     func() *fleet.Query
+	byRef map[string]*contract.Bundle
+}
+
+func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && c.Edit != nil && c.Edit.Vulnerability != nil {
+		return p.planException(c)
+	}
+	if c.Start != nil || !block.LifecycleChange(c) {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service; declare an inferred service from its page")
+	}
+	raw := p.current(c)
+	if raw == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to change")
+	}
+	return block.LifecycleDraft(raw, c, demoNow())
+}
+
+// current is the contract text of the current revision of the service c
+// names, nil when the tab holds none.
+func (p demoServicePlanner) current(c block.Change) []byte {
+	if b := p.bundle(c); b != nil {
+		return b.RawYAML
+	}
+	return nil
+}
+
+// bundle is the bundle of the current revision of the service c names,
+// nil when the tab holds none.
+func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
+	if p.q == nil {
+		return nil
+	}
+	key, ok := demoBlockKey(p.q(), c.Kind, c.Name)
+	rev := p.q().ProviderCurrentRevision(key)
+	if !ok || rev == nil {
+		return nil
+	}
+	return p.byRef[rev.ResolvedRef]
+}
+
+// bindingDraft is the next patch of the offering c names with the binding
+// paths c sets (block.OfferingEditPaths) written on its producers.yaml,
+// drafted from the fleet's current revision as the app's binding planner
+// drafts it from the newest published one.
+func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
+	b := p.bundle(c)
+	if b == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to bind")
+	}
+	files := adapterkit.FilesOf(b.FS)
+	v, err := semver.NewVersion(b.Contract.Service.Version)
+	if err == nil {
+		files[contractFile], err = producer.SetYAML(b.RawYAML, []string{"service", "version"}, v.IncPatch().String())
+	}
+	if err == nil {
+		files[producer.OfferingFile], err = producer.EditBinding(files[producer.OfferingFile], c.Edit.Set)
+	}
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
+	}
+	// ponytail: only the pin of each adapter is judged; the app also judges coverage and conformance, add both if the demo binds more
+	b2, err := producer.ParseBinding(files[producer.OfferingFile])
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
+	}
+	refs := b2.AdapterRefs()
+	if _, ok := refs["adapter"]; !ok {
+		refs["adapter"] = ""
+	}
+	for _, at := range slices.Sorted(maps.Keys(refs)) {
+		if !strings.Contains(refs[at], "@sha256:") {
+			return block.Plan{}, refusal.New(refusal.BlockRefNotPinned, "edit."+at, "the adapter at "+at+" names no digest: bind an adapter reference pinned to its digest")
+		}
+	}
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// editsBinding says c sets a path of an offering's binding rather than
+// its contract (a summary, an owner or a dropped dependency).
+func editsBinding(c block.Change) bool {
+	if c.Kind != block.KindOffering || !editsContract(c) {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if !slices.Contains(block.ContractEditPaths, k) && !strings.HasPrefix(k, "dependencies.") {
+			return true
+		}
+	}
+	return false
+}
+
+// filesDigest names a plan by every file it writes, in path order.
+func filesDigest(files map[string][]byte) string {
+	var all strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(files)) {
+		all.WriteString(k + "\n" + string(files[k]) + "\n")
+	}
+	return digestOf(all.String())
+}
+
+func (demoServicePlanner) Publish(ctx context.Context, p block.Plan, _ block.Approval) (block.Ref, error) {
+	if e := p.Change.Edit; p.Change.Start == nil && e != nil && e.Vulnerability != nil {
+		return publishException(ctx, p)
+	}
+	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
+}
+
+// demoUses is the tab's in-use reader: who uses a block in the fleet the
+// tab shows, as the app reads it from its own (fleet.BlockUses).
+func demoUses(q func() *fleet.Query) func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+	if q == nil {
+		return nil
+	}
+	return func(_ context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
+		if key, ok := demoServiceKey(q(), path.Base(r.Repo)); ok && kind == block.KindService {
+			domain, name := fleet.ParseServiceKey(key)
+			r.Repo = path.Join(domain, name)
+		}
+		return fleet.BlockUses(q().SnapshotForSerialization(), kind, r)
+	}
+}
+
+// demoServiceKey is the key of the contracted service the fleet q names
+// name, the first by key when two domains share it: the tab's services sit
+// in the default domain and one story domain, never under the registry a
+// change names. A catalog interface or adapter is no service: postgresql
+// names the offering, never the interface it implements.
+func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
+	return demoBlockKey(q, block.KindService, name)
+}
+
+// demoBlockKey is the key of the declared block of kind the fleet shows
+// under name: an interface or adapter is the service Build classified as
+// that kind, any other kind a service it did not.
+func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKey, bool) {
+	canonical := fleet.EntityKind("")
+	if kind == block.KindInterface || kind == block.KindAdapter {
+		canonical = fleet.EntityKind(kind)
+	}
+	var keys []fleet.ServiceKey
+	for k, s := range q.SnapshotForSerialization().Services {
+		if s.Name == name && !s.Inferred() && s.Canonical == canonical {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	if len(keys) == 0 {
+		return "", false
+	}
+	return keys[0], true
+}
+
+// demoContractEdits routes the next version of a published offering or
+// golden path that sets its summary or owner, or drops a dependency a golden
+// path bundles (edit paths, no start), to the
+// tab's lifecycle planner, as the app's planners do (editsContract), and
+// every other change of the kind to its own planner. Like the app it keeps
+// every other file the block holds in the tab's registry (an offering's
+// producers): only its contract changes.
+type demoContractEdits struct {
+	block.Planner
+	edits demoServicePlanner
+	held  producerBlocks
+}
+
+func editsContract(c block.Change) bool {
+	return c.Start == nil && c.Action == "" && c.Edit != nil && len(c.Edit.Set) > 0
+}
+
+func (p demoContractEdits) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	switch {
+	case editsBinding(c):
+		return p.edits.bindingDraft(c)
+	case !editsContract(c):
+		return p.Planner.Plan(ctx, c)
+	}
+	pl, err := p.edits.Plan(ctx, c)
+	if i := slices.IndexFunc(p.held, func(b block.Block) bool { return b.Kind == c.Kind && b.Name == c.Name }); err == nil && i >= 0 {
+		files := maps.Clone(p.held[i].Files)
+		maps.Copy(files, pl.Files)
+		pl.Files, pl.IntentDigest = files, filesDigest(files)
+	}
+	return pl, err
+}
+
+// demoCanonicalPlanner is the tab's planner of an interface or adapter
+// change that sets no edit path: a retire is its next version, as the
+// app's canonical planner drafts it; the tab imports nothing and copies no
+// catalog, so any other change names the start a live host plans it from.
+type demoCanonicalPlanner struct{ svc demoServicePlanner }
+
+func (p demoCanonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && c.Action == block.ActionRetire {
+		return p.svc.Plan(ctx, c)
+	}
+	return block.Plan{}, block.NoStart(c)
+}
+
+func (p demoCanonicalPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.Change.Start == nil && pl.Change.Action == block.ActionRetire {
+		return p.svc.Publish(ctx, pl, a)
+	}
+	return block.Ref{}, block.NoStart(pl.Change)
+}
+
+// demoBindingNoPublish is why the tab publishes no binding it planned.
+const demoBindingNoPublish = "the demo publishes an offering binding only with a person's signature, and nobody signs in the demo"
+
+func (p demoContractEdits) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	if editsBinding(pl.Change) {
+		return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoBindingNoPublish)
+	}
+	if editsContract(pl.Change) {
+		return p.edits.Publish(ctx, pl, a)
+	}
+	return p.Planner.Publish(ctx, pl, a)
+}

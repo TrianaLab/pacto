@@ -19,6 +19,38 @@
       "maxLength": 253,
       "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
       "description": "a cluster member of this installation, by name (an inventory ref, never an endpoint)"
+    },
+    "token": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secretKeyRef"
+      ],
+      "description": "a read-only token for the member's API, read from a Secret; absent, the member is read by its own identity (federated, no key); a token value is never written here",
+      "properties": {
+        "secretKeyRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "key"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[-._a-zA-Z0-9]+$"
+            }
+          }
+        }
+      }
     }
   }
 }

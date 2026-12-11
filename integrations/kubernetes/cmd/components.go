@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -187,6 +188,7 @@ func (w *wiring) addDashboard() error {
 		Index:                 dashboardIndex(o.dashboardIndex, w.inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
+		AuditRepositories:     o.dashboardAuditRepos,
 		ExternalCatalog:       o.dashboardExternalCatalog,
 		FingerprintsConfigMap: o.dashboardFingerprints,
 		OwnerPolicyConfigMap:  o.dashboardOwnerPolicy,
@@ -204,7 +206,8 @@ func (w *wiring) addDashboard() error {
 		dashCfg.DetectedConfigMap = w.detector.Name
 	}
 	dashCfg.Auth.ExtraScopes = o.dashboardExtraScopes
-	if err := dashCfg.Validate(); err != nil {
+	// Arguments run left to right: the checkpoints are set before Validate.
+	if err := errors.Join(dashboardCheckpoints(w.mgr, o, w.namespace, &dashCfg), dashCfg.Validate()); err != nil {
 		return fmt.Errorf("invalid dashboard configuration: %w", err)
 	}
 	if err := w.mgr.Add(&dashboard.Reconciler{

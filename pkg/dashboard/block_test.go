@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,8 +76,8 @@ func testBlock(t *testing.T, repo string) block.Block {
 		t.Fatal(err)
 	}
 	return block.Block{Ref: block.Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:d"}, Kind: block.KindOffering, Name: "pg", Params: doc,
-		Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns"}},
-		Suite: []contract.Check{{Name: "smoke"}}, Files: map[string][]byte{"pacto.yaml": []byte("service: pg\n"), "docs/setup/aws.md": []byte("steps")}}
+		Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
+		Suite: []contract.Check{{Name: "smoke"}}, Files: map[string][]byte{"pacto.yaml": []byte("service: pg\n"), "docs/setup/aws.md": []byte("steps"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n")}}
 }
 
 const seenRef = "oci://reg.io/acme/seen:1.0.0@sha256:d"
@@ -167,6 +169,21 @@ func TestBlockGetRoute(t *testing.T) {
 	expectStatus(t, base+"/api/block/get?detail=setup&provider=gcp&ref="+url.QueryEscape(seenRef), http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/hidden:1.0.0@sha256:d"), http.StatusNotFound)
 	expectStatus(t, blockHost(t, false)+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/gone:1.0.0@sha256:d"), http.StatusNotFound)
+}
+
+// TestSetupSameTextAsCli (setupSameTextAsCli, C0 F18): the setup steps the
+// dashboard serves are the kernel's one loader's, the same steps, agent
+// prompt and post-setup readiness pacto block get --setup prints.
+func TestSetupSameTextAsCli(t *testing.T) {
+	want, err := block.Setup(testBlock(t, "reg.io/acme/seen"), "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got BlockDetail
+	getJSON(t, blockHost(t, true)+"/api/block/get?detail=setup&provider=aws&ref="+url.QueryEscape(seenRef), http.StatusOK, &got)
+	if got.Provider != want.Provider || got.Steps != want.Steps || got.AgentPrompt != want.AgentPrompt || !slices.Equal(got.Readiness, want.Readiness) || want.AgentPrompt == "" || len(want.Readiness) != 1 {
+		t.Fatalf("dashboard setup = %+v, CLI setup = %+v", got, want)
+	}
 }
 
 // TestBlockGetNarrowsItsDetail: detail schema answers one page of fields,
@@ -617,9 +634,7 @@ func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
 
 // TestBlockSettingsReads: the settings kind's own input schema is read
 // with no registry, even on a shared dashboard; the settings history
-// carries each declaration's values; a settings plan says the keys it
-// changes, those a person changes and who owns the release; the
-// capabilities let only a local dashboard with block writes edit settings.
+// carries each declaration's values.
 func TestBlockSettingsReads(t *testing.T) {
 	var d BlockDetail
 	getJSON(t, blockHost(t, true)+"/api/block/get?ref=settings&detail=input_schema", http.StatusOK, &d)
@@ -633,6 +648,24 @@ func TestBlockSettingsReads(t *testing.T) {
 	if len(l.Blocks) != 1 || l.Blocks[0].Values["logLevel"] != "debug" {
 		t.Fatalf("history = %+v", l)
 	}
+	access := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/pacto-agent-access", Version: "ro-1", Digest: "sha256:a"}, Kind: block.KindAgentAccess,
+		Files: map[string][]byte{"agent-access.yaml": []byte("identities: [agent:claude]\n")}}}}
+	getJSON(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: access})})+"/api/block/list?kind=agent-access", http.StatusOK, &l)
+	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["identities"], []any{"agent:claude"}) {
+		t.Fatalf("agent access = %+v", l)
+	}
+	pmap := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/pacto-ladders", Version: "platform-map-1", Digest: "sha256:l"}, Kind: block.KindLadder,
+		Files: map[string][]byte{"ladder.yaml": []byte("environments: [{name: prod, offerings: [postgresql]}]\nladders: []\n")}}}}
+	getJSON(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: pmap})})+"/api/block/list?kind=ladder", http.StatusOK, &l)
+	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["environments"], []any{map[string]any{"name": "prod", "offerings": []any{"postgresql"}}}) {
+		t.Fatalf("platform map = %+v", l)
+	}
+}
+
+// TestBlockSettingsPlan: a settings plan says the keys it changes, those a
+// person changes and who owns the release; the capabilities let only a local
+// dashboard with block writes edit settings.
+func TestBlockSettingsPlan(t *testing.T) {
 	w := &fakeBlockWriter{}
 	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
 	var p BlockPlan
@@ -648,7 +681,16 @@ func TestBlockSettingsReads(t *testing.T) {
 	if c := capabilitiesOf(t, o).Body; !c.Blocks || c.SettingsWrite {
 		t.Fatalf("a shared dashboard edits settings: %+v", c)
 	}
+	o.BlockWrites = settingsFake{w}
+	if c := capabilitiesOf(t, o).Body; !c.SettingsWrite {
+		t.Fatalf("a writer that writes settings for this caller: %+v", c)
+	}
 }
+
+// settingsFake writes settings for every caller (SettingsWriter).
+type settingsFake struct{ *fakeBlockWriter }
+
+func (settingsFake) WritesSettings(*http.Request) bool { return true }
 
 // refusingWriter plans every change as two refusals.
 type refusingWriter struct{ fakeBlockWriter }
@@ -706,5 +748,18 @@ func TestOpenAPIBlockPlanRefusal(t *testing.T) {
 		if props[f] == nil {
 			t.Errorf("DeliveryError has no %s", f)
 		}
+	}
+}
+
+// TestReadSetupNamesProvidersFirst: asked for no provider the detail names
+// the providers alone; a provider the index lists whose steps cannot be
+// read is the kernel's refusal.
+func TestReadSetupNamesProvidersFirst(t *testing.T) {
+	var out BlockDetail
+	if err := readSetup(block.Block{}, []string{"aws"}, "", &out); err != nil || len(out.Setup) != 1 || out.Steps != "" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := readSetup(block.Block{Name: "pg"}, []string{"aws"}, "aws", &out); err == nil || !strings.Contains(err.Error(), "ships no setup steps for aws") {
+		t.Fatal(err)
 	}
 }

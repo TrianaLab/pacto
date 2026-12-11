@@ -1,0 +1,10 @@
+# The adapters postgresql binds: cloudnativepg 1.0.0 in every environment
+# that does not override it, cloudnativepg 1.0.1 on trial in test and
+# Amazon RDS in prod, with its network.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql-cloudnativepg@sha256:6f7bf72ccf4ac49bce34510f94493d799548b908c3027f5983c46cc6aa06fdcf
+adapters:
+  test:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql-cloudnativepg@sha256:23c11826fc96ded2c5c76a884d3f47fcb6a6a37cd22384ae340f145479d4f704
+  prod:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql-aws-rds@sha256:3a9d5f2d51b38b8888cd4f262dcc508c2e3c395f3d897de4cad27a52c172e9cd
+    values: {region: eu-west-1, subnetGroup: shop-db, securityGroups: [sg-0a1b2c3d]}

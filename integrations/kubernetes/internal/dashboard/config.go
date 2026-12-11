@@ -84,6 +84,18 @@ type Config struct {
 	// offering published under it; Repositories are still read.
 	Repositories []string
 
+	// AuditRepositories are the repositories the dashboard's Audit log reads
+	// beside its sources and the stats repository: block, settings and catalog
+	// repositories it never reads as contracts (PACTO_DASHBOARD_AUDIT_REPOSITORIES).
+	AuditRepositories []string
+
+	// AuditCheckpoints is the repository the dashboard's Audit log index
+	// keeps its signed checkpoints in (PACTO_DASHBOARD_AUDIT_CHECKPOINTS),
+	// signed with the key in the AuditCheckpointKeySecret Secret, mounted
+	// read-only. Both or neither.
+	AuditCheckpoints         string
+	AuditCheckpointKeySecret string
+
 	// ExternalCatalog is the organization external catalog the dashboard
 	// merges over Pacto's default, as oci://REPOSITORY@sha256:DIGEST. Empty
 	// uses only the default catalog.
@@ -278,11 +290,8 @@ func (c Config) Validate() error {
 	if c.Namespace == "" {
 		return fmt.Errorf("dashboard namespace must be set (defaults to operator namespace)")
 	}
-	// Reject "latest" tag
-	if component.HasLatestTag(c.Image) {
-		return fmt.Errorf("dashboard image must not use 'latest' tag: %s", c.Image)
-	}
-	if err := c.Resources.Validate("dashboard"); err != nil {
+	// the image pinned to a version and the resource overrides, as every managed workload checks them
+	if err := (component.Workload{Name: "dashboard", Image: c.Image, Resources: c.Resources}).Validate(); err != nil {
 		return err
 	}
 	if a := c.Auth; a.IssuerURL != "" && (a.ClientID == "" || a.RedirectURL == "") {

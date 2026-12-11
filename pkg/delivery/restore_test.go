@@ -126,9 +126,40 @@ func TestRestoreRefusedBeforeGates(t *testing.T) {
 		}
 	}
 	in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{})
-	in.Spec.Params.Restore.Configuration = ""
+	in.Spec.Params.Restore = nil
 	if p := planOf(in); p.Predicted != PredictRejected || !strings.HasPrefix(p.Conflicts[0], "NoRestore") {
-		t.Errorf("no configuration: plan = %+v", p)
+		t.Errorf("no restore: plan = %+v", p)
+	}
+}
+
+// TestRestoreNamesNoConfiguration: a restore that names no configuration
+// restores the one whose offering keeps a backup; with none, it is refused.
+func TestRestoreNamesNoConfiguration(t *testing.T) {
+	in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.Spec.Params.Restore.Configuration = ""
+	p := planOf(in)
+	if v := verdictOf(t, p, GateRestore); v.Result != Pass || p.Provision == nil || p.Provision.Changes[0].Configuration != "database" {
+		t.Fatalf("restore = %+v, plan %+v", v, p.Provision)
+	}
+	in = restoreIn(pgSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.Spec.Params.Restore.Configuration = ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.RestoreNotAllowed) {
+		t.Fatalf("no backup kept: restore = %+v", v)
+	}
+	// two configurations keep a backup: the person names one
+	in = restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	cache := offeringRef(c3, pgRestoreSchema, true)
+	cache.Name = "cache"
+	in.To = consumer(c2, "", offeringRef(c3, pgRestoreSchema, true), cache)
+	in.Running, in.Spec.Params.To, in.Spec.Params.Restore.Configuration = in.To.ContractRef, in.To.ContractRef, ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.ParameterRequired) {
+		t.Fatalf("several kept: restore = %+v", v)
+	}
+	// a To Pacto cannot read cannot say which configuration keeps one
+	in = restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+	in.To, in.Spec.Params.Restore.Configuration = Revision{ContractRef: in.To.ContractRef, Err: "registry down"}, ""
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Unknown {
+		t.Fatalf("unread: restore = %+v", v)
 	}
 }
 

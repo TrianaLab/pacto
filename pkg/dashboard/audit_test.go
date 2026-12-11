@@ -1,0 +1,212 @@
+package dashboard
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+)
+
+// auditRegistry lists every manifest of a path by tag (the tag schema).
+type auditRegistry map[string]map[string]ociindex.Descriptor
+
+func (f auditRegistry) Tags(_ context.Context, path string, fn func([]string) error) error {
+	var names []string
+	for t := range f[path] {
+		names = append(names, t)
+	}
+	return fn(names)
+}
+
+func (f auditRegistry) Manifest(_ context.Context, path, ref string) (ociindex.Descriptor, error) {
+	return f[path][ref], nil
+}
+
+func (auditRegistry) Referrers(context.Context, string, string, func([]ociindex.Descriptor) error) error {
+	return ociindex.ErrReferrersUnsupported
+}
+
+func auditDesc(d, action, object string, at time.Time) ociindex.Descriptor {
+	return ociindex.Descriptor{Digest: "sha256:" + strings.Repeat(d, 64), ArtifactType: "application/vnd.pacto.bundle.v1",
+		Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: "ci", ociindex.AnnObject: object, ociindex.AnnCreated: at.Format(time.RFC3339)}}
+}
+
+func auditReader(t *testing.T) *auditlog.Reader {
+	t.Helper()
+	reg := auditRegistry{"ghcr.io/acme/svc": {
+		"orders-1":  auditDesc("a", "published", "orders", ago(30)),
+		"billing-1": auditDesc("b", "published", "billing", ago(20)),
+		"offering":  auditDesc("c", "published", "postgresql", ago(10)),
+	}}
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return statsNowAt }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/svc"); err != nil {
+		t.Fatal(err)
+	}
+	return &auditlog.Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}
+}
+
+func auditPage(t *testing.T, opts Options, query string) auditlog.Page {
+	t.Helper()
+	code, raw := fetch(t, statsServer(t, opts), "/api/audit"+query)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/audit%s = %d: %s", query, code, raw)
+	}
+	var p auditlog.Page
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestAuditNotServedWithoutAnIndex(t *testing.T) {
+	srv := statsServer(t, Options{})
+	for _, p := range []string{"/api/audit", "/api/audit/export"} {
+		if code, _ := fetch(t, srv, p); code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", p, code)
+		}
+	}
+	code, raw := fetch(t, srv, "/api/capabilities")
+	if code != http.StatusOK || !strings.Contains(raw, `"auditLog":false`) {
+		t.Fatalf("capabilities = %d %s", code, raw)
+	}
+}
+
+// TestAuditCapabilityAndRoute pins what a CI comment's Audit log link needs:
+// capabilities.auditLog and the #/audit route in the UI's view registry.
+func TestAuditCapabilityAndRoute(t *testing.T) {
+	code, raw := fetch(t, statsServer(t, Options{Audit: auditReader(t)}), "/api/capabilities")
+	if code != http.StatusOK || !strings.Contains(raw, `"auditLog":true`) {
+		t.Fatalf("capabilities = %d %s", code, raw)
+	}
+	views, err := os.ReadFile("frontend/views.yaml")
+	if err != nil || !strings.Contains(string(views), "view: audit\n    url: '#/audit'") {
+		t.Fatalf("views.yaml routes the Audit log elsewhere (%v)", err)
+	}
+}
+
+func TestAuditFiltersPagesAndCounts(t *testing.T) {
+	opts := Options{Audit: auditReader(t)}
+	p := auditPage(t, opts, "?object=orders,postgresql&limit=1")
+	if p.Total != 2 || len(p.Events) != 1 || p.Events[0].Object != "postgresql" || p.Next == "" || p.Completeness != auditlog.Complete {
+		t.Fatalf("page = %+v", p)
+	}
+	p = auditPage(t, opts, "?since="+ago(25).Format(time.RFC3339)+"&until="+ago(5).Format(time.RFC3339))
+	if p.Total != 2 || len(p.Buckets) == 0 {
+		t.Fatalf("time page = %+v", p)
+	}
+	for _, q := range []string{"?since=yesterday", "?until=never", "?cursor=!!"} {
+		if code, _ := fetch(t, statsServer(t, opts), "/api/audit"+q); code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s = %d, want 422", q, code)
+		}
+	}
+}
+
+func TestAuditRestrictedViewerSeesNoHiddenService(t *testing.T) {
+	q := statsFleetQuery(t, false)
+	// A restricted viewer sees the services in their view; billing and the
+	// platform's own postgresql offering are counted in hidden, never named.
+	p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q), View: shopView}, "")
+	if p.Hidden != 2 || p.Total != 1 || strings.Contains(mustJSON(t, p), "billing") || strings.Contains(mustJSON(t, p), "postgresql") {
+		t.Fatalf("restricted page = %+v", p)
+	}
+	// A view that hides no service reads the platform's objects too.
+	whole := func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }
+	if p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q), View: whole}, ""); p.Hidden != 0 || p.Total != 3 {
+		t.Fatalf("whole-view page = %+v", p)
+	}
+	if p := auditPage(t, Options{Audit: auditReader(t), Fleet: fleetOf(q)}, ""); p.Hidden != 0 || p.Total != 3 {
+		t.Fatalf("local page = %+v", p)
+	}
+	broken := func(context.Context) (*fleet.Query, error) { return nil, errors.New("down") }
+	for _, path := range []string{"/api/audit", "/api/audit/export"} {
+		if code, _ := fetch(t, statsServer(t, Options{Audit: auditReader(t), Fleet: broken, View: shopView}), path); code != http.StatusServiceUnavailable {
+			t.Fatalf("%s with no snapshot = %d, want 503", path, code)
+		}
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestAuditExportIsExactlyTheFilters(t *testing.T) {
+	srv := statsServer(t, Options{Audit: auditReader(t)})
+	for format, ct := range map[string]string{"ndjson": "application/x-ndjson", "csv": "text/csv; charset=utf-8"} {
+		resp, err := http.Get(srv.URL + "/api/audit/export?format=" + format + "&object=orders,billing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+		_ = resp.Body.Close()
+		events, err := auditlog.ReadExport(&b)
+		if err != nil || resp.Header.Get("Content-Type") != ct || resp.Header.Get("X-Pacto-Rows") != "2" || len(events) != 2 {
+			t.Fatalf("%s export = %s %s %d events %v", format, resp.Header.Get("Content-Type"), resp.Header.Get("X-Pacto-Rows"), len(events), err)
+		}
+	}
+	if code, _ := fetch(t, srv, "/api/audit/export?since=x"); code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad since = %d", code)
+	}
+}
+
+func TestAuditExportRefusesPastTheCap(t *testing.T) {
+	reg := auditRegistry{"r.io/x": {}}
+	for i := range auditlog.MaxExport + 1 {
+		d := auditDesc("a", "published", "o", ago(1))
+		d.Digest = fmt.Sprintf("sha256:%064d", i)
+		reg["r.io/x"][strconv.Itoa(i)] = d
+	}
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return statsNowAt }})
+	if err := ix.Sync(t.Context(), "r.io/x"); err != nil {
+		t.Fatal(err)
+	}
+	code, raw := fetch(t, statsServer(t, Options{Audit: &auditlog.Reader{Index: ix, Paths: []string{"r.io/x"}}}), "/api/audit/export")
+	if code != http.StatusUnprocessableEntity || !strings.Contains(raw, "narrow") {
+		t.Fatalf("export past the cap = %d %s", code, raw)
+	}
+}
+
+func TestAuditVerifyAgain(t *testing.T) {
+	check := func(_ context.Context, e auditlog.Event) (bool, string, error) {
+		switch e.Digest {
+		case "gone":
+			return false, "", nil
+		case "down":
+			return false, "", errors.New("timeout")
+		}
+		return true, auditlog.VerdictVerified, nil
+	}
+	srv := statsServer(t, Options{Audit: auditReader(t), AuditCheck: check})
+	for digest, want := range map[string]string{"held": `"held":true`, "gone": "no longer", "down": `"verdict":"unknown"`} {
+		body := `{"registry":"r.io","repository":"x","digest":"` + digest + `","verdict":"verified"}`
+		resp, err := http.Post(srv.URL+"/api/audit/verify", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(b.String(), want) {
+			t.Fatalf("verify %s = %d %s, want %s", digest, resp.StatusCode, b.String(), want)
+		}
+	}
+	if code, _ := fetch(t, statsServer(t, Options{Audit: auditReader(t)}), "/api/audit/verify"); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+		t.Fatalf("verify without a checker = %d", code)
+	}
+}

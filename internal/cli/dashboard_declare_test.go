@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
@@ -831,4 +832,18 @@ func TestOwnViewRefusesForeignBaseline(t *testing.T) {
 	expect(t, r != nil && r.Code == "NotAllowed" && strings.Contains(r.Message, "another workload named invoices"), "refusal %+v", r)
 	p.Baseline.From.InferredFrom = fleet.K8sCaller("", "billing", "Deployment", "invoices")
 	expect(t, ownView(p, w, nil) == nil, "its own baseline refused")
+}
+
+// TestDeclareProposedFieldsAndWithdraw: the owner and domain a catalog
+// reports are proposed with where they came from, the plan lists the
+// fields it declares, and this host withdraws no draft.
+func TestDeclareProposedFieldsAndWithdraw(t *testing.T) {
+	w := dashboard.DeclareWorkload{Owner: &fleet.InferredFact{Value: "payments", Source: "backstage", Where: "component:default/ledger"}}
+	got := proposedFields(w)
+	expect(t, len(got) == 1 && got[0] == app.ProposedField{Field: "service.owner", Value: "payments", Source: "backstage component:default/ledger"}, "proposed %+v", got)
+	v := planView(&app.DeclarePlan{Fields: []app.DeclaredField{{Field: "service.owner", Value: "payments", Source: "backstage", Accepted: true}}}, nil)
+	expect(t, len(v.Fields) == 1 && v.Fields[0].Accepted, "fields %+v", v.Fields)
+	h := newDeclareHost(t, true, true)
+	out, err := h.d.Accept(h.req(), wl, dashboard.DeclareAcceptInput{Mode: "withdraw"})
+	expect(t, err == nil && out.Refusal != nil && out.Refusal.Code == refusal.NotAllowed, "withdraw %+v %v", out, err)
 }

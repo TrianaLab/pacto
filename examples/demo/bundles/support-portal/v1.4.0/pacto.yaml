@@ -1,0 +1,26 @@
+pactoVersion: '2.4'
+service:
+  name: support-portal
+  version: 1.4.0
+  owner:
+    team: support-team
+    contacts:
+    - type: email
+      value: support-team@acme.io
+      purpose: ownership
+dependencies:
+- name: payments-api
+  ref: oci://ghcr.io/trianalab/pacto/payments-api
+  required: true
+  compatibility: '^4.1'
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+metadata:
+  tier: domain
+  criticality: medium
+  summary: Lets support agents look up payments and refund them

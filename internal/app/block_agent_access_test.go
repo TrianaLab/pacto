@@ -72,6 +72,15 @@ func TestAgentAccessPlanBindsToolsAndNamespaces(t *testing.T) {
 	}
 }
 
+// TestAgentAccessRevokePlansForAPerson: nothing uses a grant, so revoking
+// one plans (the empty grant, which grants nothing) and a person decides it.
+func TestAgentAccessRevokePlansForAPerson(t *testing.T) {
+	p, err := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), block.Change{Kind: block.KindAgentAccess, Name: "authoring", Action: block.ActionDelete})
+	if err != nil || len(p.Refusals) > 0 || p.IntentDigest == "" || !slices.Contains(p.NeedsPerson, refusal.DestructiveNeedsPerson) {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
 // TestAgentNarrowsAloneAndWaitsForAPersonToWiden: a person publishes the
 // first grant; an agent then publishes a narrowing alone, and a rollback
 // to the wider grant (its values planned again) needs a person; a grant
@@ -129,5 +138,71 @@ func TestAgentAccessPublishOverAMovedGrant(t *testing.T) {
 	}
 	if p, _ := (agentAccessPlanner{documentPlanner{block.KindAgentAccess}, e.svc}).Plan(ctx, block.Change{Edit: &block.Edit{Values: map[string]any{"tools": []any{}}}}); len(p.Refusals) == 0 {
 		t.Fatal("an invalid grant was planned")
+	}
+}
+
+// TestAgentAccessRevokePerName: revoking one identity or namespace plans
+// the grant without it and publishes that narrowing; a name the grant does
+// not hold is NotFound; revoking the grant itself plans the empty grant.
+func TestAgentAccessRevokePerName(t *testing.T) {
+	e := newSettingsEnv(t)
+	two := grant([]any{"pacto_fleet_get"}, []any{"payments", "shop"}, map[string]any{"identities": []any{"agent@acme", "bot@acme"}})
+	if _, _, err := e.publishGrant(t, e.person, block.Approval{}, two); err != nil {
+		t.Fatal(err)
+	}
+	k, ctx := e.svc.BlockKernel(), WithBlockCaller(t.Context(), e.person)
+	revoke := func(name string) (block.Plan, error) {
+		return k.PlanChange(ctx, block.Change{Kind: block.KindAgentAccess, Name: name, Registry: e.registry, Action: block.ActionDelete})
+	}
+	p, err := revoke("bot@acme")
+	if err != nil || !strings.Contains(string(p.Declarations), "agent@acme") || strings.Contains(string(p.Declarations), "bot@acme") || !strings.Contains(string(p.Declarations), "shop") {
+		t.Fatalf("revoke one identity: %s %v", p.Declarations, err)
+	}
+	if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version != "agent-access-2" {
+		t.Fatalf("publish: %+v %v", r, err)
+	}
+	if p, err = revoke("shop"); err != nil || strings.Contains(string(p.Declarations), "shop") || !strings.Contains(string(p.Declarations), "payments") {
+		t.Fatalf("revoke one namespace: %s %v", p.Declarations, err)
+	}
+	if _, err := revoke("nobody@acme"); codeOf(err) != refusal.NotFound {
+		t.Fatalf("a name the grant does not hold: %v", err)
+	}
+	if p, err = revoke("agent-access"); err != nil || len(p.Declarations) != 0 {
+		t.Fatalf("revoke the whole grant: %s %v", p.Declarations, err)
+	}
+}
+
+// TestAgentAccessRevokeEdges: revoking the grant's last identity revokes
+// the grant; a grant that cannot be read leaves what revoking leaves
+// unknown, whether the plan or the publish reads it.
+func TestAgentAccessRevokeEdges(t *testing.T) {
+	e := newSettingsEnv(t)
+	if _, _, err := e.publishGrant(t, e.person, block.Approval{}, grant([]any{"pacto_fleet_get"}, []any{"payments"}, nil)); err != nil {
+		t.Fatal(err)
+	}
+	p := agentAccessPlanner{documentPlanner{block.KindAgentAccess}, e.svc}
+	if left, err := p.revoked(t.Context(), block.Change{Name: "agent@acme", Registry: e.registry}); left != nil || err != nil {
+		t.Fatalf("the last identity: %v %v", left, err)
+	}
+	k, ctx := e.svc.BlockKernel(), WithBlockCaller(t.Context(), e.person)
+	del := block.Change{Kind: block.KindAgentAccess, Name: "payments", Registry: e.registry, Action: block.ActionDelete}
+	calls := 0
+	e.svc.sys.refusalRepo = func(path string) (*remote.Repository, error) { calls++; return anonRepo(path) }
+	plan, err := k.PlanChange(ctx, del)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads, n := calls, 0
+	e.svc.sys.refusalRepo = func(path string) (*remote.Repository, error) {
+		if n++; n > reads {
+			return nil, errors.New("no credentials")
+		}
+		return anonRepo(path)
+	}
+	if _, err := k.Publish(ctx, plan, block.Approval{}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("publish over an unreadable grant: %v", err)
+	}
+	if _, err := p.revoked(t.Context(), block.Change{Name: "payments", Registry: e.registry}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("plan over an unreadable grant: %v", err)
 	}
 }

@@ -36,7 +36,9 @@ type capabilitiesOutput struct {
 		Delivery bool           `json:"delivery" doc:"The delivery views and actions are served"`
 		Auth     capabilityAuth `json:"auth" doc:"What this caller's Kubernetes permissions leave out of the fleet views"`
 		MiraURL  string         `json:"miraURL,omitempty" doc:"Mira's address, to link health-check citations and open a service in Mira"`
+		Portal   *Portal        `json:"portal,omitempty" doc:"The organization's portal each entity page links to; absent when none is configured"`
 		Stats    bool           `json:"stats" doc:"The Metrics page has a stats repository to read"`
+		AuditLog bool           `json:"auditLog" doc:"The Audit log is served, at the dashboard route #/audit"`
 		Declare  bool           `json:"declare" doc:"This caller can plan declaring an inferred service: the host declares and knows who the caller is"`
 		// DeclareTemplate is Declare for a golden path a catalog holds.
 		DeclareTemplate bool `json:"declareTemplate" doc:"This caller may accept a golden path a catalog holds: on a shared host, update pactos in the installation namespace"`
@@ -107,13 +109,15 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 		}
 	}
 	out.Body.MiraURL = s.opts.MiraURL
+	out.Body.Portal = s.opts.Portal
 	out.Body.Stats = s.opts.Stats != nil
+	out.Body.AuditLog = s.opts.Audit != nil
 	// A sign-in link session is refused by every declare route.
 	out.Body.Declare = s.opts.Declare != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)
 	out.Body.CreateService = s.opts.CreateService != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.PortalCreateURL = s.opts.PortalCreateURL
-	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(a.Mode)
+	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(ctx, a.Mode)
 	out.Body.Installation = q.Installation(in)
 	return out, nil
 }
@@ -121,10 +125,21 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 // blockCapabilities is whether the block routes are served and whether the
 // caller may plan and publish the installation's settings here: a local
 // dashboard with block writes (a shared one plans a block only from a
-// subject in the viewer's view).
-func (s *Server) blockCapabilities(mode string) (blocks, settingsWrite bool) {
+// subject in the viewer's view), unless the writer says itself whether
+// this caller writes settings (SettingsWriter).
+func (s *Server) blockCapabilities(ctx context.Context, mode string) (blocks, settingsWrite bool) {
 	blocks = s.opts.Blocks != nil
+	if w, ok := s.opts.BlockWrites.(SettingsWriter); ok && blocks {
+		return blocks, w.WritesSettings(requestFrom(ctx))
+	}
 	return blocks, blocks && s.opts.BlockWrites != nil && mode == "local"
+}
+
+// SettingsWriter is a BlockWriter that plans and publishes the
+// installation's settings with no subject for the callers it names, so the
+// Settings page edits for them on any dashboard.
+type SettingsWriter interface {
+	WritesSettings(r *http.Request) bool
 }
 
 // installationInput is what this dashboard knows for capabilities.installation:
@@ -181,7 +196,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 			"answer should use the product endpoints under /api/fleet/product, every one of which " +
 			"is paged and reports what it left out.",
 		Tags: []string{"Fleet"},
-	}, s.fleetSnapshot)
+	}, fleetGet(s, s.fleetSnapshot))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-search",
@@ -191,7 +206,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Description: "Searches logical services with bounded, deterministically ordered results. " +
 			"Every answer reports its as-of time and completeness.",
 		Tags: []string{"Fleet"},
-	}, s.fleetSearch)
+	}, fleetGet(s, s.fleetSearch))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-service-detail",
@@ -202,7 +217,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 			"dependents. Keyed by the domain-qualified ServiceKey (query param) for bounded lazy detail " +
 			"loading, so the whole snapshot need not be shipped to open a service.",
 		Tags: []string{"Fleet"},
-	}, s.fleetServiceDetail)
+	}, fleetGet(s, s.fleetServiceDetail))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-target-detail",
@@ -212,7 +227,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Description: "Returns one operational target and its exact linked contract revision. Keyed by " +
 			"the TargetKey (query param) for bounded lazy detail loading.",
 		Tags: []string{"Fleet"},
-	}, s.fleetTargetDetail)
+	}, fleetGet(s, s.fleetTargetDetail))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-graph",
@@ -221,7 +236,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Summary:     "Traverse the operational graph",
 		Description: "Traverses fleet dependencies or dependents from a service (cycle-safe).",
 		Tags:        []string{"Fleet"},
-	}, s.fleetGraph)
+	}, fleetGet(s, s.fleetGraph))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-status",
@@ -230,7 +245,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Summary:     "Fleet attention report",
 		Description: "Reports services and targets needing attention across every category.",
 		Tags:        []string{"Fleet"},
-	}, s.fleetStatus)
+	}, fleetGet(s, s.fleetStatus))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-cost",
@@ -240,7 +255,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Description: "Actual spend by service, owner, offering or environment as the cost sources read it, as pacto fleet cost and " +
 			"pacto_fleet_cost answer. Each amount carries its currency and is never added to another currency's. Read-only.",
 		Tags: []string{"Fleet"},
-	}, s.fleetCost)
+	}, fleetGet(s, s.fleetCost))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-federation",
@@ -261,7 +276,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Description: "The child installations this one reads, installation > domain > service, as pacto_fleet_status answers them: " +
 			"each with its asOf and completeness, an unread child listed with its error; one child's services paged. Read-only.",
 		Tags: []string{"Fleet"},
-	}, s.fleetInstallations)
+	}, fleetGet(s, s.fleetInstallations))
 
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-providers",
@@ -270,22 +285,14 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Summary:     "Detected providers",
 		Description: "Lists what Pacto detected in each source: the evidence, what it uses each for and its status. Read-only.",
 		Tags:        []string{"Fleet"},
-	}, s.fleetProviders)
+	}, fleetGet(s, s.fleetProviders))
 }
 
-type fleetSnapshotOutput struct {
-	Body *fleet.FleetSnapshot
-}
-
-func (s *Server) fleetSnapshot(ctx context.Context, _ *struct{}) (*fleetSnapshotOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetSnapshot(_ context.Context, q *fleet.Query, _ *struct{}) (*fleet.FleetSnapshot, error) {
 	// No defensive copy: the response is marshalled straight to the wire and never
 	// retained, so Snapshot()'s marshal-and-unmarshal round trip would double the
 	// work and the garbage of the largest response this server serves.
-	return &fleetSnapshotOutput{Body: q.SnapshotForSerialization()}, nil
+	return q.SnapshotForSerialization(), nil
 }
 
 type fleetSearchInput struct {
@@ -300,15 +307,7 @@ type fleetSearchInput struct {
 	Offset      int    `query:"offset"`
 }
 
-type fleetSearchOutput struct {
-	Body *fleet.SearchResult
-}
-
-func (s *Server) fleetSearch(ctx context.Context, in *fleetSearchInput) (*fleetSearchOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetSearch(_ context.Context, q *fleet.Query, in *fleetSearchInput) (*fleet.SearchResult, error) {
 	res, err := q.Search(fleet.SearchFilter{
 		Text: in.Text, Owner: in.Owner, Scope: in.Scope, Status: in.Status,
 		Source: in.Source, Template: in.Template, Declaration: in.Declaration, Limit: in.Limit, Offset: in.Offset,
@@ -316,7 +315,7 @@ func (s *Server) fleetSearch(ctx context.Context, in *fleetSearchInput) (*fleetS
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("invalid fleet search filter", err)
 	}
-	return &fleetSearchOutput{Body: res}, nil
+	return res, nil
 }
 
 type fleetServiceDetailInput struct {
@@ -325,15 +324,7 @@ type fleetServiceDetailInput struct {
 	ErrorBudget bool `query:"errorBudget" doc:"Also read, as you, the error budget the delivery promoter last read on each Stage of the service (errorBudgets)"`
 }
 
-type fleetServiceDetailOutput struct {
-	Body *fleet.ServiceView
-}
-
-func (s *Server) fleetServiceDetail(ctx context.Context, in *fleetServiceDetailInput) (*fleetServiceDetailOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetServiceDetail(ctx context.Context, q *fleet.Query, in *fleetServiceDetailInput) (*fleet.ServiceView, error) {
 	view, err := q.GetService(in.Key)
 	if err != nil {
 		return nil, fleetLookupError(err)
@@ -342,27 +333,19 @@ func (s *Server) fleetServiceDetail(ctx context.Context, in *fleetServiceDetailI
 		b := s.stageErrorBudgets(ctx, view.Service.Key)
 		view.ErrorBudgets = &b
 	}
-	return &fleetServiceDetailOutput{Body: view}, nil
+	return view, nil
 }
 
 type fleetTargetDetailInput struct {
 	Key string `query:"key" required:"true" doc:"TargetKey (or a unique target name)"`
 }
 
-type fleetTargetDetailOutput struct {
-	Body *fleet.TargetView
-}
-
-func (s *Server) fleetTargetDetail(ctx context.Context, in *fleetTargetDetailInput) (*fleetTargetDetailOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetTargetDetail(_ context.Context, q *fleet.Query, in *fleetTargetDetailInput) (*fleet.TargetView, error) {
 	view, err := q.GetTarget(in.Key)
 	if err != nil {
 		return nil, fleetLookupError(err)
 	}
-	return &fleetTargetDetailOutput{Body: view}, nil
+	return view, nil
 }
 
 // fleetLookupError maps a by-key lookup error to HTTP: absent → 404; a 3-part
@@ -424,15 +407,7 @@ type fleetGraphInput struct {
 	MaxNodes int `query:"maxNodes"`
 }
 
-type fleetGraphOutput struct {
-	Body *fleet.GraphResult
-}
-
-func (s *Server) fleetGraph(ctx context.Context, in *fleetGraphInput) (*fleetGraphOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetGraph(_ context.Context, q *fleet.Query, in *fleetGraphInput) (*fleet.GraphResult, error) {
 	res, err := q.Graph(fleet.GraphQuery{
 		Service: in.Name, Revision: fleet.RevisionKey(in.Revision), Target: in.Target,
 		Direction: fleet.Direction(in.Direction), Transitive: in.Transitive, MaxDepth: in.MaxDepth,
@@ -448,42 +423,24 @@ func (s *Server) fleetGraph(ctx context.Context, in *fleetGraphInput) (*fleetGra
 		}
 		return nil, huma.Error422UnprocessableEntity("invalid fleet graph query", err)
 	}
-	return &fleetGraphOutput{Body: res}, nil
+	return res, nil
 }
 
-type fleetStatusOutput struct {
-	Body *fleet.StatusResult
-}
-
-func (s *Server) fleetStatus(ctx context.Context, _ *struct{}) (*fleetStatusOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &fleetStatusOutput{Body: q.Status(fleet.StatusQuery{NeedsAttention: true})}, nil
-}
-
-type fleetProvidersOutput struct {
-	Body *fleet.ProvidersResult
+func (s *Server) fleetStatus(_ context.Context, q *fleet.Query, _ *struct{}) (*fleet.StatusResult, error) {
+	return q.Status(fleet.StatusQuery{NeedsAttention: true}), nil
 }
 
 type fleetCostInput struct {
-	By     string `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
-	Limit  int    `query:"limit"`
-	Offset int    `query:"offset"`
+	By     string   `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
+	Window string   `query:"window" enum:"7d,30d,90d" doc:"The window the spend was read over (default 7d); figures of two windows are never added"`
+	Owner  []string `query:"owner" doc:"Only the spend of services these teams own; spend that names no service is then left out"`
+	Limit  int      `query:"limit"`
+	Offset int      `query:"offset"`
 }
 
-type fleetCostOutput struct {
-	Body *fleet.CostResult
-}
-
-func (s *Server) fleetCost(ctx context.Context, in *fleetCostInput) (*fleetCostOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, _ := q.Cost(fleet.CostQuery{By: in.By, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
-	return &fleetCostOutput{Body: res}, nil
+func (s *Server) fleetCost(_ context.Context, q *fleet.Query, in *fleetCostInput) (*fleet.CostResult, error) {
+	res, _ := q.Cost(fleet.CostQuery{By: in.By, Window: in.Window, Owners: in.Owner, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
+	return res, nil
 }
 
 type fleetFederationInput struct {
@@ -521,28 +478,16 @@ type fleetInstallationsInput struct {
 	Offset       int    `query:"offset"`
 }
 
-type fleetInstallationsOutput struct {
-	Body *fleet.InstallationsResult
-}
-
-func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsInput) (*fleetInstallationsOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) fleetInstallations(_ context.Context, q *fleet.Query, in *fleetInstallationsInput) (*fleet.InstallationsResult, error) {
 	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
 	if err != nil {
 		return nil, fleetRefusal(err)
 	}
-	return &fleetInstallationsOutput{Body: res}, nil
+	return res, nil
 }
 
-func (s *Server) fleetProviders(ctx context.Context, _ *struct{}) (*fleetProvidersOutput, error) {
-	q, err := s.fleetQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &fleetProvidersOutput{Body: q.Providers()}, nil
+func (s *Server) fleetProviders(_ context.Context, q *fleet.Query, _ *struct{}) (*fleet.ProvidersResult, error) {
+	return q.Providers(), nil
 }
 
 // registerImpactOperation registers the read-only impact endpoint when a provider

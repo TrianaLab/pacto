@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/logging"
 )
 
 // Page caps.
@@ -161,7 +163,8 @@ func (c *cursor) before(e *Entry) bool {
 func unknown(r *repo) string {
 	switch {
 	case r.err != nil:
-		return r.err.Error()
+		// a transport error names the URL it dialled, credentials included: the reason keeps the place, never the secret
+		return logging.RedactURLs(r.err.Error())
 	case !r.synced:
 		return "never synced"
 	case len(r.pending) > 0:

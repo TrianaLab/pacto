@@ -42,6 +42,7 @@ jobs:
       kind_delivery: ${{ steps.select.outputs.kind_delivery }}
       vitest_related: ${{ steps.select.outputs.vitest_related }}
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
+      dashboard_journeys: ${{ steps.select.outputs.dashboard_journeys }}
       engine: ${{ steps.filter.outputs.engine }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
@@ -50,6 +51,7 @@ jobs:
       delivery: ${{ steps.filter.outputs.delivery }}
       delivery_ui: ${{ steps.filter.outputs.delivery_ui }}
       perf: ${{ steps.filter.outputs.perf }}
+      compose_live: ${{ steps.filter.outputs.compose_live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -365,6 +367,10 @@ jobs:
               # server.go wires the approval guard the journeys run against.
               - 'pkg/dashboard/server.go'
               - 'examples/story/**'
+              # delivery-demo.sh publishes the organization export-fleet writes.
+              - 'examples/demo/main_host.go'
+              - 'examples/demo/source_org.go'
+              - 'examples/demo/orgfleet/**'
               # delivery-demo.sh sources lib.sh, delivery-identity.sh and
               # delivery-lib.sh, and delivery-demo.yml runs it through kind-run.sh.
               - 'tests/acceptance/kind/lib.sh'
@@ -386,6 +392,10 @@ jobs:
             # perf-envtest measures the dashboard's delivery and fleet views and
             # the promoter against a real apiserver, so it runs for changes to
             # them, to the operator and to the harness (tests/perf/README.md).
+            # The browser checks the Compose leg runs against its live demo: their own filter, so a frontend
+            # change never starts every kind leg (the e2e filter holds no frontend path).
+            compose_live:
+              - 'pkg/dashboard/frontend/e2e-live/**'
             perf:
               - 'pkg/dashboard/**'
               - 'pkg/delivery/**'
@@ -427,7 +437,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.engine_shards != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Above the slowest package's 40-minute -race timeout (ci.mk) plus setup.
+    timeout-minutes: 60
     env:
       GO_AFFECTED: ${{ needs.changes.outputs.go_root }}
     strategy:
@@ -479,26 +490,26 @@ jobs:
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - run: make ci-dashboard
 
-  # Browser-level acceptance for the redesigned Operational Graph + Impact UI:
-  # build the WASM dashboard demo and drive it in a real (headless Chromium)
-  # browser with Playwright. No cluster required.
+  # Browser-level acceptance over the built WASM demo, driven in real Chromium and
+  # WebKit with Playwright, for what the detector suite and the functional checks do
+  # not cover: the CSP, WebKit, the vulnerability evidence, the offline export and
+  # scale. No cluster required.
   #
-  # Sharded by weight: the layout matrix is most of the browser minutes, so
-  # it gets their own leg on 6 shards and the rest of the suite runs on 3
-  # (PW_LEG in playwright.config.ts; the legs partition the suite, so every spec
-  # runs once). Sharding the whole suite by test count left slow layout tests
-  # bunched on a few shards. Each shard builds the demo once and runs its
-  # Playwright slice; the engine smoke runs in rest shard 1 only (see
-  # test-browser in the Makefile). The `required` aggregate sees one
-  # dashboard-e2e result that is failure if any shard fails.
-  # The shards come from .github/ci-selection-dashboard.json: all nine, or the layout
-  # matrix and the specs of the routes the change touches (matrix.specs,
-  # PW_SPECS); shared UI code runs all nine.
+  # Two legs (PW_LEG in playwright.config.ts; they partition the suite, so every
+  # spec runs once): the cardinality stress harness (stress.spec.ts: every use-case
+  # route at x1, x10, x100 and x1000, and the fleet map at 400 and 3000 services)
+  # runs alone in the scale leg on 4 shards, where its time budgets are asserted,
+  # and the rest of the suite on 2. Each shard builds the demo once and runs its
+  # Playwright slice; the engine smoke runs in rest shard 1 only (see test-browser
+  # in the Makefile). The `required` aggregate sees one dashboard-e2e result that
+  # is failure if any shard fails. The shards come from
+  # .github/ci-selection-dashboard.json: all six, or the specs of the routes the
+  # change touches (matrix.specs, PW_SPECS); shared UI code runs all six.
   dashboard-e2e:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90 # the x1000 stress shard boots the story grown to 5000 services
     strategy:
       fail-fast: false
       matrix:
@@ -516,7 +527,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Deterministic browser acceptance over the built WASM demo
-        timeout-minutes: 35
+        timeout-minutes: 80
         env:
           PW_SPECS: ${{ matrix.specs }}
         run: make test-browser PW_LEG=${{ matrix.leg }} PW_SHARD=${{ matrix.shard }}/${{ matrix.of }}
@@ -532,11 +543,93 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The pre-release gate for the full SPEC 23 layout matrix. It runs on the
+  # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
+  # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
+  # compared with controls-baseline.json) on 18 shards (on 16, the heaviest ran past the 35 minutes on a loaded runner), the journey
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
+  # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
+  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 6 (on four, two
+  # ran their heaviest jobs side by side past the step's budget). The journeys run the use cases the change can alter
+  # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
+  # every journey). The `required` aggregate needs it.
+  dashboard-functional:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: gate, shard: 1, of: 1 }
+          - { leg: crawl, shard: 1, of: 18 }
+          - { leg: crawl, shard: 2, of: 18 }
+          - { leg: crawl, shard: 3, of: 18 }
+          - { leg: crawl, shard: 4, of: 18 }
+          - { leg: crawl, shard: 5, of: 18 }
+          - { leg: crawl, shard: 6, of: 18 }
+          - { leg: crawl, shard: 7, of: 18 }
+          - { leg: crawl, shard: 8, of: 18 }
+          - { leg: crawl, shard: 9, of: 18 }
+          - { leg: crawl, shard: 10, of: 18 }
+          - { leg: crawl, shard: 11, of: 18 }
+          - { leg: crawl, shard: 12, of: 18 }
+          - { leg: crawl, shard: 13, of: 18 }
+          - { leg: crawl, shard: 14, of: 18 }
+          - { leg: crawl, shard: 15, of: 18 }
+          - { leg: crawl, shard: 16, of: 18 }
+          - { leg: crawl, shard: 17, of: 18 }
+          - { leg: crawl, shard: 18, of: 18 }
+          - { leg: journeys, shard: 1, of: 2 }
+          - { leg: journeys, shard: 2, of: 2 }
+          - { leg: detectors, shard: 1, of: 6 }
+          - { leg: detectors, shard: 2, of: 6 }
+          - { leg: detectors, shard: 3, of: 6 }
+          - { leg: detectors, shard: 4, of: 6 }
+          - { leg: detectors, shard: 5, of: 6 }
+          - { leg: detectors, shard: 6, of: 6 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Functional checks over the built WASM demo
+        if: matrix.leg != 'detectors'
+        timeout-minutes: 35
+        env:
+          FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Detector suite over the built WASM demo
+        if: matrix.leg == 'detectors'
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+        run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Upload crawl report and traces
+        if: failure()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The pre-release gate for the full resolution pass of the detector suite. It runs on the
   # changesets Version PR only: merging that PR cuts the release, so `required`
-  # holds the release until the full matrix is green. Every other pull request
-  # skips it (skipped does not fail `required`) and keeps the SPEC 24.6 subset in
-  # dashboard-e2e; the same workflow also runs nightly on main.
+  # holds the release until the full pass is green. Every other pull request
+  # skips it (skipped does not fail `required`) and keeps the FAST tier in
+  # dashboard-functional; the same workflow also runs nightly on main.
   layout-full:
     if: startsWith(github.head_ref, 'changeset-release/')
     uses: ./.github/workflows/layout-full.yml
@@ -885,12 +978,12 @@ jobs:
   # it: the demo application is published to a local registry with `docker compose
   # publish` and then executed straight out of it BY DIGEST. Nothing on the
   # execution path reads the repository — not even a compose file — which is the
-  # claim, so it is the test. Same `e2e` filter as the kind shards: the heavy
+  # claim, so it is the test. The `e2e` filter of the kind shards, plus its own live browser checks: the heavy
   # verticals run for anything that can change what they prove, plus the nightly
   # schedule + manual dispatch.
   ci-e2e-compose:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.compose_live == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -1132,6 +1225,9 @@ jobs:
       # now the demo engine smoke, which is the check whose absence let a fixture
       # rename turn main red.
       - dashboard-e2e
+      # The functional checks of every dashboard feature (#600): the use-case gate, the crawler, the journeys and
+      # the detector suite.
+      - dashboard-functional
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full

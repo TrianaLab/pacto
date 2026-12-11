@@ -53,6 +53,12 @@ func (inv blockInventory) Touched(ctx context.Context, q block.ListQuery) (block
 	}
 	var objs []block.TouchedObject
 	gaps := []string{compositesUnlisted}
+	// every object read here lives on the cluster this Pacto reads, named by its id so a surface counts it on that
+	// cluster's node; an id that cannot be read leaves the objects unnamed, never placed on another cluster
+	uid := ""
+	if ns, err := dyn.Resource(gvrNamespaces).Get(ctx, "kube-system", metav1.GetOptions{}); err == nil {
+		uid = string(ns.GetUID())
+	}
 	seen := map[string]bool{}
 	for _, gvr := range touchedResources {
 		for _, sel := range touchedSelectors {
@@ -74,6 +80,7 @@ func (inv blockInventory) Touched(ctx context.Context, q block.ListQuery) (block
 					continue
 				}
 				seen[key] = true
+				t.Cluster = uid
 				objs = append(objs, t)
 			}
 		}

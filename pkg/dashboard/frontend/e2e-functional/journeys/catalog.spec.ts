@@ -1,0 +1,89 @@
+// Interfaces and adapters, agent drafts, error budgets and waves (#600 M15a; use-cases.yaml UC-INTERFACES,
+// UC-AGENT-DRAFTS, UC-SERVICE). The demo's postgresql 17.1.0 implements the catalog's postgresql interface and binds
+// cloudnativepg 1.0.0 by default (conformant), cloudnativepg 1.0.1 in test (not conformant) and awsRds in prod (unknown).
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, api, unknownEntity, opensDialog } from './lib';
+
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+
+test.describe('UC-INTERFACES', () => {
+  test('[UC-INTERFACES] happy: the catalog groups offerings by interface, an interface lists its bindings with each conformance state and Change adapter plans a binding', async ({ page }) => {
+    await open(page, '#/offerings');
+    await expect(view(page).locator('.off-grp').first(), 'offerings are grouped by their interface').toContainText('database · relational');
+    await expect(view(page).locator('.off-impl').first()).toContainText('implements postgresql');
+    await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
+    await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
+    await open(page, '#/interfaces/postgresql');
+    const b = view(page).locator('[data-bindings]');
+    await expect(b, 'each binding says whether its adapter conforms').toContainText('not conformant');
+    await expect(b).toContainText('conformance unknown');
+    await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
+    await open(page, '#/offerings/postgresql');
+    const impl = view(page).locator('#off-impl');
+    await expect(impl).toContainText('Implements postgresql');
+    await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
+    await impl.locator('[data-bind-edit="test"]').click();
+    await dialog(page).locator('[data-bind-plan]').click();
+    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('planned it with no refusal');
+    await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
+  });
+  test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
+    await open(page, '#/services/postgresql/changes');
+    const port = view(page).locator('#chg-port');
+    await expect(port.locator(':scope > summary'), 'the changes page folds the portability of a rebind').toContainText('Portability');
+    await expect(port.locator(':scope > summary')).toContainText(/\d+ rebinds? · \d+ consumer lines?/);
+  });
+  test('[UC-INTERFACES] edge: an unknown interface is said so; an adapter opens by its adapter key; a filter nothing matches offers to clear it', async ({ page }) => {
+    await unknownEntity(page, '#/interfaces/no-such-interface-e2e');
+    await open(page, '#/adapters/cloudnativepg');
+    await expect(view(page).locator('h1')).toHaveText('postgresql-cloudnativepg');
+    await expect(view(page).locator('[data-bindings]')).toContainText('not conformant');
+    await open(page, '#/offerings?fam=graph');
+    await expect(view(page)).toContainText('No offering implements graph');
+    const r = await api(page, 'POST', '/api/block/plan', { kind: 'offering', name: 'postgresql', edit: { adapter: '' } });
+    expect(r.status === 200 && !(r.body?.refusals ?? []).length, 'an empty default adapter is never planned silently: ' + JSON.stringify(r.body).slice(0, 200)).toBe(false);
+  });
+});
+
+test.describe('UC-AGENT-DRAFTS', () => {
+  test('[UC-AGENT-DRAFTS] happy: an agent draft waits in Needs you and Review and publish plans it for the person', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const pub = view(page).locator('[data-act^="draft-publish:"]').first();
+    await expect(view(page), 'the draft names who planned it').toContainText("an agent's draft to review");
+    await expect(view(page).locator('[data-act^="draft-withdraw:"]').first(), 'and a person may withdraw it').toBeVisible();
+    await pub.click();
+    await expect(dialog(page), 'the person sees the plan before signing').toContainText(/plan|sign|publish/i);
+  });
+  test('[UC-AGENT-DRAFTS] edge: a draft that does not exist cannot be published or withdrawn', async ({ page }) => {
+    await open(page, '#/delivery');
+    const p = await api(page, 'POST', '/api/block/drafts/plan', { id: 'no-such-draft-e2e' });
+    expect(p.status, JSON.stringify(p.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+    const w = await api(page, 'POST', '/api/block/drafts/withdraw', { id: 'no-such-draft-e2e' });
+    expect(w.status, JSON.stringify(w.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe('UC-SERVICE error budgets', () => {
+  test('[UC-SERVICE] happy: a service page shows each Stage\'s error budget, and a Stage no source answered reads Unknown', async ({ page }) => {
+    await open(page, '#/services/carrier-gateway');
+    await expect(view(page).locator('.svc-budget'), 'the budget the promoter read').toContainText(/% left|overspent/);
+    await open(page, '#/services/shipping-rates');
+    await expect(view(page).locator('.svc-budget'), 'unknown, never a pass').toContainText('Unknown');
+  });
+});
+
+test.describe('UC-PROMOTE waves and error budget', () => {
+  // The demo's waves and budget Stages (shipping-rates, carrier-gateway) belong to logistics-team, so the map draws their
+  // gates for the whole fleet; Delivery's Now page shows the reader's team, payments, whose ladders run neither gate.
+  test('[UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule', async ({ page }) => {
+    await open(page, '#/delivery/stages');
+    for (const [name, rule] of [['Gate into prod: waves', 'waves, each verified before the next'], ['Gate into prod: budget', 'of the error budget remains']]) {
+      // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
+      const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+      if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click(); // one fold holds both
+      const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
+      await expect(d, `${name} names its rule`).toContainText(rule);
+      await d.getByRole('button', { name: 'Close' }).click();
+    }
+  });
+});

@@ -301,9 +301,18 @@ func TestSummaryCounts(t *testing.T) {
 		VEX:        VEXCounts{NotAffected: 1, UnderInvestigation: 1, Affected: 1, Fixed: 1},
 		Exceptions: 1, LastScan: now.Add(-2 * time.Hour), Scanner: "grype 0.84.0",
 		Status: SecurityScanned, Untrusted: 2,
+		// the open ones, most severe first (unknown just below critical), as the first image that reports each names it
+		Findings: []OpenFinding{{ID: "CVE-2026-0002", Package: "lodash", Version: "4.17.20", Severity: SeverityCritical, FixedIn: "4.17.21"}, {ID: "CVE-2026-0005", Severity: SeverityUnknown},
+			{ID: "CVE-2026-0001", Package: "openssl", Version: "3.0.7", Severity: SeverityHigh, FixedIn: "3.0.8"}, {ID: "CVE-2026-0006", Severity: SeverityHigh}, {ID: "CVE-2026-0003", Severity: SeverityMedium}, {ID: "CVE-2026-0004", Severity: SeverityLow}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	// an SBOM attached to the image names where it is; the bundle's own sbom/ file names nothing
+	attached := inv(openssl)
+	attached.Digest = "sha256:5b0m"
+	if s := Summarize(one(Image{Repository: "ghcr.io/acme/pay", Inventories: []Item[Inventory]{attached}}), opts, nil); s.SBOMRef != "oci://ghcr.io/acme/pay@sha256:5b0m" {
+		t.Errorf("attached SBOM ref = %q", s.SBOMRef)
 	}
 	if s := Summarize(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), opts, nil); s.Status != SecurityUnknown || s.Reason != ReasonNotScanned || s.Packages != 1 {
 		t.Errorf("unscanned summary = %+v", s)
@@ -313,6 +322,22 @@ func TestSummaryCounts(t *testing.T) {
 	}
 	if s := Summarize(Evidence{Err: "eof"}, opts, nil); s.Status != SecurityUnknown || s.Reason != ReasonEvidenceUnreadable {
 		t.Errorf("unreadable summary = %+v", s)
+	}
+	// OpenFindings names what Summarize counts open, each once.
+	open := OpenFindings(Evidence{Images: []Image{a, b}}, opts, ex)
+	if len(open) != len(want.Findings) {
+		t.Errorf("open findings = %+v", open)
+	}
+	if OpenFindings(Evidence{NoImage: true}, opts, nil) != nil || OpenFindings(one(Image{Inventories: []Item[Inventory]{inv(openssl)}}), opts, nil) != nil {
+		t.Error("no image or no scan has open findings")
+	}
+	// Findings are bounded; every one still counts.
+	var many []Finding
+	for i := range MaxSummaryFindings + 1 {
+		many = append(many, Finding{ID: fmt.Sprintf("CVE-2026-%04d", i), Severity: SeverityLow})
+	}
+	if s := Summarize(one(gateImage(many...)), opts, nil); len(s.Findings) != MaxSummaryFindings || s.Open.Low != MaxSummaryFindings+1 {
+		t.Errorf("bounded summary: %d findings, %d low", len(s.Findings), s.Open.Low)
 	}
 }
 
@@ -362,8 +387,8 @@ func TestDecideExceptionCovers(t *testing.T) {
 	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour)}}); d.Result != ResultFail {
 		t.Errorf("draft exception covered: %+v", d)
 	}
-	v := eval(e, vid("CVE-2026-0001"), Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice"})
-	if v.Status != StatusAffected || v.CoveredBy != CoveredByException {
+	v := eval(e, vid("CVE-2026-0001"), Exception{ID: "cve-2026-0001", Until: now.Add(time.Hour), Signer: "alice", Reason: "r"})
+	if v.Status != StatusAffected || v.CoveredBy != CoveredByException || v.Exception == nil || v.Exception.Signer != "alice" || v.Exception.Reason != "r" {
 		t.Errorf("excepted verdict = %+v", v)
 	}
 }

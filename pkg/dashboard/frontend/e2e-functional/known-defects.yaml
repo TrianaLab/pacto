@@ -1,0 +1,212 @@
+# Known-open product defects the M12b checks find on feat/600-dashboard (#600). Each entry points at a row of
+# DEFECTS.md by id. A crawler failure that matches an entry prints XFAIL and does not fail the run; when the defect is
+# fixed the run prints FIXED? and the entry is deleted. Journey specs reference the same ids through known() in
+# journeys/lib.ts, which turns green by itself when the fix lands.
+#   crawler[]    defect: a DEFECTS.md row, or spec: the use case whose journeys assert the control when the crawler cannot
+#; match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw.
+#                One entry per missing control or behaviour (a coarse finding is split into its D-nn.k rows).
+#                A spec: entry must also name asserts: '<literal>', a literal its use case's journeys contain (gate.mjs);
+#                a row from D-105 on names its blind-audit finding as finding: <area>-<n>.
+#   asymmetry[]  match: a regex over an asym.mjs line "<route> <missing|copy|effect|extra> <key>"; defect: a DEFECTS.md
+#                row, or spec: the use case whose journeys assert that control. asym.mjs fails on an asymmetry neither covers.
+#   console[]    defect + finding; match: a regex over a journey's page or console error.
+#   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
+#                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
+crawler:
+  # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
+  # Stage holds its own (delivery.spec.ts walks it) ----
+  - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }
+  # the one environment, ladder and gate panels (#600 M15i): Build opens an environment's definition first, so its live
+  # state's find box is folded; the name field is Name; a ladder adds a step with Add an environment to <ladder>; the
+  # gate panel's menu floats outside the view on a desktop (crud.spec.ts UC-ENVIRONMENTS and UC-PROMOTE walk them)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Build opens its definition first', match: '^build-envs@(1440|390) button:[^>]+ > text:Find a target or environment in .+$', got: 'missing' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'the same panel edits the same draft', match: '^x-build-(env|ladder)@(1440|390) text:NameLowercase, digits and dashes$', got: 'missing' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Add an environment to ', match: '^x-build-ladder@(1440|390) select:Add a step$', got: 'missing' }
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate@1440 button:More actions$', got: 'nothing happened' }
+  # a declared service draws its neighbourhood in isometric; the baseline's second service is one it draws flat, so its Fit
+  # (a no-op on a scene already fitted, as the copy's on the first service page) has no baseline (entity.spec.ts UC-SERVICE)
+  - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2@1440 button:Fit$', got: 'nothing happened' }
+  # a ladder zoomed on Build and a contract stand in isometric where the baseline draws them flat (the 3D copy draws
+  # them in isometric): their Fit, a no-op on a scene already fitted, has no baseline (entity.spec.ts UC-ENVIRONMENTS, UC-CONTRACT)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Fit brings the whole ladder back', match: '^x-build-ladder@(1440|390) button:Fit$', got: 'nothing happened' }
+  - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2)@(1440|390) button:Fit$', got: 'nothing happened' }
+  # an agent access row with more than one identity folds its revokes into the row's menu; on a desktop the open menu floats
+  # outside the view the crawler reads (crud.spec.ts UC-AGENT opens it and revokes one identity)
+  - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass)@1440 button:More actions$', got: 'nothing happened' }
+  # the crawler opens every overflow menu before it clicks (unfold); on a desktop an open menu floats on its own layer outside
+  # the view, so pressing its button closes it with no change the crawler reads. The baseline draws no menu on an interface or
+  # adapter page to record the same way; crud.spec.ts CRUD: interfaces and adapters opens it and picks its items
+  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface)@1440 button:More actions$', got: 'nothing happened' }
+  # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
+
+  # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
+asymmetry:
+  # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
+  # P1: one break-glass request flow, the service's Ops operation; Settings keeps the open grants and links there
+  - { spec: UC-SETTINGS, asserts: 'data-bg-where', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Agent identity|select:For|text:Reason|button:Request \*|link:Open a service)( > .+)?$' }
+  # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
+  - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
+  # P9: one word, agent access, and one pair of levels: the row names its document, Revoke names the agent access
+  - { spec: UC-SETTINGS, asserts: 'Revoke agent access ', match: '^(settings|x-settings-breakglass) (missing|copy|extra) button:Revoke (\*|Authoring|agent access \*|agent access [a-z-]+) ?(scope)?( > .+)?$' }
+  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^welcome (missing|copy|extra) (link:Use (Authoring scope|Propose changes \* access|Propose changes agent access)|button:Agent prompt: Build the block (Authoring scope|Propose changes) .*)( > .+)?$' }
+  - { spec: UC-WELCOME, asserts: 'Use Propose changes agent access', match: '^x-build-list (missing|copy|extra) link:(Authoring scope|Read-only scope|Agent access|\* access)$' }
+  # P11, P12: who may show a badge is dashboard.badges, linked from the fold; CI publisher trust is linked by its name
+  - { spec: UC-REPO-BADGE, asserts: 'data-badgeset', match: '^repository (missing|copy|extra) (link:Turn \* \*|link:Change who may show badges|button:Badges.*)( > .+)?$' }
+  # P13: connecting a source is named one way, Connect a data source, in the create chooser as on Data sources
+  - { spec: UC-CONNECT-SOURCE, asserts: 'Connect a data source', match: '^build-new (missing|copy|extra) link:(Connect a tool|Connect a data source).*$' }
+  - { spec: UC-REPO-BADGE, asserts: 'Connect CI publisher trust', match: '^repository (missing|copy|extra) (link:Connect CI publisher trust|button:CI connection.*)$' }
+  # ---- M15l (services P4, P5, P17): going back is Roll back everywhere (Settings history, a done decision), an operation is
+  # proposed after the acting kit's undo window, and a withdraw is the acting kit's one confirm ----
+  # M15l (services P13, P18): an offering a service depends on is requested (Request an offering, Request this offering) and
+  # its request removed (Remove request, the same words on the menu item and the button); a golden path creates a service
+  - { spec: UC-SERVICE-LIFECYCLE, asserts: 'Remove request', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Delete claim|Request: remove|Remove request)' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Request|Declare', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Request \(preview\)|Use an offering|Use in a service|Request an offering|Request this offering|Create service|Create a service)' }
+  - { spec: UC-GP-CREATE, asserts: 'Create a service is in the Create menu', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*Create a service' }
+  # M15l (services P15): the prediction of who a change breaks is Impact on every button, title and crumb
+  - { spec: UC-CHECK-CHANGE, asserts: 'Check impact', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Check a change|Check impact|What if it|Impact of a change|Impact if unavailable)' }
+  # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
+  - { spec: UC-AGENT-DRAFTS, asserts: 'Pending drafts', match: '^[a-z0-9@-]+ extra button:(Review and publish|Withdraw)( > .+)?$' }
+  - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
+  - { spec: UC-DAY2-OP, asserts: 'Withdraw request: done', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
+  # ---- #600 M15l (the product DRY audit, delivery group): one flow per edit of the platform map, one step view for the gates,
+  # one member lifecycle, one name per gate type, one New ladder action; each is a control the journeys walk ----
+  - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env (missing|copy) (button:\* > .+|button:<data rows> > .+|button:(Pause delivery|Resume delivery|Restart|Restore|Roll back|Rotate secret|Scale|Promote|Break-glass|claim)( > .+)?)$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove from this step', match: '^(delivery|delivery-stages|build-envs|x-delivery-env) (extra|missing) button:Gate into <env>: (approval|person|waves)( > button:(Remove from this step|Close))?$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^(build-envs|x-delivery-env) extra button:(Gates on the way in|<env> > button:[^>]+: from \w+|<env> > button:Gate into <env>: approval|\* → \*: from \*)( > (button|select):.+)?$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-delivery-env extra button:<gate markers>$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-build-gate (extra button:Remove from <env> in <env>|missing link:on the way into .+)$' }
+  - { spec: UC-PROMOTE, asserts: 'opens its environment on the Delivery map', match: '^stage missing link:Stages$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^(build-envs|x-build-env|x-delivery-env) extra (button:(<env> > )?button:(Limits none|Nothing .+)|button:Limits none|button:Nothing .+|text:(CPU for all services together|Default CPU per container|Ingress class|Memory for all services together|Pods)|toggle:Stop traffic from other namespaces)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^x-build-env missing button:Remove <offering> from <block> > opens$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout: waves and error budget|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt: Renew or expire .+$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Publish the platform map', match: '^x-envs-step4 (missing button:Publish the ladders|extra button:Publish the platform map)$' }
+  - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
+  - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }
+  # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
+  # baseline's controls; each is a control of crud.spec.ts, which plans its change and closes before anything publishes ----
+  # M15l: Change owner is the one owner dialog of every kind with service.owner, on its page, its contract page, its team's
+  # service cards and a claimed external system
+  - { spec: UC-OWNERS, asserts: 'Change owner', match: '^[a-z0-9@-]+ extra button:Change owner( > .+)?$' }
+  - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
+  # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Review and publish( > .+)?$' }
+  - { spec: UC-AGENT-DRAFTS, asserts: 'draft-withdraw:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Withdraw( > .+)?$' }
+  - { spec: UC-AGENT, asserts: 'data-agedit', match: '^(settings|x-settings-breakglass) extra button:Edit (\*|Authoring) scope$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'Disconnect', match: '^source extra (button:Disconnect( > .+)?|link:Edit|button:<agent prompts>)$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-predit', match: '^x-sources-crossplane extra button:Edit( > .+)?$' }
+  # every source inspector connects another instance of its kind; the baseline's Crossplane card has none
+  - { spec: UC-CONNECT-SOURCE, asserts: 'Connect another', match: '^x-sources-crossplane extra link:Connect another$' }
+  # the upgrade's confirm publishes only a plan the kernel answered with no refusal: disabled while the typed package is refused
+  - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(baseline [^,]+, real disabled\)$' }
+  # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
+  # manifests at the govern level, the agent's prompt and Install it where it is missing); the baseline's names are sw words
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt: Producer .+|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
+  # an upgrade names the package it moves to: the baseline's dialog upgrades to a version its seeded catalog knows, the kernel
+  # reads no catalog of package versions, so the person names it by reference
+  - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
+  - { spec: UC-GITOPS-GATE, asserts: 'Adopt', match: '^x-sources-touched extra button:(Adopt|Change step|Release)( > .+)?$' }
+  # a Stage's History counts the promotions that failed or were refused; a rollback is the version it put back, not a failure
+  - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# change up to [*#] · # failed or refused?|copy button:History# promotions up to [*#] · # refused or rolle => button:History# change up to [*#] · # failed or refused?)$' }
+  - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
+  # a decision waiting for a person links to the Stage it is about, on Home and on Delivery
+  - { spec: UC-PROMOTE, asserts: 'Open the Stage this decision is about', match: '^[a-z0-9-]+ extra link:Open the Stage (this decision is about|<env>)$' }
+  # an environment opens the one environment panel (#600 M15i): its live state and its definition, in place of the
+  # environment's former why dialog
+  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^(build-envs|x-build-env|x-delivery-env|service|x-service-2|delivery|delivery-stages|delivery-autonomy) (missing|extra|copy|effect) .*(Definition|Live state|placement|Name|Runs on|Why|Retire\b|Delete|Rename|Find a target|Edit|Environment \*|Add environment|Build › Environments|Add a cluster|Move <env> earlier|opens-heading:(# target # current|Changes here #|not grouped #|Declared in|By expiry|expire soon #|later #)).*$' }
+  # one ladder panel on Build (#600 M15i): its steps, then its definition (Name, Services that follow it, Retire, Delete)
+  - { spec: UC-ENVIRONMENTS, asserts: 'Add an environment to ', match: '^(x-build-ladder|build-envs) (missing|extra) (button:(Add a step|Delete|Rename|Retire|Take <env> off <env>|Definition|Delete ladder|Retire ladder)( > .+)?|select:(Add a step|Add an \* to .+|Services that follow it)|text:(Name|NameLowercase, digits and dashes))$' }
+  # one gate panel (#600 M15i): Remove from a step and Delete gate fold into its menu
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate (missing|extra) button:(More actions|Delete|Remove from <env>)( > .+)?$' }
+  # an offering's lifecycle names the offering it retires or deletes, and its Code names its file
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Retire offering opens a confirm', match: '^offering (missing|extra|effect) button:((Retire|Delete) (offering|\*)( > .+)?|\{ \} Code > button:.+)$' }
+  # a service page counts the environments it was observed in and folds the rest of a long change list
+  - { spec: UC-SERVICE, asserts: 'Environments counts where it runs', match: '^(service|service-changes|x-service-2) (extra|copy) (button:(More details \(#\)|Contract changes# change · partial|Environments# · # expired => button:Environments# observed · # declared)|link:\S+: no Stage delivers it; open its target)$' }
+  # a Stage page carries the same governed day-2 Operations group as its service
+  - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^(stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)|(service|service-declare|service-inferred|x-service-2|x-delivery-env) extra button:Promote)( > .+)?$' }
+  - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
+  # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
+  # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips
+  - { spec: UC-OWNERS, asserts: 'Offerings it uses', match: '^owner extra button:Offerings it uses' }
+  - { spec: UC-SECURITY-LENS, asserts: 'Notify \d+ owners?', match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
+  - { spec: UC-SECURITY-LENS, asserts: ': vulnerabilities$', match: '^(build|build-code) extra button:vulnerabilities$|^build-envs copy button:Gate into <env>: readiness # => button:Gate into <env>: vulnerabilities$' }
+  - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
+  # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
+  # waves gate where the baseline's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
+  - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
+  # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
+  # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
+  # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
+  # (gaps.spec.ts UC-EXPLAIN-CAUSE)
+  - { spec: UC-EXPLAIN-CAUSE, asserts: 'isoReveal', match: '^(cluster|domain|external|golden-path|offering|offering-accept|person|source|vulnerability|target|repository) extra button:<problem marks>$' }
+  - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
+  # an interface's and an adapter's CRUD (#600 M15b): Import, Edit, and Retire, Delete and Show in Audit log in the page's
+  # menu (crud.spec.ts CRUD: interfaces and adapters)
+  - { spec: UC-INTERFACES, asserts: 'Import an interface plans the copy by digest', match: '^(offerings|x-offerings-cat) extra button:Import an interface( > .+)?$' }
+  # a block's published version rows fold into <published versions> (asym.mjs): the demo's offerings carry revisions where
+  # the baseline's routes draw none, the real settings rows stay named (UC-SETTINGS lists them), and the Crossplane inspector
+  # names each producer by its pinned reference where the baseline lists its versions
+  # the golden paths tab is the catalog page too: its Audit log chain names the same published versions
+  - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^(offering|offerings|x-offerings-cat|golden-paths) extra button:<published versions>$' }
+  - { spec: UC-SETTINGS, asserts: 'is current', match: '^(settings|x-settings-breakglass) missing button:<published versions>$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'each producer names its pinned reference', match: '^x-sources-crossplane missing button:<published versions>$' }
+  # an entity's Audit log draws its newest object's chain: the demo's mesh source has one, its referrers named by their signer
+  - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^source extra button:<data rows>$' }
+  # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
+  - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) test → prod.*)$' }
+  - { spec: UC-INTERFACES, asserts: 'Import an adapter on an interface page plans the copy', match: '^x-interface extra button:Import an adapter( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^x-(adapter|interface) extra button:Edit( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface) extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
+  # the List fold's table numbers its pages only past 50 services: the baseline's fleet passes one page, the demo's fits one,
+  # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
+  - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
+  # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the baseline's second service is drawn flat
+  - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
+  # a contract with a dependency open stands in isometric as the contract page does (the 3D copy); the baseline draws
+  # the 2D figure there, whose completeness list links each section: the real page keeps those sections as its folds
+  - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2) extra button:(Fit|Models|Zoom in|Zoom out)$' }
+  - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
+  # a history that fits one page draws no page numbers
+  - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
+  # M15l (services P3): every inferred kind is declared through the one Declare dialog (fields, the server's plan, then
+  # sign after a fresh sign-in or save a draft): the baseline's Accept as golden path, Review and accept, Accept and sign
+  # and Take ownership of <x> (Claim <x>) are that dialog
+  - { spec: UC-GP-ACCEPT, asserts: 'the person signs in again before Pacto signs as them', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Accept as golden path|Declare|Plan it|Declare and sign|Save draft)' }
+  - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Review and accept|Accept and sign|Declare|Plan it|Close)' }
+  - { spec: UC-EXTERNAL, asserts: 'Take ownership', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Take ownership|Claim \*|Plan it|Declare)' }
+  # an agent access row with more than one identity revokes each one from the row's menu; the baseline's rows hold one
+  # identity each, so they draw Revoke <scope> as a button (crud.spec.ts UC-AGENT)
+  - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }
+  # the demo's postgresql offering declares a class enum the baseline's does not, and the form words the check with the
+  # schema term (offerings.spec.ts UC-OFFER-REQUEST)
+  - { spec: UC-OFFER-REQUEST, asserts: 'checked against the offering schema', match: '^offering-create extra (select:class \*|button:schema)$' }
+  # an offering's changes page folds what moves with a rebind (catalog.spec.ts UC-INTERFACES)
+  - { spec: UC-INTERFACES, asserts: 'folds the portability of a rebind', match: '^service-changes extra button:Portability.*$' }
+  # an entity's Audit log section draws its newest object's chain: a referrer whose subject the section's filter leaves out
+  # hangs off a ghost that says so (platform.spec.ts UC-AUDIT)
+  - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^(domain|owner) extra button:subject hidden by the filters$' }
+  # the catalog row's CRUD cell: Import a catalog plans its document (crud.spec.ts CRUD: catalogs)
+  - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
+  # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
+  - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
+  # the server serves no CI caller text and the baseline's pacto-actions v2 snippet names a retired action, so the CI
+  # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
+  # (the baseline's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
+  # so asym folds it into <data rows>; it is this fold, not a record row the page lacks)
+  # the Retire dialog counts the consumers only when the kernel read what uses the version: the demo's fleet is read in part
+  # (a cluster publishes to the hub's repository without joining), so it says Consumers unknown where the baseline's fleet counts
+  - { spec: UC-CONTRACT, asserts: 'an unread list claims no count', match: '^service missing button:Retire version # > opens-heading:Consumers #$' }
+  # a run row links to its record in Metrics; the external CI run is its secondary link
+  - { spec: UC-REPO-BADGE, asserts: 'CI run', match: '^repository extra link:CI run$' }
+  - { spec: UC-REPO-BADGE, asserts: 'pacto ci init', match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
+  # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
+  # the real chart's keys the baseline's rows do not carry (Every chart value, the integrations' auto/on/off selects, the
+  # Secret and trusted-root names typed as text) and the settings declarations' chain blocks; UC-SETTINGS asserts them
+  - { spec: UC-SETTINGS, asserts: 'Every chart value', match: '^(settings|x-settings-breakglass) extra (button:(\*@settings-#published · .*|AdvancedReplicas, leader election and metrics · |Every chart valuethe rest of \* · # settin|SecurityWhat admission refuses and where the vul)|link:The gates on the Build map|select:(\*|Argo CD|Cloud inventory|Flux|installationKeyAlgorithm)|text:(\*|\*#key|\*#secretName|\*\.\*|Agent groups|Backstage token|Public badges|Trusted root|delivery\.\*\.retireAfter|fullnameOverride|insecureRegistries|nameOverride|platform\.\*\.[A-Za-z]+|registryPullSecret))$' }
+# console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
+console:
+lint:
+  # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----

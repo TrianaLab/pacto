@@ -22,7 +22,8 @@ func costSnap(t *testing.T) *FleetSnapshot {
 		{Service: "orders", Amount: 1, Currency: "eur", ObservedAt: at},
 		{Service: "orders", Amount: math.NaN(), Currency: "EUR", ObservedAt: at},
 	}
-	usd := []RawSpend{{Service: "orders", Environment: "prod", Amount: 40, Currency: "USD", Window: "7d", ObservedAt: at}}
+	usd := []RawSpend{{Service: "orders", Environment: "prod", Amount: 40, Currency: "USD", Window: "7d", ObservedAt: at},
+		{Service: "orders", Environment: "prod", Amount: 170, Currency: "USD", Window: "30d", ObservedAt: at}}
 	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow},
 		NewMemorySource("oci", "oci", ordersFleet()),
 		NewMemorySource("opencost:eu", SourceKindCost, &Collection{Advisory: true, Spend: eur}),
@@ -52,6 +53,20 @@ func TestCostNeverSumsAcrossCurrencies(t *testing.T) {
 	}
 	if len(res.Unattributed) != 1 || res.Unattributed[0] != (CostAmount{"EUR", 7}) || len(res.Idle) != 1 || res.Idle[0].Amount != 9 {
 		t.Errorf("unattributed %+v idle %+v", res.Unattributed, res.Idle)
+	}
+}
+
+func TestCostNeverSumsAcrossWindows(t *testing.T) {
+	q := NewQuery(costSnap(t))
+	res, err := q.Cost(CostQuery{Window: "30d"})
+	if err != nil || res.Window != "30d" || res.Total != 1 || res.Items[0].Amounts[0] != (CostAmount{"USD", 170}) {
+		t.Fatalf("30d answer %+v, %v", res, err)
+	}
+	if res, _ := q.Cost(CostQuery{}); res.Window != "7d" {
+		t.Errorf("default window %q, want 7d", res.Window)
+	}
+	if _, err := q.Cost(CostQuery{Window: "1y"}); err == nil {
+		t.Error("an unknown window was answered")
 	}
 }
 
@@ -131,4 +146,23 @@ func hasCostRow(rows []CostRow, key string, unknown bool) bool {
 		}
 	}
 	return false
+}
+
+// TestCostOwnersKeepsTheirServicesOnly: a team filter keeps its services'
+// spend and leaves out what names no service (unattributed and idle).
+func TestCostOwnersKeepsTheirServicesOnly(t *testing.T) {
+	snap := costSnap(t)
+	for _, s := range snap.Services {
+		if s.Name == "orders" {
+			s.Owner = contract.Owner{Team: "checkout"}
+		}
+	}
+	q := NewQuery(snap)
+	res, _ := q.Cost(CostQuery{Owners: []string{"checkout"}})
+	if len(res.Items) != 1 || res.Unattributed != nil || res.Idle != nil {
+		t.Errorf("checkout's spend = %+v", res)
+	}
+	if res, _ := q.Cost(CostQuery{Owners: []string{"nobody"}}); len(res.Items) != 0 {
+		t.Errorf("a team with no service has spend %+v", res.Items)
+	}
 }

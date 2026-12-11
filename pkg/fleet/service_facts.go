@@ -64,8 +64,8 @@ func foldServiceFacts(snap *FleetSnapshot, facts []sourcedFact) {
 			return cmp.Or(cmp.Compare(a.source, b.source), cmp.Compare(a.fact.Entity, b.fact.Entity))
 		})
 		s := snap.Services[k]
-		// A catalog's owner wins over the workload's team label.
-		s.InferredOwner = cmp.Or(agreedFact(amb, k, group, factOwner), s.InferredOwner)
+		// An owner file outranks a catalog, and a catalog's owner wins over the workload's team label.
+		s.InferredOwner = cmp.Or(agreedFact(amb, k, ownerFiles(group), factOwner), s.InferredOwner)
 		s.InferredBusinessDomain = agreedFact(amb, k, group, factDomain)
 		markInferredOwner(s)
 		for _, sf := range group {
@@ -130,6 +130,21 @@ func factOwner(f RawServiceFact) string {
 		return k
 	}
 	return ""
+}
+
+// ownerFiles are the facts of group whose owner an owner file reports, or
+// group when none does.
+func ownerFiles(group []sourcedFact) []sourcedFact {
+	var out []sourcedFact
+	for _, sf := range group {
+		if sf.fact.OwnerFile && factOwner(sf.fact) != "" {
+			out = append(out, sf)
+		}
+	}
+	if len(out) == 0 {
+		return group
+	}
+	return out
 }
 
 // factDomain is a fact's business domain, "" when it is no valid slug.

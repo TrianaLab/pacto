@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,5 +157,70 @@ func TestCatalogRestrict(t *testing.T) {
 	}
 	if len(page.Limitations) != 1 || !strings.Contains(page.Limitations[0], "catalog b: outside your view") {
 		t.Fatalf("%+v", page.Limitations)
+	}
+}
+
+// TestImportedCatalogListed: a catalog imported as a catalog block is read
+// beside the trust list's; one under a name the list holds, or one that
+// does not parse, is not read twice.
+func TestImportedCatalogListed(t *testing.T) {
+	doc := func(name string) Block {
+		return Block{Kind: KindCatalog, Name: name, Ref: Ref{Repo: "reg.io/pacto-catalogs", Version: name + "-1", Digest: "sha256:" + name},
+			Files: map[string][]byte{"catalog.yaml": []byte("name: " + name + "\nref: reg.io/catalogs/" + name + ":1.0.0\nidentity: a@x\nissuer: https://issuer\n")}}
+	}
+	reg := (&fakeRegistry{}).add(doc("b")).add(doc("a")).add(Block{Kind: KindCatalog, Name: "bad", Ref: Ref{Repo: "reg.io/pacto-catalogs", Digest: "sha256:bad"}, Files: map[string][]byte{"catalog.yaml": []byte("name: bad\n")}})
+	f := &fakeCatalogs{entries: map[string][]Block{"a": catalogBlocks("a", 1), "b": catalogBlocks("b", 2)}}
+	k := NewKernel(Options{Catalogs: f, Registry: reg, Facts: func(context.Context) Facts {
+		return Facts{Read: true, Trust: &Trust{Catalogs: []Catalog{catalogRow("a")}}}
+	}})
+	page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs})
+	if err != nil || len(page.Blocks) != 3 || page.Blocks[1].Provenance.Catalog != "b" || page.Partial != "" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := ParseCatalog(map[string]any{"name": "bad"}); err == nil {
+		t.Fatal("a catalog with no ref is refused")
+	}
+}
+
+// errListRegistry is a registry whose List answers err.
+type errListRegistry struct {
+	*fakeRegistry
+	err error
+}
+
+func (r errListRegistry) List(context.Context, ListQuery) (ListPage, error) { return ListPage{}, r.err }
+
+// TestImportedCatalogsUnread: with no registry named only the trust list's
+// catalogs are read; imported ones that cannot be read, or past
+// MaxCatalogs, are a limitation naming why, never a silent page.
+func TestImportedCatalogsUnread(t *testing.T) {
+	f := &fakeCatalogs{entries: map[string][]Block{"a": catalogBlocks("a", 1)}}
+	kernel := func(reg Resolver, names ...string) *Kernel {
+		tr := &Trust{}
+		for _, n := range names {
+			tr.Catalogs = append(tr.Catalogs, catalogRow(n))
+		}
+		return NewKernel(Options{Catalogs: f, Registry: reg, Facts: func(context.Context) Facts { return Facts{Read: true, Trust: tr} }})
+	}
+	page, err := kernel(errListRegistry{&fakeRegistry{}, refusal.New(refusal.NoRegistry, "registry", "no registry named")}, "a").List(t.Context(), ListQuery{Source: SourceCatalogs})
+	if err != nil || len(page.Blocks) != 1 || len(page.Limitations) != 0 {
+		t.Fatalf("no registry named: %+v %v", page, err)
+	}
+	page, err = kernel(errListRegistry{&fakeRegistry{}, errors.New("registry down")}, "a").List(t.Context(), ListQuery{Source: SourceCatalogs})
+	if err != nil || len(page.Blocks) != 1 || len(page.Limitations) != 1 || !strings.Contains(page.Limitations[0], "registry down") {
+		t.Fatalf("registry down: %+v %v", page, err)
+	}
+	var names []string
+	for i := range MaxCatalogs {
+		names = append(names, "c"+strconv.Itoa(i))
+	}
+	reg := (&fakeRegistry{}).add(Block{Kind: KindCatalog, Name: "extra", Ref: Ref{Repo: "reg.io/pacto-catalogs", Digest: "sha256:extra"},
+		Files: map[string][]byte{"catalog.yaml": []byte("name: extra\nref: reg.io/catalogs/extra:1.0.0\nidentity: a@x\nissuer: https://issuer\n")}})
+	page, _ = kernel(reg, names...).List(t.Context(), ListQuery{Source: SourceCatalogs})
+	if !slices.ContainsFunc(page.Limitations, func(l string) bool { return strings.Contains(l, "so extra and the rest were not read") }) {
+		t.Fatalf("past MaxCatalogs: %+v", page.Limitations)
+	}
+	if _, err := ParseCatalog(map[string]any{"name": 3}); err == nil {
+		t.Fatal("a catalog whose name is no string is refused")
 	}
 }

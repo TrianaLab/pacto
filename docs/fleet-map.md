@@ -6,8 +6,8 @@ and the attention list beside it. The **Operational graph** page is the same
 map on the whole page, with the attention list folded away. `pacto fleet map`
 and the MCP tool `pacto_fleet_map` give the same answer as text and JSON.
 
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-light.png#only-light)
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-light.png#only-light)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
 
 ## Zoom levels
 
@@ -49,21 +49,20 @@ such as the operation a declared break removes. **One more hop** adds the
 next column on each side, and **Back to whole fleet** or Escape returns to
 the map you left.
 
-![The map focused on orders-service: api-gateway calls it and frontend calls api-gateway on the left; on the right it calls notification-service, payments-service and postgresql, which call fraud-service, email-provider and stripe-api](assets/screenshots/dashboard-fleet-map-focus-light.png#only-light)
-![The map focused on orders-service: api-gateway calls it and frontend calls api-gateway on the left; on the right it calls notification-service, payments-service and postgresql, which call fraud-service, email-provider and stripe-api](assets/screenshots/dashboard-fleet-map-focus-dark.png#only-dark)
+![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-light.png#only-light)
+![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-dark.png#only-dark)
 
 ## The attention list and links
 
-The list beside the map is what needs attention, grouped by severity. An item
-about a service focuses it on the map; any other item opens its page.
-`#/fleet/attention` links, with or without filters, open the Overview with
-the list filtered and a **Filtered** line that clears the filter. The
-sidebar's attention count sits on **Overview**.
+Home lists what needs attention, worst first. An item about a service opens
+its drill with the cause; any other item opens its page. The sidebar's
+attention count sits on **Home**.
 
-The map keeps its state in the address (grouping, lens, mode, environment,
-focus and hops), so a link opens the same view and the browser's back button
-restores the last one. `#/fleet/graph/service/<key>` opens the full map in
-focus on that service.
+The map keeps its state in the address (grouping, lens and the problems
+shown), so a link opens the same view and the browser's back button restores
+the last one. `#/graph` opens the map full screen, and `#/services/<name>`
+opens a service with its callers and what it calls. Links from earlier
+versions of the dashboard (`#/fleet/...`) still open the matching page.
 
 ## Keyboard
 
@@ -95,7 +94,7 @@ defines both.
 Past 300 groups the smallest fold into one **Other** group that opens when you
 zoom in, and past 2000 calls between groups the smallest are left out; the
 answer says so in its limitations. The [demo](examples/dashboard-demo.md)
-opens a generated fleet of 400, 3000 or 10000 services with `?fleet=N`.
+grows its story by up to 10000 generated services with `?scale=services:N`.
 
 ## From a terminal or an agent
 

@@ -1,11 +1,17 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"path"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,6 +20,9 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -33,6 +42,9 @@ type placementPlanner struct {
 // Plan is the document plan of c, checked against the platform map, with
 // the objects its target carries.
 func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		return p.removal(ctx, c), nil
+	}
 	out, err := p.plan(ctx, c, nil)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
@@ -65,6 +77,18 @@ func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	return out, nil
 }
 
+// removal is the plan of a placement's delete: the kernel lets it through
+// only once the map no longer lists its environment, and a name no placement
+// was published under has nothing to remove (NotFound).
+func (p placementPlanner) removal(ctx context.Context, c block.Change) block.Plan {
+	if c.Registry != "" && c.Name != "" {
+		if doc, _, err := p.s.readDeclaration(ctx, placementStore(c.Registry, c.Name), ""); err == nil && doc == nil {
+			return block.Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.NotFound, "name", "no placement "+c.Name+" is published under "+c.Registry+": there is nothing to remove")}}
+		}
+	}
+	return removalPlan(c)
+}
+
 // Publish signs the placement as the caller (a person: where an
 // environment runs is a key only a person changes) and pushes it as the
 // next <name>-<n> of <registry>/pacto-placements, which the promoter reads.
@@ -84,7 +108,82 @@ func (p placementPlanner) Publish(ctx context.Context, pl block.Plan, a block.Ap
 		}
 		fresh.Detail = d
 	}
-	return p.s.publishDeclaration(ctx, st, pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	var values map[string]any // a removal publishes the empty declaration
+	if pl.Change.Edit != nil {
+		values = pl.Change.Edit.Values
+	}
+	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)
+}
+
+// listPlacements is one page of the placements published under the
+// caller's registry, each its newest declaration.
+func (s *Service) listPlacements(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	return s.listNamed(ctx, q, block.KindPlacement, oci.PlacementsRepository, placementStore)
+}
+
+// listNamed is one page of the declarations of kind published under the
+// caller's registry in repository, one <name>-<n> tag each: every name's
+// newest declaration, but the empty one that removed it.
+func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.Kind, repository string, store func(registry, name string) declStore) (block.ListPage, error) {
+	registry := contract.TrimOCIScheme(cmp.Or(q.Registry, BlockCallerOf(ctx).Declare.Registry))
+	repo := installationRepo(registry, repository)
+	word := string(kind) + "s"
+	if repo == "" {
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": pass --registry <host/path>")
+	}
+	r, err := s.writeRepo(nil, repo)
+	var tags []string
+	if err == nil {
+		tags, err = declarationTags(ctx, r, "")
+	}
+	if err != nil {
+		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, repo, "listing the "+word+" in "+repo+": "+err.Error())
+	}
+	names, newest := newestDeclarations(tags)
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(names) {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no position in these %d %s: pass the next a page answered", q.Cursor, len(names), word))
+	}
+	var page block.ListPage
+	for i := start; i < len(names); i++ {
+		if len(page.Blocks) == q.Limit {
+			page.Next = strconv.Itoa(i)
+			break
+		}
+		values, dgst, err := s.readDeclaration(ctx, store(registry, names[i]), newest[names[i]])
+		if err != nil {
+			page.Partial = "reading the " + string(kind) + " " + names[i] + " in " + repo + ": " + err.Error()
+			continue
+		}
+		if len(values) == 0 { // the empty declaration removed it
+			continue
+		}
+		doc, _ := yaml.Marshal(values) // decoded values always marshal
+		page.Blocks = append(page.Blocks, block.Block{Ref: block.Ref{Repo: repo, Version: newest[names[i]], Digest: dgst}, Kind: kind,
+			Name: names[i], Version: newest[names[i]], Files: map[string][]byte{string(kind) + ".yaml": doc}})
+	}
+	return page, nil
+}
+
+// newestDeclarations is the name of each <name>-<n> declaration tags hold,
+// sorted, and the newest tag of each.
+func newestDeclarations(tags []string) ([]string, map[string]string) {
+	newest := map[string]string{}
+	for _, t := range tags {
+		name := t[:max(strings.LastIndex(t, "-"), 0)]
+		if _, seen := newest[name]; seen || name == "" {
+			continue
+		}
+		newest[name], _ = delivery.NewestTag(tags, name+"-") // "" for a tag no declaration carries
+	}
+	var names []string
+	for n, t := range newest {
+		if t != "" {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	return names, newest
 }
 
 var ingressClassGVR = schema.GroupVersionResource{Group: "networking.k8s.io", Version: "v1", Resource: "ingressclasses"}

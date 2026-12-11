@@ -12,8 +12,9 @@ import (
 
 // restrictGoldenID is the snapshot id of twoClusterFleet restricted by
 // goldenVisible and goldenWorkloads, recorded on the code before Restrict read
-// clusters: a predicate that ignores the cluster gives the same view.
-const restrictGoldenID = "sha256:597079527dab55cb5332831fbddb01f125d13e715245a0260b89aefe8c2a61aa"
+// clusters (re-recorded when source states began naming their cluster): a
+// predicate that ignores the cluster gives the same view.
+const restrictGoldenID = "sha256:1b34c99c3b80a3f0aaa20688273017a92b211eb9da501fcfb91ded6b89b04a73"
 
 func goldenVisible(ns string) bool        { return ns != "shop" && ns != "" }
 func goldenWorkloads(ns, _ string) bool   { return ns == "prod" }
@@ -332,5 +333,27 @@ func TestClusterIDsCoversEveryItemCluster(t *testing.T) {
 		NewMemorySource("detect", "detect", &Collection{Providers: []Provider{row}})))
 	if got := q.ClusterIDs(); !slices.Equal(got, slices.Sorted(slices.Values([]string{clusterA, clusterB, "uid-ap"}))) {
 		t.Errorf("cluster ids %v", got)
+	}
+}
+
+// A source's state names the cluster its collection describes, and a view that
+// hides that cluster drops the name.
+func TestSourceStateNamesItsCluster(t *testing.T) {
+	q := twoClusterFleet(t)
+	cl := func(s *FleetSnapshot, id string) string {
+		for _, st := range s.Sources {
+			if st.ID == id && st.Cluster != nil {
+				return st.Cluster.ID
+			}
+		}
+		return ""
+	}
+	full := q.SnapshotForSerialization()
+	if cl(full, "eu-workloads") != clusterA || cl(full, "us") != clusterB {
+		t.Fatalf("source clusters = %q, %q; want each collection's", cl(full, "eu-workloads"), cl(full, "us"))
+	}
+	eu := q.Restrict(euOnly, nil).SnapshotForSerialization()
+	if cl(eu, "eu-workloads") != clusterA || cl(eu, "us-workloads") != "" {
+		t.Errorf("restricted to eu: eu-workloads %q, us-workloads %q; a hidden cluster is not named", cl(eu, "eu-workloads"), cl(eu, "us-workloads"))
 	}
 }

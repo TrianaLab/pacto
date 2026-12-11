@@ -1,0 +1,297 @@
+# The dashboard view inventory (#600): one entry per area of the router and per sidebar item,
+# saying what it answers, which sidebar item it lights and its CLI and MCP equivalent.
+#
+# Read by src/lib/views.test.ts (every AREAS key of src/app/router.ts and every sidebar item of
+# src/app/Frame.svelte has an entry, a route lights the item navKey in src/app/ui.svelte.ts
+# names, and every entry names its CLI and MCP equivalent or a reason), by
+# internal/cli/surface_parity_test.go (the commands and tools named here exist; every parity
+# reason that cites a page names an `aka` of an entry) and by pkg/dashboard/audit_test.go.
+#
+# Keys of an entry:
+#   id        unique; route.<area> or nav.<item>
+#   kind      route or nav
+#   view      route entries: the AREAS key ('' is home; a sub-page area keeps its key)
+#   url       route entries: a demo address the area draws
+#   nav       the sidebar item it lights (route) or is (nav)
+#   question  the one question it answers
+#   cli, mcp  the CLI command and MCP tool that answer the same question, or reason
+#   aka       the "<word> page|panel|board" phrases CLI parity reasons call it
+
+entries:
+  - id: route.home
+    kind: route
+    view: home
+    url: '#/'
+    nav: home
+    question: What needs attention across my platform, and what changed?
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+    aka: [home page]
+  - id: route.graph
+    kind: route
+    view: graph
+    url: '#/graph'
+    nav: home
+    question: How do my services depend on each other?
+    cli: fleet map
+    mcp: pacto_fleet_map
+  - id: route.feed
+    kind: route
+    view: feed
+    url: '#/feed'
+    nav: home
+    question: What happened lately, in order?
+    reason: the feed reads the same events as the fleet overview's activity and the audit log; pacto fleet audit and pacto_fleet_audit answer it in a terminal
+  - id: route.changes
+    kind: route
+    view: changes
+    url: '#/changes'
+    nav: home
+    question: Which consumers does a change between two revisions break?
+    cli: impact
+    mcp: pacto_impact
+    aka: [impact page]
+  - id: route.service-changes
+    kind: route
+    view: services/*/changes
+    url: '#/services/payments-service/changes'
+    nav: home
+    question: What changed between the versions of this service?
+    cli: diff
+    reason: the semantic diff of two revisions is pacto diff; pacto_impact projects it onto the consumers
+  - id: route.external-changes
+    kind: route
+    view: externals/*/changes
+    url: '#/externals/stripe/changes'
+    nav: home
+    question: What changed in what this external system offers?
+    cli: impact
+    mcp: pacto_impact
+  - id: route.services
+    kind: route
+    view: services
+    url: '#/services/payments-service'
+    nav: home
+    question: What is this service, who owns it, what does it need and how is it doing?
+    cli: fleet get
+    mcp: pacto_fleet_entity
+    aka: [services page, service page, entity page, declare panel]
+  - id: route.targets
+    kind: route
+    view: targets
+    url: '#/services/payments-service'
+    nav: home
+    question: Where does this service run, and does what runs match its contract?
+    cli: fleet get
+    mcp: pacto_fleet_entity
+  - id: route.externals
+    kind: route
+    view: externals
+    url: '#/externals/stripe'
+    nav: home
+    question: Which external system is this, and who depends on it?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.owners
+    kind: route
+    view: owners
+    url: '#/owners/payments'
+    nav: home
+    question: What does this team own, and what needs it?
+    cli: fleet get
+    mcp: pacto_fleet_entity
+  - id: route.people
+    kind: route
+    view: people
+    url: '#/people/alice'
+    nav: home
+    question: Which teams is this person on, and what waits on them?
+    reason: a person is read from the owner policy and the identity provider; pacto fleet get owner:<team> lists the members
+  - id: route.domains
+    kind: route
+    view: domains
+    url: '#/domains/payments'
+    nav: home
+    question: Which services form this business domain, and how do they depend on other domains?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.clusters
+    kind: route
+    view: clusters
+    url: '#/clusters/production'
+    nav: sources
+    question: What runs on this cluster, and which data source reads it?
+    cli: cluster list
+    mcp: pacto_fleet_clusters
+  - id: route.repositories
+    kind: route
+    view: repositories
+    url: '#/repositories'
+    nav: home
+    question: Which repositories publish contracts, and what did their runs publish?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.vulnerabilities
+    kind: route
+    view: vulnerabilities
+    url: '#/vulnerabilities'
+    nav: home
+    question: Which vulnerabilities reach my services, and which are excepted?
+    cli: fleet attention
+    mcp: pacto_fleet_attention
+  - id: route.build
+    kind: route
+    view: build
+    url: '#/build'
+    nav: build
+    question: How do I describe a new service, environment or piece of infrastructure?
+    cli: init
+    reason: Build plans a new contract or building block; pacto init writes a contract and the authoring MCP server's pacto_create does the same for an agent
+  - id: route.welcome
+    kind: route
+    view: welcome
+    url: '#/welcome'
+    nav: build
+    question: Where do I start with Pacto on this platform?
+    reason: the guided start is the dashboard's own; pacto init and pacto_create are where a terminal starts
+  - id: route.settings
+    kind: route
+    view: settings
+    url: '#/settings'
+    nav: settings
+    question: How is this installation set up, and who may do what?
+    cli: block list
+    mcp: pacto_block_list
+  - id: route.offerings
+    kind: route
+    view: offerings
+    url: '#/offerings'
+    nav: offerings
+    question: What does the platform offer, and who uses it?
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+  - id: route.golden-paths
+    kind: route
+    view: golden-paths
+    url: '#/golden-paths/go-service'
+    nav: offerings
+    question: Which golden path do I start a service from?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.interfaces
+    kind: route
+    view: interfaces
+    url: '#/offerings?tab=interfaces'
+    nav: offerings
+    question: Which canonical interfaces does the platform define, and which adapters implement them?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.adapters
+    kind: route
+    view: adapters
+    url: '#/offerings?tab=interfaces'
+    nav: offerings
+    question: Which interface does this adapter implement, and does it conform?
+    cli: fleet entities
+    mcp: pacto_fleet_entities
+  - id: route.delivery
+    kind: route
+    view: delivery
+    url: '#/delivery'
+    nav: delivery
+    question: Which decisions wait on me, and where is each change on its way to production?
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+    aka: [environments board, operation page, decision page, propose panel, record page]
+  - id: route.stages
+    kind: route
+    view: stages
+    url: '#/stages/payments/prod'
+    nav: delivery
+    question: What does this Stage run, what gates it and what happened on it?
+    cli: delivery status
+    mcp: pacto_delivery_status
+    aka: [stage page]
+  - id: route.metrics
+    kind: route
+    view: metrics
+    url: '#/metrics'
+    nav: metrics
+    question: How fast and how safely do my changes reach production?
+    cli: stats
+    mcp: pacto_stats
+    aka: [metrics page]
+  - id: route.sources
+    kind: route
+    view: sources
+    url: '#/sources'
+    nav: sources
+    question: Where does Pacto read my platform from, and is each source current?
+    cli: fleet status
+    mcp: pacto_fleet_status
+    aka: [sources page]
+  - id: route.audit
+    kind: route
+    view: audit
+    url: '#/audit'
+    nav: audit
+    question: Who did what, when, and does the chain verify?
+    cli: fleet audit
+    mcp: pacto_fleet_audit
+    aka: [audit log page]
+  - id: route.glossary
+    kind: route
+    view: glossary
+    url: '#/glossary'
+    nav: home
+    question: What does this word mean in Pacto?
+    reason: the glossary explains the dashboard's own words; pacto --help and pacto_schema describe the terms in a terminal
+
+  - id: nav.home
+    kind: nav
+    nav: home
+    question: What needs attention across my platform?
+    cli: fleet overview
+    mcp: pacto_fleet_overview
+  - id: nav.build
+    kind: nav
+    nav: build
+    question: How do I describe something new?
+    cli: init
+    reason: Build plans a new contract or building block; pacto init writes a contract and the authoring MCP server's pacto_create does the same for an agent
+  - id: nav.offerings
+    kind: nav
+    nav: offerings
+    question: What does the platform offer?
+    cli: fleet offerings
+    mcp: pacto_fleet_entities
+  - id: nav.delivery
+    kind: nav
+    nav: delivery
+    question: What waits on me, and what is moving?
+    cli: delivery inbox
+    mcp: pacto_delivery_inbox
+  - id: nav.metrics
+    kind: nav
+    nav: metrics
+    question: How is delivery doing?
+    cli: stats
+    mcp: pacto_stats
+  - id: nav.sources
+    kind: nav
+    nav: sources
+    question: Where does Pacto read from?
+    cli: fleet status
+    mcp: pacto_fleet_status
+  - id: nav.audit
+    kind: nav
+    nav: audit
+    question: Who did what?
+    cli: fleet audit
+    mcp: pacto_fleet_audit
+  - id: nav.settings
+    kind: nav
+    nav: settings
+    question: How is this installation set up?
+    cli: block list
+    mcp: pacto_block_list

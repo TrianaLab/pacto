@@ -14,12 +14,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// The OpenCost allocation read: one accumulated window aggregated by the
-// labelling contract's keys, as OpenCost names Prometheus-sanitized labels.
-// ponytail: one 7d window and 8 MiB per read; add a window flag when a
-// reader needs another range.
+// The OpenCost allocation read: one accumulated read per window of
+// fleet.CostWindows, aggregated by the labelling contract's keys, as
+// OpenCost names Prometheus-sanitized labels.
+// ponytail: 8 MiB per read.
 const (
-	openCostWindow    = "7d"
 	openCostAggregate = "label:pacto_trianalab_io_service,label:pacto_trianalab_io_environment,label:pacto_trianalab_io_block"
 	maxOpenCostBytes  = 8 << 20
 	openCostIdle      = "__idle__"
@@ -82,24 +81,26 @@ func (s *OpenCostSource) read(ctx context.Context, at time.Time) ([]fleet.RawSpe
 		}
 		currency = cfg.Data.CurrencyCode
 	}
-	var alloc struct {
-		Data []map[string]struct {
-			TotalCost float64 `json:"totalCost"`
-		} `json:"data"`
-	}
-	q := url.Values{"window": {openCostWindow}, "aggregate": {openCostAggregate}, "accumulate": {"true"}}
-	if err := s.get(ctx, "/allocation?"+q.Encode(), &alloc); err != nil {
-		return nil, err
-	}
 	var out []fleet.RawSpend
-	for _, set := range alloc.Data {
-		for name, a := range set {
-			r := fleet.RawSpend{Amount: a.TotalCost, Currency: currency, Window: openCostWindow, ObservedAt: at, Idle: name == openCostIdle}
-			if !r.Idle {
-				parts := append(strings.SplitN(name, "/", 3), "", "")
-				r.Service, r.Environment, r.Block = label(parts[0]), label(parts[1]), label(parts[2])
+	for _, window := range fleet.CostWindows {
+		var alloc struct {
+			Data []map[string]struct {
+				TotalCost float64 `json:"totalCost"`
+			} `json:"data"`
+		}
+		q := url.Values{"window": {window}, "aggregate": {openCostAggregate}, "accumulate": {"true"}}
+		if err := s.get(ctx, "/allocation?"+q.Encode(), &alloc); err != nil {
+			return nil, err
+		}
+		for _, set := range alloc.Data {
+			for name, a := range set {
+				r := fleet.RawSpend{Amount: a.TotalCost, Currency: currency, Window: window, ObservedAt: at, Idle: name == openCostIdle}
+				if !r.Idle {
+					parts := append(strings.SplitN(name, "/", 3), "", "")
+					r.Service, r.Environment, r.Block = label(parts[0]), label(parts[1]), label(parts[2])
+				}
+				out = append(out, r)
 			}
-			out = append(out, r)
 		}
 	}
 	return out, nil

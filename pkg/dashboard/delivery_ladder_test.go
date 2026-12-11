@@ -83,6 +83,20 @@ func TestEnvironmentsPromotionOwnedBy(t *testing.T) {
 	expect(t, slices.Equal(toStrings(envs["promotionOwnedBy"]), []string{"Kargo"}), "owned by: %v", envs["promotionOwnedBy"])
 }
 
+// TestEnvironmentsLadderSeed: while no platform map is published, the board
+// carries the platform map the chart ladder seeds, the declaration a person
+// signs first; once one is published it is gone.
+func TestEnvironmentsLadderSeed(t *testing.T) {
+	f := ladderCluster()
+	envs := environmentsOf(t, f, "")
+	_, has := envs["ladderSeed"]
+	expect(t, !has, "no seed without one: %v", envs["ladderSeed"])
+	f.ladder.Seed = map[string]any{"ladders": []any{map[string]any{"name": "default", "path": []any{"staging", "production"}}}}
+	envs = environmentsOf(t, f, "")
+	seed, _ := envs["ladderSeed"].(map[string]any)
+	expect(t, seed != nil && len(seed["ladders"].([]any)) == 1, "the seed reaches the board: %v", envs["ladderSeed"])
+}
+
 func TestEnvironmentsLadderUnreadableIsPartial(t *testing.T) {
 	f := ladderCluster()
 	f.ladder, f.ladderErr = nil, errors.New("forbidden")

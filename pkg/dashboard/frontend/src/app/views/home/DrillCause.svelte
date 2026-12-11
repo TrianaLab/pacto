@@ -1,0 +1,44 @@
+<script lang="ts">
+  // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
+  // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import { asOfText, plural } from '../../kit/kit.ts';
+  import { svcLink } from '../../kit/selection.ts';
+  import { probSpec, promptOf } from '../../kit/prompts.ts';
+  import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
+  import { causeOf, sentenceOf, type AttItem } from './cause.ts';
+  import type { ProductNeighborhood } from '../../../lib/api.ts';
+  type Edge = NonNullable<ProductNeighborhood['edges']>[number];
+  type Ref = { label: string };
+  // kind: the entity kind of a drill on something that is no service; a source has no callers to name
+  let { it, edges = [], callers = [], nbErr = false, find, asOf = '', partial = false, impactHref, drawEvidence = true, kind }: {
+    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string;
+  } = $props();
+  const c = $derived(causeOf(it, edges));
+  const svc = $derived(it.service || it.entity?.label || it.label);
+  // a runtime drill's selected check is the cause: its observation in words, the attention item's next step
+  const f0 = $derived(find);
+  // the prompt of the problem row this finding is (an info finding has no row: the generic one)
+  const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
+  const pk = $derived(itemPk(it));
+  // a selected check names its own place and observer: the attention item's would describe another target
+  const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
+</script>
+
+<section class="dcause sev-{it.severity}" aria-label="Cause: {it.summary || it.label}">
+  <h3>{c.title}</h3>
+  <p class="dc-why">{f0?.message ? sentenceOf(f0.message) : c.sentence}</p>
+  {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
+  {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}<dt>Observed by</dt><dd>{f0.by || 'unknown'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd><dt>Check</dt><dd class="dc-code">{f0.code}</dd></dl>{/if}
+  {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
+  <div class="dc-acts">
+    {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
+    {:else if c.verb === 'edit-contract' || c.verb === 'declare'}<a class="btn sm primary" href="#/services/{encodeURIComponent(svc)}/contract">Fix it in the contract</a>{/if}
+    <AgentPrompt {spec} />
+  </div>
+  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
+  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
+  {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
+  <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code">{c.code || 'none'}</dd></dl></details>
+</section>

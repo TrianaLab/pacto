@@ -1,0 +1,256 @@
+package fleet
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+)
+
+// usesSnap is a fleet where orders accepts pay ^1.0.0 (1.0.0 only, the
+// other version is 2.0.0), billing accepts pay * and both reach pg, the
+// offering pay and pay2 provide (billing uses both).
+func usesSnap() *FleetSnapshot {
+	pay, pay2 := NewServiceKeyDomain("reg.io/acme", "pay"), NewServiceKey("pay2")
+	orders, billing := NewServiceKey("orders"), NewServiceKey("billing")
+	dep := func(from, to ServiceKey, rng string) Relationship {
+		return Relationship{FromService: from, ToService: to, Type: RelationshipDependency, Provenance: ProvenanceDeclared, Resolved: true, Compatibility: rng}
+	}
+	return &FleetSnapshot{Completeness: CompletenessComplete,
+		Services: map[ServiceKey]*ServiceRecord{pay: {Key: pay, Name: "pay", Offering: "pg"}, pay2: {Key: pay2, Name: "pay2", Offering: "pg"},
+			orders: {Key: orders, Name: "orders"}, billing: {Key: billing, Name: "billing"}},
+		Revisions:     map[RevisionKey]*ContractRevision{"p1": {Key: "p1", ServiceKey: pay, Version: "1.0.0"}, "p2": {Key: "p2", ServiceKey: pay, Version: "2.0.0"}},
+		Relationships: []Relationship{dep(orders, pay, "^1.0.0"), dep(billing, pay, "*"), dep(billing, pay2, "*")}}
+}
+
+func useNames(uses []block.Use) []string {
+	var out []string
+	for _, u := range uses {
+		out = append(out, u.Service)
+	}
+	return out
+}
+
+// TestBlockUsesByKind: an offering's and a service's consumers, a retire
+// judged by each range, and a fleet read in part is unknown.
+func TestBlockUsesByKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind block.Kind
+		ref  block.Ref
+		want []string
+	}{
+		{block.KindOffering, block.Ref{Repo: "reg.io/acme/pg"}, []string{"billing", "orders"}},
+		{block.KindService, block.Ref{Repo: "reg.io/acme/pay"}, []string{"billing", "orders"}},
+		{block.KindService, block.Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}, []string{"orders"}},
+		{block.KindService, block.Ref{Repo: "reg.io/acme/pay", Version: "3.0.0"}, nil},
+		{block.KindOffering, block.Ref{Repo: "reg.io/acme/none"}, nil},
+	} {
+		uses, err := BlockUses(usesSnap(), tc.kind, tc.ref)
+		if err != nil || !slices.Equal(useNames(uses), tc.want) {
+			t.Errorf("%s %s: %v %v", tc.kind, tc.ref, useNames(uses), err)
+		}
+	}
+	if _, err := BlockUses(&FleetSnapshot{Completeness: CompletenessPartial}, block.KindOffering, block.Ref{Repo: "reg.io/acme/pg"}); err == nil ||
+		!strings.Contains(err.Error(), "read in part (partial)") {
+		t.Fatal(err)
+	}
+	if _, err := BlockUses(usesSnap(), block.KindService, block.Ref{Repo: "reg.io/acme/nope"}); err == nil || !strings.Contains(err.Error(), "holds no service") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockUsesCountsHiddenAndObserved: a caller Pacto observed or inferred
+// counts, one that declares a range is judged by it and named once, a
+// hidden or self edge counts nothing and a consumer the view hides is
+// counted, never named.
+func TestBlockUsesCountsHiddenAndObserved(t *testing.T) {
+	snap := usesSnap()
+	pay, checkout, gone := NewServiceKeyDomain("reg.io/acme", "pay"), NewServiceKey("checkout"), NewServiceKey("gone")
+	snap.Services[checkout] = &ServiceRecord{Key: checkout, Name: "checkout"}
+	call := func(from ServiceKey, prov string) Relationship {
+		return Relationship{FromService: from, ToService: pay, Type: RelationshipDependency, Provenance: prov}
+	}
+	hidden := call(checkout, ProvenanceObserved)
+	hidden.Hidden = true
+	snap.Relationships = append(snap.Relationships, call(checkout, ProvenanceObserved), call(pay, ProvenanceObserved), hidden,
+		call(NewServiceKey("orders"), ProvenanceObserved))
+	snap.InferredRelationships = []Relationship{call(gone, ProvenanceInferred)}
+	snap.UncontractedCallers = []UncontractedCaller{{Caller: "k8s:shop/web", ToService: pay}, {Caller: "k8s:x/y", ToService: checkout},
+		{Caller: "k8s:a/b", Entity: checkout, ToService: pay}, {Caller: K8sCaller("c1", "shop", "Deployment", "api"), ToService: pay}}
+	uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/pay", Version: "3.0.0"})
+	if err != nil || !slices.Equal(useNames(uses), []string{"api (Deployment in shop)", "checkout", "gone", "k8s:shop/web"}) {
+		t.Fatalf("%v %v", useNames(uses), err)
+	}
+	if uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/pay"}); err != nil || len(uses) != 6 {
+		t.Fatalf("%+v %v", uses, err)
+	}
+
+	snap = usesSnap()
+	snap.Targets = map[TargetKey]*TargetRecord{}
+	for key, ns := range map[ServiceKey]string{"orders": "secret", "billing": "shop", "pay2": "db", pay: "db"} {
+		tk := TargetKey(ns + "/" + string(key))
+		snap.Targets[tk] = &TargetRecord{Key: tk, ServiceKey: key, Kind: SourceKindKubernetes, Scope: ns, Cluster: "c1"}
+		snap.Services[key].Targets = []TargetKey{tk}
+	}
+	view := NewQuery(snap).Restrict(func(_, ns string) bool { return ns != "secret" }, func(_, ns, _ string) bool { return ns != "secret" }).SnapshotForSerialization()
+	uses, err = BlockUses(view, block.KindService, block.Ref{Repo: "reg.io/acme/pay"})
+	if err != nil || len(uses) != 2 || uses[0] != (block.Use{Service: "billing"}) || uses[1] != (block.Use{Hidden: true}) {
+		t.Fatalf("%+v %v", uses, err)
+	}
+	view.Limitations = append(view.Limitations, Limitation{Code: LimitationSourceUnavailable, Message: "oci down"})
+	if _, err := BlockUses(view, block.KindOffering, block.Ref{Repo: "reg.io/acme/pg"}); err == nil || !strings.Contains(err.Error(), "oci down") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockUsesReadsGoldenPathOrigins: a golden path is used by every
+// service whose service.origin names a revision of it, resolved or only by
+// its reference, and the services the view hides are counted.
+func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
+	path := NewServiceKeyDomain("reg.io/acme", "http-postgres")
+	orders, billing, other, tmpl := NewServiceKey("orders"), NewServiceKey("billing"), NewServiceKey("other"), NewServiceKey("tmpl")
+	snap := &FleetSnapshot{Completeness: CompletenessComplete, Services: map[ServiceKey]*ServiceRecord{
+		path:    {Key: path, Name: "http-postgres", Template: true, HiddenCreated: 1},
+		orders:  {Key: orders, Name: "orders", Origin: &ServiceOrigin{Ref: "oci://reg.io/acme/http-postgres:1.0.0", GoldenPath: path}},
+		billing: {Key: billing, Name: "billing", Origin: &ServiceOrigin{Ref: "oci://reg.io/acme/http-postgres:0.9.0"}},
+		other:   {Key: other, Name: "other", Origin: &ServiceOrigin{Ref: "oci://reg.io/acme/worker:1.0.0"}},
+		tmpl:    {Key: tmpl, Name: "tmpl", Template: true, Origin: &ServiceOrigin{GoldenPath: path}},
+	}}
+	uses, err := BlockUses(snap, block.KindGoldenPath, block.Ref{Repo: "reg.io/acme/http-postgres"})
+	if err != nil || len(uses) != 3 || uses[0] != (block.Use{Service: "billing", Revision: "0.9.0"}) ||
+		uses[1] != (block.Use{Service: "orders", Revision: "1.0.0"}) || !uses[2].Hidden {
+		t.Fatalf("%+v %v", uses, err)
+	}
+	if uses, _ := BlockUses(snap, block.KindGoldenPath, block.Ref{Repo: "reg.io/acme/none"}); len(uses) != 0 {
+		t.Fatalf("%+v", uses)
+	}
+}
+
+// TestBlockUsesReadsImportedCatalogs: a catalog is used by each block
+// imported from it that something uses; an unused or unrelated block is not.
+func TestBlockUsesReadsImportedCatalogs(t *testing.T) {
+	snap := usesSnap()
+	imported := func(catalog string) *BundleProvenance {
+		return &BundleProvenance{Import: &BlockImport{Catalog: catalog}}
+	}
+	pay, pay2, orders := NewServiceKeyDomain("reg.io/acme", "pay"), NewServiceKey("pay2"), NewServiceKey("orders")
+	c := &contract.Contract{}
+	snap.Revisions = map[RevisionKey]*ContractRevision{
+		"p1": {Key: "p1", ServiceKey: pay, Version: "1.0.0", Contract: c, Provenance: imported("starter")},
+		"q1": {Key: "q1", ServiceKey: pay2, Version: "1.0.0", Contract: c, Provenance: imported("other")},
+		"o1": {Key: "o1", ServiceKey: orders, Version: "1.0.0", Contract: c, Provenance: imported("starter")},
+		"b1": {Key: "b1", ServiceKey: NewServiceKey("billing"), Version: "1.0.0", Contract: c},
+	}
+	for k, r := range snap.Revisions {
+		snap.Services[r.ServiceKey].Revisions = append(snap.Services[r.ServiceKey].Revisions, k)
+	}
+	uses, err := BlockUses(snap, block.KindCatalog, block.Ref{Repo: "reg.io/acme/starter"})
+	if err != nil || !slices.Equal(useNames(uses), []string{"pay"}) {
+		t.Fatalf("%+v %v", uses, err)
+	}
+}
+
+// usesOfferingFleet is postgresql (offering postgresql) consumed by orders,
+// billing and reports through a configuration reference, each consumer
+// declaring the environments declared names, with provisioning reports for
+// orders in staging and production and billing in production, plus extra.
+func usesOfferingFleet(t *testing.T, declared map[string][]string, extra ...func(report func(consumer, env string) RawProvisioning) RawProvisioning) *FleetSnapshot {
+	t.Helper()
+	const acme = "ghcr.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: acme,
+			RequestedRef: "oci://" + acme + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	revs := []RawRevision{rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "postgresql", Version: "16.1.0", Offering: "postgresql"},
+		Configurations: []contract.Configuration{{Name: "db", Schema: "s.json"}}})}
+	for _, name := range []string{"orders", "billing", "reports"} {
+		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: "1.0.0"},
+			Configurations: []contract.Configuration{{Name: "db", Ref: "oci://" + acme + "/postgresql@" + digest("postgresql")}}}
+		for _, env := range declared[name] {
+			c.Environments = append(c.Environments, contract.Environment{Name: env})
+		}
+		revs = append(revs, rev(c))
+	}
+	at := time.Now().Add(-time.Minute)
+	report := func(consumer, env string) RawProvisioning {
+		return RawProvisioning{Service: consumer, Domain: acme, Digest: digest(consumer), Kind: "configuration", Name: "db", Environment: env,
+			Provider: "crossplane", ExternalRef: "PostgreSQL " + consumer + "/db-" + env, Phase: "Ready", Outcome: "Observed",
+			Producer: "adapter", ProducerKeyID: "k1", ObservedAt: at, AcceptedAt: &at, Verified: true}
+	}
+	reports := []RawProvisioning{report("orders", "staging"), report("orders", "production"), report("billing", "production")}
+	for _, e := range extra {
+		reports = append(reports, e(report))
+	}
+	snap, err := Build(t.Context(), BuildOptions{}, NewMemorySource("oci", "oci", &Collection{Revisions: revs}),
+		NewMemorySource("evidence", "evidence-http", &Collection{Provisioning: reports}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// TestBlockUsesPerEnvironment: an offering's uses name each environment a
+// consumer's provisioning reads in and "" (anywhere) for one that declares
+// none; reports that disagree make the uses partial, each still answered.
+func TestBlockUsesPerEnvironment(t *testing.T) {
+	ref := block.Ref{Repo: "ghcr.io/acme/postgresql", Version: "16.1.0"}
+	uses, err := BlockUses(usesOfferingFleet(t, nil), block.KindOffering, ref)
+	want := []block.Use{{Service: "billing"}, {Service: "billing", Environment: "production"}, {Service: "orders"},
+		{Service: "orders", Environment: "production"}, {Service: "orders", Environment: "staging"}, {Service: "reports"}}
+	if err != nil || !slices.Equal(uses, want) {
+		t.Fatalf("undeclared environments: %+v %v", uses, err)
+	}
+	uses, err = BlockUses(usesOfferingFleet(t, map[string][]string{"orders": {"staging", "production"}, "billing": {"production"}, "reports": {"dev"}}), block.KindOffering, ref)
+	want = []block.Use{{Service: "billing", Environment: "production"}, {Service: "orders", Environment: "production"},
+		{Service: "orders", Environment: "staging"}, {Service: "reports", Environment: "dev"}}
+	if err != nil || !slices.Equal(uses, want) {
+		t.Fatalf("declared environments: %+v %v", uses, err)
+	}
+	snap := usesOfferingFleet(t, nil, func(report func(consumer, env string) RawProvisioning) RawProvisioning {
+		r := report("billing", "production")
+		r.Phase, r.Producer = "Failed", "other"
+		return r
+	})
+	_, err = BlockUses(snap, block.KindOffering, ref)
+	var pu *block.PartialUses
+	if !errors.As(err, &pu) || len(pu.Uses) == 0 {
+		t.Fatalf("in use: %v", err)
+	}
+}
+
+// TestFleetReadGaps: a read gap is the first limitation that makes the
+// fleet partial, a hidden consumer (and, for an environment, an owner
+// claim) never one, and the completeness when nothing says why.
+func TestFleetReadGaps(t *testing.T) {
+	down := []SourceState{{ID: "registry", Status: SourceUnavailable}}
+	superseded := Limitation{Code: LimitationContributionSuperseded, Source: "fleet", Message: "superseded"}
+	lost := Limitation{Code: LimitationSourceUnavailable, Source: "registry", Message: "registry down"}
+	owner := Limitation{Code: LimitationOwnerDeclarationUnverified, Source: "fleet", Message: "owner unchecked"}
+	hidden := Limitation{Code: LimitationHiddenByPermissions, Message: "hidden"}
+	for name, c := range map[string]struct {
+		snap      FleetSnapshot
+		read, env string
+	}{
+		"complete":    {FleetSnapshot{Completeness: CompletenessComplete, Limitations: []Limitation{superseded}}, "", ""},
+		"source":      {FleetSnapshot{Completeness: CompletenessPartial, Sources: down, Limitations: []Limitation{superseded, lost}}, "registry down", "registry down"},
+		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "owner unchecked", ""},
+		"hidden":      {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{hidden, superseded}}, "", ""},
+		"unexplained": {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded}}, "partial", "partial"},
+		"unset":       {FleetSnapshot{}, "unknown", "unknown"},
+	} {
+		if got, env := ReadGap(&c.snap), EnvironmentGap(&c.snap); got != c.read || env != c.env {
+			t.Errorf("%s: read %q environment %q, want %q %q", name, got, env, c.read, c.env)
+		}
+	}
+	if !DeclaresNoEnvironment(&FleetSnapshot{}, "ghost") {
+		t.Fatal("an unread service may run anywhere")
+	}
+}

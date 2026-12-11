@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 /**
  * jsdom has no Web Animations API and no matchMedia. Svelte's transitions and
  * animate:flip call element.animate()/getAnimations(), and svelte/motion's
@@ -56,3 +58,10 @@ if (!('ResizeObserver' in globalThis)) {
     disconnect() {}
   };
 }
+
+// vi.waitFor gives up after 1s by default, which a loaded runner misses when a case waits
+// for a lazily imported view (the fleet map's canvas, a figure) or the first answer. Every
+// wait defaults to 4s instead, inside the 5s test timeout so a real failure still reports
+// its assertion; a case that passes its own timeout keeps it (#600 P36e).
+const waitFor = vi.waitFor.bind(vi);
+vi.waitFor = ((callback, options) => waitFor(callback, typeof options === 'number' ? options : { timeout: 4_000, ...options })) as typeof vi.waitFor;

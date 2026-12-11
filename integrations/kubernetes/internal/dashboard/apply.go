@@ -14,7 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -23,6 +23,7 @@ import (
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 )
@@ -259,6 +260,8 @@ const (
 	// The Declare writer's push credential: its own directory, never the read
 	// keychain at /home/pacto/.docker.
 	declareRegistryDir = "/etc/pacto/declare-registry"
+	// auditKeyDir holds the key the Audit log checkpoints are signed with.
+	auditKeyDir = "/etc/pacto/audit-index-key"
 )
 
 func keyOr(key, def string) string {
@@ -295,6 +298,10 @@ func authVolumes(cfg Config) ([]*corev1ac.VolumeMountApplyConfiguration, []*core
 	if s := cfg.DeclareRegistrySecret; s != "" {
 		add("declare-registry", declareRegistryDir, corev1ac.Volume().WithSecret(corev1ac.SecretVolumeSource().WithSecretName(s).
 			WithItems(corev1ac.KeyToPath().WithKey(string(corev1.DockerConfigJsonKey)).WithPath("config.json"))))
+	}
+	if s := cfg.AuditCheckpointKeySecret; s != "" && cfg.AuditCheckpoints != "" {
+		add("audit-index-key", auditKeyDir, corev1ac.Volume().WithSecret(corev1ac.SecretVolumeSource().WithSecretName(s).
+			WithItems(corev1ac.KeyToPath().WithKey(installkey.KeyName).WithPath(installkey.KeyName))))
 	}
 	return mounts, vols
 }
@@ -349,18 +356,23 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 			env = append(env, corev1ac.EnvVar().WithName("PACTO_EVIDENCE_SOURCE_URL").WithValue(url))
 		}
 	}
-	if cfg.InsecureRegistries != "" {
-		env = append(env, corev1ac.EnvVar().WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
-	}
+	// The insecure registry hosts as every registry reader takes them; the
+	// dashboard's credentials are its merged OCI Secret, mounted below.
+	insecure, _, _ := component.RegistryAccess(cfg.InsecureRegistries, "")
+	env = append(env, insecure...)
 	if len(cfg.Repositories) > 0 {
 		// The dashboard takes PACTO_DASHBOARD_REPO entries raw (only its
 		// arguments get the scheme stripped), so trim oci:// here.
 		repos := make([]string, len(cfg.Repositories))
 		for i, r := range cfg.Repositories {
-			repos[i] = strings.TrimPrefix(r, "oci://")
+			repos[i] = contract.TrimOCIScheme(r)
 		}
 		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_REPO").WithValue(strings.Join(repos, ",")))
 	}
+	if len(cfg.AuditRepositories) > 0 {
+		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_AUDIT_REPOSITORIES").WithValue(strings.Join(cfg.AuditRepositories, ",")))
+	}
+	env = append(env, auditCheckpointEnv(cfg)...)
 	if cfg.ExternalCatalog != "" {
 		// Passed verbatim: the dashboard strips oci:// from it itself.
 		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_EXTERNAL_CATALOG").WithValue(cfg.ExternalCatalog))
@@ -461,15 +473,8 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(SelectorLabels())).
 			WithTemplate(corev1ac.PodTemplateSpec().
 				WithLabels(Labels()).
-				WithSpec(corev1ac.PodSpec().
+				WithSpec(component.PodSpec(cfg.ImagePullSecrets).
 					WithServiceAccountName(Name).
-					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
-					WithSecurityContext(
-						corev1ac.PodSecurityContext().
-							WithRunAsNonRoot(true).
-							WithRunAsUser(65532).
-							WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault)),
-					).
 					WithContainers(container).
 					WithVolumes(volumes...).
 					WithTerminationGracePeriodSeconds(10),
@@ -575,4 +580,16 @@ func configMapFiles(cfg Config) ([]*corev1ac.EnvVarApplyConfiguration, []*corev1
 				WithItems(corev1ac.KeyToPath().WithKey(trustedRootKey).WithPath(trustedRootKey))))
 	}
 	return env, mounts, vols
+}
+
+// auditCheckpointEnv points the dashboard's Audit log index at its
+// checkpoint repository and the key authVolumes mounts; none unless both are set.
+func auditCheckpointEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
+	if cfg.AuditCheckpoints == "" || cfg.AuditCheckpointKeySecret == "" {
+		return nil
+	}
+	return []*corev1ac.EnvVarApplyConfiguration{
+		corev1ac.EnvVar().WithName("PACTO_DASHBOARD_AUDIT_CHECKPOINTS").WithValue(cfg.AuditCheckpoints),
+		corev1ac.EnvVar().WithName("PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY").WithValue(auditKeyDir + "/" + installkey.KeyName),
+	}
 }

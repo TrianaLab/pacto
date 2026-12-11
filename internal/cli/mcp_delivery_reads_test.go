@@ -159,7 +159,14 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 	// Arguments reach the route as its query.
 	text, _ := callText(t, session, "pacto_delivery_environments", map[string]any{"environment": "staging"})
 	sameAnswer(t, "environments?environment=staging", text, routeBody(t, h, context.Background(), "/api/delivery/environments?environment=staging"), "asOf")
-	expect(t, strings.Contains(text, "orders-staging") && !strings.Contains(text, "payments-prod"), "the filter applies: %s", text)
+	// The filter narrows the Stages; the moving changes stay the whole fleet's.
+	var envs struct {
+		Environments []struct {
+			Stage string `json:"stage"`
+		} `json:"environments"`
+	}
+	_ = json.Unmarshal([]byte(text), &envs)
+	expect(t, len(envs.Environments) == 1 && envs.Environments[0].Stage == "orders-staging", "the filter applies: %s", text)
 }
 
 // listing is the part of a list answer that says how complete it is.

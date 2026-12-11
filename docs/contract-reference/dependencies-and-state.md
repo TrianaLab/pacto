@@ -21,7 +21,7 @@ Declares dependencies on other services via their Pacto contracts.
 | `compatibility` | string | With `ref`; optional by name | Non-empty. Valid semver constraint, or `unknown` in 2.5. See [Unknown compatibility](#unknown-compatibility) |
 | `external` | boolean | No | `true` when something outside this Pacto system delivers the dependency. Needs `pactoVersion: "2.1"` |
 | `version` | string | Only for `external` without `ref` | The version it runs against, as free text |
-| `identity` | string | No | Only for `external` without `ref`. The canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"` |
+| `identity` | string | No | On `external` without `ref`, the canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"`. With `ref`, the SPIFFE ID the provider's workload presents. See [Name the provider's workload](#name-the-providers-workload). Needs `pactoVersion: "2.6"` |
 | `requires` | list | No | Guarantees this service relies on from the provider. See [Required guarantees](#required-guarantees). Needs `pactoVersion: "2.2"` |
 
 !!! note
@@ -180,6 +180,27 @@ dependencies:
   [inferred record](inferred-record.md#external-dependencies), never here, and
   the fleet shows them as inferred edges of source kind `repository` until you
   declare them.
+
+### Name the provider's workload
+
+On a dependency with `ref`, `identity` is the SPIFFE ID the provider's
+workload presents when this service calls it. The dashboard shows it on the
+dependency:
+
+```yaml
+pactoVersion: "2.6"
+dependencies:
+  - ref: oci://ghcr.io/acme/payments-ledger
+    compatibility: "^1.0.0"
+    required: true
+    identity: spiffe://acme.io/ns/payments/sa/payments-ledger
+```
+
+- A SPIFFE ID is `spiffe://`, a lower-case trust domain and a path, with no
+  port, query or fragment. Anything else, or a SPIFFE ID on a dependency
+  without `ref`, fails with `INVALID_WORKLOAD_IDENTITY`.
+- Pacto does not check the ID against the running workload. Changing it is
+  never breaking.
 
 ### A dependency whose contract is not published yet
 

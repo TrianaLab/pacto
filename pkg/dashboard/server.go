@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -148,17 +149,27 @@ type Options struct {
 	// DeliveryNamespace, when set, is the only namespace delivery reads and
 	// acts in, as the fleet views are scoped to it.
 	DeliveryNamespace string
+	// SelfNamespace, when set, is the namespace Pacto itself runs in: the
+	// Delivery map folds the Stages there apart as Pacto's own services.
+	SelfNamespace string
 	// DeliveryRemotes, when set, are the dashboard's own cluster and the
 	// other clusters a request reads delivery from (inbox, environments and
 	// history); nil reads only the dashboard's own.
 	DeliveryRemotes func(*http.Request) (fleet.Cluster, []RemoteDelivery)
 	// Auth is the identity layer: sign-in, sessions and request guards.
 	Auth *Auth
+	// OwnerPolicy reads the installation's owner policy, which names the
+	// signers that count as each team's members, or says why there is none.
+	// Nil: this host reads no owner policy.
+	OwnerPolicy func(context.Context) (*delivery.OwnerPolicy, string)
 	// InstallationConfig reads what the operator was configured with, for
 	// capabilities.installation; nil reads none.
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
 	// MiraURL, when set, turns Mira citations into links and lets a service page open the service in Mira.
 	MiraURL string
+	// Portal, when set, is the organization's portal every entity page links
+	// to; CheckPortal refuses a template the frontend could not fill.
+	Portal *Portal
 	// Stats reads the run records of the stats repository the Metrics page
 	// totals: those of services, or every record when services is nil. A
 	// restricted viewer's read names only the services in their view, so
@@ -168,6 +179,13 @@ type Options struct {
 	Stats func(ctx context.Context, services []string) (stats.RecordSet, error)
 	// StatsRegistry is the stats repository Stats reads, shown on the page.
 	StatsRegistry string
+	// Audit reads the Audit log over the registry index the host keeps
+	// current. Nil serves no /api/audit routes and capabilities.auditLog is
+	// false.
+	Audit *auditlog.Reader
+	// AuditCheck re-reads one Audit log event from its registry for Verify
+	// again; nil serves no /api/audit/verify.
+	AuditCheck auditlog.Checker
 	// Badges are the owners and services whose badges /badge/ serves: entries
 	// team:<name>, dri:<name> or service:<name> (see [ParseBadgeOptIn]). Empty
 	// serves no badge route.
@@ -211,6 +229,9 @@ type Server struct {
 	// people are the names of the people who signed in, by username.
 	peopleMu sync.Mutex
 	people   map[string]string
+
+	// feed remembers the changes between the snapshots the server read.
+	feed *feedRing
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
@@ -294,6 +315,7 @@ func NewServer(opts Options) *Server {
 		opts.Host = "127.0.0.1"
 	}
 	s.opts = opts
+	s.feed = &feedRing{started: s.now()}
 	return s
 }
 
@@ -438,12 +460,18 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerFleetOperations(api)
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
+	s.registerMeOperations(api)
+	s.registerTeamOperations(api)
+	s.registerFeedOperations(api)
+	s.registerHistoryOperations(api)
 	s.registerDeliveryOperations(api)
 	s.registerAdoptionOperations(api)
 	s.registerStatsOperations(api)
+	s.registerAuditOperations(api)
 	s.registerClusterOperations(api)
 	s.registerBlockOperations(api)
 	s.registerAgentPromptOperation(api)
+	s.registerAgentToolsOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)
@@ -519,6 +547,7 @@ func (s *Server) publishedQuery(ctx context.Context) *fleet.Query {
 	} else if fq, err := s.opts.Fleet(ctx); err == nil {
 		q = fq
 	}
+	s.feed.observe(q, s.now())
 	// A caller whose permissions cannot be checked sees no snapshot, not all of it.
 	q, _ = s.view(ctx, q)
 	return q
@@ -528,14 +557,72 @@ func (s *Server) publishedQuery(ctx context.Context) *fleet.Query {
 // place every fleet answer is narrowed. Any failure is the 503 every fleet
 // endpoint answers with.
 func (s *Server) fleetQuery(ctx context.Context) (*fleet.Query, error) {
-	q, err := s.opts.Fleet(ctx)
+	_, q, err := s.fleetQueries(ctx)
+	return q, err
+}
+
+// bodyOf is a huma input or output whose body is T: a fleet read's answer, a
+// plan's request and answer (the OpenAPI schema is T's; the wrapper has no
+// name there).
+type bodyOf[T any] struct{ Body T }
+
+// fleetGet is the handler of a read of the viewer's fleet query: it opens the
+// query (a failure is the 503 every fleet endpoint answers with), then
+// answers what read returns from it.
+func fleetGet[I, T any](s *Server, read func(context.Context, *fleet.Query, *I) (T, error)) func(context.Context, *I) (*bodyOf[T], error) {
+	return func(ctx context.Context, in *I) (*bodyOf[T], error) {
+		q, err := s.fleetQuery(ctx)
+		if err != nil {
+			return nil, err
+		}
+		b, err := read(ctx, q, in)
+		if err != nil {
+			return nil, err
+		}
+		return &bodyOf[T]{Body: b}, nil
+	}
+}
+
+// registerPlanAccept registers a writer's plan route and, when it can write,
+// its accept route (the declarer's, the service creator's). Each first finds
+// the target its body names (target checks the caller's identity and answers
+// a hidden target as a missing one), then plans or carries out the reviewed
+// plan as the request's caller.
+func registerPlanAccept[T, PI, PA, AI, AA any](api huma.API, target func(context.Context, string) (T, error),
+	planOp huma.Operation, planKey func(*PI) string, plan func(*http.Request, T, PI) (*PA, error),
+	canWrite bool, acceptOp huma.Operation, acceptKey func(*AI) string, accept func(*http.Request, T, AI) (*AA, error)) {
+	huma.Register(api, planOp, writeStep(target, planKey, plan))
+	if canWrite {
+		huma.Register(api, acceptOp, writeStep(target, acceptKey, accept))
+	}
+}
+
+// writeStep is one route of registerPlanAccept: the target, then the step.
+func writeStep[T, I, A any](target func(context.Context, string) (T, error), key func(*I) string, step func(*http.Request, T, I) (*A, error)) func(context.Context, *bodyOf[I]) (*bodyOf[A], error) {
+	return func(ctx context.Context, in *bodyOf[I]) (*bodyOf[A], error) {
+		t, err := target(ctx, key(&in.Body))
+		if err != nil {
+			return nil, err
+		}
+		ans, err := step(requestFrom(ctx), t, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return &bodyOf[A]{Body: *ans}, nil
+	}
+}
+
+// fleetQueries are the published snapshot and the viewer's view of it.
+func (s *Server) fleetQueries(ctx context.Context) (full, viewer *fleet.Query, err error) {
+	full, err = s.opts.Fleet(ctx)
 	if err == nil {
-		q, err = s.view(ctx, q)
+		s.feed.observe(full, s.now())
+		viewer, err = s.view(ctx, full)
 	}
 	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("fleet snapshot unavailable", err)
+		return nil, nil, huma.Error503ServiceUnavailable("fleet snapshot unavailable", err)
 	}
-	return q, nil
+	return full, viewer, nil
 }
 
 func (s *Server) view(ctx context.Context, q *fleet.Query) (*fleet.Query, error) {

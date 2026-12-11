@@ -128,6 +128,9 @@ func TestPrivateHelmAddrs(t *testing.T) {
 	if got := (*Trust)(nil).PrivateHelmAddrs(); got != nil {
 		t.Fatal(got)
 	}
+	if _, err := (HelmRepository{URL: "https://" + strings.Repeat("a", maxTrustField)}).addr(); err == nil || !strings.Contains(err.Error(), "is not a URL of at most") {
+		t.Fatal(err)
+	}
 	for range MaxHelmRepositories {
 		tr.HelmRepositories = append(tr.HelmRepositories, HelmRepository{URL: "https://x.example"})
 	}

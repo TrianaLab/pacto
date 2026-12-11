@@ -82,22 +82,29 @@ type availIndex struct {
 	envs  map[ServiceKey][]EnvironmentAvailability
 }
 
-// newAvailIndex indexes the declared dependency edges of q's snapshot.
+// newAvailIndex is an index over q's declared dependency edges (built once
+// per query, read only) with its own environments memo.
 func (q *Query) newAvailIndex() *availIndex {
-	x := &availIndex{q: q, names: map[ServiceKey]map[ServiceKey]map[string]bool{}, envs: map[ServiceKey][]EnvironmentAvailability{}}
+	return &availIndex{q: q, names: q.availNames(), envs: map[ServiceKey][]EnvironmentAvailability{}}
+}
+
+// buildAvailNames indexes the declared dependency edges of q's snapshot by
+// provider, consumer and dependency name.
+func (q *Query) buildAvailNames() map[ServiceKey]map[ServiceKey]map[string]bool {
+	names := map[ServiceKey]map[ServiceKey]map[string]bool{}
 	for _, r := range q.snap.Relationships {
 		if r.Type != RelationshipDependency || !ConsumesEdge(r) || r.FromService == r.ToService {
 			continue
 		}
-		if x.names[r.ToService] == nil {
-			x.names[r.ToService] = map[ServiceKey]map[string]bool{}
+		if names[r.ToService] == nil {
+			names[r.ToService] = map[ServiceKey]map[string]bool{}
 		}
-		if x.names[r.ToService][r.FromService] == nil {
-			x.names[r.ToService][r.FromService] = map[string]bool{}
+		if names[r.ToService][r.FromService] == nil {
+			names[r.ToService][r.FromService] = map[string]bool{}
 		}
-		x.names[r.ToService][r.FromService][r.To] = true
+		names[r.ToService][r.FromService][r.To] = true
 	}
-	return x
+	return names
 }
 
 // environments is s's state in every environment, computed once.

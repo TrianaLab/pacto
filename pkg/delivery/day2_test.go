@@ -47,7 +47,9 @@ func TestAdmitDay2ClosedParameters(t *testing.T) {
 		{"scale past 1000 replicas", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(1001), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale below zero", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(-1), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterOutOfRange"},
 		{"scale ok", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, ""},
-		{"rotate needs claim and key", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, "ParameterRequired"},
+		{"rotate a key names its claim", OperationSpec{Type: TypeRotateSecret, Params: Params{Key: "password"}}, "ParameterRequired"},
+		{"rotate every key of a claim", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, ""},
+		{"rotate every secret of the service", OperationSpec{Type: TypeRotateSecret}, ""},
 		{"break-glass role from the fixed list", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "cluster-admin", Minutes: 10}}, "ParameterOutOfRange"},
 		{"break-glass within the window", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 61}}, "ParameterOutOfRange"},
 		{"break-glass only in the Stage's namespace", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "kube-system", Role: "edit", Minutes: 10}}, "ParameterOutOfRange"},
@@ -250,6 +252,22 @@ func TestRotateSecretFollowsTheClaimsProducer(t *testing.T) {
 		}
 		if got != tc.code {
 			t.Errorf("%s: %s %v, want code %q", tc.name, p.Predicted, p.Conflicts, tc.code)
+		}
+	}
+}
+
+// TestRotationOf names one key, every key of a claim or every secret.
+func TestRotationOf(t *testing.T) {
+	for _, c := range []struct {
+		p    Params
+		want string
+	}{
+		{Params{Key: "password", Claim: "db"}, "password of db"},
+		{Params{Claim: "db"}, "every key of db"},
+		{Params{}, "every secrets-store secret of pay"},
+	} {
+		if got := RotationOf(c.p, "pay"); got != c.want {
+			t.Errorf("RotationOf(%+v) = %q, want %q", c.p, got, c.want)
 		}
 	}
 }

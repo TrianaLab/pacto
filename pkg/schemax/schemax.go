@@ -27,6 +27,11 @@ type Property struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 	Type  string `json:"type"`
+	// Required and Description are what a schema property declares: listed in
+	// its parent's required array, and its description. A values map sets
+	// neither.
+	Required    bool   `json:"required,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // unmarshalSpec parses a schema document as JSON (for .json paths) or YAML.
@@ -72,14 +77,26 @@ func (spec Doc) Properties() []Property {
 		return nil
 	}
 	var out []Property
-	flattenProps("", props, false, &out)
+	flattenProps("", props, requiredSet(spec["required"]), false, &out)
 	return out
+}
+
+// requiredSet is the names a schema's required array lists.
+func requiredSet(raw any) map[string]bool {
+	list, _ := raw.([]any)
+	set := make(map[string]bool, len(list))
+	for _, n := range list {
+		if s, ok := n.(string); ok {
+			set[s] = true
+		}
+	}
+	return set
 }
 
 // flattenProps recursively walks JSON Schema properties, producing Property
 // entries. Nested objects use dot-notation (e.g. "cors.enabled"). masked is
 // true under a writeOnly object, whose children inherit the mask.
-func flattenProps(prefix string, props map[string]any, masked bool, out *[]Property) {
+func flattenProps(prefix string, props map[string]any, required map[string]bool, masked bool, out *[]Property) {
 	keys := make([]string, 0, len(props))
 	for k := range props {
 		keys = append(keys, k)
@@ -99,11 +116,14 @@ func flattenProps(prefix string, props map[string]any, masked bool, out *[]Prope
 		// If this property is an object with sub-properties, recurse.
 		if subType, _ := propRaw["type"].(string); subType == "object" {
 			if subProps, ok := propRaw["properties"].(map[string]any); ok {
-				flattenProps(fullKey, subProps, m, out)
+				flattenProps(fullKey, subProps, requiredSet(propRaw["required"]), m, out)
 				continue
 			}
 		}
-		*out = append(*out, leaf(fullKey, propRaw, m))
+		p := leaf(fullKey, propRaw, m)
+		p.Required = required[k]
+		p.Description, _ = propRaw["description"].(string)
+		*out = append(*out, p)
 	}
 }
 
@@ -199,6 +219,11 @@ func SensitiveKey(name string) bool {
 // ponytail: mailto:user@example.com matches the scheme-less form, which only masks it.
 var credRE = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://[^@/]*:[^@]+|[^@/:\s]+:[^@/\s]+)@`)
 
+// identitySchemes are the subject forms Pacto writes for a person or an
+// agent (oidc:alice@example.com, agent:claude@example.com): an identity,
+// never a user:password@host credential.
+var identitySchemes = map[string]bool{"oidc": true, "agent": true}
+
 // pinnedImage is an image name:tag pinned by digest, such as
 // nats:2.15-alpine@sha256:<hex>, which reads like user:password@host.
 var pinnedImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$`)
@@ -214,6 +239,9 @@ func SensitiveValue(v string) bool {
 		return false
 	}
 	u, err := url.Parse(v)
+	if err == nil && u.Opaque != "" && identitySchemes[strings.ToLower(u.Scheme)] {
+		return false
+	}
 	if err != nil || u.Opaque != "" {
 		return credRE.MatchString(v)
 	}

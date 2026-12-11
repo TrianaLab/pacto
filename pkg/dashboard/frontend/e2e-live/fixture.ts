@@ -61,12 +61,8 @@ export function surfaceProvides(capability: string): boolean {
   return !(fixture.missingCapabilities ?? []).includes(capability);
 }
 
-// The product's own route grammar, mirroring lib/router.ts. Only the ROUTE is built
-// here; every key in it was discovered.
-const PLURAL: Record<string, string> = {
-  service: 'services', revision: 'revisions', target: 'targets', source: 'sources', owner: 'owners',
-};
-
-export function entityUrl(kind: keyof typeof PLURAL | string, key: string): string {
-  return `/#/fleet/${PLURAL[kind] ?? 'services'}/${encodeURIComponent(key)}`;
+// The dashboard's own route grammar (src/app/router.ts): an entity page is addressed by its name, the way a reader
+// follows a link; the page resolves the name to the key the fixture discovered, and the journeys compare the two.
+export function entityUrl(area: 'services' | 'sources' | 'externals', name: string): string {
+  return `#/${area}/${encodeURIComponent(name)}`;
 }

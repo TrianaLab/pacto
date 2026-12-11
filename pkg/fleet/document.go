@@ -39,7 +39,7 @@ import (
 //     revision. That allow-list is the whole traversal and cross-revision
 //     defense: a "../" path, an absolute path or another revision's path is not
 //     in the list, so it is simply not found. No string sanitizing is involved,
-//     and nothing outside docs/*.md is reachable.
+//     and nothing outside docs/*.md and the bundle's pacto.yaml is reachable.
 //   - The body is bounded by [MaxDocumentBytes] and must be text. An oversized,
 //     unreadable or non-text document is an explicit error, never a silently
 //     truncated half-document.
@@ -96,6 +96,25 @@ type RevisionDocument struct {
 	Document DocumentBody `json:"document"`
 }
 
+// SourcePath is the contract document of a bundle. RevisionDocument serves it
+// beside the listed docs, verified against the fingerprint Build recorded.
+const SourcePath = "pacto.yaml"
+
+// document is the recorded reference for path: the bundle's pacto.yaml or one
+// of the revision's OWN listed docs. Nothing else is reachable, whatever the
+// caller sends.
+func (rev *ContractRevision) document(path string) *DocRef {
+	if path == SourcePath && rev.source.Path != "" {
+		return &rev.source
+	}
+	for i := range rev.Docs {
+		if rev.Docs[i].Path == path {
+			return &rev.Docs[i]
+		}
+	}
+	return nil
+}
+
 // RevisionDocument reads one document belonging to exactly the given revision.
 //
 // It is the only query that touches the bundle filesystem after Build, and it
@@ -106,15 +125,7 @@ func (q *Query) RevisionDocument(revisionKey, path string) (*RevisionDocument, e
 	if rev == nil {
 		return nil, &NotFoundError{Kind: "revision", ID: revisionKey}
 	}
-	// Exact membership in the revision's OWN recorded doc list. Nothing else is
-	// reachable, whatever the caller sends.
-	var doc *DocRef
-	for i := range rev.Docs {
-		if rev.Docs[i].Path == path {
-			doc = &rev.Docs[i]
-			break
-		}
-	}
+	doc := rev.document(path)
 	if doc == nil {
 		return nil, &NotFoundError{Kind: "document", ID: path}
 	}

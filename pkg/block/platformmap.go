@@ -300,10 +300,12 @@ func cmpNil(s []string) []string {
 }
 
 // Check is what the platform map's shape cannot say: an environment
-// upstream of itself (EnvironmentSelfUpstream), a ladder step that names
+// upstream of itself or a ladder step into the same environment
+// (EnvironmentSelfUpstream), a ladder step that names
 // no environment of the map, follows a step its upstreams leave out or
 // gates a segment the ladder does not take (LadderNotLinear), environments
-// that take their versions from each other (LadderCycle), and an
+// that take their versions from each other, a step twice in one path
+// among them (LadderCycle), and an
 // assignment to a ladder the map does not hold (NotFound).
 func (m PlatformMap) Check() []refusal.Refusal {
 	var out []refusal.Refusal
@@ -339,6 +341,8 @@ func (m PlatformMap) checkLadder(l MapLadder) []refusal.Refusal {
 		switch {
 		case e == nil:
 			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" steps through "+step+", which the platform map holds no environment for"))
+		case i > 0 && step == l.Path[i-1]:
+			out = append(out, *refusal.New(refusal.EnvironmentSelfUpstream, at+".path", "ladder "+l.Name+" steps from "+step+" into itself: an environment takes its versions from another one"))
 		case i > 0 && len(e.Upstreams) > 0 && !slices.Contains(e.Upstreams, l.Path[i-1]):
 			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" goes from "+l.Path[i-1]+" to "+step+
 				", whose upstreams are "+listed(e.Upstreams)+": add "+l.Path[i-1]+" to them or reorder the path"))

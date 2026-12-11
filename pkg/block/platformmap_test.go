@@ -115,6 +115,10 @@ func TestPlatformMapCheckCodes(t *testing.T) {
 			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production"}, Gates: map[string][]string{"production>dev": {"g"}}}}}, refusal.LadderNotLinear, "ladders.a.gates.production>dev"},
 		"cycle": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "production"}},
 			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production"}}, {Name: "b", Path: []string{"production", "dev"}}}}, refusal.LadderCycle, "environments.dev"},
+		"step twice": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "production"}},
+			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production", "dev"}}}}, refusal.LadderCycle, "environments.dev"},
+		"step into itself": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "production"}},
+			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "dev", "production"}}}}, refusal.EnvironmentSelfUpstream, "ladders.a.path"},
 		"missing ladder": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev"}}},
 			Assignments: []MapAssignment{{Ladder: "b", Team: "x"}}}, refusal.NotFound, "assignments.0.ladder"},
 	} {

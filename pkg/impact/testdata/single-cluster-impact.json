@@ -1,6 +1,6 @@
 {
   "schemaVersion": "pacto.dev/impact/v1",
-  "snapshotId": "sha256:04f2a6824d070b2684e07a25b46d79d33ae517ed07bdb6c8aad3e20a940abfaf",
+  "snapshotId": "sha256:adf383de4f9799a7ab6986b5f1b59579fe1f38ba4796026442a556bf67729163",
   "asOf": "2026-11-10T12:00:00Z",
   "service": "payments",
   "oldVersion": "1.0.0",
@@ -128,7 +128,12 @@
       "lastSuccessfulSync": "2026-11-10T12:00:00Z",
       "observedAt": "2026-11-10T12:00:00Z",
       "revisionCount": 0,
-      "targetCount": 3
+      "targetCount": 3,
+      "cluster": {
+        "id": "9f1c4e2a-0000-4000-8000-00000000000a",
+        "name": "eu-prod",
+        "nameSource": "approval"
+      }
     },
     {
       "id": "oci",

@@ -65,8 +65,8 @@ data for, so it cannot tell whether the service talks to them.
 
 Each card is one resource the service consumes.
 
-![The Resources section of catalog-service's service page](assets/screenshots/dashboard-service-resources-light.png#only-light)
-![The Resources section of catalog-service's service page](assets/screenshots/dashboard-service-resources-dark.png#only-dark)
+![The catalog-service service page](assets/screenshots/dashboard-service-resources-light.png#only-light)
+![The catalog-service service page](assets/screenshots/dashboard-service-resources-dark.png#only-dark)
 
 | Part | Shows |
 |---|---|
@@ -116,8 +116,8 @@ declares or a target you can see reports, alphabetically. It never shows a
 promotion order: the Delivery section does. Each fact says whether it is
 declared, observed or inferred.
 
-![The Environments section of storefront-web's service page](assets/screenshots/dashboard-service-environments-light.png#only-light)
-![The Environments section of storefront-web's service page](assets/screenshots/dashboard-service-environments-dark.png#only-dark)
+![The storefront-web service page](assets/screenshots/dashboard-service-environments-light.png#only-light)
+![The storefront-web service page](assets/screenshots/dashboard-service-environments-dark.png#only-dark)
 
 | Cell | Shows |
 |---|---|
@@ -151,7 +151,7 @@ Stages the same way with the `service` and `domain` parameters of
 
 The page of a [golden path](golden-paths.md) adds a **Golden path** section:
 
-- **Create service** creates a service from the path in place, with a
+- **Create a service** creates a service from the path in place, with a
   registry: the essentials first, then **Review** with the plan and every
   refusal at its field, then **Sign as** to publish `0.1.0`; see
   [Create a service from the dashboard or an agent](golden-paths.md#create-a-service-from-the-dashboard-or-an-agent).
@@ -244,8 +244,8 @@ The service detail behind the page carries `security`
 An [inferred service](operational-graph-inferred.md) offers **Declare this
 service**, a fold closed by default.
 
-![The Declare this service panel of legacy-billing](assets/screenshots/dashboard-declare-panel-light.png#only-light)
-![The Declare this service panel of legacy-billing](assets/screenshots/dashboard-declare-panel-dark.png#only-dark)
+![The Declare panel of legacy-billing](assets/screenshots/dashboard-declare-panel-light.png#only-light)
+![The Declare panel of legacy-billing](assets/screenshots/dashboard-declare-panel-dark.png#only-dark)
 
 - **What it shows.** Opening it plans what
   [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service) would publish,

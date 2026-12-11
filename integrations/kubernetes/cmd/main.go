@@ -143,6 +143,7 @@ type options struct {
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
 	dashboardRepositories    []string
+	dashboardAuditRepos      []string
 	dashboardExternalCatalog string
 	dashboardFingerprints    string
 	dashboardOwnerPolicy     string
@@ -328,6 +329,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"resources, such as golden paths, which are never deployed.",
 		func(v string) error {
 			o.dashboardRepositories = append(o.dashboardRepositories, flagx.SplitList(v)...)
+			return nil
+		})
+	fs.Func("dashboard-audit-repositories",
+		"Comma-separated repositories (<registry>/<path>) the dashboard's Audit log reads "+
+			"beside its sources and the stats repository, such as block, settings and catalog repositories.",
+		func(v string) error {
+			o.dashboardAuditRepos = append(o.dashboardAuditRepos, strings.Split(v, ",")...)
 			return nil
 		})
 	fs.StringVar(&o.dashboardExternalCatalog, "dashboard-external-catalog", "",
@@ -1765,4 +1773,25 @@ func addStorageMigration(mgr ctrl.Manager, namespaces []string) error {
 		return err
 	}
 	return managerx.AddStorageMigration(mgr, dc, storagemigrate.PactoTargets())
+}
+
+// dashboardCheckpoints ensures the key the managed dashboard signs its Audit
+// log index checkpoints with, in a Secret of its own so the dashboard never
+// holds the installation key, and sets in cfg where the checkpoints are kept
+// (<registry>/pacto-audit-index) and that Secret. Unset without a registry,
+// a dashboard or OPERATOR_DEPLOYMENT_NAME: the dashboard then rebuilds its
+// index on every start.
+func dashboardCheckpoints(mgr ctrl.Manager, o *options, namespace string, cfg *dashboard.Config) error {
+	deploy := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	if o.registry == "" || !o.enableDashboard || deploy == "" {
+		return nil
+	}
+	secret := deploy + "-audit-index-key"
+	_, err := installkey.Ensure(context.Background(), mgr.GetAPIReader(), mgr.GetClient(), namespace, secret, "")
+	if err != nil {
+		return fmt.Errorf("the Audit log checkpoint key: %w", err)
+	}
+	cfg.AuditCheckpoints = oci.InstallationRepository(o.registry, oci.AuditIndexRepository)
+	cfg.AuditCheckpointKeySecret = secret
+	return nil
 }

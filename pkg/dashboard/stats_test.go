@@ -772,6 +772,20 @@ func TestStatsRecordsRestricted(t *testing.T) {
 	}
 }
 
+// TestStatsRecordsOfOneService: service keeps the records of that service
+// only, as a service page's Recent runs reads them; a name no record carries
+// answers none, never every record.
+func TestStatsRecordsOfOneService(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(blockedRec("orders", sha('a'), sha('b'), ago(1)), blockedRec("billing", sha('c'), sha('d'), ago(2))))})
+	r, _ := getRecords(t, srv, "?metric=blocked&service=orders")
+	if r.Total != 1 || r.Items[0].Record.Service != "orders" {
+		t.Fatalf("orders = %+v", r.Items)
+	}
+	if r, _ = getRecords(t, srv, "?metric=blocked&service=nope"); r.Total != 0 {
+		t.Fatalf("nope = %+v", r.Items)
+	}
+}
+
 func TestStatsRecordsLimitCapped(t *testing.T) {
 	var recs []runrecord.Record
 	for i := range 30 {
@@ -952,7 +966,7 @@ func TestStatsEnvironmentsByRestrictedNeverNamesHidden(t *testing.T) {
 
 func TestStatsEnvironmentsByEmptyIsArray(t *testing.T) {
 	b, raw := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(stats.RecordSet{})}), "")
-	if !strings.Contains(raw, `"environmentsBy":{"owner":[],"domain":[]}`) || b.EnvironmentsBy.Attribution != nil {
+	if !strings.Contains(raw, `"environmentsBy":{"owner":[],"ownerTotal":0,"domain":[],"domainTotal":0}`) || b.EnvironmentsBy.Attribution != nil {
 		t.Fatalf("empty answer: %s", raw)
 	}
 }
@@ -1228,5 +1242,106 @@ func TestStatsEmptyWindowStaysEmptyOnPartialSnapshot(t *testing.T) {
 	b, _ := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(stats.RecordSet{}), Fleet: fleetOf(ownersFleetQuery(t, true))}), "")
 	if b.Completeness != fleet.CompletenessEmpty || hasLimitation(b.Limitations, stats.LimitationAttributionPartial) {
 		t.Fatalf("no records, partial snapshot: completeness %s, limitations %v", b.Completeness, b.Limitations)
+	}
+}
+
+// A bucket's since and until list exactly the records its bar counts.
+func TestStatsRecordsOfOneBucket(t *testing.T) {
+	recs := []runrecord.Record{
+		blockedRec("orders", sha('a'), sha('b'), ago(2)),
+		blockedRec("orders", sha('b'), sha('c'), ago(24*10)),
+		blockedRec("billing", sha('c'), sha('d'), ago(24*20)),
+	}
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(recs...))})
+	b, _ := getStatsBody(t, srv, "")
+	for _, bk := range b.Buckets {
+		want := 0
+		if bk.Metrics != nil {
+			want = bk.Metrics.Gates.Blocked
+		}
+		q := "?metric=blocked&since=" + bk.Since.Format(time.RFC3339) + "&until=" + bk.Until.Format(time.RFC3339)
+		if r, _ := getRecords(t, srv, q); r.Total != want {
+			t.Fatalf("bucket %s: %d records, the bar counts %d", bk.Since, r.Total, want)
+		}
+	}
+	// A cut outside the window never widens it.
+	if r, _ := getRecords(t, srv, "?metric=blocked&window=7d&since=2000-01-01T00:00:00Z&until=2100-01-01T00:00:00Z"); r.Total != 1 {
+		t.Fatalf("wide cut = %d records, want the window's 1", r.Total)
+	}
+}
+
+// A brushed range narrows /api/stats: its window, buckets and totals, never wider
+// than the window it sits in.
+func TestStatsBrushedRange(t *testing.T) {
+	recs := []runrecord.Record{
+		blockedRec("orders", sha('a'), sha('b'), ago(2)),
+		blockedRec("orders", sha('b'), sha('c'), ago(24*10)),
+		blockedRec("billing", sha('c'), sha('d'), ago(24*20)),
+	}
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(recs...))})
+	since, until := statsNowAt.Add(-14*day), statsNowAt.Add(-7*day)
+	b, _ := getStatsBody(t, srv, "?since="+since.Format(time.RFC3339)+"&until="+until.Format(time.RFC3339))
+	if !b.Window.Since.Equal(since) || !b.Window.Until.Equal(until) {
+		t.Fatalf("window %+v, want %v..%v", b.Window, since, until)
+	}
+	if b.Totals == nil || b.Totals.Gates.Blocked != 1 {
+		t.Fatalf("totals %+v, want the one blocked record of the range", b.Totals)
+	}
+	if len(b.Buckets) != 7 || !b.Buckets[0].Since.Equal(since) || !b.Buckets[6].Until.Equal(until) {
+		t.Fatalf("buckets %d from %v, want 7 days of the range", len(b.Buckets), b.Buckets[0].Since)
+	}
+	w, _ := getStatsBody(t, srv, "?window=7d&since=2000-01-01T00:00:00Z")
+	if !w.Window.Since.Equal(statsNowAt.Add(-7 * day)) {
+		t.Fatalf("wide cut window %+v, want the 7d window", w.Window)
+	}
+}
+
+// The Showing filter keeps the records of the chosen teams' services and
+// the records that name no service; what it leaves out is never hidden.
+func TestStatsShowingFilter(t *testing.T) {
+	q := statsFleetQuery(t, false)
+	recs := recordSet(blockedRec("orders", sha('a'), sha('b'), ago(2)), blockedRec("ghost", sha('c'), sha('d'), ago(3)))
+	srv := statsServer(t, Options{Stats: fixedSet(recs), Fleet: fleetOf(q)})
+	r, raw := getRecords(t, srv, "?metric=blocked&scope=teams&teams=team:t")
+	if r.Total != 1 || r.Items[0].Record.Service != "orders" || r.Hidden.Present || !strings.Contains(raw, `"scope":{`) {
+		t.Fatalf("team t = %+v, hidden %+v", r.Items, r.Hidden)
+	}
+	if r, _ = getRecords(t, srv, "?metric=blocked&scope=teams&teams=team:other"); r.Total != 0 {
+		t.Fatalf("another team = %+v", r.Items)
+	}
+	b, _ := getStatsBody(t, srv, "?scope=teams&teams=team:other")
+	if b.ServicesTotal != 0 || b.Hidden.Present {
+		t.Fatalf("another team's stats = %d services, hidden %+v", b.ServicesTotal, b.Hidden)
+	}
+	// No one to resolve "my teams" from: the fleet, and the answer says why.
+	b, _ = getStatsBody(t, srv, "?scope=me")
+	if b.ServicesTotal != 2 || !hasLimitation(b.Limitations, fleet.LimitationScopeUnresolved) {
+		t.Fatalf("unresolved scope = %d services, %+v", b.ServicesTotal, b.Limitations)
+	}
+	if code, _ := fetch(t, srv, "/api/stats?scope=teams&teams=nope:"); code != http.StatusBadRequest {
+		t.Fatalf("bad owner key = %d, want 400", code)
+	}
+}
+
+func TestNarrowWindowInvertedIsEmpty(t *testing.T) {
+	w := narrowWindow(stats.Window{Since: statsNowAt.Add(-30 * day), Until: statsNowAt}, statsNowAt.Add(-day), statsNowAt.Add(-2*day))
+	if !w.Since.Equal(w.Until) {
+		t.Fatalf("inverted cut = %+v, want an empty window", w)
+	}
+}
+
+// busiest keeps a page of groups, the ones with the most operations, in
+// their order; a page or fewer stays whole.
+func TestStatsBusiestGroups(t *testing.T) {
+	var gs []StatsEnvironmentGroup
+	for i := range statsPage + 5 {
+		gs = append(gs, StatsEnvironmentGroup{Key: fmt.Sprintf("team:%02d", i), Environments: []stats.EnvironmentMetrics{{Operations: i}}})
+	}
+	kept := busiest(slices.Clone(gs))
+	if len(kept) != statsPage || kept[0].Key != "team:05" || kept[len(kept)-1].Key != "team:29" {
+		t.Fatalf("kept %d groups, %s to %s", len(kept), kept[0].Key, kept[len(kept)-1].Key)
+	}
+	if few := busiest(gs[:3]); len(few) != 3 {
+		t.Errorf("a short list is cut: %d", len(few))
 	}
 }

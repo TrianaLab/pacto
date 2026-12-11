@@ -42,6 +42,7 @@ import (
 var corePackages = []string{
 	"github.com/trianalab/pacto/v4/internal/fleetgen",
 	"github.com/trianalab/pacto/v4/pkg/adapterkit/...",
+	"github.com/trianalab/pacto/v4/pkg/auditlog/...",
 	"github.com/trianalab/pacto/v4/pkg/backstage/...",
 	"github.com/trianalab/pacto/v4/pkg/block/...",
 	"github.com/trianalab/pacto/v4/pkg/catalog/...",

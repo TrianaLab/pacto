@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
@@ -22,9 +23,15 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
+	org, err := orgStats(now) // the organization's runs (source_org.go)
+	if err != nil {
+		return nil, err
+	}
+	records = append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
+	records = withCIRuns(records)
 	var set stats.RecordSet
 	for _, r := range records {
 		data, err := runrecord.Encode(r)
@@ -50,4 +57,67 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 		}
 		return named, nil
 	}, nil
+}
+
+// withCIRuns stamps each diff, impact and publish record with the URL of the
+// CI run that wrote it, as pacto-actions does: those run in the service's CI.
+// A publish that published also names the image its bundle deploys, as
+// <repository>@<digest>, the way the recorder writes it.
+func withCIRuns(records []runrecord.Record) []runrecord.Record {
+	for i, r := range records {
+		if r.CIRunURL == "" && (r.Kind == runrecord.KindDiff || r.Kind == runrecord.KindImpact || r.Kind == runrecord.KindPublish) {
+			records[i].CIRunURL = fmt.Sprintf("https://github.com/acme/%s/actions/runs/%d", r.Service, 7700000+i)
+		}
+		if r.Kind == runrecord.KindPublish && r.BundleDigest != "" && len(r.Images) == 0 {
+			records[i].Images = []string{"ghcr.io/acme/" + r.Service + "@" + orgDigest("image", r.Service, r.NewRevision)}
+		}
+	}
+	return records
+}
+
+// ordersServiceRuns are the CI gate records orders-service's own workflow
+// wrote this month: the impact checks of 1.1.0 → 1.2.0 and 1.2.0 → 1.2.1,
+// both clear, each with its CI run, so its page lists recent runs with their
+// records.
+func ordersServiceRuns(now time.Time) []runrecord.Record {
+	out := make([]runrecord.Record, 0, 2)
+	for i, r := range []struct {
+		from, to, class, reason string
+		verdict, outcome        string
+		consumers               runrecord.Consumers
+		daysAgo                 int
+	}{
+		{"1.2.0", "1.2.1", "NON_BREAKING", "NOT_BREAKING", runrecord.VerdictClear, runrecord.OutcomePassed, runrecord.Consumers{Compatible: 2}, 9},
+		{"1.1.0", "1.2.0", "NON_BREAKING", "NOT_BREAKING", runrecord.VerdictClear, runrecord.OutcomePassed, runrecord.Consumers{Compatible: 2}, 16},
+	} {
+		at := now.Add(-time.Duration(r.daysAgo) * 24 * time.Hour).UTC().Truncate(time.Second)
+		old, next := orgDigest("orders-run", "orders-service", r.from), orgDigest("orders-run", "orders-service", r.to)
+		asOf, consumers := at.Add(-time.Minute), r.consumers
+		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "orders-service", old, next), Kind: runrecord.KindImpact,
+			Service: "orders-service", OldRevision: old, NewRevision: next, Classification: r.class, Outcome: r.outcome,
+			Gate: &runrecord.Gate{Verdict: r.verdict, Reason: r.reason}, Consumers: &consumers,
+			Completeness: "complete", AsOf: &asOf, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
+			CIRunURL: fmt.Sprintf("https://github.com/trianalab/orders-service/actions/runs/%d", 8800000+i)})
+	}
+	return out
+}
+
+// retiredActionRuns are the plans payments-service's repository ran on the
+// retired pacto-actions, every few days until four months ago: fourteen
+// impact runs on main, each with its CI run, so its repository page lists
+// more runs than one page holds. They are older than the longest Metrics
+// window (90 days), so no Metrics figure counts them.
+func retiredActionRuns(now time.Time) []runrecord.Record {
+	out := make([]runrecord.Record, 0, 14)
+	for i := range 14 {
+		at := now.Add(-time.Duration(100+3*i) * 24 * time.Hour).UTC().Truncate(time.Second)
+		old, next := orgDigest("retired-run", "payments-service", fmt.Sprint(i)), orgDigest("retired-run", "payments-service", fmt.Sprint(i+1))
+		asOf := at.Add(-time.Minute)
+		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "payments-service", old, next), Kind: runrecord.KindImpact,
+			Service: "payments-service", OldRevision: old, NewRevision: next, Classification: "NON_BREAKING", Outcome: runrecord.OutcomePassed,
+			Gate: &runrecord.Gate{Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING"}, Consumers: &runrecord.Consumers{Compatible: 2},
+			Completeness: "complete", AsOf: &asOf, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
+			CIRunURL: fmt.Sprintf("https://github.com/trianalab/payments-service/actions/runs/%d", 6100000+i)})
+	}
+	return out
 }

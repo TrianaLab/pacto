@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
@@ -20,7 +23,7 @@ import (
 // hubMembers reads the members of e's hub as the dashboard does.
 func (e *clusterEnv) hubMembers() *memberDelivery {
 	return newMemberDelivery(app.NewService(nil, nil), &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
-		return joinsOn(ctx, e.hub(), e.repo, "", delivery.PolicyNamespace)
+		return app.JoinsOn(ctx, e.hub(), e.repo, "", delivery.PolicyNamespace)
 	}})
 }
 
@@ -254,5 +257,14 @@ func TestMemberReadsOverRemoteMCPUseTheReviewedCaller(t *testing.T) {
 	ctx := context.WithValue(t.Context(), reviewedKey{}, reviewed{person: authn.Person{User: "bob"}})
 	if p, err := api.Plan(ctx, delivery.Request{Service: "billing", Environment: "production", To: memberDigest}); err != nil || p.Members == nil {
 		t.Fatalf("%v %+v", err, p)
+	}
+}
+
+// TestDashDeliveryDay2FactsReadsAsTheCaller: the dashboard's day-2 facts are
+// the caller's delivery read, its error included.
+func TestDashDeliveryDay2FactsReadsAsTheCaller(t *testing.T) {
+	a := dashDelivery{d: &app.Delivery{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}}
+	if _, err := a.Day2Facts(t.Context(), "prod", "ghost"); err == nil {
+		t.Fatal("a Stage that does not exist read facts")
 	}
 }

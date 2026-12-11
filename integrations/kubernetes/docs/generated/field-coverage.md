@@ -156,7 +156,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `dependencies[].requires[].idempotent` | `static-only` | - | - | - | SCHEMA_VIOLATION when not a boolean; GUARANTEE_UNMET when the provider offers less |
 | `dependencies[].requires[].timeout` | `static-only` | - | - | - | SCHEMA_VIOLATION when not a duration; GUARANTEE_UNMET when the provider offers less |
 | `dependencies[].version` | `static-only` | - | - | - | EXTERNAL_VERSION_REQUIRED, VERSION_WITH_REF, COMPATIBILITY_WITHOUT_REF |
-| `dependencies[].identity` | `static-only` | - | - | - | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
+| `dependencies[].identity` | `static-only` | - | - | - | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
 | `breaks` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_5 |
 | `breaks[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, PARSE_ERROR |
 | `breaks[].consumers` | `static-only` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_BREAK_CONSUMER, BREAK_NAMES_SELF |
@@ -1950,13 +1950,13 @@ A runtime check never turns "could not look" into a violation. A check with no u
 
 | Key | Value |
 | --- | --- |
-| Meaning | Canonical identity of the external system a dependency with no ref calls, when its name is not a catalog alias. |
+| Meaning | Canonical identity of the external system a dependency with no ref calls, when its name is not a catalog alias; on a dependency with a ref, the SPIFFE ID the provider's workload presents (pactoVersion 2.6). |
 | Runtime | `static-only` |
-| Evidence | identity only; joins the fleet External node |
-| Rule | schema: identity pattern, pactoVersion 2.5; cross-field: only on an external dependency with no ref, and it must parse as an identity (other-egress is reserved); diff: any change is non-breaking |
-| Outcomes | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
+| Evidence | identity only; joins the fleet External node, and the dashboard shows a SPIFFE ID on the dependency |
+| Rule | schema: identity pattern or a spiffe:// URI, pactoVersion 2.5 (spiffe:// 2.6); cross-field: an identity only on an external dependency with no ref, and it must parse as an identity (other-egress is reserved); a SPIFFE ID only on a dependency with a ref, as spiffe://<trust domain>/&lt;path&gt;; diff: any change is non-breaking |
+| Outcomes | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
 | Limitations | Pacto never observes the external system here; the identity only names the node consumers join |
-| Tests | unit: `pkg/validation/crossfield_test.go:TestIdentityWithoutExternal`, `pkg/validation/crossfield_test.go:TestIdentityWithRef`, `pkg/validation/crossfield_test.go:TestIdentityInvalid`, `pkg/validation/crossfield_test.go:TestIdentityReserved`, `pkg/validation/crossfield_test.go:TestIdentityValid`, `pkg/validation/structural_test.go:TestIdentityNeeds25`, `pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking`, `pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5` |
+| Tests | unit: `pkg/validation/crossfield_test.go:TestIdentityWithoutExternal`, `pkg/validation/crossfield_test.go:TestIdentityWithRef`, `pkg/validation/crossfield_test.go:TestIdentityInvalid`, `pkg/validation/crossfield_test.go:TestIdentityReserved`, `pkg/validation/crossfield_test.go:TestIdentityValid`, `pkg/validation/crossfield_test.go:TestWorkloadIdentity`, `pkg/validation/structural_test.go:TestIdentityNeeds25`, `pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking`, `pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload-without-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5` |
 
 ### `breaks`
 

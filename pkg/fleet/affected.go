@@ -72,22 +72,23 @@ type AffectedSummary struct {
 // AffectedItem is one revision's verdict, where it runs, its owner and the
 // services that depend on it.
 type AffectedItem struct {
-	Service     string            `json:"service"`
-	ServiceKey  ServiceKey        `json:"serviceKey"`
-	Revision    AffectedRevision  `json:"revision"`
-	Status      string            `json:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound"`
-	Reason      string            `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,versionUnreadable" doc:"Why the status is unknown"`
-	Packages    []vuln.Package    `json:"packages,omitempty" doc:"The matching packages, at most 10"`
-	Severity    vuln.Severity     `json:"severity,omitempty" enum:"critical,high,medium,low,unknown"`
-	FixedIn     string            `json:"fixedIn,omitempty"`
-	VEX         *AffectedVEX      `json:"vex,omitempty" doc:"The trusted VEX statement that speaks about the finding"`
-	CoveredBy   string            `json:"coveredBy,omitempty" enum:"vex,exception" doc:"vex when a trusted VEX statement takes the finding off (status notAffected); exception when a person accepted it (status stays affected)"`
-	RunsIn      []AffectedTarget  `json:"runsIn"`
-	RunsInTotal int               `json:"runsInTotal"`
-	Owner       string            `json:"owner,omitempty"`
-	Consumers   AffectedConsumers `json:"consumers"`
-	LastScan    time.Time         `json:"lastScan,omitzero"`
-	Scanner     string            `json:"scanner,omitempty"`
+	Service     string             `json:"service"`
+	ServiceKey  ServiceKey         `json:"serviceKey"`
+	Revision    AffectedRevision   `json:"revision"`
+	Status      string             `json:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound"`
+	Reason      string             `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,versionUnreadable" doc:"Why the status is unknown"`
+	Packages    []vuln.Package     `json:"packages,omitempty" doc:"The matching packages, at most 10"`
+	Severity    vuln.Severity      `json:"severity,omitempty" enum:"critical,high,medium,low,unknown"`
+	FixedIn     string             `json:"fixedIn,omitempty"`
+	VEX         *AffectedVEX       `json:"vex,omitempty" doc:"The trusted VEX statement that speaks about the finding"`
+	CoveredBy   string             `json:"coveredBy,omitempty" enum:"vex,exception" doc:"vex when a trusted VEX statement takes the finding off (status notAffected); exception when a person accepted it (status stays affected)"`
+	Exception   *AffectedException `json:"exception,omitempty" doc:"The exception that covers the finding when coveredBy is exception"`
+	RunsIn      []AffectedTarget   `json:"runsIn"`
+	RunsInTotal int                `json:"runsInTotal"`
+	Owner       string             `json:"owner,omitempty"`
+	Consumers   AffectedConsumers  `json:"consumers"`
+	LastScan    time.Time          `json:"lastScan,omitzero"`
+	Scanner     string             `json:"scanner,omitempty"`
 
 	rev       *ContractRevision
 	consumers []ServiceKey
@@ -104,6 +105,16 @@ type AffectedRevision struct {
 type AffectedVEX struct {
 	Status        vuln.VEXStatus `json:"status" enum:"notAffected,affected,fixed,underInvestigation"`
 	Justification string         `json:"justification,omitempty"`
+}
+
+// AffectedException is the exception of an [AffectedItem]: the id it
+// names, the last day it covers (YYYY-MM-DD, UTC), the person who signed it
+// and why.
+type AffectedException struct {
+	ID     string `json:"id"`
+	Until  string `json:"until" doc:"The last day the exception covers, YYYY-MM-DD"`
+	Signer string `json:"signer"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // AffectedTarget is one place an affected revision runs.
@@ -198,7 +209,7 @@ func (q *Query) affectedItems(aq AffectedQuery, vq vuln.Query) []AffectedItem {
 			items = append(items, q.affectedItem(rev, ts, vq, o))
 		}
 	}
-	slices.SortFunc(items, compareAffected)
+	sortAffected(items)
 	if q.affected != nil {
 		q.affected.Store(&affectedMemo{key: key, items: items})
 	}
@@ -225,6 +236,9 @@ func (q *Query) affectedItem(rev *ContractRevision, targets []*TargetRecord, vq 
 		CoveredBy: v.CoveredBy, LastScan: v.LastScan, Scanner: v.Scanner,
 		Owner: q.serviceOwner(rev.ServiceKey), rev: rev, consumers: q.snap.reverseDeps[rev.ServiceKey],
 	}
+	if x := v.Exception; x != nil {
+		it.Exception = &AffectedException{ID: x.ID, Until: x.Until.AddDate(0, 0, -1).Format(time.DateOnly), Signer: x.Signer, Reason: x.Reason}
+	}
 	if v.VEX != nil {
 		it.VEX = &AffectedVEX{Status: v.VEX.Status, Justification: v.VEX.Justification}
 	}
@@ -249,6 +263,29 @@ func (q *Query) serviceOwner(k ServiceKey) string {
 	return ""
 }
 
+// sortAffected orders items by compareAffected. Each service's revisions are
+// ranked newest first once, so the sort's last tie-break compares two ranks
+// and never parses a version: a fleet of thousands of revisions sorts in
+// milliseconds.
+func sortAffected(items []AffectedItem) {
+	by := map[ServiceKey][]*ContractRevision{}
+	for _, it := range items {
+		by[it.ServiceKey] = append(by[it.ServiceKey], it.rev)
+	}
+	newest := make(map[*ContractRevision]int, len(items))
+	for _, revs := range by {
+		slices.SortFunc(revs, newerRevisionFirst)
+		for i, r := range revs {
+			newest[r] = i
+		}
+	}
+	slices.SortFunc(items, func(a, b AffectedItem) int {
+		return cmp.Or(compareAffected(a, b), cmp.Compare(newest[a.rev], newest[b.rev]))
+	})
+}
+
+// compareAffected orders two items by everything but their revision: two
+// revisions of one service compare equal (sortAffected ranks them).
 func compareAffected(a, b AffectedItem) int {
 	return cmp.Or(
 		cmp.Compare(vuln.StatusRank(a.Status), vuln.StatusRank(b.Status)),
@@ -256,7 +293,6 @@ func compareAffected(a, b AffectedItem) int {
 		cmp.Compare(vuln.SeverityRank(b.Severity), vuln.SeverityRank(a.Severity)),
 		cmp.Compare(a.Service, b.Service),
 		cmp.Compare(a.ServiceKey, b.ServiceKey),
-		newerRevisionFirst(a.rev, b.rev),
 	)
 }
 

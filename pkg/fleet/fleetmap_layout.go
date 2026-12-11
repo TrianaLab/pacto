@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// The layout constants of the approved fleet map mockup: the distance between
+// The layout constants of the fleet map: the distance between
 // neighbouring nodes, the sunflower spacing, the golden angle, the node radius
 // and the gap between two groups, all in world units.
 const (
@@ -21,12 +21,14 @@ const (
 var goldenAngle = math.Pi * (3 - math.Sqrt(5))
 
 // layoutNode is one node a group lays out: its key, how many edges it has,
-// whether it is inferred and the sub-cluster it sits in ("" for none).
+// whether it is inferred, the sub-cluster it sits in ("" for none) and the
+// worst severity of its attention items (worstRank: 0 for none).
 type layoutNode struct {
 	key      string
 	degree   int
 	inferred bool
 	sub      string
+	worst    int
 }
 
 // nodePos is a node's position relative to its group's centre and the index
@@ -53,12 +55,27 @@ type groupLayout struct {
 	nodes []nodePos
 }
 
-// sunflowerOrder sorts nodes hubs first (by degree), inferred last (the
-// least certain sit on the rim), ties by key.
+// sunflowerOrder sorts nodes worst first (an error before a warning before
+// none), so a group's first page of nodes holds its problems; then inferred
+// last (the least certain sit on the rim), hubs first (by degree), ties by key.
 func sunflowerOrder(nodes []layoutNode) {
 	slices.SortFunc(nodes, func(a, b layoutNode) int {
-		return cmp.Or(cmp.Compare(b2i(a.inferred), b2i(b.inferred)), cmp.Compare(b.degree, a.degree), cmp.Compare(a.key, b.key))
+		return cmp.Or(cmp.Compare(b.worst, a.worst), cmp.Compare(b2i(a.inferred), b2i(b.inferred)), cmp.Compare(b.degree, a.degree), cmp.Compare(a.key, b.key))
 	})
+}
+
+// worstRank is a severity as sunflowerOrder ranks it: error 3, warning 2,
+// info 1, anything else 0.
+func worstRank(severity string) int {
+	switch severity {
+	case severityError:
+		return 3
+	case severityWarning:
+		return 2
+	case severityInfo:
+		return 1
+	}
+	return 0
 }
 
 // sunflower is the position of the i-th node of a sunflower around (cx, cy).

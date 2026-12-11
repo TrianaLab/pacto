@@ -1,0 +1,159 @@
+// The port's ops reads (#600, phase M9): Metrics over get-stats, its run records over get-stats-records, the Audit log
+// over get-audit (with verify-audit-event and export-audit), Data sources over get-sources, fleet-status,
+// fleet-providers and get-fleet-clusters, and Add a cluster over get-fleet-clusters-install. Each read is cached per
+// fleet snapshot; a figure the host does not answer stays null and the page says it is unknown, never 0.
+import { readClusters } from './fleet.ts';
+import { api, type AuditQuery } from '../../../lib/api.ts';
+import type { components } from '../../../lib/generated/schema';
+import { cached } from '../core.ts';
+import { scopeQuery } from './home.ts';
+
+type S = components['schemas'];
+export type Stats = S['StatsAnswer'];
+export type StatsRecords = S['StatsRecordsAnswer'];
+export type RunRecord = S['Runrecord.Record'];
+export type AuditPage = S['Auditlog.Page'];
+export type AuditEvent = S['Auditlog.Event'];
+export type Window = '7d' | '30d' | '90d';
+
+export const WINDOWS = ['7', '30', '90'] as const;
+export const windowOf = (w: string | null): Window => (WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
+
+// Metrics follow the address's Showing, as Home does: your team by default, the teams you chose, or the whole fleet
+export const readStats = (window: Window) => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.stats({ window, ...sq })); };
+
+// The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
+// one bucket of the window when week names it. Paged on the server, 25 to a page
+export const RUN_PER = 25;
+export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
+export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string }) {
+  let since: string | undefined, until: string | undefined;
+  if (o.week != null) {
+    const b = (await readStats(o.window)).buckets?.[o.week];
+    if (b) ({ since, until } = b);
+  }
+  // the records keep the address's Showing, as the figure they make up does
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
+}
+
+// The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
+// with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
+export const AUD_PER = 25;
+export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
+export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['custom', 'Custom…', 0]];
+export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
+  const query: AuditQuery = {};
+  for (const [k, a] of AUD_KEYS) {
+    const v = (p.get(k) || '').split(',').filter(Boolean);
+    if (v.length) (query as Record<string, unknown>)[a] = v;
+  }
+  const range = p.get('range') || '';
+  const R = AUD_RANGES.find((r) => r[0] === range);
+  if (R?.[2]) query.since = new Date(now - R[2]).toISOString();
+  if (range === 'custom') {
+    const iso = (s: string | null) => (s ? new Date(s.length === 16 ? s + 'Z' : s).toISOString() : undefined);
+    query.since = iso(p.get('from'));
+    query.until = iso(p.get('to'));
+  }
+  const s = (p.get('q') || '').trim();
+  if (s) query.match = s;
+  return query;
+}
+export const readAudit = (query: AuditQuery, cursor?: string, limit = AUD_PER) => {
+  const q2 = { ...query, limit, ...(cursor ? { cursor } : {}) };
+  return cached(`audit:${JSON.stringify(q2)}`, () => api.audit(q2));
+};
+// The page p of the filtered log: the API pages by cursor, so pages before p are read once each (and cached).
+export async function readAuditPage(query: AuditQuery, page: number): Promise<{ page: AuditPage; at: number }> {
+  let cur: string | undefined;
+  let a = await readAudit(query);
+  let at = 1;
+  while (at < page && a.next) {
+    cur = a.next;
+    a = await readAudit(query, cur);
+    at++;
+  }
+  return { page: a, at };
+}
+// The chain view and a zoomed event's referrers read one wide page of the filtered log (the API's largest); when the log
+// holds more, the page says the oldest events are not in the view.
+export const AUD_WIDE = 1000;
+export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
+export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
+export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);
+
+// The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
+export type Cost = S['Fleet.CostResult'];
+export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
+// the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
+export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+// the grouping the address asks; with none, by service when the scope covers one team and by team otherwise
+export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
+// owners: the teams the Showing filter names (none: the whole fleet you can read)
+export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d', owners: string[] = []) => cached(`cost:${by}:${window}:${owners.join(',')}`, () => api.fleetCost({ by, window, limit: 100, ...(owners.length ? { owner: owners } : {}) }));
+
+// Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
+// status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;
+// null when this host reads no joins).
+export type Providers = S['Fleet.ProvidersResult'];
+export type SourceState = S['Fleet.SourceState'];
+// The sidebar's count reads this on every poll, so it carries no evidence: the SBOMs and scans block reads readEvidence on
+// the Data sources page alone.
+export const readSources = () =>
+  cached('sources', async () => {
+    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), readClusters(), api.capabilities()]);
+    return { providers, sources: sources.sources ?? [], clusters, caps };
+  });
+// Every revision's evidence state (scanned or why unknown), the overview's tally; null when Pacto could not read it.
+export const readEvidence = () => cached('sources:evidence', () => api.fleetOverview().then((o) => o.evidence, () => null));
+export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
+
+// ── Data sources: the model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
+export type SrcData = Awaited<ReturnType<typeof readSources>>;
+type Caps = S['CapabilitiesOutputBody'];
+// One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
+export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string; src?: string };
+// A node of the map is a kind with its instances.
+export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; pc?: boolean };
+// The SRC_GROUPS: each role and the kinds it holds.
+export const SRC_GROUPS: [gid: string, title: string, ids: string[]][] = [['clu', 'Clusters', ['k8s']], ['reg', 'Registry', ['oci']], ['ci', 'CI', ['ci']], ['dlv', 'Delivery', ['flux', 'argocd']], ['por', 'Portals', ['backstage']], ['prv', 'Provisioning', ['crossplane']], ['inv', 'Inventory', ['tfstate', 'cloud']], ['obs', 'Observability', ['traces', 'opencost']], ['ins', 'Pacto installations', ['pacto']]];
+// Which snapshot source kinds each node reads.
+export const KIND_OF: Record<string, string> = { kubernetes: 'k8s', 'kubernetes-workloads': 'k8s', 'kubernetes-linked': 'k8s', mesh: 'k8s', observation: 'k8s', 'target-snapshot': 'k8s', detection: 'k8s', oci: 'oci', local: 'oci', 'evidence-http': 'oci', 'backstage-catalog': 'backstage', traces: 'traces', 'otlp-receiver': 'traces', opencost: 'opencost', 'pacto-installation': 'pacto' };
+// The tools installed per cluster.
+const PERCL = ['opencost'];
+const SRC_META: Record<string, [string, string]> = { k8s: ['Kubernetes cluster', 'workloads, mesh edges and egress'], oci: ['Registry (OCI)', 'contracts, blocks and evidence'], ci: ['CI publisher trust', 'the CI identity whose publishes Pacto trusts'], argocd: ['Argo CD', 'what it applies, and candidate clusters'], flux: ['Flux', 'what a Stage applies'], backstage: ['Backstage', 'catalog links and inferred owners'], crossplane: ['Crossplane', 'offerings created as cloud resources'], tfstate: ['Terraform state', 'managed cloud resources and their owners'], cloud: ['Cloud inventory', 'resources no contract declares'], traces: ['Grafana', 'observed calls between services'], opencost: ['OpenCost', 'cost per namespace, workload and label'], pacto: ['Pacto installation', 'other installations read into this one'] };
+const stOf = (s: string): SrcInst['st'] => (s === 'available' ? 'ok' : s === 'partial' || s === 'stale' ? 'partial' : 'unknown');
+export function srcModel(d: SrcData): SrcKind[] {
+  const caps = d.caps as Caps | null;
+  const I: Record<string, SrcInst[]> = {};
+  const add = (id: string, x: SrcInst) => (I[id] ??= []).push(x);
+  for (const s of d.providers.meta.sources ?? []) {
+    const id = KIND_OF[s.kind];
+    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || '', scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
+  }
+  // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
+  // (catalog-26)
+  const where = (id: string) => {
+    const c = [...new Set((d.providers.providers ?? []).filter((p) => p.name.toLowerCase() === id && p.cluster).map((p) => `cluster ${p.cluster}`))];
+    return c.length ? c : ['the clusters Pacto reads'];
+  };
+  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: where(a.manager), why: a.source || undefined, st: 'ok', prov: `${a.mode}, ${a.provenance}` });
+  const pv = caps?.installation?.provisioning;
+  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
+  for (const s of d.sources) {
+    const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
+    if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
+  }
+  // the SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
+  // source of it reads that cluster and missing elsewhere; a source of a cluster that has not joined is listed too
+  const joined = d.clusters ? [d.clusters.hub.name || 'hub', ...(d.clusters.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)] : [];
+  for (const id of PERCL) {
+    const on = new Map((I[id] ?? []).map((x) => [x.cl || x.n, x] as const));
+    if (!joined.length) continue;
+    I[id] = [...new Set([...joined, ...on.keys()])].map((c) => on.get(c) ?? { n: c, ep: '', scope: [`cluster ${c}`], st: 'none' });
+  }
+  return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [], pc: PERCL.includes(id) && !!joined.length }));
+}
+export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.st === 'ok' || x.st === 'partial')).length;

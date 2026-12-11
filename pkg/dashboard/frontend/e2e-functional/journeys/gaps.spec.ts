@@ -1,0 +1,550 @@
+// The unfinished paths (#600 M12b, 2026-12-02): every control and behaviour a route that is a stub or only partly built
+// still owes. Each missing control or behaviour is its
+// own known('<DEFECTS.md id>', ...) check, so a fix turns exactly one check green, and everything that already works
+// on the same route is asserted outside known(), so a regression there fails at once.
+// Use cases: UC-DAY2-OP, UC-BREAK-GLASS, UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER, UC-VERSION-HISTORY,
+// UC-EXPLAIN-CAUSE, UC-SEARCH-SUGGEST, UC-SETTINGS, UC-REPO-BADGE, UC-SECURITY-LENS, UC-BUILD-WRITE, UC-ENVIRONMENTS,
+// UC-SHARE-CATALOG, UC-WELCOME.
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { type Page, type Locator } from '@playwright/test';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors, api } from './lib';
+
+// every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
+test.beforeEach(() => test.setTimeout(240_000));
+
+const SVC = 'payments-service'; // declared, with a postgresql claim and consumers
+const INF = 'legacy-billing'; // inferred, with saved drafts
+const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
+const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
+const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
+const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
+const navigates = async (page: Page, fn: () => Promise<unknown>) => { const h = await page.evaluate(() => location.hash); await fn(); await expect.poll(() => page.evaluate(() => location.hash), { timeout: 3000 }).not.toBe(h); };
+// a field of a dialog or form, by its visible label: the control a person uses (a themed select hides its native one)
+const fld = (scope: Locator, label: string | RegExp) => scope.getByLabel(label).filter({ visible: true }).first();
+const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); const lb = await s.getAttribute('aria-controls'); await s.page().locator(lb ? `[id="${lb}"]:visible [role=option]:not([aria-selected=true]):not([aria-disabled=true])` : '[role=option]:visible:not([aria-selected=true]):not([aria-disabled=true])').first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
+const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
+const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
+
+// ---- day-2 operations: the dialogs, field by field (#/services/<svc>, More actions) ----
+async function day2(page: Page, op: string, svc = SVC) {
+  await open(page, `#/services/${svc}`);
+  await act(page, new RegExp(`^${op}$`));
+  const d = dlg(page);
+  await expect(d, `${op} opens its dialog`).toBeVisible();
+  await expect(d).toContainText(op);
+  return d;
+}
+test.describe('UC-DAY2-OP', () => {
+  for (const op of ['Restart', 'Scale', 'Rotate secret', 'Restore', 'Break-glass']) {
+    test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
+      const d = await day2(page, op);
+      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
+      await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
+      await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
+      await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
+      await btn(d, 'Cancel').click();
+      await expect(dlg(page)).toHaveCount(0);
+    });
+  }
+  test('[UC-DAY2-OP] edge: Scale asks for replicas within the contract and the namespace quota, a revert time and a reason', async ({ page }) => {
+    const d = await day2(page, 'Scale', STAGED);
+    const r = fld(d, /^Replicas/);
+    await edits(r, '4');
+    await selects(fld(d, /Reverts after/));
+    await edits(fld(d, /^Reason/), 'load test e2e');
+    // the field names the bound the namespace ResourceQuota leaves (delivery.NamespaceQuota) inside the promoter's
+    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: the contract allows \d+ to \d+; ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
+  });
+  test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
+    const d = await day2(page, 'Rotate secret');
+    await toggles(fld(d, /Restart the .*consumers/));
+  });
+  test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
+    const d = await day2(page, 'Restore', STAGED);
+    { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
+    await selects(fld(d, /^Snapshot/));
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
+    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
+  });
+});
+test.describe('UC-BREAK-GLASS', () => {
+  test('[UC-BREAK-GLASS] edge: break-glass asks for a duration and a reason and points at the setting that enables it', async ({ page }) => {
+    const d = await day2(page, 'Break-glass');
+    await selects(fld(d, /^For/));
+    await edits(fld(d, /^Reason/), 'incident e2e');
+    { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
+  });
+});
+
+// ---- declare drafts (#/services/<inferred>?declare=1&drafts=1) ----
+test.describe('UC-DECLARE', () => {
+  test('[UC-DECLARE] happy: the declare panel lists saved drafts that can be withdrawn or accepted, field by field', async ({ page }) => {
+    await open(page, `#/services/${INF}`);
+    { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
+    await open(page, `#/services/${INF}?declare=1&drafts=1`);
+    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
+    { await ctl(page, 'Withdraw draft').click({ timeout: 3000 }); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
+    await open(page, `#/services/${INF}?declare=1&drafts=1`);
+    { const a = view(page).getByRole('button', { name: 'Accept', exact: true }).first(); await expect(a, 'a draft can be accepted whole').toBeEnabled({ timeout: 3000 }); }
+    { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); }
+    { const t = view(page).getByRole('checkbox', { name: /^Accept [a-z]+\.[a-z]/ }).nth(1); await toggles(t); }
+  });
+});
+
+// ---- Delete claim, Message owner ----
+test.describe('UC-SERVICE-LIFECYCLE', () => {
+  test('[UC-SERVICE-LIFECYCLE] edge: Delete claim shows the deletion policy of a stateful claim and can be cancelled', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
+    { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
+    await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
+    // delDialog dismisses with Close
+    { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }
+  });
+});
+test.describe('UC-ASK-OWNER', () => {
+  test('[UC-ASK-OWNER] edge: a runtime problem offers Message owner, which opens the owning team', async ({ page }) => {
+    await open(page, '#/owners/payments');
+    await expect(view(page)).toContainText('Needs attention');
+    const m = view(page).getByRole('link', { name: 'Message owner' }).first();
+    await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
+    await expect(m).toHaveAttribute('href', /#\/owners\//, { timeout: 3000 });
+  });
+});
+
+// ---- version history filters, section pagers, ?compare= (contract, revision, compare) ----
+const HIST: [string, string][] = [['contract', `#/services/${SVC}/contract`], ['revision', '#/services/shipping-rates/v/2.0.0'], ['compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0']];
+test.describe('UC-VERSION-HISTORY', () => {
+  for (const [id, hash] of HIST) {
+    test(`[UC-VERSION-HISTORY] happy: ${id} filters its version history by signer, range, jump and breaking`, async ({ page }) => {
+      await open(page, hash);
+      await expect(view(page)).toContainText('How has this contract changed over time?');
+      const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
+      await expect(view(page).getByRole('button', { name: /^Copy https:\/\/github\.com\// }).first(), 'the header names the signer, copyable').toBeVisible();
+      await selects(view(page).getByRole('combobox', { name: 'Signed by' }));
+      const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.getAttribute('aria-valuenow'); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveAttribute('aria-valuenow', v ?? ''); await expect.poll(() => page.evaluate(() => location.hash)).toContain('hw=');
+      await expect(view(page).getByRole('slider', { name: 'End of the range' }), 'the window has an end grip').toBeVisible();
+      await edits(view(page).locator('input[name=j]'), '1.');
+      await page.keyboard.press('Escape'); // the jump's suggestions close, as a person closes them before the next control
+      await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
+      for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
+    });
+  }
+  test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    await expect(view(page)).toContainText('How has this contract changed over time?');
+    // the demo's reader always last looked ten days ago (boot.js), so a first visit is the history read with no last visit
+    const first = await api(page, 'GET', `/api/fleet/history?service=${SVC}`);
+    expect(first.status).toBe(200);
+    expect(first.body.anchors?.sinceVisit, 'a first visit has no last visit').toBeUndefined();
+    await page.evaluate(() => localStorage.setItem('pacto.lastVisit', new Date(Date.now() - 60 * 864e5).toISOString()));
+    await open(page, `#/services/${SVC}/contract`);
+    const chip = view(page).getByRole('link', { name: 'Since my last visit', exact: true });
+    await expect(chip, 'a returning reader gets the chip').toBeVisible({ timeout: 3000 });
+    await expect(chip).toHaveAttribute('href', /[?&]j=\d/);
+  });
+  test('[UC-VERSION-HISTORY] edge: the contract pages its keys and its environments', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    // the pagers sit in a fold; a contract whose keys fit one page links each pager to page 1
+    // a closed fold hides its content from the accessibility tree, so the pager is found hidden, then its fold opened
+    const pager = (name: string) => view(page).getByRole('link', { name, exact: true, includeHidden: true }).first();
+    const shown = async (name: string, q: RegExp) => { const l = pager(name); if (!(await l.isVisible())) await l.locator('xpath=ancestor::details[1]/summary').click(); await expect(l, `${name} is shown`).toBeVisible({ timeout: 3000 }); await expect(l).toHaveAttribute('href', q); };
+    await shown('keys ›', /mkp=\d+/);
+    await shown('‹ keys', /mkp=\d+/);
+    await shown('environments ›', /mep=\d+/);
+    await shown('‹ environments', /mep=\d+/);
+  });
+  test('[UC-VERSION-HISTORY] edge: ?compare=a..b draws what changed, and the revision pickers suggest versions', async ({ page }) => {
+    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
+    await expect(view(page).locator('h2').filter({ hasText: /What changed from/ }), 'the compare section').toBeVisible({ timeout: 3000 });
+    await expect(view(page), 'the compare names both versions').toContainText(/1\.1\.0[\s\S]{0,40}2\.0\.0/, { timeout: 3000 });
+    for (const n of ['a', 'b']) { const s = await suggest(page, view(page).locator(`input[name=${n}]`).first(), '1.'); expect(s.length, `the ${n} picker suggests versions for a version prefix`).toBeGreaterThan(0); }
+    // A defaults to the first version when nothing runs, and the list offers it under a word prefix too
+    expect(await suggest(page, view(page).locator('input[name=a]').first(), 'fi')).toContain('first version');
+    // the compared pair's groups start open; a version's A/B button picks A, then B opens the compare of the two
+    await view(page).getByRole('button', { name: 'A/B: pick 1.1.0 for compare' }).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('ca=1.1.0');
+    await view(page).getByRole('button', { name: 'A/B: pick 2.0.1 for compare' }).click();
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toContain('compare=1.1.0..2.0.1');
+    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
+  });
+  test('[UC-VERSION-HISTORY] happy: the history jumps to what runs, the last breaking and the first version, and compares what runs with the latest', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    for (const l of ['Running now', 'Last breaking', 'First version']) await expect(view(page).getByRole('link', { name: l, exact: true }), `the ${l} chip`).toBeVisible();
+    await view(page).getByRole('link', { name: /^Running in \S+ vs latest$/ }).click();
+    await expect(view(page).locator('h2').filter({ hasText: /^What changed from / })).toBeVisible();
+  });
+});
+
+// ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
+const MARKS: [string, string, string][] = [
+  ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
+  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments'],
+  ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
+  ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
+];
+// On an isometric page the model's state badge is its problem mark (the 2D body it replaces stays hidden); a model whose
+// label the label pass hid shows its badge with the label, on hover or focus, as the 3D copy draws it
+const isoReveal = async (page: Page, m: Locator) => {
+  const model = view(page).locator('.iso-n:has(.bdg.pmark)').first();
+  if (!(await m.isVisible()) && await model.count()) await model.hover();
+};
+test.describe('UC-EXPLAIN-CAUSE', () => {
+  test('[UC-EXPLAIN-CAUSE] edge: on a phone an isometric model shows its problem mark once zoomed in and focused, and it explains its cause', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '#/domains/payments');
+    // a phone draws the scene far out, marks and labels hidden (the copy's semantic zoom): zoom in until they show
+    const svg = view(page).locator('svg.iso-svg').first();
+    for (let i = 0; i < 6 && /lod-far/.test((await svg.getAttribute('class')) ?? ''); i++) await view(page).getByRole('button', { name: 'Zoom in' }).first().click();
+    await expect(svg).not.toHaveClass(/lod-far/);
+    const model = view(page).locator('.iso-n:has(.bdg.pmark)').first();
+    // a keyboard reaches the model (no hover on a phone): focus it, then step out and back so it is keyboard focus
+    await model.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    const m = model.locator('.bdg.pmark');
+    await expect(m, 'the model shows its explain-cause mark').toBeVisible({ timeout: 3000 });
+    await expect(m).toHaveAttribute('aria-label', /explain cause$/);
+    await m.click();
+    await expect(page.locator('.drill'), 'the mark opens the drill of its cause').toBeVisible({ timeout: 5000 });
+  });
+  for (const [id, r, hash] of MARKS) {
+    test(`[UC-EXPLAIN-CAUSE] happy: a problem mark on ${r} explains its cause`, async ({ page }) => {
+      await open(page, hash);
+      const check = async () => {
+        const m = view(page).locator('[role=button][aria-label*="explain cause"], button[aria-label*="explain cause"], button:has-text("explain cause")').filter({ visible: true }).first();
+        await isoReveal(page, m);
+        await expect(m, `${r} draws an explain-cause mark`).toBeVisible({ timeout: 3000 });
+        const h = await page.evaluate(() => location.hash);
+        await m.click();
+        await expect.poll(async () => (await page.evaluate(() => location.hash)) !== h || (await page.locator('#drill-root *:visible, [role=dialog]:visible, .drill:visible').count()) > 0, { timeout: 3000, message: 'the mark opens the drill or the explanation' }).toBe(true);
+      };
+      if (id) await known(id, check); else { await check(); await expect(page.locator('.drill'), `the drill opens over ${r}`).toBeVisible({ timeout: 5000 }); }
+    });
+  }
+  test('[UC-EXPLAIN-CAUSE] edge: a drill opened on Home names its cause and can be closed', async ({ page }) => {
+    await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
+    // the runtime drill lists the failing checks of the service's own targets, each in words with "<CODE> in <env>" under it
+    const checks = page.locator('.drill .focusd a.fn[href*="df="]');
+    await expect(checks.filter({ hasText: /[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    // the first check's cause is open on arrival; selecting another check's mark opens its cause instead
+    const why = page.locator('.drill .dcause .dc-why');
+    await expect(why).toBeInViewport();
+    if (await checks.count() > 1) {
+      const before = await why.innerText();
+      await page.locator('.drill [role=button][aria-label*="explain cause"]').nth(1).click();
+      await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the mark selects its check' }).toContain('df=1');
+      await expect.poll(() => why.innerText(), { message: 'the open cause is the selected check' }).not.toBe(before);
+    }
+    // the page behind the drill is inert: out of the tab order and the accessibility tree
+    expect(await page.evaluate(() => (document.getElementById('shell-wrap') as HTMLElement & { inert: boolean }).inert)).toBe(true);
+  });
+  // #600 M15o: Explain cause answers on open wherever it is pressed: the cause in words and the next step are on screen
+  // with no further click, in a panel sized to its content
+  const explained = async (page: Page) => {
+    const c = page.locator('.drill .dcause').first();
+    await expect(c.locator('.dc-why'), 'the cause in words is open').toBeInViewport({ timeout: 10000 });
+    await expect(c.locator('.dc-next'), 'the next step is open').toBeInViewport();
+    expect((await c.locator('.dc-why').innerText()).trim().length, 'the cause says something').toBeGreaterThan(10);
+    expect((await page.locator('.drill').boundingBox())!.width, 'a panel, not the whole screen').toBeLessThan(page.viewportSize()!.width);
+  };
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a Home Fix row opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#me-queue .mq-acts a', { hasText: 'Explain cause' }).first().click();
+    await explained(page);
+  });
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a service page opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/services/billing-cycles');
+    await btn(view(page), 'Explain cause').click();
+    await explained(page);
+    await expect(page.locator('.drill .dcause .dc-why').first(), 'the lifecycle cause the service page lists').toContainText('excludes its successor');
+  });
+  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a held change in Delivery opens the cause and the next step', async ({ page }) => {
+    await open(page, '#/delivery');
+    await view(page).locator('button.tk-held', { hasText: /readiness \d+/ }).first().click();
+    await btn(dlg(page), 'Explain cause').click();
+    await explained(page);
+    await expect(page.locator('.drill .dcause h3').first()).toHaveText(/not ready for production/i);
+  });
+
+});
+
+// ---- search suggestions: every input that suggests (controls-baseline.json, suggest: true) ----
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'controls-baseline.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
+const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-env': '#/?group=env', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
+const SUGGEST_DEFECT: Record<string, string> = {};
+// the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
+const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
+const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+test.describe('UC-SEARCH-SUGGEST', () => {
+  for (const [r, key] of SUGGESTS) {
+    test(`[UC-SEARCH-SUGGEST] happy: ${r} ${key} suggests matches for a prefix`, async ({ page }) => {
+      expect(DASH[r], `${r} has a dashboard address in this spec`).toBeTruthy();
+      await open(page, DASH[r]);
+      const f = input(page, key);
+      await expect(f, `${r} has the field ${key}`).toBeEditable();
+      const run = async () => { const s = await suggest(page, f, /^text:[ab]$/.test(key) ? '1.' : 'pa'); expect(s.length, `${key} on ${r} suggests`).toBeGreaterThan(0); };
+      const d = SUGGEST_DEFECT[key];
+      if (d) await known(d, run); else await run();
+    });
+  }
+  test('[UC-SEARCH-SUGGEST] edge: a prefix that matches nothing says so instead of an empty list', async ({ page }) => {
+    await open(page, '#/');
+    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[role=listbox]:visible').innerText().catch(() => '')), 'no match is said').toMatch(/no (match|result)|nothing/i);
+  });
+});
+
+// ---- Settings and its overlays (#/settings) ----
+test.describe('UC-SETTINGS', () => {
+  test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code and History', async ({ page }) => {
+    await open(page, '#/settings');
+    await expect(title(page)).toContainText('Settings');
+    await expect(view(page)).toContainText('Pacto governs itself');
+    const find = fld(view(page), 'Find a setting'); await edits(find, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); await find.fill('');
+    await expect(view(page), 'the settings come in groups with their counts').toContainText(/\d+ settings in \d+ groups/, { timeout: 3000 });
+    const level = view(page).locator('[data-sg=profile]');
+    await selects(level.getByRole('combobox', { name: /^Level$/ }));
+    await selects(level.getByRole('combobox', { name: /^Scope$/ }));
+    // the switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
+    const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
+    for (const v of ['Code', 'Form']) await sw.getByRole('button', { name: new RegExp(`^${v}$`) }).click({ timeout: 3000 });
+    await view(page).locator('[data-sg=history] summary').click({ timeout: 3000 }); await expect(view(page).locator('[data-sg=history]')).toContainText(/version \d+ is current/);
+    await btn(view(page), 'Reset overrides to default').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+  });
+  test('[UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access and break-glass', async ({ page }) => {
+    await open(page, '#/settings');
+    await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
+    await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
+    await open(page, '#/settings');
+    // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
+    await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
+    await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await open(page, '#/settings');
+    await navigates(page, () => view(page).getByRole('link', { name: /New .* access/ }).click({ timeout: 3000 }));
+    await open(page, '#/settings');
+    const bg = view(page).locator('#breakglass');
+    // one break-glass request flow: the service's Ops operation; Settings keeps the open grants and links there (#600 M15l P1)
+    await expect(bg.getByRole('button', { name: /^Request break-glass/ }), 'no second request form').toHaveCount(0);
+    await expect(bg.locator('[data-bg-where] a')).toHaveAttribute('href', '#/services');
+    // connecting a system is a data source; Settings › Integrations only turns Pacto's reads on and links there (P2)
+    await expect(view(page).locator('details[data-sg="integrations"] .set-own a')).toHaveAttribute('href', '#/sources');
+    await expect(view(page).locator('[data-skey="dashboard.backstage.url"]')).toHaveCount(0);
+    await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
+    await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
+  });
+});
+
+// ---- Repositories (#/repositories/<repo>) ----
+const REPO = '#/repositories/github.com/trianalab/payments-service';
+test.describe('UC-REPO-BADGE', () => {
+  test('[UC-REPO-BADGE] happy: a repository shows its CI connection, its publish and CI runs, and its badges', async ({ page }) => {
+    await draws(page, REPO);
+    await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
+    // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
+    await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
+    // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
+    await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
+    // a run row leads to its record in Metrics; the external CI run is a secondary link in a new tab
+    await expect(view(page).locator('#r-runs li .k a[href^="#/metrics/runs"]').first()).toBeVisible();
+    await expect(view(page).locator('#r-runs a[target="_blank"]', { hasText: 'CI run' }).first()).toHaveAttribute('rel', /noopener/);
+    await view(page).locator('#r-runs button[aria-label="Next page"]').click({ timeout: 3000 });
+    await expect(view(page).locator('#r-runs .pager')).toContainText('page 2 of');
+    // the Badges fold opens closed; the demo opts the payments team's services in, so it reads on
+    await view(page).locator('#r-badges summary').click();
+    // who may show a badge is the dashboard.badges setting: the fold links there instead of a toggle (#600 M15l P11)
+    await expect(view(page).locator('#r-badges a[data-badgeset]')).toHaveAttribute('href', '#/settings?q=dashboard.badges');
+    // the CI step is one instruction (pacto ci init) and CI publisher trust is linked by its own name (P12)
+    await expect(view(page).locator('#r-ci a', { hasText: 'Connect CI publisher trust' })).toHaveAttribute('href', '#/sources/connect?kind=ci&step=2');
+    await btn(view(page), /^Copy https:/).click({ timeout: 3000 });
+  });
+  test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
+    await unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e');
+  });
+});
+
+// ---- the vulnerability page and the security lens ----
+const CVE = '#/vulnerabilities/CVE-2026-48213';
+test.describe('UC-SECURITY-LENS', () => {
+  test('[UC-SECURITY-LENS] happy: the lens lists the open advisories and drills to the advisory', async ({ page }) => {
+    await open(page, '#/?show=all&lens=security');
+    await expect(view(page)).toContainText('Now live');
+    { const l = page.locator('#sec-lens').first(); await expect(l, 'the security lens toggle is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is on').toBe(true); }
+    await navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 }));
+  });
+  test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
+    await draws(page, CVE);
+    await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
+    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
+    await open(page, CVE);
+    await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));
+    await open(page, CVE);
+    await navigates(page, () => view(page).getByRole('link', { name: /^Add an / }).first().click({ timeout: 3000 }));
+    await open(page, CVE);
+    await changes(page, view(page), () => btn(view(page), /^Notify \d+ owners?$/).click({ timeout: 3000 }));
+  });
+  test('[UC-SECURITY-LENS] happy: the ladders draw the vulnerabilities gate the production Stages declare', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(view(page).getByRole('button', { name: /^Gate into .*: vulnerabilities$/ }).or(view(page).getByRole('button', { name: 'vulnerabilities' })).first()).toBeVisible({ timeout: 5000 });
+  });
+  test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
+    await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
+  });
+});
+
+// ---- Build writes: drag a gate onto a line, create offering, golden path, environment, ladder or gate ----
+test.describe('UC-BUILD-WRITE', () => {
+  test('[UC-BUILD-WRITE] happy: drag a gate from the palette onto a line of the Build map', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(view(page)).toContainText('Platform map');
+    {
+      const tile0 = view(page).locator('[data-gtile]').first();
+      if (!(await tile0.isVisible())) await view(page).locator('summary').filter({ hasText: /^Gates/ }).first().click({ timeout: 3000 });
+      const tile = view(page).locator('[data-gtile]').first(); const line = view(page).locator('[data-gdrop]').first();
+      await expect(tile, 'the Gates palette lists gate blocks').toBeVisible({ timeout: 3000 });
+      await changes(page, view(page), () => tile.dragTo(line, { force: true }));
+    }
+    { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); }
+  });
+  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments.
+  // Each walk fills what its goal needs (a pick, a name, a rule, an identity, an edit) and reaches Review and publish,
+  // where the draft is planned through /api/block/plan and the plan can be published.
+  // each Continue waits for the next step to draw before the next one is pressed
+  const cont = async (page: Page, n: number) => { for (let i = 0; i < n; i++) { const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1); await view(page).locator(`[data-cfnext="${at}"]`).click({ timeout: 3000 }); await expect(page, `step ${at + 1} draws`).toHaveURL(new RegExp(`step=${at + 1}`), { timeout: 5000 }); await expect(view(page).locator(`[data-cfstep="${at + 1}"], [data-cfnext="${at + 1}"], [data-cfpublish]`).first()).toBeVisible({ timeout: 5000 }); } };
+  // the first thing Pacto found (the found tab draws once the catalog is read)
+  const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick^="found|"]').first().click({ timeout: 8000 }); };
+  // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
+  const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
+    await expect(view(page)).toContainText(/Review and publish|Publish the platform map/);
+    await expect.poll(plans, { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
+    await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
+  };
+  const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
+    // an environment is the guided form of the shared draft: it ends at the one Review and publish (#600 M15l)
+    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await view(page).locator('[data-cfdraft]').click({ timeout: 3000 }); await expect(page).toHaveURL(/build\/environments\?step=3/); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
+    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="progressive"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
+    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
+    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
+  ];
+  // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
+  test('[UC-BUILD-WRITE] happy: publishing an agent access through its block flow makes the page read again', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __refresh: number; __reads: number }; w.__refresh = 0; w.__reads = 0;
+      addEventListener('pacto:refresh', () => { w.__refresh++; });
+      // the demo serves the API inside the tab: count the reads its engine serves after the refresh
+      let real: ((...a: unknown[]) => unknown) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (w.__refresh && m === 'GET' && /^\/api\//.test(p)) w.__reads++; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+    });
+    let refreshed = false, netReads = 0;
+    page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
+    await open(page, '#/build/new?goal=agent&step=1');
+    await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
+    await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
+    const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
+    await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
+    refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
+    await pub.click();
+    await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
+    await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
+  });
+  // what Pacto found (an inferred offering or a template) is declared in the one Declare dialog (M15l services P3): its
+  // card opens it, and the dialog shows the server's plan before it signs or saves a draft
+  for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
+    test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
+      await open(page, `#/build/new?goal=${goal}&step=1`);
+      await pickFirst(page);
+      const d = page.getByRole('dialog');
+      await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
+      const owner = d.locator('[data-declf="owner"]');
+      if (await owner.count()) await owner.fill('payments');
+      // an offering takes its owner and version first; a golden path plans as the dialog opens
+      if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
+      await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
+      await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
+      await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
+    });
+  }
+  for (const [what, walk] of walks) {
+    test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
+      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
+      await page.addInitScript(() => {
+        let real: ((...a: unknown[]) => unknown) | undefined; const w = window as unknown as { __plans?: number };
+        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+      });
+      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
+      await walk(page, async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)));
+    });
+  }
+});
+
+// ---- Build > Environments: edit, reorder, group; registry remove; code mode; first-run Production gate ----
+test.describe('UC-ENVIRONMENTS', () => {
+  test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
+    await open(page, '#/build/environments');
+    await expect(view(page)).toContainText('Ladders');
+    const v = view(page);
+    await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
+    await changes(page, v, () => v.getByRole('button', { name: /^Move .* earlier$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
+    await changes(page, v, () => v.getByRole('button', { name: /^Remove .* from .*/ }).first().click({ timeout: 3000 }));
+    // a select draws as the kit's combobox: the native select under it is hidden, so the visible control is the one to use
+    const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
+    // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
+    { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
+    // a new environment opens in its one panel (#600 M15i), where it is named and placed
+    { await btn(v, '+ Add environment').click({ timeout: 3000 }); const d = dlg(page); await edits(fld(d, /^Name$/), 'perf-e2e'); await edits(fld(d, /^Runs on$/), 'region=eu'); await page.keyboard.press('Escape'); }
+    await selects(vis('Services that follow it'));
+    // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
+    { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
+    await selects(vis('Group targets by the cluster label'));
+    await changes(page, v, () => btn(v, '+ New ladder').click({ timeout: 3000 }));
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('[data-edl]').first(), 'Delete ladder is refused at its card with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    { await v.getByRole('button', { name: /^Gate into .*: / }).first().click({ timeout: 3000 }); await expect(dlg(page), 'the gate opens its panel: its rule and where it is set').toContainText('Set in', { timeout: 3000 }); await page.keyboard.press('Escape'); }
+    { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await dlg(page).locator('.envp-live > summary').click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); }
+    await expect(v.getByRole('link', { name: 'Preview the impact' }), 'the edit walks to Preview the impact and Review and publish').toBeVisible({ timeout: 3000 });
+  });
+  test('[UC-ENVIRONMENTS] edge: code mode shows the platform map as editable YAML and goes back to Visual', async ({ page }) => {
+    await open(page, '#/build?mode=code');
+    const y = view(page).getByLabel('Platform map declarations, YAML');
+    await expect(y, 'the YAML is shown').toBeVisible({ timeout: 3000 });
+    { await expect(y).toBeEditable({ timeout: 3000 }); await expect(y).toHaveValue(/ladder|environment|offering/i); }
+    await navigates(page, () => btn(view(page), 'Visual').click({ timeout: 3000 }));
+  });
+});
+test.describe('UC-SHARE-CATALOG', () => {
+  test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use', async ({ page }) => {
+    await open(page, '#/build/registry');
+    await expect(view(page)).toContainText('What does your registry hold?');
+    await btn(view(page), 'Remove imported catalog').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
+    await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
+  });
+});
+test.describe('UC-CONNECT-SOURCE', () => {
+  test('[UC-CONNECT-SOURCE] edge: the create chooser names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+    await open(page, '#/build/new?step=1');
+    await expect(view(page).getByRole('link', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
+    await expect(view(page)).not.toContainText('four short steps');
+  });
+});
+test.describe('UC-WELCOME', () => {
+  test('[UC-WELCOME] edge: first run offers Use Production gate, which opens the gate', async ({ page }) => {
+    await open(page, '#/welcome');
+    await expect(view(page)).toContainText('What can you build from?');
+    const use = view(page).getByRole('link', { name: /^Use Production gate/ });
+    await expect(use, 'the production gate is offered').toBeVisible({ timeout: 3000 });
+    await navigates(page, () => use.click({ timeout: 3000 }));
+    expect(pageErrors(page)).toEqual([]);
+  });
+  test('[UC-WELCOME] edge: Propose changes agent access starts the agent access form at that level (#600 M15l P9)', async ({ page }) => {
+    await open(page, '#/welcome');
+    const use = view(page).getByRole('link', { name: 'Use Propose changes agent access' });
+    await expect(use).toHaveAttribute('href', '#/build/new?goal=agent&step=1&mode=propose');
+  });
+});

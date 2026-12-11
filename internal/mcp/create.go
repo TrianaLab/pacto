@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing/fstest"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -103,6 +104,13 @@ type EnvironmentInput struct {
 	Offering *contract.EnvironmentOffering `json:"offering,omitempty"`
 }
 
+// EnvironmentExpiresInput is the new expiry of one declared temporary
+// environment, an RFC 3339 time.
+type EnvironmentExpiresInput struct {
+	Name    string `json:"name"`
+	Expires string `json:"expires"`
+}
+
 // EnvironmentValuesInput is values to merge into one environment's file for
 // one configuration. A null value removes its key.
 type EnvironmentValuesInput struct {
@@ -170,6 +178,9 @@ type EditInput struct {
 	// no remaining environment names it.
 	RemoveEnvironments   []string                 `json:"remove_environments"`
 	SetEnvironmentValues []EnvironmentValuesInput `json:"set_environment_values"`
+	// SetEnvironmentExpires moves the expiry of each declared temporary
+	// environment: later renews it, now expires it.
+	SetEnvironmentExpires []EnvironmentExpiresInput `json:"set_environment_expires"`
 	// Lifecycle sets or clears service.lifecycle; setting it needs
 	// pactoVersion 2.4.
 	Lifecycle *LifecycleInput `json:"lifecycle"`
@@ -774,7 +785,37 @@ func applyReferenceEdits(m map[string]any, input EditInput) ([]string, error) {
 		return nil, err
 	}
 	envChanges, err := addEnvironments(m, input.AddEnvironments)
-	return append(append(changes, removed...), envChanges...), err
+	if err != nil {
+		return nil, err
+	}
+	moved, err := setEnvironmentExpires(m, input.SetEnvironmentExpires)
+	return append(append(append(changes, removed...), envChanges...), moved...), err
+}
+
+// setEnvironmentExpires moves the expiry of each named environment; each
+// must be declared temporary and each expiry an RFC 3339 time.
+func setEnvironmentExpires(m map[string]any, inputs []EnvironmentExpiresInput) ([]string, error) {
+	var changes []string
+	for _, in := range inputs {
+		bad := func(why string) error {
+			return refusal.New(refusal.ArgumentInvalid, "set_environment_expires", fmt.Sprintf("environment %q %s", in.Name, why))
+		}
+		list, _ := m["environments"].([]any)
+		i := slices.IndexFunc(list, func(e any) bool { em, _ := e.(map[string]any); return em["name"] == in.Name })
+		if i < 0 {
+			return nil, bad("is not declared")
+		}
+		em, _ := list[i].(map[string]any)
+		if em["lifetime"] != string(contract.EnvironmentTemporary) {
+			return nil, bad("is not temporary: only a temporary environment expires")
+		}
+		if _, err := time.Parse(time.RFC3339, in.Expires); err != nil {
+			return nil, bad("needs expires as an RFC 3339 time, such as 2026-12-31T00:00:00Z")
+		}
+		em["expires"] = in.Expires
+		changes = append(changes, fmt.Sprintf("moved the expiry of environment %q to %s", in.Name, in.Expires))
+	}
+	return changes, nil
 }
 
 // applyServiceEdits applies the edits to the service block.

@@ -1,0 +1,33 @@
+<script lang="ts">
+  // viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
+  // changes to no reviewer; Take ownership opens Declare with the owner team to plan, then sign or save a draft.
+  import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import Fold from '../../kit/Fold.svelte';
+  import OwnerEdit from './OwnerEdit.svelte';
+  import Declare from '../../kit/Declare.svelte';
+  import { W } from '../../kit/words.ts';
+  import EntCause from '../../kit/EntCause.svelte';
+  import { plural, detailHref, STL } from '../../kit/kit.ts';
+  import type { ExternalModel } from '../../data/api/entity.ts';
+  let { m }: { m: ExternalModel } = $props();
+  // a workload Pacto saw but no contract names reads as namespace/kind/name, never its cluster UID
+  const short = (n: string) => n.replace(/^k8s:[0-9a-f-]{36}\//, '');
+  const seen = $derived([...new Map(m.sources.map((s) => [`${s.kind} ${s.match}`, s])).values()]);
+  const spec = $derived({
+    center: { label: m.label, sub: m.cls, tone: 'reference', ent: 'ext:' + m.name },
+    lt: 'Calls it', rt: 'Seen through',
+    left: m.consumers.map((c) => ({ label: short(c.name), sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: c.prov === 'declared' ? 'declared' : 'observed only', style: (c.prov === 'declared' ? 'solid' : 'dot') as 'solid' | 'dot' } })),
+    right: seen.map((s) => ({ label: s.kind, sub: `${s.match} · ${short(s.service)}`, tone: s.prov === 'inferred' ? 'inferred' : 'ok', edge: { label: 'reports', style: (s.prov === 'inferred' ? 'dash' : 'solid') as 'dash' | 'solid' } })),
+  });
+</script>
+
+<Crumb parts={[['External systems', '#/?fold=externals'], [m.label]]} />
+<PageHeader title={m.label} bdi asOf={m.meta.asOf} code={m.code}>{#snippet status()}{#if m.cls}<span class="tag">{m.cls}</span>{/if}{/snippet}{#snippet sub()}{m.name}{/snippet}{#snippet actions()}{#if m.owner}<a class="chipl" href={detailHref('team', m.owner)}>{m.owner}</a><OwnerEdit name={m.name} team={m.owner} />{:else}<span class="tag dash">Unclaimed</span><span><Declare serviceKey="external:{m.name}" name={m.name} kind="external system" label={W.takeOwnership} primary /></span>{/if}{#if m.cls !== 'legacy'}<a class="btn" href="#/externals/{encodeURIComponent(m.name)}/changes">Impact of a change</a>{/if}<EntCause kind="external" keys={[m.name]} />{/snippet}</PageHeader>
+<Fig question="Who depends on {m.label}, and how does Pacto see it?" answer="{plural(m.consumers.length, 'service')} call it. {m.owner ? `Owned by ${m.owner}.` : 'Nobody has claimed it, so changes to it reach no reviewer.'}"><Focus {spec} /></Fig>
+<div class="folds">{#if m.change}<Fold title="Inferred contract" summary="changed {m.change.from} → {m.change.to}, {m.change.checked ? 'checked' : 'unchecked'}"><p class="more">{m.change.checked ? 'A source checked these revisions.' : 'The OpenAPI document moved; no source checked these revisions.'}</p></Fold>{/if}</div>
+<Tv n={m.consumers.length}><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => short(c.name) }, { l: 'Seen as', w: '50%', v: (c) => c.prov }]} rows={m.consumers} label="Consumers" /></Tv>

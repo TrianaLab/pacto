@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/predicate"
@@ -96,20 +97,21 @@ func Kinds() []KindSpec {
 			Starts:   []string{"scratch", "workload", "external", "revision"},
 			Document: doc, Adapter: "promoter", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: unbound,
-			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned, EditPaths: ServiceEditPaths,
+			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned, EditPaths: append(slices.Clone(ServiceEditPaths), ServiceLifecyclePaths...),
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering,
 			Purpose:  "infrastructure the platform offers services, bound to an adapter per environment",
 			Starts:   []string{"inferred", "wrap", "catalog", "import"},
 			Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned, EditPaths: OfferingEditPaths,
-			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
+			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, RetireKeeps: true, AuditPredicate: predicateSigned,
+			EditPaths: append(slices.Clone(ContractEditPaths), OfferingEditPaths...),
+			NA:        map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath,
 			Purpose:  "a template services start from, or a new service created from one (start golden_path)",
 			Starts:   []string{"golden-path", "inferred", "import", "upgrade-origin"},
 			Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
-			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
+			AuditPredicate: predicateSigned, EditPaths: GoldenPathEditPaths, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering,
 			Purpose:  "an environment the platform offers, such as a temporary one, made from an offering",
@@ -133,7 +135,7 @@ func Kinds() []KindSpec {
 		{Kind: KindAgentAccess,
 			Purpose:  "the tools, namespaces, environments and operations an agent identity may use",
 			Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use",
+			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use: a grant is the agents' own access",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings,
 			Purpose:  "the installation's own settings, the values its Pacto release runs with",
@@ -172,20 +174,20 @@ func Kinds() []KindSpec {
 			InUse: usesOf(KindClusterMember), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ClusterJoin,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
-		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
+		catalogKind(),
 		{Kind: KindPlacement,
 			Purpose:  "where an environment runs: a cluster member, a namespace on one, or an environment offering",
 			Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.Settings,
+			Schema: embedded(placementDocument), InUse: usesOf(KindPlacement), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.Settings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
-			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
+			NA: installationNA("", "")},
 		{Kind: KindInterface,
 			Purpose:  "a canonical interface: the core every adapter of it honours",
 			Starts:   []string{"import", "catalog", "inferred"},
 			Document: doc, Adapter: "none", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: interfaceBindings, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
-			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: ContractEditPaths,
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter,
 			Purpose:  "one implementation of a canonical interface",
@@ -213,7 +215,7 @@ const ladderGatesKey = "a gates key is the segment from one environment of the l
 // repository.
 var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summary", "add_interfaces", "remove_interfaces",
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
-	"remove_environments", "set_environment_values", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
+	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
 	"remove_metadata"}
 
@@ -227,14 +229,35 @@ var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
 // canonical interface a brownfield adapter drafted from an inferred
-// offering implements (D17).
-var AdapterEditPaths = []string{"implements"}
+// offering implements (D17), and the summary and owner of a published
+// adapter's next version.
+var AdapterEditPaths = append([]string{"implements"}, ContractEditPaths...)
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.
 func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string, error) {
 	return func(context.Context, *Kernel, Target) ([]byte, string, error) { return doc, "embedded", nil }
 }
+
+// GoldenPathEditPaths are the paths of a published golden path a change
+// sets in its next version: an offering it bundles, added (set to its ref
+// and compatibility) or dropped (set to null), and its summary and owner
+// (ContractEditPaths).
+var GoldenPathEditPaths = append([]string{"dependencies.<name>"}, ContractEditPaths...)
+
+// ServiceLifecyclePaths are the paths of a published service's contract a
+// change sets in its next version without pacto_edit's engine
+// (LifecycleDraft): its lifecycle, a dependency it drops (set to null), and
+// its owner: the team and dri it is reassigned to and its contact routes
+// (the whole service.owner.contacts list).
+var ServiceLifecyclePaths = append([]string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"},
+	ContractEditPaths...)
+
+// ContractEditPaths are the paths every published contract's next version
+// sets in place (#600 M13c2, Edit): its summary and its owner. An offering
+// and a golden path take only these; their values and parameters change in
+// their folder.
+var ContractEditPaths = []string{"service.summary", "service.owner.team", "service.owner.dri", "service.owner.contacts"}
 
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map, placements) records:
@@ -259,9 +282,18 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 	`"namespace":{"type":"string","maxLength":63},` +
 	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
 
-// pending is a row a later story fills.
-func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
-	return KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
+// catalogKind is the catalog kind: planning its removal is 515-S14's, but
+// what uses a catalog is read now, so a removal is refused while a block
+// imported from it is in use (PlanChange's unplannedInUse).
+// catalogKind is a catalog the installation imports, declared whole: its
+// name, OCI reference and the identity and issuer its signature carries. It
+// is read beside the trust list's (listCatalogs); removing it is refused
+// while a block imported from it is in use (CatalogInUse).
+func catalogKind() KindSpec {
+	return KindSpec{Kind: KindCatalog, Purpose: "a signed catalog the installation imports blocks from",
+		Document: catalogDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
+		Schema: embedded(catalogDocument), InUse: usesOf(KindCatalog), InUseCode: refusal.CatalogInUse, AuditPredicate: predicate.Settings,
+		NA: installationNA("", "a catalog is a list the kernel reads; it writes no object")}
 }
 
 // contractSchema is the contract schema at the pactoVersion t names (the

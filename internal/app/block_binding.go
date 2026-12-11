@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
-	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -111,10 +109,10 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		}
 	}
 	d.version = cmp.Or(c.Version, nextPatch(d.from), "1.0.0")
-	raw, err := setYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	raw, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	if err == nil {
 		d.files[DefaultContractPath] = raw
-		d.files[producer.OfferingFile], err = bindingEdit(d.files[producer.OfferingFile], c.Edit.Set)
+		d.files[producer.OfferingFile], err = producer.EditBinding(d.files[producer.OfferingFile], c.Edit.Set)
 	}
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
@@ -165,21 +163,6 @@ func nextPatch(version string) string {
 	return v.IncPatch().String()
 }
 
-// bindingEdit is producers sets every binding path of set, in path order;
-// a null value drops the key.
-func bindingEdit(producers []byte, set map[string]any) ([]byte, error) {
-	var err error
-	for _, key := range slices.Sorted(maps.Keys(set)) {
-		if key == implementsPath {
-			continue
-		}
-		if producers, err = setYAML(producers, strings.Split(key, "."), set[key]); err != nil {
-			return nil, fmt.Errorf("%s: %w", key, err)
-		}
-	}
-	return producers, nil
-}
-
 // implement points d at the interface ref names: its contract implements
 // it, and its core is a byte copy of the interface's at that digest
 // (D13). A new offering gets a contract of its own, named and owned as c
@@ -207,7 +190,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 			contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
 	}
 	pinned := contract.OCIScheme + r.String() // repo[:version]@digest
-	raw, err := setYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})
+	raw, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})
 	if err != nil {
 		return refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
@@ -297,7 +280,7 @@ func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env 
 	}
 	// An offering's uses fail only as read in part (block.PartialUses),
 	// which still answers the uses read: liveComposites names why.
-	uses, _ := snapUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from}) //nolint:errcheck // see above
+	uses, _ := fleet.BlockUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from}) //nolint:errcheck // see above
 	live, partial := liveComposites(snap, path.Base(d.repo), in)
 	return uses, live, partial, nil
 }
@@ -325,7 +308,7 @@ func (pl bindingPlanner) stateful(ctx context.Context, d bindingDraft) bool {
 // why the uses were read in part ("" when whole, usesOf), never a
 // composite dropped.
 func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env string) bool) (map[string][]string, string) {
-	uses, partial := usesOf(fleet.NewQuery(snap), offeringProviders(snap, offering))
+	uses, partial := fleet.OfferingUsesOf(fleet.NewQuery(snap), fleet.OfferingProviders(snap, offering))
 	out := map[string][]string{}
 	for _, u := range uses {
 		for _, st := range u.Provisioning {
@@ -336,78 +319,6 @@ func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env stri
 		}
 	}
 	return out, partial
-}
-
-// setYAML is the YAML document raw with the dotted path segs set to v, its
-// comments and layout kept; a nil v drops the key, a missing mapping on the
-// way is added.
-func setYAML(raw []byte, segs []string, v any) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
-	}
-	m := doc.Content[0]
-	for i, seg := range segs {
-		if m.Kind != yaml.MappingNode {
-			return nil, fmt.Errorf("%s is no mapping", strings.Join(segs[:i], "."))
-		}
-		next, err := setYAMLKey(m, seg, i == len(segs)-1, v)
-		if err != nil {
-			return nil, err
-		}
-		if next == nil {
-			break
-		}
-		m = next
-	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-// setYAMLKey sets seg of the mapping m: the last segment to v (nil drops it),
-// else returns the mapping under seg, added when missing and v is set; nil
-// when there is nowhere further to go.
-func setYAMLKey(m *yaml.Node, seg string, last bool, v any) (*yaml.Node, error) {
-	at := -1
-	for j := 0; j+1 < len(m.Content); j += 2 {
-		if m.Content[j].Value == seg {
-			at = j
-		}
-	}
-	key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: seg}
-	switch {
-	case last && v == nil:
-		if at >= 0 {
-			m.Content = slices.Delete(m.Content, at, at+2)
-		}
-		return nil, nil
-	case last:
-		val := &yaml.Node{}
-		if err := val.Encode(v); err != nil {
-			return nil, err
-		}
-		if at >= 0 {
-			m.Content[at+1] = val
-		} else {
-			m.Content = append(m.Content, key, val)
-		}
-		return nil, nil
-	case at >= 0:
-		return m.Content[at+1], nil
-	case v == nil:
-		return nil, nil
-	}
-	child := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	m.Content = append(m.Content, key, child)
-	return child, nil
 }
 
 // pushSignedBundle packs files as a bundle, pushes it to repo by digest,

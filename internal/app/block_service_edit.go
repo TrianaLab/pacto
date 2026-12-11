@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -243,8 +244,8 @@ func (d *revisionDraft) raise(newest string, set any) error {
 		return nil
 	}
 	d.version, _ = diff.Floor(newest, need) // newest passed semver.Filter, so it parses
-	// The edited contract parsed, so its service is a mapping setYAML sets.
-	d.files[DefaultContractPath], _ = setYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
+	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return nil
 }
 

@@ -298,34 +298,6 @@ func TestPushSignedBundleRefusals(t *testing.T) {
 	}
 }
 
-// TestSetYAMLEdges: a set replaces a key's value where it is, a drop under
-// a mapping that does not exist changes nothing, and a document that does
-// not parse, a value that cannot marshal or a key that is not UTF-8 is an
-// error.
-func TestSetYAMLEdges(t *testing.T) {
-	raw := []byte("adapter: a\nadapterValues: {region: eu}\n")
-	if got, err := setYAML(raw, []string{"adapter"}, "b"); err != nil || string(got) != "adapter: b\nadapterValues: {region: eu}\n" {
-		t.Errorf("replace: %q %v", got, err)
-	}
-	if got, err := setYAML(raw, []string{"adapters", "staging", "ref"}, nil); err != nil || string(got) != string(raw) {
-		t.Errorf("a drop under a missing mapping: %q %v", got, err)
-	}
-	if _, err := setYAML([]byte("adapter: ["), []string{"adapter"}, "b"); err == nil {
-		t.Error("a document that does not parse was edited")
-	}
-	if _, err := setYAML(raw, []string{"adapter"}, unmarshalable{}); err == nil || !strings.Contains(err.Error(), "no YAML") {
-		t.Errorf("a value that cannot marshal: %v", err)
-	}
-	if _, err := setYAML(raw, []string{"\xff"}, "b"); err == nil {
-		t.Error("a key that is not UTF-8 was written")
-	}
-}
-
-// unmarshalable is a value whose YAML marshal fails.
-type unmarshalable struct{}
-
-func (unmarshalable) MarshalYAML() (any, error) { return nil, errors.New("no YAML") }
-
 // TestBindingStateful: an offering keeps state by its own state, else by
 // the interface it implements; a contract that does not parse or an
 // interface not read keeps state, and an offering of neither keeps none.
@@ -398,7 +370,7 @@ func TestBindingImpactCountsHiddenConsumers(t *testing.T) {
 // TestDeclaresNoEnvironmentUnread: a consumer the fleet holds no record
 // of may run anywhere.
 func TestDeclaresNoEnvironmentUnread(t *testing.T) {
-	if !declaresNoEnvironment(&fleet.FleetSnapshot{}, "ghost") {
+	if !fleet.DeclaresNoEnvironment(&fleet.FleetSnapshot{}, "ghost") {
 		t.Fatal("an unread consumer declares an environment")
 	}
 }

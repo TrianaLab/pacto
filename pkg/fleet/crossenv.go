@@ -169,3 +169,46 @@ func (q *Query) previewEnvironments() map[string]bool {
 	maps.DeleteFunc(out, func(_ string, preview bool) bool { return !preview })
 	return out
 }
+
+// TemporaryEnvironment is one environment a revision a visible target runs
+// declares temporary (pactoVersion 2.4), for one service.
+type TemporaryEnvironment struct {
+	Name    string `json:"name"`
+	Service string `json:"service"`
+	Expires string `json:"expires,omitempty" doc:"Declared RFC 3339 time it is meant to end"`
+	Expired bool   `json:"expired,omitempty" doc:"Inferred: expires is at or before the answer's asOf. Nothing is deleted"`
+}
+
+// TemporaryEnvironments are the environments the revisions visible targets
+// run declare temporary, one per service and name, soonest to expire first
+// (one that declares no expiry last), then by name and service.
+func (q *Query) TemporaryEnvironments(asOf time.Time) []TemporaryEnvironment {
+	seen := map[[2]string]bool{}
+	out := []TemporaryEnvironment{}
+	for _, t := range q.snap.Targets {
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || r.Contract == nil {
+			continue
+		}
+		for _, e := range r.Contract.Environments {
+			k := [2]string{r.Service, e.Name}
+			if e.Lifetime != contract.EnvironmentTemporary || seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf)})
+		}
+	}
+	slices.SortFunc(out, func(a, b TemporaryEnvironment) int {
+		return cmp.Or(cmp.Compare(noExpiry(a), noExpiry(b)), cmp.Compare(a.Expires, b.Expires), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Service, b.Service))
+	})
+	return out
+}
+
+// noExpiry sorts an environment that declares no expiry after those that do.
+func noExpiry(e TemporaryEnvironment) int {
+	if e.Expires == "" {
+		return 1
+	}
+	return 0
+}

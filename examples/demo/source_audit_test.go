@@ -1,0 +1,216 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
+// page draws: an unknown registry, a dangling referrer and each verdict.
+func TestDemoAuditCarriesEveryState(t *testing.T) {
+	services := auditServices(fleet.NewQuery(demoFleet(t)))
+	if len(services) == 0 {
+		t.Fatal("the demo fleet declares no services")
+	}
+	rd, check := demoAudit(time.Now(), services, nil)
+	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Completeness != auditlog.Partial || p.Total < 50 {
+		t.Fatalf("completeness %s total %d", p.Completeness, p.Total)
+	}
+	seen := map[string]bool{}
+	for _, e := range p.Events {
+		seen[e.Verdict] = true
+		if e.Dangling {
+			seen["dangling"] = true
+		}
+	}
+	for _, want := range []string{auditlog.VerdictVerified, auditlog.VerdictInvalid, auditlog.VerdictUntrusted, auditlog.VerdictUnsigned, "dangling"} {
+		if !seen[want] {
+			t.Errorf("no %s event", want)
+		}
+	}
+	e := p.Events[0]
+	if present, verdict, err := check(t.Context(), e); !present || verdict != e.Verdict || err != nil {
+		t.Fatalf("check = %v %s %v", present, verdict, err)
+	}
+	if present, _, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/billing", Digest: "sha256:none"}); present || err != nil {
+		t.Fatalf("a missing manifest = %v %v", present, err)
+	}
+	if _, _, err := check(t.Context(), auditlog.Event{Registry: "harbor.labs.acme.io", Repository: "platform/catalogs", Digest: "x"}); err == nil {
+		t.Fatal("an unreachable registry is an error, never absent")
+	}
+}
+
+// TestDemoAuditKeepsEachCatalogObject: every offering and the golden path of
+// the demo history keep their own events (one repository each, so one
+// object's versions never replace another's).
+func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))), nil)
+	for _, o := range []string{"postgresql", "bucket", "queue", "http-service"} {
+		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Total < 6 {
+			t.Errorf("%s: %d events, want its own history", o, p.Total)
+		}
+	}
+}
+
+// TestDemoAuditHasTheSignedInPersonsDay: each persona the demo signs in as
+// did something today, so Home's Done today fold has what it lists.
+func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
+	now := time.Now()
+	rd, _ := demoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))), nil)
+	day := now.UTC().Truncate(24 * time.Hour)
+	for actor, want := range map[string]int{story.Alice.User: 2, story.PayAgent.User: 1, story.Carol.User: 1} {
+		p, err := rd.Read(auditlog.Filter{Actors: []string{actor}, Since: day, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || p.Total != want {
+			t.Errorf("%d events by %s today (%v), want %d", p.Total, actor, err, want)
+		}
+	}
+}
+
+// TestDemoAuditPublishesFleetVersions: a service publishes the newest of the
+// versions the fleet holds for it, so each version the Audit log names opens
+// its revision (D-213).
+func TestDemoAuditPublishesFleetVersions(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"a", "orders"}, map[string][]string{"orders": {"0.9.0", "1.4.0", "2.0.0"}})
+	p, err := rd.Read(auditlog.Filter{Objects: []string{"orders"}, Actions: []string{"published"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tags []string
+	for _, e := range p.Events {
+		tags = append(tags, e.Tags...)
+	}
+	slices.Sort(tags)
+	if !slices.Equal(tags, []string{"0.9.0", "1.4.0", "2.0.0"}) {
+		t.Fatalf("published %v, want the fleet's three versions", tags)
+	}
+}
+
+// TestDemoAuditRecordsVulnerabilityEvidence: the SBOM, scan and VEX statement
+// the demo attaches to its images are Audit log events with their action ids.
+func TestDemoAuditRecordsVulnerabilityEvidence(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
+	p, err := rd.Read(auditlog.Filter{Actions: []string{"sbomAttached", "scanAttached", "vexAttached"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[string]int{}
+	for _, e := range p.Events {
+		n[e.Action]++
+	}
+	if n["sbomAttached"] != 3 || n["scanAttached"] != 3 || n["vexAttached"] != 1 {
+		t.Fatalf("evidence events %v, want 3 SBOMs, 3 scans and 1 VEX statement", n)
+	}
+}
+
+// TestDemoAuditHidesASubjectByItsObject: the evidence recorded today on the
+// first object's runtime image is read about that object, while the image,
+// which names no object, is not: an entity page's chain draws it as a
+// referrer whose subject the filters hide, never as dangling.
+func TestDemoAuditHidesASubjectByItsObject(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
+	p, err := rd.Read(auditlog.Filter{Objects: []string{"orders"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]bool{}
+	for _, e := range p.Events {
+		in[e.Digest] = true
+	}
+	n := 0
+	for _, e := range p.Events {
+		if e.Subject != "" && !in[e.Subject] {
+			if e.Dangling {
+				t.Errorf("%s reads dangling; its subject exists", e.Digest)
+			}
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d referrers about orders whose subject the object filter hides, want 1", n)
+	}
+}
+
+// TestDemoAuditNamesNoMadeUpVersion: a referrer is filed under the referrers
+// tag schema, as a registry without the Referrers API holds it, so no event
+// reads object@ref-1.1.0-2 and every event names who wrote it (delivery-26).
+func TestDemoAuditNamesNoMadeUpVersion(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))), nil)
+	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Events {
+		for _, tag := range e.Tags {
+			if strings.HasPrefix(tag, "ref-") || strings.HasPrefix(tag, "sha256-") {
+				t.Errorf("%s@%s: a tag no registry would show", e.Object, tag)
+			}
+		}
+		if e.Actor == "" || e.Action == "" {
+			t.Errorf("%s %s: an event with no actor or action", e.Repository, e.Digest)
+		}
+	}
+}
+
+// TestDemoAuditRevisionsInDateOrder: every object's later revision is published
+// after its earlier one, so a revision timeline reads in date order
+// (catalog-11).
+func TestDemoAuditRevisionsInDateOrder(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}, nil)
+	p, err := rd.Read(auditlog.Filter{Actions: []string{"published"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]time.Time{}
+	for _, e := range p.Events {
+		for _, v := range e.Tags {
+			at[e.Registry+"/"+e.Repository+"@"+v] = e.Time
+		}
+	}
+	checked := 0
+	for k, tm := range at {
+		var r int
+		repo, ver, _ := strings.Cut(k, "@")
+		if _, err := fmt.Sscanf(ver, "1.%d.0", &r); err != nil || r == 0 {
+			continue
+		}
+		prev, ok := at[fmt.Sprintf("%s@1.%d.0", repo, r-1)]
+		if !ok {
+			continue
+		}
+		checked++
+		if !prev.Before(tm) {
+			t.Errorf("%s published %s, not after 1.%d.0 at %s", k, tm, r-1, prev)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no revision pair checked")
+	}
+}
+
+// TestDemoAuditNamesTheEnvironmentOfEachStageDecision: an environment's Audit
+// log counts the Stage decisions about it, approvals into test and promotions
+// into production and today's decisions (D-195).
+func TestDemoAuditNamesTheEnvironmentOfEachStageDecision(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
+	for env, action := range map[string]string{story.Test: "approved", story.Prod: "promoted"} {
+		p, err := rd.Read(auditlog.Filter{Environments: []string{env}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || !slices.ContainsFunc(p.Facets.Actions, func(c auditlog.Count) bool { return c.Value == action }) {
+			t.Errorf("events about %s = %d (%v), actions %+v, want %s", env, p.Total, err, p.Facets.Actions, action)
+		}
+	}
+}

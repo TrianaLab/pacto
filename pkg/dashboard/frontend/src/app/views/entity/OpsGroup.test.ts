@@ -1,0 +1,186 @@
+// A day-2 dialog reads the service's Stage in its environment; when the service has Stages only in other environments
+// (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
+// page lists them (contracts-32).
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import Frame from '../../Frame.svelte';
+import OpsGroup, { backupLabel } from './OpsGroup.svelte';
+import { ui } from '../../ui.svelte.ts';
+import { api } from '../../../lib/api.ts';
+import { forget } from '../../data/core.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
+// a proposal waits out the acting kit's undo window (M15l services P4, P5): nothing is written before it ends
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/proposing in 10 s/); vi.advanceTimersByTime(10000); await settle(); };
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+
+const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments' } }));
+  flushSync(); return g; };
+const envs = (rows: { environment: string; stage: string; offers?: unknown[] }[], tiers: Record<string, string> = {}) =>
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: tiers, environments: [...rows.map((r) => ({ service: 'payments', namespace: 'payments', offers: [], ...r })), { service: 'other', environment: 'production', namespace: 'o', stage: 'o-prod' }] } as never);
+
+describe('the day-2 operations dialog', () => {
+  it('acts in the service\'s one Stage when it has none in production, and asks for an approval there', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    frame().querySelector<HTMLButtonElement>('[data-op^="break-glass|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Break-glass payments in prod');
+    expect(dlg.textContent).toContain('payments/payments-prod');
+    expect(dlg.querySelector('select[data-opf=stage]')).toBeNull();
+    expect(dlg.querySelector('select[data-opf=role]')).toBeNull();
+    expect([...dlg.querySelectorAll('.actions .btn.primary')].map((b) => b.textContent)).toEqual(['Request approval']);
+  });
+
+  it('opens the operation ?op= names once, to ask again after a request is withdrawn (M13c2)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    location.hash = '#/services/payments?op=restart';
+    frame();
+    await settle();
+    expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
+    location.hash = '';
+  });
+
+  it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
+    envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod', test: 'test' });
+    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
+  });
+
+  it('offers the Stages to pick from when several fit no environment it can tell', async () => {
+    envs([{ environment: 'dev', stage: 'payments-dev' }, { environment: 'qa', stage: 'payments-qa' }]);
+    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    const sel = dlg.querySelector<HTMLSelectElement>('select[data-opf=stage]')!;
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['choose a Stage', 'dev: payments/payments-dev', 'qa: payments/payments-qa']);
+    sel.value = '1'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    expect(dlg.querySelector('h2')!.textContent).toBe('Restart payments in qa');
+  });
+
+  it('promotes the candidate the Stage offers, naming the person an agent acts for', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod', candidate: 'sha256:c', candidateVersion: '3.0.0', offers: [{ action: 'promote', available: true, reason: '' }] } as never], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'pay-agent', class: 'agent', requireOwnerTeam: true, teamNarrowing: true } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ type: 'delivery.pacto.trianalab.io/promote', intentDigest: 'sha256:i', predicted: 'Hold' } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { status: { phase: 'Held' } } } as never);
+    frame().querySelector<HTMLButtonElement>('[data-op^="promote|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('.promote-to')!.textContent).toContain('3.0.0');
+    // an agent names who asked it: with none named, nothing is planned
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan).not.toHaveBeenCalled();
+    expect(dlg.textContent).toContain('An agent names the person who asked it');
+    const who = dlg.querySelector<HTMLInputElement>('[data-opf=behalf]')!;
+    who.value = 'dana@example.com'; who.dispatchEvent(new Event('input', { bubbles: true }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:c', onBehalfOf: 'dana@example.com' }));
+    await windowEnds(propose);
+    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ to: 'sha256:c', onBehalfOf: 'dana@example.com', intentDigest: 'sha256:i' }));
+  });
+
+  it('plans and proposes on its one confirm, and rolls back the change the Stage runs through its undo', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod', offers: [{ action: 'undo', available: true, operation: 'op-7', reason: '' }] }], { prod: 'prod' });
+    const undo = vi.spyOn(api, 'deliveryUndo').mockResolvedValue({ kind: 'rollback', note: '', operation: 'payments/op-7', plan: { type: 'delivery.pacto.trianalab.io/rollback', intentDigest: 'sha256:i', predicted: 'Approve' } } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
+    frame().querySelector<HTMLButtonElement>('[data-op^="rollback|"]')!.click();
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(undo).toHaveBeenCalledWith('payments', 'op-7', 'payments-prod');
+    await windowEnds(propose);
+    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', undoes: 'op-7', intentDigest: 'sha256:i' }));
+  });
+
+  it('keeps a refused plan in the dialog and proposes nothing', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:x', predicted: 'Rejected', verdicts: [{ gate: 'policy', result: 'Fail', message: 'no' }] } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
+    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(propose).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy gate');
+  });
+
+  it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 36, max: 7, snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
+    const g = frame();
+    await settle();
+    expect(g.querySelector('.ops-facts')!.textContent).toContain('ResourceQuota pods: pods 36 of 40 used, room for 4 more');
+    g.querySelector<HTMLButtonElement>('[data-op^="scale-override|"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] input[data-opf=replicas]')!.closest('label')!.textContent).toContain('From 0 to 7: the contract allows 0 to 1000; ResourceQuota pods leaves room for 4 more pods (3 run now)');
+    ui.dialog = null; flushSync();
+    g.querySelector<HTMLButtonElement>('[data-op^="rotate-secret|"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] input[data-opf=claim], [role=dialog] input[data-opf=key]')).toBeNull();
+    ui.dialog = null; flushSync();
+    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('input[data-opf=config]')).toBeNull();
+    expect(dlg.querySelector<HTMLSelectElement>('select[data-opf=snap]')!.value).toBe('payments-data-1205');
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
+  });
+
+  // The conformance table's form column for the restore rows (pkg/block/testdata/conformance.yaml, #600 M15r): the
+  // restore plans through the delivery planner, and the code its gate cites shows in the dialog beside the verdict.
+  it('names DestructiveNeedsPerson as it proposes a restore over a non-empty namespace', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'restoring into payments replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
+    const g = frame();
+    await settle();
+    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it \(DestructiveNeedsPerson\)/);
+  });
+  for (const [row, code, tns, predicted] of [['restore over a non-empty namespace', 'DestructiveNeedsPerson', '', 'Held'], ['restore into another namespace', 'RestoreNotAllowed', 'team-b', 'Rejected']] as const) {
+    it(`shows the plan's ${code} on a ${row}`, async () => {
+      envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+      vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+      const gate = code === 'RestoreNotAllowed' ? 'pacto.restore' : 'pacto.destructive';
+      const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted, verdicts: [{ gate, phase: 'pre', result: code === 'RestoreNotAllowed' ? 'Fail' : 'Unknown', message: 'refused', citation: { code } }] } as never);
+      const propose = vi.spyOn(api, 'deliveryPropose');
+      const g = frame();
+      await settle();
+      g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+      await settle();
+      const dlg = document.querySelector('[role=dialog]')!;
+      const ns = dlg.querySelector<HTMLInputElement>('input[data-opf=tns]')!;
+      ns.value = tns; ns.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+      dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+      await settle();
+      expect(plan.mock.calls[0][0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
+      expect([...document.querySelectorAll('[role=dialog] .kv b.mono')].map((b) => b.textContent)).toContain(code);
+      if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
+    });
+  }
+});
+
+describe('backupLabel', () => {
+  it("names a backup as the Snapshot options do", () => {
+    const now = new Date(2026, 11, 6, 9, 0);
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (VolumeSnapshot p-data-0600)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
+    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
+  });
+});

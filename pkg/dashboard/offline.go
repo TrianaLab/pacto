@@ -2,9 +2,12 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // This file declares the contract-view half of the API: the single-service
@@ -27,6 +30,17 @@ import (
 // registerOfflineOperations builds the document and discards the router.
 func offline[I, O any](context.Context, *I) (*O, error) {
 	return nil, huma.Error501NotImplemented("this operation is answered only by the offline static export")
+}
+
+// offlineOnlyRead answers a contract-view read on a live host: a 404 problem
+// document naming the fleet reads that answer it, never the static server's
+// plain "404 page not found".
+func offlineOnlyRead(w http.ResponseWriter, _ *http.Request) {
+	e := Refuse(http.StatusNotFound, refusal.NotFound, "only the offline static export (pacto doc --format html) answers /api/services: "+
+		"a live dashboard reads services from /api/fleet/services and /api/fleet/entities")
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(e.Status)
+	_ = json.NewEncoder(w).Encode(e) // ponytail: a write error has no one left to tell
 }
 
 const offlineDoc = " Answered by the offline static export (`pacto doc --format html`); a live dashboard serves /api/fleet/* instead."

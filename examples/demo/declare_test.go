@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/inferredcontract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // declareDemo is the demo's dashboard with its in-memory declarer, signed in
@@ -78,8 +79,9 @@ func accept(t *testing.T, h http.Handler, in dashboard.DeclareAcceptInput) dashb
 }
 
 // TestDemoDeclarePlanRows: legacy-billing plans version 0.1.0 with no
-// deploy artifact, nobody signs, and one payments-service row proposes
-// ^2.1.0 that stays unknown until a person accepts it.
+// deploy artifact, a person signs through the tab's simulated fresh login,
+// and one row per observed call proposes the
+// range production runs, each unknown until a person accepts it.
 func TestDemoDeclarePlanRows(t *testing.T) {
 	who := "alice@example.com"
 	a := plan(t, declareDemo(t, &who), dashboard.DeclareInput{})
@@ -90,11 +92,16 @@ func TestDemoDeclarePlanRows(t *testing.T) {
 		drafts                                 int
 	}
 	got := view{p.Version, p.Deploy, a.Signing.Mode, a.Signing.Reason, a.Command, a.Write.Available, len(a.Drafts)}
-	want := view{"0.1.0", "none", "none", demoNoSignIn, "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
+	want := view{"0.1.0", "none", "fresh-login", "", "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	rows := []dashboard.DeclareRange{{Dependency: "payments-service", Compatibility: "unknown", Proposed: "^2.1.0", Observed: "2.1.0"}}
+	rows := []dashboard.DeclareRange{{Dependency: "payments-service", Compatibility: "unknown", Proposed: "^2.1.0", Observed: "2.1.0"},
+		{Dependency: "orders-service", Compatibility: "unknown", Proposed: "^1.2.0", Observed: "1.2.0"},
+		{Dependency: "fraud-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
+		{Dependency: "auth-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
+		{Dependency: "postgresql", Compatibility: "unknown", Proposed: "^16.1.0", Observed: "16.1.0"},
+		{Dependency: "loyalty-service", Compatibility: "unknown"}}
 	if !slices.Equal(p.Ranges, rows) {
 		t.Fatalf("ranges %+v", p.Ranges)
 	}
@@ -155,7 +162,7 @@ func TestDemoDeclareAcceptRange(t *testing.T) {
 	if want := "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --accept payments-service --intent " + a.Plan.IntentDigest; a.Command != want {
 		t.Fatalf("command %q, want %q", a.Command, want)
 	}
-	if refused := plan(t, h, dashboard.DeclareInput{Accept: []string{"orders-service"}}); code(refused.Refusal) != "RangeNotProposed" || refused.Plan != nil {
+	if refused := plan(t, h, dashboard.DeclareInput{Accept: []string{"shipping-rates"}}); code(refused.Refusal) != "RangeNotProposed" || refused.Plan != nil {
 		t.Fatalf("%+v", refused)
 	}
 }
@@ -195,8 +202,8 @@ func TestDemoDeclareDraftNumbering(t *testing.T) {
 }
 
 // TestDemoDeclareAcceptDraft: accepting a draft loads its own plan with the
-// command that accepts it, signing it is refused in the demo, a draft that
-// moved is not found and a plan that moved is stale.
+// command that accepts it, a person signs it as 0.1.0, a draft that moved is
+// not found and a plan that moved is stale.
 func TestDemoDeclareAcceptDraft(t *testing.T) {
 	who := "alice@example.com"
 	h := declareDemo(t, &who)
@@ -215,8 +222,27 @@ func TestDemoDeclareAcceptDraft(t *testing.T) {
 	moved := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: "sha256:" + strings.Repeat("0", 64)}})
 	stale := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("1", 64), Mode: "draft"})
 	got := []string{code(signed.Refusal), signed.Tag, code(moved.Refusal), code(stale.Refusal)}
-	if want := []string{"NotAllowed", "", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil {
+	if want := []string{"", "0.1.0", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil || !signed.Signed {
 		t.Fatalf("got %v, want %v (stale plan %v)", got, want, stale.Plan)
+	}
+}
+
+// TestDemoDeclareWithdraw: withdrawing a draft closes it and the next plan
+// no longer lists it; a draft that is not there is not found, and an agent
+// is never offered a signature.
+func TestDemoDeclareWithdraw(t *testing.T) {
+	who := "alice@example.com"
+	h := declareDemo(t, &who)
+	saveDraft(t, h, []string{"payments-service"})
+	ref := &dashboard.DraftRef{Tag: "draft-1", Digest: plan(t, h, dashboard.DeclareInput{}).Drafts[0].Digest}
+	w := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("2", 64), Mode: "withdraw", FromDraft: ref})
+	again := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("2", 64), Mode: "withdraw", FromDraft: ref})
+	if w.Refusal != nil || w.Tag != "draft-1" || code(again.Refusal) != "DraftNotFound" || plan(t, h, dashboard.DeclareInput{}).DraftsTotal != 0 {
+		t.Fatalf("withdraw %+v, again %+v", w, again)
+	}
+	agent := "system:serviceaccount:pacto:agent"
+	if a := plan(t, declareDemo(t, &agent), dashboard.DeclareInput{}); a.Signing.Mode != "none" || a.Signing.Reason != demoNoSignIn {
+		t.Fatalf("an agent is offered %+v", a.Signing)
 	}
 }
 
@@ -227,7 +253,7 @@ func TestDemoDeclarerPlansNoAcceptance(t *testing.T) {
 	if o := d.AcceptOffer(nil, ""); o.Signing.Mode != "none" || o.SignTicket != "" {
 		t.Fatalf("%+v", o)
 	}
-	if a, err := d.AcceptRanges(nil, dashboard.AcceptTarget{}, dashboard.AcceptExecuteInput{}); err != nil || a.Refusal == nil {
+	if a, err := d.AcceptRanges(nil, dashboard.AcceptTarget{Key: "orders"}, dashboard.AcceptExecuteInput{}); err != nil || a.Refusal == nil || a.Refusal.Code != refusal.AcceptNothingProposed {
 		t.Fatalf("%+v %v", a, err)
 	}
 }
@@ -506,5 +532,78 @@ func TestDemoDeclareTemplateDraft(t *testing.T) {
 	a, _ = d.Plan(r, w, dashboard.DeclareInput{ServiceKey: w.Key, FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: digest}})
 	if a.Command != accept || a.PRCLI != "" {
 		t.Fatalf("from draft %q %q", a.Command, a.PRCLI)
+	}
+}
+
+// The accept routes are served: a declared service answers that nothing is
+// proposed, with the command; an unknown one is a 404 problem on both.
+func TestDemoAcceptPlanRoutes(t *testing.T) {
+	who := "alice@acme.io"
+	q := fleet.NewQuery(demoFleet(t))
+	state := func(*http.Request) dashboard.AuthState {
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+	}
+	h := demoHandler(dashboard.Options{
+		Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Declare: newDemoDeclarer(func(*http.Request) string { return who }), AcceptPlan: demoAcceptPlan,
+	})
+	var a dashboard.AcceptPlanAnswer
+	post(t, h, "/api/fleet/accept", map[string]string{"serviceKey": string(fleet.NewServiceKey("payments-service"))}, &a)
+	if a.Refusal == nil || a.Refusal.Code != "AcceptNothingProposed" || !strings.Contains(a.Refusal.CLI, "--proposed") {
+		t.Fatalf("%+v", a)
+	}
+	for _, p := range []string{"/api/fleet/accept", "/api/fleet/accept/execute"} {
+		body := `{"serviceKey":"service:no-such","intentDigest":"sha256:00","mode":"sign"}`
+		if p == "/api/fleet/accept" {
+			body = `{"serviceKey":"service:no-such"}`
+		}
+		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", "browser-demo")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "detail") {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+// TestDemoSeededDrafts: legacy-billing opens with three drafts, newest
+// first; bob's requests the payments-service range and loads its own plan.
+func TestDemoSeededDrafts(t *testing.T) {
+	who := "alice@example.com"
+	q := fleet.NewQuery(demoFleet(t))
+	d := newDemoDeclarer(func(*http.Request) string { return who })
+	d.seedDrafts()
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Declare: d,
+		Auth: &dashboard.Auth{Login: true, State: func(*http.Request) dashboard.AuthState {
+			return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+		}}})
+	a := plan(t, h, dashboard.DeclareInput{})
+	if a.DraftsTotal != 3 || a.Drafts[0].Tag != "draft-3" || a.Drafts[0].OnBehalfOf != "bob@acme.io" || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
+		t.Fatalf("%+v", a.Drafts)
+	}
+	got := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-3", Digest: a.Drafts[0].Digest}})
+	if got.Refusal != nil || got.Plan == nil || !strings.HasSuffix(got.Command, "--from-draft draft-3") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestDemoDeclareProposesCatalogFields: the Backstage catalog's owner and
+// domain for legacy-billing are proposed and stay out of pacto.yaml until
+// accepted.
+func TestDemoDeclareProposesCatalogFields(t *testing.T) {
+	who := "ana@acme.io"
+	h := declareDemo(t, &who)
+	a := plan(t, h, dashboard.DeclareInput{})
+	want := []dashboard.DeclareField{{Field: "service.owner", Value: "team:billing-ops", Source: "acme-billing-codeowners line 7 in acme/billing"},
+		{Field: "service.domain", Value: "billing", Source: "backstage-catalog component:default/legacy-billing"}}
+	if a.Plan == nil || !reflect.DeepEqual(a.Plan.Fields, want) || strings.Contains(a.Plan.Contract.Text, "owner") {
+		t.Fatalf("%+v", a.Plan)
+	}
+	a = plan(t, h, dashboard.DeclareInput{Accept: []string{"service.owner", "service.domain"}})
+	if code(a.Refusal) != "" || !a.Plan.Fields[0].Accepted || !strings.Contains(a.Plan.Contract.Text, "  owner:\n    team: billing-ops\n") ||
+		!strings.Contains(a.Plan.Contract.Text, "  domain: billing\n") || !strings.Contains(a.Command, "--accept service.owner") {
+		t.Fatalf("%+v %s", a.Refusal, a.Plan.Contract.Text)
 	}
 }

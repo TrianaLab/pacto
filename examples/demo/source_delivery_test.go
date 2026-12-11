@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -23,12 +24,21 @@ import (
 // demoServer is the dashboard the wasm binary serves, over the story.
 func demoServer(t *testing.T) (*demoDelivery, http.Handler) {
 	t.Helper()
+	return demoServerWith(t, nil)
+}
+
+// demoServerWith is demoServer with more options set by with.
+func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery, http.Handler) {
+	t.Helper()
 	d, err := newDemoDelivery(time.Now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var opts dashboard.Options
 	d.wire(&opts)
+	if with != nil {
+		with(&opts)
+	}
 	return d, demoHandler(opts)
 }
 
@@ -162,7 +172,7 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
 	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: ""}; !maps.Equal(cands, want) {
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: "", budgetService: ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -213,7 +223,10 @@ func storyApproved(t *testing.T, d *demoDelivery, h http.Handler, decide string)
 	}
 	_ = d.SetPersona("carol", false)
 	// audit-log's new signer waits for any person who may update it, carol too.
-	items := slices.DeleteFunc(inbox(t, h), func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeTrust })
+	// the simulated waves and error budget holds (source_delivery_waves.go) take no part in the story
+	items := slices.DeleteFunc(inbox(t, h), func(it dashboard.InboxItem) bool {
+		return it.Type == delivery.TypeTrust || it.Service == budgetService || it.Service == wavesService
+	})
 	if len(items) != 1 || !slices.Equal(items[0].Owners, []string{"orders"}) || !strings.Contains(items[0].Question, "Asked of: orders") {
 		t.Fatalf("B6 inbox: %+v", items)
 	}
@@ -376,7 +389,7 @@ func TestReplaySignedEvals(t *testing.T) {
 // admitted operation on a recorded Stage names its intent record.
 func TestDemoApprovalSigners(t *testing.T) {
 	d, _ := demoServer(t)
-	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.example/story/records@sha256:") {
+	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.pacto.demo/story/records@sha256:") {
 		t.Fatalf("pay-agent 1.1.0 names its intent record: %+v", r)
 	}
 	if r := d.op("prod-us", "checkout-promote-20").Status.IntentRecord; r != nil {
@@ -635,7 +648,7 @@ func TestDemoNotReadyStage(t *testing.T) {
 	}
 }
 
-// TestDemoPausedStage: the demo has one paused Stage, checkout in prod-us,
+// TestDemoPausedStage: the demo has one paused Stage, pay-agent in prod-us,
 // whose promoter reported its applier watch failing; the others run.
 func TestDemoPausedStage(t *testing.T) {
 	_, h := demoServer(t)
@@ -645,9 +658,9 @@ func TestDemoPausedStage(t *testing.T) {
 			paused++
 		}
 	}
-	r := rowOf(t, environments(t, h, "checkout"), "prod-us", "checkout")
+	r := rowOf(t, environments(t, h, "pay-agent"), "prod-us", "pay-agent")
 	if paused != 1 || r.State != "paused" || r.Paused == nil || r.Paused.Reason != delivery.PausedWatchFailed || r.Paused.AsOf == "" {
-		t.Fatalf("%d paused, prod-us/checkout %+v", paused, r.Paused)
+		t.Fatalf("%d paused, prod-us/pay-agent %+v", paused, r.Paused)
 	}
 }
 
@@ -1125,6 +1138,272 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 	}
 }
 
+func TestSessionGroupsNameTheTeam(t *testing.T) {
+	got := sessionGroups(story.Alice.Groups)
+	if !slices.Equal(got, []string{"team-payments", "payments"}) {
+		t.Fatalf("alice's session groups = %v, want team-payments and payments", got)
+	}
+	if got := sessionGroups(story.PayAgent.Groups); len(got) != 0 {
+		t.Fatalf("pay-agent's session groups = %v, want none", got)
+	}
+}
+
+// TestDemoSixLadders: the metro map's demo draws six ladders (#600 P37d):
+// the installation ladder test then prod, the demo story's dev, staging then
+// production (source_story_seed.go), notification-worker's, which starts
+// at the edge cluster's staging Stage it reads records from, checkout's
+// two region forks, which pay-agent shares, and search-indexer's climb
+// through both regions (source_delivery_rollout.go), each step with its gates;
+// checkout 1.9.0 waits for a person at the gate into prod-us, and pay-agent
+// 1.0.0 at the gates into both regions.
+func TestDemoSixLadders(t *testing.T) {
+	_, h := demoServer(t)
+	var out struct {
+		Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		Moving  []dashboard.MovingChange   `json:"moving"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+		t.Fatalf("environments: %d", code)
+	}
+	var ids []string
+	for _, l := range out.Ladders {
+		ids = append(ids, l.ID)
+	}
+	if !slices.Equal(ids, []string{"test>prod", "dev>staging>production", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+		t.Fatalf("ladders %v", ids)
+	}
+	edge := out.Ladders[4].Segments[0]
+	var types []string
+	for _, g := range edge.Gates {
+		types = append(types, g.Type)
+	}
+	if !slices.Equal(types, []string{"check", "impact", "readiness", "soak"}) { // prod judges each release for 2h
+		t.Fatalf("edge gates %+v", edge.Gates)
+	}
+	if !slices.ContainsFunc(out.Moving, func(m dashboard.MovingChange) bool {
+		return m.State == "waiting" && m.Ladder == "test>prod-us" && m.Version == "1.9.0"
+	}) {
+		t.Fatalf("moving %+v", out.Moving)
+	}
+	for _, l := range []string{"test>prod-eu", "test>prod-us"} {
+		if !slices.ContainsFunc(out.Moving, func(m dashboard.MovingChange) bool {
+			return m.State == "waiting" && m.Ladder == l && m.Service == "pay-agent" && m.Version == "1.0.0"
+		}) {
+			t.Fatalf("no pay-agent waiting on %s: %+v", l, out.Moving)
+		}
+	}
+}
+
+// TestDemoOrgProfiles: ?org=large adds Globex's three ladders beside the
+// story's, with the soak and approval gates of their steps; ?org=flat drops
+// every promotion order, so Delivery draws no ladder at all (#600 M8).
+func TestDemoOrgProfiles(t *testing.T) {
+	ladders := func(org string) []dashboard.DeliveryLadder {
+		d, err := newDemoDelivery(time.Now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.useOrg(org)
+		var opts dashboard.Options
+		d.wire(&opts)
+		var out struct {
+			Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		}
+		if code := call(t, demoHandler(opts), "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+			t.Fatalf("%s environments: %d", org, code)
+		}
+		return out.Ladders
+	}
+	byID := map[string]dashboard.DeliveryLadder{}
+	for _, l := range ladders("large") {
+		byID[l.ID] = l
+	}
+	for _, id := range []string{"build>integration>pre-prod>prod-canary>prod", "build>integration>batch-soak>prod", "build>integration>partner-uat>prod", "test>prod"} {
+		if _, ok := byID[id]; !ok {
+			t.Fatalf("large: no ladder %s in %v", id, slices.Collect(maps.Keys(byID)))
+		}
+	}
+	if l := byID["build>integration>pre-prod>prod-canary>prod"]; l.Provenance != "declared" || l.Services == 0 {
+		t.Fatalf("large: standard ladder %+v", l)
+	}
+	soak := byID["build>integration>batch-soak>prod"].Segments[1]
+	if !slices.ContainsFunc(soak.Gates, func(g dashboard.SegmentGate) bool { return g.Type == "soak" && strings.Contains(g.Rule, "6h") }) {
+		t.Fatalf("large: batch-soak gates %+v", soak.Gates)
+	}
+	if got := ladders("flat"); len(got) != 0 {
+		t.Fatalf("flat: ladders %+v", got)
+	}
+	if got := ladders(""); len(got) != 6 {
+		t.Fatalf("default: %d ladders", len(got))
+	}
+}
+
+// TestDemoReplayIsPast: every replayed operation happened before the tab
+// opened, so History's newest line is the newest change.
+func TestDemoReplayIsPast(t *testing.T) {
+	d, _ := demoServer(t)
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, o := range d.ops {
+		if o.Metadata.CreationTimestamp > now {
+			t.Fatalf("%s/%s created at %s, after %s", o.Metadata.Namespace, o.Metadata.Name, o.Metadata.CreationTimestamp, now)
+		}
+	}
+}
+
+// TestOrgStagesRideTheLadders: the organization's Stages (orgDelivery) join
+// the M8 ladders: the default profile still draws its six ladders, with every
+// org service on test then prod, and ?org=large adds Globex's beside them.
+func TestOrgStagesRideTheLadders(t *testing.T) {
+	ladders := func(withOrg bool, org string) map[string]dashboard.DeliveryLadder {
+		d, err := newDemoDelivery(time.Now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if withOrg {
+			d.orgDelivery(time.Now())
+		}
+		d.useOrg(org)
+		var opts dashboard.Options
+		d.wire(&opts)
+		var out struct {
+			Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		}
+		if code := call(t, demoHandler(opts), "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+			t.Fatalf("%q environments: %d", org, code)
+		}
+		by := map[string]dashboard.DeliveryLadder{}
+		for _, l := range out.Ladders {
+			by[l.ID] = l
+		}
+		return by
+	}
+	plain, def, large := ladders(false, ""), ladders(true, ""), ladders(true, "large")
+	if len(def) != 6 {
+		t.Fatalf("default with the org: %d ladders %v", len(def), slices.Collect(maps.Keys(def)))
+	}
+	if got, base := def["test>prod"].Services, plain["test>prod"].Services; got < base+len(orgDelivered) {
+		t.Fatalf("test>prod follows %d services with the org, %d without; want %d more", got, base, len(orgDelivered))
+	}
+	if _, ok := large["build>integration>pre-prod>prod-canary>prod"]; !ok || large["test>prod"].Services != def["test>prod"].Services {
+		t.Fatalf("large with the org: %v", slices.Collect(maps.Keys(large)))
+	}
+}
+
+// TestDemoConfirmLadder: an agent may not confirm the ladder proposal; a
+// person confirms exactly the proposal they read, its rungs become
+// confirmed and the proposal closes; a stale digest is refused.
+func TestDemoConfirmLadder(t *testing.T) {
+	d, h := demoServer(t)
+	var in struct {
+		Ladder *dashboard.InboxLadder `json:"ladder"`
+	}
+	if call(t, h, "GET", "/api/delivery/inbox", "", &in); in.Ladder == nil || len(in.Ladder.Proposal) == 0 {
+		t.Fatalf("no open proposal: %+v", in.Ladder)
+	}
+	body := `{"proposalDigest":"` + in.Ladder.ProposalDigest + `"}`
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, nil); code != 403 {
+		t.Fatalf("an agent confirmed the ladder: %d", code)
+	}
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	stale := `{"proposalDigest":"sha256:` + strings.Repeat("0", 64) + `"}`
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", stale, nil); code != 409 {
+		t.Fatalf("a stale proposal: %d", code)
+	}
+	var out struct {
+		Record string `json:"record"`
+	}
+	if code := call(t, h, "POST", "/api/delivery/ladder/confirmation", body, &out); code != 201 || out.Record == "" {
+		t.Fatalf("alice: %d %+v", code, out)
+	}
+	v, _, _, _ := d.Environments(t.Context())
+	if v.ProposalDigest != "" || v.ConfirmedBy != story.Alice.User || !slices.ContainsFunc(v.Confirmed, func(r delivery.LadderRung) bool { return r.Name == in.Ladder.Proposal[0].Name }) {
+		t.Fatalf("after the confirmation: %+v", v)
+	}
+}
+
+// TestDemoDay2Facts: a Stage's scale-override is bounded by the room its
+// namespace's pod quota leaves.
+func TestDemoDay2Facts(t *testing.T) {
+	_, h := demoServer(t)
+	var r struct {
+		delivery.Day2Facts
+		Max int32 `json:"max"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/day2-facts?namespace="+story.Prod+"&stage=payments", "", &r); code != 200 || r.Replicas == nil || r.Pods == nil ||
+		r.Max != *r.Replicas+int32(*r.Pods-*r.PodsUsed) || r.Quota == "" || len(r.Snapshots) != 3 || r.Snapshots[0].Taken <= r.Snapshots[1].Taken {
+		t.Fatalf("%d %+v", code, r)
+	}
+}
+
+// TestDemoOrgReadinessHold: the organization holds one change for its
+// readiness: payments-batch's next version,
+// verified in test and prod refuses it, missing its runbook claim, while
+// its prod Stage earned the next step up.
+func TestDemoOrgReadinessHold(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.orgDelivery(time.Now())
+	var opts dashboard.Options
+	d.wire(&opts)
+	h := demoHandler(opts)
+	var p struct {
+		Reasons []struct{ Code, Message string } `json:"reasons"`
+	}
+	call(t, h, "GET", "/api/delivery/progress?namespace="+story.Prod+"&stage=payments-batch", "", &p)
+	if !slices.ContainsFunc(p.Reasons, func(r struct{ Code, Message string }) bool {
+		return r.Code == "PlanRejected" && strings.Contains(r.Message, "readiness") && strings.Contains(r.Message, "runbook")
+	}) {
+		t.Fatalf("reasons %+v", p.Reasons)
+	}
+	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != delivery.LevelAutoNonBreaking {
+		t.Fatalf("proposal %+v", st.Status.Proposal)
+	}
+}
+
+// TestDemoApproveCluster: an agent may not approve the pending ap-dev; a
+// person approves it under the key its snapshot names, a stale key is
+// refused, and the member reads approved, signed by them.
+func TestDemoApproveCluster(t *testing.T) {
+	d, h := demoServerWith(t, func(o *dashboard.Options) {
+		o.ClusterJoins = func(context.Context) (delivery.ClusterJoinList, error) { return demoClusterJoins(), nil }
+	})
+	t.Cleanup(func() { demoJoinMu.Lock(); clear(demoJoinApprovals); demoJoinMu.Unlock() })
+	var ap delivery.ClusterJoinState
+	for _, c := range demoClusterJoins().Clusters {
+		if c.Name == "ap-dev" {
+			ap = c
+		}
+	}
+	path, body := "/api/fleet/clusters/"+ap.UID+"/approval", `{"keyID":"sha256:`+ap.KeyID+`"}`
+	if code := call(t, h, "POST", path, body, nil); code != 403 {
+		t.Fatalf("an agent approved ap-dev: %d", code)
+	}
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	if code := call(t, h, "POST", path, `{"keyID":"sha256:`+strings.Repeat("0", 64)+`"}`, nil); code != 409 {
+		t.Fatalf("a stale key: %d", code)
+	}
+	var out struct {
+		Record string `json:"record"`
+	}
+	if code := call(t, h, "POST", path, body, &out); code != 201 || out.Record == "" {
+		t.Fatalf("alice: %d %+v", code, out)
+	}
+	for _, c := range demoClusterJoins().Clusters {
+		if c.UID == ap.UID && (c.State != delivery.JoinApproved || c.Approver != story.Alice.User) {
+			t.Fatalf("after the approval: %+v", c)
+		}
+	}
+	if code := call(t, h, "POST", path, body, nil); code != 409 {
+		t.Fatalf("approving an approved member again: %d", code)
+	}
+}
+
 // A verified conclusion in the demo stamps status.verifiedAt with the time
 // it finished, as the promoter does, so a waves wait reads it instead of
 // WavesUnknown. The time is on the story's clock (story.Now at load), the
@@ -1151,5 +1430,39 @@ func TestDemoStampsVerifiedAt(t *testing.T) {
 	}
 	if stamped == 0 {
 		t.Fatal("no Stage the replay verified on carries verifiedAt")
+	}
+}
+
+// TestDemoBreakingPaymentsHeldForItsConsumers: payments 3.0.0 proposed into
+// prod is held for the two teams whose ranges it breaks, however many of the
+// organization's generated services run beside it there: the story plans only
+// the services it has contracts for.
+func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
+	d, _ := demoServer(t)
+	d.orgDelivery(time.Now())
+	o, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: "payments", To: digest("payments", "3.0.0"), OnBehalfOf: story.Dana.User})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Status.Phase != delivery.PhaseHeld || !strings.Contains(o.Status.Question, "Asked of: checkout, orders") {
+		t.Fatalf("%s %q", o.Status.Phase, o.Status.Question)
+	}
+}
+
+// TestDemoFlagshipStages: payments-service runs through Stages in test and
+// prod, each reading 2.1.3 from the narrative's bundle, and prod's Stage
+// judges each release, so the service's ladder has a gate into production.
+func TestDemoFlagshipStages(t *testing.T) {
+	src, _ := demoNarrativeFleet(t)
+	d, h := demoServer(t)
+	d.flagship(src, time.Now())
+	rows := environments(t, h, "payments-service")
+	for _, env := range []string{story.Test, story.Prod} {
+		if r := rowOf(t, rows, env, "payments-service"); r.Version != "2.1.3" {
+			t.Errorf("%s version = %q, want 2.1.3", env, r.Version)
+		}
+	}
+	if st := d.stage(story.Prod, "payments-service"); st.Spec.Gates.Verify.Window == "" {
+		t.Errorf("prod gates = %+v", st.Spec.Gates)
 	}
 }

@@ -377,6 +377,17 @@ func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
 	}
 }
 
+// TestDeliveryProposeFailedAfterPlanning: a propose that fails after
+// planning for a reason no refusal names is CallFailed, with the plan.
+func TestDeliveryProposeFailedAfterPlanning(t *testing.T) {
+	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}, err: errors.New("the apiserver did not answer")}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
+	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
+	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a failed propose after planning is CallFailed with the plan: %+v", r)
+	}
+}
+
 func TestDeliveryToolErrors(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})

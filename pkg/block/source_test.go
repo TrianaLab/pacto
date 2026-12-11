@@ -70,6 +70,8 @@ func TestCheckSource(t *testing.T) {
 		{"port mismatch", `{"type":"backstage","url":"https://argo.tools.net/x"}`, read, "HostNotAllowed@values.url"},
 		{"host outside", `{"type":"backstage","url":"https://evil.example"}`, read, "HostNotAllowed@values.url"},
 		{"settings unread", `{"type":"backstage","url":"https://bs.acme.io"}`, Facts{}, "HostNotAllowed@values.url"},
+		{"url that does not parse", `{"type":"backstage","url":"https://%zz"}`, read, "ArgumentInvalid@values.url"},
+		{"url with no host", `{"type":"backstage","url":"bs.acme.io"}`, read, "ArgumentInvalid@values.url"},
 		{"applier overlap", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`, read, "ApplierOverlap@values.namespace"},
 		{"wildcard overlap", `{"type":"argocd","url":"https://argo2.acme.io","project":"p","cluster":"us-west","namespace":"web"}`, read, "ApplierOverlap@values.namespace"},
 		{"own namespace", `{"type":"flux","cluster":"eu-prod","namespace":"orders"}`, read, ""},
@@ -93,6 +95,10 @@ func TestCheckSource(t *testing.T) {
 	many := `{"type":"cost","url":"https://o.acme.io","clusters":[` + strings.TrimSuffix(strings.Repeat(`"A_",`, 20), ",") + `]}`
 	if r, _ := CheckSource(src("new", many), others, read); len(r) != maxSourceFindings {
 		t.Fatalf("schema refusals are capped: %d", len(r))
+	}
+	// a form filled in order is told about the host before the fields under it
+	if r, _ := CheckSource(src("new", `{"type":"argocd","url":"https://evil.example","cluster":"eu-prod","namespace":"*"}`), others, read); len(r) != 2 || r[0].Code != refusal.HostNotAllowed {
+		t.Fatalf("an incomplete document still names the host: %v", r)
 	}
 	if r, _ := CheckSource(src("new", `{"type":"argocd","url":"https://a.acme.io","project":"p","cluster":"eu-prod","namespace":"*"}`), others, read); len(r) != 1 ||
 		!strings.Contains(r[0].Message, "namespace payments") {
@@ -208,5 +214,13 @@ func TestSourcePerson(t *testing.T) {
 	}
 	if plannerDecides(Change{Action: ActionDelete}) != nil {
 		t.Fatal("the source planner decides")
+	}
+}
+
+// TestHostRefusalExported: the exported check refuses a host the
+// installation does not allow, as CheckSource does.
+func TestHostRefusalExported(t *testing.T) {
+	if r := HostRefusal(src("x", `{"type":"backstage","url":"https://evil.example"}`), Facts{}); r == nil || r.Code != refusal.HostNotAllowed {
+		t.Fatalf("%+v", r)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -19,6 +20,18 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	want, err := story.RunRecords(story.Now, story.StatsServices())
 	if err != nil {
 		t.Fatal(err)
+	}
+	org, err := orgStats(story.Now) // the organization's runs follow the story's
+	want = append(want, org...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(append(withCIRuns(want), retiredActionRuns(story.Now)...), ordersServiceRuns(story.Now)...)
+	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish }); i < 0 || want[i].CIRunURL == "" {
+		t.Fatal("no publish record names the CI run that wrote it")
+	}
+	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish && r.BundleDigest != "" }); i < 0 || len(want[i].Images) != 1 {
+		t.Fatal("no published record names the image it deploys")
 	}
 	for _, tc := range []struct {
 		name     string
@@ -104,11 +117,23 @@ func TestStatsTopologyMatchesDemoStages(t *testing.T) {
 	}
 	var got, want []string
 	for _, s := range stages {
+		if s.Metadata.Namespace == selfNamespace { // Pacto's own Stages keep no records in the story, and the map folds them apart
+			continue
+		}
 		got = append(got, s.Metadata.Namespace+"/"+s.Metadata.Name+" "+upstreamKind(s.Spec.Candidates))
 	}
 	for _, svc := range story.StatsServices() {
 		for _, s := range svc.Stages {
 			want = append(want, s.Namespace+"/"+s.Name+" "+s.Upstream)
+		}
+	}
+	// The refunds story's Stages have run nothing yet, so no run record
+	// names them and the records' topology does not list them.
+	for _, svc := range []string{"payments-api", "refunds-worker"} {
+		upstream := "artifact"
+		for _, env := range storyLadder {
+			want = append(want, env+"/"+svc+" "+upstream)
+			upstream = "stage:" + env + "/" + svc
 		}
 	}
 	sort.Strings(got)

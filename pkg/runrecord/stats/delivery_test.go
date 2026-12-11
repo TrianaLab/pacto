@@ -220,7 +220,7 @@ func TestLeadTimeUnparsableFinishedAtIsUnjoined(t *testing.T) {
 	p := verifiedTo(digest('d'), hoursAgo(1))
 	p.FinishedAt = "yesterday"
 	ops := []Entry{{Record: p}}
-	lt := leadTimes(ops, append(ops, Entry{Record: published("orders", digest('d'), "", hoursAgo(2))}))
+	lt := leadTimes(ops, indexHistory(append(ops, Entry{Record: published("orders", digest('d'), "", hoursAgo(2))})))
 	if lt["production"] != (LeadTime{Unjoined: 1, Unknown: true}) {
 		t.Fatalf("lead time = %+v", lt)
 	}

@@ -198,7 +198,7 @@ func TestDemoNewsletterDiscovery(t *testing.T) {
 		t.Errorf("ports[8080] = %+v, want source Dockerfile:12", f)
 	}
 	owner := field("service.owner")
-	if owner.Source != "catalog-info.yaml:7" || owner.Class != contract.InferredClassOwnerFile || owner.Value != "team-growth" {
+	if owner.Source != "catalog-info.yaml:7" || owner.Class != contract.InferredClassOwnerFile || owner.Value != "growth-team" {
 		t.Errorf("service.owner = %+v", owner)
 	}
 	if want := []string{"CODEOWNERS:4", "deploy/deployment.yaml:6"}; !slices.Equal(owner.Outranks, want) {

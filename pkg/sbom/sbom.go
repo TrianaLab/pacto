@@ -26,7 +26,11 @@ type Package struct {
 
 // Document represents a parsed SBOM document, independent of format.
 type Document struct {
-	Format   string    `json:"format"` // "spdx" or "cyclonedx"
+	Format string `json:"format"` // "spdx" or "cyclonedx"
+	// Version is the specification version the document declares (SPDX
+	// spdxVersion without its "SPDX-" prefix, CycloneDX specVersion), empty
+	// when it declares none.
+	Version  string    `json:"version,omitempty"`
 	Packages []Package `json:"packages"`
 }
 
@@ -112,7 +116,8 @@ func contentLabel(data []byte) string {
 // parseSPDX parses an SPDX 2.3 JSON document into a Document.
 func parseSPDX(data []byte) (*Document, error) {
 	var spdx struct {
-		Packages []struct {
+		SPDXVersion string `json:"spdxVersion"`
+		Packages    []struct {
 			Name             string `json:"name"`
 			VersionInfo      string `json:"versionInfo"`
 			Supplier         string `json:"supplier"`
@@ -144,7 +149,7 @@ func parseSPDX(data []byte) (*Document, error) {
 		packages = append(packages, pkg)
 	}
 
-	return &Document{Format: "spdx", Packages: packages}, nil
+	return &Document{Format: "spdx", Version: strings.TrimPrefix(spdx.SPDXVersion, "SPDX-"), Packages: packages}, nil
 }
 
 // normalizeSPDXSupplier strips the "Organization: " or "Person: " prefix
@@ -159,7 +164,8 @@ func normalizeSPDXSupplier(s string) string {
 // parseCycloneDX parses a CycloneDX 1.5 JSON document into a Document.
 func parseCycloneDX(data []byte) (*Document, error) {
 	var cdx struct {
-		Components []cdxComponent `json:"components"`
+		SpecVersion string         `json:"specVersion"`
+		Components  []cdxComponent `json:"components"`
 	}
 	if err := json.Unmarshal(data, &cdx); err != nil {
 		return nil, fmt.Errorf("parsing CycloneDX JSON: %w", err)
@@ -179,7 +185,7 @@ func parseCycloneDX(data []byte) (*Document, error) {
 		packages = append(packages, pkg)
 	}
 
-	return &Document{Format: "cyclonedx", Packages: packages}, nil
+	return &Document{Format: "cyclonedx", Version: cdx.SpecVersion, Packages: packages}, nil
 }
 
 type cdxComponent struct {

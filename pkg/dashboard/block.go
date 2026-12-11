@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -36,8 +35,12 @@ type BlockView struct {
 	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 	// RendersOn is where an offering's claims render, from its producers
 	// file; absent for a block that ships none.
-	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
-	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	// Values is also an agent access document's identities, tools and
+	// Values is also an agent access document's identities, tools and
+	// namespaces, a placement's environment and target, and a platform map's
+	// environments, the offerings each offers, and its ladders (block.Block.Values).
+	Values map[string]any `json:"values,omitempty" doc:"The document's values: a settings declaration's in the settings history, an agent access document's, a placement's environment and target (a cluster, a namespace or an environment offering pinned by digest) in a placement listing, or a platform map's (kind ladder): its environments with the offerings each offers, and its ladders"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -72,14 +75,12 @@ func blockViewOf(b block.Block) BlockView {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
 	}
-	if b.Kind == block.KindSettings {
-		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
-	}
+	v.Values = b.Values()
 	return v
 }
 
 type blockListInput struct {
-	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
+	Kind         string `query:"kind" maxLength:"64" doc:"List only blocks of this kind; placement lists each placement's newest declaration with its values"`
 	Registry     string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
 	Source       string `query:"source" enum:"installation,catalogs" doc:"Where to list from: the organization index (installation, the default) or the catalogs the installation reads"`
 	Touched      bool   `query:"touched" doc:"List the objects Pacto touches instead of blocks; a local dashboard only, since they are read with its own cluster credentials"`
@@ -124,6 +125,8 @@ type BlockDetail struct {
 	InputSchema  map[string]any         `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
 	Provider     string                 `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
 	Steps        string                 `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	AgentPrompt  string                 `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
+	Readiness    []string               `json:"readiness,omitempty" doc:"With detail setup and a provider: the readiness claims that check the setup once done"`
 	Declarations string                 `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
 	Suite        []contract.Check       `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
 	SchemaFields *block.SchemaDetail    `json:"schemaFields,omitempty" doc:"With detail schema: one page of field details from the kind's schema at the block's version"`
@@ -219,9 +222,10 @@ type BlockAccept struct {
 // BlockAcceptVulnerability is one vulnerability a service owner accepts
 // until a date.
 type BlockAcceptVulnerability struct {
-	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
-	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead"`
-	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
+	ID       string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until    string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
+	Reason   string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted, or why the exception is withdrawn"`
+	Withdraw bool   `json:"withdraw,omitempty" doc:"Withdraw the exception the newest published version holds for the vulnerability instead: the newest record wins"`
 }
 
 // BlockChangeInput is one change of a building block, as pacto block plan
@@ -258,7 +262,7 @@ func (in BlockChangeInput) change() (block.Change, error) {
 		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
 	}
 	if v := in.AcceptVulnerability; v != nil {
-		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdraw: v.Withdraw}
 	}
 	return a.Change()
 }
@@ -270,7 +274,7 @@ type BlockPlan struct {
 	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
-	Impact       []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, or those of an offering a brownfield adapter retires with the canonical offering they move to"`
+	Impact       []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, those of an offering a brownfield adapter retires with the canonical offering they move to, or each use a refused delete or retire counts"`
 	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
 	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
 	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
@@ -616,19 +620,36 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	case "input_schema":
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
 	case "setup":
-		out.Setup = idx.Providers
-		if in.Provider != "" && !slices.Contains(idx.Providers, in.Provider) {
-			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
+		if err := readSetup(b, idx.Providers, in.Provider, &out); err != nil {
+			return nil, err
 		}
-		out.Provider, out.Steps = in.Provider, string(b.Files["docs/setup/"+in.Provider+".md"])
 	case "code":
-		out.Declarations = string(b.Files["pacto.yaml"])
+		out.Declarations = string(b.Declarations())
 	case "suite":
 		out.Suite = b.Suite
 	case "":
 		out.Setup = idx.Providers
 	}
 	return &blockGetOutput{Body: out}, nil
+}
+
+// readSetup fills out with the providers the block has setup steps for and,
+// asked for one, its steps.
+func readSetup(b block.Block, providers []string, provider string, out *BlockDetail) error {
+	out.Setup = providers
+	if provider == "" {
+		return nil
+	}
+	if !slices.Contains(providers, provider) {
+		return Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+provider+"; it has them for: "+strings.Join(providers, ", "))
+	}
+	// the kernel's one setup loader, the same text pacto block get --setup and the MCP block tools print
+	doc, err := block.Setup(b, provider)
+	if err != nil {
+		return blockError(err)
+	}
+	out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
+	return nil
 }
 
 // readDetail fills out with the field details (detail schema, beside the

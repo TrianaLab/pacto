@@ -178,3 +178,26 @@ func TestMaxLifetimeIsDays(t *testing.T) {
 		t.Fatalf("%+v", rs)
 	}
 }
+
+// TestBlockValuesOfAPlacementListing: a listed placement answers its
+// declaration's values; a block of another kind answers none.
+func TestBlockValuesOfAPlacementListing(t *testing.T) {
+	b := Block{Kind: KindPlacement, Files: map[string][]byte{"placement.yaml": []byte("environment: preview\ntarget:\n  offering: r/v@sha256:a\n")}}
+	if v := b.Values(); v["environment"] != "preview" || v["target"].(map[string]any)["offering"] != "r/v@sha256:a" {
+		t.Fatalf("%v", v)
+	}
+	if v := (Block{Kind: KindOffering, Files: b.Files}).Values(); v != nil {
+		t.Fatalf("an offering: %v", v)
+	}
+}
+
+// TestBlockDeclarations: a block's declarations as published are its whole
+// document, its producer declaration or its contract, by kind.
+func TestBlockDeclarations(t *testing.T) {
+	files := map[string][]byte{"placement.yaml": []byte("environment: preview\n"), "producer.yaml": []byte("kind: Producer\n"), "pacto.yaml": []byte("service: pg\n")}
+	for kind, want := range map[Kind]string{KindPlacement: "environment: preview\n", KindProducer: "kind: Producer\n", KindOffering: "service: pg\n"} {
+		if got := string((Block{Kind: kind, Files: files}).Declarations()); got != want {
+			t.Errorf("%s: %q, want %q", kind, got, want)
+		}
+	}
+}

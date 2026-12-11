@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { appReady, openMermaidDoc } from './ready';
+import { appReady, loaded } from './page';
 
 // The demo carries the dashboard's Content-Security-Policy as a <meta> tag (see
 // DEMO_CSP in examples/demo/Makefile). Walking the pages that run the most code --
-// the graph, delivery and a Mermaid diagram -- with no violation proves the policy
-// that backs the Markdown sanitiser does not break the product.
+// Home with its map, the graph, Delivery and a contract page -- with no violation
+// proves the policy holds for the product.
 
 async function collectViolations(page: Page): Promise<string[]> {
   const seen: string[] = [];
@@ -21,16 +21,13 @@ async function collectViolations(page: Page): Promise<string[]> {
 
 test('the dashboard runs under its Content-Security-Policy with no violation', async ({ page }) => {
   const violations = await collectViolations(page);
-  await appReady(page);
+  await appReady(page, '/?live=0#/');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /script-src 'self' 'wasm-unsafe-eval';/);
 
-  await page.goto('/#/fleet/graph');
-  await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 });
-  await page.goto('/#/delivery/inbox');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-
-  const doc = await openMermaidDoc(page);
-  await expect(doc.locator('.mermaid-diagram svg').first()).toBeVisible({ timeout: 20_000 });
+  for (const hash of ['#/graph', '#/delivery', '#/services/payments-service/contract']) {
+    await page.goto(`/?live=0${hash}`);
+    await loaded(page);
+  }
 
   expect(violations).toEqual([]);
 

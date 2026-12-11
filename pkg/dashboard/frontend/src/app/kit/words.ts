@@ -1,0 +1,39 @@
+// One word per concept (#600 M15l, the product DRY audit): every page names the same action or list with the words here,
+// so a person never wonders whether two labels mean two things. dry.test.ts fails a page that brings back a retired word.
+export const W = {
+  // who owns a contract: the one dialog for every kind that has service.owner
+  changeOwner: 'Change owner',
+  // turning what Pacto inferred into a declared contract, for every inferred kind
+  declare: 'Declare',
+  // the decisions waiting for you, on every surface and in the palette
+  needsYou: 'Needs you',
+  // the prediction of who a change breaks; "Changes" and "History" name what already happened
+  impact: 'Impact',
+  // an offering a service depends on (dependencies.<name> with ref offering:<o>): requested, and the request removed
+  requestOffering: 'Request an offering',
+  requestThis: 'Request this offering',
+  removeRequest: 'Remove request',
+  // an unowned external system becomes a team's: never "claim", which names nothing else either
+  takeOwnership: 'Take ownership',
+  // going back to an earlier version, from any page
+  rollBack: 'Roll back',
+  // the pending drafts beside the object they change
+  pendingDrafts: 'Pending drafts',
+} as const;
+
+// The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a
+// request from a contract. The menu
+// item and the dialog's button say the same verb.
+// Remove takes something out of what holds it without deleting it: a request from a contract, a gate from a step.
+export const VERB = { retire: 'Retire', deprecate: 'Deprecate', delete: 'Delete', withdraw: 'Withdraw', remove: 'Remove' } as const;
+
+// Words the audit retired, with the word that replaced them; dry.test.ts fails a page that still says one.
+export const RETIRED: [RegExp, string][] = [
+  [/>Edit owner</, W.changeOwner],
+  [/>Review and accept<|>Accept as golden path<|>Accept and sign</, W.declare],
+  [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
+  [/Request \(preview\)|>Use an offering<|Use an offering in|Delete claim|Request: remove|>Use in a service</, `${W.requestOffering} / ${W.removeRequest}`],
+  [/'Go to the Inbox'|>Decide <|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
+  [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
+  [/Promote version \{|Promote settings version/, W.rollBack],
+];

@@ -57,6 +57,7 @@ type CreateServiceInput struct {
 	Revision   string                  `json:"revision,omitempty" maxLength:"128" doc:"The publish revision; defaults to pacto-create:<you>:<time>"`
 	Language   string                  `json:"language,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one"`
 	Offerings  []CreateServiceOffering `json:"offerings,omitempty" maxItems:"16" doc:"The values set on each offering the service consumes; an offering the golden path does not request is added"`
+	Variables  map[string]any          `json:"variables,omitempty" doc:"The golden path's template variables, checked against its template/variables.schema.json"`
 	FromDraft  *DraftRef               `json:"fromDraft,omitempty" doc:"Plan accepting this created draft instead: its inputs are read from it and checked again against your view"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" maxLength:"128" doc:"The intent a signing login was started for"`
@@ -111,27 +112,28 @@ type CreateServiceOfferingView struct {
 
 // CreateServicePlan is what a create would publish, signed by whom.
 type CreateServicePlan struct {
-	Service      string              `json:"service"`
-	Version      string              `json:"version"`
-	BundleRepo   string              `json:"bundleRepo"`
-	State        string              `json:"state" doc:"declared for a person's login, else draft"`
-	Owner        string              `json:"owner,omitempty"`
-	MayAccept    []string            `json:"mayAccept,omitempty" doc:"Who may create the service with this owner"`
-	Signer       DeclareSigner       `json:"signer"`
-	PolicyNote   string              `json:"policyNote,omitempty"`
-	IntentDigest string              `json:"intentDigest"`
-	Notes        []string            `json:"notes,omitempty"`
-	Path         string              `json:"path" doc:"The golden path's digest-pinned reference"`
-	PathName     string              `json:"pathName"`
-	PathVersion  string              `json:"pathVersion"`
-	Signature    fleet.CreationStep  `json:"signature" doc:"The golden path's signature step, checked against the installation's template keys"`
-	Namespace    string              `json:"namespace"`
-	Revision     string              `json:"revision"`
-	InitCLI      string              `json:"initCli" doc:"The pacto init that recreates the folder on your machine"`
-	ValuesFile   *CreateServiceFile  `json:"valuesFile,omitempty" doc:"The values file InitCLI reads"`
-	Files        []CreateServiceFile `json:"files,omitempty" doc:"Every other file it would publish, the environment values files included"`
-	FilesTotal   int                 `json:"filesTotal,omitempty"`
-	Sensitive    []string            `json:"sensitive,omitempty" maxItems:"64" doc:"The files only a person approves (CI, a file a tool runs on clone, code owners, a Dockerfile or a secret reference), listed first among files"`
+	Service       string              `json:"service"`
+	Version       string              `json:"version"`
+	BundleRepo    string              `json:"bundleRepo"`
+	State         string              `json:"state" doc:"declared for a person's login, else draft"`
+	Owner         string              `json:"owner,omitempty"`
+	MayAccept     []string            `json:"mayAccept,omitempty" doc:"Who may create the service with this owner"`
+	Signer        DeclareSigner       `json:"signer"`
+	PolicyNote    string              `json:"policyNote,omitempty"`
+	IntentDigest  string              `json:"intentDigest"`
+	Notes         []string            `json:"notes,omitempty"`
+	Path          string              `json:"path" doc:"The golden path's digest-pinned reference"`
+	PathName      string              `json:"pathName"`
+	PathVersion   string              `json:"pathVersion"`
+	Signature     fleet.CreationStep  `json:"signature" doc:"The golden path's signature step, checked against the installation's template keys"`
+	Namespace     string              `json:"namespace"`
+	Revision      string              `json:"revision"`
+	InitCLI       string              `json:"initCli" doc:"The pacto init that recreates the folder on your machine"`
+	ValuesFile    *CreateServiceFile  `json:"valuesFile,omitempty" doc:"The values file InitCLI reads"`
+	VariablesFile *CreateServiceFile  `json:"variablesFile,omitempty" doc:"The template variables file InitCLI reads"`
+	Files         []CreateServiceFile `json:"files,omitempty" doc:"Every other file it would publish, the environment values files included"`
+	FilesTotal    int                 `json:"filesTotal,omitempty"`
+	Sensitive     []string            `json:"sensitive,omitempty" maxItems:"64" doc:"The files only a person approves (CI, a file a tool runs on clone, code owners, a Dockerfile or a secret reference), listed first among files"`
 	// ConsumableAsOf and ConsumableCompleteness are the consumable read's.
 	ConsumableAsOf         string      `json:"consumableAsOf,omitempty"`
 	ConsumableCompleteness string      `json:"consumableCompleteness"`
@@ -167,6 +169,7 @@ type CreateServiceAcceptAnswer struct {
 	AcceptURL     string                 `json:"acceptUrl,omitempty" doc:"The page a person reviews and signs the draft at"`
 	InitCLI       string                 `json:"initCli,omitempty" doc:"The pacto init that recreates the folder on your machine"`
 	ValuesFile    *CreateServiceFile     `json:"valuesFile,omitempty" doc:"The values file InitCLI reads, beside it"`
+	VariablesFile *CreateServiceFile     `json:"variablesFile,omitempty" doc:"The template variables file InitCLI reads, beside it"`
 	GitCLI        string                 `json:"gitCli,omitempty" doc:"Makes the repository with your own Git token; Pacto holds none"`
 	PullCLI       string                 `json:"pullCli,omitempty" doc:"Pulls the published bundle"`
 	Files         []CreateServiceFile    `json:"files,omitempty" doc:"The published files, at most 64 of at most 64 KiB each"`
@@ -178,11 +181,6 @@ type CreateServiceAcceptAnswer struct {
 	Plan          *CreateServiceAnswer   `json:"plan,omitempty" doc:"The fresh plan of a PlanStale refusal"`
 }
 
-type createServicePlanInput struct{ Body CreateServiceInput }
-type createServicePlanOutput struct{ Body CreateServiceAnswer }
-type createServiceAcceptInput struct{ Body CreateServiceAcceptInput }
-type createServiceAcceptOutput struct{ Body CreateServiceAcceptAnswer }
-
 // registerCreateServiceOperations registers the plan route with a creator,
 // and the accept route only when it can also write. GET of the plan path
 // stays the fleet search.
@@ -191,49 +189,27 @@ func (s *Server) registerCreateServiceOperations(api huma.API) {
 	if c == nil {
 		return
 	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-create-service",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/services",
-		Summary:     "Plan creating a service from a golden path",
-		Description: "Plans the first version of a service created from a declared golden path in your view: pacto.yaml at 0.1.0, " +
-			"the offering values checked against each offering's closed schema, the repository, the revision and who signs. " +
-			"It writes nothing. It needs create services.pacto.trianalab.io in the namespace, named by the service.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *createServicePlanInput) (*createServicePlanOutput, error) {
-		p, err := s.creatablePath(ctx, in.Body.Path)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := c.Plan(requestFrom(ctx), p, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &createServicePlanOutput{Body: *ans}, nil
-	})
-	if !c.CanWrite() {
-		return
-	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-create-service-accept",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/services/accept",
-		Summary:     "Sign a created service or save it as a draft",
-		Description: "Carries out a create plan the person reviewed, by its intent digest: publishes 0.1.0 signed by the person's " +
-			"fresh login and writes its organization index entry, saves a draft-<n> a person signs later, or accepts a draft. " +
-			"Pacto holds no Git token: the answer hands over the files and the commands.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *createServiceAcceptInput) (*createServiceAcceptOutput, error) {
-		p, err := s.creatablePath(ctx, in.Body.Path)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := c.Accept(requestFrom(ctx), p, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &createServiceAcceptOutput{Body: *ans}, nil
-	})
+	registerPlanAccept(api, s.creatablePath,
+		huma.Operation{
+			OperationID: "fleet-create-service",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/services",
+			Summary:     "Plan creating a service from a golden path",
+			Description: "Plans the first version of a service created from a declared golden path in your view: pacto.yaml at 0.1.0, " +
+				"the offering values checked against each offering's closed schema, the repository, the revision and who signs. " +
+				"It writes nothing. It needs create services.pacto.trianalab.io in the namespace, named by the service.",
+			Tags: []string{"Fleet"},
+		}, func(in *CreateServiceInput) string { return in.Path }, c.Plan,
+		c.CanWrite(), huma.Operation{
+			OperationID: "fleet-create-service-accept",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/services/accept",
+			Summary:     "Sign a created service or save it as a draft",
+			Description: "Carries out a create plan the person reviewed, by its intent digest: publishes 0.1.0 signed by the person's " +
+				"fresh login and writes its organization index entry, saves a draft-<n> a person signs later, or accepts a draft. " +
+				"Pacto holds no Git token: the answer hands over the files and the commands.",
+			Tags: []string{"Fleet"},
+		}, func(in *CreateServiceAcceptInput) string { return in.Path }, c.Accept)
 }
 
 // creatablePath is the declared golden path key names in the viewer's

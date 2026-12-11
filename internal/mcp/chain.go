@@ -267,7 +267,7 @@ func step(served func(string) bool, tool, command, why string) ChainStep {
 // configuration references and environments, else the GitOps tool.
 func executor(input EditInput) string {
 	if len(input.AddConfigurationRefs)+len(input.RemoveConfigurationRefs)+len(input.AddEnvironments)+
-		len(input.RemoveEnvironments)+len(input.SetEnvironmentValues) > 0 {
+		len(input.RemoveEnvironments)+len(input.SetEnvironmentValues)+len(input.SetEnvironmentExpires) > 0 {
 		return providerRuns
 	}
 	return gitOpsRuns

@@ -77,8 +77,8 @@ func TerraformEntry(read []string, failed map[string]string) Entry {
 // controller.cloudInventory names ("off" or empty when none); identity the
 // read-only workload identity bound to the operator ServiceAccount, ok when
 // it holds, and reason why it does not; err the inventory read's failure.
-// Off with no identity writes no entry (Kind empty); off with one names the
-// opt-in; on with none names the missing identity. Nothing off reads as
+// Off with no identity writes no entry (Kind empty); off with one says so in words
+// and its hint names the opt-in; on with none names the missing identity. Nothing off reads as
 // complete.
 func CloudInventoryEntry(cloud, identity, reason string, ok bool, err error) Entry {
 	const kind = "cloud-inventory"
@@ -87,16 +87,16 @@ func CloudInventoryEntry(cloud, identity, reason string, ok bool, err error) Ent
 	case off && !ok:
 		return Entry{}
 	case off:
-		return Entry{Kind: kind, Value: "off", Source: "controller.cloudInventory", Completeness: Unknown, Scope: fleet.ScopeCluster,
-			Reason: "set controller.cloudInventory to read the inventory with " + identity,
+		return Entry{Kind: kind, Value: "off", Source: "the cloud inventory setting", Completeness: Unknown, Scope: fleet.ScopeCluster,
+			Reason: "the cloud inventory is off; turn it on in the chart to read it with " + identity,
 			Hint:   "helm upgrade <release> <chart> --reuse-values --set controller.cloudInventory=<cloud>"}
 	case !ok:
-		return Entry{Kind: kind, Value: "off", Source: "controller.cloudInventory=" + cloud, Completeness: Unknown, Scope: fleet.ScopeCluster,
+		return Entry{Kind: kind, Value: "off", Source: "the " + cloud + " cloud inventory setting", Completeness: Unknown, Scope: fleet.ScopeCluster,
 			Reason: reason, Hint: "bind a read-only " + cloud + " identity to the operator ServiceAccount (serviceAccount.annotations)"}
 	case err != nil:
-		return Entry{Kind: kind, Source: "controller.cloudInventory=" + cloud, Completeness: Unknown, Scope: fleet.ScopeCluster,
+		return Entry{Kind: kind, Source: "the " + cloud + " cloud inventory setting", Completeness: Unknown, Scope: fleet.ScopeCluster,
 			Reason: "reading the " + cloud + " inventory failed: " + err.Error()}
 	}
-	return Entry{Kind: kind, Value: cloud, Evidence: "read with " + identity, Source: "controller.cloudInventory=" + cloud,
+	return Entry{Kind: kind, Value: cloud, Evidence: "read with " + identity, Source: "the " + cloud + " cloud inventory setting",
 		Completeness: Complete, Scope: fleet.ScopeCluster}
 }

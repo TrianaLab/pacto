@@ -1018,7 +1018,8 @@ func upstreamTrustConfig(file string) (*core.TrustConfig, error) {
 
 // hostedFiles reads a producer artifact by digest for the producer
 // inventory: content addressed, so the bytes are the ones the offering's
-// signed producers file pins; any other artifact type is an error.
+// signed producers file pins; any other artifact type is an error. It only
+// reads, so it opens the registry with no push scope.
 func hostedFiles(keychain authn.Keychain, insecure []string) delivery.HostedFiles {
 	reg := publish.NewClient(keychain, insecure...)
 	return func(ctx context.Context, repo, digest string) (map[string][]byte, error) {

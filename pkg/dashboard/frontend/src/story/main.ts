@@ -1,0 +1,65 @@
+// The demo story's entry. Built only by vite.story.config.js into the
+// demo's story.js; the dashboard bundle never contains it (guard.test.ts).
+import { mount } from 'svelte';
+import { api } from '../lib/api.ts';
+import type { StoryChanges } from './frames.types.ts';
+import { FRAMES, readFacts } from './frames.ts';
+import StoryApp from './StoryApp.svelte';
+
+declare global {
+  interface Window {
+    // boot.js: resolves once the engine in the worker answers.
+    __pactoReady?: Promise<unknown>;
+    // boot.js: runs the agent's requests 1..k in the engine.
+    __pactoStoryWorld?: (k: number) => unknown;
+    // boot.js: whether the page opened the story (a bare address or ?frame), read before
+    // the dashboard lands a bare address on #/.
+    __pactoStoryMode?: boolean;
+  }
+}
+
+const ROOT = 'pacto-story-root';
+const ready = window.__pactoReady ?? Promise.resolve();
+// Each world step re-reads what the frames' routes name: a request adds what they open.
+const world = (k: number) => ready.then(() => window.__pactoStoryWorld?.(k)).then(() => readFacts());
+// Request 1 is stamped at boot minus 60 s; the ending reads everything after that.
+const since = new Date(Date.now() - 120_000).toISOString();
+
+async function changes(): Promise<StoryChanges> {
+  const [page, overview] = await Promise.all([
+    api.audit({ since, action: ['refused', 'published', 'approved'], limit: 10 }),
+    api.fleetOverview(),
+  ]);
+  return {
+    changed: [...(page.events ?? [])].reverse().map((e) => ({
+      action: e.action ?? '',
+      what: [e.object, e.tags?.find((t) => /^\d+\.\d+\.\d+$/.test(t))].filter(Boolean).join(' '),
+    })),
+    services: overview.summary.services,
+    domains: overview.summary.domains,
+  };
+}
+
+// A hash route is a deep link into the full dashboard, even mid-story: no chrome, and
+// the whole world, so every bookmark and docs link shows the complete fleet. A bare URL
+// opens the story (StoryApp resumes the frame a story in this tab was at). boot.js
+// decides it before the dashboard lands a bare address on #/.
+const story = window.__pactoStoryMode === true;
+if (story) {
+  let target = document.getElementById(ROOT);
+  if (!target) {
+    target = document.createElement('div');
+    target.id = ROOT;
+    // First in the page, so the demo bar sits above the dashboard in the page flow.
+    document.body.prepend(target);
+  }
+  // The engine's gzip size the demo build measured (version.json gzipBytes, Decision 17).
+  const root = target;
+  fetch(new URL('version.json', document.baseURI))
+    .then((r) => r.json()).then((v) => (typeof v?.gzipBytes === 'number' ? v.gzipBytes : null)).catch(() => null)
+    .then((downloadBytes) => {
+      mount(StoryApp, { target: root, props: { frames: FRAMES, world, ready, changes, downloadBytes } });
+      // The chrome is interactive, with no engine needed (e2e/story-timing.spec.ts).
+      performance.mark('pacto:open-ready');
+    });
+}

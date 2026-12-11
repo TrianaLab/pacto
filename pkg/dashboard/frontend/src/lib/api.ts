@@ -36,6 +36,10 @@ export class ApiError extends Error {
   closest = '';
   cli = '';
   mcp = '';
+  /** On a removal refused because the block is in use: each place that uses it. */
+  impact: string[] = [];
+  /** On a refused block plan: the plan beside its refusals, the draft's declarations and files and its intent digest. */
+  blockPlan?: BlockPlan;
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -64,8 +68,19 @@ export type ProductNeighborhood = JSON200<'fleet-neighborhood'>;
 export type ProductAttentionList = JSON200<'fleet-attention'>;
 export type ProductImpact = JSON200<'fleet-impact-post'>;
 export type FleetMapAnswer = JSON200<'fleet-map'>;
+export type FleetStatusAnswer = JSON200<'fleet-status'>;
 export type FleetMapNodesPage = JSON200<'fleet-map-nodes'>;
 export type FleetMapFocusAnswer = JSON200<'fleet-map-focus'>;
+export type FeedAnswer = JSON200<'fleet-feed'>;
+export type FeedEvent = NonNullable<FeedAnswer['events']>[number];
+/** One service's contract history in one bounded window (#600 P21). */
+export type HistoryWindow = JSON200<'fleet-history'>;
+/** The diff from revision A to revision B, each change with the revision that made it. */
+export type RevisionCompare = JSON200<'fleet-compare'>;
+/** A team composed from contracts, the owner policy and signed records (#600 P8, P23). */
+export type TeamAnswer = JSON200<'fleet-team'>;
+/** A person's teams and a page of their recent decisions. */
+export type PersonAnswer = JSON200<'fleet-person'>;
 /** What accepting every proposed range of a service would sign, and the command that signs it. */
 export type AcceptPlanAnswer = JSON200<'fleet-accept'>;
 /** What carrying out an accept plan wrote, or why nothing was. */
@@ -82,12 +97,28 @@ export type CreateServiceAnswer = JSON200<'fleet-create-service'>;
 /** What accepting a create plan wrote and the person's own handover, or why nothing was. */
 export type CreateServiceAcceptAnswer = JSON200<'fleet-create-service-accept'>;
 type CreateServiceBody = operations['fleet-create-service']['requestBody']['content']['application/json'];
+export type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
+type BlockPublishBody = operations['block-publish']['requestBody']['content']['application/json'];
+export type BlockPlan = components['schemas']['BlockPlan'];
+export type ServiceErrorBudgets = components['schemas']['Fleet.ServiceErrorBudgets'];
+export type BlockPublished = components['schemas']['BlockPublished'];
+export type BlockList = components['schemas']['BlockList'];
+/** One page of the pending agent drafts the viewer sees, and how many their view hides. */
+export type BlockDraftList = components['schemas']['BlockDraftList'];
+export type BlockDraftClosed = components['schemas']['BlockDraftClosed'];
+export type BlockCheck = components['schemas']['BlockCheck'];
+export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 export type ProductStats = JSON200<'get-stats'>;
+export type AuditPage = JSON200<'get-audit'>;
+export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
+export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;
 export type ProductStatsRecords = JSON200<'get-stats-records'>;
 export type ProvidersResult = JSON200<'fleet-providers'>;
+export type CostResult = JSON200<'fleet-cost'>;
+export type FleetCostQuery = NonNullable<operations['fleet-cost']['parameters']['query']>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
@@ -97,9 +128,6 @@ export type BlockDetail = JSON200<'block-get'>;
 export type InstallDetail = NonNullable<BlockDetail['install']>;
 /** One page of a block's field details from its kind's schema (detail schema). */
 export type SchemaFields = NonNullable<BlockDetail['schemaFields']>;
-export type ClusterJoinState = components['schemas']['Delivery.ClusterJoinState'];
-/** A cluster the hub's GitOps or cluster managers know, matched to a member only by a UID it states. */
-export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'];
 
 // JSONBody / GetResponse / PostResponse derive an operation's 200 application/json
 // body straight from the generated `paths`, keyed by the exact path a facade method
@@ -108,8 +136,6 @@ export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'
 type JSONBody<R> = R extends { content: { 'application/json': infer T } } ? T : never;
 type GetResponse<P extends keyof paths> =
   paths[P] extends { get: { responses: { 200: infer R } } } ? JSONBody<R> : never;
-type PostResponse<P extends keyof paths> =
-  paths[P] extends { post: { responses: { 200: infer R } } } ? JSONBody<R> : never;
 type CreatedResponse<P extends keyof paths> =
   paths[P] extends { post: { responses: { 201: infer R } } } ? JSONBody<R> : never;
 type DeleteResponse<P extends keyof paths> =
@@ -117,14 +143,21 @@ type DeleteResponse<P extends keyof paths> =
 
 /** Who the dashboard acts as: the identity mode and the signed-in person. */
 export type Session = GetResponse<'/api/session'>;
+export type MeAnswer = GetResponse<'/api/me'>;
 
 // ── delivery wire types ──────────────────────────────────────────────────────
 /** Who delivery classifies the caller as, with the published team rule. */
 export type DeliveryCaller = GetResponse<'/api/delivery/caller'>;
 export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
+export type DeliveryInflight = GetResponse<'/api/delivery/inflight'>;
+export type DeliveryBreakGlass = GetResponse<'/api/delivery/breakglass'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
+export type ProductAffected = components['schemas']['ProductAffected'];
+export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
+/** Which publishers each service accepts: the rule or signed policy, pins and signers waiting for a person. */
+export type DeliveryTrust = GetResponse<'/api/delivery/trust'>;
 export type DeliveryHistory = GetResponse<'/api/delivery/history'>;
 export type DeliveryOperation = GetResponse<'/api/delivery/operations/{namespace}/{name}'>;
 export type DeliveryBlame = GetResponse<'/api/delivery/blame'>;
@@ -142,37 +175,15 @@ export type DeliveryQuery<P extends keyof paths> =
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
 export type AdoptionPage = components['schemas']['AdoptionPage'];
-/** The block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
-export type BlockList = components['schemas']['BlockList'];
-export type BlockPlan = components['schemas']['BlockPlan'];
-export type BlockChange = components['schemas']['BlockChangeInput'];
-export type BlockPublished = components['schemas']['BlockPublished'];
-export type AdoptionRow = components['schemas']['Delivery.AdoptionRow'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
-export type DeliveryVerdict = components['schemas']['Delivery.ExplainedVerdict'];
-export type DeliveryOffer = components['schemas']['Delivery.Offer'];
-export type InboxItem = components['schemas']['InboxItem'];
-export type EnvironmentRow = components['schemas']['EnvironmentRow'];
-// A service's environments (#467): the per-service list, its owners, differences and history.
-export type ProductPlacementPreview = components['schemas']['ProductPlacementPreview'];
-export type EnvironmentOwner = components['schemas']['ProductEnvironmentOwner'];
-export type EnvironmentDifference = components['schemas']['Validation.EnvironmentDifference'];
-export type ChangeHistory = components['schemas']['ProductChangeHistoryPreview'];
-export type ChangeEvent = components['schemas']['ProductChangeEvent'];
 
 // ── finite wire vocabularies (derived from generated enums, never hand-listed) ──
 /** One canonical entity reference as the backend emits it, href and all. */
 export type ProductEntityRef = NonNullable<ProductEntityList['entities']>[number];
 export type EntityKind = ProductEntityRef['kind'];
-export type SourceHealth = components['schemas']['Fleet.SourceState']['status'];
-/** One cluster's status in an answer (meta.clusters), with why a restricted view hides it. */
-export type ClusterSummary = components['schemas']['Fleet.ClusterSummary'];
-export type Direction = NonNullable<ProductNeighborhood['direction']>;
 export type KnowledgeView = NonNullable<ProductNeighborhood['views']>[number];
-/** Attention severity is the narrower domain (no "unknown"), derived from the wire. */
-export type FindingSeverity = NonNullable<ProductAttentionList['items']>[number]['severity'];
 
 // ── product request shapes (derived from the generated operations) ────────────
 // The wire query/body types come straight from the generated operations, so adding,
@@ -185,6 +196,9 @@ type FleetNeighborhoodQuery = NonNullable<operations['fleet-neighborhood']['para
 type FleetAttentionQuery = NonNullable<operations['fleet-attention']['parameters']['query']>;
 type FleetVersionsQuery = operations['fleet-versions']['parameters']['query'];
 type FleetMapQuery = NonNullable<operations['fleet-map']['parameters']['query']>;
+type FleetFeedQuery = NonNullable<operations['fleet-feed']['parameters']['query']>;
+export type FleetHistoryQuery = operations['fleet-history']['parameters']['query'];
+type FleetCompareQuery = operations['fleet-compare']['parameters']['query'];
 type FleetMapNodesQuery = operations['fleet-map-nodes']['parameters']['query'];
 type FleetMapFocusQuery = operations['fleet-map-focus']['parameters']['query'];
 type FleetImpactBody = NonNullable<operations['fleet-impact-post']['requestBody']>['content']['application/json'];
@@ -383,12 +397,8 @@ export const isTargetDetail = (d: ProductEntityDetail): d is TargetEntityDetail 
   d.entity?.kind === 'target';
 export const isOwnerDetail = (d: ProductEntityDetail): d is OwnerEntityDetail =>
   d.entity?.kind === 'owner';
-export const isSourceDetail = (d: ProductEntityDetail): d is SourceEntityDetail =>
-  d.entity?.kind === 'source';
 export const isDomainDetail = (d: ProductEntityDetail): d is DomainEntityDetail =>
   d.entity?.kind === 'domain';
-export const isOfferingDetail = (d: ProductEntityDetail): d is OfferingEntityDetail =>
-  d.entity?.kind === 'offering';
 
 // DETAIL_KINDS is the closed set of entity-detail payload discriminants; it doubles
 // as the payload-field names (each kind's payload lives under the same key).
@@ -473,6 +483,11 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
+    const impact = (error as { impact?: unknown } | null)?.impact;
+    // each use a refused removal counts, as the plan's impact names it ({service, why})
+    if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
+    const bp = error as Partial<BlockPlan> | null;
+    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string')) err.blockPlan = bp as BlockPlan;
     throw err;
   }
   return (data ?? null) as T;
@@ -543,6 +558,7 @@ client.use({
 export const api = {
   health: (): Promise<GetResponse<'/health'>> => unwrap(client.GET('/health')),
   capabilities: (): Promise<GetResponse<'/api/capabilities'>> => unwrap(client.GET('/api/capabilities')),
+  agentTools: (): Promise<GetResponse<'/api/agent-tools'>> => unwrap(client.GET('/api/agent-tools')),
   sources: (): Promise<GetResponse<'/api/sources'>> => unwrap(client.GET('/api/sources')),
   services: (): Promise<GetResponse<'/api/services'>> => unwrap(client.GET('/api/services')),
   service: (name: string): Promise<GetResponse<'/api/services/{name}'>> =>
@@ -562,7 +578,6 @@ export const api = {
     unwrap(client.GET('/api/diff', {
       params: { query: { from_name: fromName, from_version: fromVersion || '', to_name: toName, to_version: toVersion || '' } },
     })),
-  refresh: (): Promise<PostResponse<'/api/refresh'>> => unwrap(client.POST('/api/refresh', {})),
 
   // ── Product-oriented operational-graph APIs ──
   fleetOverview: (): Promise<ProductOverview> =>
@@ -587,6 +602,9 @@ export const api = {
   /** The YAML that installs the Pacto chart on every member through the engine from. */
   fleetClusterInstall: (from: 'argocd' | 'flux'): Promise<string> =>
     unwrap(client.GET('/api/fleet/clusters/install', { params: { query: { from } }, parseAs: 'text' })),
+  /** Every revision an advisory or package range affects: where it runs, its owner and its consumers. */
+  fleetAffected: (query: string, pageSize = 200, status?: AffectedItem['status'][]): Promise<ProductAffected> =>
+    unwrap(client.GET('/api/fleet/affected', { params: { query: { query, pageSize, status } } })),
   fleetEntities: (params: FleetEntitiesInput = {}): Promise<ProductEntityList> => {
     const { kinds, ...rest } = params;
     return productGet(client.GET('/api/fleet/entities', {
@@ -595,6 +613,9 @@ export const api = {
   },
   // reached: also read, as the caller, when each change of a service reached a Stage
   // (a delivery read the shared fleet answer never waits for).
+  /** Each Stage's error budget of one service as the delivery promoter last read it, read as the caller (fleet-service-detail errorBudget). */
+  fleetServiceBudgets: (key: string): Promise<ServiceErrorBudgets | undefined> =>
+    unwrap(client.GET('/api/fleet/service', { params: { query: { key, errorBudget: true } } })).then((v) => v.errorBudgets),
   fleetEntityDetail: async (kind: EntityKind, key: string, opts: { reached?: boolean } = {}): Promise<NarrowedEntityDetail> => {
     const query = opts.reached ? { key, reached: true } : { key };
     const raw = await productGet(client.GET('/api/fleet/entities/{kind}', { params: { path: { kind }, query } }));
@@ -612,6 +633,22 @@ export const api = {
     productGet(client.GET('/api/fleet/map/nodes', { params: { query: params } })),
   fleetMapFocus: (params: FleetMapFocusQuery): Promise<FleetMapFocusAnswer> =>
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
+  fleetStatus: (): Promise<FleetStatusAnswer> => unwrap(client.GET('/api/fleet/status')),
+  /** Actual spend by one dimension, one figure per currency, as the cost sources read it. */
+  fleetCost: (params: FleetCostQuery = {}): Promise<CostResult> =>
+    unwrap<CostResult>(client.GET('/api/fleet/cost', { params: { query: params } })),
+  fleetFeed: (params: FleetFeedQuery = {}): Promise<FeedAnswer> =>
+    productGet(client.GET('/api/fleet/feed', { params: { query: params } })),
+  fleetHistory: (params: FleetHistoryQuery): Promise<HistoryWindow> =>
+    productGet(client.GET('/api/fleet/history', { params: { query: params } })),
+  fleetCompare: (params: FleetCompareQuery): Promise<RevisionCompare> =>
+    productGet(client.GET('/api/fleet/compare', { params: { query: params } })),
+  /** The members, contacts, approval rights, held changes and relations of a team, by canonical owner key. */
+  fleetTeam: (owner: string): Promise<TeamAnswer> =>
+    productGet(client.GET('/api/fleet/team', { params: { query: { owner } } })),
+  /** A person's teams and one page of the changes they made or decided on, newest first. */
+  fleetPerson: (id: string, cursor = ''): Promise<PersonAnswer> =>
+    productGet(client.GET('/api/fleet/people/{id}', { params: { path: { id }, query: cursor ? { cursor } : {} } })),
   fleetAttention: (params: FleetAttentionInput = {}): Promise<ProductAttentionList> =>
     productGet(client.GET('/api/fleet/attention', {
       params: { query: { ...params, staleOnly: params.staleOnly || undefined } },
@@ -621,6 +658,10 @@ export const api = {
     productGet(client.GET('/api/fleet/versions', { params: { query: params } })),
   fleetImpactByIdentity: (body: FleetImpactInput): Promise<ProductImpact> =>
     productGet(client.POST('/api/fleet/impact', { body })),
+  /** The impact of a change between two contract references, either of which may be
+   *  a revision no fleet source names yet (a proposal). */
+  fleetImpactRefs: (old: string, next: string): Promise<JSON200<'fleet-impact'>> =>
+    unwrap(client.GET('/api/fleet/impact', { params: { query: { old, new: next } } })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
    *  acceptance drafts: the plan, the exact pacto block plan service/<repository> command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */
@@ -635,6 +676,30 @@ export const api = {
   /** Signs a reviewed declaration plan, saves it as a draft or accepts a draft, by its intent digest. */
   fleetDeclareAccept: (body: DeclareAcceptBody): Promise<DeclareAcceptAnswer> =>
     unwrap(client.POST('/api/fleet/declare/accept', { body })),
+  /** Lists the blocks the registry's organization index holds, one cursor page at a time. */
+  blockList: (query: operations['block-list']['parameters']['query'] = {}): Promise<BlockList> =>
+    unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Reads one pinned block: its summary, or with detail one view (its setup steps for one provider, its schema, ...). */
+  blockGet: (query: operations['block-get']['parameters']['query']): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query } })),
+  /** Checks the values a consumer gives a pinned block, once and per environment: one refusal per mistake. Writes nothing. */
+  blockCheck: (body: BlockCheckBody): Promise<BlockCheck> =>
+    unwrap(client.POST('/api/block/check', { body })),
+  /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
+  blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
+    unwrap(client.POST('/api/block/plan', { body })),
+  /** Publishes the plan a person reviewed, bound to its intent digest. */
+  blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
+    unwrap(client.POST('/api/block/publish', { body })),
+  /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
+  blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
+    unwrap(client.GET('/api/block/drafts', { params: { query } })),
+  /** Plans a pending draft again for the person, with the ticket of their signing login on a shared dashboard. */
+  blockDraftPlan: (id: string): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/plan', { body: { id } })),
+  /** Publishes a pending draft, bound to its intent digest, signed by the person's fresh login on a shared dashboard. */
+  blockDraftPublish: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/publish', { body: { id } })),
+  /** Withdraws a pending draft, so nobody publishes it. */
+  blockDraftWithdraw: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/withdraw', { body: { id } })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
   fleetCreateService: (body: CreateServiceBody): Promise<CreateServiceAnswer> =>
     unwrap(client.POST('/api/fleet/services', { body })),
@@ -652,9 +717,24 @@ export const api = {
   statsRecords: (query: operations['get-stats-records']['parameters']['query']): Promise<ProductStatsRecords> =>
     unwrap(client.GET('/api/stats/records', { params: { query } })),
 
+  // ── Audit log: every artifact and referrer Pacto stored in the registries. ──
+  audit: (query: AuditQuery = {}): Promise<AuditPage> =>
+    unwrap(client.GET('/api/audit', { params: { query } })),
+  /** Exactly the filters as NDJSON or CSV, every page, and its row count. */
+  auditExport: async (query: AuditQuery, format: 'ndjson' | 'csv'): Promise<{ text: string; rows: number }> => {
+    const { data, response } = await client.GET('/api/audit/export', { params: { query: { ...query, limit: undefined, cursor: undefined, format } as never }, parseAs: 'text' });
+    if (!response.ok || typeof data !== 'string') throw new Error(`Exporting the Audit log failed (${response.status}).`);
+    return { text: data, rows: Number(response.headers.get('X-Pacto-Rows') ?? 0) };
+  },
+  /** Re-reads one event from its registry: still there, and its verdict now. */
+  auditVerify: (body: { registry: string; repository: string; digest: string; verdict: string }): Promise<AuditVerifyAnswer> =>
+    unwrap(client.POST('/api/audit/verify', { body })),
+
   // ── Session: who the dashboard acts as and how people sign in. ──
   /** The identity mode and the signed-in person, as the API server names them. */
   session: (): Promise<Session> => readSession(),
+  /** Who is looking and the teams that are theirs, each with why (never a team the reader chose). */
+  me: (): Promise<MeAnswer> => unwrap(client.GET('/api/me')),
   /** Signs in with a pasted Kubernetes bearer token (POST /auth/token, outside the
    *  API). The server checks it with the cluster and keeps it in the session.
    *  `link` says the token came from a sign-in link, which the server accepts
@@ -681,6 +761,9 @@ export const api = {
   // kubeconfig user of a local dashboard. The apiserver decides. ──
   /** Who delivery classifies the caller as, and the published team rule. */
   deliveryCaller: (): Promise<DeliveryCaller> => unwrap(client.GET('/api/delivery/caller')),
+  deliveryBreakGlass: (): Promise<DeliveryBreakGlass> => unwrap(client.GET('/api/delivery/breakglass')),
+  // Home's Now strip: what moves through delivery now (#600 P37b).
+  deliveryInflight: (query: DeliveryQuery<'/api/delivery/inflight'> = {}): Promise<DeliveryInflight> => unwrap(client.GET('/api/delivery/inflight', { params: { query } })),
   deliveryInbox: (query: DeliveryQuery<'/api/delivery/inbox'> = {}): Promise<DeliveryInbox> =>
     unwrap(client.GET('/api/delivery/inbox', { params: { query } })),
   deliveryEnvironments: (query: DeliveryQuery<'/api/delivery/environments'> = {}): Promise<DeliveryEnvironments> =>
@@ -688,20 +771,12 @@ export const api = {
   /** The declared adoptions the caller may list; a Fleet host serves it whatever the delivery capability. */
   deliveryAdoptions: (query: DeliveryQuery<'/api/delivery/adoptions'> = {}): Promise<AdoptionPage> =>
     unwrap(client.GET('/api/delivery/adoptions', { params: { query } })),
-  // ── Blocks. A kind's own document (ref settings) is read with no registry; a pinned block answers its summary, an offering's producer per environment included. ──
-  blockGet: (query: DeliveryQuery<'/api/block/get'>): Promise<BlockDetail> =>
-    unwrap(client.GET('/api/block/get', { params: { query } })),
-  blockList: (query: DeliveryQuery<'/api/block/list'> = {}): Promise<BlockList> =>
-    unwrap(client.GET('/api/block/list', { params: { query } })),
-  /** Plans one block change and writes nothing. */
-  blockPlan: (body: BlockChange): Promise<BlockPlan> => unwrap(client.POST('/api/block/plan', { body })),
-  /** Publishes the change a person reviewed, bound to its intent digest. */
-  blockPublish: (body: BlockChange & { intentDigest: string }): Promise<BlockPublished> =>
-    unwrap(client.POST('/api/block/publish', { body })),
   deliveryAutonomy: (query: DeliveryQuery<'/api/delivery/autonomy'> = {}): Promise<DeliveryAutonomy> =>
     unwrap(client.GET('/api/delivery/autonomy', { params: { query } })),
   deliveryPublished: (query: DeliveryQuery<'/api/delivery/published'> = {}): Promise<DeliveryPublished> =>
     unwrap(client.GET('/api/delivery/published', { params: { query } })),
+  deliveryTrust: (query: DeliveryQuery<'/api/delivery/trust'> = {}): Promise<DeliveryTrust> =>
+    unwrap(client.GET('/api/delivery/trust', { params: { query } })),
   deliveryHistory: (namespace = '', stage = '', query: DeliveryQuery<'/api/delivery/history'> = {}): Promise<DeliveryHistory> =>
     unwrap(client.GET('/api/delivery/history', {
       params: { query: { ...query, namespace: namespace || undefined, stage: stage || undefined } },
@@ -729,6 +804,12 @@ export const api = {
     unwrap(client.POST('/api/delivery/operations/{namespace}/{name}/decision', {
       params: { path: { namespace, name } }, body: { decision, note: note || undefined },
     })),
+  deliveryDay2Facts: (namespace: string, stage: string) =>
+    unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
+    unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
+  fleetClusterApprove: (uid: string, keyID: string, name?: string): Promise<CreatedResponse<'/api/fleet/clusters/{uid}/approval'>> =>
+    unwrap(client.POST('/api/fleet/clusters/{uid}/approval', { params: { path: { uid } }, body: { keyID, ...(name ? { name } : {}) } })),
   deliveryCancel: (namespace: string, name: string): Promise<DeleteResponse<'/api/delivery/operations/{namespace}/{name}'>> =>
     unwrap(client.DELETE('/api/delivery/operations/{namespace}/{name}', {
       params: { path: { namespace, name } },

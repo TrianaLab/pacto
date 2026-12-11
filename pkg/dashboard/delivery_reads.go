@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/sync/errgroup"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // ── reads ──────────────────────────────────────────────────────────────
@@ -255,11 +255,13 @@ type inboxInput struct {
 	// Service and Domain narrow everything, byEnvironment included.
 	Service string `query:"service" doc:"Keep only the Stages of the service with exactly this name and the changes on them; it narrows byEnvironment too, and a change on a Stage the caller cannot read is left out"`
 	Domain  string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	ShowingInput
 }
 
 type inboxOutput struct {
 	Body struct {
 		Listing
+		Showing
 		Held        []InboxItem      `json:"held" doc:"Held operations whose decision by the caller the promoter would count: the caller is a person who may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names; for break-glass also those that name no team. A change whose update rights could not be checked is left out and marks the answer partial"`
 		HeldPage    Page             `json:"heldPage"`
 		HeldShared  int              `json:"heldShared" doc:"How many held changes, over every page, more than one team may answer"`
@@ -272,6 +274,19 @@ type inboxOutput struct {
 		ByEnvironment []InboxEnvironment `json:"byEnvironment" doc:"What waits to enter each environment, over every page after q, service and domain (environment and except do not narrow it), in the promotion order the Stages declare (candidates.upstreamStage), then by name; only environments where something waits"`
 		Ladder        *InboxLadder       `json:"ladder,omitempty" doc:"The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it"`
 	}
+}
+
+// byEnvironment narrows the three lists to environment and away from except.
+func (in *inboxInput) byEnvironment(held, errored []InboxItem, frozen []delivery.StageObject, byStage map[string]*delivery.StageObject) ([]InboxItem, []InboxItem, []delivery.StageObject) {
+	if in.Environment != "" {
+		held, errored = inEnvironment(held, byStage, in.Environment), inEnvironment(errored, byStage, in.Environment)
+		frozen = slices.DeleteFunc(frozen, func(st delivery.StageObject) bool { return st.Spec.Environment != in.Environment })
+	}
+	if len(in.Except) > 0 {
+		held, errored = outsideEnvironments(held, byStage, in.Except), outsideEnvironments(errored, byStage, in.Except)
+		frozen = slices.DeleteFunc(frozen, func(st delivery.StageObject) bool { return slices.Contains(in.Except, st.Spec.Environment) })
+	}
+	return held, errored, frozen
 }
 
 func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutput, error) {
@@ -288,6 +303,10 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 		return nil, err
 	}
 	stages, ops = ofService(stages, ops, in.Service, in.Domain)
+	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
+	if err != nil {
+		return nil, err
+	}
 	owners := s.serviceOwners(ctx)
 	// A service whose owner the snapshot does not know is shown: an inbox
 	// that hides what it cannot attribute hides work.
@@ -306,17 +325,10 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
-	b.Listing = uncheckedPartial(l, caller, unchecked)
+	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)
-	if in.Environment != "" {
-		held, errored = inEnvironment(held, byStage, in.Environment), inEnvironment(errored, byStage, in.Environment)
-		frozenStages = slices.DeleteFunc(frozenStages, func(st delivery.StageObject) bool { return st.Spec.Environment != in.Environment })
-	}
-	if len(in.Except) > 0 {
-		held, errored = outsideEnvironments(held, byStage, in.Except), outsideEnvironments(errored, byStage, in.Except)
-		frozenStages = slices.DeleteFunc(frozenStages, func(st delivery.StageObject) bool { return slices.Contains(in.Except, st.Spec.Environment) })
-	}
+	held, errored, frozenStages = in.byEnvironment(held, errored, frozenStages, byStage)
 	// Only the page is described and drawn: an artifact read per held item
 	// and per frozen Stage is the expensive part.
 	b.Held, b.HeldPage = pageOf(held, in.Held, in.Limit, inboxPage)
@@ -382,6 +394,57 @@ func ofService(stages []delivery.StageObject, ops []delivery.OperationObject, se
 	return stages, filter(ops, func(o delivery.OperationObject) bool {
 		return byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)] != nil
 	})
+}
+
+// ShowingInput is the Showing filter of Delivery's Now page, as Home and
+// Metrics take it: the Stages of the services of the person looking, of
+// their teams or of the teams the reader chose.
+type ShowingInput struct {
+	Scope string `query:"scope" enum:"me,teams,fleet" doc:"Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers"`
+	Teams string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
+}
+
+// Showing is what a delivery read's Showing filter covered.
+type Showing struct {
+	Scope       *fleet.ViewScope   `json:"scope,omitempty" doc:"The scope the answer covers; absent when none was asked"`
+	Limitations []fleet.Limitation `json:"limitations,omitempty" doc:"Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told"`
+}
+
+// showing narrows stages to those of the services the Showing filter keeps,
+// and ops to the changes on them. A change on a Stage the caller cannot read
+// stays: whose it is is unknown, and hiding it would hide work. Pacto's own
+// Stages are the installation's, never a team's, so they stay too.
+func (s *Server) showing(ctx context.Context, in ShowingInput, stages []delivery.StageObject, ops []delivery.OperationObject) ([]delivery.StageObject, []delivery.OperationObject, Showing, error) {
+	if in.Scope == "" {
+		return stages, ops, Showing{}, nil
+	}
+	q := s.publishedQuery(ctx)
+	if q == nil {
+		return stages, ops, Showing{Scope: scopeEcho(fleet.ScopeFleet), Limitations: []fleet.Limitation{{Code: fleet.LimitationScopeUnresolved,
+			Message: "This dashboard has no fleet snapshot, so whose each service is could not be told and this answer covers every Stage"}}}, nil
+	}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	sh := Showing{Scope: vs}
+	if lim != nil {
+		sh.Limitations = []fleet.Limitation{*lim}
+	}
+	if err != nil || aud == nil {
+		return stages, ops, sh, err
+	}
+	keep, names := q.AudienceHas(aud), map[string]bool{}
+	for k, sv := range q.SnapshotForSerialization().Services {
+		names[sv.Name] = names[sv.Name] || keep(k)
+	}
+	all := delivery.StagesByName(stages)
+	self := s.opts.SelfNamespace
+	stages = filter(stages, func(st delivery.StageObject) bool {
+		return names[st.Spec.Service.Name] || self != "" && st.Metadata.Cluster == "" && st.Metadata.Namespace == self
+	})
+	kept := delivery.StagesByName(stages)
+	return stages, filter(ops, func(o delivery.OperationObject) bool {
+		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
+		return kept[k] != nil || all[k] == nil
+	}), sh, nil
 }
 
 // frozenOf returns the caller's frozen Stages by namespace/name, and those
@@ -566,6 +629,14 @@ func (in installation) promotionOwnedBy() []string {
 	return in.view.PromotionOwnedBy
 }
 
+// ladderSeed is the platform map the promoter's view seeds, none without a view.
+func (in installation) ladderSeed() map[string]any {
+	if in.view == nil {
+		return nil
+	}
+	return in.view.Seed
+}
+
 // unplaced is the environments with no Stage that q narrows to, as far as
 // the caller may read them, and how many it hides: every one across the
 // installation, whatever q, when the caller may not read the placement rows
@@ -710,6 +781,7 @@ type environmentsInput struct {
 	Service     string   `query:"service" doc:"Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"`
 	Domain      string   `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Except      []string `query:"except,explode" doc:"Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws"`
+	ShowingInput
 }
 
 // envTiers are name prefixes and the tier a name like it is inferred to be.
@@ -734,6 +806,7 @@ func envTier(env string) string {
 type environmentsOutput struct {
 	Body struct {
 		Listing
+		Showing
 		Environments []EnvironmentRow `json:"environments" doc:"The Stages of the services on this page"`
 		// Page counts services, not Stages: a page is whole rows of the board.
 		Page Page `json:"page" doc:"Which services this page holds; offset and limit count services"`
@@ -754,9 +827,26 @@ type environmentsOutput struct {
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
 		// PromotionOwnedBy is the installation's, from the promoter's view.
 		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
+		// LadderSeed is the installation's, from the promoter's view.
+		LadderSeed map[string]any `json:"ladderSeed,omitempty" doc:"While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published"`
 		// Members are read only with service, on a hub with members.
-		Members []delivery.MemberPlan `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
+		// Ladders and Moving are the live metro map's (#600 P37d), over every page.
+		GateBlocksRead bool                         `json:"gateBlocksRead" doc:"True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them"`
+		Ladders        []DeliveryLadder             `json:"ladders" doc:"The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates"`
+		Moving         []MovingChange               `json:"moving" doc:"The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200"`
+		MovingTotal    int                          `json:"movingTotal" doc:"How many changes have not concluded, of which moving lists at most 200"`
+		Temporary      []fleet.TemporaryEnvironment `json:"temporary" doc:"The environments the running revisions of the services that match q and service declare temporary (pactoVersion 2.4), soonest to expire first; they sit beside the ladders"`
+		Pacto          *PactoSelf                   `json:"pacto,omitempty" doc:"Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there"`
+		Members        []delivery.MemberPlan        `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
 	}
+}
+
+// PactoSelf is Pacto's own services as the Stages that deliver them show
+// them: observed, as of the answer's asOf and with its completeness.
+type PactoSelf struct {
+	Namespace string           `json:"namespace" doc:"The namespace Pacto itself runs in"`
+	Hub       string           `json:"hub,omitempty" doc:"This cluster's name when it is a hub at least one member cluster joined (an approved clusterjoin); absent otherwise or when the members could not be read"`
+	Stages    []EnvironmentRow `json:"stages" nullable:"false" doc:"Each Stage there, by service"`
 }
 
 // StageCounts is how many Stages are in each state that needs a person.
@@ -792,6 +882,10 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	if err != nil {
 		return nil, err
 	}
+	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
+	if err != nil {
+		return nil, err
+	}
 	inst := installationOf(ctx, api, &l)
 	held, heldName := map[string]int{}, map[string]string{}
 	for _, o := range ops {
@@ -802,14 +896,16 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 		}
 	}
 	byStage := delivery.StagesByName(stages)
-	stages = filter(stages, func(st delivery.StageObject) bool {
-		return matches(in.Q, st.Spec.Service.Name) && delivery.OfService(st, in.Service, in.Domain)
-	})
+	self, stages := s.selfApart(in, stages)
 	out := &environmentsOutput{}
-	out.Body.Listing, out.Body.Environments = l, []EnvironmentRow{}
+	out.Body.Listing, out.Body.Showing, out.Body.Environments = l, sh, []EnvironmentRow{}
 	out.Body.EnvironmentNames, out.Body.EnvironmentTiers = environmentsListed(stages)
-	paused := pausesOf(ctx, api, &out.Body.Listing, stages)
+	paused := pausesOf(ctx, api, &out.Body.Listing, append(slices.Clip(stages), self...))
+	out.Body.Pacto = pactoSelf(ctx, f, s.opts.SelfNamespace, s.hubName, self, held, paused, caller)
 	byEnv := countByEnvironment(stages, held, paused)
+	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
+	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
+	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
 		out.Body.Promotion.Last = lastPromotion(out.Body.Promotion, ops)
@@ -843,6 +939,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Unplaced, out.Body.UnplacedHidden = inst.unplaced(in, l)
 	out.Body.UnplacedUnreadable = out.Body.UnplacedHidden > 0 && !inst.readable
 	out.Body.PromotionOwnedBy = inst.promotionOwnedBy()
+	out.Body.LadderSeed = inst.ladderSeed()
 	if in.Service != "" {
 		undoOffers(ctx, api, shown, out.Body.Environments, caller)
 		out.Body.Members = api.Members(ctx, in.Service, out.Body.EnvironmentNames)
@@ -854,6 +951,55 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 			cmp.Compare(a.Cluster, b.Cluster))
 	})
 	return out, nil
+}
+
+// selfApart splits stages into Pacto's own (those in the namespace Pacto
+// itself runs in, on this cluster; none when the read asks for one service)
+// and the others that q, service and domain keep.
+func (s *Server) selfApart(in *environmentsInput, stages []delivery.StageObject) (self, rest []delivery.StageObject) {
+	ns := s.opts.SelfNamespace
+	for _, st := range stages {
+		switch {
+		case ns != "" && in.Service == "" && st.Metadata.Cluster == "" && st.Metadata.Namespace == ns:
+			self = append(self, st)
+		case matches(in.Q, st.Spec.Service.Name) && delivery.OfService(st, in.Service, in.Domain):
+			rest = append(rest, st)
+		}
+	}
+	return self, rest
+}
+
+// pactoSelf is the board rows of Pacto's own Stages, by service; nil when
+// there is none.
+func pactoSelf(ctx context.Context, f fanned, ns string, hub func(context.Context) string, stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller) *PactoSelf {
+	if len(stages) == 0 {
+		return nil
+	}
+	var on []digestsOn
+	for i := range stages {
+		on = append(on, digestsOn{&stages[i], []string{stages[i].Status.Pointer}})
+	}
+	read := describedAll(ctx, f, nil, on...)
+	out := &PactoSelf{Namespace: ns, Hub: hub(ctx)}
+	for _, st := range stages {
+		out.Stages = append(out.Stages, environmentRowOf(st, held, paused, caller, read, false))
+	}
+	narrowRows(ctx, f, out.Stages, caller.Class, f.access(stages)(""))
+	slices.SortFunc(out.Stages, func(a, b EnvironmentRow) int { return cmp.Compare(a.Service, b.Service) })
+	return out
+}
+
+// hubName is this cluster's name when at least one member cluster joined it,
+// read only when there is a Pacto itself to name it on.
+func (s *Server) hubName(ctx context.Context) string {
+	if s.opts.ClusterJoins == nil {
+		return ""
+	}
+	l, err := s.opts.ClusterJoins(ctx)
+	if err != nil || !slices.ContainsFunc(l.Clusters, func(c delivery.ClusterJoinState) bool { return c.State == delivery.JoinApproved }) {
+		return ""
+	}
+	return l.Hub.Name
 }
 
 // countStages is the sorted services of stages and how many of the stages
@@ -897,10 +1043,12 @@ func environmentsListed(stages []delivery.StageObject) ([]string, map[string]str
 
 // PublishedVersion is one digest a service's Stages know about.
 type PublishedVersion struct {
-	Digest   string `json:"digest"`
-	Version  string `json:"version,omitempty"`
-	Contract string `json:"contract,omitempty" doc:"The digest-pinned contract the artifact names (delivery.pacto.trianalab.io/contract)"`
-	Revision string `json:"revision,omitempty" doc:"The fleet revision key of that contract, for this service and domain; empty when none or several match or the viewer cannot see it"`
+	Digest  string `json:"digest"`
+	Version string `json:"version,omitempty"`
+	// Repository with version and digest is the artifact's pull reference.
+	Repository string `json:"repository,omitempty" doc:"The repository the artifact was read from (no scheme, no tag): the one the Stage's applier fetches versions from; empty when it could not be told"`
+	Contract   string `json:"contract,omitempty" doc:"The digest-pinned contract the artifact names (delivery.pacto.trianalab.io/contract)"`
+	Revision   string `json:"revision,omitempty" doc:"The fleet revision key of that contract, for this service and domain; empty when none or several match or the viewer cannot see it"`
 	// SourceRevision is read with the version, from the same artifact.
 	SourceRevision string `json:"sourceRevision,omitempty" doc:"The source revision pacto publish stamped on the artifact (org.opencontainers.image.revision). An annotation, not signed"`
 	// Signature follows delivery.SignatureEvidence, the rule the lifecycle
@@ -949,6 +1097,9 @@ type publishedInput struct {
 	Service string `query:"service" doc:"Keep only the versions of the service with exactly this name; it narrows counts too"`
 	Domain  string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Signed  string `query:"signed" enum:"yes,no,unknown" doc:"yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions"`
+	// The Showing filter of Delivery's Now page, so Published keeps the
+	// teams the reader chose there.
+	ShowingInput
 }
 
 type publishedOutput struct {
@@ -957,6 +1108,7 @@ type publishedOutput struct {
 		Services []PublishedService `json:"services"`
 		Page     Page               `json:"page" doc:"Which services this page holds; offset and limit count services"`
 		Counts   PublishedCounts    `json:"counts" doc:"Over every page after q, service and domain, before signed"`
+		Showing
 	}
 }
 
@@ -970,6 +1122,7 @@ type PublishedCounts struct {
 	UnsignedServices int      `json:"unsignedServices" doc:"Services with at least one unsigned version"`
 	UnknownServices  int      `json:"unknownServices" doc:"Services with no unsigned version and at least one version whose signature Pacto cannot tell"`
 	FirstUnsigned    []string `json:"firstUnsigned" doc:"Up to 4 of the services with an unsigned version, by name"`
+	Running          int      `json:"running" doc:"Services with a version (any, not only the newest) that a Stage runs, as Delivery's map draws them"`
 }
 
 // deliveryPublished reads the versions from what the Stages remember:
@@ -985,25 +1138,15 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	if err != nil {
 		return nil, err
 	}
+	out := &publishedOutput{}
+	if stages, _, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, nil); err != nil {
+		return nil, err
+	}
 	// First where each digest stands, which costs nothing; then only the
 	// page's artifacts are read.
 	byService, readFrom := publishedDigests(stages, in.Q, in.Service, in.Domain)
-	out := &publishedOutput{}
 	out.Body.Counts = countPublished(byService)
-	for svc, vs := range byService {
-		if in.Signed != "" {
-			// The figure's three lanes: the service's lane, then only the
-			// versions that put it there.
-			lane, keep := signatureLane(vs), map[string]string{"yes": delivery.SignatureSigned, "no": delivery.SignatureUnsigned, "unknown": delivery.SignatureUnknown}[in.Signed]
-			if lane != keep {
-				clear(vs)
-			}
-			maps.DeleteFunc(vs, func(_ string, v *PublishedVersion) bool { return v.Signature != keep })
-		}
-		if len(vs) == 0 && in.Signed != "" {
-			delete(byService, svc)
-		}
-	}
+	keepSigned(byService, in.Signed)
 	names := slices.SortedFunc(maps.Keys(byService), comparePublished)
 	out.Body.Listing, out.Body.Services = l, []PublishedService{}
 	names, out.Body.Page = pageOf(names, in.Offset, in.Limit, publishedPage)
@@ -1015,13 +1158,32 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	}
 	revs := describeAll(ctx, api, len(page), func(i int) (*delivery.StageObject, string) { return readFrom[page[i]], page[i].Digest })
 	for i, v := range page {
-		v.Contract, v.Version, v.SourceRevision = revs[i].ContractRef, version(ctx, revs[i]), revs[i].SourceRevision
+		v.Contract, v.Version, v.SourceRevision, v.Repository = revs[i].ContractRef, version(ctx, revs[i]), revs[i].SourceRevision, revs[i].Repository
 	}
 	match, fq := s.revisionMatcher(ctx), s.publishedQuery(ctx)
 	for _, svc := range names {
 		out.Body.Services = append(out.Body.Services, publishedService(svc, byService[svc], stages, match, fq))
 	}
 	return out, nil
+}
+
+// keepSigned keeps, asked for one of the figure's three lanes (signed yes,
+// no or unknown), the services in that lane and only the versions that put
+// them there; an empty signed keeps everything.
+func keepSigned(byService map[publishedKey]map[string]*PublishedVersion, signed string) {
+	if signed == "" {
+		return
+	}
+	keep := map[string]string{"yes": delivery.SignatureSigned, "no": delivery.SignatureUnsigned, "unknown": delivery.SignatureUnknown}[signed]
+	for svc, vs := range byService {
+		if signatureLane(vs) != keep {
+			clear(vs)
+		}
+		maps.DeleteFunc(vs, func(_ string, v *PublishedVersion) bool { return v.Signature != keep })
+		if len(vs) == 0 {
+			delete(byService, svc)
+		}
+	}
 }
 
 // publishedService is svc's versions vs, newest first, each linked to its
@@ -1039,9 +1201,7 @@ func publishedService(svc publishedKey, vs map[string]*PublishedVersion, stages 
 		}
 		ps.Versions = append(ps.Versions, *v)
 	}
-	slices.SortFunc(ps.Versions, func(a, b PublishedVersion) int {
-		return cmp.Or(compareVersions(b.Version, a.Version), cmp.Compare(a.Digest, b.Digest))
-	})
+	slices.SortFunc(ps.Versions, newestVersionFirst)
 	return ps
 }
 
@@ -1072,6 +1232,10 @@ func signatureLane(vs map[string]*PublishedVersion) string {
 	return lane
 }
 
+func runsOnAStage(v *PublishedVersion) bool {
+	return slices.ContainsFunc(v.Stages, func(o PublishedOnStages) bool { return o.Running })
+}
+
 // countPublished counts the versions of byService by their signature.
 func countPublished(byService map[publishedKey]map[string]*PublishedVersion) PublishedCounts {
 	c := PublishedCounts{FirstUnsigned: []string{}}
@@ -1081,6 +1245,9 @@ func countPublished(byService map[publishedKey]map[string]*PublishedVersion) Pub
 			continue
 		}
 		c.Services++
+		if slices.ContainsFunc(slices.Collect(maps.Values(vs)), runsOnAStage) {
+			c.Running++
+		}
 		for _, v := range vs {
 			c.Versions++
 			switch v.Signature {
@@ -1192,12 +1359,17 @@ type historyInput struct {
 	Cluster       string `query:"cluster" doc:"With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own"`
 	Service       string `query:"service" doc:"Without a stage: keep only the Stages of the service with exactly this name"`
 	Domain        string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	Environment   string `query:"environment" doc:"Without a stage: keep only the Stages in the environment with exactly this name, so the page, its total and its counts follow the filter"`
 	Since         string `query:"since" doc:"RFC 3339 time, or a duration before now such as 2h: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
 	Until         string `query:"until" doc:"RFC 3339 time, or a duration before now such as 30m: keep only changes that started at or before it. A change with no time is kept"`
 	Timed         bool   `query:"timed" doc:"With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out"`
 	Cause         string `query:"cause" doc:"Keep only changes whose cause (reason, operation or cited verdict) names this text, ignoring case. A line with no record carries an unsigned cause. It narrows the timeline too"`
 	CorrelationID string `query:"correlationID" doc:"Keep only changes with exactly this correlation id. It narrows the timeline too"`
-	At            string `query:"at" doc:"RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause or correlationID"`
+	At            string `query:"at" doc:"RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause, correlationID or changes"`
+	Changes       bool   `query:"changes" doc:"Without a stage: page the changes of every Stage that matches, newest first (finished, else applied, else since), instead of the Stages. page then counts changes, histories holds only the Stages with a change on this page, each with those changes, and entriesPage says how many of the Stage's changes this page holds out of its total"`
+	// Without a stage: the Showing filter of Delivery's Now page, so History
+	// keeps the teams the reader chose there.
+	ShowingInput
 	// With a Stage, the page is of its changes; without, of Stages, each
 	// with its newest changes.
 	PageQuery
@@ -1239,7 +1411,10 @@ type historyOutput struct {
 		// its history).
 		Timeline *delivery.HistoryTimeline `json:"timeline,omitempty" doc:"Without a stage: the changes still in the cluster on every Stage that matches, by time and kind, over since..until or the last day. Signed records are read per Stage, so a missing record shows only on one Stage's timeline. It counts the changes left after cause and correlationID"`
 		At       *delivery.AtAnswer        `json:"at,omitempty" doc:"With at: which revision each Stage on this page ran at that time. Each revision is one this dashboard's fleet holds, never a guess"`
+		// Repositories with versions give each digest's pull reference.
+		Repositories map[string]string `json:"repositories,omitempty" doc:"The repository (no scheme, no tag) each artifact digest named here was read from, when it could be told"`
 		Labels
+		Showing
 	}
 }
 
@@ -1248,6 +1423,32 @@ type historyOutput struct {
 type HistoryCounts struct {
 	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
 	Frozen  int `json:"frozen"`
+	// With changes, how every change that matches ended, over every page.
+	Verified   int `json:"verified,omitempty" doc:"With changes: changes that succeeded and were verified, over every page"`
+	Unverified int `json:"unverified,omitempty" doc:"With changes: changes that succeeded and were not verified"`
+	Refused    int `json:"refused,omitempty" doc:"With changes: changes that failed, errored or were rejected"`
+	Ended      int `json:"ended,omitempty" doc:"With changes: changes that ended without a result: cancelled, expired, superseded or witnessed"`
+	Unfinished int `json:"unfinished,omitempty" doc:"With changes: changes with no outcome yet"`
+}
+
+// count adds e to exactly one outcome bucket, as the History page buckets an
+// outcome (historyBucket in the dashboard's delivery data), so the buckets add
+// up to every change.
+func (c *HistoryCounts) count(e delivery.HistoryEntry) {
+	switch e.Outcome {
+	case delivery.Failed, delivery.Rejected, delivery.Errored:
+		c.Refused++
+	case delivery.Succeeded:
+		if e.Verification == delivery.Verified {
+			c.Verified++
+		} else {
+			c.Unverified++
+		}
+	case "":
+		c.Unfinished++
+	default:
+		c.Ended++
+	}
 }
 
 // Labels say in words what the identifiers in an answer stand for.
@@ -1286,30 +1487,15 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	var on []digestsOn
 	var ats []delivery.StageAt
 	hs, errs := historiesOf(ctx, api, targets, describe)
+	shs, err := stageHistories(in, targets, hs, errs, since, until, keep, one)
+	if err != nil {
+		return nil, err
+	}
+	if in.Changes && !one {
+		targets, shs, hs, out.Body.Page = pageChanges(targets, shs, hs, out.Body.Counts, in.Offset, in.Limit)
+	}
 	for i, t := range targets {
-		if errs[i] != nil {
-			return nil, errs[i]
-		}
-		window := delivery.WindowEntries
-		if in.Timed {
-			window = delivery.SliceEntries
-		}
-		h := new(delivery.FilterEntries(window(*hs[i], since, until), keep))
-		sh := StageHistory{Cluster: t.Metadata.Cluster, Namespace: t.Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
-		entries := slices.Clone(h.Entries)
-		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
-		if one {
-			start, end := delivery.TimelineWindow(since, until, time.Now())
-			sh.Timeline = new(delivery.Timeline(entries, start, end))
-			entries = filter(entries, func(e delivery.HistoryEntry) bool {
-				return matches(in.Q, e.Operation, e.Type, e.Actor, string(e.Outcome), string(e.Phase), string(e.Verification), e.Reason,
-					e.CorrelationID, causeReason(e.Cause))
-			})
-			sh.Entries, sh.EntriesPage = pageOf(entries, in.Offset, in.Limit, historyEntriesPage)
-		} else {
-			sh.Entries, sh.EntriesPage = pageOf(entries, 0, historyRecent, historyRecent)
-			sh.Problems, sh.Unreadable = nil, nil
-		}
+		sh, h := shs[i], hs[i]
 		digests := []string{h.Stage.Pointer}
 		if !at.IsZero() {
 			ats = append(ats, delivery.StateAt(t, *h, at))
@@ -1326,12 +1512,52 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	historyUndoOffers(ctx, api, targets, out.Body.Histories, describe)
 	read := describedAll(ctx, api, nil, on...)
 	versionsIn(out.Body.Versions, read)
+	out.Body.Repositories = repositoriesIn(read)
 	out.Body.Revisions = s.revisionLabels(ctx, read, on...)
 	out.Body.People = s.named(actors...)
 	if !at.IsZero() {
 		out.Body.At = s.atAnswer(ctx, at, ats, read, out.Body.Listing, out.Body.Page)
 	}
 	return out, nil
+}
+
+// stageHistories is the history of each target, read into hs (errs[i] when it
+// could not be), kept to since..until and the change filters, newest first:
+// a page of one Stage's changes, every change when in pages by change, else
+// the newest change. hs[i] becomes the kept history.
+func stageHistories(in *historyInput, targets []delivery.StageObject, hs []*delivery.History, errs []error, since, until time.Time,
+	keep delivery.EntryFilter, one bool) ([]StageHistory, error) {
+	shs := make([]StageHistory, len(targets))
+	for i := range targets {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		window := delivery.WindowEntries
+		if in.Timed {
+			window = delivery.SliceEntries
+		}
+		h := new(delivery.FilterEntries(window(*hs[i], since, until), keep))
+		sh := StageHistory{Cluster: targets[i].Metadata.Cluster, Namespace: targets[i].Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
+		entries := slices.Clone(h.Entries)
+		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
+		switch {
+		case one:
+			start, end := delivery.TimelineWindow(since, until, time.Now())
+			sh.Timeline = new(delivery.Timeline(entries, start, end))
+			entries = filter(entries, func(e delivery.HistoryEntry) bool {
+				return matches(in.Q, e.Operation, e.Type, e.Actor, string(e.Outcome), string(e.Phase), string(e.Verification), e.Reason,
+					e.CorrelationID, causeReason(e.Cause))
+			})
+			sh.Entries, sh.EntriesPage = pageOf(entries, in.Offset, in.Limit, historyEntriesPage)
+		case in.Changes:
+			sh.Entries, sh.Problems, sh.Unreadable = entries, nil, nil
+		default:
+			sh.Entries, sh.EntriesPage = pageOf(entries, 0, historyRecent, historyRecent)
+			sh.Problems, sh.Unreadable = nil, nil
+		}
+		shs[i], hs[i] = sh, h
+	}
+	return shs, nil
 }
 
 // historyAtQuery reads the at query parameter as --at reads its value
@@ -1341,7 +1567,7 @@ func historyAtQuery(in *historyInput) (time.Time, error) {
 	if in.At == "" {
 		return time.Time{}, nil
 	}
-	if in.Since != "" || in.Until != "" || in.Timed || in.Cause != "" || in.CorrelationID != "" {
+	if in.Since != "" || in.Until != "" || in.Timed || in.Cause != "" || in.CorrelationID != "" || in.Changes {
 		return time.Time{}, huma.Error400BadRequest("at says what each Stage ran at one time; it takes no since, until, timed, cause or correlationID")
 	}
 	t, err := delivery.ParseAt(in.At, time.Now())
@@ -1409,9 +1635,12 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	if err != nil {
 		return nil, false, nil, err
 	}
+	if stages, ops, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, ops); err != nil {
+		return nil, false, nil, err
+	}
 	stages = filter(stages, func(st delivery.StageObject) bool {
 		return matches(in.Q, delivery.StageKey(st.Metadata, st.Metadata.Name), st.Spec.Service.Name, st.Spec.Environment) &&
-			delivery.OfService(st, in.Service, in.Domain)
+			delivery.OfService(st, in.Service, in.Domain) && (in.Environment == "" || st.Spec.Environment == in.Environment)
 	})
 	out.Body.Counts = historyCounts(stages, ops)
 	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep)
@@ -1422,9 +1651,51 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	out.Body.Listing = l
 	// Only the page's histories are read: each one reads and verifies a
 	// whole record stream.
+	if in.Changes {
+		return stages, true, f, nil // ponytail: paging by change reads every Stage's records; cache histories if a fleet makes that slow
+	}
 	var targets []delivery.StageObject
 	targets, out.Body.Page = pageOf(stages, in.Offset, in.Limit, historyStagesPage)
 	return targets, true, f, nil
+}
+
+// pageChanges pages the changes of every history in shs, newest first (an
+// untimed change last), and keeps only the Stages with a change on the page,
+// each with its changes there, and counts how every change ended. targets
+// and hs stay aligned with shs.
+func pageChanges(targets []delivery.StageObject, shs []StageHistory, hs []*delivery.History, counts *HistoryCounts, offset, limit int) (
+	[]delivery.StageObject, []StageHistory, []*delivery.History, Page) {
+	type change struct {
+		i    int
+		e    delivery.HistoryEntry
+		when time.Time
+	}
+	var all []change
+	for i, sh := range shs {
+		for _, e := range sh.Entries {
+			when, _ := time.Parse(time.RFC3339, cmp.Or(e.Finished, e.Applied, e.Since))
+			all = append(all, change{i, e, when})
+			counts.count(e)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b change) int { return b.when.Compare(a.when) })
+	onPage, p := pageOf(all, offset, limit, historyStagesPage)
+	var ts []delivery.StageObject
+	var ss []StageHistory
+	var hh []*delivery.History
+	at := map[int]int{}
+	for _, c := range onPage {
+		j, ok := at[c.i]
+		if !ok {
+			j, at[c.i] = len(ss), len(ss)
+			s := shs[c.i]
+			s.EntriesPage, s.Entries = Page{Total: len(s.Entries)}, nil
+			ts, ss, hh = append(ts, targets[c.i]), append(ss, s), append(hh, hs[c.i])
+		}
+		ss[j].Entries = append(ss[j].Entries, c.e)
+		ss[j].EntriesPage.Limit++
+	}
+	return ts, ss, hh, p
 }
 
 // causeReason is the reason of c, empty when there is none.
@@ -1572,6 +1843,21 @@ func versionsIn(into map[string]string, read map[string]delivery.Described) map[
 		}
 	}
 	return into
+}
+
+// repositoriesIn is the repository each digest of read was read from, nil
+// when none is known.
+func repositoriesIn(read map[string]delivery.Described) map[string]string {
+	var out map[string]string
+	for d, r := range read {
+		if r.Repository != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[d] = r.Repository
+		}
+	}
+	return out
 }
 
 // digestsOn are digests to read from one Stage's artifacts.
@@ -1768,19 +2054,16 @@ func (s *Server) named(users ...string) map[string]string {
 	return out
 }
 
-// compareVersions orders semantic versions as versions (1.10.0 after 1.9.0).
-// A version that does not parse sorts before every one that does, then by
-// text, so in a newest-first list it comes last.
-func compareVersions(a, b string) int {
-	va, ea := semver.NewVersion(a)
-	vb, eb := semver.NewVersion(b)
-	switch {
-	case ea == nil && eb == nil:
-		return va.Compare(vb)
-	case ea == nil:
+// newestVersionFirst orders a service's published versions newest first by pkg/semver, every version that does not
+// parse after the ones that do (D2: non-semver sorts after semver), then by text, then by digest.
+func newestVersionFirst(a, b PublishedVersion) int {
+	return cmp.Or(cmp.Compare(unparsed(a.Version), unparsed(b.Version)), semver.Compare(b.Version, a.Version), cmp.Compare(b.Version, a.Version), cmp.Compare(a.Digest, b.Digest))
+}
+
+// unparsed is 1 for a version pkg/semver cannot read, else 0.
+func unparsed(v string) int {
+	if _, err := semver.Parse(v, semver.Lenient); err != nil {
 		return 1
-	case eb == nil:
-		return -1
 	}
-	return cmp.Compare(a, b)
+	return 0
 }

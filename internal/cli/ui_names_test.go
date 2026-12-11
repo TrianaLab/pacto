@@ -130,3 +130,28 @@ func TestUICLINamesExist(t *testing.T) {
 		t.Error("the dashboard shows no pacto command: the pattern no longer matches")
 	}
 }
+
+// uiPromptTemplates is the dashboard's union of the server's agent prompt
+// templates every action prompt is one of.
+var uiPromptTemplates = regexp.MustCompile(`export type PromptTemplate = ([^;]+);`)
+
+// TestEveryActionHasAPromptTemplate: every template the dashboard builds an
+// action's Agent prompt from is a prompt the server serves (MCP prompts,
+// /api/agent-prompt, --agent-prompt), and an action no template covers gets
+// no prompt (kit/post.test.ts) rather than one guessed from its label.
+func TestEveryActionHasAPromptTemplate(t *testing.T) {
+	text := uiSources(t)[filepath.Join("..", "..", "pkg", "dashboard", "frontend", "src", "app", "kit", "prompts.ts")]
+	m := uiPromptTemplates.FindStringSubmatch(text)
+	if m == nil {
+		t.Fatal("kit/prompts.ts declares no PromptTemplate union")
+	}
+	for _, q := range strings.Split(m[1], "|") {
+		name := strings.Trim(strings.TrimSpace(q), "'")
+		if _, err := mcp.PromptText(name, map[string]string{"code": "PlanStale", "scope": "owner", "key": "team:payments"}); err != nil {
+			t.Errorf("the dashboard builds action prompts from %s, which the server does not serve: %v", name, err)
+		}
+	}
+	if !strings.Contains(text, "if (!tpl) return null;") {
+		t.Error("btnSpec no longer refuses an action no template covers")
+	}
+}

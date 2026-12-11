@@ -38,7 +38,7 @@ var Files embed.FS
 
 // Domain is the registry scope every story contract is published under. A
 // demo that runs its own registry rewrites only this host.
-const Domain = "registry.example/story"
+const Domain = "registry.pacto.demo/story"
 
 // The two environments, in promotion order. Each service has one Stage per
 // environment, named after the service in a namespace named after the

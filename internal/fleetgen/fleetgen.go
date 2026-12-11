@@ -29,6 +29,10 @@ var domainWords = [...]string{
 	"observe", "storage", "streaming", "events", "notify", "email", "sms", "voice", "video", "ml",
 }
 
+// offeringWords are the offerings the platform hubs provide, in turn: each
+// offering has several providers, and every service uses one through its hub.
+var offeringWords = [...]string{"postgresql", "messaging", "shared-config", "object-storage", "cache"}
+
 // clusterNames are the display names of the clusters, in order; the last
 // cluster of a profile is the unreachable one.
 var clusterNames = [...]string{"production", "eu-prod", "us-west", "us-east", "ap-south", "sa-east"}
@@ -98,6 +102,9 @@ type Profile struct {
 	// domain to the longest the schema and Kubernetes accept (63, 63 and
 	// 254).
 	LongNames bool
+	// ClusterPrefix starts every cluster's display name, so a fleet added
+	// beside another never reuses its cluster names.
+	ClusterPrefix string
 }
 
 // ProfileFor is the profile of a fleet of n services: 400 has 3 domains, 16
@@ -164,8 +171,12 @@ func CollectionWith(p Profile, seed uint64, now time.Time) *fleet.Collection {
 	inferred := p.Services * p.InferredPct / 100
 	g := &gen{p: p, r: rand.New(rand.NewPCG(seed, uint64(p.Services))), now: now, declared: p.Services - inferred}
 	for c := range p.Clusters {
+		name := p.ClusterPrefix + clusterNames[c%len(clusterNames)]
+		if c >= len(clusterNames) { // past the named clusters each name takes its round
+			name += fmt.Sprintf("-%d", c/len(clusterNames))
+		}
 		g.clusters = append(g.clusters, &fleet.Cluster{ID: fmt.Sprintf("0a5e1c00-0000-4000-8000-%012x", 0xe001+c),
-			Name: clusterNames[c%len(clusterNames)], NameSource: fleet.ClusterNameFromContext})
+			Name: name, NameSource: fleet.ClusterNameFromContext})
 	}
 	g.col = &fleet.Collection{Cluster: g.clusters[0]}
 	g.hubs = max(g.declared/50, 2)
@@ -350,6 +361,11 @@ func (g *gen) history(i int) int {
 	if k := i - g.hubs; k >= 0 && k%13 == 0 && k/13 < len(g.p.HistoryDeep) {
 		return g.p.HistoryDeep[k/13]
 	}
+	// Every 50th service past the fixtures has a next major no target runs, so
+	// compare and Change analysis open on two revisions in every domain.
+	if i >= g.hubs+fixtures && i%50 == 25 {
+		return 2
+	}
 	return 1
 }
 
@@ -479,8 +495,11 @@ func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte
 	if slices.ContainsFunc(g.placed[i], func(e env) bool { return e.offering }) {
 		pv = "2.6"
 	}
-	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: Serves %s requests\n  owner:\n    team: %s\n",
-		pv, g.name(i), version, g.domain(i), g.domain(i), g.team(i))
+	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n", pv, g.name(i), version, g.domain(i))
+	if i < g.hubs {
+		fmt.Fprintf(&b, "  offering: %s\n", offeringWords[i%len(offeringWords)])
+	}
+	fmt.Fprintf(&b, "  summary: Serves %s requests\n  owner:\n    team: %s\n", g.domain(i), g.team(i))
 	g.ownerYAML(&b, i)
 	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n")
 	b.WriteString("environments:\n")
@@ -506,19 +525,18 @@ func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte
 	return []byte(b.String()), files
 }
 
-// ownerYAML writes the owner's DRI and contacts: the longest email for a
-// long service, every separator for the wide one.
+// ownerYAML writes the owner's DRI and contacts: the team lead's email for
+// most, the longest email for a long service, every separator for the wide
+// one. The DRI is the team's member the team and person pages name.
 func (g *gen) ownerYAML(b *strings.Builder, i int) {
-	dri := ""
+	dri := g.team(i) + ".lead@example.com"
 	if g.long(i) {
 		dri = longEmail(i)
 	}
 	if i == g.hubs+fxWide {
 		dri = separators
 	}
-	if dri != "" {
-		fmt.Fprintf(b, "    dri: \"%s\"\n", dri)
-	}
+	fmt.Fprintf(b, "    dri: \"%s\"\n", dri)
 	if g.long(i) {
 		fmt.Fprintf(b, "    contacts:\n      - type: email\n        value: \"%s\"\n        purpose: ownership\n", longEmail(i))
 	}

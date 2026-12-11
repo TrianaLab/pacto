@@ -150,6 +150,11 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
 	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
+	var was0 block.PlatformMap
+	if bc.Map != nil {
+		was0 = *bc.Map
+	}
+	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, cmp.Or(c.Registry, bc.Declare.Registry), was0, next)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -171,6 +176,49 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		return block.Ref{}, err
 	}
 	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+}
+
+// unpublishedOfferings refuses each offering an environment of next lists
+// that was does not, while <registry>/<offering> holds no published version
+// (NotPublished) or could not be read (RegistryUnreadable): the map never
+// makes an offering available before it exists, whatever order a person or
+// an agent drafts them in.
+// ponytail: with no registry named there is nowhere to look, so nothing is
+// refused; the promoter's own read of the offering holds it as unknown.
+func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string, was, next block.PlatformMap) []refusal.Refusal {
+	if registry == "" {
+		return nil
+	}
+	var out []refusal.Refusal
+	type why struct {
+		code refusal.Code
+		msg  string
+	}
+	seen := map[string]why{}
+	for _, e := range next.Environments {
+		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
+		for _, o := range e.Offerings {
+			if i >= 0 && slices.Contains(was.Environments[i].Offerings, o) {
+				continue
+			}
+			at := "environments." + e.Name + ".offerings." + o
+			w, ok := seen[o]
+			if !ok {
+				repo := path.Join(registry, o)
+				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
+				case err != nil:
+					w = why{refusal.RegistryUnreadable, "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
+				case head == "":
+					w = why{refusal.NotPublished, repo + " holds no published version of " + o + ": publish the offering first, then make it available"}
+				}
+				seen[o] = w
+			}
+			if w.code != "" {
+				out = append(out, *refusal.New(w.code, at, w.msg))
+			}
+		}
+	}
+	return out
 }
 
 // environmentsUsed appends EnvironmentInUse for each environment of was
@@ -205,7 +253,7 @@ type policyPlanner struct {
 // step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
-		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
+		return removalPlan(c), nil
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	if err != nil || len(out.Refusals) > 0 {
@@ -226,6 +274,12 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		out.Detail = d
 	}
 	return out, nil
+}
+
+// removalPlan is the plan of a document kind's delete or retire: the empty
+// declaration that removes block c, which its Publish writes.
+func removalPlan(c block.Change) block.Plan {
+	return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}
 }
 
 // references is NotFound for what gate c names that the newest settings

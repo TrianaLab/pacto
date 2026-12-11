@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -414,16 +415,19 @@ func TestEmbeddedUI(t *testing.T) {
 // and the diagram renderers load with the views that need them.
 const firstLoadBudget = 350_000
 
-// TestFirstLoadBudget keeps cytoscape, d3 and mermaid out of the first download.
-func TestFirstLoadBudget(t *testing.T) {
+// TestFirstLoadBudget holds the dashboard to its first-load budget: its areas load lazily.
+func TestFirstLoadBudget(t *testing.T) { firstLoadWithin(t, "index.html") }
+
+func firstLoadWithin(t *testing.T, page string) {
+	t.Helper()
 	fsys := EmbeddedUI()
-	index, err := fs.ReadFile(fsys, "index.html")
+	index, err := fs.ReadFile(fsys, page)
 	if err != nil {
 		t.Fatal(err)
 	}
 	refs := regexp.MustCompile(`(?:src|href)="/(assets/[^"]+\.js)"`).FindAllStringSubmatch(string(index), -1)
 	if len(refs) == 0 {
-		t.Fatal("index.html loads no script chunk")
+		t.Fatalf("%s loads no script chunk", page)
 	}
 	total := 0
 	for _, ref := range refs {
@@ -434,7 +438,7 @@ func TestFirstLoadBudget(t *testing.T) {
 		total += len(b)
 	}
 	if total > firstLoadBudget {
-		t.Fatalf("the first load is %d bytes of script, over the %d budget: load the heavy view lazily", total, firstLoadBudget)
+		t.Fatalf("the first load of %s is %d bytes of script, over the %d budget: load the heavy view lazily", page, total, firstLoadBudget)
 	}
 }
 
@@ -484,6 +488,9 @@ func TestExportOpenAPI(t *testing.T) {
 	if _, err := s.opts.Stats(context.Background(), nil); err == nil {
 		t.Error("the schema-export Stats stub answered")
 	}
+	if _, _, err := s.opts.AuditCheck(context.Background(), auditlog.Event{}); err == nil {
+		t.Error("the schema-export AuditCheck stub answered")
+	}
 }
 
 // The contract-view operations are answered by the offline static export, which
@@ -494,6 +501,20 @@ func TestOfflineOperationsAreNotServedLive(t *testing.T) {
 
 	for _, p := range []string{"/api/services", "/api/graph", "/api/diff", "/api/services/x/refs"} {
 		expectStatus(t, base+p, http.StatusNotFound)
+	}
+	// A client of the legacy service reads gets a problem document naming the
+	// fleet read that answers it, never the static server's plain 404.
+	for _, p := range []string{"/api/services", "/api/services/no-such"} {
+		resp, err := http.Get(base + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Code, Detail string }
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		_ = resp.Body.Close()
+		if err != nil || body.Code != "NotFound" || !strings.Contains(body.Detail, "/api/fleet/services") {
+			t.Errorf("%s: %+v, %v", p, body, err)
+		}
 	}
 }
 

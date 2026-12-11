@@ -1,0 +1,124 @@
+// The dashboard's router (#600): the hash scheme is canonical (#/services/<name>, #/delivery/decisions/<id>, …).
+// route() resolves an address to a redirect, a page of an area or the "Nothing at this address". Each area is
+// its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
+import type { Component } from 'svelte';
+import { frame } from './data/frame.svelte.ts';
+
+export type Route = { path: string; seg: string[]; query: URLSearchParams };
+// A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
+// (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
+// against the view's props: a read that lacks a prop the view needs does not compile.
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P> };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P> }): Page => p;
+// An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
+export type Area = { pages: Page[] };
+// An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).
+const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] }>) => async (): Promise<Area> => { const m = await mod(); return { pages: [{ match: () => true, load: m.load, view: m.default }] }; };
+
+// The area chunks by top-level segment ('' is Home), or by '<segment>/*/<third segment>' when a sub-page of another
+// area's entity is its own area (services/*/changes is the changes area). The only place a view is imported, and only
+// through import().
+export const AREAS: Record<string, () => Promise<Area>> = {
+  '': () => import('./views/home/index.ts'),
+  graph: () => import('./views/home/index.ts'),
+  feed: () => import('./views/home/feed.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  ...Object.fromEntries(['build', 'welcome', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
+  offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
+  ...Object.fromEntries(['services', 'targets', 'externals', 'owners', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
+  metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
+  delivery: only(() => import('./views/delivery/ViewDelivery.svelte')),
+  stages: only(() => import('./views/delivery/ViewStage.svelte')),
+  glossary: only(() => import('./views/arrives/ViewGlossary.svelte')),
+};
+// The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
+export const DRILL = () => import('./views/home/RenderDrill.svelte');
+
+// The REDIRECTS: old routes and the superseded #/fleet scheme land on the addresses (its ovHref and
+// listRedirect: the old list pages land on Home with their grouping).
+export const REDIRECTS: [RegExp, string][] = [
+  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
+  [/^\/(fleet\/)?golden-paths\/?$/, '/offerings?tab=golden-paths'], [/^\/fleet\/golden-paths\/(.+)/, '/golden-paths/$1'], [/^\/fleet\/externals\/(.+)/, '/externals/$1'], [/^\/fleet\/externals/, '/services?tab=externals'],
+  [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
+  [/^\/fleet\/(services|owners|domains|offerings|sources|changes|targets|people|clusters|repositories|feed)(.*)/, '/$1$2'],
+  [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
+  [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
+];
+
+export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
+const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
+// The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
+export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/\/$/, '');
+// The address without what never changes the page's data (pins, an open drill): the same key reads the same data.
+export const viewKey = (hash = location.hash) => {
+  const p = queryOf(hash);
+  for (const k of ['pin', 'drill', 'dp']) p.delete(k);
+  return pathOf(hash) + '?' + p.toString();
+};
+
+// A redirect keeps the address's own query beside the target's (the target's wins), as the list redirects do.
+function keepQuery(to: string, q: URLSearchParams): string {
+  const i = to.indexOf('?');
+  const m = new URLSearchParams(i < 0 ? '' : to.slice(i + 1));
+  q.forEach((v, k) => !m.has(k) && m.set(k, v));
+  const s = m.toString();
+  return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
+}
+
+// The redirect an address takes, if any.
+function redirectOf(hash: string): string | null {
+  const path = pathOf(hash);
+  for (const [re, to] of REDIRECTS) if (re.test(path)) return '#' + keepQuery(path.replace(re, to), queryOf(hash));
+  return null;
+}
+// appHref turns a server href (/fleet/<kind>/<key>, or an address already in the scheme) into the address the
+// app shows, through the same redirect table an old link takes. A revision has no page of its own: it opens the service
+// the caller names, else Home.
+export function appHref(h?: string | null, o: { parentService?: string } = {}): string {
+  if (!h) return '';
+  const hash = '#' + h.replace(/^#/, '');
+  if (o.parentService && /^\/fleet\/revisions\//.test(pathOf(hash))) return '#/services/' + encodeURIComponent(o.parentService);
+  return redirectOf(hash) ?? hash;
+}
+
+export type Resolved =
+  | { kind: 'redirect'; to: string }
+  | { kind: 'area'; key: string; route: Route; load: () => Promise<Area> }
+  | { kind: 'missing'; route: Route };
+
+// The service a `pacto doc` export was written for, when the page is an export.
+export const staticService = (): string => (globalThis as { __PACTO_STATIC__?: { service?: string } }).__PACTO_STATIC__?.service ?? '';
+// An offline host: it says it serves no fleet, or it is a `pacto doc` export (whose fixture says the same).
+export const isOffline = () => frame.caps?.fleet === false || !!staticService();
+const OFFLINE = () => import('./views/entity/offline.ts');
+
+// An offline host serves only the service and contract pages (data/api/offline.ts); every other address lands on the
+// export's service, or, on a host with no export, says there is nothing at it.
+function offlineRoute(hash: string): Resolved {
+  const path = pathOf(hash);
+  const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
+  const [a, n, sub, ver] = r.seg;
+  if (a === 'services' && n && (!sub || sub === 'contract' || (sub === 'v' && ver))) return { kind: 'area', key: pageKey(path), route: r, load: OFFLINE };
+  const s = staticService();
+  return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'missing', route: r };
+}
+
+export function route(hash = location.hash): Resolved {
+  if (isOffline()) return offlineRoute(hash);
+  if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
+  const path = pathOf(hash);
+  // an in-page anchor after the address (#/settings#breakglass) opens that part of the page: ?open=<anchor> (build-29)
+  if (path.includes('#')) { const [p, frag] = path.split('#'); const q = queryOf(hash); q.set('open', frag); return { kind: 'redirect', to: '#' + (p || '/') + '?' + q }; }
+  // the old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
+  const sq = queryOf(hash), sp = sq.get('scope');
+  if (sp === 'me' || sp === 'team' || sp === 'fleet') {
+    sq.delete('scope');
+    if (sp === 'fleet') sq.set('show', 'all'); else sq.delete('show');
+    return { kind: 'redirect', to: '#' + path + (sq.size ? '?' + sq : '') };
+  }
+  const to = redirectOf(hash);
+  if (to) return { kind: 'redirect', to };
+  const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
+  const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
+  return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'missing', route: r };
+}

@@ -281,7 +281,7 @@ func TestDemoTargetStateProvisioningMatches(t *testing.T) {
 	}
 }
 
-// TestDemoNonOfferingResourceStaleFailed: notification-worker 1.0.0 depends on
+// TestDemoNonOfferingResourceStaleFailed: notification-worker 1.0.1 depends on
 // email-provider, which declares no offering, and the mail adapter reported
 // that resource Failed on the file's fixed date. Under the default provisioning
 // window the CLI demo reads it Unknown, a stale Failed report raising
@@ -624,7 +624,7 @@ func TestDemoOfferingSuccessorResolves(t *testing.T) {
 }
 
 // TestDemoOfferingTwoProviders: postgresql and postgresql-ha both provide the
-// postgresql offering, owned by two teams, and ticketing-service 1.2.0
+// postgresql offering, owned by two teams, and ticketing-service 1.2.1
 // consumes the second one.
 func TestDemoOfferingTwoProviders(t *testing.T) {
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleetsrc.NewLocalSource("local", "bundles"))
@@ -651,7 +651,7 @@ func TestDemoOfferingTwoProviders(t *testing.T) {
 }
 
 // TestDemoOfferingFailedRequest: the CLI demo's adapter could not provision
-// ticketing-service 1.2.0's postgresql-ha database, so the postgresql row
+// ticketing-service 1.2.1's postgresql-ha database, so the postgresql row
 // counts one failed request. The wide window reads the file's fixed-date
 // reports as current, as its header says.
 func TestDemoOfferingFailedRequest(t *testing.T) {

@@ -200,3 +200,22 @@ func TestStatusIncludesIssuerDiffers(t *testing.T) {
 		}
 	}
 }
+
+// The other cluster's page finds an issuer item too (#600 M15r): its source is
+// named beside the anchor.
+func TestAttentionIssuerDiffersNamesEveryClusterSource(t *testing.T) {
+	const iss = "https://login.acme.dev"
+	q := linkedFleet(t, map[string]ClusterLink{
+		clusterA: liveLink(IssuerModel{Issuer: iss, Model: IssuerNotAccepted}),
+		clusterB: liveLink(IssuerModel{Issuer: iss, Model: IssuerGroupMapping, MappedBy: "oidc:alice@acme.dev"}),
+	})
+	it := issuerItems(t, q)[0]
+	if len(it.Also) != 1 || it.Also[0].Kind != KindSource || it.Also[0].Key == it.Entity.Key {
+		t.Fatalf("also = %+v, want the other cluster's source", it.Also)
+	}
+	for _, key := range []string{it.Entity.Key, it.Also[0].Key} {
+		if l, err := q.Attention(AttentionFilter{Kind: string(KindSource), Key: key}); err != nil || l.Total != 1 {
+			t.Errorf("attention of source %s = %+v, %v; want the issuer item", key, l, err)
+		}
+	}
+}

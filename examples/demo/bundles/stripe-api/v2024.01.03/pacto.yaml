@@ -1,0 +1,32 @@
+pactoVersion: '2.4'
+service:
+  name: stripe-api
+  version: 2024.01.03
+  domain: payments
+  owner:
+    team: payments
+    contacts:
+    - type: url
+      value: https://support.stripe.com
+      purpose: support
+    - type: url
+      value: https://status.stripe.com
+      purpose: oncall
+interfaces:
+- name: http
+  type: openapi
+  ref: interfaces/openapi.json
+  visibility: public
+metadata:
+  tier: external
+  category: payments
+  criticality: high
+  summary: Stripe payment processing API (external dependency)
+  serviceType: external
+  protocol: https
+  repo: https://stripe.com/docs/api
+  tags:
+  - payments
+  - external
+  - stripe
+  - pci

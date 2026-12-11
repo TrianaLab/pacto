@@ -140,12 +140,14 @@ type blockView struct {
 	Produces  []block.Output      `json:"produces,omitempty"`
 	Requires  []block.Requirement `json:"requires,omitempty"`
 	Setup     []string            `json:"setup,omitempty"`
+	// Values is a settings, agent access or placement declaration's values.
+	Values map[string]any `json:"values,omitempty"`
 }
 
 func viewOfBlock(b block.Block) blockView {
 	p := b.Provenance
 	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires}
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 
 type blockListArgs struct {
@@ -432,13 +434,18 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
 				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
-				" (version defaults to the bump the change needs; a contract it references is oci://). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				" (version defaults to the bump the change needs; a contract it references is oci://). With no start a published service also takes " + strings.Join(block.ServiceLifecyclePaths, ", ") +
+				", a published offering " + strings.Join(block.ContractEditPaths, ", ") + ", a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +
+				" and a published interface or adapter " + strings.Join(block.ContractEditPaths, ", ") + " (an adapter drafted from an inferred offering also takes implements)" +
+				" (null drops a path or the dependency; on a golden path {ref, compatibility} adds the offering it bundles), drafting its next version from the newest; these dotted paths never mix with pacto_edit's fields." +
+				" Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
 				"answers it again, planning nothing; with detail full, what the cut left out"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
-				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
+				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft. " +
+				"The newest record per id wins: a new until supersedes the exception, and {id, reason, withdraw: true} withdraws it (refused ExceptionNotFound when none is in force)"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)

@@ -40,11 +40,24 @@ func TestDeleteInUseRefusedWithCode(t *testing.T) {
 	}
 }
 
+// TestRetireOfferingInUseKeepsUsers: retiring an offering stops new
+// requests and keeps the existing ones running, so what uses it never
+// refuses the retire; deleting it still does.
+func TestRetireOfferingInUseKeepsUsers(t *testing.T) {
+	pl, port := &fakePlanner{}, &usesPort{uses: []Use{{Service: "orders", Environment: "production"}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
+	if _, err := k.PlanChange(t.Context(), deletePg(ActionRetire)); err != nil || len(pl.changes) != 1 || len(port.kinds) != 0 {
+		t.Fatalf("%v %+v", err, port)
+	}
+}
+
 func TestRetireVersionInUse(t *testing.T) {
-	port := &usesPort{uses: []Use{{Place: "ladder main"}}}
+	port := &usesPort{uses: []Use{{Service: "orders"}, {Service: "checkout", Environment: "production"}}}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
-	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "in use by ladder main") ||
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
+	// the refusal counts the consumers the plan's impact lists, one each
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "2 consumers still accept only 1.0.0: orders and checkout in production") ||
+		len(p.Impact) != 2 || p.Impact[1] != (Affected{Service: "checkout in production", Why: "accepts only 1.0.0"}) ||
 		port.refs[0] != (Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}) || port.kinds[0] != KindService {
 		t.Fatalf("%v %+v", err, port)
 	}
@@ -61,7 +74,7 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 	} {
 		pl := &fakePlanner{}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: uses})
-		_, err := k.PlanChange(t.Context(), deletePg(ActionRetire))
+		_, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
 		if codeOf(err) != refusal.OfferingInUse || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), want) || len(pl.changes) != 0 {
 			t.Errorf("%s: %v", want, err)
 		}
@@ -72,12 +85,12 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 // refuses every delete with its own code.
 func TestInUseNilKeepsRefusal(t *testing.T) {
 	k := NewKernel(Options{Uses: (&usesPort{}).read})
-	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
-	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check yet what uses a block of kind ladder") {
+	r, _ := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
+	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check what uses a ladder block yet") {
 		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
-	if r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
+	if r, _ := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
 		t.Fatal(r)
 	}
 }
@@ -340,5 +353,37 @@ func TestGateInUseNamesItsPlaces(t *testing.T) {
 	}
 	if _, err := del("window", nil); codeOf(err) != refusal.BlockInUse || !strings.Contains(err.Error(), "the platform map was not read") {
 		t.Fatalf("no map: %v", err)
+	}
+}
+
+// TestRetireReadInPartListsWhatItSees: a fleet read in part still refuses a
+// retire, and the refusal and the plan's impact name the consumers it does
+// see beside the part it could not read.
+func TestRetireReadInPartListsWhatItSees(t *testing.T) {
+	port := &usesPort{uses: []Use{{Service: "orders"}}, err: errors.New("the fleet was read in part (a cluster is not a member)")}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "1 consumer still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
+		len(p.Impact) != 1 || p.Impact[0].Service != "orders" {
+		t.Fatalf("%v %+v", err, p.Impact)
+	}
+}
+
+// TestUnplannedRemovalStillReadsUses: a removal no planner plans is still
+// refused while anything uses the block, with the uses as the impact (a
+// catalog's blocks named as coming from it); a grant is never in use, so
+// its removal, like any other unplanned change, answers that no planner
+// plans it.
+func TestUnplannedRemovalStillReadsUses(t *testing.T) {
+	k := NewKernel(Options{Uses: (&usesPort{uses: []Use{{Service: "pg"}}}).read})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindCatalog, Name: "starter", Registry: "reg.io/acme", Action: ActionDelete})
+	if codeOf(err) != refusal.CatalogInUse || !strings.Contains(err.Error(), "pg come from reg.io/acme/starter and are in use") ||
+		len(p.Impact) != 1 || p.Impact[0].Why != "comes from reg.io/acme/starter" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	for _, c := range []Change{{Kind: KindAgentAccess, Name: "bot", Action: ActionDelete}, {Kind: KindCatalog, Name: "starter"}} {
+		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "no planner is registered") {
+			t.Errorf("%s %s: %v", c.Kind, c.Action, err)
+		}
 	}
 }

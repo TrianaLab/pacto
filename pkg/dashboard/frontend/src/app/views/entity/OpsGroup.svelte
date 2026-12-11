@@ -1,0 +1,240 @@
+<script module lang="ts">
+  // The DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
+  // service's Stage (pkg/delivery day-2 types).
+  export const DAY2: [id: string, label: string, what: string, type: string][] = [
+    ['promote', 'Promote', 'ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
+    ['restart', 'Restart', 'rolls the pods one at a time; no config changes', 'delivery.pacto.trianalab.io/restart'],
+    ['scale-override', 'Scale', 'a temporary replica override that reverts on its own', 'delivery.pacto.trianalab.io/scale-override'],
+    ['rotate-secret', 'Rotate secret', 'a new value through the secrets store; consumers can restart', 'delivery.pacto.trianalab.io/rotate-secret'],
+    ['pause', 'Pause delivery', 'promotions into this environment wait', 'delivery.pacto.trianalab.io/freeze'],
+    ['resume', 'Resume delivery', 'promotions continue', 'delivery.pacto.trianalab.io/unfreeze'],
+    ['rollback', 'Roll back', 'back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
+    ['restore', 'Restore', 'brings the data back from a snapshot; the current data becomes a snapshot first', 'delivery.pacto.trianalab.io/restore'],
+    ['break-glass', 'Break-glass', "time-boxed elevated access with a reason, a person's approval and auto-revoke", 'delivery.pacto.trianalab.io/break-glass'],
+  ];
+  export const opCmd = (type: string, stage = '<stage>', extra = '') => `pacto delivery propose --stage ${stage} --type ${type}${extra} --reason "<why>"`;
+  // the replica bounds the scale-override contract admits (delivery.AdmitDay2); the namespace's pod quota lowers the top
+  export const REPLICAS = [0, 1000] as const;
+  // the break-glass windows, in minutes (a break-glass asks for minutes, at most the installation's window)
+  export const BG_MIN: Record<string, number> = { '15 min': 15, '1 hour': 60, '4 hours': 240 };
+  const KIND: Record<string, string> = { VolumeSnapshot: 'VolumeSnapshot', 'Backup.velero.io': 'Velero backup', 'Backup.postgresql.cnpg.io': 'CNPG backup' };
+  // the "today 06:00 (VolumeSnapshot <service>-data-0600)": the day relative to now, the time and what it is
+  export const backupLabel = (b: { name: string; kind: string; taken?: string }, now = new Date()) => {
+    const t = b.taken ? new Date(b.taken) : null;
+    const days = t ? Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5) : -1;
+    const when = !t ? '' : `${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} `;
+    return `${when}(${KIND[b.kind] ?? b.kind} ${b.name})`;
+  };
+  const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
+  export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
+</script>
+
+<script lang="ts">
+  import { whyText } from '../../data/errors.ts';
+  import { readEnvironments } from '../../data/api/fleet.ts';
+  // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
+  // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
+  // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
+  // proposes it as you (delivery-propose) with the plan's intent digest; the operation policy and the Stage's approvals
+  // decide. Roll back undoes one change, so it opens from that change. A proposal waits out the acting kit's undo window
+  // (kit/acting.ts windowed) before it is written, as every decision does. No shell, no exec.
+  import { untrack } from 'svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import Term from '../../kit/Term.svelte';
+  import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
+  import { toastAct, windowed } from '../../kit/acting.ts';
+  import { frame } from '../../data/frame.svelte.ts';
+  import { promptOf } from '../../kit/prompts.ts';
+  import { plural } from '../../kit/kit.ts';
+  import { cached, forget } from '../../data/core.ts';
+  import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
+  import { resolve, detail } from '../../data/api/entity.ts';
+  import { readCaller } from '../../data/api/delivery.ts';
+  // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
+  // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
+  let { svc, env = 'production', consumers: given, claims = [], ns = '' }: { svc: string; env?: string; consumers?: number; claims?: string[]; ns?: string } = $props();
+  // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
+  let read = $state<number | undefined>(undefined);
+  $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) read = d.service.dependents?.total; }, () => {}); });
+  const consumers = $derived(given ?? read);
+
+  type Op = (typeof DAY2)[number];
+  let op = $state<Op | null>(null);
+  let stage = $state<{ namespace: string; stage: string } | null>(null);
+  let looked = $state(false);
+  // Roll back undoes the change the Stage runs: the Stage's undo offer names it (the board names it for one service)
+  let undo = $state<{ op: string; ok: boolean; why: string } | null>(null);
+  // Promote ships the candidate the Stage offers (its digest and version), when it offers one
+  let cand = $state<{ to: string; version: string; ok: boolean; why: string } | null>(null);
+  // an agent names the person who asked it before it may propose (delivery onBehalfOf)
+  let agent = $state(false);
+  // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
+  let others = $state<{ namespace: string; stage: string; environment: string }[]>([]);
+  let tiers = $state<Record<string, string>>({});
+  let at = $state('');
+  let plan = $state<DeliveryPlan | null>(null);
+  let busy = $state(false);
+  let err = $state<Record<string, string>>({});
+  let fail = $state('');
+  // what the Stage reads first (delivery-day2-facts): its replicas, the room its namespace's pod quota leaves and the
+  // snapshots a restore can name
+  let facts = $state<Awaited<ReturnType<typeof api.deliveryDay2Facts>> | null>(null);
+  const top = $derived(facts?.max ?? REPLICAS[1]);
+  const room = $derived(facts?.pods != null && facts.podsUsed != null ? facts.pods - facts.podsUsed : null);
+  const quota = $derived(facts?.quota && room != null ? `ResourceQuota ${facts.quota} leaves room for ${plural(room, 'more pod')}${facts.replicas != null ? ` (${facts.replicas} run now)` : ''}` : facts?.why ? `Pacto could not read the pod quota: ${facts.why}` : facts ? `no ResourceQuota limits pods in ${facts.namespace}` : 'Pacto is reading the pod quota');
+  const F0 = () => ({ replicas: '', expires: '4h', reason: '', restart: true, from: 'snapshot', snap: facts?.snapshots?.[0]?.name ?? '', pitr: '', tns: '', dur: '1 hour', role: 'view', behalf: '' });
+  let f = $state(F0());
+  // production, or the Stage's environment whose tier the server infers from its name as prod
+  const prod = $derived((at || env) === 'production' || tiers[at || env] === 'prod');
+  const runs = (o: Op) => (o[0] !== 'rollback' || !!undo?.ok) && (o[0] !== 'promote' || !!cand?.ok);
+  // the installation level: observe shows the command and the prompt and runs nothing
+  const level = $derived(frame.level || 'govern');
+  // the PITR: only a postgresql claim keeps a point-in-time window; its length is the retention policy of the
+  // namespace's CloudNativePG cluster (delivery-day2-facts), unknown until read
+  const pt = $derived(claims.includes('postgresql'));
+  const ptDays = $derived(facts?.pointInTimeDays ?? null);
+
+  // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
+  const cons = $derived(consumers == null ? 'its consumers' : plural(consumers, 'consumer'));
+  const one = $derived(consumers === 1);
+  const impact = (o: Op) => ({
+    restart: `${svc} restarts pod by pod in ${at || env}; ${cons} ${one ? 'keeps' : 'keep'} being served.`,
+    'scale-override': `${svc} runs ${f.replicas || 'more'} replicas in ${at || env} until the override reverts after ${f.expires}, then what the contract declares; ${cons} ${one ? 'keeps' : 'keep'} being served throughout.`,
+    'rotate-secret': `the secrets store writes a new value for every secret of ${svc}${f.restart ? `; ${cons} that read ${one ? 'it restarts' : 'them restart'} to read it` : ''}.`,
+    pause: `Promotions into ${at || env} wait; what runs keeps running.`,
+    resume: `Promotions into ${at || env} continue from where they waited.`,
+    rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
+    promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
+    restore: `${svc} reads the restored data in ${at || env}; ${cons} ${one ? 'sees' : 'see'} the older data; writes since then stay in the snapshot taken before the restore.`,
+    'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
+  } as Record<string, string>)[o[0]];
+  const extra = (o: Op) => ({
+    restore: (f.from === 'pitr' ? ` --point-in-time ${f.pitr ? new Date(f.pitr).toISOString() : '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : '') + (f.tns.trim() ? ` --target-namespace ${f.tns.trim()}` : ''),
+    'scale-override': ` --replicas ${f.replicas || '<replicas>'} --expires-at ${expiresAt(f.expires)}`,
+    'break-glass': ` -n ${stage?.namespace || '<namespace>'} --role ${f.role} --minutes ${BG_MIN[f.dur] ?? 60}`,
+    rollback: ` --undoes ${undo?.op.split('/').pop() || '<operation>'}`,
+    promote: ` --to ${cand?.to || '<digest>'}${f.behalf ? ` --on-behalf-of ${f.behalf}` : ''}`,
+  } as Record<string, string>)[o[0]] ?? '';
+  const cmdOf = (o: Op) => opCmd(o[3], stage?.stage, extra(o));
+  // who may run it, from the type's approval floor (delivery day2Floor and break-glass's)
+  const policy = (o: Op) => o[0] === 'break-glass' ? 'operation policy: a person asks; always a person other than the requester approves' : o[0] === 'resume' ? 'operation policy: only a person resumes; agents may prepare' : `operation policy: agents may prepare; a person other than the agent approves${prod ? ', and production waits for an approval where the Stage asks for one' : ''}`;
+  const spec = (o: Op) => promptOf({
+    kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
+    cmd: cmdOf(o), mcp: 'pacto_delivery_operation_plan',
+    steps: o[0] === 'rollback' ? ['Find the change to undo with pacto_delivery_environments.', 'Plan its rollback with pacto_delivery_operation_plan (undoes: the operation name) and read its verdicts.', 'Propose it with pacto_delivery_operation_propose; report the operation record.'] : ['Plan the operation with pacto_delivery_operation_plan and read its verdicts; never use kubectl.', 'Propose it with pacto_delivery_operation_propose; a person decides when the operation policy asks for one.', 'Report the operation record.'],
+  });
+
+  // the service's Stage in this environment, from the delivery read; none means the dashboard cannot plan here
+  async function findStage() {
+    const e = await readEnvironments({ service: svc }).catch(() => null);
+    const mine = (e?.environments ?? []).filter((x) => x.service === svc);
+    tiers = e?.environmentTiers ?? {};
+    // env itself, else the one Stage it has, else (asked for production) its Stage in the prod tier; several left to choose from
+    const r = mine.find((x) => x.environment === env) ?? (mine.length === 1 ? mine[0] : env === 'production' ? mine.find((x) => tiers[x.environment] === 'prod') : undefined);
+    stage = r ? { namespace: r.namespace, stage: r.stage } : null;
+    if (r) { at = r.environment; void readFacts(r.namespace, r.stage); } else if (ns) void readFacts(ns, '');
+    const u = r?.offers?.find((x) => x.action === 'undo');
+    const pr = r?.offers?.find((x) => x.action === 'promote');
+    cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
+    void readCaller().then((c) => { agent = c?.class === 'agent'; });
+    undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
+    others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
+    looked = true;
+  }
+  async function readFacts(ns: string, st: string) {
+    const x = await cached(`dlv:day2:${ns}/${st}`, () => api.deliveryDay2Facts(ns, st)).catch(() => null);
+    if (st ? stage?.namespace !== ns || stage?.stage !== st : !!stage) return;
+    facts = x;
+    if (x?.snapshots?.length && !f.snap) f.snap = x.snapshots[0].name;
+  }
+  // the panel names the replicas, the quota and the snapshots before any dialog opens
+  $effect(() => { void svc; void env; void findStage(); });
+  // ?op=<id> opens that operation's dialog once (Ask again with changes, after a request is withdrawn)
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => open(o)); });
+  const open = (o: Op) => {
+    op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
+    f = F0();
+    openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
+    void findStage();
+  };
+
+  // the field checks, before anything is asked of the server
+  function check(o: Op): boolean {
+    const e: Record<string, string> = {};
+    if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
+    if (!stage) e.stage = others.length ? `Pick one of the Stages of ${svc}: Pacto plans the operation on one.` : `Pacto plans the operation on a Stage, and it sees none of ${svc}.`;
+    if (o[0] === 'restore' && f.from === 'pitr' && (!f.pitr || new Date(f.pitr) > new Date() || (ptDays != null && Date.now() - +new Date(f.pitr) > ptDays * 864e5))) e.pitr = `Pick a moment in the past, inside the retention window${ptDays ? ` of the last ${plural(ptDays, 'day')}` : ''}.`;
+    if ((o[0] === 'scale-override' || o[0] === 'break-glass') && !f.reason.trim()) e.reason = 'A temporary override needs a reason.';
+    if (o[0] === 'promote' && !cand?.ok) e.to = cand?.why || `The Stage of ${svc} offers no candidate to promote.`;
+    if (o[0] === 'promote' && agent && !f.behalf.trim()) e.behalf = 'An agent names the person who asked it for this change.';
+    err = e;
+    return !Object.keys(e).length;
+  }
+  const params = (o: Op) => ({
+    'scale-override': { replicas: +f.replicas, expiresAt: expiresAt(f.expires) },
+    'break-glass': { namespace: stage!.namespace, role: f.role, minutes: BG_MIN[f.dur] ?? 60 },
+  } as Record<string, object>)[o[0]];
+  const req = (o: Op) => ({
+    namespace: stage!.namespace, stage: stage!.stage, type: o[3], reason: f.reason.trim() || undefined,
+    ...(o[0] === 'promote' ? { to: cand?.to, ...(f.behalf.trim() ? { onBehalfOf: f.behalf.trim() } : {}) } : {}),
+    ...(o[0] === 'restore' ? { restore: { ...(f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
+    ...(params(o) ? { params: params(o) } : {}),
+  });
+  // The one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),
+  // and proposes it with the plan's intent digest unless the plan refuses it; a refused plan stays in the dialog with its
+  // verdicts. The operation policy and the Stage's approvals decide what happens next.
+  async function go(o: Op) {
+    if (busy) return;
+    // a rollback names the change it undoes (undoes): with none on the Stage there is nothing to plan, said beside the Stage
+    if (o[0] === 'rollback') { err = !stage ? { stage: `Pacto plans a rollback on a Stage, and it sees none of ${svc}.` } : !undo?.ok ? { undoes: undo?.why || `The Stage ${stage.stage} runs no change Pacto can roll back: nothing to undo.` } : {}; if (Object.keys(err).length) return; }
+    else if (!check(o)) return;
+    busy = true; fail = '';
+    try {
+      let body: Record<string, unknown>;
+      if (o[0] === 'rollback') {
+        if (!undo?.ok) throw new Error(undo?.why || `The Stage ${stage!.stage} runs no change Pacto can roll back: nothing to undo.`);
+        const [ns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage!.namespace, undo.op];
+        const u = await api.deliveryUndo(ns, name, stage!.stage);
+        if (!u.plan) throw new Error(u.note || 'There is nothing to undo: the Stage no longer runs this change.');
+        plan = u.plan as DeliveryPlan;
+        body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
+      } else { body = req(o); plan = await api.deliveryPlan(body as never); }
+      // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
+      if (plan.predicted === 'Rejected') { toast(`Rejected: ${plan.conflicts?.join('; ') || (plan.verdicts ?? []).filter((v) => v.result === 'Fail').map((v) => v.message).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 6000); return; }
+      if (!plan.intentDigest) return;
+      // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
+      // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
+      const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
+      // what only a person can clear (a destructive restore: DestructiveNeedsPerson) is named as it is proposed
+      const held = [...new Set((plan.verdicts ?? []).flatMap((v) => (v.result === 'Unknown' && v.citation?.code ? v.citation.code.split(',') : [])))];
+      closeDialog();
+      toastAct(`${o[1]} of ${svc} in ${where}: proposing in 10 s${held.length ? `; a person approves it (${held.join(', ')})` : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
+        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
+        // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
+        done: (r) => { forget(); const ph = r.operation?.status?.phase; toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? 'waits for an approval' : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'confirmed' : 'requested'} on Stage ${st} · recorded in its signed record`); },
+        fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
+      }));
+    } catch (e) { fail = whyText(e); } finally { busy = false; }
+  }
+</script>
+
+{#snippet ferr(k: string)}{#if err[k]}<p class="ferr"><b>{k === 'pitr' ? 'ParameterOutOfRange' : 'ParameterRequired'}</b> {err[k]}</p>{/if}{/snippet}
+{#snippet dlg()}{#if op}
+  <h2 tabindex="-1">{op[1]} <span class="more">{svc} in {at}</span></h2><p>{op[2]}.</p>
+  <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who may run it</dt><dd>{policy(op)}</dd><dt>level</dt><dd>{level}: {level === 'observe' ? 'Pacto shows the command and the prompt; it does not run' : runs(op) ? op[0] === 'rollback' ? 'Pacto plans the undo of the change the Stage runs now and proposes it as you' : `Pacto plans it as the delivery operation ${op[3]} on the Stage and proposes it as you` : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
+    {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>Pacto sees no Stage of {svc} in {env}; pick one of its Stages <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
+    <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>
+  {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
+  {:else if op[0] === 'promote'}<p class="promote-to">{#if cand?.ok}Promotes <b>{cand.version || cand.to.slice(0, 19)}</b> into {at || env}.{:else if looked}{cand?.why || `The Stage of ${svc} offers no candidate to promote.`}{:else}reading…{/if}</p>{@render ferr('to')}{#if agent}<div class="form"><label class="fld"><span>Who asked you for this</span><input type="email" data-opf="behalf" placeholder="name@example.com" autocomplete="off" bind:value={f.behalf} aria-invalid={err.behalf ? 'true' : undefined}><small>You sign in as an agent: Pacto records the person you act for beside you</small></label>{@render ferr('behalf')}</div>{/if}
+  {:else if op[0] === 'rotate-secret'}<label class="chk"><input type="checkbox" data-opf="restart" bind:checked={f.restart}> Restart the {consumers != null ? plural(consumers, 'consumer') : 'consumers'} that read it after the rotation</label>
+  {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from}> A snapshot</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} disabled={!pt}> A point in time <span class="more">{pt ? facts?.pointInTimeVia || 'the postgresql claim keeps a continuous log' : 'no claim of this service supports it'}</span></label></fieldset><div class="form"><label class="fld"><span>Snapshot</span><select data-opf="snap" bind:value={f.snap}>{#each facts?.snapshots ?? [] as x (x.name)}<option value={x.name}>{backupLabel(x)}</option>{:else}<option value="">the newest backup</option>{/each}</select></label><label class="fld"><span>Point in time</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} disabled={!pt || f.from !== 'pitr'} aria-invalid={err.pitr ? 'true' : undefined}><small>{!pt ? 'Not available: no claim of this service keeps a point-in-time window' : ptDays ? `Any moment in the last ${plural(ptDays, 'day')}: the postgresql claim's backup retention (${facts?.pointInTimeVia}); the database restores into a new instance, then traffic moves` : "The offering's retention window bounds it; the restore gate refuses a moment outside it"}</small></label>{@render ferr('pitr')}<label class="fld"><span>Into namespace</span><input data-opf="tns" bind:value={f.tns} spellcheck="false" autocomplete="off" placeholder={stage?.namespace ?? 'where the backup came from'}><small>Empty restores where the backup came from; the restore gate judges another namespace</small></label></div><p class="more">The current data is snapshotted before anything changes.</p>
+  {:else if op[0] === 'break-glass'}<div class="form"><label class="fld"><span>For</span><select data-opf="dur" bind:value={f.dur}><option>15 min</option><option>1 hour</option><option>4 hours</option></select></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="the incident and why Pacto operations are not enough" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div><p class="more">Needs breakGlass.enabled in <a href="#/settings#breakglass">Settings</a>; open grants are listed there.</p>{/if}
+  {#if plan}<dl class="kv"><dt>predicted</dt><dd>{plan.predicted || 'unknown'}</dd>{#if plan.question}<dt>a person decides</dt><dd>{plan.question}</dd>{/if}{#each plan.conflicts ?? [] as c, i (i)}<dt>{i ? '' : 'refused'}</dt><dd>{c}</dd>{/each}{#each plan.verdicts ?? [] as v, i (i)}<dt>{v.gate} gate</dt><dd>{#if v.citation?.code}<b class="mono">{v.citation.code}</b> {/if}{v.result}{v.message ? ': ' + v.message : ''}{v.cause ? ` (cause: ${v.cause})` : ''}</dd>{/each}{#each plan.next ?? [] as n, i (i)}<dt>{i ? '' : 'next'}</dt><dd>{n}</dd>{/each}</dl>{/if}
+  {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
+  <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
+  <div class="actions">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy} onclick={() => op && go(op)}>{prod ? 'Request approval' : 'Confirm'}</button>{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+{/if}{/snippet}
+
+<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>
+  <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
+  <div class="actions">{#each DAY2 as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>

@@ -23,6 +23,7 @@ func docsSnapshot(t *testing.T, aBody, bBody string) *FleetSnapshot {
 		}
 		return RawRevision{
 			Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{
+				"pacto.yaml":               {Data: []byte("service:\n  name: payments # " + domain + "\n")},
 				"docs/overview.md":         {Data: []byte(body)},
 				"docs/guides/deep.md":      {Data: []byte("# Deep\n")},
 				"docs/not-markdown.txt":    {Data: []byte("ignored")},
@@ -81,6 +82,35 @@ func TestRevisionDocument_ReadsTheExactRevisionsDocument(t *testing.T) {
 		if doc.Meta.SchemaVersion != ProductSchemaVersion || doc.Meta.SnapshotID != snap.SnapshotID {
 			t.Errorf("%s: document must carry the product completeness envelope, got %+v", tc.domain, doc.Meta)
 		}
+	}
+}
+
+// The contract page's Source (#600 P20) is the bundle's pacto.yaml, byte for
+// byte, through the same verified read as a document.
+func TestRevisionDocument_ServesTheBundlesPactoYAML(t *testing.T) {
+	snap := docsSnapshot(t, "# A\n", "# B\n")
+	doc, err := NewQuery(snap).RevisionDocument(docsRevisionKey(t, snap, "domain-b"), SourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "service:\n  name: payments # domain-b\n"; doc.Document.Content != want || doc.Document.Path != SourcePath {
+		t.Errorf("source = %+v, want %q", doc.Document, want)
+	}
+}
+
+// A revision built without a bundle filesystem has no source to serve.
+func TestRevisionDocument_NoSourceWithoutAFilesystem(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "bare", Version: "1.0.0"}}
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("s", "local", &Collection{Revisions: []RawRevision{{Bundle: &contract.Bundle{Contract: c}, Digest: "sha256:bare"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var key string
+	for k := range snap.Revisions {
+		key = string(k)
+	}
+	if _, err := NewQuery(snap).RevisionDocument(key, SourcePath); !isNotFound(err, "document") {
+		t.Errorf("want document NotFoundError, got %v", err)
 	}
 }
 

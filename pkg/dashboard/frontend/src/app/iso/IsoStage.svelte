@@ -1,0 +1,163 @@
+<script lang="ts">
+  // mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
+  // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
+  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
+  // (wheel, trackpad, touch and keys) and never moves the scene behind it.
+  import { scene, defs, M, EDGE_CLS, EDGE_COL, ST_WORD, U, type Scene, type INode, type Shape, type St } from './geo.ts';
+  import type { Snippet } from 'svelte';
+  import { navTo } from '../kit/kit.ts';
+  import { isoEnts } from '../kit/post.ts';
+  type Props = {
+    // far: whether to draw one more hop, for a scene that offers it (Scene.far)
+    build: (o: { far: boolean }) => Scene; label: string; cls?: string;
+    // Home's Details and a focused service on the map: the crumb back (up names where it leads), the level buttons and what leaving does
+    crumb?: string; up?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
+    // a drill on a platform or a pick on a model that redraws the scene in place
+    onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
+    // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
+    tools?: Snippet;
+  };
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools }: Props = $props();
+  const LVN = ['Groups', 'Services', 'Names', 'Details'];
+  let gen = $state(0);
+  let far = $state(false);
+  const sc = $derived.by(() => { void gen; return build({ far }); });
+  // the side panel an aggregate model ("+N more") opens: the models its side does not draw
+  let side = $state<string | null>(null);
+  let sideEl = $state<HTMLElement>();
+  const sideList = $derived(side ? sc.more?.[side] ?? null : null);
+  const L = $derived(scene(sc));
+  let host: HTMLDivElement;
+  let svgEl = $state<SVGSVGElement>();
+  let tlEl = $state<HTMLDivElement>();
+  let vb = $state<number[]>([0, 0, 100, 100]);
+  let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
+  let lod = $state('');
+  let dragging = $state(false);
+  let hot = $state<number | null>(null);
+  let tip = $state<{ n: INode; x: number; y: number } | null>(null);
+  let tipEl = $state<HTMLDivElement>();
+  let leg = $state(false);
+  let legBtn = $state<HTMLButtonElement>();
+  let legEl = $state<HTMLElement>();
+  const f1 = (n: number) => Math.round(n * 10) / 10;
+  const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
+  const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
+  const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
+  const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
+  // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
+  $effect(() => {
+    const v = L.vb; vb = v;
+    requestAnimationFrame(() => {
+      if (!svgEl) return;
+      top = (tlEl?.offsetHeight ?? 32) + 20;
+      requestAnimationFrame(() => {
+        if (!svgEl) return;
+        const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
+        if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
+        fit();
+      });
+    });
+  });
+  function zoomAt(f: number, cx?: number, cy?: number) {
+    const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
+    const k2 = Math.min(8, Math.max(0.4, k * f));
+    // semantic zoom: past the threshold out, the scene moves one level up
+    if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
+    tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
+  }
+  const go = (h: string) => navTo(h);
+  function closeLeg() { leg = false; legBtn?.focus(); }
+  let sideFrom: HTMLElement | SVGElement | null = null;
+  function closeSide() { side = null; (sideFrom as HTMLElement | null)?.focus?.(); sideFrom = null; }
+  function act(e: Event) {
+    if (noclick) return;
+    const t = e.target as Element;
+    const z = t.closest<HTMLElement>('[data-z]'); if (z) { if (+z.dataset.z!) zoomAt(+z.dataset.z!); else fit(); return; }
+    const lv = t.closest<HTMLElement>('[data-iso-lv]'); if (lv && onLevel) { onLevel(+lv.dataset.isoLv!); return; }
+    if (t.closest('[data-iso-leg]')) { if (leg) closeLeg(); else { leg = true; requestAnimationFrame(() => legEl?.focus()); } return; }
+    if (t.closest('[data-iso-leg-x]')) { closeLeg(); return; }
+    if (t.closest('[data-iso-side-x]')) { closeSide(); return; }
+    if (t.closest('[data-iso-far]')) { far = !far; return; }
+    if (t.closest('.iso-leg')) return;
+    if (t.closest('[data-iso-up]')) { onUp?.(); return; }
+    const p = t.closest<SVGElement>('.iso-p[data-drill]'); if (p && onDrill) { if (onDrill(p.dataset.drill!)) gen++; return; }
+    const g = t.closest<SVGElement>('.iso-n[data-i]'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
+    const n = sc.nodes[+g.dataset.i!];
+    if (n.more && sc.more?.[n.more]) { leg = false; side = n.more; sideFrom = g as SVGElement; requestAnimationFrame(() => sideEl?.focus()); return; }
+    if (onPick && onPick(n)) { gen++; return; }
+    // a model with nowhere to go answers a click as it answers focus: what it is, and its links lit
+    if (n.href) go(n.href); else { const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; }
+  }
+  let noclick = false;
+  const tipAt = (n: INode | null, cx = 0, cy = 0) => { if (!n) { tip = null; return; } const r = host.getBoundingClientRect(); tip = { n, x: cx - r.left + 14, y: cy - r.top + 14 }; };
+  // the tooltip stays inside the stage once its size is known
+  $effect(() => { if (!tip || !tipEl) return; const r = host.getBoundingClientRect(); const x = Math.max(4, Math.min(tip.x, r.width - tipEl.offsetWidth - 8)), y = Math.max(4, Math.min(tip.y, r.height - tipEl.offsetHeight - 8)); tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; });
+  $effect(() => {
+    const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
+    let wheelT = 0;
+    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg')) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
+    let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
+    on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
+    on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
+    on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
+    on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
+    on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
+    on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
+    on(host, 'focusin', (e: FocusEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
+    on(host, 'click', act);
+    on(host, 'keydown', (e: KeyboardEvent) => {
+      const t = e.target as Element;
+      // a model's badge is a problem mark: the page's mark handler opens its cause
+      if ((e.key === 'Enter' || e.key === ' ') && !t.closest('.pmark') && t.closest('.iso-n, .iso-p[data-drill], [data-href]')) { e.preventDefault(); act(e); return; }
+      if (e.key === 'Escape' && leg) { e.stopPropagation(); closeLeg(); return; }
+      if (e.key === 'Escape' && side) { e.stopPropagation(); closeSide(); return; }
+      if (e.key === 'Escape' && onUp && !t.closest('input')) { e.stopPropagation(); onUp(); return; }
+      if (t.closest('input, .iso-leg')) return;
+      const kz = ({ '+': 1.25, '=': 1.25, '-': 0.8 } as Record<string, number>)[e.key]; if (kz) { e.preventDefault(); zoomAt(kz); return; }
+      if (e.key === '0') { fit(); return; }
+      const pan = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, number[]>)[e.key]; if (pan && t === host) { e.preventDefault(); tx += pan[0]; ty += pan[1]; apply(); }
+    });
+    on(window, 'resize', apply);
+    return () => ac.abort();
+  });
+  // the entity a model draws and its problem's drill, for its badge's mark (kit/post.ts markProblems); no attribute, so the
+  // markup stays the copy's
+  const ent = (el: Element, n: INode) => { if (n.ent || n.pk) isoEnts.set(el, { ent: n.ent ?? '', pk: n.pk }); };
+  const isHot = (ids: string) => hot != null && ids.split(' ').includes(String(hot));
+  const TIPST: Record<St, string> = { ok: 'ok', attention: 'warn', unknown: 'neutral', breaking: 'err' };
+</script>
+
+{#snippet shapes(list: Shape[])}{#each list as s, i (i)}{#if s.e === 'polygon'}<polygon class={s.c} points={s.p} />{:else if s.e === 'path'}<path class={s.c} d={s.d} />{:else if s.e === 'ellipse'}<ellipse class={s.c} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} />{:else}<circle class={s.c} cx={s.cx} cy={s.cy} r={s.r} />{/if}{/each}{/snippet}
+{#snippet mini(kind: string, st: St)}<svg width="64" height="54" viewBox="{-1.45 * U} {-1.75 * U} {2.9 * U} {2.45 * U}" aria-hidden="true"><g class="iso-n s-{st}{kind === 'external' ? ' ext' : ''}"><use href="#iso-m-{kind}" /></g></svg>{/snippet}
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="iso-stage {cls}" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
+  <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
+    <defs>{#each defs() as [kk, list] (kk)}<g id="iso-m-{kk}">{@render shapes(list)}</g>{/each}{#each EDGE_CLS as c (c)}<marker id="iso-a-{c}" class="iso-mk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" style="--ec:{EDGE_COL[c]}"><path d="M0,0L10,5L0,10z" /></marker>{/each}</defs>
+    <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
+      {#each L.plats as p, i (i)}
+        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else}<g class={p.cls}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
+      {/each}
+      {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
+      <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->
+      {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
+      {#each L.nodes as o (o.i)}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <g class={o.cls} use:ent={o.n} data-i={o.i} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+      {/each}
+      {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
+    </g>
+  </svg></div>
+  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button>{@render tools?.()}</div>
+  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
+  <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>
+  <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
+  <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
+  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl}><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
+  {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl}><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
+    <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li>{@render mini('service', s)}{ST_WORD[s]}</li>{/each}</ul>
+    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
+    {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}>{@render mini(kk, 'ok')}<b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
+</div>

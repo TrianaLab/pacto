@@ -17,13 +17,17 @@ import (
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, the ranges a service accepts (edit accept)
-// through the accept engine, and an edit of a published revision (edit
-// paths, with no start or a revision start) through pacto_edit's engine.
+// through the accept engine, the next version of a published service that
+// retires it, sets its lifecycle or owner or drops a dependency
+// (planLifecycle), and any other edit of a published revision (edit paths,
+// with no start or a revision start) through pacto_edit's engine.
 type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	switch {
+	case lifecycle(c):
+		return planLifecycle(ctx, pl.s, c)
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c):
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
 			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
@@ -52,6 +56,9 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	if err := FolderOnly(p.Change.Start); err != nil {
 		return block.Ref{}, err
 	}
+	if lifecycle(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
+	}
 	if editsRevision(p.Change) {
 		return publishRevisionEdit(ctx, pl.s, p, a)
 	}
@@ -67,6 +74,12 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 		return block.Ref{}, err
 	}
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
+}
+
+// lifecycle says c is a lifecycle change of a published service, with no
+// start and nothing accepted (block.LifecycleChange).
+func lifecycle(c block.Change) bool {
+	return c.Start == nil && !accepts(c) && block.LifecycleChange(c)
 }
 
 // FolderOnly refuses a service start whose plan only a folder publishes:
@@ -96,7 +109,7 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
 	if v := c.Edit.Vulnerability; v != nil {
-		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}
 	}
 	for _, r := range c.Edit.Accept {
 		switch {

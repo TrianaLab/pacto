@@ -20,8 +20,10 @@ var idpProfile = regexp.MustCompile(`profile[=: ]+["'\[{]?idp\b|hardened,idp\b|\
 
 // platformWordingOwnedElsewhere are the paths that record history: the
 // migration guide and the built dashboard; the changelogs are skipped by
-// name. The docs are held like every other file.
-var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/"}
+// name; the detector suite's vocabulary rule names the word it forbids. The
+// docs are held like every other file.
+var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/",
+	"pkg/dashboard/frontend/e2e-functional/domain-model.yaml"}
 
 // TestPlatformNeverIDP: outside history and the two gates' own patterns
 // (this file and the platform-not-idp rule of the vocabulary, whose catches

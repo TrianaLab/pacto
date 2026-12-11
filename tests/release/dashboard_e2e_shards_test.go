@@ -18,8 +18,8 @@ type legShard struct {
 }
 
 // TestDashboardE2EShardsEveryLegOnce: dashboard-e2e shards the browser suite by
-// weight, as two legs (PW_LEG in playwright.config.ts): the layout matrix and the
-// rest. A leg missing from the matrix, or a leg whose shards do not cover 1..n,
+// weight, as three legs (PW_LEG in playwright.config.ts): the layout matrix, the
+// fleet map at real sizes and the rest. A leg missing from the matrix, or a leg whose shards do not cover 1..n,
 // silently stops running part of the suite while the job stays green.
 func TestDashboardE2EShardsEveryLegOnce(t *testing.T) {
 	root := repoRoot(t)
@@ -57,16 +57,16 @@ func TestDashboardE2EShardsEveryLegOnce(t *testing.T) {
 		t.Errorf("dashboard-e2e does not pass the matrix leg and shard to make test-browser: %q", run)
 	}
 
-	// The legs must partition the suite: layout selects exactly what rest ignores.
+	// The legs must partition the suite: scale selects exactly what rest ignores.
 	cfg := readFile(t, root, "pkg", "dashboard", "frontend", "playwright.config.ts")
-	for _, want := range []string{"testMatch: LAYOUT", "[MOBILE, LAYOUT, WEBKIT]"} {
+	for _, want := range []string{"testMatch: SCALE", "[WEBKIT, SCALE]"} {
 		if !strings.Contains(cfg, want) {
-			t.Errorf("playwright.config.ts lost %q, so the layout and rest legs may no longer partition the suite", want)
+			t.Errorf("playwright.config.ts lost %q, so the scale and rest legs may no longer partition the suite", want)
 		}
 	}
 }
 
-// checkLegShards: the matrix has exactly the layout and rest legs, each running
+// checkLegShards: the matrix has exactly the scale and rest legs, each running
 // shards 1..n once under one shard total n.
 func checkLegShards(t *testing.T, include []legShard) {
 	t.Helper()
@@ -79,7 +79,7 @@ func checkLegShards(t *testing.T, include []legShard) {
 		}
 		of[e.Leg] = e.Of
 	}
-	for _, leg := range []string{"layout", "rest"} {
+	for _, leg := range []string{"rest", "scale"} {
 		got := slices.Sorted(slices.Values(shards[leg]))
 		want := make([]int, of[leg])
 		for i := range want {
@@ -90,6 +90,6 @@ func checkLegShards(t *testing.T, include []legShard) {
 		}
 	}
 	if len(shards) != 2 {
-		t.Errorf("dashboard-e2e legs %v; want exactly layout and rest, the two halves PW_LEG defines", slices.Sorted(maps.Keys(shards)))
+		t.Errorf("dashboard-e2e legs %v; want exactly scale and rest, the two parts PW_LEG defines", slices.Sorted(maps.Keys(shards)))
 	}
 }

@@ -1,0 +1,101 @@
+# Open product defects found by the M12b checks (#600)
+
+Found on feat/600-dashboard at 07ce30f63, re-run and split per assertion on 2026-12-02 after merging feat/600-dashboard at 480e98297 (the rich WASM demo, `make -C examples/demo build`). The checks run them as
+expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, the crawler through
+`known-defects.yaml` (`crawler:` for crawler failures, `asymmetry:` for the controls `asym.mjs` finds the baseline and the page do not share; its list is `.out/asymmetry.txt`). Fixing a defect turns its check green with a "fixed" note; then delete its row here, its
+`known-defects.yaml` entry and the `known()` wrapper. Ids are never reused. A row is one missing control or behaviour; a coarse finding is split into `D-nn.k` rows, one per check, so a partial fix turns exactly its own checks green. `gate.mjs` fails on a known() or known-defects.yaml id with no row here, and on a row nothing checks.
+
+| id | area | defect | found by |
+|----|------|--------|----------|
+
+## Blind audit 2026-12-03 (M12c)
+
+Rows D-105 onward come from the blind audit of 2026-12-03 (176 findings, 156 of them missed by the M12b checks). Each
+row names the audit finding it catches in brackets, and its known-defects.yaml entry carries the same id as `finding:`.
+The checks behind them: the copy lint (`copy-lint.mjs`, keyed `lint:<rule>`), the layout checks (`layout:<rule>`), the
+console and request errors (`route:console`, `route:requestfailed`, `route:reset`), the stricter click check (a class
+change, the crawler's own scroll or a failure toast is no effect), the link-target check over the whole view, the
+dialog content diff (`opens-title`, `opens-button`, `opens-heading`), the extra crawl routes (`extra-routes.yaml`) and
+the journeys in `journeys/audit.spec.ts`.
+
+| id | area | defect | found by |
+|----|------|--------|----------|
+
+## Audit findings whose check passes on this demo
+
+Blind-audit findings (2026-12-03) whose journey check runs green against the current demo: the behaviour is right
+now, and the check keeps it so. They are not defects, so they have no row and no `known()` wrapper. `gate.mjs` fails on
+a finding a journey title names that is neither in a row nor here.
+
+- [delivery-02] Confirm perf records the confirmation, signed as the person after the undo window, and never copies a command instead: audit `[UC-PROMOTE] happy: Confirm perf ends confirmed, not copied`.
+- [home-01] A slow sign-in still opens Home on your team, never on the whole fleet: audit `[UC-HOME] edge: a slow sign-in still opens Home on your team`.
+- [home-16] On the Names level every service dot carries its name, beside it or, in a dense cluster, at the end of a leader line: audit `[UC-MAP] edge: every service dot on the Names level has its name`.
+- [home-18] Grouped by Team and fitted, every team bubble carries its whole title, wrapped after a space or a dash when it is too wide: audit `[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles`.
+- [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
+- [contracts-03] The default Compare (running against latest) draws its changes as chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
+- [contracts-04] Every option of the version picker is unique and opens a compare: invariants `[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare`.
+- [contracts-05] Every version the Audit log's publishes name opens its revision: invariants `[UC-CONTRACT] edge: every version the Audit log names opens its revision`.
+- [contracts-06] The history strip starts and ends where the window does: audit `[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history`.
+- [contracts-07] Declare is enabled for the signed-in person and publishes signed: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-08] Save draft adds a draft the Drafts count shows: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-12] legacy-billing's header controls read differently, and each MCP tool runs what its CLI command runs: audit `[UC-DECLARE] edge`.
+- [contracts-13] The proposal drawing keeps the space after a key: audit `[UC-DECLARE] edge: the proposal drawing keeps the space after a key`.
+- [contracts-18] Retire counts the consumers it lists, or claims no count when the uses could not be read: invariants `[UC-CONTRACT] edge: Retire refuses with VersionInUse`.
+- [contracts-20] The dependency filter counts add up to the dependencies: invariants `[UC-CONTRACT] edge: the dependency filter counts add up`.
+- [contracts-23] The impact drawing keeps its labels inside the card, with no raw JSON path: audit `[UC-CHECK-CHANGE] edge: the impact drawing keeps its labels inside and readable`.
+- [contracts-24] Every consumer chip names its cluster and service: audit `[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service`.
+- [contracts-26] The jump field suggests on an empty focus: audit `[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus`.
+- [contracts-30] Each infrastructure claim names the digest it is pinned to and its phase: invariants `[UC-CONTRACT] happy: each infrastructure claim is pinned by digest`.
+- [contracts-31] The contract page and the service page agree on what is observed: invariants `[UC-CONTRACT] edge: the contract page and the service page agree`.
+- [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
+- [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
+- [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [build-20] Review and publish names the registry it signs to, What Pacto writes and the History: invariants `[UC-BUILD-WRITE] happy: Review and publish says where it signs to`.
+- [build-24] An empty owner on a first publish is refused at the Owner field with OwnerRequired, as its hint says; the offering then publishes by digest: invariants `[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest`.
+- [build-33] An engine that fails to load on Build says so with Try again: audit `[UC-BUILD-WRITE] edge: an engine that fails to load on Build`.
+- [delivery-06] A raise the plan refuses names the level in words and its Ask is disabled: audit `[UC-AUTONOMY] edge: a raise the plan refuses names the level in words`.
+- [delivery-07] A change waiting in Needs you never shows as shipped: in History it reads "not finished yet": invariants `[UC-FEED] edge: a change waiting in Needs you is never shown as shipped`.
+- [delivery-08] The History environment filter keeps that environment's rows over every page: invariants `[UC-FEED] edge: the History environment filter keeps the rows`.
+- [delivery-09] The History pager range equals the rows on the page and counts changes: invariants `[UC-FEED] edge: the History pager range equals the rows on the page`.
+- [delivery-11] A waiting chip previews its impact, readiness and what it waits for: invariants `[UC-FEED] happy: a waiting chip previews its impact`.
+- [delivery-12] The approve dialog names its impact, consumers and signer: audit `[UC-APPROVE] happy: the approve dialog names the change`.
+- [delivery-14] A ladder chip names its state, the question stays in its preview: audit `[UC-FEED] edge: a ladder chip names its state`.
+- [delivery-18] Delivery names its ladder rule in words: invariants `[UC-FEED] edge: Delivery names its ladder rule in words`.
+- [delivery-19] The Showing scope chosen on Now stays on History and Published: invariants `[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs`.
+- [delivery-20] The sidebar's Delivery badge equals the page's "N need you": audit `[UC-PROMOTE] edge: the sidebar badge equals the changes that need you`.
+- [delivery-26, delivery-28] Published versions and the Audit log name real versions, never synthetic references: audit `[UC-PUBLISH] edge: published versions are real versions, never synthetic refs`.
+- [contracts-16, contracts-17] Deprecate service and Delete claim open their dialog with its confirm button, and the second service page (orders-service) lists its recent CI gate records and a target matched by exact digest: audit `[UC-SERVICE-LIFECYCLE] edge: ... opens a dialog with its confirm button`.
+- [delivery-22] The delivery Code dialog names ladder.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
+- [metrics-01] The command palette lists actions on an empty query and Enter runs a typed command (settings): audit `[UC-SEARCH] happy: the palette lists commands and Enter runs them`.
+- [home-02] j and k walk the queue with an "n of N" status line: audit `[UC-HOME] happy: j and k walk the queue`.
+- [home-05] Full screen hides the sidebar and Escape leaves it: audit `[UC-HOME] happy: Full screen hides the sidebar`.
+- [home-06] A domain picked from search filters the map: audit `[UC-HOME] edge: a domain from search filters the map`.
+- [catalog-38] Each Agent prompt on Home names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
+- [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
+- [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
+- [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.
+- [metrics-05] The Agents panel's hosted context link answers, offline too: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page`.
+- [home-14] The map groups services without a domain in one group: invariants `[UC-MAP] edge: the map groups services without a domain in one group`.
+- [asym home*] Waiting for you lists the repositories with a contract but no CI run under Review and links to Connect them: crawl asymmetry on the Home routes.
+- [asym home*, me] Waiting for you ends with Use an offering in one of your services, and the map's level buttons and canvas redraw in place: crawl asymmetry on the Home routes.
+- [catalog-13, catalog-18] Retire offering opens a confirm with a Retire button: audit `[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire`.
+- [catalog-11] An offering's revisions are in version and publish order: invariants `[UC-OFFER-AUTHOR] edge: an offering's revisions are in version and date order`.
+- [metrics-11] The coverage chart draws the records its tiles read: invariants `[UC-METRICS] edge: the coverage chart is not empty while its tiles show the series`.
+- [catalog-19] The inferred golden path the list shows opens its own page: audit `[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page`.
+- [frontend-08] Accepting a golden path from the list opens the one accept flow with the template picked: offerings `[UC-GP-ACCEPT] happy: accepting from the list opens the one accept flow with the template picked, then its owner and review`.
+- [metrics-13] The Showing filter sits in the Metrics header row: audit `[UC-METRICS] edge: the Showing filter sits in the page header row`.
+- [metrics-10] A deep link to Metrics opens on the scope a click opens: audit `[UC-METRICS] edge: a deep link and a click give the same default scope`.
+- [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.
+- [catalog-16, catalog-17] Publishing from a golden path declares the service and its Download zip downloads: audit `[UC-GP-CREATE] happy: publish from the golden path, then the zip downloads and the result survives a reload`.
+- [catalog-14] Accepting an inferred offering walks the create flow to Publish: audit `[UC-OFFER-ACCEPT] happy: Accept walks the create flow to Publish`.
+- [catalog-01] Every step of a request leads to the next, to its end: audit `[UC-OFFER-REQUEST] happy: every step of a request leads to the next, to its end`.
+- [catalog-21] An endpoint outside the allowed hosts is refused at its field with HostNotAllowed: audit `[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code`.
+- [catalog-28] The sidebar's Data sources count and the page's count one unit, kinds connected of every kind: audit `[UC-CONNECT-SOURCE] edge: the source inspectors read as sentences and count one unit`.
+- [catalog-07] Every offering card can be requested or reviewed: audit `[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed`.
+- [metrics-12] The publish-to-promotion chart has an hours axis: audit `[UC-METRICS] edge: the publish-to-promotion chart has an axis`.
+- [metrics-15] The table view covers every change the chart counts: invariants `[UC-METRICS] edge: the table view covers every change the chart counts`.
+- [home-03] The approve dialog is titled in words, never by a raw id (approve:<id>): the copy lint (`lint:raw-title`) on every route and dialog, and audit `[UC-APPROVE] happy: the approve dialog names the change`.
+- [catalog-31] Approving a found cluster (ap-dev) signs the join as you and ends at Joined: audit `[UC-ADD-CLUSTER] happy: approving a found cluster ends joined`.
+- [catalog-20] Connecting Argo CD reaches an enabled Publish: audit `[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish`.
+- [home-22, delivery-21, metrics-17] Each team that owns a service today has one name in the demo (payments-service 2.1.3 and fraud-service 1.0.2 declare payments), but orders-service's one explicit OWNER_CONFLICT between commerce-team and team/commerce, which Home's teams view explains by naming both owners: audit `[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains`.

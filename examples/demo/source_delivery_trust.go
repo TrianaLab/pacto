@@ -95,7 +95,7 @@ func (d *demoDelivery) raiseTrust(s *delivery.StageObject, at string) {
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: s.Metadata.Namespace, Name: delivery.TrustOperationName(s.Metadata.Name, *v.Identity),
 		UID: "op-trust-" + s.Metadata.Name, CreationTimestamp: at}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, at, delivery.PhaseHeld, p.Question
+	o.Status.Plan, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, at, at, delivery.PhaseHeld, p.Question
 	d.ops = append(d.ops, o)
 }
 

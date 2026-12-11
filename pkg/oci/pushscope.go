@@ -40,6 +40,13 @@ const (
 	// PlacementsRepository holds the signed placements, one <placement>-<n>
 	// tag each, written through the block kernel; the promoter reads them.
 	PlacementsRepository = "pacto-placements"
+	// CatalogsRepository holds the signed catalogs the installation
+	// imports, one <catalog>-<n> tag each, written through the block
+	// kernel; the kernel's catalog listing reads them beside the trust list.
+	CatalogsRepository = "pacto-catalogs"
+	// AuditIndexRepository holds the signed checkpoints of the dashboard's
+	// Audit log index. Only the dashboard writes it, with a key of its own.
+	AuditIndexRepository = "pacto-audit-index"
 	// DraftsRepository holds the pending agent drafts, unsigned, one
 	// draft-<id> tag each and a draft-<id>.closed tag once a person
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that

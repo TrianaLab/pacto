@@ -23,7 +23,7 @@ queries, so an agent and a person asking the same question get the same answer.
 | Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge`, `pacto_fleet_entities` with `gap` | `pacto fleet attention --category knowledge`, `pacto fleet entities --gap no-summary` | The Overview's Contract completeness band |
 | Which teams own services nobody can read? | `pacto_fleet_entities` with `gap=unknown` (each row names its owner), and `ownership=unknown` for those with no owner claim | `pacto fleet entities --gap unknown`, `pacto fleet entities --ownership unknown` | Services, filtered by Owner unknown |
 | Where are the biggest operational risks? | `pacto_fleet_attention` (most severe first), `pacto_fleet_entities` with `sort=health` | `pacto fleet attention`, `pacto fleet entities --sort health` | Overview, Needs attention list |
-| What waits on me? | `pacto_delivery_inbox` (with `--delivery`) | `pacto delivery inbox` | Delivery, Inbox |
+| What waits on me? | `pacto_delivery_inbox` (with `--delivery`) | `pacto delivery inbox` | Delivery, Needs you |
 | Which environments run which version? | `pacto_delivery_environments` (with `--delivery`) | `pacto delivery environments` | Delivery, Stages |
 | Which publishers may ship this service? | `pacto_delivery_trust` with `service` (with `--delivery`) | `pacto delivery trust <service>` | Delivery, Published |
 | Who am I to delivery? | `pacto_delivery_caller` (with `--delivery`) | `pacto delivery caller` | `GET /api/delivery/caller` |

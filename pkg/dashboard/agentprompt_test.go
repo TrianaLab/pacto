@@ -3,7 +3,10 @@ package dashboard
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -30,4 +33,14 @@ func TestAgentPromptRoute(t *testing.T) {
 	}
 	expectStatus(t, base+"/api/agent-prompt?name=fix_all_in_scope&scope=owner", http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/agent-prompt?name=deploy", http.StatusUnprocessableEntity)
+}
+
+// TestAgentToolsRoute: the Agents panel reads the tools this version
+// registers from the server, the list an agent-access grant binds to.
+func TestAgentToolsRoute(t *testing.T) {
+	var answer AgentToolsAnswer
+	getJSON(t, mapServer(t, Options{})+"/api/agent-tools", http.StatusOK, &answer)
+	if !slices.Equal(answer.Tools, block.AgentTools()) || len(answer.Tools) == 0 {
+		t.Fatalf("tools = %v", answer.Tools)
+	}
 }

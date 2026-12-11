@@ -419,7 +419,7 @@ func TestProductConsumerStaleTargets(t *testing.T) {
 	snap := &fleet.FleetSnapshot{GeneratedAt: evidenceNow, Targets: map[fleet.TargetKey]*fleet.TargetRecord{
 		"fresh": {EvidenceAt: ago(time.Hour)}, "old": {EvidenceAt: ago(72 * time.Hour)}, "untimed": {}, "marked": {EvidenceAt: ago(time.Hour), Stale: true},
 	}}
-	p := productConsumer(snap, &Result{}, AffectedConsumer{Service: "web", Targets: []string{"fresh", "old", "untimed", "marked", "gone"}})
+	p := productConsumer(snap, &Result{}, AffectedConsumer{Service: "web", Targets: []string{"fresh", "old", "untimed", "marked", "gone"}}, nil)
 	if !reflect.DeepEqual(p.StaleTargets, []string{"old", "untimed", "marked", "gone"}) || len(p.Targets) != 5 {
 		t.Errorf("stale targets = %v", p.StaleTargets)
 	}

@@ -1,0 +1,156 @@
+package dashboard
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+)
+
+// The gate types a gate block of the platform map shows as that no Stage
+// field sets: a policy bundle, a change window, an external verdict and the
+// runtime match.
+const (
+	GateTypePolicy   = "policy"
+	GateTypeWindow   = "window"
+	GateTypeExternal = "external"
+	GateTypeRuntime  = "runtime"
+)
+
+// mapGateOrder is gateTypeOrder with the types only a gate block sets.
+var mapGateOrder = append(slices.Clone(gateTypeOrder), GateTypePolicy, GateTypeWindow, GateTypeExternal, GateTypeRuntime)
+
+// gateBlockTypes are the segment gate type of each gate block type
+// (policy.schema.json); a type missing here shows as itself.
+var gateBlockTypes = map[string]string{"approval": GateTypePerson, "vulnerability": GateTypeVuln, "progressive": GateTypeWaves}
+
+// mapGates is the newest published platform map and the values of each gate
+// block (kind policy) by name, as the viewer may see them; ok is false when
+// either could not be read, so no step names a gate block.
+func (s *Server) mapGates(ctx context.Context) (m *block.PlatformMap, gates map[string]map[string]any, ok bool) {
+	k := s.opts.Blocks
+	if k == nil {
+		return nil, nil, false
+	}
+	scope, err := s.blockScope(ctx)
+	if err != nil {
+		return nil, nil, false
+	}
+	ladders, err := k.List(ctx, block.ListQuery{Kind: block.KindLadder, Visible: scope, Limit: 10})
+	if err != nil {
+		return nil, nil, false
+	}
+	// ponytail: one page of gate blocks (the kernel's most); a gate block past it shows by its name as its type
+	policies, err := k.List(ctx, block.ListQuery{Kind: block.KindPolicy, Visible: scope, Limit: 100})
+	if err != nil {
+		return nil, nil, false
+	}
+	gates = map[string]map[string]any{}
+	for _, b := range policies.Blocks {
+		if _, seen := gates[b.Name]; !seen {
+			gates[b.Name] = b.Values()
+		}
+	}
+	for _, b := range ladders.Blocks {
+		if b.Name == "platform-map" {
+			pm, err := block.ParsePlatformMap(b.Values())
+			if err != nil {
+				return nil, nil, false
+			}
+			return &pm, gates, true
+		}
+	}
+	return nil, gates, true // no platform map is published: no step names a gate block
+}
+
+// namedGates names on ladders the gate blocks the published platform map
+// lists (withMapGates) and reports whether the map and its gate blocks were
+// read.
+func (s *Server) namedGates(ctx context.Context, ladders []DeliveryLadder) bool {
+	m, gates, ok := s.mapGates(ctx)
+	if ok {
+		withMapGates(ladders, m, gates)
+	}
+	return ok
+}
+
+// withMapGates names, on each step of ladders, the gate blocks the platform
+// map m lists for the ladder of the same path: a gate the Stages already run
+// takes the block's name, and a block no Stage runs is added, said so. A
+// gate with no Block is a Stage's own (its delivery declaration sets it).
+func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[string]map[string]any) {
+	if m == nil {
+		return
+	}
+	for i := range ladders {
+		l := &ladders[i]
+		j := slices.IndexFunc(m.Ladders, func(x block.MapLadder) bool { return slices.Equal(x.Path, l.Stations) })
+		if j < 0 {
+			continue
+		}
+		for k := range l.Segments {
+			seg := &l.Segments[k]
+			for _, name := range m.Ladders[j].Gates[seg.From+">"+seg.To] {
+				nameGate(seg, name, gates[name])
+			}
+			slices.SortStableFunc(seg.Gates, func(a, b SegmentGate) int {
+				return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
+			})
+		}
+	}
+}
+
+// nameGate gives seg's gate of the type of the gate block name (values, nil
+// when the block was not read: its name is then its type) the block's name,
+// or adds the gate when no Stage on seg runs it. A block of a type no gate
+// shows is skipped.
+func nameGate(seg *LadderSegment, name string, values map[string]any) {
+	t, _ := values["type"].(string)
+	t = cmp.Or(t, name)
+	t = cmp.Or(gateBlockTypes[t], t)
+	if !slices.Contains(mapGateOrder, t) {
+		return
+	}
+	if i := slices.IndexFunc(seg.Gates, func(g SegmentGate) bool { return g.Type == t }); i >= 0 {
+		if seg.Gates[i].Block == "" {
+			seg.Gates[i].Block = name
+			if t == GateTypeWaves && values != nil {
+				seg.Gates[i].Rule = wavesRule(values) + "; " + seg.Gates[i].Rule
+			}
+		}
+		return
+	}
+	rule := "Set by the gate block " + name
+	if t == GateTypeWaves && values != nil {
+		rule = wavesRule(values)
+	}
+	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name})
+}
+
+// wavesRule is a progressive gate block's rule in words: its waves, the
+// cumulative sizes of each but the last, the wait between them and the error
+// budget that must remain.
+func wavesRule(v map[string]any) string {
+	n, _ := v["waves"].(float64)
+	if i, ok := v["waves"].(int); ok {
+		n = float64(i)
+	}
+	rule := fmt.Sprintf("Moves in %d waves", int(n))
+	if sizes, _ := v["sizes"].([]any); len(sizes) > 0 {
+		words := make([]string, 0, len(sizes)+1)
+		for _, s := range sizes {
+			words = append(words, fmt.Sprint(s))
+		}
+		rule += " of " + strings.Join(append(words, "100%"), ", ")
+	}
+	if w, _ := v["wait"].(string); w != "" {
+		rule += ", waiting " + w + " between waves"
+	}
+	if b, ok := v["budget"]; ok {
+		rule += fmt.Sprintf(", holding while less than %v%% of the error budget remains", b)
+	}
+	return rule
+}

@@ -17,553 +17,358 @@
   ],
   "e2e": [
     {
-      "leg": "layout",
+      "leg": "rest",
       "shard": 1,
-      "of": 6
+      "of": 2
     },
     {
-      "leg": "layout",
+      "leg": "rest",
       "shard": 2,
-      "of": 6
+      "of": 2
     },
     {
-      "leg": "layout",
+      "leg": "scale",
+      "shard": 1,
+      "of": 4
+    },
+    {
+      "leg": "scale",
+      "shard": 2,
+      "of": 4
+    },
+    {
+      "leg": "scale",
       "shard": 3,
-      "of": 6
+      "of": 4
     },
     {
-      "leg": "layout",
+      "leg": "scale",
       "shard": 4,
-      "of": 6
-    },
-    {
-      "leg": "layout",
-      "shard": 5,
-      "of": 6
-    },
-    {
-      "leg": "layout",
-      "shard": 6,
-      "of": 6
-    },
-    {
-      "leg": "rest",
-      "shard": 1,
-      "of": 3
-    },
-    {
-      "leg": "rest",
-      "shard": 2,
-      "of": 3
-    },
-    {
-      "leg": "rest",
-      "shard": 3,
-      "of": 3
+      "of": 4
     }
   ],
   "routes": {
-    "delivery": {
+    "": {
       "views": [
-        "DeliveryInboxView"
+        "home"
       ],
       "specs": []
     },
-    "delivery/autonomy": {
+    "adapters": {
       "views": [
-        "DeliveryAutonomyView"
+        "offerings"
+      ],
+      "specs": []
+    },
+    "audit": {
+      "views": [
+        "ops"
       ],
       "specs": [
-        "e2e/delivery.spec.ts",
-        "e2e/demo-delivery.spec.ts"
+        "e2e/audit-evidence.spec.ts"
       ]
     },
-    "delivery/changes": {
+    "build": {
       "views": [
-        "DeliveryChangeView"
+        "arrives"
       ],
       "specs": [
-        "e2e/adoption.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/multi-cluster.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/provisioning.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
-    "delivery/environments": {
+    "changes": {
       "views": [
-        "DeliveryEnvironmentsView"
+        "changes"
+      ],
+      "specs": []
+    },
+    "clusters": {
+      "views": [
+        "entity"
       ],
       "specs": [
-        "e2e/adoption.spec.ts",
-        "e2e/delivery-environments-ladder.spec.ts",
-        "e2e/delivery-values.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-adoption.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/narration.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
-    "delivery/history": {
+    "delivery": {
       "views": [
-        "DeliveryHistoryView"
-      ],
-      "specs": [
-        "e2e/act-from-investigation.spec.ts",
-        "e2e/changes.spec.ts",
-        "e2e/delivery-lifecycle.spec.ts",
-        "e2e/delivery-values.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/multi-cluster.spec.ts"
-      ]
-    },
-    "delivery/inbox": {
-      "views": [
-        "DeliveryInboxView"
+        "delivery"
       ],
       "specs": [
         "e2e/csp.spec.ts",
-        "e2e/delivery-environments-ladder.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/publisher-trust.spec.ts"
+        "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/offline-export.spec.ts",
+        "e2e/webkit.spec.ts"
       ]
     },
-    "delivery/publish": {
+    "domains": {
       "views": [
-        "DeliveryPublishView"
+        "entity"
       ],
       "specs": [
-        "e2e/delivery-lifecycle.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/provisioning.spec.ts",
-        "e2e/publisher-trust.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
-    "diff": {
+    "externals": {
       "views": [
-        "DiffView"
+        "entity"
       ],
       "specs": [
-        "e2e/demo.spec.ts",
-        "e2e/headings.spec.ts"
+        "e2e/drill.spec.ts",
+        "e2e/iso3d.spec.ts"
       ]
+    },
+    "externals/*/changes": {
+      "views": [
+        "changes"
+      ],
+      "specs": []
+    },
+    "feed": {
+      "views": [
+        "home"
+      ],
+      "specs": []
     },
     "fleet": {
       "views": [
-        "FleetOverview"
-      ],
-      "specs": [
-        "e2e/adoption.spec.ts",
-        "e2e/axe.spec.ts",
-        "e2e/data-sources.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-adoption.spec.ts",
-        "e2e/demo-delivery.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/entity-figures.spec.ts",
-        "e2e/externals.spec.ts",
-        "e2e/first-value.spec.ts",
-        "e2e/fleet-ia.spec.ts",
-        "e2e/fleet-map.spec.ts",
-        "e2e/golden-paths.spec.ts",
-        "e2e/graph-state.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/impact-figure.spec.ts",
-        "e2e/inferred-services.spec.ts",
-        "e2e/inventory-acceptance.spec.ts",
-        "e2e/managed-resources.spec.ts",
-        "e2e/minimal-contract.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/offerings.spec.ts",
-        "e2e/org-health.spec.ts",
-        "e2e/page-toc.spec.ts",
-        "e2e/product-pages.spec.ts",
-        "e2e/product-scale.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/viz-acceptance.spec.ts",
-        "e2e/watched-namespaces.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/attention": {
-      "views": [
-        "FleetOverview"
-      ],
-      "specs": [
-        "e2e/axe.spec.ts",
-        "e2e/claim.spec.ts",
-        "e2e/declare.spec.ts",
-        "e2e/fleet-map.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/inferred-contracts.spec.ts",
-        "e2e/inferred-services.spec.ts",
-        "e2e/member-links.spec.ts",
-        "e2e/offering-publisher.spec.ts",
-        "e2e/owners.spec.ts",
-        "e2e/product-pages.spec.ts",
-        "e2e/product-scale.spec.ts",
-        "e2e/resources.spec.ts",
-        "e2e/swr.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/changes": {
-      "views": [
-        "ChangeAnalysisView"
-      ],
-      "specs": [
-        "e2e/accept.spec.ts",
-        "e2e/act-from-investigation.spec.ts",
-        "e2e/axe.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/externals.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/impact-events.spec.ts",
-        "e2e/impact-figure.spec.ts",
-        "e2e/inferred-record.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/multi-cluster.spec.ts",
-        "e2e/offerings.spec.ts",
-        "e2e/product-scale.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/viz-acceptance.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/domains": {
-      "views": [
-        "FleetDomainsView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/org-health.spec.ts"
-      ]
-    },
-    "fleet/environments": {
-      "views": [
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/environments.spec.ts"
-      ]
-    },
-    "fleet/externals": {
-      "views": [
-        "FleetExternalsView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/claim.spec.ts",
-        "e2e/externals-recognized.spec.ts",
-        "e2e/externals.spec.ts",
-        "e2e/folder-externals.spec.ts",
-        "e2e/inferred-contracts.spec.ts",
-        "e2e/managed-resources.spec.ts"
-      ]
-    },
-    "fleet/golden-paths": {
-      "views": [
-        "FleetGoldenPathsView"
-      ],
-      "specs": [
-        "e2e/declare.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/golden-paths.spec.ts",
-        "e2e/offering-publisher.spec.ts"
-      ]
-    },
-    "fleet/graph": {
-      "views": [
-        "GraphView"
-      ],
-      "specs": [
-        "e2e/axe.spec.ts",
-        "e2e/cluster-identity.spec.ts",
-        "e2e/csp.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/externals-recognized.spec.ts",
-        "e2e/externals.spec.ts",
-        "e2e/fleet-map-scale.spec.ts",
-        "e2e/fleet-map.spec.ts",
-        "e2e/graph-state.spec.ts",
-        "e2e/graph-visual.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/keyboard.spec.ts",
-        "e2e/managed-resources.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/product-scale.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/impact": {
-      "views": [
-        "ChangeAnalysisView"
+        "home"
       ],
       "specs": []
     },
-    "fleet/offerings": {
+    "glossary": {
       "views": [
-        "FleetOfferingsView",
-        "FleetEntityView"
+        "arrives"
       ],
-      "specs": [
-        "e2e/demo.spec.ts",
-        "e2e/inferred-edges.spec.ts",
-        "e2e/inferred-offerings.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/offering-publisher.spec.ts",
-        "e2e/offering-targets.spec.ts",
-        "e2e/offerings-imported.spec.ts",
-        "e2e/offerings.spec.ts"
-      ]
+      "specs": []
     },
-    "fleet/owners": {
+    "golden-paths": {
       "views": [
-        "FleetOwnersView",
-        "FleetEntityView"
+        "offerings"
       ],
       "specs": [
-        "e2e/changes.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/inventory-acceptance.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/owners.spec.ts",
-        "e2e/product-pages.spec.ts",
-        "e2e/swr.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/viz-acceptance.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/repositories": {
-      "views": [
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/product-scale.spec.ts",
-        "e2e/repositories.spec.ts"
-      ]
-    },
-    "fleet/revisions": {
-      "views": [
-        "FleetEntityListView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/act-from-investigation.spec.ts",
-        "e2e/changes.spec.ts",
-        "e2e/contract-behind.spec.ts",
-        "e2e/declaration.spec.ts",
-        "e2e/delivery-lifecycle.spec.ts",
-        "e2e/entity-figures.spec.ts",
-        "e2e/extension-evidence.spec.ts",
-        "e2e/folder-discovery.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/inferred-record.spec.ts",
-        "e2e/inventory-acceptance.spec.ts",
-        "e2e/minimal-contract.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/page-toc.spec.ts",
-        "e2e/publisher-trust.spec.ts",
-        "e2e/service-environments.spec.ts",
-        "e2e/swr.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/viz-acceptance.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/services": {
-      "views": [
-        "FleetServicesView",
-        "RepositoryLensView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/adoption.spec.ts",
-        "e2e/attested-owner.spec.ts",
-        "e2e/axe.spec.ts",
-        "e2e/changes.spec.ts",
-        "e2e/contributions.spec.ts",
-        "e2e/create-service.spec.ts",
-        "e2e/declare.spec.ts",
-        "e2e/delivery-lifecycle.spec.ts",
-        "e2e/delivery.spec.ts",
-        "e2e/demo-adoption.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/folder-externals.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/impact-events.spec.ts",
-        "e2e/inferred-edges.spec.ts",
-        "e2e/inferred-handover.spec.ts",
-        "e2e/inferred-record.spec.ts",
-        "e2e/inferred-services.spec.ts",
-        "e2e/inventory-acceptance.spec.ts",
-        "e2e/linked-workload.spec.ts",
-        "e2e/minimal-contract.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/multi-cluster.spec.ts",
-        "e2e/offering-publisher.spec.ts",
-        "e2e/offerings.spec.ts",
-        "e2e/owners.spec.ts",
-        "e2e/place.spec.ts",
-        "e2e/product-pages.spec.ts",
-        "e2e/product-scale.spec.ts",
-        "e2e/provisioning.spec.ts",
-        "e2e/references.spec.ts",
-        "e2e/repositories.spec.ts",
-        "e2e/resources.spec.ts",
-        "e2e/service-context.spec.ts",
-        "e2e/service-environments.spec.ts",
-        "e2e/suggest.spec.ts",
-        "e2e/swr.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/viz-acceptance.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/sources": {
-      "views": [
-        "FleetSourcesView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/axe.spec.ts",
-        "e2e/cluster-candidates.spec.ts",
-        "e2e/cluster-join.spec.ts",
-        "e2e/contributions.spec.ts",
-        "e2e/data-sources.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/detected-cluster.spec.ts",
-        "e2e/environments.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/managed-resources.spec.ts",
-        "e2e/member-links.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/multi-cluster.spec.ts",
-        "e2e/narration.spec.ts",
-        "e2e/product-pages.spec.ts",
-        "e2e/repositories.spec.ts",
-        "e2e/typography.spec.ts",
-        "e2e/workspace-geometry.spec.ts"
-      ]
-    },
-    "fleet/targets": {
-      "views": [
-        "FleetEntityListView",
-        "FleetEntityView"
-      ],
-      "specs": [
-        "e2e/act-from-investigation.spec.ts",
-        "e2e/cluster-identity.spec.ts",
-        "e2e/contributions.spec.ts",
-        "e2e/delivery-lifecycle.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/linked-workload.spec.ts",
-        "e2e/mobile.spec.ts",
-        "e2e/multi-cluster.spec.ts",
-        "e2e/typography.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
     "graph": {
       "views": [
-        "GraphPageView"
+        "home"
       ],
       "specs": [
-        "e2e/contract-graph-external.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/headings.spec.ts"
+        "e2e/csp.spec.ts",
+        "e2e/stress.spec.ts"
       ]
     },
-    "impact": {
+    "interfaces": {
       "views": [
-        "ChangeAnalysisView"
+        "offerings"
+      ],
+      "specs": []
+    },
+    "me": {
+      "views": [
+        "home"
       ],
       "specs": []
     },
     "metrics": {
       "views": [
-        "FleetMetricsView"
+        "ops"
+      ],
+      "specs": []
+    },
+    "offerings": {
+      "views": [
+        "offerings"
       ],
       "specs": [
-        "e2e/demo-metrics.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/typography.spec.ts"
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "owners": {
       "views": [
-        "OwnersView",
-        "OwnerDetailView",
-        "LegacyEntityRedirect"
+        "entity"
       ],
       "specs": [
-        "e2e/demo.spec.ts",
-        "e2e/headings.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
-    "readiness": {
+    "people": {
       "views": [
-        "ReadinessView"
+        "entity"
       ],
       "specs": [
-        "e2e/demo.spec.ts",
-        "e2e/headings.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
     "repositories": {
       "views": [
-        "FleetEntityView"
+        "arrives"
       ],
       "specs": [
-        "e2e/repositories.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
     "services": {
       "views": [
-        "ServiceListView",
-        "ServiceDetailView",
-        "DiffView",
-        "LegacyEntityRedirect"
+        "entity"
       ],
       "specs": [
-        "e2e/delivery.spec.ts",
-        "e2e/demo.spec.ts",
-        "e2e/headings.spec.ts",
-        "e2e/typography.spec.ts"
+        "e2e/csp.spec.ts",
+        "e2e/iso3d.spec.ts",
+        "e2e/offline-export.spec.ts",
+        "e2e/service-security.spec.ts",
+        "e2e/story.spec.ts",
+        "e2e/stress.spec.ts",
+        "e2e/webkit.spec.ts"
+      ]
+    },
+    "services/*/changes": {
+      "views": [
+        "changes"
+      ],
+      "specs": [
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "settings": {
       "views": [
-        "SettingsView"
-      ],
-      "specs": []
-    },
-    "traces": {
-      "views": [
-        "FleetOverview"
+        "arrives"
       ],
       "specs": [
-        "e2e/delivery.spec.ts"
+        "e2e/settings-vulnerabilities.spec.ts"
       ]
+    },
+    "sources": {
+      "views": [
+        "ops"
+      ],
+      "specs": [
+        "e2e/iso3d.spec.ts",
+        "e2e/sources-evidence.spec.ts"
+      ]
+    },
+    "stages": {
+      "views": [
+        "delivery"
+      ],
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
+    },
+    "targets": {
+      "views": [
+        "entity"
+      ],
+      "specs": [
+        "e2e/iso3d.spec.ts"
+      ]
+    },
+    "vulnerabilities": {
+      "views": [
+        "arrives"
+      ],
+      "specs": [
+        "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/iso3d.spec.ts",
+        "e2e/vulnerabilities.spec.ts"
+      ]
+    },
+    "welcome": {
+      "views": [
+        "arrives"
+      ],
+      "specs": []
     }
   },
   "anyRoute": [
-    "e2e/layout-matrix.spec.ts",
-    "e2e/mermaid.spec.ts",
-    "e2e/metrics.spec.ts",
-    "e2e/novice-journeys.spec.ts",
-    "e2e/producers.spec.ts",
-    "e2e/proposed-ranges.spec.ts",
-    "e2e/responsive.spec.ts",
-    "e2e/settings.spec.ts",
-    "e2e/webkit.spec.ts"
-  ]
+    "e2e/rich-fleet.spec.ts",
+    "e2e/story-timing.spec.ts"
+  ],
+  "journeys": {
+    "arrives": [
+      "UC-AGENT",
+      "UC-BUILD-WRITE",
+      "UC-ENVIRONMENTS",
+      "UC-EXPLAIN-CAUSE",
+      "UC-GLOSSARY",
+      "UC-INSTALL",
+      "UC-OFFER-AUTHOR",
+      "UC-REPO-BADGE",
+      "UC-SECURITY-LENS",
+      "UC-SETTINGS",
+      "UC-SHARE-CATALOG",
+      "UC-WELCOME"
+    ],
+    "changes": [
+      "UC-CHECK-CHANGE",
+      "UC-EXTERNAL",
+      "UC-FEED",
+      "UC-SEARCH-SUGGEST"
+    ],
+    "delivery": [
+      "UC-AGENT",
+      "UC-APPROVE",
+      "UC-AUTONOMY",
+      "UC-BREAK-GLASS",
+      "UC-FEED",
+      "UC-GITOPS-GATE",
+      "UC-PROMOTE",
+      "UC-PUBLISH",
+      "UC-REFUSALS"
+    ],
+    "entity": [
+      "UC-ADD-CLUSTER",
+      "UC-AGENT",
+      "UC-ASK-OWNER",
+      "UC-AUTHOR",
+      "UC-CONTRACT",
+      "UC-DAY2-OP",
+      "UC-DECLARE",
+      "UC-EVIDENCE",
+      "UC-EXPLAIN-CAUSE",
+      "UC-EXTERNAL",
+      "UC-OWNERS",
+      "UC-RUNTIME",
+      "UC-SEARCH-SUGGEST",
+      "UC-SERVICE",
+      "UC-SERVICE-LIFECYCLE",
+      "UC-UNDO",
+      "UC-VERSION-HISTORY"
+    ],
+    "home": [
+      "UC-AGENT",
+      "UC-ASK-OWNER",
+      "UC-EXPLAIN-CAUSE",
+      "UC-FEED",
+      "UC-HOME",
+      "UC-LEGACY-READS",
+      "UC-LIVE",
+      "UC-MAP",
+      "UC-SEARCH",
+      "UC-SEARCH-SUGGEST",
+      "UC-SECURITY-LENS"
+    ],
+    "offerings": [
+      "UC-AGENT",
+      "UC-BACKSTAGE",
+      "UC-EXPLAIN-CAUSE",
+      "UC-GP-ACCEPT",
+      "UC-GP-CREATE",
+      "UC-INTERFACES",
+      "UC-OFFER-ACCEPT",
+      "UC-OFFER-REQUEST",
+      "UC-SEARCH-SUGGEST"
+    ],
+    "ops": [
+      "UC-ADD-CLUSTER",
+      "UC-AUDIT",
+      "UC-CONNECT-SOURCE",
+      "UC-EVIDENCE",
+      "UC-INSTALL",
+      "UC-METRICS"
+    ]
+  }
 }

@@ -99,7 +99,7 @@ func TestOwnerTransferIsNotConflict(t *testing.T) {
 func TestOwnerConflictTargetsDisagree(t *testing.T) {
 	q := transferFleet(t, handover, []transferTarget{{scope: "eu", version: "1.0.0", exact: true}, {scope: "us", version: "2.0.0", exact: true}})
 	m := ownerConflictMessages(q)
-	if len(m) != 1 || m[0] != "targets of shop run revisions that declare different owners" {
+	if len(m) != 1 || m[0] != "targets of shop run revisions that declare different owners: team-a and team-b" {
 		t.Errorf("conflicts = %q", m)
 	}
 }
@@ -107,7 +107,7 @@ func TestOwnerConflictTargetsDisagree(t *testing.T) {
 func TestOwnerConflictInferredLinkSaysInferred(t *testing.T) {
 	q := transferFleet(t, handover, []transferTarget{{scope: "eu", version: "1.0.0"}, {scope: "us", version: "2.0.0", exact: true}})
 	m := ownerConflictMessages(q)
-	if len(m) != 1 || m[0] != "targets of shop are linked by tag (inferred) to revisions that declare different owners" {
+	if len(m) != 1 || m[0] != "targets of shop are linked by tag (inferred) to revisions that declare different owners: team-a and team-b" {
 		t.Errorf("conflicts = %q", m)
 	}
 }
@@ -115,7 +115,7 @@ func TestOwnerConflictInferredLinkSaysInferred(t *testing.T) {
 func TestOwnerConflictSameVersion(t *testing.T) {
 	q := transferFleet(t, []transferRev{{version: "1.0.0", team: "team-a"}, {version: "2.0.0", team: "team-a"}, {version: "2.0.0", team: "team-b"}}, nil)
 	m := ownerConflictMessages(q)
-	if len(m) != 1 || m[0] != "two revisions of shop 2.0.0 declare different owners" {
+	if len(m) != 1 || m[0] != "two revisions of shop 2.0.0 declare different owners: team-a and team-b" {
 		t.Errorf("conflicts = %q", m)
 	}
 	if n, _ := q.ownershipState(q.snap.Services[NewServiceKey("shop")]); n != 2 {

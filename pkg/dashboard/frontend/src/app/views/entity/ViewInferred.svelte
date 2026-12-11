@@ -1,0 +1,80 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  // viewInferred: a service nobody declared. What Pacto saw on the left, what a contract would say on the
+  // right, then Declare this service (the fields a source proposes, picked one by one, then the one Declare dialog: the
+  // server's plan, signed as yourself or saved as a draft for its owner) and its drafts.
+  // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Fold from '../../kit/Fold.svelte';
+  import OpsGroup from './OpsGroup.svelte';
+  import SecSection from './SecSection.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
+  import DelMenu from '../../kit/DelMenu.svelte';
+  import type { DelItem } from '../../kit/del.ts';
+  import { detailHref, q } from '../../kit/kit.ts';
+  import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
+  import { ApiError } from '../../../lib/api.ts';
+  import { targetParts, type InferredModel } from '../../data/api/entity.ts';
+  let { m }: { m: InferredModel } = $props();
+
+  let loaded = $state<DraftRef | null>(null), editing = $state<DraftRef | null>(null);
+  const plan = $derived(m.declare?.plan);
+  const version = $derived(plan?.version || '0.1.0');
+  let accept = $state<Record<string, boolean>>({});
+  const on = (f: InferredModel['fields'][number]) => accept[f.path] ?? f.accepted;
+  const spec = $derived({
+    center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
+    lt: 'What Pacto saw', rt: 'What the contract would say',
+    left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
+    right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+  });
+  const n = $derived(spec.left.length);
+  // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
+  const draftsSum = $derived.by(() => {
+    const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = u.filter((d) => d.asker.class === 'agent').length;
+    const k = (x: number) => (x === 1 ? 'one' : String(x));
+    return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${k(u.length)}${ag === u.length ? ` from ${ag === 1 ? 'an agent' : 'agents'}` : ''}, unsigned` : ''}`;
+  });
+  // the Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
+  const dels = $derived.by<DelItem[]>(() => {
+    const d = m.declare?.drafts?.[0];
+    if (!q().get('drafts') || !d?.digest) return [];
+    const act = async () => {
+      const no = await withdrawDraft(m.key, plan?.intentDigest || d.digest!, { tag: d.tag, digest: d.digest! });
+      if (no) throw new ApiError(422, no.message || 'Pacto refused the withdrawal', no.code);
+      return `Withdrew ${d.tag}. ${m.name} stays inferred.`;
+    };
+    return [{ key: `withdraw:${d.tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${d.tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact', act }];
+  });
+  // Accept on a draft opens Declare with that draft (its own texts and requested ranges in the plan); Edit marks a draft
+  // that Declare's saved draft supersedes (#600 M13c2: a saved draft is immutable, so the change is a new draft and the
+  // edited one is withdrawn)
+  let dlg = $state<ReturnType<typeof Declare>>();
+  async function acceptDraft(d: DraftRef) { loaded = d; editing = null; await tick(); dlg?.open(); }
+  function editDraft(d: DraftRef) { editing = editing?.tag === d.tag ? null : d; loaded = null; }
+</script>
+
+<Crumb parts={[[m.name]]} />
+<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet actions()}<a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} />{/snippet}</PageHeader>
+<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
+<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded || !!editing}>
+  {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
+    <div class="actions"><Declare bind:this={dlg} serviceKey={m.key} name={m.name} kind="service" accept={m.fields.filter(on).map((f) => f.accept)} fromDraft={loaded} supersedes={editing} primary /></div>
+    {#if loaded}<p class="more">Declare accepts {loaded.tag}.</p>{:else if editing}<p class="more">Declare saves a new draft that supersedes {editing.tag}.</p>{/if}
+    {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
+    {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
+  {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
+</Fold>
+<Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
+  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
+  {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
+</Fold>
+<SecSection name={m.name} sbom={null} inferred />
+<AuditSection {...m.aud} ref="service/{m.name}" />
+<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
+<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />

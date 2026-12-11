@@ -1,0 +1,681 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, historyBucket, refusedOn, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { localStamp } from '../../kit/kit.ts';
+import DlvDecision from './DlvDecision.svelte';
+import ViewStage from './ViewStage.svelte';
+import { ui } from '../../ui.svelte.ts';
+import { api, type DeliveryOperation } from '../../../lib/api.ts';
+import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
+import DlvNow from './DlvNow.svelte';
+import EnvGrid from './EnvGrid.svelte';
+import DlvHistoryView from './DlvHistoryView.svelte';
+import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
+import type { Route } from '../../router.ts';
+
+const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2 });
+// Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
+const ENV = {
+  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', movingTotal: 3, hiddenClusters: 0,
+  ladders: [
+    { id: 'dev>staging>prod', name: 'dev → staging → prod', colour: 0, stations: ['dev', 'staging', 'prod'], provenance: 'declared', source: 'the installation ladder', services: 4,
+      segments: [{ from: 'dev', to: 'staging', stages: 2, gates: [gate('check', 'the contract check passes'), gate('impact', 'no consumer breaks', 'holding')] },
+        { from: 'staging', to: 'prod', stages: 2, gates: [gate('readiness', 'readiness 70 or more'), gate('person', 'one approver who is not the author', 'unknown')] }] },
+    { id: 'dev>data>prod', name: 'dev → data → prod', colour: 1, stations: ['dev', 'data', 'prod'], provenance: 'inferred', source: 'the upstream links of 2 Stages', services: 1,
+      segments: [{ from: 'dev', to: 'data', stages: 1, gates: [gate('soak', '2 h soak without rollback')] }, { from: 'data', to: 'prod', stages: 1, gates: [] }] },
+  ],
+  environments: [
+    { environment: 'dev', cluster: 'hub', namespace: 'pay-dev', service: 'payments-service', stage: 'pay-dev', verified: true },
+    { environment: 'prod', cluster: 'eu-prod', namespace: 'pay', service: 'payments-service', stage: 'pay-prod', verified: true },
+    { environment: 'prod', cluster: 'staging-west', namespace: 'pay', service: 'payments-service', stage: 'pay-prod-w', heldUnknown: true },
+    { environment: 'prod', cluster: 'eu-prod', namespace: 'orders', service: 'orders-service', stage: 'ord-prod', frozen: true, frozenReason: 'change freeze' },
+    { environment: 'lab', cluster: 'lab', namespace: 'x', service: 'x', stage: 'x' },
+  ],
+  moving: [
+    { namespace: 'pay', name: 'payments-promote-2', stage: 'pay-prod', service: 'payments-service', type: 't', version: '1.5.0', environment: 'prod', from: 'staging', ladder: 'dev>staging>prod', state: 'waiting', reason: 'waits for a person at the gate into prod', phase: 'Held' },
+    { namespace: 'ord', name: 'orders-promote-1', stage: 'ord-staging', service: 'orders-service', type: 't', version: '2.0.0', environment: 'staging', from: 'dev', ladder: 'dev>staging>prod', state: 'verifying', progress: { done: 1, total: 3 }, phase: 'Verifying' },
+    { namespace: 'x', name: 'gone', stage: 's', service: 'nowhere', type: 't', environment: 'unknown-env', state: 'moving', phase: 'Running' },
+  ],
+  temporary: [{ name: 'pr-12-preview', service: 'payments-service', expires: '2026-12-01T09:00:00Z', expired: false }, { name: 'pr-9-preview', service: 'payments-service', expires: '2026-11-29T09:00:00Z', expired: true }],
+  pacto: { namespace: 'pacto-system', stages: [{ environment: 'prod', service: 'pacto-dashboard', version: '5.0.0', verified: true }] },
+} as unknown as DeliveryEnvironments;
+const INBOX = { held: [
+  { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'sha256:a', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
+  { namespace: 'other', name: 'not-mine', service: 'billing', stage: 's', readOnly: true },
+] } as unknown as DeliveryInbox;
+const route = (h: string): Route => { const [p, q = ''] = h.split('?'); return { path: p, seg: p.split('/').filter(Boolean), query: new URLSearchParams(q) }; };
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+
+describe('the Delivery data layer', () => {
+  it('never reads a change in flight, or one waiting for a person, as shipped (delivery-07)', () => {
+    const M = modelOf(ENV, INBOX);
+    const keep = shipped(M);
+    const e = (text: string, outcome: string, op = '') => ({ text, outcome, op }) as never;
+    expect(keep(e('payments-service 1.5.0 → prod', 'verified'))).toBe(false); // waits at the gate into prod on the map
+    expect(keep(e('orders-service 2.0.0 → staging', ''))).toBe(false); // no outcome yet
+    expect(keep(e('x 1.0.0 → prod', 'verified', 'payments-promote-2'))).toBe(false); // its operation waits in Needs you
+    expect(keep(e('orders-service 1.9.0 → prod', 'verified'))).toBe(true);
+  });
+
+  it('previews what a waiting change rests on first, and lists a frozen Stage as a held line and a held chip (delivery-11, delivery-13)', () => {
+    const fr = [{ environment: 'prod', service: 'orders-service', stage: 'ord-prod', namespace: 'orders', version: '2.0.0', frozenReason: 'change freeze' }] as never;
+    const M = modelOf(ENV, { ...INBOX, frozen: fr } as never);
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Impact', 'Readiness', 'Waiting for']);
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service calls it');
+    expect(M.toks.filter((t) => t.st === 'held').map((t) => [t.svc, M.rungs[t.k].id])).toEqual([['orders-service', 'prod']]);
+    expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: held, frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
+    expect(M.needs.at(-1)!.held).toBe(true);
+  });
+
+  it('opens the installation ladder proposal as its own decision page, never a link back to Delivery (delivery-03, delivery-04)', () => {
+    const l = { proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found', provenance: 'inferred' }], proposalDigest: 'sha256:p', canConfirm: true, command: 'pacto delivery ladder confirm', asOf: '2026-11-30T10:00:00Z', completeness: 'complete' } as never;
+    const M = modelOf(ENV, { ...INBOX, ladder: l } as never);
+    expect(M.needs.find((n) => n.key === 'ladder:sha256:p')!.href).toBe('#/delivery/decisions/ladder-perf');
+    const D = ladderDecision(l, null);
+    expect(D).toMatchObject({ title: 'Confirm: add the perf environment', status: 'Waiting for you.', acts: [['ladder:sha256:p', 'Confirm perf']], op: null });
+    expect(D.code?.files[0].text).toContain('perf');
+  });
+
+  it('counts what passed into each environment on the map day, and names a chart value source in words (delivery-17, delivery-18)', () => {
+    const at = localStamp('2026-11-30T10:00:00Z');
+    expect(passedOn([{ env: 'prod', outcome: 'verified', at }, { env: 'prod', outcome: 'refused', at }, { env: 'prod', outcome: 'verified', at: '2026-11-01 10:00' }], '2026-11-30T10:00:00Z')).toEqual({ prod: 1 });
+    expect(ladSrc('the chart value delivery.environments.ladder')).toBe('declared in the installation settings');
+    expect(ladSrc('the installation ladder')).toBe('the installation ladder');
+  });
+
+  it('reads the environment graph from the ladders in promotion order: shared environments once, upstreams over every ladder, the rest after', () => {
+    const { rungs, ladders } = graphOf(ENV);
+    expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
+    expect(rungs.find((r) => r.id === 'prod')!.ups).toEqual(['staging', 'data']);
+    expect(rungs.find((r) => r.id === 'data')!.source).toBe('inferred');
+    expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
+  });
+
+  it('keeps one target per place at its worst state, and never counts an unknown one as current', () => {
+    const prod = graphOf(ENV).rungs.find((r) => r.id === 'prod')!;
+    expect(prod.envs.map((e) => [e.name, e.st])).toEqual([['eu-prod', 'held'], ['staging-west', 'unknown']]);
+  });
+
+  it('places each change: a waiting one at the gate into its environment, a verifying one inside it, an unknown place nowhere', () => {
+    const M = modelOf(ENV, INBOX);
+    expect(M.toks.map((t) => [t.id, t.st, t.at, M.rungs[t.k].id, t.from, t.you])).toEqual([
+      ['payments-service@1.5.0', 'waiting', 'c', 'prod', 'staging', true],
+      ['orders-service@2.0.0', 'running', 'n', 'staging', 'dev', false],
+    ]);
+    expect(M.movingTotal).toBe(3); // the change the map cannot place still counts
+  });
+
+  it('lists only the decisions this person may answer, with Approve and Hold', () => {
+    modelOf(ENV, INBOX); // the environments read places the change: its title names prod, never the digest it moves to
+    expect(needsOf(INBOX.held!)[0].title).toBe('payments-service 1.5.0 → prod: approve');
+    expect(needsOf(INBOX.held!)[0].ev).toBe('approve the promotion readiness 82, minimum 70'); // the full question is the tooltip
+  });
+
+  it('names each decision in a few words by its type: a placement, an autonomy raise, a rollback and a new signer', () => {
+    const h = (type: string, extra = {}) => ({ namespace: 'n', name: 'x', service: 'receipts', stage: 's', toVersion: '1.3.0', type: `delivery.pacto.trianalab.io/${type}`, ...extra }) as never;
+    expect(needTitle(h('promote'), 'prod')).toBe('receipts 1.3.0 → prod: confirm placement');
+    expect(needTitle(h('autonomy-ramp'), 'test')).toBe('receipts: on its own to test');
+    expect(needTitle(h('rollback'), 'prod')).toBe('receipts → prod: roll back to 1.3.0');
+    expect(needTitle(h('trust'), 'prod')).toBe('receipts: confirm a new signer');
+    expect(needTitle(h('promote', { decision: 'accept-unknown' }), 'prod')).toBe('receipts 1.3.0 → prod: accept the unknown');
+    expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Hold']] })]);
+  });
+
+  it('offers the installation ladder proposal to a person who may confirm it, and plans the command that signs it', () => {
+    const l = { proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found' }], proposalDigest: 'sha256:p', canConfirm: true, command: 'pacto delivery ladder confirm --proposal sha256:p' } as never;
+    expect(ladderNeed({ ...(l as object), canConfirm: false } as never)).toBeNull();
+    expect(ladderNeed(l)).toMatchObject({ title: 'perf: confirm the new environment', acts: [['ladder:sha256:p', 'Confirm perf']] });
+    modelOf(ENV, { ...INBOX, ladder: l } as never);
+    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm: add the perf environment', signed: true, done: 'Confirmed perf' });
+    expect(ladderPlan('ladder:sha256:other')).toBeNull();
+  });
+
+  it('reads how far a service goes on its own from its Stages levels, stopping at an environment it cannot read', () => {
+    const r = (environment: string, level: string, stage = environment) => ({ environment, level, stage, namespace: 'n', service: 's' }) as never;
+    expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Next step up: on its own to prod' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Next step up: advise in dev' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
+    // with the autonomy read, the next step is the level it proposes for that Stage, and none when it proposes none
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', 'auto-nonbreaking']]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Next step up: on its own to dev' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map())).toEqual({ reach: -1, step: null });
+  });
+
+  it('counts the map answer from the in-flight read when it is read, and from the changes on the map when it is not', () => {
+    expect(modelOf(ENV, INBOX, { inflight: { moving: 7, atGate: 2, held: 1, needYou: 1 } as never }).counts).toEqual({ moving: 7, atGate: 2, held: 1, needYou: 1 });
+    expect(modelOf(ENV, INBOX).counts).toBeNull();
+  });
+
+  it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
+    const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;
+    expect(t).toContain('# The environments and ladders as Pacto read them, as of 2026-11-30T10:00:00Z\nenvironments:\n  - name: dev\n');
+    expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
+  });
+
+  it('offers the seed the installation settings give, while no platform map is published, as the declaration to publish', () => {
+    expect(modelOf(ENV, INBOX).seed).toBeNull();
+    const M = modelOf({ ...ENV, ladderSeed: { ladders: [{ name: 'default', path: ['staging', 'prod'] }] } } as never, INBOX);
+    expect(M.seed).toEqual({ ladders: [{ name: 'default', path: ['staging', 'prod'] }] });
+    const c = ladderCode(M);
+    expect(c.files[1]).toMatchObject({ name: 'platform-map.yaml' });
+    expect(c.files[1].text).toContain('pacto block publish ladder/platform-map --values platform-map.yaml');
+    expect(c.files[1].text).toContain('ladders:\n  - name: default\n');
+    expect(ladderCode(modelOf(ENV, INBOX)).files.some((f) => f.name === 'platform-map.yaml')).toBe(false);
+  });
+
+  it('glides a chip the live poll moved to another station from where it was, and never one that only reflowed', () => {
+    document.body.innerHTML = '<div id="app"><div data-env="prod"><span data-tok="a"></span><span data-tok="b"></span><span data-tok="c"></span></div></div>';
+    const [a, b, c] = [...document.querySelectorAll<HTMLElement>('[data-tok]')];
+    for (const el of [a, b, c]) { el.getBoundingClientRect = () => ({ left: 10, top: 0 }) as DOMRect; el.animate = vi.fn() as never; }
+    flipPlay(new Map([['a', { r: { left: 60, top: 5 } as DOMRect, at: ['staging'] }], ['b', { r: { left: 10, top: 0 } as DOMRect, at: ['staging'] }], ['c', { r: { left: 60, top: 40 } as DOMRect, at: ['staging', 'prod'] }]]));
+    expect(a.animate).toHaveBeenCalledWith([{ transform: 'translate(50px, 5px)' }, { transform: 'none' }], expect.objectContaining({ duration: 1100 }));
+    expect(b.animate).not.toHaveBeenCalled();
+    expect(c.animate).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+  });
+
+  it('says the gate in its short words', () => {
+    expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
+    expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
+    expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
+    expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
+    expect(gateLabel('person', 'one approver')).toBe('approval');
+    expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
+    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('waves');
+    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('budget');
+    // a vulnerability gate keeps the state the server judged from the signed scans
+    const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
+    expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
+  });
+
+  it('counts the changes waiting at each step of a ladder: what its gates would hold now', () => {
+    const [main, data] = graphOf(ENV).ladders;
+    expect(main.held).toEqual({ 'staging>prod': 1 }); // the verifying change waits at no gate
+    expect(data.held).toEqual({});
+  });
+
+  it('orders the graph in columns by depth, one gate per type into each environment', () => {
+    const M = modelOf(ENV, INBOX);
+    expect(lgCols(M.rungs).map((c) => c.map((i) => M.rungs[i].id))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
+    const X = { rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat };
+    expect(gatesOf(X, M.rungs.find((r) => r.id === 'prod')!).map((g) => g.type)).toEqual(['readiness', 'person']);
+    expect(shortWhy({ why: 'held: readiness 61 below 70' })).toBe('readiness 61');
+  });
+
+  it('reads History newest first, naming each version and its outcome', () => {
+    const H = historyOf({ versions: { 'sha256:a': '1.5.0' }, repositories: { 'sha256:a': 'ghcr.io/acme/pay', 'sha256:b': 'ghcr.io/acme/pay' }, histories: [{ stage: { service: { name: 'payments-service' }, environment: 'prod' }, entries: [
+      { finished: '2026-11-30T09:00:00Z', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human' },
+      { finished: '2026-11-30T09:30:00Z', to: 'sha256:b', outcome: 'Failed', actor: 'pacto-promoter', actorClass: 'controller' },
+    ] }] } as unknown as DeliveryHistory);
+    expect(H.map((h) => [h.text, h.outcome, h.auto])).toEqual([['payments-service → prod', 'failed', true], ['payments-service 1.5.0 → prod', 'verified', false]]);
+    // the pull reference when the repository and digest are known, tagged only when the version is
+    expect(H.map((h) => h.ref)).toEqual(['oci://ghcr.io/acme/pay@sha256:b', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
+  });
+
+  it('plans a decision from the inbox and writes it only after the undo window', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', signed: true });
+      expect(planOf('approve:nope/x')).toBeNull();
+      // a promotion's approval reads Confirm placement, as the button that opens it
+      setHeld(INBOX.held!.map((h) => ({ ...h, type: 'delivery.pacto.trianalab.io/promote' })));
+      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Confirm placement: payments-service 1.5.0 to prod', done: 'Placement confirmed: payments-service 1.5.0 promotes to prod' });
+      setHeld(INBOX.held!);
+      // with no step drawn, the dialog lists the operation's own verdicts before the signer
+      const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
+      expect(sp!.facts!.map(([k]) => k).slice(-3)).toEqual(['Impact gate', 'Readiness gate', 'Signer']);
+      const write = vi.fn(async () => ({}));
+      const cancel = vi.fn(async () => ({}));
+      const undo = vi.fn(async () => ({}));
+      const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
+      await undone.undo!();
+      vi.advanceTimersByTime(11000);
+      expect(write).not.toHaveBeenCalled();
+      const late = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
+      vi.advanceTimersByTime(11000);
+      expect(write).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject');
+      // Undo once it is written asks the server for the undo and proposes it
+      await late.undo!();
+      expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-2');
+      confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel, undo });
+      vi.advanceTimersByTime(11000);
+      expect(cancel).toHaveBeenCalledWith('pay', 'payments-promote-2');
+      // undoing a done change proposes the server's undo after the window
+      confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo });
+      vi.advanceTimersByTime(11000);
+      expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('shows a decision inside the undo window as it will be once signed, and Undo puts everything back', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      const w = { decide: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), undo: vi.fn(async () => ({})) };
+      const M0 = modelOf(ENV, INBOX);
+      const a = confirmOf('approve:pay/payments-promote-2', w);
+      let M = needsYou(M0);
+      expect(M.needs).toEqual([]);
+      expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'running', at: 'n' });
+      expect(withDecided([])[0]).toMatchObject({ text: 'You approved payments-service 1.5.0 to prod', by: 'you' });
+      await a.undo!();
+      M = needsYou(M0);
+      expect(M.needs.map((n) => n.key)).toEqual(['pay/payments-promote-2']);
+      expect(M.toks[0].st).toBe('waiting');
+      expect(withDecided([])).toEqual([]);
+      confirmOf('hold:pay/payments-promote-2', w);
+      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^held by you/) });
+      vi.advanceTimersByTime(11000);
+      await Promise.resolve(); await Promise.resolve();
+      // once written the server's answer replaces the window's
+      expect(needsYou(M0).toks[0].st).toBe('waiting');
+      // and Just now keeps the signed line until History reads its operation
+      expect(withDecided([])[0].text).toBe('You held payments-service 1.5.0 out of prod');
+      expect(withDecided([{ op: 'payments-promote-2', outcome: '' } as never])[0].text).toMatch(/^You held/);
+      expect(withDecided([{ op: 'payments-promote-2', outcome: 'refused' } as never]).some((e) => /You held/.test(e.text))).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+const OPO = {
+  metadata: { namespace: 'pay', name: 'payments-promote-2' },
+  spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay-prod', facet: 'pointer', actor: { user: 'bob' } },
+  status: { phase: 'Held', question: 'approve the promotion', plan: { intentDigest: 'd', type: 't', toVersion: '1.5.0', predicted: 'Held', floor: { human: true, decision: 'approve', owners: ['payments'], consumers: ['orders-service'] }, verdicts: [{ gate: 'impact', phase: 'pre', result: 'Pass', message: 'no consumer breaks' }, { gate: 'readiness', phase: 'pre', result: 'Unknown' }] } },
+};
+const OP = { operation: OPO, actions: ['approve', 'reject', 'cancel'], environment: 'prod', explanation: { summary: 'waits for a person', verdicts: OPO.status.plan.verdicts } } as unknown as DeliveryOperation;
+
+describe('a decision and a Stage', () => {
+  it('finds the operation an address names: as ns/name, or by name through the inbox, the moving changes and held Stages', () => {
+    expect(locate('pay/x', ENV, null)).toEqual({ ns: 'pay', name: 'x' });
+    expect(locate('payments-promote-2', ENV, INBOX)).toEqual({ ns: 'pay', name: 'payments-promote-2' });
+    expect(locate('orders-promote-1', ENV, null)).toEqual({ ns: 'ord', name: 'orders-promote-1' });
+    expect(locate('nope', ENV, INBOX)).toBeNull();
+  });
+
+  it('folds the cause of a verdict that could not complete a call into its proof', () => {
+    const verdicts = [{ gate: 'health', phase: 'verify', result: 'Unknown', message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }];
+    const D = decisionOf({ ...OP, explanation: { summary: 'waits for a person', verdicts } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
+    expect(D.facts).toContainEqual(['Health gate', "? unknown: reading spans from Mira: the call failed; the verdict's cause says why (cause: dial tcp 10.0.0.1:5000: connect: connection refused)"]);
+  });
+
+  it('reads a held operation as a decision: the facts it rests on, unknown gates kept unknown, and who may decide', () => {
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    expect(D.title).toBe('Approve: payments-service 1.5.0 to prod');
+    expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
+    expect(D.facts).toContainEqual(['Readiness gate', '? unknown: the gate gave no reason']); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
+    expect(D.facts).toContainEqual(['Proposed by', 'bob']);
+    expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
+    expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');
+    // the server offers no decision: no button, and the refusal says why
+    const own = decisionOf({ ...OP, actions: ['cancel'], decisionRefusal: 'OwnChange' } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
+    expect([own.acts, own.refusal, own.whyYou]).toEqual([[], 'OwnChange', 'You proposed it, so you may not decide it. You can withdraw it.']);
+    expect(decisionOf({ ...OP, actions: [] } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).withdraw).toBe('');
+    // the signer is who the apiserver says is signed in; an agent is told a person decides
+    const ag = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { caller: { user: 'ci-bot', class: 'agent' } as never, trust: { ruleSource: 'rule' } as never });
+    expect(ag.facts).toContainEqual(['Signer', 'ci-bot (agent)']);
+    expect(ag.facts).toContainEqual(['Signer rule', "the installation's publisher rule"]); // in words, never the enum
+    expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it.');
+    expect(decisionOf(OP, modelOf(ENV, INBOX), ENV, null).facts).toContainEqual(['Signer', 'unknown: Pacto could not read who is signed in']);
+    // a done change offers Roll back (M15l services P4); one already undone does not
+    const done = { ...OP, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;
+    expect(decisionOf(done, modelOf(ENV, INBOX), ENV, null).acts).toEqual([['undo:pay/payments-promote-2', 'Roll back']]);
+    expect(decisionOf({ ...done, undoneBy: { actor: 'x' } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).acts).toEqual([]);
+  });
+
+  it('plans an undo from the server and says when there is nothing to undo', async () => {
+    const ask = vi.fn(async () => ({ kind: 'rollback', command: 'pacto delivery undo x', plan: { to: 'sha256:a', predicted: 'Applied', next: ['roll back to 1.4.0'] }, versions: { 'sha256:a': '1.4.0' } }));
+    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Roll back to 1.4.0: undoes x', plan: ['roll back to 1.4.0'], signed: true });
+    expect(await undoPlan('undo:pay/x', (async () => ({ note: 'the Stage moved on' })) as never)).toMatchObject({ signed: false, impact: 'the Stage moved on' });
+  });
+
+  it('writes the Operation as YAML for the Code view, quoting what YAML would misread', () => {
+    expect(toYaml({ kind: 'Operation', spec: { stage: 'pay-prod', actor: { user: 'bob', groups: ['a', 'b'] }, reason: 'x: y', n: '1.5', empty: '' } }).trimStart()).toBe(
+      'kind: Operation\nspec:\n  stage: pay-prod\n  actor:\n    user: bob\n    groups:\n      - a\n      - b\n  reason: "x: y"\n  n: "1.5"');
+  });
+
+  it('opens the prompt for a person when an agent is refused AgentsMayNotApprove', () => {
+    setHeld(INBOX.held!);
+    refused(Object.assign(new Error('agents cannot approve'), { code: 'AgentsMayNotApprove' }), 'approve:pay/payments-promote-2');
+    expect(ui.dialog).toMatchObject({ kind: 'prompt', spec: { person: true } });
+    expect(ui.toast).toBe('Not signed: AgentsMayNotApprove: agents cannot approve');
+    ui.dialog = null;
+  });
+
+  it('names how a change ended the same way on History and on a Stage, for every Operation phase and outcome', () => {
+    // no outcome yet, whatever the phase: in flight, never shipped
+    for (const phase of ['Pending', 'Held', 'Running', 'Verifying', 'Concluded']) expect(outcomeOf({ phase } as never)).toBe('');
+    // the bucket each one lands in, as the server's HistoryCounts.count buckets it (delivery_history_counts_test.go)
+    const cases: [string, string | undefined, string, string, string][] = [
+      ['Succeeded', 'Verified', 'verified', 'ok', 'verified'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn', 'unverified'], ['Succeeded', 'Unverified', 'unverified', 'warn', 'unverified'], ['Succeeded', undefined, 'unverified', 'warn', 'unverified'],
+      ['Failed', 'Unverified', 'failed', 'err', 'refused'], ['Failed', undefined, 'failed', 'err', 'refused'], ['Errored', undefined, 'failed', 'err', 'refused'], ['Rejected', undefined, 'refused', 'err', 'refused'],
+      ['Cancelled', undefined, 'cancelled', 'unknown', 'ended'], ['Expired', undefined, 'expired', 'unknown', 'ended'], ['Superseded', undefined, 'superseded', 'unknown', 'ended'], ['Witnessed', undefined, 'witnessed', 'unknown', 'ended'],
+    ];
+    for (const [outcome, verification, word, tone, bucket] of cases) {
+      const o = outcomeOf({ outcome, verification });
+      expect([outcome, verification, o, outcomeTone(o), historyBucket(o)]).toEqual([outcome, verification, word, tone, bucket]);
+    }
+    expect(historyBucket('')).toBe('unfinished');
+    // the demo's B1/B2: payments 2.4.0 promoted into prod, failed its health check, and the promoter put 2.3.0 back by itself
+    const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ stage: { service: { name: 'payments' }, environment: 'prod' }, entries: [
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', phase: 'Held', actor: 'pay-agent', actorClass: 'agent', since: '2026-11-30T09:10:00Z' },
+    ] }] } as unknown as DeliveryHistory;
+    expect(stageOf('payments', 'prod', ENV, H).hist.map((h) => [h.ver, h.rollback, h.outcome, h.by])).toEqual([
+      ['2.4.0', false, '', 'pay-agent'], ['2.3.0', true, 'verified', 'automatic'], ['2.4.0', false, 'failed', 'pay-agent'],
+    ]);
+    expect(historyOf(H).map((h) => [h.text, h.outcome, h.cls])).toEqual([
+      ['payments 2.4.0 → prod', '', ''], ['payments 2.3.0 → prod', 'verified', ''], ['payments 2.4.0 → prod', 'failed', 'h-err'],
+    ]);
+  });
+
+  it('reads a Stage: its targets at their own state, where it comes from, its promotions, and Pacto seeing none as unknown', () => {
+    const H = { versions: { 'sha256:a': '1.5.0' }, histories: [{ entries: [{ type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human', finished: '2026-11-30T09:00:00Z' }] }] } as unknown as DeliveryHistory;
+    const S = stageOf('payments-service', 'prod', ENV, H);
+    expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
+    expect(S.tone).toBe('unknown');
+    expect(S.hist).toEqual([{ ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
+    expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
+    expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
+    // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null).targets[0];
+    expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
+    expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
+    expect(lv('observe').down).toBe('');
+    expect(lv()).toMatchObject({ level: '', up: '', down: '' });
+  });
+
+  it('reads the running artifact lifecycle on a Stage in words, and nothing when it is not read', () => {
+    const L = { version: '1.5.0', digest: 'sha256:a', signature: 'signed', completeness: 'complete', stages: [{ namespace: 'pay', stage: 'pay-prod', verified: 'Verified', offered: true, completeness: 'complete', events: [{ role: 'arrived', finished: '2026-11-30T09:00:00Z' }] }] } as never;
+    expect(lifeOf(L, 'pay', 'pay-prod')).toBe(`1.5.0: arrived ${localStamp('2026-11-30T09:00:00Z')}, verification verified, offered downstream, signed`);
+    expect(lifeOf(null, 'pay', 'pay-prod')).toBe('');
+    expect(lifeOf(L, 'pay', 'other')).toBe('');
+  });
+});
+
+describe('Delivery pages', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('draws Now: the answer line, the map, gates on their steps, chips, Needs you and Just now', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery') } });
+    await settle();
+    expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
+    // "1 need you" jumps to the Needs you list and focuses its heading, even when the page is already Delivery
+    Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
+    (document.querySelector('#dl-ans [data-jump="nu-h"]') as HTMLAnchorElement).click();
+    expect(document.activeElement?.id).toBe('nu-h');
+    expect(document.querySelector('#lm-h')!.textContent).toBe('Environments in promotion order · 2 ladders');
+    // the metro map: each environment one station, one legend entry per ladder, the list for phones
+    expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
+    expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
+    expect(document.querySelectorAll('.mt-list .mt-sb[data-mst]').length).toBe(5);
+    expect(document.querySelectorAll('.mt-lines .mt-l path.mt-p').length).toBe(4);
+    // one gate per type on each step, the step named on the port (the step chip, hidden until mtPlace folds the step, lists them again)
+    expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
+    expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
+    expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
+    expect(document.querySelector('#nu-n')!.textContent).toBe('1');
+    expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
+    expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
+    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
+    expect(document.querySelector('#jh-h + ol + p.more')!.textContent).toBe('No change recorded yet.');
+  });
+
+  it('names the Pacto itself fold by its hub, services and the version they run', () => {
+    const st = (service: string, version: string, verified = true) => ({ service, environment: 'prod', version, verified });
+    expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 2 services, 5.0.0 applied');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 2 services, 5.0.0 not verified yet');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, 2 versions');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · 1 service, version unknown');
+  });
+
+  it('draws the Showing filter and the Pacto itself fold on Now only, never on the Stages and autonomy tabs', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('.ph .show-btn, .pself').length).toBe(2);
+    unmount(app); document.body.innerHTML = '';
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery/stages'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('.show-btn, .pself').length).toBe(0);
+  });
+
+  it('zooms to one ladder: only its stations lit and its steps in order in the card', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=ladder:dev>data>prod') } });
+    await settle();
+    expect(document.querySelector('.mt-st[data-env="staging"]')!.classList.contains('off')).toBe(true);
+    expect(document.querySelector('.mt-st[data-env="data"]')!.classList.contains('off')).toBe(false);
+    expect([...document.querySelectorAll('.mt-card .mt-steps li .t1')].map((e) => e.firstChild!.textContent!.trim())).toEqual(['dev', 'data', 'prod']);
+    expect(document.querySelector('.mt-map')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('zooms to one environment with its Audit log section folded in the card', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=env:prod') } });
+    await settle();
+    expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod Environment · 2 targets');
+    expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
+    // the environment never borrows a moving change's service for its Operations (#600 M15l): each Stage holds its own
+    expect(document.querySelector('.mt-card .ops')).toBeNull();
+  });
+
+  it('shows no Operations for a quiet environment rather than borrowing a service', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, moving: [] }, null), recent: [], route: route('/delivery?focus=env:lab') } });
+    await settle();
+    expect(document.querySelector('.mt-card .mt-ch')).not.toBeNull();
+    expect(document.querySelector('.mt-card .ops')).toBeNull();
+  });
+
+  it('says a partial answer leaves what is missing unknown', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), recent: [], route: route('/delivery') } });
+    await settle();
+    expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
+    expect(document.querySelector('#dl-ans')!.textContent).toContain('nothing needs you');
+  });
+
+  it('draws no promotion order when no ladder is declared', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, ladders: [], moving: [] }, null), recent: [], route: route('/delivery') } });
+    await settle();
+    expect(document.querySelector('#lm-h')!.textContent).toBe('Environments, no promotion order');
+    expect(document.querySelector('.lm.flat .lm-flow')!.getAttribute('data-n')).toBe('3');
+  });
+
+  it('lists the refused attempts on a decision, who and when, from the Audit log about its service (#600 M15r)', async () => {
+    const op = { metadata: { name: 'ref-prod', namespace: 'prod', creationTimestamp: '2026-12-10T10:00:00Z' }, spec: { stage: 'refunds-worker' } } as never;
+    const audit = vi.spyOn(api, 'audit').mockResolvedValue({ events: [{ action: 'refused', actor: 'agent:refunds-agent on behalf of alice@acme.io', code: 'AgentsMayNotApprove', time: '2026-12-10T10:01:00Z', digest: 'sha256:e1', object: 'refunds-worker' }] } as never);
+    expect(await refusedOn(op, 'refunds-worker')).toEqual([{ who: 'agent:refunds-agent on behalf of alice@acme.io', at: '2026-12-10T10:01:00Z', code: 'AgentsMayNotApprove' }]);
+    expect(audit).toHaveBeenCalledWith({ object: ['refunds-worker'], action: ['refused'], since: '2026-12-10T10:00:00Z', limit: 20 });
+    audit.mockRejectedValue(new Error('down'));
+    expect(await refusedOn(op, 'refunds-worker')).toBeNull();
+    audit.mockRestore();
+    const D = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!, refused: [{ who: 'agent:refunds-agent on behalf of alice@acme.io', at: '2026-12-10T10:01:00Z', code: 'AgentsMayNotApprove' }] };
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle();
+    const r = document.querySelector('[data-refused]')!;
+    expect(r.textContent).toContain('agent:refunds-agent on behalf of alice@acme.io tried to approve');
+    expect(r.textContent).toContain('AgentsMayNotApprove');
+    expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-10T10:01:00Z');
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D, refused: [] }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-refused]')).toBeNull();
+  });
+
+  it('draws the decision page with the facts right above its actions', async () => {
+    app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
+    await settle();
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
+    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Confirm placement', 'Hold']);
+    // Withdraw opens the acting kit's one confirm directly (M15l services P17): never a dialog before the dialog
+    const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
+    expect(del.textContent).toBe('Withdraw request');
+    expect(del.dataset.act).toBe('withdraw:pay/payments-promote-2');
+    expect(document.querySelector('.code-btn')).not.toBeNull();
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
+    expect(document.querySelector('.ph-del')).toBeNull();
+    // a withdrawn day-2 request asks again with changes through the service's dialog of the same type (M13c2)
+    const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D0, withdrawn: true, op: { ...D0.op!, spec: { ...D0.op!.spec, type: 'delivery.pacto.trianalab.io/restart' } } }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-askagain]')?.getAttribute('href')).toBe(`#/services/${encodeURIComponent(D0.svc)}?op=restart`);
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: null, id: 'nope' } }); await settle();
+    expect(document.querySelector('.empty b')!.textContent).toBe('No decision nope');
+  });
+
+  it('draws the Stage page', async () => {
+    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), route: route('/stages/payments-service/prod') } });
+    await settle();
+    expect(document.querySelector('h1')!.textContent).toBe('payments-service → prod');
+    // the one page header (frontend-13): the Stage's as-of and its Code, as on every detail page
+    expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
+    expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
+    expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
+  });
+
+  it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
+    const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ entries: [
+      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+    ] }] } as unknown as DeliveryHistory;
+    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H), route: route('/stages/payments-service/prod') } });
+    await settle();
+    expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
+      ['rolled back to 2.3.0', '✓verified', 'automatic'], ['2.4.0', '✕failed', 'by pay-agent'],
+    ]);
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 changes · 1 failed or refused');
+  });
+
+  it('groups History by day and filters it by environment', async () => {
+    const H = [
+      { at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'refused' as const, by: 'ana', auto: false, ref: '', digest: 'sha256:1', cls: 'h-err', href: '#/stages/a/prod' },
+      { at: '2026-01-03 09:00', text: 'b 1.0.0 → dev', svc: 'b', env: 'dev', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/b/dev' },
+    ];
+    app = mount(DlvHistoryView, { target: document.body, props: { H, envs: ['dev', 'prod'], asOf: '', route: route('/delivery/history?env=prod') } });
+    await settle();
+    expect([...document.querySelectorAll('.hday')].map((h) => h.textContent)).toEqual(['2026-01-05']);
+    expect(document.querySelector('.hl3 li.h-err .stw')!.textContent).toBe('✕refused');
+    expect(document.querySelector('.segb[aria-current="true"]')!.textContent).toBe('prod');
+  });
+
+  it('pages History by change: the header, the pager and the counts read the server\'s changes (delivery-09, delivery-25)', async () => {
+    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
+    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4 };
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 20, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
+    await settle();
+    expect(document.querySelector('.pager span')!.textContent).toBe('21–40 of 40');
+    expect(document.querySelector('.pager [role="navigation"]')!.getAttribute('aria-label')).toBe('changes pages');
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 failed or refused');
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
+
+  it('adds up to the header total: a change that ended without a result has its own bucket', async () => {
+    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'superseded' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
+    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4, ended: 3, unfinished: 1 };
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 44, offset: 0, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history') } });
+    await settle();
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('44 changes✓30 verified▲6 not verified✕4 failed or refused?3 ended without a result⧗1 not finished');
+    unmount(app); document.body.innerHTML = ''; app = mount(DlvHistoryView, { target: document.body, props: { H, envs: [], asOf: '', route: route('/delivery/history') } });
+    await settle();
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('1 change✓0 verified▲0 not verified✕0 failed or refused?1 ended without a result');
+  });
+});
+
+describe('waves and the error budget (D-82.3, D-82.4)', () => {
+  it('says where a rollout stands wave by wave, and the budget observed with its source; an unread one is Unknown', () => {
+    const waves = { current: 2, waves: [{ number: 1, state: 'verified' as const, stages: [{ stage: 'a', state: 'verified' as const }] }, { number: 2, state: 'pending' as const, stages: [{ stage: 'b', state: 'pending' as const }, { stage: 'c', state: 'pending' as const }] }] };
+    const budget = { asOf: '2026-12-07T10:00:00Z', completeness: 'complete' as const, provenance: 'observed' as const, remaining: 12, source: 'prometheus' };
+    expect(waveFacts({ waves, errorBudget: budget })).toEqual([
+      ['Waves', 'wave 2 of 2: 1 ✓ verified (1 Stage), 2 ⧗ pending (2 Stages)'],
+      ['Error budget', `12% left, observed by prometheus at ${localStamp('2026-12-07T10:00:00Z')}`],
+    ]);
+    expect(budgetText({ ...budget, remaining: -3 })).toMatch(/^overspent by 3%/);
+    expect(budgetText({ asOf: '', completeness: 'unknown', provenance: 'observed', why: 'prometheus: 503' })).toBe('Unknown: prometheus: 503');
+    expect(waveFacts({})).toEqual([]);
+  });
+});
+
+describe('grouping targets by a cluster label (D-16.9)', () => {
+  afterEach(() => localStorage.removeItem(TG_KEY));
+  // eu-prod's candidate is matched and labelled; staging-west's is unmatched, so its labels are unknown, never guessed
+  const joins = { candidates: [
+    { source: 'argocd', kind: 'Secret', name: 'eu-prod', match: 'matched', member: { uid: 'u1', name: 'eu-prod' }, labels: { region: 'eu', env: 'prod' } },
+    { source: 'argocd', kind: 'Secret', name: 'staging-west', match: 'unmatched', labels: { region: 'us-west' } },
+  ] } as never;
+  const prod = () => graphOf(ENV, clusterLabels(joins)).rungs.find((r) => r.id === 'prod')!.envs;
+  it('groups by the label the reader chose, unknown where Pacto read none', () => {
+    localStorage.setItem(TG_KEY, 'label:region');
+    expect(targetGroups(prod()).map(([g, ts]) => [g, ts.map((t) => t.name)])).toEqual([['region eu', ['eu-prod']], ['region unknown', ['staging-west']]]);
+    localStorage.setItem(TG_KEY, 'label:tenant');
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['tenant none', 'tenant unknown']);
+  });
+  it('keeps one group by default, and groups by cluster when chosen', () => {
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['not grouped']);
+    localStorage.setItem(TG_KEY, 'place');
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);
+  });
+  it('keeps a caller\'s own grouping (the temporary environments by expiry) whatever the reader chose', () => {
+    const envs = [{ name: 'pr-1', st: 'current', why: '', group: 'expire soon' }, { name: 'pr-2', st: 'current', why: '', group: 'later' }] as never;
+    const c = mount(EnvGrid, { target: document.body, props: { id: 'temporary', envs, own: true } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.envg h4')].map((h) => h.textContent?.replace(/\s+\d+$/, '').trim())).toEqual(['expire soon', 'later']);
+    unmount(c);
+  });
+  it('reads no labels when the clusters read failed', () => {
+    expect(clusterLabels(null)).toBeNull();
+    expect(graphOf(ENV, null).rungs.find((r) => r.id === 'prod')!.envs.every((t) => !t.labels)).toBe(true);
+  });
+  it('names the hub as the target of a Stage on the dashboard\'s own cluster, so its why opens that cluster', () => {
+    const own = { ...ENV, environments: [{ service: 's', environment: 'dev', namespace: 'team-s', stage: 's-dev', level: 'autonomous' }] } as never;
+    expect(graphOf(own, null, 'production').rungs.find((r) => r.id === 'dev')!.envs.map((t) => [t.name, t.group])).toEqual([['production', 'cluster production']]);
+    expect(graphOf(own, null).rungs.find((r) => r.id === 'dev')!.envs.map((t) => t.group)).toEqual(['namespace team-s']);
+  });
+});
+
+describe('Published agrees with the map (delivery-25)', () => {
+  it('names every environment a version runs in, an older one by its version', () => {
+    const run = (environment: string, running = true) => ({ environment, running });
+    expect(whereRuns([{ version: '2.0.0', stages: [run('staging'), run('prod', false)] }, { version: '1.4.2', stages: [run('prod')] }])).toEqual(['staging', 'prod (1.4.2)']);
+    expect(whereRuns([{ version: '2.0.0', stages: [run('dev', false)] }])).toEqual([]);
+    expect(whereRuns([{ version: '2.0.0', stages: [run('prod'), run('prod')] }, { version: '1.0.0', stages: null }])).toEqual(['prod']);
+  });
+});
+
+describe('a Stage whose promoter is down', () => {
+  it('draws a held chip on the map that says why first and that what it shows is Unknown', () => {
+    const env = { ...ENV, environments: [...(ENV.environments ?? []), { environment: 'staging', cluster: 'hub', namespace: 'chk', service: 'checkout', stage: 'chk-staging', version: '1.8.0', paused: { reason: 'WatchFailed', message: 'the watch of the Stage\'s applier keeps failing' } }] } as unknown as DeliveryEnvironments;
+    const t = modelOf(env, null).toks.find((x) => x.key === 'paused:chk/chk-staging')!;
+    expect(t).toMatchObject({ svc: 'checkout', ver: '1.8.0', st: 'held', why: 'paused: the watch of the Stage\'s applier keeps failing' });
+    expect(t.pv.map(([k]) => k)).toEqual(['Why', 'Unknown', 'Stage', 'Environment']);
+  });
+});
+
+describe('a Stage whose newest candidate the plan refuses', () => {
+  it('draws the change held with why, its impact and the fix', () => {
+    const { rungs, ladders } = graphOf(ENV);
+    const row = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: 'sha256:c', candidateVersion: '1.4.1' };
+    const p = { reasons: [{ code: 'PlanRejected', message: 'the plan rejects it', fix: 'x' }], plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', message: 'readiness 70 is below minScore 90 (missing: load-test)', citation: { score: '70', minScore: '90', missing: 'load-test' } }, { gate: 'pacto.impact', result: 'Pass', message: '0 consumers, none incompatible' }] } };
+    const [t] = blockedToks([{ row, p } as never], rungs, ladders);
+    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'held: readiness 70 below 90', drill: 'checks:orders-service:readiness' });
+    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
+    expect(blockedToks([{ row, p: { reasons: [{ code: 'Held', message: 'm' }] } } as never], rungs, ladders)).toEqual([]);
+  });
+});
+
+describe('mFocus', () => {
+  it('keeps a slash inside an environment name and splits only at the gate zoom', () => {
+    expect(mFocus('env:edge-cluster/staging')).toMatchObject({ env: 'edge-cluster/staging', gate: null, b: undefined });
+    expect(mFocus('env:prod/gate:main:edge-cluster/staging>prod')).toMatchObject({ env: 'prod', gate: 'main:edge-cluster/staging>prod' });
+  });
+});
+
+describe('undoWrite', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('proposes the undo the server planned: its reason, and undoes for a rollback or to for a promote back', async () => {
+    vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { spec: { stage: 'payments' } } } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
+    vi.spyOn(api, 'deliveryUndo').mockResolvedValueOnce({ kind: 'rollback', plan: { type: 'rb', intentDigest: 'sha256:a' } } as never).mockResolvedValueOnce({ kind: 'promote', plan: { type: 'pr', to: 'sha256:old', intentDigest: 'sha256:b' } } as never);
+    await undoWrite('prod', 'op-1');
+    expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'rb', undoes: 'op-1', reason: 'undo op-1', intentDigest: 'sha256:a' });
+    await undoWrite('prod', 'op-1');
+    expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'pr', to: 'sha256:old', reason: 'undo op-1', intentDigest: 'sha256:b' });
+  });
+});

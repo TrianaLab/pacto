@@ -204,6 +204,7 @@ sidebar badge counts only items above `info`.
 | `unowned` | `UNOWNED_SERVICE` | info |
 | `cluster` | `CLUSTER_ISSUER_DIFFERS`, member clusters read under a group mapping: their apiservers refuse the hub's sign-in issuer, or the hub exchanges no token | warning |
 | `unowned` | `UNOWNED_EXTERNAL`, an external system with consumers that no declared contract claims, or whose claiming service has no verified owner | info |
+| `vulnerability` | `VULNERABILITY_OPEN`, a running revision carries an open advisory that no trusted VEX statement clears and no signed exception accepts; the item names the package, its version, the fixed version and the exceptions and VEX statements in force | error for critical or high, warning for medium or unknown, info for low |
 
 A revision with no readiness assessment raises a `readiness` item, so
 `noReadiness` raises no `knowledge` item. A service whose contract Pacto cannot

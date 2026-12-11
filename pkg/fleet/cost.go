@@ -102,9 +102,18 @@ const (
 // CostDimensions is every dimension Cost groups by.
 var CostDimensions = []string{CostByService, CostByOwner, CostByOffering, CostByEnvironment}
 
-// CostQuery selects the dimension and the page.
+// CostWindows is every window a cost source reads, shortest first: an
+// answer sums the figures of one window only, never two.
+var CostWindows = []string{"7d", "30d", "90d"}
+
+// CostQuery selects the dimension, the window (the first of CostWindows
+// when empty), the owners (every one when empty) and the page.
 type CostQuery struct {
 	By     string
+	Window string
+	// Owners keeps only the spend of services these teams own; spend that
+	// names no service is then left out, unattributed and idle included.
+	Owners []string
 	Offset int
 	Limit  int
 }
@@ -150,6 +159,7 @@ const ManagedCostUnknown = "unknown"
 type CostResult struct {
 	Meta      Meta      `json:"meta"`
 	By        string    `json:"by"`
+	Window    string    `json:"window"`
 	Total     int       `json:"total"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Items     []CostRow `json:"items"`
@@ -166,12 +176,12 @@ type CostResult struct {
 	Completeness Completeness `json:"completeness"`
 }
 
-// Cost answers actual spend by q.By (service when empty), most expensive
-// first in the first currency, paged.
+// Cost answers actual spend by q.By (service when empty) over q.Window,
+// most expensive first in the first currency, paged.
 func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
-	by := cmp.Or(cq.By, CostByService)
-	if !slices.Contains(CostDimensions, by) {
-		return nil, fmt.Errorf("no cost dimension %q: use one of %v", by, CostDimensions)
+	by, window, err := cq.dimensionAndWindow()
+	if err != nil {
+		return nil, err
 	}
 	rows := map[string]map[string]float64{}
 	unknown := map[string]bool{}
@@ -185,11 +195,11 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	srcs, completeness := q.costSources()
 	for _, r := range q.snap.Spend {
+		if r.Window != window || !q.costOwned(cq.Owners, r) {
+			continue
+		}
 		if s := srcs[r.Source]; s != nil {
-			s.Window = r.Window
-			if !slices.Contains(s.Currencies, r.Currency) {
-				s.Currencies = append(s.Currencies, r.Currency)
-			}
+			s.note(r)
 		}
 		switch {
 		case r.Idle:
@@ -215,13 +225,41 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	start := min(max(cq.Offset, 0), len(items))
 	end := min(start+limit, len(items))
-	out := &CostResult{Meta: q.meta(), By: by, Total: len(items), Truncated: end < len(items), Items: items[start:end],
+	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end],
 		Unattributed: costAmounts(unattributed), Idle: costAmounts(idle), Managed: ManagedCostUnknown, Sources: []CostSource{}, Completeness: completeness}
 	for _, id := range slices.Sorted(maps.Keys(srcs)) {
 		slices.Sort(srcs[id].Currencies)
 		out.Sources = append(out.Sources, *srcs[id])
 	}
 	return out, nil
+}
+
+// dimensionAndWindow is the query's dimension and window, their defaults when
+// empty, or an error naming the valid ones.
+func (cq CostQuery) dimensionAndWindow() (by, window string, err error) {
+	by = cmp.Or(cq.By, CostByService)
+	if !slices.Contains(CostDimensions, by) {
+		return "", "", fmt.Errorf("no cost dimension %q: use one of %v", by, CostDimensions)
+	}
+	window = cmp.Or(cq.Window, CostWindows[0])
+	if !slices.Contains(CostWindows, window) {
+		return "", "", fmt.Errorf("no cost window %q: use one of %v", window, CostWindows)
+	}
+	return by, window, nil
+}
+
+// costOwned reports whether r falls in the owners filter: every record with
+// no filter, else only a service's whose owner is one of owners.
+func (q *Query) costOwned(owners []string, r SpendRecord) bool {
+	return len(owners) == 0 || r.ServiceKey != "" && slices.Contains(owners, ownerInfo(q.snap.Services[r.ServiceKey].Owner).Owner)
+}
+
+// note records that the source answered r: its window and currency.
+func (s *CostSource) note(r SpendRecord) {
+	s.Window = r.Window
+	if !slices.Contains(s.Currencies, r.Currency) {
+		s.Currencies = append(s.Currencies, r.Currency)
+	}
 }
 
 // costKey is the key r groups under for by, and whether it is the unknown

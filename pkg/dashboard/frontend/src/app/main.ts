@@ -1,0 +1,71 @@
+// The ported dashboard (#600): the stylesheet and frame, the page for the address and the data layer
+// that feeds them from the generated SDK and the real poll.
+import './styles.css';
+import { mount } from 'svelte';
+import Root from './Root.svelte';
+import GlossTip from './kit/GlossTip.svelte';
+import { installSelection } from './kit/selection.ts';
+import { installActing } from './kit/acting.ts';
+import { installPost } from './kit/post.ts';
+import { installOvm } from './kit/ovm.ts';
+import { installHooks } from './hooks.ts';
+import { installZoom } from './kit/zoom.ts';
+import { nav } from './ui.svelte.ts';
+import { loadFrame } from './data/frame.svelte.ts';
+import { startLive } from './data/live.svelte.ts';
+import { installPalette, installAccept } from './data/api/home.ts';
+import { installDrafts } from './data/api/drafts.ts';
+import { takeSignInLink } from '../lib/signInLink.ts';
+
+// a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
+takeSignInLink();
+// a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
+if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
+// the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
+void loadFrame();
+mount(Root, { target: document.body });
+// the glossary tooltip lives at the end of the page, appended at boot
+mount(GlossTip, { target: document.body });
+// hover, focus and shift-click on any data-ent mark: the linked selection
+installSelection();
+// data-act buttons confirm with the server's plan; the page post-processors run after every change of the page
+installActing();
+// every data-act handler once, at boot: a button works the same on every page, whichever chunk drew it
+installAccept();
+installDrafts();
+installPost();
+installOvm();
+installHooks();
+// a zoom opens on screen and closing it brings the reader back to the item that opened it
+installZoom();
+// the palette searches the fleet as you type
+installPalette();
+startLive();
+// a tab or link the page redraws after you follow it keeps the focus (the new page draws the same link again)
+// and closing a panel the address opened (a drawer, ?do=) hands focus back to the link that opens it
+let refocus: string[] = [];
+let refocusT = 0;
+addEventListener('hashchange', (e) => {
+  const a = document.activeElement;
+  const was = new URL(e.oldURL).hash, path = (h: string) => h.split('?')[0];
+  refocus = [a instanceof HTMLAnchorElement && a.closest('#app') ? a.getAttribute('href') ?? '' : '', path(was) === path(location.hash) ? was : ''].filter(Boolean);
+  clearTimeout(refocusT); refocusT = window.setTimeout(() => (refocus = []), 10000); // ponytail: the page has drawn by then
+});
+addEventListener('pointerdown', () => (refocus = []));
+new MutationObserver(() => {
+  if (!refocus.length || (document.activeElement && document.activeElement !== document.body)) return;
+  const as = [...document.querySelectorAll<HTMLAnchorElement>('#app a[href], .view.on a[href]')];
+  const l = refocus.map((h) => as.find((x) => x.getAttribute('href') === h)).find(Boolean);
+  if (l) { l.focus({ preventScroll: true }); refocus = []; }
+}).observe(document.body, { childList: true, subtree: true });
+// a link to a part of the page (#c-validation) opens and scrolls to that part; the address keeps naming the page
+document.addEventListener('click', (e) => {
+  const a = (e.target as Element | null)?.closest?.('a[href^="#"]:not([href^="#/"])');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const el = document.getElementById(decodeURIComponent(a.getAttribute('href')!.slice(1)));
+  if (!el) return;
+  e.preventDefault();
+  if (el instanceof HTMLDetailsElement) el.open = true;
+  el.scrollIntoView({ block: 'start' });
+  (el instanceof HTMLDetailsElement ? el.querySelector<HTMLElement>(':scope > summary') : el)?.focus({ preventScroll: true });
+});

@@ -62,7 +62,12 @@ func (s *EmbedSource) ResolveBundle(_ context.Context, ref string) (*contract.Bu
 // it: its contract reference, its bundle and its configuration refs
 // resolved, each pinned to the digest its pacto.lock records.
 func lockedRevision(src *EmbedSource, service, version string) delivery.Revision {
-	e := src.byName[service][version]
+	return locked(src, src.byName[service][version], service)
+}
+
+// locked is the revision of e, a version of service, with its configuration
+// refs resolved from src and pinned as lockedRevision pins them.
+func locked(src *EmbedSource, e *versionEntry, service string) delivery.Revision {
 	ref := demoRegistry + service + "@sha256:" + e.hash
 	refs, _ := validation.ResolveConfigRefs(context.Background(), e.bundle.Contract, e.bundle.FS, validation.ConfigRefOptions{Resolver: src})
 	if l, err := lock.ReadFS(e.bundle.FS); err == nil {
@@ -100,7 +105,7 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoProvisionEnv, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
 		UID: "op-provision-gift-cards", CreationTimestamp: at}, Spec: in.Spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, at, delivery.PhaseHeld, p.Question
+	o.Status.Plan, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, at, at, delivery.PhaseHeld, p.Question
 	d.ops = append(d.ops, o)
 	d.provisionRefused = []dashboard.ProvisionRefusal{d.refusedProvision(src)}
 	d.changed()

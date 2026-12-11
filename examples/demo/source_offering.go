@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"net/http"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -23,7 +26,7 @@ import (
 // This file holds the inferred offerings the production cluster's operator
 // maps from its Crossplane XRDs (515-S4): signed with the installation key,
 // pushed to the installation's own contribution repository and read through
-// the cluster's detection, as fleetsrc.DetectionSource reads them. xbucket
+// the cluster's detection, as fleetsrc.DetectionSource reads them. s3-bucket
 // is inferred only; objectstore was accepted at generation 3 as the declared
 // objectstore 1.0.0 and its XRD has since changed, so that offering drifts.
 // Nothing here is a published bundle: every revision is built in memory.
@@ -53,12 +56,27 @@ type demoXRD struct {
 }
 
 var (
-	demoXBucket = demoXRD{slug: "xbucket", kind: "CompositeResourceDefinition", name: "xbuckets.storage.acme.io", generation: 2,
-		summary: "An object storage bucket.", classes: []string{"large", "small"},
+	demoXBucket = demoXRD{slug: "s3-bucket", kind: "CompositeResourceDefinition", name: "xbuckets.storage.acme.io", generation: 2,
+		summary: "S3 bucket, policy and IAM role", classes: []string{"large", "small"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
     "storageGB": {"type": "integer", "minimum": 1, "maximum": 500, "x-pacto-tier": "contract"}`}
 	demoObjectstore3 = demoXRD{slug: "objectstore", kind: "CompositeResourceDefinition", name: "xobjectstores.storage.acme.io", generation: 3,
 		summary: "A shared object store.", classes: []string{"archive", "standard"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
+	// The other XRDs the operator found on the hub, offered by nobody yet:
+	// the Found in your clusters candidates of Create an offering.
+	demoXPostgres = demoXRD{slug: "rds-postgres", kind: "CompositeResourceDefinition", name: "xpostgresinstances.db.acme.io", generation: 3,
+		summary: "RDS PostgreSQL with backups", classes: []string{"production", "standard"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1", "us-east-1"], "x-pacto-tier": "contract"},
+    "storageGB": {"type": "integer", "minimum": 20, "maximum": 1000, "x-pacto-tier": "contract"}`}
+	demoXGCSBucket = demoXRD{slug: "gcs-bucket", kind: "CompositeResourceDefinition", name: "xgcsbuckets.storage.acme.io", generation: 1,
+		summary: "GCS bucket and service account", classes: []string{"standard"},
+		properties: `"region": {"type": "string", "enum": ["europe-west1"], "x-pacto-tier": "contract"}`}
+	demoXRedis = demoXRD{slug: "elasticache-redis", kind: "CompositeResourceDefinition", name: "xredis.cache.acme.io", generation: 1,
+		summary: "Redis replication group", classes: []string{"small"},
+		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
+	demoXQueue = demoXRD{slug: "sqs-queue", kind: "CompositeResourceDefinition", name: "xqueues.messaging.acme.io", generation: 1,
+		summary: "SQS queue and its policy", classes: []string{"standard"},
 		properties: `"region": {"type": "string", "enum": ["eu-west-1"], "x-pacto-tier": "contract"}`}
 	// demoObjectstore4 is the XRD after a region was added: what drifted.
 	demoObjectstore4 = demoXRD{slug: "objectstore", kind: demoObjectstore3.kind, name: demoObjectstore3.name, generation: 4,
@@ -87,8 +105,8 @@ func (x demoXRD) schema() string {
 // with the offering section, the schema, the source object and classes and
 // the record citing them.
 func (x demoXRD) files() fstest.MapFS {
-	pacto := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
-		x.slug, x.version(), x.slug, x.summary, demoOfferingSchema)
+	pacto := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
+		contract.Current(), x.slug, x.version(), x.slug, x.summary, demoOfferingSchema)
 	object := fmt.Sprintf("apiVersion: apiextensions.crossplane.io/v1\nkind: %s\nmetadata:\n  name: %s\n  generation: %d\n", x.kind, x.name, x.generation)
 	var classes strings.Builder
 	classes.WriteString("compositions:\n")
@@ -144,17 +162,26 @@ func demoOfferingTimes() (recorded, observed time.Time) {
 	return demoNow().Add(-40 * time.Minute), demoNow().Add(-2 * time.Minute)
 }
 
-// demoInferredOfferings are the operator's newest records: xbucket and
-// objectstore at generation 4.
+// demoInferredOfferings are the operator's newest records: s3-bucket,
+// objectstore at generation 4 and the XRDs nobody offers yet.
 func demoInferredOfferings() []fleet.RawRevision {
 	recorded, _ := demoOfferingTimes()
-	return []fleet.RawRevision{demoXBucket.revision(recorded), demoObjectstore4.revision(recorded)}
+	var out []fleet.RawRevision
+	for _, x := range demoFoundXRDs() {
+		out = append(out, x.revision(recorded))
+	}
+	return out
+}
+
+// demoFoundXRDs are the XRDs the operator's newest records cite.
+func demoFoundXRDs() []demoXRD {
+	return []demoXRD{demoXBucket, demoObjectstore4, demoXGCSBucket, demoXPostgres, demoXRedis, demoXQueue}
 }
 
 // demoOfferingObservation is what the installation advertised it observed.
 func demoOfferingObservation() fleet.OfferingObservation {
 	_, observed := demoOfferingTimes()
-	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"objectstore", "xbucket"}, AsOf: &observed}
+	return fleet.OfferingObservation{Producer: demoOfferingProducer, Cluster: prodClusterID, Observed: []string{"elasticache-redis", "gcs-bucket", "objectstore", "rds-postgres", "s3-bucket", "sqs-queue"}, AsOf: &observed}
 }
 
 // demoOfferingRow is the producer row of the installation's offerings.
@@ -166,11 +193,13 @@ func demoOfferingRow() fleet.Provider {
 	return row
 }
 
-// demoObjectstorePacto is objectstore 1.0.0 as dana accepted it.
-const demoObjectstorePacto = `pactoVersion: "2.5"
+// demoObjectstorePacto is objectstore 1.0.0 as dana accepted it, at the
+// current pactoVersion.
+var demoObjectstorePacto = `pactoVersion: "` + contract.Current() + `"
 service:
   name: objectstore
   version: 1.0.0
+  domain: platform
   offering: objectstore
   summary: A shared object store.
   owner:
@@ -226,7 +255,7 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 	}
 	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
 	from := block.ParseRef(w.From)
-	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}})
+	k := demoBlocks(nil)
 	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,
 		Start: &block.Start{Inferred: &from}})
 	if r, ok := refusal.As(err); ok {
@@ -240,7 +269,8 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		InferredFrom: inferredFrom, Cluster: w.Cluster, Deploy: "none", Ranges: []dashboard.DeclareRange{}, Owner: in.Owner,
 		Signer:   dashboard.DeclareSigner{Class: contract.SignerClassAgent, Source: "none", Why: demoNoSignIn},
 		Contract: dashboard.NewDeclareText(planned.Declarations), Record: dashboard.NewDeclareText(offeringRecord(inferredFrom)),
-		Notes: []string{"Accepted from " + x.kind + " " + x.name + " generation " + fmt.Sprint(x.generation) + ", signed by " + producer}}
+		// the producer is named by its kind: its id carries the cluster uid, never a label
+		Notes: []string{"Accepted from " + x.kind + " " + x.name + " generation " + fmt.Sprint(x.generation) + ", signed by its " + strings.SplitN(producer, "-", 2)[0] + " producer"}}
 	p.IntentDigest = planned.IntentDigest
 	ans.Plan, ans.Command = p, command(p.IntentDigest)
 	return ans
@@ -259,17 +289,22 @@ func offeringRecord(inferredFrom string) []byte {
 // offers, a closed schema, a version above the declared one, an owner the
 // first time), with the tab's inferred offerings as the source.
 // TestDemoAcceptMatchesApp pins its codes and their order to the app's
-// planner. It signs nothing.
-type demoOfferingPlanner struct{}
+// planner. It signs nothing. A retire is the offering's next version,
+// drafted from the fleet's current revision as a service's (svc).
+type demoOfferingPlanner struct{ svc demoServicePlanner }
 
 // Plan is the declared offering c accepts, or the first check it fails.
-func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start == nil && block.LifecycleChange(c) {
+		return o.svc.Plan(ctx, c)
+	}
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
 	declared := demoDeclaredOfferings[c.Name]
 	v, verr := semver.StrictNewVersion(c.Version)
-	x, ok := demoOfferingSources()[c.Start.Inferred.String()]
+	from := inferredStart(c)
+	x, ok := demoOfferingSources()[from]
 	var doc any
 	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
 	open := schemax.OpenPaths(doc)
@@ -278,8 +313,10 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 		return refuse(refusal.VersionRequired, "set the version the declared offering is published at")
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+	case from == "":
+		return refuse(refusal.OfferingSourceInvalid, noInferredStart(c))
 	case !ok:
-		return refuse(refusal.OfferingSourceInvalid, c.Start.Inferred.String()+" is no inferred offering this tab read")
+		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:
@@ -290,7 +327,7 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	case c.Owner == "" && declared == "":
 		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
 	}
-	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", c.Name, c.Version, c.Name, x.summary)
+	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
 		text += "  owner:\n    team: " + c.Owner + "\n"
 	}
@@ -304,8 +341,35 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 		Files: map[string][]byte{block.ProducersFile: producers}}, nil
 }
 
-// Publish writes nothing: the tab signs nothing.
-func (demoOfferingPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+// inferredStart is the inferred offering c starts from, or "": a start other
+// than an inferred offering (a starter, a catalog of your own, a running
+// release) names no source this tab read.
+func inferredStart(c block.Change) string {
+	if c.Start != nil && c.Start.Inferred != nil {
+		return c.Start.Inferred.String()
+	}
+	return ""
+}
+
+// noInferredStart is why the tab plans no offering from c's start, in words
+// about the start the reader picked: the tab reads no running release's
+// values and copies no starter catalog, so a live host plans those.
+func noInferredStart(c block.Change) string {
+	switch {
+	case c.Start != nil && c.Start.Wrap != nil:
+		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
+	case c.Start != nil && c.Start.Catalog != nil:
+		return "the tab copies no starter catalog into a registry, so it plans a starter on a live host only: pacto block plan offering/" + c.Name + " --start catalog with the catalog's reference there"
+	}
+	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
+}
+
+// Publish writes nothing: the tab signs nothing, and a retire is published
+// from the offering's folder.
+func (o demoOfferingPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
+		return o.svc.Publish(ctx, p, a)
+	}
 	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoOfferingNoDraft)
 }
 
@@ -313,8 +377,124 @@ func (demoOfferingPlanner) Publish(context.Context, block.Plan, block.Approval) 
 // repository@digest the fleet shows.
 func demoOfferingSources() map[string]demoXRD {
 	out := map[string]demoXRD{}
-	for _, x := range []demoXRD{demoXBucket, demoObjectstore4} {
+	for _, x := range demoFoundXRDs() {
 		out[demoOfferingRepository+"@"+x.digest()] = x
 	}
 	return out
+}
+
+// demoBlocks is the tab's block kernel: it plans the offering kind with
+// demoOfferingPlanner, as the accept page does, and reads the bundles of
+// the tab's fleet by their pinned reference (nil reads no registry), so
+// POST /api/block/check judges a request's values as an installation does.
+func demoBlocks(byRef map[string]*contract.Bundle) *block.Kernel {
+	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}}
+	if byRef != nil {
+		o.Registry = embedBlocks(byRef)
+	}
+	return block.NewKernel(o)
+}
+
+// embedBlocks reads the fleet's bundles as blocks, by repository and
+// digest (the fleet's resolved references).
+// ponytail: pinned reads only; it lists nothing and names no head, so a plan
+// judges a new name free as it did with no registry.
+type embedBlocks map[string]*contract.Bundle
+
+func (g embedBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
+	b := g[contract.OCIScheme+r.Repo+"@"+r.Digest]
+	if b == nil {
+		return block.Block{}, fmt.Errorf("%w: no bundle %s in the demo fleet", block.ErrNotFound, r)
+	}
+	files := map[string][]byte{}
+	_ = fs.WalkDir(b.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[p], _ = fs.ReadFile(b.FS, p)
+		}
+		return nil
+	})
+	return block.FromBundle(r, b.Contract, files), nil
+}
+
+func (embedBlocks) List(context.Context, block.ListQuery) (block.ListPage, error) {
+	return block.ListPage{}, errors.New("the demo lists no blocks")
+}
+
+func (embedBlocks) Head(context.Context, string) (string, error) { return "", nil }
+
+func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+
+// demoBlockWriter serves POST /api/block/plan and /api/block/publish in the
+// tab through demoBlocks: a plan is the kernel's, under the demo registry
+// when the change names none, and a publish answers the planner's refusal,
+// since the tab signs nothing.
+// A person signs with the tab's simulated login (demoSigningFor): the plan's
+// ticket is its intent and the publish answers the version it would write.
+type demoBlockWriter struct {
+	k   *block.Kernel
+	who func(*http.Request) string
+}
+
+func (w demoBlockWriter) person(r *http.Request) bool { return w.who != nil && person(w.who(r)) }
+
+// WritesSettings implements dashboard.SettingsWriter: every identified
+// caller plans the installation's settings in the tab; an agent's publish is
+// a draft and a person's is signed, as for every other kind.
+func (w demoBlockWriter) WritesSettings(r *http.Request) bool { return w.who != nil && w.who(r) != "" }
+
+func (w demoBlockWriter) Plan(r *http.Request, _ *dashboard.DeclareWorkload, c block.Change) (block.Plan, string, error) {
+	c.Registry = cmp.Or(c.Registry, demoDeclareRegistry)
+	p, err := w.k.PlanChange(reqContext(r), c)
+	if err == nil && w.person(r) {
+		return p, p.IntentDigest, nil
+	}
+	return p, "", err
+}
+
+// reqContext is r's context; the tab's handler hands the writer no request
+// (no middleware records it), so a nil one is the background.
+func reqContext(r *http.Request) context.Context {
+	if r == nil {
+		return context.Background()
+	}
+	return r.Context()
+}
+
+// Publish plans the change again and publishes it only when it is still the
+// plan the person reviewed.
+func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+	now, _, err := w.Plan(r, s, p.Change)
+	if err != nil {
+		return block.Ref{}, false, err
+	}
+	if now.IntentDigest != p.IntentDigest {
+		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
+	}
+	if w.person(r) {
+		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
+	}
+	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
+	return ref, true, err
+}
+
+// PlanPending plans a pending agent draft's change again for the person,
+// as Plan plans any change in the tab.
+func (w demoBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Plan, string, error) {
+	return w.Plan(r, nil, c)
+}
+
+// PublishPending publishes a pending draft's plan as Publish does: planned
+// again and refused when it moved.
+func (w demoBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
+	return w.Publish(r, nil, p)
+}
+
+// Test runs the conformance suite on the draft plan p would publish,
+// planned again in the tab as Plan plans it; it writes nothing.
+func (w demoBlockWriter) Test(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Report, error) {
+	now, _, err := w.Plan(r, s, p.Change)
+	if err != nil {
+		return block.Report{}, err
+	}
+	return w.k.TestPlan(reqContext(r), now, block.TestOptions{}), nil
 }

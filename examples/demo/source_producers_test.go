@@ -9,13 +9,14 @@ import (
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // demoInstall is what installing the demo producer at i takes, read through
 // the demo's kernel as GET /api/block/get?detail=install reads it.
 func demoInstall(t *testing.T, i int) block.InstallDetail {
 	t.Helper()
-	in, err := demoBlockKernel().Install(context.Background(), demoProducerBlocks()[i].Ref, "", time.Now())
+	in, err := demoBlockKernel(nil, nil).Install(context.Background(), demoProducerBlocks()[i].Ref, "", time.Now())
 	if err != nil || in.Completeness != "complete" || strings.Join(in.UsedBy, ",") != "postgresql" || in.Signer == "" {
 		t.Fatalf("detail = %+v, %v", in, err)
 	}
@@ -63,12 +64,12 @@ func TestDemoProducersIdentity(t *testing.T) {
 func TestDemoProducersPerEnvironment(t *testing.T) {
 	ps := demoProducerBlocks()
 	o := demoPostgresOffering(ps)
-	b, _, err := demoBlockKernel().Get(context.Background(), o.Ref)
+	b, _, err := demoBlockKernel(nil, nil).Get(context.Background(), o.Ref)
 	if err != nil || len(b.Requires) != 2 || b.Requires[0].Ref != ps[1].Ref.String() || b.Requires[0].Environments[0] != story.Prod ||
 		b.Requires[1].Ref != ps[0].Ref.String() {
 		t.Fatalf("postgresql = %+v, %v", b, err)
 	}
-	reg := demoBlocks(ps)
+	reg := producerBlocks(ps)
 	if _, err := reg.Resolve(context.Background(), block.Ref{Repo: "gone"}); err == nil {
 		t.Error("a missing block resolved")
 	}
@@ -83,5 +84,32 @@ func TestDemoProducersPerEnvironment(t *testing.T) {
 	}
 	if p, _ := reg.Previous(context.Background(), ps[0].Ref); p.Repo != "" {
 		t.Errorf("previous = %+v", p)
+	}
+}
+
+// The tab plans a producer the way an installation does before it reads
+// the package: pinned by digest, from a trusted publisher.
+func TestDemoProducerPlannerRefusesUnpinnedAndUntrusted(t *testing.T) {
+	pin := "@sha256:" + strings.Repeat("a", 64)
+	for _, c := range []struct {
+		pkg  string
+		want refusal.Code
+	}{
+		{"", refusal.ParameterRequired},
+		{"xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0", refusal.ParameterOutOfRange},
+		{"xpkg.example.io/stranger/provider-x:v1" + pin, refusal.BlockPublisherNotTrusted},
+		{"xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0" + pin, ""},
+	} {
+		p, err := demoProducerPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindProducer, Name: "x", Edit: &block.Edit{Values: map[string]any{"package": c.pkg}}})
+		if err != nil {
+			t.Fatalf("%q: %v", c.pkg, err)
+		}
+		got := refusal.Code("")
+		if len(p.Refusals) > 0 {
+			got = p.Refusals[0].Code
+		}
+		if got != c.want || p.IntentDigest == "" {
+			t.Errorf("%q: refused %q, want %q (intent %q)", c.pkg, got, c.want, p.IntentDigest)
+		}
 	}
 }

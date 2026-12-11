@@ -70,6 +70,10 @@ type DeclareWorkload struct {
 	// Template is set when the subject is an inferred golden path; the
 	// workload fields are then empty.
 	Template *fleet.InferredTemplate
+	// Owner and Domain are what a source outside every contract (a catalog)
+	// reports for the inferred service: the plan proposes them, and each
+	// stays out of pacto.yaml unless the person accepts it.
+	Owner, Domain *fleet.InferredFact
 }
 
 // DraftRef names one draft by its tag and the digest the person was shown.
@@ -81,7 +85,7 @@ type DraftRef struct {
 // DeclareInput asks for a declaration plan.
 type DeclareInput struct {
 	ServiceKey string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
-	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts"`
+	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	FromDraft  *DraftRef `json:"fromDraft,omitempty" doc:"Plan accepting this draft instead: its own texts, what nothing backs and an intent digest that covers the draft digest"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" doc:"The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says"`
@@ -115,9 +119,9 @@ type ClaimInput struct {
 // DeclareAcceptInput carries out a plan the person reviewed.
 type DeclareAcceptInput struct {
 	ServiceKey   string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
-	Accept       []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts"`
+	Accept       []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	IntentDigest string    `json:"intentDigest" minLength:"1" doc:"The intent digest of the plan the person reviewed: a plan that moved since is refused with PlanStale"`
-	Mode         string    `json:"mode" enum:"sign,draft" doc:"sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later"`
+	Mode         string    `json:"mode" enum:"sign,draft,withdraw" doc:"sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later; withdraw: close the draft fromDraft names, the workload stays inferred"`
 	FromDraft    *DraftRef `json:"fromDraft,omitempty" doc:"Accept this draft: its tag must still name the digest the plan showed"`
 	ClaimInput
 	OfferingAcceptance *OfferingInput `json:"offeringAcceptance,omitempty" doc:"The offering acceptance the plan was made for"`
@@ -149,6 +153,14 @@ type DeclareRange struct {
 	Accepted      bool   `json:"accepted,omitempty"`
 }
 
+// DeclareField is one service field a declaration may accept.
+type DeclareField struct {
+	Field    string `json:"field" enum:"service.owner,service.domain"`
+	Value    string `json:"value" doc:"The proposed value: an owner key (team:<name> or dri:<name>) or a domain"`
+	Source   string `json:"source" doc:"Where it was read: the workload's team label or the catalog record"`
+	Accepted bool   `json:"accepted,omitempty"`
+}
+
 // DeclareSigner is who signs a declaration.
 type DeclareSigner struct {
 	Subject string `json:"subject,omitempty"`
@@ -177,6 +189,7 @@ type DeclarePlan struct {
 	Baseline          *DeclareBaseline                   `json:"baseline,omitempty"`
 	Deploy            string                             `json:"deploy" doc:"The baseline deploy artifact the version reuses, or none"`
 	Ranges            []DeclareRange                     `json:"ranges"`
+	Fields            []DeclareField                     `json:"fields,omitempty" doc:"The service fields a source proposes (service.owner, service.domain); each stays out of pacto.yaml unless accept names it"`
 	Owner             string                             `json:"owner,omitempty"`
 	MayAccept         []string                           `json:"mayAccept,omitempty" doc:"Who may set the owner this plan changes"`
 	Signer            DeclareSigner                      `json:"signer"`
@@ -275,11 +288,6 @@ type DeclareAcceptAnswer struct {
 	Plan      *DeclareAnswer  `json:"plan,omitempty" doc:"The fresh plan of a PlanStale refusal"`
 }
 
-type declarePlanInput struct{ Body DeclareInput }
-type declarePlanOutput struct{ Body DeclareAnswer }
-type declareAcceptInput struct{ Body DeclareAcceptInput }
-type declareAcceptOutput struct{ Body DeclareAcceptAnswer }
-
 // registerDeclareOperations registers the plan route with a declarer, and
 // the accept route only when it can also write.
 func (s *Server) registerDeclareOperations(api huma.API) {
@@ -287,49 +295,27 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 	if d == nil {
 		return
 	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-declare",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/declare",
-		Summary:     "Plan declaring an inferred service",
-		Description: "Plans what pacto block publish would publish for an inferred service, read with the person's own cluster " +
-			"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
-			"the person can sign here. It writes nothing. Signed-in and local viewers only.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *declarePlanInput) (*declarePlanOutput, error) {
-		w, err := s.declareWorkload(ctx, in.Body.ServiceKey)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := d.Plan(requestFrom(ctx), w, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &declarePlanOutput{Body: *ans}, nil
-	})
-	if !d.CanWrite() {
-		return
-	}
-	huma.Register(api, huma.Operation{
-		OperationID: "fleet-declare-accept",
-		Method:      http.MethodPost,
-		Path:        "/api/fleet/declare/accept",
-		Summary:     "Sign a declaration or save it as a draft",
-		Description: "Carries out a declaration plan the person reviewed, by its intent digest: publishes the declared version " +
-			"signed by the person's fresh login, saves a draft-<n> a person accepts later, or accepts a draft. It needs update " +
-			"on the workload and writes only into the service's bundle repository.",
-		Tags: []string{"Fleet"},
-	}, func(ctx context.Context, in *declareAcceptInput) (*declareAcceptOutput, error) {
-		w, err := s.declareWorkload(ctx, in.Body.ServiceKey)
-		if err != nil {
-			return nil, err
-		}
-		ans, err := d.Accept(requestFrom(ctx), w, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		return &declareAcceptOutput{Body: *ans}, nil
-	})
+	registerPlanAccept(api, s.declareWorkload,
+		huma.Operation{
+			OperationID: "fleet-declare",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/declare",
+			Summary:     "Plan declaring an inferred service",
+			Description: "Plans what pacto block publish would publish for an inferred service, read with the person's own cluster " +
+				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
+				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
+			Tags: []string{"Fleet"},
+		}, func(in *DeclareInput) string { return in.ServiceKey }, d.Plan,
+		d.CanWrite(), huma.Operation{
+			OperationID: "fleet-declare-accept",
+			Method:      http.MethodPost,
+			Path:        "/api/fleet/declare/accept",
+			Summary:     "Sign a declaration or save it as a draft",
+			Description: "Carries out a declaration plan the person reviewed, by its intent digest: publishes the declared version " +
+				"signed by the person's fresh login, saves a draft-<n> a person accepts later, or accepts a draft. It needs update " +
+				"on the workload and writes only into the service's bundle repository.",
+			Tags: []string{"Fleet"},
+		}, func(in *DeclareAcceptInput) string { return in.ServiceKey }, d.Accept)
 }
 
 // declares reports whether the caller can be identified for a declaration:
@@ -388,7 +374,7 @@ func (s *Server) declareWorkload(ctx context.Context, key string) (DeclareWorklo
 	}
 	wl := rec.Workload
 	return DeclareWorkload{Key: key, Name: wl.Name, Cluster: wl.Cluster, Namespace: wl.Namespace, Kind: wl.Kind,
-		Repositories: wl.Repositories, RepositoryUnknown: wl.RepositoriesIncomplete()}, nil
+		Repositories: wl.Repositories, RepositoryUnknown: wl.RepositoriesIncomplete(), Owner: rec.InferredOwner, Domain: rec.InferredBusinessDomain}, nil
 }
 
 // offeringContribution is the verified contribution of rec when rec is an

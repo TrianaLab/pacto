@@ -1,21 +1,20 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { W } from '../src/app/kit/words.ts';
 
-// The delivery journeys against the LIVE Kubernetes demo
-// (tests/acceptance/kind/delivery-demo.sh browser): a real dashboard, real Dex
-// sign-in and the payments story's held change, payments 3.0.0 for prod, which
-// after B6 asks only team orders. Each test is a new browser, so a new person.
+// The delivery journeys against the LIVE Kubernetes demo (tests/acceptance/kind/delivery-demo.sh browser), on the
+// redesigned dashboard (#600): a real dashboard, real Dex sign-in and the payments story's held change, payments 3.0.0
+// for prod, which after B6 asks only team orders. Each test is a new browser, so a new person.
 //
-// Each title starts with its story beat: the demo script runs them one beat at
-// a time (--grep) and checks the cluster between beats, so B7 is the agent and
-// alice refused and carol approving, B8 carol accepting the unknown, B9 her
-// rollback, and History reads the signed records last.
+// Each title starts with its story beat: the demo script runs them one beat at a time (--grep) and checks the cluster
+// between beats, so B7 is the agent and alice refused and carol approving, B8 carol accepting the unknown, B9 her undo,
+// and History reads the signed records last.
 
 const DEMO = !!process.env.PW_DELIVERY_DEMO;
-// The held change's name: payments advances on its own in prod, so the promoter
-// names the operation and the demo script passes it in.
+// The held change's name: payments advances on its own in prod, so the promoter names the operation and the demo script
+// passes it in. A decision's address is its namespace and name.
 const OP = process.env.PW_CHANGE ?? 'payments-3-0-0';
-const CHANGE = `/#/delivery/changes/prod/${OP}`;
+const CHANGE = `#/delivery/decisions/prod/${OP}`;
 const T = 30_000;
 // The team examples/story says is asked about payments 3.0.0 after B6.
 const ASKED = process.env.PW_ASKED ?? 'orders';
@@ -25,41 +24,31 @@ test.describe.configure({ mode: 'serial' });
 test.use({ ignoreHTTPSErrors: true });
 test.skip(!DEMO, 'runs only against the Kubernetes delivery demo: tests/acceptance/kind/delivery-demo.sh browser');
 
-// dexLogin fills Dex's password form for user, wherever the browser is sent to it.
-async function dexLogin(page: Page, user: string): Promise<void> {
+const view = (page: Page): Locator => page.locator('main .view.on, #app').first();
+const actions = (page: Page): Locator => view(page).locator('.actions').first();
+
+// signIn opens hash, which shows the sign-in screen to a person not signed in, signs user in through Dex and comes back.
+async function signIn(page: Page, user: string, hash: string): Promise<void> {
+  await page.goto(`./${hash}`);
+  await page.getByRole('link', { name: 'Sign in with OIDC', exact: true }).click({ timeout: T });
   await page.locator('input[name="login"]').fill(`${user}@example.com`, { timeout: T });
   await page.locator('input[name="password"]').fill('password');
   await page.locator('button[type="submit"]').click();
+  await expect(page.locator('.who').first()).toHaveAttribute('title', /^Signed in as /, { timeout: T });
+  await expect(view(page).locator('h1').first()).toBeVisible({ timeout: T });
 }
 
-// decide presses choice on the held change. The demo asks for no recent
-// sign-in (delivery.promoter.authFreshness is off), so the decision is
-// recorded at once; with it on and the sign-in too old, the dashboard asks in
-// a dialog to sign in again, keeps the choice and the note, and sends it on
-// one more press.
-async function decide(page: Page, choice: string, note: string, user = 'carol'): Promise<void> {
-  const panel = page.getByTestId('decision-panel');
-  await expect(panel.getByRole('button', { name: choice })).toBeVisible({ timeout: T });
-  await panel.getByLabel('Note (kept with the decision)').fill(note);
-  await panel.getByRole('button', { name: choice }).click();
-  const recorded = page.getByTestId('decision-recorded');
-  const fresh = page.getByTestId('fresh-login');
-  await expect(recorded.or(fresh)).toBeVisible({ timeout: T });
-  if (await fresh.isVisible()) {
-    await fresh.getByRole('button', { name: /^Sign in again to / }).click();
-    await dexLogin(page, user);
-    await expect(page.getByTestId('decision-kept')).toContainText(`Your choice was ${choice}`, { timeout: T });
-    await panel.getByRole('button', { name: choice }).click();
-  }
-  await expect(recorded).toContainText('recorded as', { timeout: T });
-}
-
-// signIn signs user in through the dashboard's own Sign in with OIDC link and comes back to hash.
-async function signIn(page: Page, user: string, hash: string): Promise<void> {
-  await page.goto(hash);
-  await page.getByRole('link', { name: 'Sign in with OIDC', exact: true }).first().click({ timeout: T });
-  await dexLogin(page, user);
-  await expect(page.getByTestId('identity')).toContainText('Signed in as', { timeout: T });
+// decide presses choice on the held change, confirms the plan in its dialog and waits out the ten seconds the decision
+// can be undone; the toast then gives the signed record's receipt.
+async function decide(page: Page, choice: string): Promise<void> {
+  await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
+  const confirm = page.locator('[data-confirm]').first();
+  await expect(confirm).toBeEnabled({ timeout: T });
+  await confirm.click();
+  await expect(view(page)).toContainText('by you: signed when the undo window ends', { timeout: T });
+  // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
+  // 10 s", and a test that ends then closes the page before anything is written)
+  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
 }
 
 async function axe(page: Page, what: string): Promise<void> {
@@ -67,130 +56,121 @@ async function axe(page: Page, what: string): Promise<void> {
   expect(r.violations, `${what}: ${JSON.stringify(r.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })))}`).toEqual([]);
 }
 
+async function api<T = any>(page: Page, path: string): Promise<{ status: number; body: T }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  return page.evaluate(async (p) => { const r = await fetch('.' + p); return { status: r.status, body: await r.json().catch(() => null) }; }, path);
+}
+
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
-  await expect(page.getByTestId('decision-panel')).toBeVisible({ timeout: T });
-  await expect(page.getByTestId('decide-agent')).toContainText('agents cannot approve');
-  await expect(page.getByTestId('decision-panel').getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  // From and To name versions, read from the artifacts, with the digest second.
-  await expect(page.locator('dt:text-is("To") + dd')).toContainText('3.0.0');
-  await expect(page.locator('dt:text-is("From") + dd')).toContainText(/\d+\.\d+\.\d+/);
-  await expect(page.getByText('(version unknown)')).toHaveCount(0);
-  await axe(page, 'change, as the agent');
+  await expect(view(page)).toContainText('What happens when you act', { timeout: T });
+  await expect(view(page)).toContainText('You are an agent: you may prepare this decision, and a person decides it.');
+  await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
+  // the change names the version it moves to, read from the artifact
+  await expect(view(page).locator('h1').first()).toContainText('3.0.0');
+  await expect(view(page).getByText('(version unknown)')).toHaveCount(0);
+  await axe(page, 'decision, as the agent');
 
-  await page.goto('/#/delivery/publish');
-  const refused = page.getByTestId('refused-publishes');
-  await expect(refused).toContainText('payments 2.4.3', { timeout: T });
-  await expect(refused).toContainText('Needs a major version');
+  await page.goto('./#/delivery/published');
+  await expect(view(page)).toContainText('Refused', { timeout: T });
+  await expect(view(page)).toContainText('2.4.3');
   await axe(page, 'published');
 });
 
 test('B7: alice is not on the asked team and gets no buttons', async ({ page }) => {
   await signIn(page, 'alice', CHANGE);
-  const notTeam = page.getByTestId('decide-not-team');
-  await expect(notTeam).toContainText('may answer this question', { timeout: T });
-  await expect(notTeam).toContainText(ASKED);
-  await expect(page.getByTestId('decision-panel').getByRole('button')).toHaveCount(0);
+  await expect(view(page)).toContainText('Only a person in one of the teams it is asked of may decide it.', { timeout: T });
+  await expect(view(page)).toContainText(ASKED);
+  await expect(actions(page).getByRole('button', { name: /^(Approve|Accept the unknown|Hold)$/ })).toHaveCount(0);
 });
 
-test('B7: carol finds the change in her inbox and approves it', async ({ page }) => {
-  await signIn(page, 'carol', '/#/delivery/inbox');
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible({ timeout: T });
-  const held = page.getByTestId('inbox-held');
-  await expect(held).toContainText('payments', { timeout: T });
-  await axe(page, 'inbox');
-  await held.locator(`a[href="#/delivery/changes/prod/${OP}"]`).first().click();
-  await expect(page).toHaveURL(new RegExp(`#/delivery/changes/prod/${OP}$`));
-
-  await axe(page, 'change, as carol');
-  await decide(page, 'Approve', 'orders 1.4 is ready for payments 3');
+test('B7: carol finds the change in Needs you and approves it', async ({ page }) => {
+  await signIn(page, 'carol', '#/delivery');
+  await expect(view(page).locator('h1').first()).toHaveText(/^Delivery/, { timeout: T });
+  const link = view(page).locator(`a[href*="${OP}"]`).first();
+  await expect(link).toBeVisible({ timeout: T });
+  await axe(page, 'delivery, as carol');
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
+  await axe(page, 'decision, as carol');
+  await decide(page, 'Confirm placement'); // a promotion's approval reads Confirm placement
 });
 
 test('B8: carol accepts the unknown check on the shipped change', async ({ page }) => {
   await signIn(page, 'carol', CHANGE);
-  await decide(page, 'Accept the unknown', 'too little traffic yet; accepting');
+  await decide(page, 'Accept the unknown');
 });
 
-test('B9: carol rolls the change back from the dashboard', async ({ page }) => {
+test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   await signIn(page, 'carol', CHANGE);
-  await page.getByRole('button', { name: 'Roll back this change' }).click({ timeout: T });
-  const panel = page.getByTestId('propose-panel');
-  await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });
-  await panel.getByRole('button', { name: 'Propose roll back' }).click();
-  await expect(page).not.toHaveURL(new RegExp(`${OP}$`), { timeout: T });
+  // a done change offers Roll back (kit/words.ts W.rollBack, the one word for undoing a change)
+  await actions(page).getByRole('button', { name: W.rollBack, exact: true }).click({ timeout: T });
+  const confirm = page.locator('[data-confirm]').first();
+  await expect(confirm).toBeEnabled({ timeout: T });
+  await confirm.click();
+  // the undo is proposed when the undo window ends, as a decision is
+  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
 });
 
-// pay-agent's model is an external dependency Pacto cannot see, so its contract check
-// says Unknown and a person on its team accepts that before it counts as shipped.
+// pay-agent's model is an external dependency Pacto cannot see, so its contract check says Unknown and a person on its
+// team accepts that before it counts as shipped.
 test('agent: alice accepts the unknown on pay-agent 1.0.0 in test', async ({ page }) => {
-  await signIn(page, 'alice', `/#/delivery/changes/test/${process.env.PW_AGENT_CHANGE ?? ''}`);
-  await decide(page, 'Accept the unknown', 'the model is run by its vendor; the evals passed', 'alice');
+  await signIn(page, 'alice', `#/delivery/decisions/test/${process.env.PW_AGENT_CHANGE ?? ''}`);
+  await decide(page, 'Accept the unknown');
 });
 
-test('History: the payments prod steps read back from signed records that verify', async ({ page }) => {
-  await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
-  const prod = page.getByRole('region', { name: 'History of prod/payments' });
-  await expect(prod.getByTestId('history-source')).toContainText('From signed records', { timeout: T });
-  await expect(prod.getByRole('row').filter({ has: page.locator('td[data-label="Record"] button') }).first()).toBeVisible();
+test('History: the payments prod steps read back from signed records', async ({ page }) => {
+  await signIn(page, 'carol', '#/delivery/history');
+  await expect(view(page)).toContainText('payments', { timeout: T });
+  const h = await api(page, '/api/delivery/history?namespace=prod&stage=payments');
+  expect(h.status).toBe(200);
+  expect(JSON.stringify(h.body)).toMatch(/"verified":true|"source":"records"|signed/i);
   await axe(page, 'history');
 });
 
-// The service the payments prod history names, from its revision link (#459): a
-// revision key is the service key, an @ and the digest.
+// The service the payments prod history names, from its revision (#459): a revision key is the service key, an @ and
+// the digest.
 let paymentsService = '';
 let carolChanges = 0;
 
 test('History: carol reads the impact verdict prod/payments recorded and the revision of each version', async ({ page }) => {
-  await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
-  const prod = page.getByRole('region', { name: 'History of prod/payments' });
-  await expect(prod.getByTestId('history-impact').first()).toContainText('Impact recorded', { timeout: T });
-  const rev = prod.locator('td[data-label="Version"] a[href^="#/fleet/revisions/"]').first();
-  await expect(rev).toBeVisible();
-  const key = decodeURIComponent((await rev.getAttribute('href'))!.slice('#/fleet/revisions/'.length));
+  await signIn(page, 'carol', '#/delivery/history');
+  const h = await api(page, '/api/delivery/history?namespace=prod&stage=payments');
+  const body = JSON.stringify(h.body);
+  expect(body, 'the history records the impact verdict').toMatch(/"impact":/);
+  // a revision is named by its key (<service>@<digest>): a fleet reference's key, a record's revision string or the value
+  // the history's revisions map gives an artifact digest, in whatever order the fields come
+  const m = body.match(/"(?:key|revision)":"([^"]+@sha256:[0-9a-f]{64})"|"sha256:[0-9a-f]{64}":"([^"]+@sha256:[0-9a-f]{64})"/);
+  const key = m?.[1] ?? m?.[2] ?? '';
   paymentsService = key.slice(0, key.lastIndexOf('@'));
   expect(paymentsService).not.toBe('');
 });
 
-test('History: the payments service page says when its changes reached a Stage, from signed records', async ({ page }) => {
+test('History: the payments service says when its changes reached a Stage, from signed records', async ({ page }) => {
   expect(paymentsService, 'the history journey names the payments service').not.toBe('');
-  await signIn(page, 'carol', `/#/fleet/services/${encodeURIComponent(paymentsService)}?section=changes`);
-  const changes = page.getByTestId('service-changes');
-  await expect(changes.getByTestId('service-changes-caption')).not.toContainText('reading times', { timeout: T });
-  await expect(changes.locator('[data-testid="service-change-reached"] a').first()).toBeVisible({ timeout: T });
-  carolChanges = await changes.getByTestId('service-change-row').count();
-  expect(carolChanges).toBeGreaterThan(0);
-  await axe(page, 'service changes, as carol');
+  await signIn(page, 'carol', `#/services/${encodeURIComponent(paymentsService)}`);
+  const d = await api(page, `/api/fleet/entities/service?key=${encodeURIComponent(paymentsService)}&reached=true`);
+  const changes = (JSON.stringify(d.body).match(/"reached":\[\{/g) ?? []).length;
+  expect(changes, 'carol may read the Stages, so the changes carry when they reached one').toBeGreaterThan(0);
+  carolChanges = changes;
+  await axe(page, 'service, as carol');
 });
 
-test('History: dave, who may read no Stage, sees the same changes with their times hidden', async ({ page }) => {
+test('History: dave, who may read no Stage, reads the same service with no time a Stage gave', async ({ page }) => {
   expect(carolChanges, 'the journey before counts carol\'s changes').toBeGreaterThan(0);
-  await signIn(page, 'dave', `/#/fleet/services/${encodeURIComponent(paymentsService)}?section=changes`);
-  const changes = page.getByTestId('service-changes');
-  await expect(changes.getByTestId('service-changes-caption')).not.toContainText('reading times', { timeout: T });
-  await expect(changes.getByTestId('service-change-reached').first()).toContainText('time hidden', { timeout: T });
-  await expect(changes.getByTestId('service-change-row')).toHaveCount(carolChanges);
-  await expect(changes.locator('[data-testid="service-change-reached"] a')).toHaveCount(0);
+  await signIn(page, 'dave', `#/services/${encodeURIComponent(paymentsService)}`);
+  const d = await api(page, `/api/fleet/entities/service?key=${encodeURIComponent(paymentsService)}&reached=true`);
+  expect(d.status).toBe(200);
+  expect((JSON.stringify(d.body).match(/"reached":\[\{/g) ?? []).length, 'a Stage dave may not read gives him no time').toBe(0);
 });
 
-// The Metrics page totals the run records (unsigned statistics) the demo wrote:
-// the story's publishes, the promoter's operations and the history seeded for
-// the services the cluster runs. carol may list Pactos, Stages and Operations
-// in every namespace (the demo's approver ClusterRole, like alice and
-// pay-agent), so nothing she reads is counted as outside her view.
+// The Metrics page totals the run records (unsigned statistics) the demo wrote. carol may list Pactos, Stages and
+// Operations in every namespace, so nothing she reads is counted as outside her view.
 test('Metrics: a signed-in reader sees the story\'s records', async ({ page }) => {
-  await signIn(page, 'carol', '/#/metrics');
-  const content = page.getByTestId('metrics-content');
-  await expect(content).toBeVisible({ timeout: T });
-  await expect(content.getByTestId('stats-strip').first()).toContainText(/[1-9][\d,]* records? read/);
-  await expect(page.getByTestId('metrics-hidden')).toHaveCount(0);
-  await expect(page.getByTestId('metrics-service-row').filter({ hasText: 'payments' }).first()).toBeVisible();
-  // Environments follow the promotion path: test feeds prod.
-  const health = page.getByTestId('metrics-health');
-  await health.getByRole('button', { name: 'Show as table' }).click();
-  const rows = health.locator('table tbody th');
-  await expect(rows.first()).toBeVisible();
-  const envs = (await rows.allInnerTexts()).map((s) => s.trim());
-  expect(envs.indexOf('test'), `environments ${envs.join(', ')}`).toBeGreaterThanOrEqual(0);
-  expect(envs.indexOf('test'), `environments ${envs.join(', ')}`).toBeLessThan(envs.indexOf('prod'));
+  await signIn(page, 'carol', '#/metrics');
+  await expect(view(page).locator('h1').first()).toHaveText(/^Metrics/, { timeout: T });
+  const s = await api(page, '/api/stats');
+  expect(s.status).toBe(200);
+  expect(JSON.stringify(s.body)).toContain('payments');
+  await expect(view(page)).toContainText('payments', { timeout: T });
   await axe(page, 'metrics');
 });

@@ -115,6 +115,72 @@ function staticResponse(data: StaticExport, req: Request, body: string): Respons
   );
 }
 
+// Identical GETs in flight share one request: two figures of a page that read the same
+// answer cost the server one read (#600 P34, one request per figure). Each caller reads
+// its own clone. Only while in flight: a refresh after the answer lands asks again.
+// Each sharer keeps its own abort: a caller's abort only detaches that caller, and the
+// shared request aborts when the last sharer leaves.
+interface Shared {
+  response: Promise<Response>;
+  controller: AbortController;
+  sharers: number;
+}
+const inflight = new Map<string, Shared>();
+
+function abortError(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+}
+
+/** sharedGet joins (or starts) the in-flight read for the URL under the caller's own signal. */
+function sharedGet(input: Request): Promise<Response> {
+  const signal = input.signal;
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  const key = input.url;
+  let shared = inflight.get(key);
+  if (!shared) {
+    const controller = new AbortController();
+    const entry: Shared = {
+      controller,
+      sharers: 0,
+      response: fetch(new Request(input, { signal: controller.signal })).finally(() => {
+        if (inflight.get(key) === entry) inflight.delete(key);
+      }),
+    };
+    inflight.set(key, entry);
+    shared = entry;
+  }
+  const entry = shared;
+  entry.sharers++;
+  return new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      entry.sharers--;
+      if (entry.sharers === 0 && inflight.get(key) === entry) {
+        inflight.delete(key);
+        entry.controller.abort(signal.reason);
+      }
+      reject(abortError(signal));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    entry.response.then(
+      (res) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        resolve(res.clone());
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /** dashboardFetch is the single transport seam (see file header). */
 export async function dashboardFetch(input: Request): Promise<Response> {
   const data = staticExport();
@@ -123,7 +189,8 @@ export async function dashboardFetch(input: Request): Promise<Response> {
     const body = method === 'GET' || method === 'HEAD' ? '' : await input.clone().text();
     return staticResponse(data, input, body);
   }
-  return fetch(input);
+  if (input.method.toUpperCase() !== 'GET') return fetch(input);
+  return sharedGet(input);
 }
 
 /**

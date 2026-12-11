@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -30,6 +31,22 @@ func demoMeshSource(cluster *fleet.Cluster, now time.Time) fleet.Source {
 			From: fleet.K8sCaller("", "shop", "", "billing-worker"), To: fleet.K8sCaller("", "shop", "", "legacy-billing"),
 			Count: 42, FirstSeen: now.Add(-time.Hour), LastSeen: now,
 		}},
-		State: &fleet.SourceState{Status: fleet.SourcePartial, ObservedAt: &now, LastSuccessfulSync: &now},
+		// It reads a namespace list, as a mesh source given namespaces does,
+		// and its source page pages the list.
+		State: &fleet.SourceState{Status: fleet.SourcePartial, ObservedAt: &now, LastSuccessfulSync: &now,
+			Namespaces: demoMeshNamespaces, NamespacesTotal: len(demoMeshNamespaces)},
 	})
 }
+
+// demoMeshNamespaces are the namespaces the mesh source reads: the ones its
+// row and its call name, and the team namespaces around them.
+var demoMeshNamespaces = func() []string {
+	ns := []string{"monitoring", "observability", "shop"}
+	for _, team := range []string{"billing", "catalog", "checkout", "identity", "media", "orders", "search"} {
+		for _, tier := range []string{"core", "edge", "data", "ops", "jobs"} {
+			ns = append(ns, team+"-"+tier)
+		}
+	}
+	slices.Sort(ns)
+	return ns
+}()

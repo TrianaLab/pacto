@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -20,7 +21,7 @@ import (
 // unavailable or is removed, or b.ExternalKey changes or becomes unavailable,
 // over the viewer's snapshot. A service, an offering or an external system
 // the viewer may not see answers exactly as one that does not exist.
-func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactRequest) (*fleetImpactPostOutput, error) {
+func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactRequest) (*ProductImpact, error) {
 	if err := eventRequestErr(b); err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func (s *Server) fleetImpactEvent(ctx context.Context, q *fleet.Query, b impactR
 		reg = s.regressionEvidence(ctx, key, ev.Revision)
 	}
 	res := impact.Analyze(ctx, nil, nil, nil, nil, snap, impact.Options{Event: &ev, IncludeObserved: b.IncludeObserved, Regression: reg})
-	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, key, nil, nil, res, b.Limit, b.Offset, b.Outcome))}, nil
+	return toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, key, nil, nil, res, b.Limit, b.Offset, b.Outcome)), nil
 }
 
 // eventRequestErr refuses an event request that does not name exactly one
@@ -114,7 +115,7 @@ func (s *Server) regressionEvidence(ctx context.Context, service fleet.ServiceKe
 	if s.opts.Delivery == nil {
 		return &impact.Regression{Unavailable: "this host has no cluster to read delivery from"}
 	}
-	if !strings.HasPrefix(digest, "sha256:") {
+	if !pdigest.Valid(digest) { // a whole sha256 digest names one artifact (D3)
 		return &impact.Regression{Unavailable: "name the artifact digest (sha256:...) to read delivery evidence: a version does not identify one artifact"}
 	}
 	api, err := s.deliveryFor(ctx)

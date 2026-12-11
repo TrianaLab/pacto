@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -241,5 +242,35 @@ func TestLadderPlanSetsEditPaths(t *testing.T) {
 	_, err = pl.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Set: map[string]any{"ladders.web.path": "perf"}}})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "edit.ladders.web.path" {
 		t.Fatalf("a path set to a string: %v", err)
+	}
+}
+
+// TestLadderPlanRefusesUnpublishedOffering: a platform map that makes an
+// offering available that its registry holds no version of is refused
+// NotPublished at environments.<env>.offerings.<offering>, and one whose
+// registry read fails RegistryUnreadable, so availability never lands
+// before the offering exists; an offering already listed or published is
+// planned.
+func TestLadderPlanRefusesUnpublishedOffering(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n"}, nil)
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{"redis"}}}, Ladders: []block.MapLadder{{Name: "l", Path: []string{"dev"}}}}
+	next := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{"redis", "web", "nosuch"}}}, Ladders: installed.Ladders}
+	none := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, none, e.svc}
+	plan := func(reg publish.Registry) []refusal.Refusal {
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed, Declare: DeclareRequest{Store: reg}})
+		p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: e.host + "/acme", Edit: &block.Edit{Values: next.Values()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Refusals
+	}
+	real := e.svc.store(DeclareRequest{})
+	if r := plan(real); len(r) != 1 || r[0].Code != refusal.NotPublished || r[0].Path != "environments.dev.offerings.nosuch" {
+		t.Fatalf("%+v", r)
+	}
+	if r := plan(&faultyRegistry{Registry: real, tags: errors.New("timeout")}); len(r) != 2 || r[0].Code != refusal.RegistryUnreadable {
+		t.Fatalf("unreadable: %+v", r)
 	}
 }

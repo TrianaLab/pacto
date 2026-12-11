@@ -35,7 +35,7 @@ func TestProvisioningAttentionFailed(t *testing.T) {
 			t.Errorf("reason %q lacks %q", it.Reason, want)
 		}
 	}
-	if it.NextStep != "Check aws's status for mail-1; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
+	if it.NextStep != "Check the status aws reports for mail-1; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("next step %q", it.NextStep)
 	}
 }
@@ -74,7 +74,7 @@ func TestProvisioningAttentionUnsignedSaysSo(t *testing.T) {
 	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, noRef)}))
 	items := provisioningItems(t, q)
 	if len(items) != 1 || !strings.Contains(items[0].Reason, "aws reported Failed in production, unsigned") ||
-		items[0].NextStep != "Check aws's status for this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
+		items[0].NextStep != "Check the status aws reports for this resource; resize or delete follows a provision Operation where the provider's adapter runs, else the provider's tools" {
 		t.Errorf("items = %+v", items)
 	}
 }

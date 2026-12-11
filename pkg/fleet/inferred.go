@@ -464,6 +464,10 @@ func (q *Query) inferredServiceDetail(s *ServiceRecord) *EntityDetail {
 		observed = true
 	}
 	_, cfgs, pols := q.currentRevisionContent(nil)
+	// the calls seen to and from the workload, each with the sources that saw it: inferred edges, never declared ones
+	nb, nbErr := q.Neighborhood(NeighborhoodQuery{Kind: KindService, Key: string(s.Key), Direction: DirectionBoth, Views: allViews()})
+	rels, nbLims := serviceRelationships(nb, nbErr, self)
+	lims = append(lims, nbLims...)
 	data := &ServiceDetailData{
 		Domain: s.Domain, Capabilities: stringsPreview(nil), Sources: refPreview(sources),
 		UnresolvedDependencies: unresolvedDependencyItems(self, nil), ConsumedOfferings: offeringUsesPreview(nil),
@@ -471,7 +475,7 @@ func (q *Query) inferredServiceDetail(s *ServiceRecord) *EntityDetail {
 		Revisions: refPreview(nil), ActiveRevisions: refPreview(nil), Signatures: revisionSignatures(nil),
 		Deployments: refPreview(nil), Dependencies: refPreview(nil), Dependents: refPreview(nil), ReferencedBy: refPreview(nil),
 		Placement: PlacementPreview{Items: []EnvironmentPlacement{}, Differences: []validation.EnvironmentDifference{}},
-		Changes:   q.serviceChanges(s), Relationships: relationshipsPreview(nil),
+		Changes:   q.serviceChanges(s), Relationships: rels,
 		Findings: attributedTargetFindingsPreview(nil), Evidence: evidencePreview(nil),
 		Limitations: attributedLimitationsPreview(lims), Workload: jsonClone(s.Workload),
 		Calls: refPreview(calls), CallsObserved: observed,

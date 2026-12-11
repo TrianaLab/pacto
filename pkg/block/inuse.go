@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/digest"
@@ -25,24 +26,56 @@ func keeps(spec KindSpec, c Change) bool { return c.Action == ActionRetire && sp
 
 // inUse refuses deleting or retiring the block c names with the kind's
 // in-use code when anything uses it, when the kind cannot tell yet and
-// when the uses could not be read: unknown is never "not in use".
-func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
+// when the uses could not be read: unknown is never "not in use". It
+// returns the uses it refuses for, each as the plan's impact names it.
+func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.Refusal, []Affected) {
 	if keeps(spec, c) {
-		return nil
+		return nil, nil
 	}
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
-		return refusal.New(code, r.String(), "Pacto cannot check yet what uses a block of kind "+string(spec.Kind)+", so "+r.String()+" is not deleted or retired")
+		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired"), nil
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {
-	case err != nil:
-		return unreadUses(code, r, err)
-	case len(uses) > 0:
-		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
+	case err != nil && len(uses) == 0:
+		return unreadUses(code, r, err), nil
+	case len(uses) == 0:
+		return nil, nil
 	}
-	return nil
+	why := "uses " + r.String()
+	msg := r.String() + " is in use by " + places(uses) + ": move or retire them first"
+	if c.Kind == KindCatalog {
+		why = "comes from " + r.String()
+		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+	}
+	if c.Kind == KindService && c.Action == ActionRetire {
+		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
+		why = "accepts only " + c.Version
+		verb := " still accept only "
+		if len(uses) == 1 {
+			verb = " still accepts only "
+		}
+		msg = countOf(len(uses), "consumer") + verb + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
+	}
+	if err != nil {
+		// what it sees uses r, and what it could not read may too: refused either way
+		msg = strings.TrimSuffix(msg, ": move or retire them first") + "; and what uses it elsewhere could not be read (" + err.Error() + ")"
+	}
+	impact := make([]Affected, 0, len(uses))
+	for _, u := range uses {
+		impact = append(impact, Affected{Service: places([]Use{u}), Why: why})
+	}
+	return refusal.New(code, r.String(), msg), impact
+}
+
+// countOf is "1 consumer" or "n consumers".
+func countOf(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // PartialUses is the error of an in-use rule that read the uses in part:
@@ -116,6 +149,10 @@ func gateUses(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
 	return m.GateUses(path.Base(r.Repo)), nil
 }
 
+// neverInUse is the in-use rule of a grant: it is revoked or replaced, and
+// nothing depends on it, so revoking one is never refused for its uses.
+func neverInUse(context.Context, *Kernel, Ref) ([]Use, error) { return nil, nil }
+
 // usesOf is the in-use rule of a kind whose uses the kernel's Uses port
 // reads; with no port nothing can tell, which is never "not in use".
 func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
@@ -129,9 +166,12 @@ func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
 
 // head is the digest of the repository of the block c names at its
 // registry ("" for a new block, or when c names no registry and name), read
-// for a plan to compare and swap at publish.
+// for a plan to compare and swap at publish. A whole-document kind lives in
+// its installation repository, never at <registry>/<name>, so its planner
+// binds the declaration it read instead (a delete of a grant names an
+// identity, no repository).
 func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) {
-	if c.Registry == "" || c.Name == "" || k.o.Registry == nil {
+	if c.Registry == "" || c.Name == "" || k.o.Registry == nil || slices.Contains(WholeDocumentKinds, c.Kind) {
 		return "", nil
 	}
 	repo := repoOf(c.Kind, c.Registry, c.Name)

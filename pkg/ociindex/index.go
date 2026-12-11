@@ -97,9 +97,14 @@ const (
 	AnnAction = "io.pacto.action"
 	AnnActor  = "io.pacto.actor"
 	AnnObject = "io.pacto.object"
+	// AnnCode is the refusal code a refused record cites.
+	AnnCode = "io.pacto.code"
 	// AnnName is the object of a record written before AnnObject existed.
-	AnnName    = "io.pacto.name"
-	AnnCreated = "org.opencontainers.image.created"
+	AnnName = "io.pacto.name"
+	// AnnEnvironment is the environment a record is about, when it is about
+	// one: a Stage's decision names the environment it moves the service into.
+	AnnEnvironment = "io.pacto.environment"
+	AnnCreated     = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
@@ -135,6 +140,10 @@ type Fields struct {
 	Actor   string
 	Object  string
 	Verdict string
+	// Environment is the environment the record is about (AnnEnvironment), or "".
+	Environment string
+	// Code is the refusal code a refused record cites (AnnCode).
+	Code string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -150,8 +159,9 @@ type Options struct {
 	PerRegistry int
 	// Classify reads the filter fields of a descriptor. The default reads the
 	// kind from the artifact type (or media type), the time from AnnCreated,
-	// and action, actor and object from AnnAction, AnnActor and AnnObject
-	// (AnnName when AnnObject is absent).
+	// action, actor and object from AnnAction, AnnActor and AnnObject
+	// (AnnName when AnnObject is absent), the environment from
+	// AnnEnvironment and the refusal code from AnnCode.
 	Classify func(Descriptor) Fields
 	// Verdict, when set, is the signature verdict of an entry inside the
 	// window: the caller's verifier, which may read the registry. It replaces
@@ -241,7 +251,7 @@ var evidenceActions = map[string]string{
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
 	kind := cmp.Or(d.ArtifactType, d.MediaType)
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName])}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Code: a[AnnCode]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }
@@ -526,12 +536,10 @@ func (w *walk) readTag(ctx context.Context, tag string) error {
 		return err
 	}
 	w.tags[tag] = m.Digest
-	if err := w.add(ctx, m, m.Subject); err != nil {
-		return err
-	}
 	if !referrersTag.MatchString(tag) {
-		return nil
+		return w.add(ctx, m, m.Subject)
 	}
+	// the referrers index is the registry's listing, never an event of its own
 	subject := strings.Replace(tag, "-", ":", 1)
 	for _, d := range m.Manifests {
 		if err := w.add(ctx, d, subject); err != nil {
@@ -553,6 +561,7 @@ func (w *walk) add(ctx context.Context, d Descriptor, subject string) error {
 		return w.fold(e)
 	}
 	if w.ix.opts.Verdict != nil {
+		d.Subject = e.Subject // a referrer listed under its subject's tag names it here
 		e.Verdict = w.ix.opts.Verdict(ctx, w.path, d)
 		// A verdict reached past the caller's deadline says nothing and would
 		// stay: a delta never judges a held entry again. Stop the walk before

@@ -9,7 +9,9 @@
 # for NamespaceNotOwned integrations/kubernetes/internal/admission/offeringonly),
 # after_apply (TestConformanceAfterApply,
 # integrations/kubernetes/internal/observer) and mcp (TestConformanceMCP,
-# internal/mcp); form and kind land with the stories that own them. A story
+# internal/mcp), form (TestConformanceForm: pkg/dashboard records what POST
+# /api/block/check answers, and the dashboard's SchemaForm.svelte.test.ts
+# replays it through the form); kind lands with the story that owns it. A story
 # that adds a code appends its row, and one that adds a kind names it in a
 # row's kinds (internal/cli TestBlockToolsCoverEveryKind).
 # check reads no installation list: a field closed against one is a note
@@ -477,12 +479,12 @@ rows:
   - name: catalog in use
     kinds: [catalog]
     fixture: ""
-    input: "deleting a shared catalog another installation federates"
+    input: "deleting a catalog the installation imported while a block imported from it is in use, or while what uses it could not be read"
     form: n/a
-    mcp: n/a
+    mcp: CatalogInUse
     check: n/a
-    plan: "pending: 515-S14"
-    publish: "pending: 515-S14"
+    plan: CatalogInUse
+    publish: CatalogInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -513,7 +515,7 @@ rows:
     kinds: [source]
     fixture: ""
     input: "a Flux source over cluster eu-prod namespace payments, which an Argo CD source already claims"
-    form: "pending: #600"
+    form: ApplierOverlap
     mcp: ApplierOverlap
     check: n/a
     plan: ApplierOverlap
@@ -569,7 +571,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "an offering parameter tier that no Composition patch reads, so it sets no field"
-    form: "pending: #600"
+    form: ParameterNotDeclared
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
@@ -581,7 +583,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "storageGi up to 900 bound to a field whose maximum is 500"
-    form: "pending: #600"
+    form: ParameterOutOfRange
     mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
@@ -593,7 +595,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
-    form: "pending: #600"
+    form: TierNotTunable
     mcp: TierNotTunable
     check: n/a
     plan: TierNotTunable
@@ -605,7 +607,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
-    form: "pending: #600"
+    form: ParameterPrivileged
     mcp: ParameterPrivileged
     check: n/a
     plan: ParameterPrivileged
@@ -617,7 +619,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
-    form: "pending: #600"
+    form: BlockRefNotPinned
     mcp: BlockRefNotPinned
     check: n/a
     plan: BlockRefNotPinned
@@ -628,7 +630,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "an offering whose Composition composes a provider-kubernetes Object wrapping a ClusterRole, a kind outside its creates list that grants access (Kernel.PlanChange, and again at Kernel.Publish)"
-    form: "pending: #600"
+    form: ProducerResourceNotAllowed
     mcp: ProducerResourceNotAllowed
     check: n/a
     plan: ProducerResourceNotAllowed
@@ -640,7 +642,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "producers.yaml names a producer for production only and the offering is available in staging too (OfferingWithoutProducer at producers.staging)"
-    form: "pending: #600"
+    form: OfferingWithoutProducer
     mcp: OfferingWithoutProducer
     check: n/a
     plan: OfferingWithoutProducer
@@ -651,7 +653,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a producer plan that installs on, upgrades on or removes from a member advertising an environment named production, or advertising none (ProducerNeedsPerson in the plan's needsPerson)"
-    form: "pending: #600"
+    form: ProducerNeedsPerson
     mcp: ProducerNeedsPerson
     check: n/a
     plan: ProducerNeedsPerson
@@ -663,7 +665,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
-    form: "pending: #600"
+    form: BindingNeedsPerson
     mcp: BindingNeedsPerson
     check: n/a
     plan: BindingNeedsPerson
@@ -675,7 +677,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
-    form: "pending: #600"
+    form: ProducerNotInstalled
     mcp: ProducerNotInstalled
     check: n/a
     plan: ProducerNotInstalled
@@ -687,7 +689,7 @@ rows:
     kinds: [producer]
     fixture: ""
     input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
-    form: "pending: #600"
+    form: BlockPublisherNotTrusted
     mcp: BlockPublisherNotTrusted
     check: n/a
     plan: BlockPublisherNotTrusted
@@ -698,7 +700,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "a service created from a golden path at 1.0.0 whose team edited a line the path changes at 1.1.0, upgraded with --upgrade-origin"
-    form: "pending: #600"
+    form: OriginUpgradeConflict
     mcp: OriginUpgradeConflict
     check: n/a
     plan: OriginUpgradeConflict
@@ -709,7 +711,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "a golden path that ships .github/workflows/ci.yaml, created from with pacto init --from or a golden-path start"
-    form: "pending: #600"
+    form: TemplateFileSensitive
     mcp: TemplateFileSensitive
     check: n/a
     plan: TemplateFileSensitive
@@ -720,7 +722,7 @@ rows:
     kinds: [golden-path]
     fixture: ""
     input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables or a golden-path start's variables"
-    form: "pending: #600"
+    form: ParameterOutOfRange
     mcp: ParameterOutOfRange
     check: n/a
     plan: n/a
@@ -742,7 +744,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "pacto delivery plan --type restore of the database configuration into the namespace its backup came from, which holds the service's workloads"
-    form: "pending: #600"
+    form: DestructiveNeedsPerson
     mcp: DestructiveNeedsPerson
     check: n/a
     plan: DestructiveNeedsPerson
@@ -753,7 +755,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "pacto delivery plan --type restore --target-namespace team-b, an existing namespace the backup did not come from"
-    form: "pending: #600"
+    form: RestoreNotAllowed
     mcp: RestoreNotAllowed
     check: n/a
     plan: RestoreNotAllowed
@@ -859,7 +861,7 @@ rows:
     kinds: [service, offering]
     fixture: overlay-narrower-range
     input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
-    form: "pending: #600"
+    form: ParameterOutOfRange
     mcp: ParameterOutOfRange
     check: "pending: 515-S14 P4, the import that loads the overlay"
     plan: ParameterOutOfRange
@@ -914,7 +916,7 @@ rows:
     kinds: [placement]
     fixture: ""
     input: "pacto block plan placement/staging-team-a with environment: staging, target: {cluster: team-a, namespace: kube-system}"
-    form: "pending: #600 environment create flow"
+    form: NamespaceNotOwned
     mcp: NamespaceNotOwned
     check: n/a
     plan: NamespaceNotOwned
@@ -1014,7 +1016,7 @@ rows:
     kinds: [offering]
     fixture: ""
     input: "a consumer sets values.extensions.awsRds.region, a field the adapter marks x-pacto-owner: platform"
-    form: "pending: #600"
+    form: ExtensionOwnerMismatch
     mcp: n/a
     check: n/a
     plan: ExtensionOwnerMismatch
@@ -1036,7 +1038,7 @@ rows:
     kinds: [service]
     fixture: extension-not-portable
     input: "a consumer sets values.extensions.awsRds.instanceClass on an offering that implements an interface (a warning of pacto check)"
-    form: "pending: #600"
+    form: EXTENSION_NOT_PORTABLE
     mcp: n/a
     check: EXTENSION_NOT_PORTABLE
     plan: n/a

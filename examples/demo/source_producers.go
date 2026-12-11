@@ -4,12 +4,21 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // What makes the demo's offerings (515-S5b), served by the same kernel the
@@ -66,10 +75,11 @@ func demoPostgresOffering(producers []block.Block) block.Block {
 		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
 }
 
-// demoBlocks is the tab's block registry: the producers, then postgresql.
-type demoBlocks []block.Block
+// producerBlocks is the tab's block registry: the producers, then postgresql,
+// then the settings history (source_settings.go).
+type producerBlocks []block.Block
 
-func (r demoBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
+func (r producerBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
 	for _, b := range r {
 		if b.Ref.Repo == ref.Repo && b.Ref.Digest == ref.Digest {
 			return b, nil
@@ -78,7 +88,7 @@ func (r demoBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, erro
 	return block.Block{}, fmt.Errorf("%w: %s", block.ErrNotFound, ref)
 }
 
-func (r demoBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+func (r producerBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	start, _ := strconv.Atoi(q.Cursor)
 	var page block.ListPage
 	for i := start; i < len(r); i++ {
@@ -90,7 +100,7 @@ func (r demoBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 	return page, nil
 }
 
-func (r demoBlocks) Head(_ context.Context, repo string) (string, error) {
+func (r producerBlocks) Head(_ context.Context, repo string) (string, error) {
 	for _, b := range r {
 		if b.Ref.Repo == repo {
 			return b.Ref.Digest, nil
@@ -99,18 +109,105 @@ func (r demoBlocks) Head(_ context.Context, repo string) (string, error) {
 	return "", nil
 }
 
-func (demoBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
 
-// demoBlockKernel reads the tab's block registry with the members'
-// producer inventory: the hub holds both producers' packages, eu-prod none.
-func demoBlockKernel() *block.Kernel {
+// demoBlockKernel is the tab's block kernel: demoBlocks' offering planner,
+// the lifecycle of the services the fleet q shows (demoServicePlanner) and
+// who uses each block in it, and fleet bundles behind the producer
+// registry, with the members' producer inventory: the hub holds both
+// producers' packages, eu-prod none.
+func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := append(demoBlocks(producers), demoPostgresOffering(producers))
+	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
+	if byRef != nil {
+		reg.fleet = embedBlocks(byRef)
+	}
 	held := func(name, version string) block.InstalledProducer {
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
 	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
-	return block.NewKernel(block.Options{Registry: reg, Facts: func(context.Context) block.Facts {
-		return block.Facts{Read: true, Producers: inventory}
-	}})
+	svc := demoServicePlanner{q, byRef}
+	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
+		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},
+		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{block.KindCatalog},
+		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},
+		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
+		Inventory: demoInventory{},
+		Uses:      demoUses(q),
+		Facts: func(context.Context) block.Facts {
+			return block.Facts{Read: true, Producers: inventory, Map: demoPlatformMapFacts()}
+		}})
+}
+
+// tabBlocks reads the producer registry first, then the fleet's bundles by
+// their pinned reference.
+type tabBlocks struct {
+	own   producerBlocks
+	fleet embedBlocks
+}
+
+func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, error) {
+	b, err := r.own.Resolve(ctx, ref)
+	if errors.Is(err, block.ErrNotFound) && r.fleet != nil {
+		return r.fleet.Resolve(ctx, ref)
+	}
+	return b, err
+}
+
+func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	return r.own.List(ctx, q)
+}
+
+func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
+	return r.own.Head(ctx, repo)
+}
+
+func (tabBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+
+// demoTrustedPublishers are the publishers the tab's installation trusts for
+// producer packages: those of the two producers it already runs.
+var demoTrustedPublishers = []string{"xpkg.upbound.io/upbound", "ghcr.io/cloudnative-pg"}
+
+// demoProducerPlanner plans a producer in the tab as an installation does
+// before it reads the package: the package is pinned by digest
+// (ParameterOutOfRange) and its publisher is trusted
+// (BlockPublisherNotTrusted). A removal the kernel lets through plans the
+// empty declaration; the tab signs nothing, so nothing publishes.
+type demoProducerPlanner struct{}
+
+func (demoProducerPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		return block.Plan{Name: c.Name, IntentDigest: digestOf("removed producer/" + c.Name)}, nil
+	}
+	if c.Edit == nil || c.Edit.Values == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a producer plan takes its declaration as values, nothing else")
+	}
+	pkg, _ := c.Edit.Values["package"].(string)
+	decl, _ := yaml.Marshal(map[string]any{"kind": "Producer", "name": c.Name, "spec": c.Edit.Values}) // decoded values always marshal
+	out := block.Plan{Name: c.Name, Declarations: decl, IntentDigest: digestOf("producer\n" + string(decl))}
+	out.Refusals = demoProducerRefusals(pkg)
+	return out, nil
+}
+
+// demoProducerRefusals is what the tab's installation refuses in a package
+// reference before it reads the package.
+func demoProducerRefusals(pkg string) []refusal.Refusal {
+	if strings.TrimSpace(pkg) == "" {
+		return []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "package", "name the package: an OCI reference pinned by digest")}
+	}
+	ref, digest, pinned := strings.Cut(strings.TrimPrefix(pkg, "oci://"), "@sha256:")
+	if !pinned || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
+		return []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "package", pkg+" is not pinned by digest: add @sha256:<digest> so every cluster installs the same bytes")}
+	}
+	if !slices.ContainsFunc(demoTrustedPublishers, func(p string) bool { return strings.HasPrefix(ref, p+"/") }) {
+		return []refusal.Refusal{*refusal.New(refusal.BlockPublisherNotTrusted, "package", "its publisher is no publisher trusted for producer: add it in Settings, or pick a package from "+strings.Join(demoTrustedPublishers, ", "))}
+	}
+	return nil
+}
+
+// Publish writes nothing: the tab signs nothing.
+func (demoProducerPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoDocumentNoPublish)
 }

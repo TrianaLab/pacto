@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"maps"
 	"os"
 	"path"
@@ -11,59 +12,55 @@ import (
 	"strings"
 )
 
-// routeViews is the dashboard's hash router (src/lib/router.ts and the views
-// App.svelte renders for it), by route: the first one or two path segments of
-// a #/ URL, and every view a URL under it can render. An unknown second
-// segment falls back to its first (#/fleet/x renders the overview, as the
-// router does). generate fails on a view no route names and on a route a
+// routeViews is the dashboard's hash router (src/app/router.ts AREAS), by
+// route: the first segment of a #/ URL ("" is Home), or "<segment>/*/<third>"
+// when a sub-page of another area's entity is its own area, and the area
+// (src/app/views/<area>/) that renders it. TestRouteViewsAreTheRouter keeps it
+// equal to AREAS; generate fails on an area no route names and on a route a
 // spec opens that this table lacks, so neither can be missed.
 var routeViews = map[string][]string{
-	"fleet":                 {"FleetOverview"},
-	"fleet/attention":       {"FleetOverview"},
-	"fleet/graph":           {"GraphView"},
-	"fleet/changes":         {"ChangeAnalysisView"},
-	"fleet/impact":          {"ChangeAnalysisView"},
-	"fleet/services":        {"FleetServicesView", "RepositoryLensView", "FleetEntityView"},
-	"fleet/revisions":       {"FleetEntityListView", "FleetEntityView"},
-	"fleet/targets":         {"FleetEntityListView", "FleetEntityView"},
-	"fleet/externals":       {"FleetExternalsView", "FleetEntityView"},
-	"fleet/owners":          {"FleetOwnersView", "FleetEntityView"},
-	"fleet/sources":         {"FleetSourcesView", "FleetEntityView"},
-	"fleet/domains":         {"FleetDomainsView", "FleetEntityView"},
-	"fleet/offerings":       {"FleetOfferingsView", "FleetEntityView"},
-	"fleet/golden-paths":    {"FleetGoldenPathsView"},
-	"fleet/environments":    {"FleetEntityView"},
-	"fleet/repositories":    {"FleetEntityView"},
-	"delivery":              {"DeliveryInboxView"},
-	"delivery/inbox":        {"DeliveryInboxView"},
-	"delivery/environments": {"DeliveryEnvironmentsView"},
-	"delivery/autonomy":     {"DeliveryAutonomyView"},
-	"delivery/changes":      {"DeliveryChangeView"},
-	"delivery/history":      {"DeliveryHistoryView"},
-	"delivery/publish":      {"DeliveryPublishView"},
-	// The offline `pacto doc` export's routes, and their redirects on a
-	// Fleet host.
-	"services":     {"ServiceListView", "ServiceDetailView", "DiffView", "LegacyEntityRedirect"},
-	"diff":         {"DiffView"},
-	"graph":        {"GraphPageView"},
-	"readiness":    {"ReadinessView"},
-	"owners":       {"OwnersView", "OwnerDetailView", "LegacyEntityRedirect"},
-	"metrics":      {"FleetMetricsView"},
-	"settings":     {"SettingsView"},
-	"impact":       {"ChangeAnalysisView"},
-	"repositories": {"FleetEntityView"},
-	// No such route: the router renders the overview.
-	"traces": {"FleetOverview"},
+	"":                    {"home"},
+	"graph":               {"home"},
+	"feed":                {"home"},
+	"changes":             {"changes"},
+	"services/*/changes":  {"changes"},
+	"externals/*/changes": {"changes"},
+	"build":               {"arrives"},
+	"welcome":             {"arrives"},
+	"settings":            {"arrives"},
+	"vulnerabilities":     {"arrives"},
+	"repositories":        {"arrives"},
+	"glossary":            {"arrives"},
+	"offerings":           {"offerings"},
+	"golden-paths":        {"offerings"},
+	"interfaces":          {"offerings"},
+	"adapters":            {"offerings"},
+	"services":            {"entity"},
+	"targets":             {"entity"},
+	"externals":           {"entity"},
+	"owners":              {"entity"},
+	"people":              {"entity"},
+	"domains":             {"entity"},
+	"clusters":            {"entity"},
+	"metrics":             {"ops"},
+	"audit":               {"ops"},
+	"sources":             {"ops"},
+	"delivery":            {"delivery"},
+	"stages":              {"delivery"},
+	// The superseded #/fleet scheme: the router's REDIRECTS land it on Home or
+	// on the page that serves it now.
+	"fleet": {"home"},
+	"me":    {"home"},
 }
 
 // hashRe finds the #/ routes a spec opens, by their first two segments.
-var hashRe = regexp.MustCompile(`#/([a-z][a-z0-9-]*)(?:/([a-z][a-z0-9-]*))?`)
+var hashRe = regexp.MustCompile(`#/([a-z][a-z0-9-]*)(?:/[^/?'"` + "`" + `\s]+/([a-z][a-z0-9-]*))?`)
 
-// routeKey is the table's route for a URL's first segments, "" when the
-// table has none.
-func routeKey(first, second string) string {
-	if _, ok := routeViews[first+"/"+second]; ok && second != "" {
-		return first + "/" + second
+// routeKey is the table's route for a URL's first and third segments, "" when
+// the table has none.
+func routeKey(first, third string) string {
+	if _, ok := routeViews[first+"/*/"+third]; ok && third != "" {
+		return first + "/*/" + third
 	}
 	if _, ok := routeViews[first]; ok {
 		return first
@@ -71,34 +68,60 @@ func routeKey(first, second string) string {
 	return ""
 }
 
+// hashRoute is the table's route for a whole #/ address: "" for Home.
+func hashRoute(hash string) string {
+	path, _, _ := strings.Cut(strings.TrimPrefix(hash, "#"), "?")
+	seg := strings.Split(strings.Trim(path, "/"), "/")
+	if len(seg) > 2 {
+		if r := routeKey(seg[0], seg[2]); r != "" {
+			return r
+		}
+	}
+	return routeKey(seg[0], "")
+}
+
+// checkAreas fails on an area directory no route names and on a route naming
+// an area that does not exist.
+func checkAreas(root string) error {
+	dirs, err := os.ReadDir(filepath.Join(root, frontend, viewsDir))
+	if err != nil {
+		return err
+	}
+	named := map[string]bool{}
+	for _, vs := range routeViews {
+		for _, v := range vs {
+			named[v] = true
+		}
+	}
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		if !named[d.Name()] {
+			return fmt.Errorf("%s%s is an area on no route of tests/ciselect/routes.go (routeViews)", viewsDir, d.Name())
+		}
+		delete(named, d.Name())
+	}
+	if len(named) > 0 {
+		return fmt.Errorf("tests/ciselect/routes.go names areas %s lacks: %v", viewsDir, slices.Sorted(maps.Keys(named)))
+	}
+	return nil
+}
+
 // specRoutes maps every route to the browser specs that open it; a spec that
-// names none, or walks the layout gate's ROUTES, is in AnyRoute.
+// names none is in AnyRoute.
 func specRoutes(root string) (map[string]routeSpecs, []string, error) {
 	e2e := filepath.Join(root, frontend, "e2e")
 	specs, err := filepath.Glob(filepath.Join(e2e, "*.spec.ts"))
 	if err != nil {
 		return nil, nil, err
 	}
-	views, err := filepath.Glob(filepath.Join(root, frontend, viewsDir, "*.svelte"))
-	if err != nil {
-		return nil, nil, err
-	}
-	named := map[string]bool{}
 	routes := map[string]routeSpecs{}
 	for r, vs := range routeViews {
 		routes[r] = routeSpecs{Views: vs, Specs: []string{}}
-		for _, v := range vs {
-			named[v] = true
-		}
 	}
-	for _, v := range views {
-		if name := strings.TrimSuffix(filepath.Base(v), ".svelte"); !named[name] {
-			return nil, nil, fmt.Errorf("%s%s.svelte is on no route of tests/ciselect/routes.go (routeViews)", viewsDir, name)
-		}
-		delete(named, strings.TrimSuffix(filepath.Base(v), ".svelte"))
-	}
-	if len(named) > 0 {
-		return nil, nil, fmt.Errorf("tests/ciselect/routes.go names views src/views lacks: %v", slices.Sorted(maps.Keys(named)))
+	if err := checkAreas(root); err != nil {
+		return nil, nil, err
 	}
 	anyRoute := []string{}
 	for _, f := range specs {
@@ -108,7 +131,7 @@ func specRoutes(root string) (map[string]routeSpecs, []string, error) {
 		}
 		spec := path.Join("e2e", filepath.Base(f))
 		mm := hashRe.FindAllStringSubmatch(string(b), -1)
-		if len(mm) == 0 || regexp.MustCompile(`\bROUTES\b`).Match(b) {
+		if len(mm) == 0 {
 			anyRoute = append(anyRoute, spec)
 			continue
 		}
@@ -123,4 +146,75 @@ func specRoutes(root string) (map[string]routeSpecs, []string, error) {
 		}
 	}
 	return routes, anyRoute, nil
+}
+
+// journeyAreas maps each area to the use cases whose journeys walk its routes:
+// a use case's routes (e2e-functional/route-map.yaml, by id, at their
+// dashboard address) and the extra crawl routes it owns
+// (e2e-functional/extra-routes.yaml).
+func journeyAreas(root string) (map[string][]string, error) {
+	type route struct {
+		ID        string `yaml:"id"`
+		Dashboard string `yaml:"dashboard"`
+		UC        string `yaml:"uc"`
+	}
+	var parity, extra struct {
+		Routes []route `yaml:"routes"`
+	}
+	var cat struct {
+		UseCases []struct {
+			ID     string   `yaml:"id"`
+			Routes []string `yaml:"routes"`
+		} `yaml:"usecases"`
+	}
+	for f, v := range map[string]any{"e2e-functional/route-map.yaml": &parity, "e2e-functional/extra-routes.yaml": &extra, "e2e-functional/use-cases.yaml": &cat} {
+		b, err := os.ReadFile(filepath.Join(root, frontend, f))
+		if err != nil {
+			return nil, err
+		}
+		if err := yaml.Unmarshal(b, v); err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+	}
+	areas := func(hash string) ([]string, error) {
+		vs, ok := routeViews[hashRoute(hash)]
+		if !ok {
+			return nil, fmt.Errorf("%s is a route tests/ciselect/routes.go (routeViews) lacks", hash)
+		}
+		return vs, nil
+	}
+	at := map[string][]string{}
+	for _, r := range parity.Routes {
+		vs, err := areas(r.Dashboard)
+		if err != nil {
+			return nil, fmt.Errorf("parity route %s: %w", r.ID, err)
+		}
+		at[r.ID] = vs
+	}
+	out := map[string][]string{}
+	add := func(area, uc string) {
+		if !slices.Contains(out[area], uc) {
+			out[area] = append(out[area], uc)
+		}
+	}
+	for _, uc := range cat.UseCases {
+		for _, id := range uc.Routes {
+			for _, a := range at[id] {
+				add(a, uc.ID)
+			}
+		}
+	}
+	for _, r := range extra.Routes {
+		vs, err := areas(r.Dashboard)
+		if err != nil {
+			return nil, fmt.Errorf("extra route %s: %w", r.ID, err)
+		}
+		for _, a := range vs {
+			add(a, r.UC)
+		}
+	}
+	for a := range out {
+		slices.Sort(out[a])
+	}
+	return out, nil
 }

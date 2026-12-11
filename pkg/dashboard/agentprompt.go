@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 )
 
 type agentPromptInput struct {
@@ -48,5 +50,25 @@ func (s *Server) registerAgentPromptOperation(api huma.API) {
 			return nil, blockError(err)
 		}
 		return &agentPromptOutput{Body: AgentPromptAnswer{Name: in.Name, Prompt: p}}, nil
+	})
+}
+
+// AgentToolsAnswer is every tool a Pacto MCP server registers at this
+// version, the names an agent-access grant binds to.
+type AgentToolsAnswer struct {
+	Tools []string `json:"tools" doc:"The registered MCP tool names, sorted"`
+}
+
+type agentToolsOutput struct{ Body AgentToolsAnswer }
+
+// registerAgentToolsOperation registers GET /api/agent-tools, which the
+// Agents panel reads instead of a list of its own.
+func (s *Server) registerAgentToolsOperation(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "agent-tools", Method: http.MethodGet, Path: "/api/agent-tools", Tags: []string{"Agents"},
+		Summary:     "List the agent tools",
+		Description: "Lists every MCP tool this Pacto version registers over its widest composition: the names an agent-access grant binds to.",
+	}, func(context.Context, *struct{}) (*agentToolsOutput, error) {
+		return &agentToolsOutput{Body: AgentToolsAnswer{Tools: block.AgentTools()}}, nil
 	})
 }

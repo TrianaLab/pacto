@@ -8,7 +8,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// TestDemoConsumableOfferings: the demo lists postgresql 17.0.0, signed under
+// TestDemoConsumableOfferings: the demo lists postgresql 17.1.0, signed under
 // its publisher rule, and objectstore 1.0.0, accepted by dana's declaration, as
 // the offerings a caller may consume; postgresql-ha's signer is not accepted
 // (source_starter.go) and every other provider is unchecked, so the answer is
@@ -47,23 +47,26 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	}
 }
 
-// checkDemoPostgresql: postgresql 17.0.0 is accepted by its publisher, its four
-// untiered fields read contract, it has no class and its snippet needs nothing.
+// checkDemoPostgresql: postgresql 17.1.0, which implements the catalog's
+// postgresql interface, is accepted by its publisher, its parameters are the
+// interface's core with their tiers, its classes are the core's and its
+// snippet fills the class and version the core requires.
 func checkDemoPostgresql(t *testing.T, p fleet.ConsumableProvider) {
 	t.Helper()
-	if p.Version != "17.0.0" || p.Acceptance != "publisher" || len(p.Classes) != 0 {
+	if p.Version != "17.1.0" || p.Acceptance != "publisher" || fmt.Sprint(p.Classes) != "[large medium small]" {
 		t.Fatalf("postgresql provider = %+v", p)
 	}
 	tiers := map[string]string{}
 	for _, par := range p.Parameters {
 		tiers[par.Path] = par.Tier
 	}
-	want := map[string]string{"size": "contract", "storageGi": "contract", "highAvailability": "contract", "backups.retentionDays": "contract"}
+	want := map[string]string{"class": "contract", "version": "contract", "storageGi": "tunable", "backupRetentionDays": "tunable",
+		"backupBucket": "contract", "extensions": "contract"}
 	if fmt.Sprint(tiers) != fmt.Sprint(want) {
 		t.Errorf("parameter tiers = %v, want %v", tiers, want)
 	}
 	cfgs := p.Snippet.Entries.Configurations
-	if len(cfgs) != 1 || fmt.Sprint(cfgs[0].Values) != "map[size:small storageGi:10]" || len(cfgs[0].MissingValues) != 0 {
+	if len(cfgs) != 1 || fmt.Sprint(cfgs[0].Values) != "map[class:large version:17]" || len(cfgs[0].MissingValues) != 0 {
 		t.Fatalf("snippet configurations = %+v", cfgs)
 	}
 }

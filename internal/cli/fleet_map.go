@@ -20,7 +20,7 @@ func newFleetMapCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "map",
 		Short: "Show the whole fleet as groups, one group's services or one service's callers and callees",
-		Long: "Shows the whole fleet as groups by business domain, owner team or environment, each with how many services " +
+		Long: "Shows the whole fleet as groups by business domain, owner team, environment or cluster, each with how many services " +
 			"it holds, how much of what Pacto can observe matches what the contracts declare, how complete its contracts are " +
 			"and what needs attention, above the fleet's declared and observed match and contract completeness. With --group " +
 			"it lists one group's services page by page; with --focus it lists one service's callers and callees, one or two " +
@@ -41,7 +41,7 @@ func newFleetMapCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("group-by", "", "grouping: domain (default), team or environment")
+	f.String("group-by", "", "grouping: domain (default), team, environment or cluster")
 	f.String("environment", "", "environment the services are read in: with --group, each says whether it runs there and its version")
 	f.String("group", "", "list this group's services, by the key the map names")
 	f.Int("offset", 0, "with --group, the first service of the page")

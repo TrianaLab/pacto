@@ -255,6 +255,9 @@ func TestMapNodesMissingSections(t *testing.T) {
 				if n.PercentComplete != nil || n.Missing != nil || !n.Inferred || n.Match != MatchObservedOnly {
 					t.Errorf("inferred %+v", n)
 				}
+				if w := s.Workload; n.Label != w.Namespace+"/"+w.Kind+"/"+w.Name || strings.Contains(n.Label, "k8s:") {
+					t.Errorf("inferred %s is labelled %q, want its workload's namespace/kind/name", n.Key, n.Label)
+				}
 				continue
 			}
 			sc := q.serviceCompleteness(s)

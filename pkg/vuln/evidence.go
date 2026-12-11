@@ -63,6 +63,7 @@ type Exception struct {
 	ID     string    `json:"id"`
 	Until  time.Time `json:"until"`
 	Signer string    `json:"signer,omitempty"`
+	Reason string    `json:"reason,omitempty"`
 }
 
 // Options are the evaluation's clock and freshness bound. A zero MaxScanAge
@@ -96,6 +97,7 @@ func (o Options) maxAge() time.Duration {
 type imageView struct {
 	digest    string
 	inv       []Inventory // trusted, newest first
+	invRef    string      // where the newest of them is attached, as oci://<repository>@<digest>; "" for the bundle's own
 	invReason string      // why inv is empty
 	scan      *Report     // newest trusted scan
 	scanTime  time.Time
@@ -120,6 +122,9 @@ func views(e Evidence) []imageView {
 func view(e Evidence, img Image) imageView {
 	v := imageView{digest: img.Digest}
 	invs, why := trusted(img.Inventories, ReasonSbomTooLarge)
+	if len(invs) > 0 && img.Repository != "" && invs[0].Digest != "" {
+		v.invRef = "oci://" + img.Repository + "@" + invs[0].Digest
+	}
 	if len(invs) == 0 {
 		var bwhy string
 		invs, bwhy = trusted(e.Bundle, ReasonSbomTooLarge)
@@ -212,12 +217,18 @@ func clears(s *Statement) bool {
 
 // excepted reports whether a signed, unexpired exception names any of ids.
 func excepted(ex []Exception, ids []string, now time.Time) bool {
-	for _, e := range ex {
+	return exceptionFor(ex, ids, now) != nil
+}
+
+// exceptionFor is the first signed, unexpired exception naming any of ids,
+// nil when none does.
+func exceptionFor(ex []Exception, ids []string, now time.Time) *Exception {
+	for i, e := range ex {
 		if e.Signer != "" && now.Before(e.Until) && matchesAny(e.ID, nil, ids) {
-			return true
+			return &ex[i]
 		}
 	}
-	return false
+	return nil
 }
 
 // appliesTo reports whether a statement speaks about the image: a statement

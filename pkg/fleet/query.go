@@ -48,6 +48,8 @@ type Query struct {
 	attention func() []AttentionItem
 	// contracts memoizes resourceContracts.
 	contracts func() map[ExternalKey][]ManagedResource
+	// declaredDeps memoizes buildDeclaredDeps for the status strips.
+	declaredDeps func() map[RevisionKey][]*Relationship
 	// content memoizes base.ContentID.
 	content func() string
 	// repos memoizes buildRepositoryIndex over snap.
@@ -59,6 +61,20 @@ type Query struct {
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
+	// maps memoizes the whole-fleet Map answers (see Map).
+	maps *sync.Map
+	// overview memoizes buildOverview.
+	overview func() *Overview
+	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
+	// aggregate and owner answer walks it for each service.
+	claimsBySvc func() map[ServiceKey]ownerClaimSet
+	// availNames memoizes the declared dependency edges by provider every
+	// availIndex reads, and useIdx the indexes every offering use joins
+	// (offeringUsesIn): an offering detail read builds neither again.
+	availNames func() map[ServiceKey]map[ServiceKey]map[string]bool
+	useIdx     func() useIndexes
+	// offeringList memoizes buildOfferingList.
+	offeringList func() offeringListMemo
 	// affected keeps the items of the last Affected question asked (see
 	// affectedItems), so the pages of one answer read them once.
 	affected *atomic.Pointer[affectedMemo]
@@ -68,13 +84,19 @@ type Query struct {
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
+	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
+	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
+	q.overview = sync.OnceValue(q.buildOverview)
+	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
+	q.availNames = sync.OnceValue(q.buildAvailNames)
+	q.useIdx = sync.OnceValue(q.buildUseIndexes)
+	q.offeringList = sync.OnceValue(q.buildOfferingList)
 	return q
 }
 
@@ -749,6 +771,15 @@ type ServiceView struct {
 	ErrorBudgets *ServiceErrorBudgets `json:"errorBudgets,omitempty" doc:"Each Stage's error budget as the delivery promoter last read it, read as you; present only when asked for (errorBudget)"`
 }
 
+// LookupService resolves name as [GetService] does, a visible replacement
+// included, and returns the service record alone: no revisions, targets, edges
+// or meta are read, so a caller resolving every service of a fleet stays linear.
+// The record is the snapshot's own; the caller must not modify it.
+func (q *Query) LookupService(name string) (*ServiceRecord, error) {
+	s, _, err := q.resolveServiceOrReplaced(name)
+	return s, err
+}
+
 // GetService returns the logical service, its revisions and targets, its declared
 // dependency edges (across all revisions), its dependents, and per-revision tools
 // and skills. It returns a [NotFoundError] when the service is absent.
@@ -1399,6 +1430,7 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		categoryCrossEnvironment: false,
 		categoryCluster:          false,
 		categoryAdoption:         false,
+		categoryVulnerability:    false,
 	}
 	// No category selected means every category: an empty query from the CLI, an
 	// MCP client or the dashboard asks "what needs attention", never "nothing".

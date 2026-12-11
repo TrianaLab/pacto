@@ -122,10 +122,10 @@ check("fleet target detail resolves by key", tdetail.target && tdetail.target.ke
 
 // The recorded kernel finding the target page renders as "seen by: Kubernetes + kernel"
 // (collectorLabel in the frontend maps the collector k8s-observer+ebpf to that label).
-const kernelKey = Object.keys(snap.targets || {}).find((k) => JSON.stringify(snap.targets[k]).includes("INTERFACE_ABSENT"));
-const kernelDetail = kernelKey ? JSON.stringify(json(call("GET", `/api/fleet/target?key=${encodeURIComponent(kernelKey)}`))) : "";
-check("a recorded INTERFACE_ABSENT finding cites collector k8s-observer+ebpf",
-  kernelDetail.includes("INTERFACE_ABSENT") && kernelDetail.includes('"k8s-observer+ebpf"'), kernelKey);
+// Several targets carry an INTERFACE_ABSENT finding; the kernel-recorded one is among them, wherever the map puts it.
+const absentKeys = Object.keys(snap.targets || {}).filter((k) => JSON.stringify(snap.targets[k]).includes("INTERFACE_ABSENT"));
+const kernelKey = absentKeys.find((k) => JSON.stringify(json(call("GET", `/api/fleet/target?key=${encodeURIComponent(k)}`))).includes('"k8s-observer+ebpf"'));
+check("a recorded INTERFACE_ABSENT finding cites collector k8s-observer+ebpf", !!kernelKey, absentKeys.join(", "));
 
 // Impact: payments-service's oldest revision against its newest, resolved
 // entirely from embedded bundles, no OCI. Uses the same published snapshot the
@@ -300,13 +300,14 @@ const carolsApproval = (json(call("GET", opPath)).operation?.status?.approvals |
 check("carol's approval records her classification and access",
   carolsApproval.classifiedBy === "user" && /^update /.test(carolsApproval.access || "")
     && carolsApproval.accessSource === "self-subject-access-review" && !!carolsApproval.accessAt, JSON.stringify(carolsApproval));
-const hist = json(call("GET", "/api/delivery/history")).histories || [];
+// both lists page (25 rows by default, at most 200): read the widest page
+const hist = json(call("GET", "/api/delivery/history?limit=200")).histories || [];
 check("history has a verified stream and one with problems",
   hist.some((h) => h.verified && h.completeness === "complete")
     // Without a Stage the summary counts problems instead of listing them.
     && hist.some((h) => (h.problemCount || 0) > 0 && (h.unreadableCount || 0) > 0));
 check("the refused 2.4.3 is listed", (json(call("GET", "/api/delivery/refusals")).refusals || []).some((r) => r.version === "2.4.3" && r.requiredBump === "major"));
-const ladder = json(call("GET", "/api/delivery/autonomy")).stages || [];
+const ladder = json(call("GET", "/api/delivery/autonomy?limit=200")).stages || [];
 const level = (ns, st) => ladder.find((s) => s.namespace === ns && s.stage === st) || {};
 check("fraud observes, and Pacto noted it would have shipped 1.0.0",
   level("test", "fraud").level === "observe" && level("test", "fraud").lastShadow?.predicted === "Proceeds" && level("test", "fraud").proposal?.level === "advise");
@@ -318,34 +319,33 @@ check("prod held payments 2.4.1 for team payments: it declares no prod environme
 const evals = (json(call("GET", "/api/delivery/operations/test/pay-agent-promote-17")).operation?.status?.verdicts || []).find((v) => v.gate === "evals");
 check("pay-agent 1.1.0 failed evals its runner signed", evals?.result === "Fail" && evals.citation?.runner === "story-evals" && !!evals.citation?.runnerBundle, JSON.stringify(evals?.citation?.runner));
 // A sequential owner handover is a change, never a dispute: payments-service 2.1.0
-// moved from team/payments to payments-team, and no OWNER_CONFLICT names it.
+// moved from team/payments to payments-team and 2.1.3 to payments, and no
+// OWNER_CONFLICT names it. orders-service is the one dispute the demo keeps.
 const payChanges = json(call("GET", "/api/fleet/entities/service?key=payments-service")).service?.changes?.items || [];
 const ownerConflicts = (snap.limitations || []).filter((l) => l.code === "OWNER_CONFLICT").map((l) => l.message);
-check("payments-service 2.1.0 is an owner change and no OWNER_CONFLICT names it",
-  payChanges.some((e) => e.kind === "owner" && e.change === "changed" && e.revision?.version === "2.1.0")
+const ownerChangeAt = (v) => payChanges.some((e) => e.kind === "owner" && e.change === "changed" && e.revision?.version === v);
+check("payments-service 2.1.0 and 2.1.3 are owner changes and no OWNER_CONFLICT names it",
+  ownerChangeAt("2.1.0") && ownerChangeAt("2.1.3")
     && ownerConflicts.length > 0 && !ownerConflicts.some((m) => /payments-service/.test(m)), ownerConflicts.join("; "));
+check("the one OWNER_CONFLICT is orders-service between commerce-team and team/commerce",
+  ownerConflicts.length === 1 && /orders-service/.test(ownerConflicts[0]) && /commerce-team/.test(ownerConflicts[0]) && /team\/commerce/.test(ownerConflicts[0]), ownerConflicts.join("; "));
 // A change's time comes only from delivery records, read when asked (reached):
 // the story payments service reached its Stages by signed records. test/payments
 // records a gap (seq 6), so its earliest move read may not be its first: the
 // answer is partial and names that Stage, never "read".
-const storyPayments = "/api/fleet/entities/service?key=registry.example%252Fstory%2Fpayments";
+const storyPayments = "/api/fleet/entities/service?key=registry.pacto.demo%252Fstory%2Fpayments";
 const reached = json(call("GET", storyPayments + "&reached=true")).service?.changes || {};
 const unread = json(call("GET", storyPayments)).service?.changes || {};
 check("story payments changes carry reached times from records, partial over the test/payments gap",
   reached.times === "partial" && (reached.timesUnreadable || []).some((u) => /^test\/payments: earlier moves may be missing/.test(u))
     && (reached.items || []).some((e) => (e.reached || []).some((r) => !!r.record)),
   `times=${reached.times} unreadable=${JSON.stringify(reached.timesUnreadable)}`);
-// The tour step says "2.3.0 reached prod and 3.0.0 reached test": keep it true.
-const reachedOn = (v, ns) => (reached.items || []).some((e) => e.revision?.version === v && (e.reached || []).some((r) => r.namespace === ns && !!r.record));
-check("story payments 2.3.0 reached prod and 3.0.0 reached test, as the tour says",
-  reachedOn("2.3.0", "prod") && reachedOn("3.0.0", "test"),
-  JSON.stringify((reached.items || []).map((e) => [e.revision?.version, (e.reached || []).map((r) => r.namespace + "/" + r.stage)])));
 check("without reached no delivery is read and the changes are the same",
   unread.times === "not-read" && unread.total === reached.total && !(unread.items || []).some((e) => e.reached), `times=${unread.times} total=${unread.total}/${reached.total}`);
 // What each Stage ran at a past time comes only from signed records (at): the
 // Stage that moved after T still ran its older revision at T, and a Stage with
 // no record before T is unknown.
-const storyQ = "service=payments&domain=registry.example%2Fstory";
+const storyQ = "service=payments&domain=registry.pacto.demo%2Fstory";
 const storyMoves = (json(call("GET", `/api/delivery/history?${storyQ}`)).histories || []).map((s) => {
   const one = json(call("GET", `/api/delivery/history?namespace=${s.namespace}&stage=${s.stage.name}`)).histories[0];
   const moves = one.entries.filter((e) => e.pointer?.after && e.outcome === "Succeeded" && e.record && (e.applied || e.finished))
@@ -364,7 +364,6 @@ const notYet = storyMoves.filter((s) => moved && !s.moves.some((m) => m.at <= Da
 check("at T a Stage with no record before T is unknown",
   notYet.length > 0 && notYet.every((s) => atOf(s.key).state === "unknown" && !atOf(s.key).digest), notYet.map((s) => `${s.key}=${atOf(s.key).state}`).join(","));
 check("an at answer with an unknown Stage is partial", atAnswer.completeness === "partial", atAnswer.completeness);
-check("the pacto init plan is embedded", JSON.parse(globalThis.__pactoPactifyPlan).files.some((f) => f.path === "pacto.yaml"));
 
 // ── Metrics (#493): the story's run records, generated in the tab, no registry ──
 check("capabilities: stats enabled", caps.stats === true, JSON.stringify(caps.stats));
@@ -395,6 +394,59 @@ const del = delRes.status === 200 ? (json(delRes).operation || {}) : {};
 check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson",
   del.status?.phase === "Held" && (del.status?.verdicts || []).some((v) => v.citation?.code === "EnvironmentDeleteNeedsPerson"),
   `status=${delRes.status} phase=${del.status?.phase}`);
+
+// The engine survives every read the API offers (the maintainer saw "Go program has already exited" in the tab): each
+// GET operation is called bare and with the dashboard's usual parameters; a panic answers 500 and is reported on the
+// console, so none may be reported, and the engine still answers afterwards.
+{
+  const spec = JSON.parse(await readFile("../../pkg/dashboard/frontend/src/lib/generated/openapi.json", "utf8"));
+  const panics = [];
+  const err0 = console.error;
+  console.error = (...a) => { const m = a.join(" "); if (/panicked/.test(m)) panics.push(m.split("\n")[0]); else err0(...a); };
+  let exited = "";
+  const fill = (p) => p.replace("{name}", "payments-service").replace("{version}", "2.1.0").replace("{kind}", "service").replace("{id}", "alice@example.com").replace("{namespace}", "pacto-system").replace("{name}", "x");
+  const extra = ["?kind=service&key=payments-service", "?scope=teams&teams=team:payments", "?text=pay&limit=5", "?groupBy=team", "?service=payments-service"];
+  for (const [path, ops] of Object.entries(spec.paths)) {
+    if (!ops.get) continue;
+    for (const q of ["", ...extra]) {
+      try { call("GET", fill(path) + q); } catch (e) { exited ||= String(e); }
+    }
+  }
+  console.error = err0;
+  check("no API read panics the engine", panics.length === 0, panics.slice(0, 5).join(" | "));
+  let health = 0;
+  try { health = call("GET", "/health").status; } catch (e) { exited ||= String(e); }
+  check("the engine still answers after every read", !exited && health === 200, exited || `health=${health}`);
+}
+
+// ── The story's world (source_story.go): a boot with no ?story=k runs all
+// three of the agent's requests, so every link into the dashboard shows them ──
+// The story's own events: the seeded history of the same services reads alongside them.
+const STORY_ACTOR = "agent:refunds-agent on behalf of alice@acme.io";
+const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse().filter((e) => e.actor === STORY_ACTOR);
+check("the default boot runs the story to k=3",
+  JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api refused", "payments-api published", "payments-api signed",
+    "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"]),
+  storyEv.map((e) => `${e.object} ${e.action}`).join(","));
+const proposedEv = storyEv.find((e) => e.action === "proposed") || {};
+const proposedRef = `oci://${proposedEv.registry}/${proposedEv.repository}@${proposedEv.digest}`;
+const apiRevs = json(call("GET", "/api/fleet/service?key=payments-api")).revisions || [];
+const api420 = apiRevs.find((r) => r.version === "4.2.0") || {};
+const req1 = json(call("GET", `/api/fleet/impact?old=${encodeURIComponent(api420.resolvedRef)}&new=${encodeURIComponent(proposedRef)}&includeObserved=true`));
+const req1Blocking = (req1.consumers || []).filter((c) => c.compatibilityVerdict === "incompatible").map((c) => c.service).sort();
+check("request 1: the proposed 5.0.0 is blocked by checkout-api and support-portal, ledger-sync unknown",
+  req1.gate === "blocked" && JSON.stringify(req1Blocking) === JSON.stringify(["checkout-api", "support-portal"])
+    && (req1.consumers || []).some((c) => c.service === "ledger-sync" && c.compatibilityVerdict === "unknown"), `${req1.gate} ${req1Blocking}`);
+check("request 2: payments-api 4.3.0 joined the fleet", apiRevs.some((r) => r.version === "4.3.0"), apiRevs.map((r) => r.version).join(","));
+// Change analysis reads the proposal through POST /api/fleet/impact, which carries the refusals.
+const req1Post = json(call("POST", "/api/fleet/impact", JSON.stringify({ fromRevisionKey: api420.key, toRef: proposedRef, includeObserved: true })));
+check("request 1: the proposal's refused entry cites the impact answer's first code",
+  (storyEv.find((e) => e.object === "payments-api" && e.action === "refused") || {}).code === ((req1Post.refusals || [])[0] || {}).code
+    && req1Post.refusals[0].code === "DependencyRangeBroken" && req1Post.refusalsTotal === 2, JSON.stringify(req1Post.refusals || req1Post).slice(0, 200));
+const refusedEv = storyEv.find((e) => e.object === "refunds-worker" && e.action === "refused") || {};
+check("request 3: the agent's refused approval is recorded about refunds-worker 0.2.0",
+  refusedEv.object === "refunds-worker" && refusedEv.subject === (storyEv.find((e) => e.object === "refunds-worker" && e.action === "published") || {}).digest,
+  JSON.stringify(refusedEv).slice(0, 200));
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

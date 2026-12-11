@@ -1,0 +1,100 @@
+// One delete lifecycle (frontend-06): the dialog plans through the kernel, publishes the plan reviewed and the page reads
+// again at once; a failure that is not an API answer still says what happened.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import Frame from '../Frame.svelte';
+import DelMenu from './DelMenu.svelte';
+import { ui } from '../ui.svelte.ts';
+import { api } from '../../lib/api.ts';
+import { forget } from '../data/core.ts';
+import { draftSaid } from './vocab.ts';
+import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems } from './del.ts';
+import { W } from './words.ts';
+import { memberDel } from '../views/ops/ops.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
+const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
+const show = async (items: ReturnType<typeof gpDel>) => {
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(DelMenu, { target: g, props: { items } }));
+  await settle();
+  return g;
+};
+
+describe('kit DelMenu', () => {
+  it('retiring a golden path publishes the plan reviewed and the page reads again without waiting for the poll', async () => {
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: false } as never);
+    const read = vi.fn(); window.addEventListener('pacto:refresh', read);
+    const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
+    g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
+    document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.');
+    window.removeEventListener('pacto:refresh', read);
+  });
+
+  it('a draft says where it is recorded, in the one wording every page uses (#600 M15l P16)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: true } as never);
+    const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
+    g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2'));
+  });
+
+  it('a failure that is not an API answer shows its message under the Unknown code', async () => {
+    vi.spyOn(api, 'blockPlan').mockRejectedValue(new TypeError('Failed to fetch'));
+    const g = await show(offeringDelItems('postgresql', '1.0.0', ['orders']));
+    g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
+    await settle();
+    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Unknown Failed to fetch');
+    expect(document.querySelector('[data-act-del]')).toBeNull();
+  });
+
+  it('a temporary environment renews, expires and deletes through an edit of its service contract (#600 M15p)', async () => {
+    const [rn, ex, dl] = tempEnvItems('orders', 'pr-1', new Date('2026-12-10T08:00:00.123Z'));
+    expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
+    expect(ex.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-10T08:00:00Z' }] } });
+    expect(dl.change).toEqual({ kind: 'service', name: 'orders', edit: { remove_environments: ['pr-1'] } });
+    expect(cliOf(dl.change!)).toBe(`pacto block plan service/orders --set remove_environments='["pr-1"]'`);
+    // the plan the kernel answers is what the dialog says: a destructive delete asks a person before it applies
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'] } as never);
+    const g = await show([rn, ex, dl] as never);
+    g.querySelector<HTMLButtonElement>('[data-del="delete:orders:pr-1"]')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(dl.change);
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('a person clears DestructiveNeedsPerson');
+  });
+
+  it('Remove from the fleet shows the person\'s own command, as Approve does (#600 M15p)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'cluster-member', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const g = await show([memberDel('eu-1', [], 'pacto cluster remove aaaa --registry r')] as never);
+    g.querySelector<HTMLButtonElement>('[data-del="cluster:eu-1"]')!.click();
+    await settle();
+    const d = document.querySelector('[role=dialog]')!;
+    expect(d.querySelector('details.bmore summary')?.textContent).toBe('Or run it yourself');
+    expect(d.querySelector('details.bmore')?.textContent).toContain('pacto cluster remove aaaa --registry r');
+  });
+
+  it('the builders plan the kernel change pacto block plan takes', () => {
+    expect(removal('cluster member', 'eu-1', 'Delete')).toEqual({ kind: 'cluster-member', name: 'eu-1', action: 'delete' });
+    expect(cliOf(gpDel('gp', [], 0, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
+    // one offering requested twice (a configuration and a dependency) is two items with their own keys and labels
+    const two = svcDelItems('refunds', '0.2.0', 0, [{ offering: 'pg', dep: 'database' }, { offering: 'pg', dep: 'postgresql' }, { offering: 'pg', dep: 'postgresql' }]).filter((i) => i.key.startsWith('claim:'));
+    expect(two.map((i) => [i.key, i.label])).toEqual([['claim:refunds:pg:database', `${W.removeRequest} pg (database)`], ['claim:refunds:pg:postgresql', `${W.removeRequest} pg (postgresql)`]]);
+    expect(svcDelItems('orders', '1.0.0', 1, [{ offering: 'pg', dep: 'db' }], '2026-12-08').map((i) => i.change)).toEqual([
+      { kind: 'service', name: 'orders', action: 'retire', version: '1.0.0' },
+      { kind: 'service', name: 'orders', edit: { 'service.lifecycle.deprecated': '2026-12-08' } },
+      { kind: 'service', name: 'orders', edit: { 'dependencies.db': null } },
+    ]);
+  });
+});

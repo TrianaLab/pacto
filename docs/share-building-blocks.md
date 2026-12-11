@@ -80,6 +80,21 @@ its own `identity` and `issuer`, then judges every entry by
 `blocks.publishers`: a trusted catalog cannot vouch for a block an untrusted
 publisher signed.
 
+## Import a catalog as a block
+
+To import a catalog without changing the chart, plan a `catalog` block.
+Pacto reads it beside `blocks.catalogs`, up to 16 in all:
+
+```bash
+pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
+```
+
+`catalog.yaml` holds `name`, `ref`, `identity` and `issuer`. A signature
+without that identity is refused (`BlockSignatureUnverified`). A person
+publishes it with `pacto block publish`; on MCP, `pacto_block_plan` takes
+`{kind: "catalog", name, values}`. Removing it is refused with `CatalogInUse`
+while a block from it is in use.
+
 ## List the catalogs you read
 
 | CLI | MCP |

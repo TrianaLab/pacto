@@ -5,12 +5,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
-	"slices"
-	"strconv"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/internal/fleetgen"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -58,29 +55,6 @@ var demoDetected []byte
 
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
-
-// demoFleetSizes are the generated fleets the demo's large mode offers, opened
-// with ?fleet=N: the sizes the map and the browser scale suite are proved at.
-var demoFleetSizes = []int{40, 400, 3000, 10000}
-
-// demoFleetSize reads the boot parameter (?fleet=N): one of demoFleetSizes, or
-// 0 for the narrative demo, which stays the default.
-func demoFleetSize(param string) int {
-	n, err := strconv.Atoi(param)
-	if err != nil || !slices.Contains(demoFleetSizes, n) {
-		return 0
-	}
-	return n
-}
-
-// buildGeneratedFleet builds a fleet of n generated services, read as one
-// Kubernetes source. Its contracts live in memory and are never published, so
-// it changes no demo bundle; the narrative's sources, delivery and impact
-// revisions are not in it.
-func buildGeneratedFleet(n int) (*fleet.FleetSnapshot, error) {
-	return fleet.Build(context.Background(), fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour},
-		fleet.NewMemorySource("fleetgen", fleet.SourceKindKubernetes, fleetgen.Collection(n, 1, demoNow())))
-}
 
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
@@ -133,9 +107,11 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 				byRef[ref] = entry.bundle
 			}
 		}
+		withFetchDates(out)
 		return out
 	}
 	col.Revisions = revisions(src, demoRegistry)
+	withBundleEvidence(col.Revisions)
 	withProvenance(col.Revisions, "local")
 	withKeyProvenance(col.Revisions, "local")
 	// newsletter-service stands in for a CI publish, so its owner reads attested.
@@ -173,16 +149,19 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		byRef[c.ResolvedRef] = c.Bundle
 	}
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
-
-	// One more registry, the payments story's own domain: the contracts the
-	// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
-	// links to its revision and a story service page lists its Stages.
-	storyRevs, storyRefs, err := storyRevisions()
+	// The organization's registry: the teams around the narrative (source_org.go).
+	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {
 		return nil, nil, err
 	}
-	maps.Copy(byRef, storyRefs)
-	storySource := fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs})
+	maps.Copy(byRef, orgRefs)
+	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
+
+	// The payments story's and the Pacto catalog's registries (demoDomainRegistries).
+	domainSources, err := demoDomainRegistries(byRef)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
@@ -214,7 +193,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(demoTargets(src), takeover), append(demoInferredServices(), handedOver)
+	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -231,7 +210,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(demoProvisioning(src), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
+		Provisioning: append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),
@@ -239,7 +218,12 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		// so this edge joins the inferred legacy-billing below: attention shows
 		// an uncontracted caller of payments-service that links to it. Its
 		// kernel egress names fulfillment-service's SFTP partner.
-		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9}},
+		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "orders-service", Count: 6},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "fraud-service", Count: 4},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "auth-service", Count: 3},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "postgresql", Count: 12},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "loyalty-service", Count: 2}},
 			demoInferredEdges(demoNow())...), demoKernelEgressEdges()...),
 	})
 	// The cluster's workload reader: workloads no contract describes show as
@@ -321,8 +305,8 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
-		append(traceSources, append(append(demoMemberSources(), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(demoCostSources(), demoFederationSources()...)...)...)...)
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, domainSources[0], domainSources[1], orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
+		append(append(traceSources, storySources(src)...), append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
 		sources...)
@@ -374,31 +358,34 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 	}
 	return []fleet.RawTarget{
 		// EXACT, twice over and for two different reasons: the collector reported the
-		// content digest of the embedded payments-service 2.1.0 revision (so the runs
+		// content digest of the embedded payments-service 2.1.3 revision (so the runs
 		// edge is certain rather than deduced from a mutable tag) AND it resolved a
 		// canonical digest reference (so the content is retrievable). Every other
 		// target below separates the two -- a tag ref is a confident-enough match with
-		// mutable content, and no ref at all is a match with nothing to fetch.
+		// mutable content, and no ref at all is a match with nothing to fetch (orders-service
+		// in production, pinned by digest, is the one other exact match).
 		{Scope: "prod", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			Digest:      demoDigest(src, "payments-service", "2.1.0"),
-			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
+			Digest:      demoDigest(src, "payments-service", "2.1.3"),
+			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical"}),
-			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
+			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
 		// Service and Operational Target apart in the first place.
 		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			ResolvedRef: demoRegistry + "payments-service:2.1.0", Compliance: fleet.StatusCompliant,
+			ResolvedRef: demoRegistry + "payments-service:2.1.3", Compliance: fleet.StatusCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service"},
-			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.0"}},
+			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
+			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}},
+		// production pins the image by digest, so its revision links by exact digest
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
+			Digest:      demoDigest(src, "orders-service", "1.2.0"),
+			ResolvedRef: demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"), Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical"}),
-			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service:1.2.0"},
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
+			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")},
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
 			Findings: []finding.Finding{
@@ -412,7 +399,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service"},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"},
 			Findings: []finding.Finding{
 				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "nothing listens on the declared http interface",
 					EvidenceRefs: []finding.EvidenceRef{{Source: "k8s", ObservedAt: older.Format(time.RFC3339), Collector: "k8s-observer+ebpf", DetectedAt: older.Format(time.RFC3339)}}},
@@ -424,7 +411,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.1.0", Compliance: fleet.StatusUnknown,
 			Coverage: cov(2, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service"}},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"}},
 		{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service", Compliance: fleet.StatusUnknown,
 			Coverage: cov(1, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),
@@ -465,7 +452,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: "oci://" + story.Domain + "/checkout:1.9.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: map[string]string{"app.kubernetes.io/name": "checkout", fleet.TargetEnvironmentLabel: story.Test}},
 		// payments in the story's prod, back on 2.3.0 after the CHG-2041 incident: the
-		// delivery tour plans an undo from its target page under that ticket.
+		// delivery specs plan an undo from its target page under that ticket.
 		{Scope: story.Prod, Kind: "Deployment", Name: "payments", Service: "payments", Domain: story.Domain, Compliance: fleet.StatusCompliant,
 			ResolvedRef: "oci://" + story.Domain + "/payments:2.3.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: map[string]string{"app.kubernetes.io/name": "payments", fleet.TargetEnvironmentLabel: story.Prod}},
@@ -525,9 +512,20 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "production"})},
-		{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
+		// Its staging copy was also seen calling a backup bucket no contract
+		// names: drift that is no violation (a contract does not claim its
+		// dependency list is exhaustive), so it warns and its interface stays up.
+		{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusWarning,
 			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(stale), ReconciledAt: at(stale),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"}},
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"},
+			Findings: []finding.Finding{
+				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
+			}},
+		// 17.1.0, which implements the catalog's postgresql interface, rolls
+		// out in test first, on the adapter its producers.yaml binds there.
+		{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
+			ResolvedRef: demoRegistry + "postgresql:17.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}},
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql-ha", fleet.TargetEnvironmentLabel: "production"})},
@@ -660,10 +658,11 @@ func demoCorroboratedTargets() []fleet.RawTarget {
 	}
 }
 
-// demoInferredServices are four workloads the demo cluster runs with no
+// demoInferredServices are seven workloads the demo cluster runs with no
 // contract: a Deployment pinned by digest and a second Deployment of the same
 // Argo CD Application, a CronJob a plain Helm release installs and a
-// DaemonSet a Flux HelmRelease installs in another namespace. The groups and
+// DaemonSet a Flux HelmRelease installs in another namespace, and three units
+// installed by hand that no GitOps object declares. The groups and
 // repositories are what a live read with Argo CD, Flux and Helm would give.
 func demoInferredServices() []fleet.RawInferredService {
 	at := demoNow().Add(-15 * time.Minute)
@@ -706,6 +705,29 @@ func demoInferredServices() []fleet.RawInferredService {
 			Repositories: []fleet.InferredRepository{{URL: "https://github.com/example/platform",
 				From: "GitRepository flux-system/platform spec.url", Namespace: "flux-system", Kind: "GitRepository"}},
 		},
+		// Three units installed by hand that no GitOps object declares: two
+		// plain Helm releases and a labelled group of objects. Create an
+		// offering lists them under Found in your clusters, to wrap as they run.
+		{
+			Namespace: "data-ns", Kind: "StatefulSet", Name: "postgres-legacy", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "registry-1.docker.io/bitnami/postgresql:15.4.0", From: pod + "postgresql].image"},
+			Ports: []fleet.InferredPort{{Port: 5432, Name: "tcp-postgresql", Protocol: "TCP", From: pod + "postgresql].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: workloadmanager.Helm, Namespace: "data-ns", Name: "postgres-legacy",
+				From: "annotations meta.helm.sh/release-name and release-namespace"},
+		},
+		{
+			Namespace: "reports", Kind: "Deployment", Name: "reports-api", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "ghcr.io/acme/reports-api:2.4.1", From: pod + "reports-api].image"},
+			Ports: []fleet.InferredPort{{Port: 8080, Name: "http", Protocol: "TCP", From: pod + "reports-api].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: "instance", Namespace: "reports", Name: "reports-api", From: "label app.kubernetes.io/instance"},
+		},
+		{
+			Namespace: "cache-ns", Kind: "StatefulSet", Name: "redis-master", ObservedAt: &at,
+			Image: &fleet.InferredValue{Value: "registry-1.docker.io/bitnami/redis:7.2.4", From: pod + "redis].image"},
+			Ports: []fleet.InferredPort{{Port: 6379, Name: "tcp-redis", Protocol: "TCP", From: pod + "redis].ports[0].containerPort"}},
+			Group: &fleet.InferredGroup{Rule: workloadmanager.Helm, Namespace: "cache-ns", Name: "redis",
+				From: "annotations meta.helm.sh/release-name and release-namespace"},
+		},
 	}
 }
 
@@ -719,4 +741,28 @@ func demoCatalog() (*externalcatalog.Catalog, error) {
 		Copy: externalcatalog.CopyEmbedded, Signature: externalcatalog.SignatureUnknown,
 		Reason: "the demo catalog is embedded in the demo; it is not signed",
 	})
+}
+
+// demoDomainRegistries is two more registries, each in its own domain, with
+// their bundles joined to byRef. The payments story's: the contracts the
+// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
+// links to its revision and a story service page lists its Stages. The Pacto
+// catalog the platform builds on: the postgresql interface the postgresql
+// offering implements and the adapters its producers.yaml binds
+// (source_catalog.go).
+func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, error) {
+	storyRevs, storyRefs, err := storyRevisions()
+	if err != nil {
+		return [2]fleet.Source{}, err
+	}
+	catalogRevs, catalogRefs, err := demoCatalogRevisions()
+	if err != nil {
+		return [2]fleet.Source{}, err
+	}
+	maps.Copy(byRef, storyRefs)
+	maps.Copy(byRef, catalogRefs)
+	return [2]fleet.Source{
+		fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs}),
+		fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}),
+	}, nil
 }

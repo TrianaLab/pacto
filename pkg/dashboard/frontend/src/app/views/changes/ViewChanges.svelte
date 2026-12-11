@@ -1,0 +1,91 @@
+<script lang="ts">
+  import PortLines from './PortLines.svelte';
+  // viewChanges() for a service: who a change would break, before it ships, in every cluster. Two revisions
+  // (or "if it becomes unavailable") go to fleet-impact; the gate, the sankey, the verdict lanes and the consumers table
+  // all read that one answer. A consumer on a cluster Pacto cannot see counts as unknown, never as compatible.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Stamp from '../../kit/Stamp.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table, { type Col } from '../../kit/Table.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import Sankey, { type SkNode, type SkFlow } from './Sankey.svelte';
+  import { detailHref, plural, withQ, pathOf, classWords } from '../../kit/kit.ts';
+  import type { CodeSpec } from '../../ui.svelte.ts';
+  import type { ProductImpact } from '../../../lib/api.ts';
+  import { tallyOf, verdictOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
+  import { changesLine, changeText, isBreaking, GATE } from './changes.ts';
+
+  // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
+  // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
+  // proposal: the reference of a proposed contract no fleet source names yet, compared with what runs (pair[1] is it)
+  type Props = { svc: Svc; revs: Rev[]; pair: [Rev, Rev] | null; mode: EventKind | ''; rev?: string; offering?: boolean; imp: ProductImpact | null; landed: { key: string; label: string; href: string; at: string }[]; code: CodeSpec | null; page: number; refs?: string[]; proposal?: string };
+  let { svc, revs, pair, mode, rev = '', offering = false, imp, landed, code, page, refs = [], proposal = '' }: Props = $props();
+  // the catalog refusals a blocked change gets, the ones pacto ci gives (at most 50 of refusalsTotal)
+  const refusals = $derived(imp?.refusals ?? []);
+  const ev = $derived(!!mode);
+  const EVW: Record<EventKind, [opt: string, reach: string, gate: string]> = { unavailable: ['If it becomes unavailable', 'reach if it goes away', 'becomes unavailable'], removed: ['If it is removed', 'reach if it is removed', 'is removed'], regressed: ['If a revision regressed', 'reach if a revision regressed', 'regressed'] };
+  const modes = $derived((offering ? ['unavailable', 'removed'] : ['unavailable', 'removed', 'regressed']) as EventKind[]);
+  const limits = $derived(imp?.limitations.items ?? []);
+  const evidence = $derived(imp?.regression ?? []);
+
+  const fr = $derived(pair?.[0].v ?? ''), to = $derived(pair?.[1].v ?? '');
+  const n = $derived(imp ? tallyOf(imp) : { inc: 0, unk: 0, ok: 0 });
+  const total = $derived(imp?.consumers.total ?? 0);
+  const items = $derived(imp?.consumers.items ?? []);
+  // what each consumer holds on a removed service: the named resources it asked for (an unnamed, unknown one names nothing)
+  const named = (c: Consumer) => (c.resources ?? []).filter((x) => x.entry || x.externalRef);
+  const held = $derived(mode === 'removed' ? items.filter((c) => named(c).length) : []);
+  const clusterName = $derived(Object.fromEntries((imp?.meta.clusters ?? []).map((c) => [c.id, c.name])));
+  const clusterOf = (c: Consumer) => (c.clusters?.[0] ? clusterName[c.clusters[0]] || '' : '');
+  const changes = $derived(imp?.changes.items ?? []);
+  const brk = $derived(changes.filter(isBreaking)), add = $derived(changes.filter((c) => !isBreaking(c)));
+  const gate = $derived(GATE[imp?.gate ?? ''] ?? ['Unknown', 'unk']);
+
+  // the change's two sides (what breaks, what it adds) feed the verdicts; an event removes every interface
+  const sk = $derived.by((): { mids: SkNode[]; flows: SkFlow[] } => {
+    if (ev) return { mids: [{ k: 'x', label: mode === 'regressed' ? `${rev || 'a revision'} regressed` : 'every interface gone', tone: 'err' }], flows: [{ from: 'x', to: 'inc', n: n.inc }, { from: 'x', to: 'unk', n: n.unk }] };
+    const mids: SkNode[] = [];
+    if (brk.length) mids.push({ k: 'b', label: changesLine(brk, imp!.changes.breaking + imp!.changes.potential), tone: 'err' });
+    if (add.length || !brk.length) mids.push({ k: 'a', label: add.length ? changesLine(add, imp!.changes.nonBreaking) : 'no contract change', tone: 'ok' });
+    const b = brk.length ? 'b' : 'a', a = add.length || !brk.length ? 'a' : 'b';
+    return { mids, flows: [{ from: b, to: 'inc', n: n.inc }, { from: b, to: 'unk', n: n.unk }, { from: a, to: 'ok', n: n.ok }] };
+  });
+  const lanes: [k: 'inc' | 'unk' | 'ok', l: string, t: string, g: string][] = [['inc', 'Incompatible', 'err', '✕'], ['unk', 'Unknown', 'unknown', '?'], ['ok', 'Compatible', 'ok', '✓']];
+
+  const cols: Col<Consumer & { _muted?: boolean }>[] = [
+    { l: 'Consumer', w: '45%', v: (c) => c.service.label },
+    { l: 'Owner', w: '35%', v: (c) => c.owner || 'No owner' },
+    { l: 'Confidence', w: '20%', v: (c) => c.confidence },
+  ];
+
+  function onMode(e: Event) { location.hash = withQ(pathOf(), { event: (e.currentTarget as HTMLSelectElement).value, compare: '', rev: '', page: '' }); }
+  function onRev(e: SubmitEvent) { e.preventDefault(); const v = new FormData(e.currentTarget as HTMLFormElement).get('rev'); location.hash = withQ(pathOf(), { rev: String(v ?? '').trim(), page: '' }); }
+  function onPair(e: Event) {
+    const box = (e.currentTarget as HTMLElement).closest('.filters')!;
+    const v = (k: string) => box.querySelector<HTMLSelectElement>(`[data-chg="${k}"]`)!.value;
+    location.hash = withQ(pathOf(), { compare: `${v('from')}..${v('to')}`, page: '' });
+  }
+</script>
+
+<Crumb parts={[[svc.name, offering ? `#/offerings/${encodeURIComponent(svc.name)}` : detailHref('svc', svc.name)], ['Impact']]} /><PageHeader title="{svc.name} · Impact" asOf={imp?.meta.asOf} purpose="Who a change would break, before it ships." {code} />
+<div class="filters chg-f" data-mode={mode || 'compare'} data-from={fr}><label>Mode<select data-chg="event" onchange={onMode}>{#if !offering}<option value="">Compare two revisions</option>{/if}{#each modes as m (m)}<option value={m} selected={mode === m}>{EVW[m][0]}</option>{/each}</select></label>{#if mode === 'regressed'}<form class="chg-rev" onsubmit={onRev}><label>Revision<input name="rev" data-chg="rev" value={rev} placeholder="sha256:… or 1.2.3" autocomplete="off" spellcheck="false"></label><button type="submit" class="btn">Ask</button></form>{/if}{#if proposal && pair}<span class="chg-prop">{fr} → {to} <span class="more">proposed, not published</span></span>{:else if !ev && pair}<label>From<select data-chg="from" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === fr}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><label>To<select data-chg="to" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === to}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><a class="btn" href="#/services/{encodeURIComponent(svc.name)}/contract?compare={fr}..{to}">Contract diff</a>{/if}<a class="btn" href="#/changes">Check another</a></div>
+<div class="landed" data-live="landed">{#if landed.length}<b>Just landed</b> {#each landed.slice(0, 3) as l (l.key)}<span class="chipl"><span class="g g-ok">✓</span>{l.label} · {l.at}</span>{/each}{:else}<span class="more">No change landed in this session yet. New changes appear here as they arrive.</span>{/if}</div>
+{#if imp}
+  <Fig question="Who does {svc.name} {mode ? EVW[mode][1] : `${to} break`}, in every cluster?" answer="Bands run from the change to each verdict, sized by consumers. A cluster Pacto cannot see right now counts as unknown, never as compatible.">
+    {#snippet aside()}<details class="md"><summary>What changed ({imp.changes.total}, {imp.changes.breaking} breaking)</summary><pre class="code">{#each changes as c, i (i)}{#if isBreaking(c)}<span class="d">- {changeText(c)}</span>{:else}<span class="a">+ {changeText(c)}</span>{/if}{'\n'}{/each}</pre></details>{/snippet}
+    <div data-live="chg"><div class="gate"><Stamp txt={gate[0]} tone={gate[1]} /><div><b>{mode ? `If ${svc.name}${mode === 'regressed' && rev ? ' ' + rev : ''} ${EVW[mode][2]}, ${plural(total, 'consumer')} ${total === 1 ? 'loses' : 'lose'} a dependency.` : `${to}: ${classWords(imp.gateReason || imp.classification || '')}. ${n.inc} of ${total} consumers are incompatible${imp.consumers.unseen ? `; ${imp.consumers.unseen} on a cluster Pacto cannot see right now count as unknown` : ''}.`}</b> <span class="more">{mode === 'regressed' ? 'If this revision regressed.' : ev ? (offering ? 'Every provider of the offering at once.' : 'If it goes away.') : 'If this revision is published.'}{imp.meta.completeness === 'partial' ? ' Partial answer: a consumer Pacto cannot see is unknown.' : ''}</span></div></div>
+      {#if refusals.length}<div class="callout err chg-ref" role="note" data-refusals={refusals.length}><b>Refused{proposal ? `: ${svc.name} ${to}` : ''}.</b>{proposal ? ' Nothing applied.' : ''}<ul class="rows">{#each refusals.slice(0, 3) as x, i (i)}<li><span class="t1 mono">{x.code}</span><span class="s">{x.message}</span>{#if x.cli}<span class="s">Next: <code>{x.cli}</code></span>{/if}</li>{/each}</ul>{#if (imp.refusalsTotal ?? refusals.length) > 3}<p class="more">{plural((imp.refusalsTotal ?? refusals.length) - 3, 'more refusal')}: the command below lists every one.</p>{/if}</div>{/if}
+      <Sankey left={{ label: mode ? `${svc.name} ${mode}` : `${svc.name} ${to}` }} mids={sk.mids} rights={[{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }]} flows={sk.flows} />
+      <div class="vlanes">{#each lanes as [k, l, t, g] (k)}{@const a = items.filter((c) => verdictOf(c, ev) === k)}<div class="vlane vl-{t}"><span class="vh"><span class="g g-{t}">{g}</span>{l} <b>{n[k]}</b></span><span class="chips">{#each a.slice(0, 8) as c (c.service.key)}{@const cl = clusterOf(c)}<a class="chipl" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}" title="{cl || 'no known target'} / {c.service.label}, owner {c.owner || 'none'}, confidence {c.confidence}{c.unseen ? ', on a cluster Pacto cannot see right now' : ''}"><span class="more">{cl || 'no target'} /</span>{' '}{c.service.label}</a>{/each}{#if n[k] > Math.min(8, a.length)}<span class="more">{n[k] - Math.min(8, a.length)} more in the table view</span>{/if}</span></div>{/each}</div></div>
+  </Fig>
+  {#if held.length}<section class="sec" aria-labelledby="chg-res-h"><h2 id="chg-res-h" class="h4">What they hold <span class="more">resources each consumer asked {svc.name} for</span></h2><ul class="rows">{#each held as c (c.service.key)}<li><a class="t1" href={detailHref('svc', c.service.label)}>{c.service.label}</a><span class="s">{#each named(c) as x, i (i)}{#if i}{' · '}{/if}{x.entry || x.externalRef}{x.environment ? ` in ${x.environment}` : ''}: {x.phase}{/each}{#if (c.resourcesTotal ?? 0) > named(c).length}{' · '}{(c.resourcesTotal ?? 0) - named(c).length} more Pacto cannot name{/if}</span></li>{/each}</ul></section>{/if}
+  {#if mode === 'regressed'}<section class="sec" aria-labelledby="chg-ev-h"><h2 id="chg-ev-h" class="h4">Delivery evidence <span class="more">what delivery recorded against {rev}</span></h2>{#if evidence.length}<ul class="rows">{#each evidence as x, i (i)}<li><span class="t1">{x.kind === 'failed' ? 'listed as failed' : x.kind === 'rollback' ? 'rolled back' : 'failed a re-check'}{x.namespace || x.stage ? ` in ${x.namespace || ''}${x.stage ? '/' + x.stage : ''}` : ''}</span><span class="s">{x.message || x.result || ''}{x.operation ? ` · ${x.operation}` : ''}{x.record ? ` · record ${x.record.slice(0, 19)}` : ''}</span></li>{/each}</ul>{:else}<p class="more">Delivery recorded nothing Pacto can cite against {rev}; Incomplete evidence says why.</p>{/if}</section>{/if}
+  {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details ({limits.length - 2})</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
+  {#if imp.portability}<PortLines p={imp.portability} />{/if}
+  <Tv n={total}><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
+{:else}
+  {#if mode === 'regressed'}<div class="empty"><b>Name the revision that regressed</b>Type its artifact digest (sha256:…) to read what delivery recorded against it, or its version.</div>{:else}<div class="empty"><b>{svc.name} has one revision</b>Nothing to compare yet. Choose If it becomes unavailable to see who depends on it.</div>{/if}
+{/if}
+<Cli s={mode ? `pacto impact --${mode} ${offering ? 'offering:' + svc.name : svc.key}${mode === 'regressed' ? '@' + (rev || '<digest>') : ''}` : refs[0] && refs[1] ? `pacto impact ${refs[0]} ${refs[1]}` : `pacto fleet get service:${svc.name}`} mcp="pacto_impact" />

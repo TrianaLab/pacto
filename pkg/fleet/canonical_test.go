@@ -463,3 +463,14 @@ func TestPortabilityKeysUnread(t *testing.T) {
 		t.Errorf("another Secret read whole = %+v", c)
 	}
 }
+
+// TestObservedNameSkipsTheInterface: telemetry naming postgresql names the
+// offering, never the interface of the same name it implements, which runs
+// nowhere.
+func TestObservedNameSkipsTheInterface(t *testing.T) {
+	snap := testutil.CanonicalFleet(t)
+	k, res := snap.ObservedNameResolver()("postgresql")
+	if res != fleet.ObservedResolved || snap.Services[k].Offering != "postgresql" {
+		t.Fatalf("postgresql resolves to %q (%v), want the offering", k, res)
+	}
+}

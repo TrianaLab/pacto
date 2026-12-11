@@ -187,3 +187,81 @@ func TestInstallRouteAbsentWithoutJoins(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterApproveRefusals: a dashboard with no sign-in never approves and
+// names the command that does; an unread list is a 502.
+func TestClusterApproveRefusals(t *testing.T) {
+	key := map[string]string{"keyID": "sha256:" + strings.Repeat("a", 64), "name": "us-west"}
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	srv := statsServer(t, Options{ClusterJoins: joinsOf(memberList(), nil)})
+	postJSON(t, srv.URL+"/api/fleet/clusters/77ad31b0/approval", key, http.StatusForbidden, &p)
+	if want := "pacto cluster approve 77ad31b0 --key " + key["keyID"] + " --name us-west --registry ghcr.io/acme"; !strings.Contains(p.Detail, want) {
+		t.Errorf("detail %q, want the command %q", p.Detail, want)
+	}
+	bad := statsServer(t, Options{ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401 from ghcr.io"))})
+	postJSON(t, bad.URL+"/api/fleet/clusters/77ad31b0/approval", key, http.StatusBadGateway, nil)
+}
+
+// approvingDelivery signs a join approval as the person.
+type approvingDelivery struct {
+	*fakeDelivery
+	approved []string
+	err      error
+}
+
+func (d *approvingDelivery) ApproveCluster(_ context.Context, uid, _, name string) (string, error) {
+	d.approved = append(d.approved, uid+"="+name)
+	return "ghcr.io/acme/pacto-targets@sha256:join", d.err
+}
+
+// TestClusterApproveSignsAPendingMember: a signed-in person the hub lets
+// approve clusterjoins approves a pending member under the key its snapshot
+// names, signed as them; anything else is refused and nothing is signed.
+func TestClusterApproveSignsAPendingMember(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	list := func(edit func(*delivery.ClusterJoinList)) delivery.ClusterJoinList {
+		l := memberList()
+		l.Clusters[1].KeyID = key
+		edit(&l)
+		return l
+	}
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	approve := func(api DeliveryAPI, l delivery.ClusterJoinList, uid string) (int, map[string]any) {
+		base := startDeliveryAPI(t, api, Options{Fleet: ownedFleet(t), Auth: auth, ClusterJoins: joinsOf(l, nil)})
+		return call(t, http.MethodPost, base+"/api/fleet/clusters/"+uid+"/approval", map[string]string{"keyID": "sha256:" + key, "name": "us-west"})
+	}
+	same := func(*delivery.ClusterJoinList) {}
+	d := &approvingDelivery{fakeDelivery: &fakeDelivery{caller: person()}}
+	if code, out := approve(d, list(same), "77ad31b0"); code != http.StatusCreated || out["record"] != "ghcr.io/acme/pacto-targets@sha256:join" || len(d.approved) != 1 {
+		t.Fatalf("approve: %d %v", code, out)
+	}
+	for name, c := range map[string]struct {
+		api  func() DeliveryAPI
+		edit func(*delivery.ClusterJoinList)
+		uid  string
+		code int
+	}{
+		"not permitted": {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.CanApprove = false }, "77ad31b0", http.StatusForbidden},
+		"unknown":       {func() DeliveryAPI { return d }, same, "ghost", http.StatusNotFound},
+		"approved":      {func() DeliveryAPI { return d }, same, "9f1c4e2a", http.StatusConflict},
+		"another key":   {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.Clusters[1].KeyID = "b" }, "77ad31b0", http.StatusConflict},
+		"no client":     {func() DeliveryAPI { return nil }, same, "77ad31b0", http.StatusInternalServerError},
+		"who unread": {func() DeliveryAPI {
+			return &approvingDelivery{fakeDelivery: &fakeDelivery{caller: person(), callerErr: errors.New("down")}}
+		}, same, "77ad31b0", http.StatusInternalServerError},
+		"agent": {func() DeliveryAPI {
+			return &approvingDelivery{fakeDelivery: &fakeDelivery{caller: delivery.Caller{Identity: delivery.Identity{User: "system:serviceaccount:a:bot"}}}}
+		}, same, "77ad31b0", http.StatusForbidden},
+		"signs nothing": {func() DeliveryAPI { return &fakeDelivery{caller: person()} }, same, "77ad31b0", http.StatusNotImplemented},
+		"sign failed": {func() DeliveryAPI {
+			return &approvingDelivery{fakeDelivery: &fakeDelivery{caller: person()}, err: errors.New("no key")}
+		}, same, "77ad31b0", http.StatusInternalServerError},
+	} {
+		before := len(d.approved)
+		if code, out := approve(c.api(), list(c.edit), c.uid); code != c.code || len(d.approved) != before {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -44,7 +46,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	if !v.GetBool("dashboard.mcp") {
 		return "", nil
 	}
-	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d)
+	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d, opts.Audit)
 	if err != nil {
 		return "", err
 	}
@@ -75,7 +77,7 @@ func dashboardMCPSourceFor(v *viper.Viper, id *dashboardIdentity) string {
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -92,7 +94,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// pushing a report with the dashboard's credential would lend every
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs,
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit, Runs: runs,
 		Clusters: reviewedClusters(id.joins, clusterReview(id.cluster, d.dynamicFor, reviewCluster))}}}
 	// dashboard.registry was checked when the dashboard started.
 	registry, _ := dashboardRegistry(v.GetString("dashboard.registry"))
@@ -268,4 +270,21 @@ func dashboardMCPImpact(svc *app.Service, prov *app.ProvenanceChecker) func(cont
 		return svc.ImpactWithSnapshot(ctx, app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, IncludeObserved: req.IncludeObserved,
 			Domain: req.Domain, Policy: req.Policy, Fleet: app.FleetOptions{Provenance: prov}}, snap)
 	}
+}
+
+// withAgentContext adds /llms.txt to outside: the agent context pacto skills
+// --for http prints (docs/llms.txt), which the Agents panel links to, served
+// by the dashboard itself so the link answers on any host. It is static public
+// text with no fleet data, so it sits outside sign-in.
+func withAgentContext(outside map[string]http.Handler) map[string]http.Handler {
+	if outside == nil {
+		outside = map[string]http.Handler{}
+	}
+	served, _ := pactomcp.ServedOver("http")
+	text := pactomcp.AgentContext(served)
+	outside["GET /llms.txt"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, text)
+	})
+	return outside
 }
