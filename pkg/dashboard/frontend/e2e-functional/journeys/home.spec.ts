@@ -49,7 +49,7 @@ test.describe('UC-HOME', () => {
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
       expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits left of the map`).toBe(true);
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
-      const at = await page.evaluate((n) => (window as unknown as { __nodeAt: (n: string) => Promise<{ x: number; y: number } | null> }).__nodeAt(n), name);
+      const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
       expect(at, `${h} draws ${name}`).not.toBeNull();
       await page.mouse.click(at!.x, at!.y); // 1
       const pick = page.locator('#me-queue [data-mq-pick]');
@@ -457,7 +457,7 @@ test.describe('UC-HOME rebuilt', () => {
     await row.locator('[data-why]').click(); // 1
     await check();
     await open(page, '#/');
-    const at = await page.evaluate(() => (window as unknown as { __nodeAt: (n: string) => Promise<{ x: number; y: number } | null> }).__nodeAt('chargebacks-service'));
+    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
     expect(at, 'the drawing draws chargebacks-service').not.toBeNull();
     await page.mouse.click(at!.x, at!.y); // 1
     await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();

@@ -30,9 +30,8 @@ export function installHooks() {
     // __liveTick(true) lands a changed snapshot, __liveTick(false) re-applies the same answer
     __liveTick: (changed: boolean) => forceTick(!!changed),
     // the __perf.bench(runs): the fleet view's layout times
-    __perf: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null },
-    // where the fleet view draws a service, so a journey clicks its node as a person does
-    __nodeAt: (name: string) => areaHooks.nodeAt?.(name) ?? null,
+    // and nodeAt(name): where the fleet view draws a service, so a journey clicks its node as a person does
+    __perf: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null, nodeAt: (name: string) => areaHooks.nodeAt?.(name) ?? null },
     // the page post-processors the long-values pass re-runs after it swaps every name for a long one
     titleTruncated: () => titleTruncated(),
     markScrollers: () => markScrollers(),

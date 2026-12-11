@@ -1,8 +1,8 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  // The Home and full-screen map (#v-overview .page: header, answer, headline tiles, map controls, summary, the
-  // fleet map and its legend), markup character for character apart from Svelte syntax. The figures are the server's:
+  // The Home and full-screen map (#v-overview .page: header and headline, the to do list beside the drawing and its
+  // controls, the folds and one closing line; the whole fleet adds its installations and coverage). The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
   // figure the server cannot answer says unknown, never zero. Controls write the address, so reload,
   // back and share keep the view.
@@ -21,7 +21,6 @@
   import { scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import HomeLead from './HomeLead.svelte';
   import { groupOf } from '../../data/api/map.ts';
-  import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { frame } from '../../data/frame.svelte.ts';

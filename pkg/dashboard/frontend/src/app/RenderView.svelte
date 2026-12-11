@@ -8,9 +8,9 @@
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
   import NotYet from './NotYet.svelte';
-  // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read; small and
-  // drawn before the area's chunk arrives, so it is the one page part imported here
-  import HomeSkel from './views/home/HomeSkel.svelte';
+  // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
+  // before the area's chunk arrives
+  import HomeSkel from './HomeSkel.svelte';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();

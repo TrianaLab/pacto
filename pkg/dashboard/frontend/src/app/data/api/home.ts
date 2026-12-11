@@ -51,11 +51,6 @@ export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
-// readDecisions: the delivery decisions of the address's scope, for a fleet drawing outside Home (Home reads them in homeExtra)
-export async function readDecisions(): Promise<Decision[] | null> {
-  const inf = await soft(api.deliveryInflight(scopeQuery()));
-  return inf && (inf.decisions ?? []).map(decisionOf(() => ''));
-}
 const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
   ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
@@ -179,13 +174,6 @@ export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
 export const unownedOf = (map: MapAns) => (map.groups ?? []).find((g) => g.kind === 'unowned')?.services ?? 0;
 export type ListRow = { _muted?: boolean; name: string; href: string; status: string; inferred: boolean; team: string; domain: string };
 export type ListPage = { rows: ListRow[]; total: number };
-// firstDeclared: one declared service of the address's scope, worst first (a limit=1 read: a fact, never a list), for the
-// queue's way into the catalog; '' when the scope declares none
-export async function firstDeclared(): Promise<string> {
-  const sq = scopeQuery();
-  const r = await cached(`home:first:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', sort: 'health', limit: 1, viewScope: sq.scope, teams: sq.teams }));
-  return r.entities?.[0]?.label ?? '';
-}
 // listPage reads one page of 50 services for the List fold's fine search, in the address's scope
 export async function listPage(text: string, page: number, lens = ''): Promise<ListPage> {
   const sq = scopeQuery();

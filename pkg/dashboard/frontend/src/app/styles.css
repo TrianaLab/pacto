@@ -140,8 +140,6 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .chip[aria-pressed="false"] { opacity: .75; text-decoration: line-through; }
 .ln { display: inline-block; inline-size: 18px; block-size: 0; border-top: 2px solid; }
 .ln.solid { border-top-style: solid; } .ln.dash { border-top-style: dashed; } .ln.dot { border-top-style: dotted; border-top-width: 3px; }
-.summary { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); }
-.summary b { color: var(--c-text); font-weight: var(--weight-semibold); }
 
 /* ── The fleet view ── */
 .mapwrap { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
@@ -877,13 +875,10 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #mock-bar .vsw { display: none; } #mock-bar:hover .vsw, #mock-bar:focus-within .vsw { display: inline-flex; gap: 4px; }
 .myslice { list-style: none; margin: 0; padding: 0; } .sth { font-weight: var(--weight-semibold); }
 /* My work d: the map, calm */
-.mebar:empty { display: none; }
 body.me-mode #tiles, body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode #tiles:not(#\#):not(#\#):not(#\#), body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 body.me-mode .graph { block-size: clamp(420px, calc(100dvh - 230px), 1200px); border-color: var(--c-border); }
 body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
-.mebar { display: flex; flex-direction: column; gap: 6px; }
-.meline { margin: 0; font: 500 var(--text-md)/1.45 var(--font-sans); color: var(--c-text); } .meline.ml-ok { color: var(--c-text-2); } .meline a { font-weight: var(--weight-semibold); }
 .mectl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chip-dec, .chip-chg { min-height: 32px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--c-border-strong); background: var(--c-surface); color: var(--c-text-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .chip-dec { border-color: var(--c-accent-border); color: var(--c-accent); } .chip-chg[aria-pressed="true"] { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-bg); }
@@ -932,23 +927,18 @@ body.me-mode .mapwrap.has-q { grid-template-columns: minmax(300px, 400px) minmax
 @media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
 .mq-head { display: flex; flex-direction: column; gap: 6px; }
 .mq-head h2 { margin: 0; font: italic 600 var(--text-md)/1.3 var(--font-display); }
-.mq-prog { display: flex; align-items: center; gap: 8px; } .mq-prog .more b { color: var(--c-text); }
-.mq-bar { flex: 1 1 auto; block-size: 6px; border-radius: var(--radius-3); background: var(--c-surface-raised); overflow: hidden; } .mq-bar i { display: block; block-size: 100%; background: var(--c-ok); border-radius: var(--radius-3); }
 .mq-head .ap-all { align-self: flex-start; }
 .mq-g h3 { margin: 0 0 4px; font: 600 var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .mq-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .mq-i { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--c-border); border-left: 3px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); }
 .mq-i.mq-err { border-left-color: var(--c-err); } .mq-i.mq-warn { border-left-color: var(--c-warn); } .mq-i.mq-accent { border-left-color: var(--c-accent); } .mq-i.mq-info { border-left-color: var(--c-info); }
 .mq-i:hover, .mq-i.mq-on { background: var(--c-surface-hover); }
-.mq-i.mq-top { border-color: var(--c-accent-border); border-left-width: 4px; background: var(--c-accent-bg); }
-.mq-flag { align-self: flex-start; font: 600 11px/1.4 var(--font-sans); letter-spacing: .03em; text-transform: uppercase; color: var(--c-accent); }
 .mq-main { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); gap: 0 6px; min-block-size: 40px; color: var(--c-text); text-decoration: none; font-size: var(--text-sm); }
 .mq-main::after { content: ''; position: absolute; inset: 0; } /* the whole row is the link target (Fitts) */
 .mq-main:focus-visible { outline: none; } .mq-i:has(.mq-main:focus-visible) { outline: var(--focus-ring); outline-offset: 1px; }
 .mq-main .g { grid-row: 1 / 3; line-height: 1.5; }
 .mq-t { overflow-wrap: anywhere; } .mq-t b { font-weight: var(--weight-semibold); } .mq-main:hover .mq-t b { text-decoration: underline; }
 .mq-why { grid-column: 2; font-size: var(--text-xs); color: var(--c-text-2); overflow-wrap: anywhere; }
-.mq-cmd { } .mq-cmd:not(#\#):not(#\#):not(#\#) { display: none; } .mq-cmd-x { display: block; margin-left: calc(1.2em + 6px); padding: 2px 6px; border-radius: var(--radius-xs); background: var(--c-surface-inset); color: var(--c-text-2); font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-left: calc(1.2em + 6px); }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
@@ -1038,7 +1028,7 @@ pre.codeview { max-block-size: 52vh; } pre.diff span { display: block; } pre.dif
 .bmore summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; } .bmore ul { } .bmore ul:not(#\#):not(#\#):not(#\#) { margin-top: 6px; }
 .agt .tag { white-space: normal; }
 /* Von Restorff and Hick: one primary action per group of cards and per queue */
-.cards > .dcard .btn.primary, .mq-i:not(.mq-top) .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
+.cards > .dcard .btn.primary, .mq-i .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
 #dlg-root .dlg > * { flex-shrink: 0; }
 pre.code .yk { color: var(--c-accent); }
 
@@ -2012,8 +2002,10 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .checklist .rows li { align-items: baseline; }
 /* the fleet drawing's controls (#600 M16 phase 5): the legend opens over the drawing; the Table view takes its place */
 .map-leg { position: relative; } .map-leg > summary { cursor: pointer; }
-.map-leg > ul { position: absolute; inset-inline-end: 0; z-index: var(--z-float); min-inline-size: 16rem; margin: 0; padding: var(--sp-2); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
-.map-leg li { white-space: nowrap; } .fleet-table { flex: 1; min-inline-size: 0; }
+/* open, the legend takes its own row of the controls, so it never covers the drawing's controls */
+.map-leg[open] { flex-basis: 100%; }
+.map-leg > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: var(--sp-1) 0 0; padding: var(--sp-2); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.map-leg li { overflow-wrap: anywhere; } .fleet-table { flex: 1; min-inline-size: 0; }
 /* Home (#600 M16 phase 6): the headline under the title, the to do list left and the drawing with its controls right,
    the node picked on the drawing at the top of the list, and one line that closes the page */
 .home-lead { min-block-size: 1.5em; margin: 0 0 var(--sp-3); font-size: var(--text-md); color: var(--c-text); }
