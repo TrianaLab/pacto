@@ -109,8 +109,9 @@ func contactsOrdered(list []any) []yaml.Node {
 // LifecycleDraft is the next version of the contract raw under c, on day
 // now: a retire marks the service deprecated (unless it already is) and
 // sunset on that day; each edit path sets service.lifecycle.<field> (null
-// drops it) or drops dependencies.<name> (null; a golden path also adds one
-// with its ref and compatibility). The minor version is
+// drops it), sets a dependency's range (dependencies.<name>.compatibility)
+// or drops dependencies.<name> (null; a golden path also adds one with its
+// ref and compatibility). The minor version is
 // raised, and a 2.x pactoVersion to 2.4 for a lifecycle; comments and key
 // order stay. The intent digest names the draft.
 func LifecycleDraft(raw []byte, c Change, now time.Time) (Plan, error) {
@@ -205,6 +206,9 @@ func setPath(root, svc *yaml.Node, key string, v any, addDep bool) error {
 // dependency, and on a golden path a mapping adds the offering it bundles.
 func setDependency(root *yaml.Node, key string, v any, addDep bool) error {
 	name, _ := strings.CutPrefix(key, "dependencies.")
+	if dep, ok := strings.CutSuffix(name, ".compatibility"); ok {
+		return setCompatibility(root, key, dep, v)
+	}
 	if m, ok := v.(map[string]any); ok && addDep {
 		return addDependency(root, key, name, m)
 	}
@@ -221,6 +225,24 @@ func setDependency(root *yaml.Node, key string, v any, addDep bool) error {
 		}
 	}
 	return refusal.New(refusal.ArgumentInvalid, "edit."+key, fmt.Sprintf("the contract declares no dependency named %s", name))
+}
+
+// setCompatibility sets the range of the dependency named dep: one line of
+// the contract, so a person widens it from the finding that asks for it.
+func setCompatibility(root *yaml.Node, key, dep string, v any) error {
+	r, ok := v.(string)
+	if !ok || strings.TrimSpace(r) == "" {
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes the range of versions the service accepts, such as ^1.0.0")
+	}
+	if deps := mapValue(root, "dependencies"); deps != nil {
+		for _, d := range deps.Content {
+			if n := mapValue(d, "name"); n != nil && n.Value == dep {
+				setScalar(d, "compatibility", strings.TrimSpace(r))
+				return nil
+			}
+		}
+	}
+	return refusal.New(refusal.ArgumentInvalid, "edit."+key, fmt.Sprintf("the contract declares no dependency named %s", dep))
 }
 
 // mapValue is the value of key in mapping m, nil when absent.

@@ -247,10 +247,11 @@ var GoldenPathEditPaths = append([]string{"dependencies.<name>"}, ContractEditPa
 
 // ServiceLifecyclePaths are the paths of a published service's contract a
 // change sets in its next version without pacto_edit's engine
-// (LifecycleDraft): its lifecycle, a dependency it drops (set to null), and
-// its owner: the team and dri it is reassigned to and its contact routes
-// (the whole service.owner.contacts list).
-var ServiceLifecyclePaths = append([]string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"},
+// (LifecycleDraft): its lifecycle, a dependency it drops (set to null) or
+// whose range it sets, and its owner: the team and dri it is reassigned to
+// and its contact routes (the whole service.owner.contacts list).
+var ServiceLifecyclePaths = append([]string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>",
+	"dependencies.<name>.compatibility"},
 	ContractEditPaths...)
 
 // ContractEditPaths are the paths every published contract's next version

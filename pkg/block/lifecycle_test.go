@@ -159,3 +159,30 @@ func TestLifecycleDraftAddDependency(t *testing.T) {
 		t.Errorf("a service adds a dependency through its own contract: want ArgumentInvalid, got %v", err)
 	}
 }
+
+// TestLifecycleDraftCompatibility: a dependency's range is one line of the
+// contract a published service's next version sets in place
+// (dependencies.<name>.compatibility), so a Fix widens it without the
+// folder; an empty or non-string range, or a dependency the contract does not
+// declare, is refused.
+func TestLifecycleDraftCompatibility(t *testing.T) {
+	day := time.Date(2026, 12, 3, 22, 0, 0, 0, time.UTC)
+	set := func(m map[string]any) Change { return Change{Kind: KindService, Name: "pay", Edit: &Edit{Set: m}} }
+	if !LifecycleChange(set(map[string]any{"dependencies.ledger.compatibility": "^1.0.0 || ^2.0.0"})) {
+		t.Fatal("a dependency's range is a lifecycle path")
+	}
+	got, err := LifecycleDraft([]byte(lifecycleContract), set(map[string]any{"dependencies.ledger.compatibility": "^1.0.0 || ^2.0.0", "dependencies.postgresql.compatibility": "^17.0.0"}), day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"compatibility: ^1.0.0 || ^2.0.0", "ref: oci://r/postgresql\n    compatibility: ^17.0.0", "version: 1.5.0 # current"} {
+		if !strings.Contains(string(got.Declarations), want) {
+			t.Errorf("draft lacks %q:\n%s", want, got.Declarations)
+		}
+	}
+	for _, m := range []map[string]any{{"dependencies.ghost.compatibility": "^1.0.0"}, {"dependencies.ledger.compatibility": ""}, {"dependencies.ledger.compatibility": 2}} {
+		if _, err := LifecycleDraft([]byte(lifecycleContract), set(m), day); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: want ArgumentInvalid, got %v", m, err)
+		}
+	}
+}
