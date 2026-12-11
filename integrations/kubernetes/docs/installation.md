@@ -380,7 +380,7 @@ That is Kubernetes knowledge, so the platform-agnostic contract leaves it to
 `bindings.yaml`. **`Unknown` is the expected first result** of a Pacto
 resource with no bindings: nothing contradicts the contract, but the operator
 cannot observe what it declares. `kubectl describe pacto <name>` names each
-finding. See [Contract bindings](contract-bindings.md) for each binding, and
+finding. See [Contract bindings](generated/contract-bindings.md) for each binding, and
 [Runtime observations](runtime-observations.md) for how a finding maps to a
 status.
 

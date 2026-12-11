@@ -67,8 +67,8 @@ pacto_block_plan plans these kinds; a server lists those it plans in the tool's 
 - cluster-member: a cluster that joins this installation as a member, or leaves it.
 - catalog: a signed catalog the installation imports blocks from.
 - placement: where an environment runs: a cluster member, a namespace on one, or an environment offering.
-- interface: a canonical interface: the core every adapter of it honours, or a new revision of its core (edit, no start).
-- adapter: one implementation of a canonical interface, or a new revision of its mapping (edit, no start).
+- interface: a canonical interface: the core every adapter of it honours, a new one (start scratch) or a new revision of its core (edit, no start).
+- adapter: one implementation of a canonical interface, a new one (start scratch) or a new revision of its mapping (edit, no start).
 - stage: a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify).
 
 ## Prompts
@@ -127,4 +127,4 @@ A refusal carries its code, the input it is about (path), what happened, the clo
 - member: NotForThisCluster, RequestExpired, AmbiguousStage, OutsideAllowlist, NotAllowedHere, MemberRequestNeedsPerson, NotAMember, StageOrMembers, MemberRecorderUnknown, DigestRequired, MemberTakesNoRequests, IssuerNotAccepted, PlacementUnknown, MemberNotPlaced, NoMembers.
 - sign-in: LoginRequired, LoginNotConfigured, BearerRefused, TokenAudienceRequired, SignInLinkNeedsDashboardToken, SignInLinkReadsFleet, IdentityRequired.
 - call: ArgumentInvalid, InterfaceUnavailable, CallFailed, CursorExpired, CursorInvalid, FeedbackRateLimited, ToolNotGranted, FederationCycle, FederationDepthExceeded.
-- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED, ConnectionOutputsUndeclared, WAVES_MISMATCH, EXTENSION_NOT_PORTABLE, ADAPTER_PARTIAL_COVERAGE, EXTENSION_NOT_APPLIED, OFFERING_NOT_PORTABLE, COMPOSITES_UNCHECKED, STAGE_UNREAD, STAGE_HAND_WRITTEN.
+- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED, ConnectionOutputsUndeclared, WAVES_MISMATCH, EXTENSION_NOT_PORTABLE, ADAPTER_PARTIAL_COVERAGE, EXTENSION_NOT_APPLIED, OFFERING_NOT_PORTABLE, COMPOSITES_UNCHECKED, STAGE_UNREAD, STAGE_HAND_WRITTEN, PLACEMENT_HAND_WRITTEN.

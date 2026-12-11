@@ -124,6 +124,8 @@
 #     wide one waits for a person (SettingNeedsPerson naming tools), and
 #     nothing is published. The agent's hosted producer from a folder is
 #     refused ExecuteNeedsStdio with the command a person runs beside it.
+#     PERSON_B publishes a new service from scratch and edits the postgresql
+#     interface and its cloudnativepg adapter, each through its block.
 #     PERSON_B publishes a platform map whose staging lists postgresql; the
 #     agent adds a perf environment between staging and production on web
 #     over /mcp, a pending draft PERSON_B publishes as ladder-2; dropping
@@ -797,6 +799,27 @@ phase_baseline() {
     || fail "the agent's hosted producer from a folder was not refused ExecuteNeedsStdio with the command a person runs: $out"
   [ "$(repo_tags acme/pacto-drafts)" = "$before" ] || fail "the refused hosted producer stored a draft"
   pass "the agent's hosted producer from a folder is refused ExecuteNeedsStdio, naming the command a person runs beside it"
+
+  # Lane G3b: a new service, a canonical interface and an adapter change
+  # through block plans a person publishes, never a folder push.
+  section "case_scratch_service_publishes_through_blocks"
+  plan="$( (cd "$WORK" && reg "$PACTO" block plan service/receipts --start scratch --owner team-billing --registry "$REG_HOST/acme" -o json 2>/dev/null) || true)"
+  out="$(person_publish service/receipts --start scratch --owner team-billing --intent "$(jq -r '.intentDigest // empty' <<<"$plan")")" \
+    || fail "$PERSON_B could not publish the new service receipts from scratch: $out $plan"
+  ref="$(jq -r '.ref // empty' <<<"$out")"
+  [[ "$ref" == *acme/receipts*@sha256:* ]] || fail "the scratch service receipts was not published pinned by digest: $out"
+  pass "$PERSON_B published the new service receipts from scratch through its block: $ref"
+
+  section "case_interface_and_adapter_edit_through_blocks"
+  local b summary="Edited through its block on kind"
+  for b in "interface/oci://$REG_HOST/acme/interfaces/postgresql" "adapter/oci://$REG_HOST/acme/adapters/postgresql/cloudnativepg"; do
+    plan="$( (cd "$WORK" && reg "$PACTO" block plan "$b" --set "summary=$summary" -o json 2>/dev/null) || true)"
+    out="$(person_publish "$b" --set "summary=$summary" --intent "$(jq -r '.intentDigest // empty' <<<"$plan")")" \
+      || fail "$PERSON_B could not publish the edit of $b: $out $plan"
+    ref="$(jq -r '.ref // empty' <<<"$out")"
+    [[ "$ref" == *"${b#*oci://}"*@sha256:* ]] || fail "the edit of $b was not published as a new revision of its repository: $out"
+  done
+  pass "$PERSON_B edited the postgresql interface and its cloudnativepg adapter through their blocks, each a new signed revision"
 
   # A9 P6d: the platform map is the last thing this cluster changes.
   section "case_agent_adds_a_perf_rung"

@@ -14,7 +14,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// servicePlanner plans the service kind: a new contract drafted as pacto
+// servicePlanner plans the service kind: pacto push's and pacto publish's
+// write of a folder's bundle (the caller's Bundle), a new contract drafted as pacto
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, the ranges a service accepts (edit accept)
@@ -24,7 +25,10 @@ type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	w := BlockCallerOf(ctx).Bundle
 	switch {
+	case w != nil && c.Start == nil && c.Edit == nil:
+		return planBundle(ctx, pl.s, *w)
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c):
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
 			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
@@ -50,6 +54,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if w := BlockCallerOf(ctx).Bundle; w != nil && p.Change.Start == nil && p.Change.Edit == nil {
+		return publishBundle(ctx, pl.s, *w, p)
+	}
 	if p.Change.Start.Name() == "scratch" {
 		return publishScratch(ctx, pl.s, p, a)
 	}

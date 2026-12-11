@@ -361,7 +361,7 @@ func TestNoStartNamesTheKindThatTakesIt(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	r, _ = refusal.As(NoStart(Change{Kind: KindPolicy, Start: &Start{Scratch: &Scratch{}}}))
-	if r == nil || r.Closest != "service, producer" || !strings.Contains(r.Message, "kind service or kind producer takes it") ||
+	if r == nil || r.Closest != "service, producer, interface, adapter" || !strings.Contains(r.Message, "kind service or kind producer or kind interface or kind adapter takes it") ||
 		!strings.Contains(r.CLI, "service/<name>") {
 		t.Fatalf("%+v", r)
 	}

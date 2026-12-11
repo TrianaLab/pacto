@@ -133,7 +133,7 @@ func defaultDeps() deps {
 		setSubreaper:        ebpf.SetSubreaper,
 		notifySignals:       signal.Notify,
 		resolveBundle:       (*app.Service).ResolveBundle,
-		publish:             (*app.Service).Publish,
+		publish:             (*app.Service).PublishBlock,
 		ciPublish:           (*app.Service).CIPublish,
 		blockKernel:         (*app.Service).BlockKernel,
 		blockSchema:         blockSchemaDetail,

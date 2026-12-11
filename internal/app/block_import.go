@@ -750,7 +750,8 @@ func isImportType(artifactType string) bool {
 	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
 }
 
-// canonicalPlanner plans the interface and adapter kinds: a block another
+// canonicalPlanner plans the interface and adapter kinds: a brand-new one
+// (start scratch, planCanonicalScratch), a block another
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
@@ -764,6 +765,8 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 		return planCanonicalEdit(ctx, pl.s, c)
 	}
 	switch c.Start.Name() {
+	case "scratch":
+		return planCanonicalScratch(c)
 	case "import":
 		return pl.importPlanner.Plan(ctx, c)
 	case "catalog":
@@ -783,6 +786,12 @@ func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Ap
 		return publishCanonicalEdit(ctx, pl.s, p, a)
 	}
 	switch p.Change.Start.Name() {
+	case "scratch":
+		d, err := planCanonicalScratch(p.Change)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return publishNew(ctx, pl.s, p, d, a, "the new "+string(p.Change.Kind))
 	case "import":
 		return pl.importPlanner.Publish(ctx, p, a)
 	case "catalog":

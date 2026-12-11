@@ -38,9 +38,9 @@
 #      is deleted with orphaning and the composed ConfigMap stays;
 #   4. argo_consumer: ledger, which Argo CD runs and Pacto never promotes,
 #      gets its XR Ready and its report posted;
-#   5. argo_tracked: once ledger's XR carries an Argo CD tracking id, an
-#      approved update is left alone ("managed by Argo CD") and the XR spec
-#      stays;
+#   5. argo_tracked: Argo CD's controller writing a tracking id on ledger's
+#      XR, which the adapter owns from its block, is refused
+#      (WrittenOutsideBlock), and an approved update still reaches the XR;
 #  12. earned_production: payroll runs in production on a Stage with every
 #      autonomy a service can earn (autonomous, approval.always off); its
 #      provision Operation is still Held for a person, it is in carol's
@@ -609,9 +609,18 @@ eventually 120 xr_ready ledger-database-staging || fail "the XR $APP_NS/ledger-d
 eventually 60 reported_ready ledger "$(c ledger 1.0.0)" "$OFFERING_REF" || fail "pacto fleet entity does not read ledger's database Ready, signed: $(entity ledger "$(c ledger 1.0.0)" "$OFFERING_REF")"
 pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Ready and reported, and ledger-staging holds no pointer operation"
 
-section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
-kubectl "${HAND[@]}" -n "$APP_NS" annotate "$XR" ledger-database-staging \
-  "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
+section "STEP 5 (argo_tracked): Argo CD tracking ledger's XR is a write outside its block, refused WrittenOutsideBlock"
+# A composite a block created stays owned by that block: a GitOps tool
+# delivers blocks, never the objects a block owns. Argo CD's controller
+# holds cluster-wide RBAC, so only admission stands between it and the XR.
+ARGO_SA="system:serviceaccount:$ARGO_NS:argocd-application-controller"
+if OUT="$(kubectl --as "$ARGO_SA" -n "$APP_NS" annotate "$XR" ledger-database-staging \
+  "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" 2>&1)"; then
+  fail "Argo CD's controller wrote a tracking id on the adapter's XR ledger-database-staging: $OUT"
+fi
+grep -q WrittenOutsideBlock <<<"$OUT" || fail "Argo CD tracking the adapter's XR was refused, but not WrittenOutsideBlock: $OUT"
+[ -z "$(xr ledger-database-staging | jq -r '.metadata.annotations["argocd.argoproj.io/tracking-id"] // empty')" ] \
+  || fail "the adapter's XR carries an Argo CD tracking id after the refusal"
 # The labelled Application's targetRevision is the delivery pointer, which
 # admission lets only the promoter or break-glass move. Pacto never promotes
 # ledger, so the bump stands in for its owners under break-glass: the admin
@@ -624,10 +633,8 @@ kubectl "${ADMIN_FLAGS[@]}" -n "$APP_NS" patch application ledger --type merge -
 eventually 120 evaluated "$(c ledger 1.1.0)" || fail "the ledger Pacto never evaluated ledger 1.1.0"
 L2="$(wait_prov ledger-staging "$(c ledger 1.1.0)")"
 conclude_any "$L2"
-left_alone() { kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'ledger-database-staging' | grep -qF 'managed by Argo CD'; }
-eventually 60 left_alone || fail "the adapter did not report ledger-database-staging managed by Argo CD: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=50)"
-always 10 storage_is ledger-database-staging 20 || fail "the adapter changed the Argo CD-tracked XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
-pass "the approved update $L2 left the Argo CD-tracked XR at 20Gi: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'managed by Argo CD' | tail -1)"
+eventually 120 storage_is ledger-database-staging 30 || fail "the approved update $L2 never reached the adapter's XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
+pass "Argo CD tracking ledger's XR was refused WrittenOutsideBlock; the approved update $L2 set the XR to 30Gi from its block"
 
 section "STEP 12 (earned_production): an earned service's production provision still waits for a person"
 # payroll-production holds every autonomy a service can earn: autonomous

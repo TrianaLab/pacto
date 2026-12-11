@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -201,6 +202,9 @@ type BlockCaller struct {
 	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
 	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
 	LiveCluster adapterkit.LiveCluster
+	// Bundle, when set, is pacto push's or pacto publish's write of the
+	// folder's bundle, which a service change with no start or edit plans.
+	Bundle *BundleWrite
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as
@@ -214,6 +218,9 @@ type BlockSeen struct {
 	Catalog []CatalogPublished
 	// Environment is what an environment plan read and decided.
 	Environment *EnvironmentPlan
+	// Pushed and Published are what a bundle write's engine did.
+	Pushed    *PushResult
+	Published *publish.Result
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.

@@ -206,18 +206,20 @@ func refused(t *testing.T, existing *unstructured.Unstructured, action, want str
 	}
 }
 
-func TestAdapterSkipsArgoTrackedXR(t *testing.T) {
-	obj := own(t, 1)
-	obj.SetAnnotations(map[string]string{"argocd.argoproj.io/tracking-id": "billing:database.acme.io/PostgreSQLInstance:team-billing/" + obj.GetName()})
-	refused(t, obj, delivery.ProvisionUpdate, "managed by Argo CD")
-}
-
-func TestAdapterSkipsFluxLabelledXR(t *testing.T) {
-	obj := own(t, 1)
-	labels := obj.GetLabels()
+// TestAdapterKeepsAGitOpsMarkedXR: an Argo CD tracking id or a Flux label
+// on an XR the adapter owns takes nothing away from its block.
+func TestAdapterKeepsAGitOpsMarkedXR(t *testing.T) {
+	argo := own(t, 1)
+	argo.SetAnnotations(map[string]string{"argocd.argoproj.io/tracking-id": "billing:database.acme.io/PostgreSQLInstance:team-billing/" + argo.GetName()})
+	flux := own(t, 1)
+	labels := flux.GetLabels()
 	labels["kustomize.toolkit.fluxcd.io/name"], labels["kustomize.toolkit.fluxcd.io/namespace"] = "infra", "flux-system"
-	obj.SetLabels(labels)
-	refused(t, obj, delivery.ProvisionUpdate, "managed by Flux")
+	flux.SetLabels(labels)
+	for _, obj := range []*unstructured.Unstructured{argo, flux} {
+		if ok, why := writable(t, obj, delivery.ProvisionUpdate, 9); !ok {
+			t.Errorf("%v: %s", obj.GetLabels(), why)
+		}
+	}
 }
 
 func TestAdapterSkipsForeignFieldManager(t *testing.T) {

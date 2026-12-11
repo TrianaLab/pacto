@@ -98,7 +98,9 @@ it to `<registry>/pacto-placements`. Only a person publishes one. The
 promoter of the cluster named in `target.cluster` reads it and places every
 service of that environment in `target.namespace`, as a declared placement.
 When a placement cannot be read or does not verify, the placement of that
-environment reads unknown until it does.
+environment reads unknown until it does. A placement policy pushed by hand at
+the tag `placement` is named by the plan (`PLACEMENT_HAND_WRITTEN`); set
+`adopts` to its digest to adopt it into the block.
 
 ### Publish a Stage
 

@@ -158,21 +158,5 @@ func setNested(m map[string]any, segs []string, v any) {
 // setXRDSpec sets property to v under spec in the openAPIV3Schema of every
 // version of the XRD file name of files.
 func setXRDSpec(files map[string][]byte, name, property string, v any) error {
-	var xrd map[string]any
-	if err := yaml.Unmarshal(files[name], &xrd); err != nil {
-		return err
-	}
-	spec, _ := xrd["spec"].(map[string]any)
-	versions, _ := spec["versions"].([]any)
-	if len(versions) == 0 {
-		return errors.New("the embedded XRD " + name + " serves no version to declare the core field in")
-	}
-	for _, ver := range versions {
-		if m, ok := ver.(map[string]any); ok {
-			setNested(m, []string{"schema", "openAPIV3Schema", "properties", "spec", "properties", property}, v)
-		}
-	}
-	out, err := yaml.Marshal(xrd)
-	files[name] = out
-	return err
+	return setXRDPath(files, name, []string{"schema", "openAPIV3Schema", "properties", "spec", "properties", property}, v)
 }

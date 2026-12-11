@@ -638,7 +638,9 @@ func TestRunnerReportsGapBeyondListingCap(t *testing.T) {
 func TestRunnerReportsInsufficientForForeignManager(t *testing.T) {
 	existing := render(t, change(delivery.ProvisionUpdate), "staging", 1)
 	existing.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
-	existing.SetAnnotations(map[string]string{AnnotationIntentSeq: "1", "argocd.argoproj.io/tracking-id": "app:database.acme.io/PostgreSQLInstance:team-billing/x"})
+	existing.SetAnnotations(map[string]string{AnnotationIntentSeq: "1"})
+	ctl := true
+	existing.SetOwnerReferences([]metav1.OwnerReference{{Kind: "Release", Name: "db", Controller: &ctl}})
 	e := newAdapterEnv(t, existing)
 	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
 	e.tick()

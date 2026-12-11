@@ -215,8 +215,8 @@ test-acceptance-kind-managed-resources:
 # Provisioning through Crossplane on a real API server: a consumer's running
 # revision gets its XR created through a provision Operation with no person,
 # a shrink and a delete wait for one, the delete orphans what the XR composed,
-# an Argo CD-run consumer is provisioned too and an Argo CD-tracked XR is left
-# alone; the adapter's ServiceAccount writes XRs only, a forged intent writes
+# an Argo CD-run consumer is provisioned too and Argo CD tracking a block's XR
+# is refused (WrittenOutsideBlock); the adapter's ServiceAccount writes XRs only, a forged intent writes
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh

@@ -81,6 +81,10 @@ pacto block plan adapter/postgresql-aws-rds --registry <registry> \
 - Either takes `version`, `summary` and `owner`. The plan grades the edit
   against the revision it edits and raises the version the grade needs.
 
+A brand-new one takes the same paths with `--start scratch`. A new
+interface's plan writes its XRD from the core and the outputs, and refuses
+one that disagrees with them (`InterfaceInvalid`).
+
 ## Category and family
 
 Every interface declares `interface.category` and `interface.family` from the

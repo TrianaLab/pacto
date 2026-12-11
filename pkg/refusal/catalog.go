@@ -442,6 +442,10 @@ const (
 	// whether publishing adopts it (adopts names its uid) or leaves it.
 	StageUnread      Code = "STAGE_UNREAD"
 	StageHandWritten Code = "STAGE_HAND_WRITTEN"
+	// PlacementHandWritten: a placement plan read a placement policy pushed
+	// by hand at the tag placement beside the delivery policy, and says
+	// whether publishing adopts it (adopts names its digest).
+	PlacementHandWritten Code = "PLACEMENT_HAND_WRITTEN"
 )
 
 // Shared next steps and MCP tools.
@@ -793,4 +797,5 @@ var catalog = []Entry{
 	{Code: CompositesUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read the composite resources a catalog package's Compositions serve and had none, so whether the package drops a Composition still in use is unknown", Next: "plan the catalog again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 	{Code: StageUnread, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read whether a Stage of the block's name was written by hand and had none, so whether publishing adopts or leaves one is unknown", Next: "plan the Stage again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 	{Code: StageHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is", Next: "set adopts to the uid the note names to adopt it, or name the block another way", MCP: "pacto_block_plan"},
+	{Code: PlacementHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other", Next: "set adopts to the digest the note names to adopt it", MCP: "pacto_block_plan"},
 }

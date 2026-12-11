@@ -41,7 +41,7 @@ func newPushCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 			start := time.Now()
 			sp := startSpinner(cmd, format, "Pushing "+ref)
-			result, err := svc.Push(cmd.Context(), opts)
+			result, err := svc.PushBlock(cmd.Context(), opts)
 			if err != nil {
 				sp.Stop()
 				return err

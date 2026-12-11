@@ -59,7 +59,9 @@ PactoInstallation) from anyone but the adapter, Crossplane core, the promoter
 and break-glass: a composite is the output of an accepted service revision or
 offering. `block-composite-writes` holds a composite of any other group to the
 same writers, in any namespace, once the adapter labels it
-`pacto.trianalab.io/block`; both refuse with `WrittenOutsideBlock`.
+`pacto.trianalab.io/block`; both refuse with `WrittenOutsideBlock`. That
+holds for Argo CD and Flux too: a GitOps tool delivers blocks, never the
+objects a block owns, so tracking a block's composite is refused.
 
 ## When a policy is missing
 
