@@ -10,28 +10,28 @@
   import Copyable from './Copyable.svelte';
   import OwnerLine from './OwnerLine.svelte';
   import { getContext } from 'svelte';
-  import { canChange, PLATFORM } from '../../lib/session.svelte.ts';
+  import { canChange } from '../../lib/session.svelte.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../data/errors.ts';
-  import { cliOf, type DelItem } from './del.ts';
+  import { cliOf, delOwner, asksOf, type DelItem } from './del.ts';
 
-  // owner: the team that may remove these items (a service's team); unset, an item a service's team removes (SERVICE)
-  // removes freely and every other one (an offering, a gate, a cluster, settings) is team platform's. Who may not reads
-  // the owner line and asks for the change instead, so no destructive item shows to them.
-  const SERVICE = new Set(['contract version', 'service', 'offering request', 'temporary environment', 'declaration draft']);
-  let { items, extra, sm = false, owner }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string } = $props();
-  const ownerOf = (l: DelItem[]) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
+  // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
+  // instead, so no destructive item shows to them.
+  // flat: the menu sits inside the page header's More (PageHeader dels), so its items are that menu's last rows; who may
+  // not remove them asks from the header's owner line instead
+  let { items, extra, sm = false, owner, flat = false }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string; flat?: boolean } = $props();
+  const ownerOf = (l: DelItem[]) => delOwner(l, owner);
   const own = $derived(ownerOf(items));
   // a header that shows the owner line (PageHeader owner) keeps it there: the menu then offers only the ask
   const headed = getContext<(() => boolean) | undefined>('pacto:ph-owner');
   const may = $derived(!own || canChange(own));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
   const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
-  const asks = $derived(items.filter((i) => i.change).map((i) => ({ label: `${i.label} ${i.name}`, change: i.change! })));
+  const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
   const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
   const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
@@ -93,6 +93,7 @@
   <div class="actions">{#if !refused() && !done}<button type="button" class="btn" data-act="del:{x.key}" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => confirm(x!)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
-{#if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
+{#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}
+{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</div></details>{/if}

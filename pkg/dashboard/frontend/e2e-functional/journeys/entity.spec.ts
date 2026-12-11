@@ -16,7 +16,9 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
-    await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
+    await view(page).locator('.ph-more > summary').click();
+    await expect(menuItem(page, 'Withdraw draft'), 'saved drafts can be withdrawn, under More').toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
     await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
     // the catalog's owner and domain are proposed beside the ranges, each with its own Accept

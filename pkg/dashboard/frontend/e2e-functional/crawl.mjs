@@ -81,7 +81,9 @@ const PAGE_LIB = () => {
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis)
-  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => x.id !== 'pacto-signin')].filter(Boolean);
+  // the page header's More (#600 M16 phase 4) floats on its own layer once open (kit/ovm.ts moves it to the end of the
+  // page): its items are the page's, so they are listed and exercised with it
+  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => x.id !== 'pacto-signin'), ...[...document.querySelectorAll('body > .ovm-l')].filter((l) => l._d?.classList.contains('ph-more'))].filter(Boolean);
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];

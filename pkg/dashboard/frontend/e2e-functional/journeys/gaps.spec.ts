@@ -89,7 +89,7 @@ test.describe('UC-DECLARE', () => {
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
-    { await ctl(page, 'Withdraw draft').click({ timeout: 3000 }); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
+    { await act(page, 'Withdraw draft'); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
     { const a = view(page).getByRole('button', { name: 'Accept', exact: true }).first(); await expect(a, 'a draft can be accepted whole').toBeEnabled({ timeout: 3000 }); }
     { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); }
@@ -285,7 +285,7 @@ for (const m of fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8')
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
-const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {
   for (const [r, key] of SUGGESTS) {
     test(`[UC-SEARCH-SUGGEST] happy: ${r} ${key} suggests matches for a prefix`, async ({ page }) => {

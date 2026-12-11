@@ -3,6 +3,7 @@
 import type { BlockChangeBody } from '../../lib/api.ts';
 import { plural } from './kit.ts';
 import { VERB, W } from './words.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
 
 // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item with
 // none removes through its own call (act). then is planned and published once change is published, for a removal the
@@ -16,6 +17,13 @@ export type DelItem = {
   change?: BlockChangeBody; act?: () => Promise<string>; then?: BlockChangeBody;
   short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean; cli?: string;
 };
+
+// delOwner: the team that may remove these items (owner, a service's team); unset, items a service's team removes
+// (SERVICE) remove freely ('') and every other one (an offering, a gate, a cluster, settings) is team platform's.
+const SERVICE = new Set(['contract version', 'service', 'offering request', 'temporary environment', 'declaration draft']);
+export const delOwner = (l: DelItem[], owner?: string) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
+// asksOf: what a person without the right asks for instead, one ask per item the kernel can plan
+export const asksOf = (l: DelItem[]) => l.filter((i) => i.change).map((i) => ({ label: `${i.label} ${i.name}`, change: i.change! }));
 
 // removal is the kernel change that retires (a version) or deletes a block of a kind ("golden path" is golden-path).
 export const removal = (kind: string, name: string, verb: string, version = ''): BlockChangeBody => {

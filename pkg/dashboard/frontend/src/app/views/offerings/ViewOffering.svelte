@@ -25,12 +25,11 @@
   import KdHist from './KdHist.svelte';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import BuiltBy from './BuiltBy.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Impl from './Impl.svelte';
   import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
-  import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
+  import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, useOfferingHref, type OfferingPage } from '../../data/api/offerings.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import AvailEdit from '../arrives/AvailEdit.svelte';
@@ -68,7 +67,7 @@
   <NotFound kind="Offering" {name} back={['Offerings', '#/offerings']} />
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : o.owner || PLATFORM}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet actions()}{#if !inferred}<a class="btn primary" href={useOfferingHref(route.query.get('svc') ?? '', name)} title="A claim adds {name} to the service's contract, pinned by digest">{W.requestThis}</a><a class="btn" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={accept} />{/if}{#if !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} />{/if}<DelMenu items={del}>{#snippet extra()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); copyText(ref, 'Reference copied'); }}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</DelMenu>{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : o.owner || PLATFORM} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${plural(d.consumers.total, 'service')} ${d.consumers.total === 1 ? 'requests' : 'request'} it.` : undefined} {code} dels={del}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}{o.xrd ? `Crossplane, made by ${o.src}` : o.src}{/snippet}{#snippet primary()}{#if !inferred}<a class="btn primary" href={useOfferingHref(route.query.get('svc') ?? '', name)} title="A claim adds {name} to the service's contract, pinned by digest">{W.requestThis}</a>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={accept} />{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a><OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} menu />{/if}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</PageHeader>
   <BuiltBy />
   <!-- an inferred offering an agent drafted a declaration for lists that draft too -->
   <PendingDrafts kind="offering" {name} />

@@ -14,7 +14,7 @@
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
   // contacts: the routes the contract declares; none passed (a page that does not read them) leaves them unchanged here
-  let { kind = 'service', name, team = '', contacts, truncated = false, summary, sm = false }: { kind?: Kind; name: string; team?: string; contacts?: Contact[]; truncated?: boolean; summary?: string; sm?: boolean } = $props();
+  let { kind = 'service', name, team = '', contacts, truncated = false, summary, sm = false, menu = false }: { kind?: Kind; name: string; team?: string; contacts?: Contact[]; truncated?: boolean; summary?: string; sm?: boolean; menu?: boolean } = $props();
   const TYPES = ['email', 'url', 'group', 'oncall', 'chat', 'other'];
   const PURPOSES = ['', 'ownership', 'support', 'escalation', 'oncall', 'notifications'];
   const what = $derived(kind === 'golden-path' ? 'golden path' : kind);
@@ -60,4 +60,4 @@
   <div class="actions">{#if flow.ready}<button type="button" class="btn primary" data-owpub="1" onclick={() => flow.publish()}>Publish</button>{:else if !flow.published.length}<button type="button" class="btn primary" data-owplan="1" disabled={flow.busy || !Object.keys(edit).length} onclick={() => flow.preview()}>{Object.keys(edit).length ? 'Plan the change' : 'No change yet'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>
+<button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>

@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -36,7 +36,7 @@ const GP = 'http-service';
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}`);
-    await view(page).locator(`[data-owedit="offering:${OFFER}"]`).click();
+    await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${OFFER}`);
     await expect(d.locator('[data-owplan]'), 'nothing changed yet').toBeDisabled();
@@ -51,7 +51,7 @@ test.describe('CRUD: offerings and golden paths', () => {
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
-    await view(page).locator(`[data-owedit="golden-path:${GP}"]`).click();
+    await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
     await d.locator('[data-owf="team"]').fill('platform-e2e');
@@ -61,7 +61,7 @@ test.describe('CRUD: offerings and golden paths', () => {
   });
   test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`, { as: 'pat' });
-    await view(page).locator(`[data-del="mgp:${GP}"]`).click();
+    await inMore(page, `[data-del="mgp:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Delete golden path ${GP}`);
     await expect(d, 'the impact names the services created from it').toContainText('Services created from it');
@@ -170,7 +170,7 @@ test.describe('CRUD: agent drafts', () => {
 test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);
-    await view(page).locator(`[data-owedit="service:${SVC}"]`).click();
+    await inMore(page, `[data-owedit="service:${SVC}"]`);
     await expect(dlg(page)).toContainText(`Change owner ${SVC}`);
     return dlg(page);
   };
@@ -344,7 +344,7 @@ test.describe('CRUD: data sources and producers', () => {
   });
   test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
     await open(page, `#/sources/${SRC}`, { as: 'pat' });
-    await view(page).locator(`[data-del="source:${SRC}"]`).click();
+    await inMore(page, `[data-del="source:${SRC}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Disconnect ${SRC}`);
     await expect(d, 'the impact says what becomes unknown').toContainText('becomes unknown');
@@ -355,7 +355,8 @@ test.describe('CRUD: data sources and producers', () => {
   const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane', { as: 'pat' }); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
   test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
     await producers(page);
-    await expect(view(page), 'each producer names its pinned reference').toContainText(/cloudnative-pg[\s\S]*sha256:/);
+    // the digest is a machine string: it stays out of the copy, in the version's title (#600 M16 phase 4)
+    await expect(view(page).locator('.prod-l2 .t1 .mono').first(), 'each producer names its pinned reference').toHaveAttribute('title', /sha256:/);
     // the inspector connects another Crossplane, as every source inspector does
     await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
     // each producer per cluster, as the install detail reads it
@@ -778,7 +779,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await settled(page);
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
-    if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-actions [data-ask]')).toBeVisible(); return; }
+    if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
     await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('summary[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');

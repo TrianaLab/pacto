@@ -11,7 +11,7 @@
   import MemberActs from '../ops/MemberActs.svelte';
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
-  import { plural, fmt, asOfText } from '../../kit/kit.ts';
+  import { plural, problemsSaid, fmt, asOfText } from '../../kit/kit.ts';
   import { evidenceOf, type ClusterModel } from '../../data/api/entity.ts';
   let { m }: { m: ClusterModel } = $props();
   const tone = $derived(m.state === 'pending' ? 'unknown' : m.status === 'available' ? 'ok' : m.status === 'partial' ? 'warn' : 'unknown');
@@ -31,7 +31,7 @@
 </script>
 
 <Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources'], [m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf || m.asOf} code={m.code} owner={PLATFORM}>{#snippet status()}<St s={tone} label={word} />{/snippet}{#snippet sub()}{m.role}{/snippet}{#snippet actions()}{#if m.join}<MemberActs name={m.name} uid={m.join.uid} keyID={m.join.keyID} repo={m.join.repo} pending={m.state === 'pending'} canApprove={m.join.canApprove} envs={m.environments} />{/if}{#if m.srcs?.length}<EntCause kind="source" keys={m.srcs.map((x) => x.id)} />{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} asOf={m.meta.asOf || m.asOf} code={m.code} owner={PLATFORM} verdict={m.state === 'pending' ? `${m.name} waits for a person to approve it.` : m.status === 'available' ? problemsSaid(err, warn) : `Pacto has no live channel to ${m.name}, so what runs there may be out of date.`}>{#snippet status()}<St s={tone} label={word} />{/snippet}{#snippet sub()}{m.role}{/snippet}{#snippet actions()}{#if m.join}<MemberActs name={m.name} uid={m.join.uid} keyID={m.join.keyID} repo={m.join.repo} pending={m.state === 'pending'} canApprove={m.join.canApprove} envs={m.environments} />{/if}{#if m.srcs?.length}<EntCause kind="source" keys={m.srcs.map((x) => x.id)} />{/if}{/snippet}</PageHeader>
 
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="{plural(m.servicesTotal, 'service')} run here."><Focus {spec} />{#if m.environments.length}<p class="more cl-envs">Environments: {#each m.environments as e, i (e)}{#if i}, {/if}<a href={envHref(e)}>{e}</a>{/each}</p>{/if}</Fig></div>
 <div class="folds"><Fold title="Coverage by kind of evidence">{#snippet summary()}{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}{/snippet}<div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.label}</a></span><span class="s">{x.kind} · <St s={srcTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? `Pacto could not read which sources report ${m.name}: unknown, not none.` : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></Fold></div>

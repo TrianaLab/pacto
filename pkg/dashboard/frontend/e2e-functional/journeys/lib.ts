@@ -152,6 +152,12 @@ export const ctl = (page: Page, name: string | RegExp) => view(page).locator('a,
 // act(page, name): click an action, opening the page's "More actions" menu first when the action lives in it
 // (an open menu floats on its own layer at the end of the page on a wide screen: body > .ovm-l)
 export const menuItem = (page: Page, name: string | RegExp) => page.locator('body > .ovm-l, main .view.on .ovm-l').locator('button, a, [role=menuitem]').filter({ hasText: name }).filter({ visible: true }).first();
+// inMore(page, sel): click a control the page header keeps under More (#600 M16 phase 4); an open menu floats on its own
+// layer, so the control is found on the page once More is open
+export async function inMore(page: Page, sel: string) {
+  await view(page).locator('.ph-more > summary').click();
+  await page.locator(sel).filter({ visible: true }).first().click();
+}
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
   if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }

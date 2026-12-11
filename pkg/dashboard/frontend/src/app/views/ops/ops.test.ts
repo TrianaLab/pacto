@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
 import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
@@ -217,6 +217,7 @@ describe('Source page', async () => {
     app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
     flushSync();
     expect(document.querySelector('[data-srcedit]')?.getAttribute('href')).toBe('#/sources/connect?kind=k8s&step=2&name=mesh-a&edit=1');
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect(document.querySelector('[data-del="source:mesh-a"]')?.textContent).toBe('Disconnect');
     expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
     expect(sourceEditHref({ id: 'x', kind: 'unheard-of' })).toBe('');

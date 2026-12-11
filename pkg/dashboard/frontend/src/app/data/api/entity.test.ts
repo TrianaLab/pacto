@@ -460,10 +460,10 @@ describe('the frame on every entity page', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; history.replaceState(null, '', '#/'); });
   const heads = () => [...document.querySelectorAll('main h2, body h2')].map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
-  const btns = () => [...document.querySelectorAll('button, a.btn')].map((b) => b.getAttribute('aria-label') || b.textContent!.replace(/\s+/g, ' ').trim());
+  const btns = () => [...document.querySelectorAll('button, a.btn, a.ovm-i')].map((b) => b.getAttribute('aria-label') || b.textContent!.replace(/\s+/g, ' ').trim());
   const aud = (n: number, label: string) => ({ page: { events: Array.from({ length: Math.min(n, 5) }, (_, i) => ({ digest: 'sha256:' + i, kind: 'contract', registry: 'ghcr.io', repository: 'acme/' + label, time: AS_OF, verdict: 'verified', action: 'published', actor: 'ci', object: label, tags: ['1.0.' + i] })), total: n, hidden: 0, registries: [], facets: {}, buckets: [], completeness: 'complete' }, objs: [label], label });
 
-  it('service: claims with their phase, what Pacto did, security, the Audit log and one delete per claim', () => {
+  it('service: claims with their phase, what Pacto did, security, the Audit log and one delete per claim', async () => {
     const targets = Array.from({ length: 30 }, (_, i) => ({ ...target, key: `${UID}/prod/Deployment/w${i}`, label: `production / prod / w${i}` }));
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 30, count: 30, items: targets } } };
     const run = { v: { name: 'payments-service', team: 'payments-team' }, pk: 'checks:payments-service:runtime', text: 'payments-service PROBE_MISSING', sev: 'warn', dim: 'runtime' };
@@ -482,6 +482,7 @@ describe('the frame on every entity page', () => {
     expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
     expect(text('#s-rt')).toContain('replicas3');
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
     for (const a of ['Request an offering', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
@@ -525,6 +526,7 @@ describe('the frame on every entity page', () => {
     const declare = { plan: { version: '0.1.0', intentDigest: 'i', ranges: [], contract: { text: 'service: {}' } }, signing: { mode: 'fresh-login' }, write: { available: true }, drafts: [{ tag: 'draft-3', digest: 'sha256:d', signed: true, state: 'open', asker: { subject: 'bob@acme.io' } }], draftsTotal: 1 };
     app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
     for (const a of ['Declare', 'Accept', 'Edit', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
     expect(heads()).toContain('Audit log about legacy-billing');

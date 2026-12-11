@@ -9,6 +9,9 @@ export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
+// the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
+// warning is said as that, never as healthy, since an unknown service is neither
+export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
 // The kind a producer or source id names (crossplane-<kube-system UID> reads crossplane): the UID is an identity, never copy.
 export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.

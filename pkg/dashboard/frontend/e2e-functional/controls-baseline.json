@@ -14640,6 +14640,10 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
+  "button:More actions": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:Service *, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -15230,39 +15234,6 @@
    "editable": true,
    "suggest": false
   },
-  "button:Agent prompt: Retire golden path, Delete golden ": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "button:Agent prompt: Retire golden path, Delete golden  > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Agent prompt: Retire golden path, Delete golden  > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Agent prompt: Retire golden path, Delete golden  > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Retire golden path, Delete golden  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Start a new service from the golde": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -15295,6 +15266,10 @@
    "eff": "value",
    "editable": true,
    "suggest": false
+  },
+  "button:Ask for this change": {
+   "kind": "button",
+   "eff": "text+ctl"
   },
   "button:Change owner": {
    "kind": "button",
@@ -15350,33 +15325,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
   },
-  "button:Delete golden path": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Delete golden path *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: delete gold",
-     "Close"
-    ],
-    "headings": [
-     "Delete golden path *",
-     "Services created from it #"
-    ]
-   }
-  },
-  "button:Delete golden path > button:Agent prompt: Prepare this deletion: delete gold": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Delete golden path > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Delete golden path > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Every service it created# services, one square e": {
    "kind": "button",
    "eff": "text"
@@ -15393,6 +15341,10 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
+  "button:More actions": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:Plan adding it": {
    "kind": "button",
    "eff": "disabled"
@@ -15400,38 +15352,6 @@
   "button:Remove * from *": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Retire golden path": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire golden path *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire gold",
-     "Close",
-     "Retire golden path"
-    ],
-    "headings": [
-     "Retire golden path *",
-     "Services created from it (they keep running) #"
-    ]
-   }
-  },
-  "button:Retire golden path > button:Agent prompt: Prepare this deletion: retire gold": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Retire golden path > button:Close": {
-   "kind": "button",
-   "eff": "error"
-  },
-  "button:Retire golden path > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Retire golden path > button:Retire golden path": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Service * Compliant, OK": {
    "kind": "button",
@@ -25717,6 +25637,10 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
+  "button:Ask for this change": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:Change adapter": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -25800,6 +25724,10 @@
    "eff": "value",
    "editable": true,
    "suggest": false
+  },
+  "button:Copy reference": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
   },
   "button:Fit": {
    "kind": "button",
@@ -26033,6 +25961,10 @@
    "eff": "nav"
   },
   "link:Review and publish the platform map": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show in Audit log": {
    "kind": "link",
    "eff": "nav"
   },
@@ -30033,6 +29965,10 @@
    "kind": "button",
    "eff": "text"
   },
+  "button:More actions": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
   "button:Pause delivery": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -32888,6 +32824,30 @@
   "button:Database * offering, Needs attention": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+tip"
+  },
+  "button:Deprecate service": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Deprecate service *",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: deprecate s",
+     "Close",
+     "Deprecate service"
+    ],
+    "headings": [
+     "Deprecate service *",
+     "Impact #"
+    ]
+   }
+  },
+  "button:Deprecate service > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Deprecate service > button:Deprecate service": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   },
   "button:Domain": {
    "kind": "button",
@@ -36508,6 +36468,10 @@
   "button:*@#published · #-#-# #project_path": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
+  },
+  "button:Disconnect *: the platform team reviews it": {
+   "kind": "button",
+   "eff": "text"
   },
   "button:Fit": {
    "kind": "button",

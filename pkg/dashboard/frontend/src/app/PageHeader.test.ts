@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
@@ -90,5 +90,40 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
     expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
+  });
+});
+
+describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; session.data = null; document.body.innerHTML = ''; });
+  const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
+
+  it('lists the removals as the last rows of More, in red (data-del), never as a menu inside the menu', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
+    const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
+    expect(rows.map((e) => e.textContent)).toEqual(['Open it', 'Retire golden path', 'Delete golden path']);
+    expect(rows.slice(1).every((e) => e.hasAttribute('data-del'))).toBe(true);
+    expect(document.querySelectorAll('.ph-more details')).toHaveLength(0);
+  });
+
+  it('shows a person without the right only the ask, never a removal', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    flushSync();
+    expect(document.querySelector('[data-del]')).toBeNull();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask for this change');
+  });
+
+  it('draws no More when the removals are all it would hold and the person may not remove them', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], 0, '1.2.0') } });
+    flushSync();
+    expect(document.querySelector('.ph-more')).toBeNull();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('[data-ask]')).not.toBeNull();
   });
 });

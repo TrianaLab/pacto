@@ -33,7 +33,6 @@
   import Wins from './Wins.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import SecSection from './SecSection.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import ContactLinks from '../../kit/ContactLinks.svelte';
@@ -85,7 +84,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} verdict={m.status?.headline} owner={m.team || undefined}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}<a class="btn" href={useHref}>{W.requestOffering}</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} /><DelMenu items={dels} owner={m.team || undefined} />{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} verdict={m.status?.headline} owner={m.team || undefined} {dels} delOwner={m.team || undefined}>{#snippet sub()}owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if}{#if m.contacts.length} <ContactLinks links={m.contacts.map(contactLink)} />{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet primary()}{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}{/snippet}{#snippet more()}<a class="ovm-i" href={useHref}>{W.requestOffering}</a><a class="ovm-i" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/snippet}</PageHeader>
 <PendingDrafts kind="service" name={m.name} />
 {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
 <SvcLadder {m} />

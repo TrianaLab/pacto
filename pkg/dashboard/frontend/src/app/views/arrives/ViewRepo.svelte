@@ -2,7 +2,6 @@
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
   // unsigned statistics, so a plan Pacto could not read stays unknown, never checked.
-  import AgentPrompt from '../../AgentPrompt.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -44,7 +43,7 @@
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
-  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label}>{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}{#snippet actions()}<AgentPrompt spec={ap} />{/snippet}</PageHeader>
+  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>

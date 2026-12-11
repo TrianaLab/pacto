@@ -22,7 +22,7 @@
   import { gpDel } from '../../kit/del.ts';
   import { plural, withQ, detailHref, complianceTone, pageParam } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
+  import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
   import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
@@ -65,7 +65,7 @@
   <NotFound kind="Golden path" {name} back={['Offerings', withQ('#/offerings', { tab: 'golden-paths' })]} />
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
-  <PageHeader title={name} owner={owner || PLATFORM}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet actions()}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Create a service</a><OwnerEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} /><DelMenu items={gpDel(name, kids.map((v) => v.label), nKids, ver)} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} owner={owner || PLATFORM} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={gpDel(name, kids.map((v) => v.label), nKids, ver)}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path">Create a service</a>{/snippet}{#snippet more()}<OwnerEdit kind="golden-path" {name} summary={gp?.d.entity.summary ?? ''} team={owner} menu />{/snippet}</PageHeader>
   <BuiltBy />
   <PendingDrafts kind="golden-path" {name} />
   <p class="purpose">A golden path and what came from it.</p>

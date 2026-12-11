@@ -16,7 +16,6 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref, sourceDel } from './ops.ts';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { AuditPage } from './ops.ts';
@@ -41,7 +40,7 @@
 
 {#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/sources']} />
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<EntCause kind="source" keys={[id]} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
+  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM} {dels} verdict={tone === 'ok' ? 'Pacto reads it.' : tone === 'warn' ? 'Pacto reads only part of it.' : 'Pacto cannot read it now, so what it reports may be out of date.'}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}<EntCause kind="source" keys={[id]} />{/snippet}{#snippet primary()}{#if editHref}<a class="btn primary" data-srcedit="1" href={editHref}>Edit</a>{/if}{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>
