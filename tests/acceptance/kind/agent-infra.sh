@@ -815,7 +815,7 @@ phase_baseline() {
   section "case_interface_and_adapter_edit_through_blocks"
   local b summary="Edited through its block on kind"
   for b in "interface/oci://$REG_HOST/acme/interfaces/postgresql" "adapter/oci://$REG_HOST/acme/adapters/postgresql/cloudnativepg"; do
-    plan="$( (cd "$WORK" && reg "$PACTO" block plan "$b" --set "summary=$summary" -o json 2>/dev/null) || true)"
+    plan="$( (cd "$WORK" && reg "$PACTO" block plan "$b" --set "summary=$summary" --registry "$REG_HOST/acme" -o json 2>/dev/null) || true)"
     out="$(person_publish "$b" --set "summary=$summary" --intent "$(jq -r '.intentDigest // empty' <<<"$plan")")" \
       || fail "$PERSON_B could not publish the edit of $b: $out $plan"
     ref="$(jq -r '.ref // empty' <<<"$out")"
