@@ -771,7 +771,7 @@ tests:
   - it: refuses a Stage write, through any served version, from anyone but the promoter, break-glass and system:masters
     documentSelector:
       path: spec.validations[0].message
-      value: "ReconcilerOwned: a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+      value: "WrittenOutsideBlock: a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
     asserts:
       - equal:
           path: metadata.name
@@ -793,7 +793,7 @@ tests:
           pattern: "request.operation == 'DELETE' && .*'system:serviceaccount:kube-system:generic-garbage-collector'.*'system:serviceaccount:pacto-system:d-pacto-operator-delivery-uninstall'"
       - matchRegex:
           path: spec.validations[0].message
-          pattern: "^ReconcilerOwned: a Stage is written only by the promoter"
+          pattern: "^WrittenOutsideBlock: a Stage is written only by the promoter"
 
   - it: renders no promoter-managed policy without a delivery.environments key
     set:
@@ -1092,7 +1092,7 @@ tests:
   - it: refuses a Pacto write, through any served version, from anyone but its appliers, the operator, break-glass and system:masters
     documentSelector:
       path: spec.validations[0].message
-      value: "ReconcilerOwned: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+      value: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
     asserts:
       - equal:
           path: metadata.name
@@ -1112,14 +1112,14 @@ tests:
           pattern: "!has\\(object.spec.contractRef.inline\\)"
       - matchRegex:
           path: spec.validations[1].message
-          pattern: "^ReconcilerOwned: spec.contractRef.inline is for development only"
+          pattern: "^WrittenOutsideBlock: spec.contractRef.inline is for development only"
 
   - it: admits an inline contract with allowInlineContracts
     set:
       delivery.admissionPolicies.allowInlineContracts: true
     documentSelector:
       path: spec.validations[0].message
-      value: "ReconcilerOwned: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan"
+      value: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
     asserts:
       - lengthEqual:
           path: spec.validations

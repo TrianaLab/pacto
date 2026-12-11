@@ -105,6 +105,7 @@ ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
+WrittenOutsideBlock
 RenderDiffers
 ConnectionContainerAmbiguous
 ConnectionContainersUnread
@@ -227,7 +228,6 @@ OperationInvalid
 WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
-ReconcilerOwned
 PostQuantumSignatureRequired
 DeclarationReplayed
 BreakGlassCredentialRefused

@@ -45,12 +45,12 @@ PointerGuarded: {{ . }}. Next: pacto delivery propose --stage <stage> --to <dige
 {{- define "pacto-operator.refusal.ProducerResourceNotAllowed" -}}
 ProducerResourceNotAllowed: {{ . }}. Next: add the kind to the creates list of the offering, or remove it from the producer
 {{- end }}
-{{- define "pacto-operator.refusal.ReconcilerOwned" -}}
-ReconcilerOwned: {{ . }}. Next: plan the change as a block and publish it: pacto block plan <kind>/<name>; an object written by hand is adopted by a plan
-{{- end }}
 {{- define "pacto-operator.refusal.TooLate" -}}
 TooLate: {{ . }}. Next: pacto delivery get <operation>
 {{- end }}
 {{- define "pacto-operator.refusal.WrittenByPacto" -}}
 WrittenByPacto: {{ . }}. Next: leave it to Pacto and read it with pacto delivery get <operation>
+{{- end }}
+{{- define "pacto-operator.refusal.WrittenOutsideBlock" -}}
+WrittenOutsideBlock: {{ . }}. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it
 {{- end }}

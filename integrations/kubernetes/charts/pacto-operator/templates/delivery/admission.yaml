@@ -920,7 +920,7 @@ spec:
         request.userInfo.username == '{{ $controller }}' ||
         request.userInfo.groups.exists(g, g in {{ $breakGlass }} || g == 'system:masters') ||
         (request.operation == 'DELETE' && (request.userInfo.username in {{ $lifecycle }} || request.userInfo.username == '{{ $uninstaller }}'))
-      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid" | quote }}
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid" | quote }}
       reason: Forbidden
 ---
 {{ include "pacto-operator.delivery.vapBinding" (list . "stage-writes") }}
@@ -962,13 +962,13 @@ spec:
         request.userInfo.username in {{ $pactoWriters }} ||
         request.userInfo.username == 'system:serviceaccount:' + variables.obj.metadata.namespace + ':' + variables.obj.metadata.name + '-deployer' ||
         (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
-      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it" | quote }}
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it" | quote }}
       reason: Forbidden
     {{- if not .Values.delivery.admissionPolicies.allowInlineContracts }}
     - expression: >-
         request.operation == 'DELETE' || variables.override ||
         !has(object.spec.contractRef) || !has(object.spec.contractRef.inline) || object.spec.contractRef.inline == ''
-      message: {{ include "pacto-operator.refusal.ReconcilerOwned" "spec.contractRef.inline is for development only (delivery.admissionPolicies.allowInlineContracts): name the published contract with spec.contractRef.oci" | quote }}
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "spec.contractRef.inline is for development only (delivery.admissionPolicies.allowInlineContracts): name the published contract with spec.contractRef.oci" | quote }}
       reason: Forbidden
     {{- end }}
 ---
