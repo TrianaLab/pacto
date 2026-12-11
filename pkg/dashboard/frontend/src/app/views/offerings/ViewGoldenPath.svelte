@@ -16,7 +16,6 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import Bundled from './Bundled.svelte';
   import { gpDel } from '../../kit/del.ts';

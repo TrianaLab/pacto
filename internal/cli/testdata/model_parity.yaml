@@ -307,7 +307,7 @@ crud:
       api: fleet-service-detail
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DelMenu items={dels} owner={m.team || undefined} />"}
+      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "{dels} delOwner={m.team || undefined}"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE] happy: a service shows its claims"
     update:
       api: block-check
@@ -335,7 +335,7 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "<DelMenu"}
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "dels={del}"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed"
     update:
       api: block-plan
@@ -365,7 +365,7 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "<DelMenu"}
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "dels={gpDel("}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: the golden paths tab lists paths"
     update:
       api: block-plan
