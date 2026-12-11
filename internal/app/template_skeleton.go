@@ -117,11 +117,10 @@ func gitSkeleton(ctx context.Context, url, commit string, trust *delivery.TrustC
 	fail := func(step string, err error, out []byte) error {
 		return fmt.Errorf("reading the skeleton %s#%s: git %s: %w: %s", url, commit, step, err, strings.TrimSpace(string(out)))
 	}
-	if out, err := git("init", "-q", "--bare").CombinedOutput(); err != nil {
-		return nil, fail("init", err, out)
-	}
-	if out, err := git("fetch", "-q", "--depth=1", "--no-tags", url, commit).CombinedOutput(); err != nil {
-		return nil, fail("fetch", err, out)
+	for _, args := range [][]string{{"init", "-q", "--bare"}, {"fetch", "-q", "--depth=1", "--no-tags", url, commit}} {
+		if out, err := git(args...).CombinedOutput(); err != nil {
+			return nil, fail(args[0], err, out)
+		}
 	}
 	if out, err := git("rev-parse", "--verify", "FETCH_HEAD^{commit}").Output(); err != nil || strings.TrimSpace(string(out)) != commit {
 		return nil, fmt.Errorf("reading the skeleton %s#%s: the repository answered %q (%v)", url, commit, strings.TrimSpace(string(out)), err)
@@ -131,22 +130,19 @@ func gitSkeleton(ctx context.Context, url, commit string, trust *delivery.TrustC
 	archive := git("archive", "--format=tar", commit+"^{tree}")
 	var stderr bytes.Buffer
 	archive.Stderr = &stderr
-	stdout, err := archive.StdoutPipe()
+	stdout, _ := archive.StdoutPipe() // ponytail: fails only when Stdout is already set
+	var fsys fs.FS
+	err = archive.Start()
 	if err == nil {
-		err = archive.Start()
+		if fsys, err = oci.ExtractTar(stdout); err != nil {
+			_ = archive.Process.Kill()
+		}
+		if werr := archive.Wait(); err == nil {
+			err = werr
+		}
 	}
 	if err != nil {
-		return nil, fail("archive", err, nil)
-	}
-	fsys, err := oci.ExtractTar(stdout)
-	if err != nil {
-		_ = archive.Process.Kill()
-	}
-	if werr := archive.Wait(); err == nil && werr != nil {
-		return nil, fail("archive", werr, stderr.Bytes())
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the skeleton %s#%s: %w", url, commit, err)
+		return nil, fail("archive", err, stderr.Bytes())
 	}
 	return fsys, nil
 }

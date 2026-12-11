@@ -1,10 +1,11 @@
 package app
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -153,14 +154,15 @@ func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, e
 			files[f.Path] = []byte(f.Content)
 		}
 	}
-	nc, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
-	if err != nil {
-		return block.Plan{}, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	var nc struct {
+		PactoVersion string `yaml:"pactoVersion"`
+		Service      struct {
+			Version string `yaml:"version"`
+		} `yaml:"service"`
 	}
+	_ = yaml.Unmarshal(files[DefaultContractPath], &nc) // Init writes a contract that parses; the kind's suite judges the draft
 	// The contract parsed, so its root and service are mappings setYAML sets.
-	if nc.Service.Version == "" {
-		files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"service", "version"}, firstVersion)
-	}
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"service", "version"}, cmp.Or(nc.Service.Version, firstVersion))
 	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
 	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }

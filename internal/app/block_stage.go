@@ -154,21 +154,7 @@ func (p stagePlanner) Publish(ctx context.Context, pl block.Plan, a block.Approv
 func withSet(doc, set map[string]any) map[string]any {
 	out := roundTrip(doc).(map[string]any) // a copy: a set never writes into the declaration it read
 	for _, key := range slices.Sorted(maps.Keys(set)) {
-		parts := strings.Split(key, ".")
-		m := out
-		for _, part := range parts[:len(parts)-1] {
-			next, ok := m[part].(map[string]any)
-			if !ok {
-				next = map[string]any{}
-				m[part] = next
-			}
-			m = next
-		}
-		if leaf := parts[len(parts)-1]; set[key] == nil {
-			delete(m, leaf)
-		} else {
-			m[leaf] = set[key]
-		}
+		setNested(out, strings.Split(key, "."), set[key])
 	}
 	return out
 }
