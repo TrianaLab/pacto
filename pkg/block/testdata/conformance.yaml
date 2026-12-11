@@ -932,6 +932,28 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: stage written outside its block
+    kinds: [stage]
+    fixture: ""
+    input: "a namespace editor whose RBAC lets it write Stages creates one with kubectl apply instead of pacto block plan stage/<name>"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
+  - name: pacto resource written outside its block
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor creates a Pacto resource with kubectl apply instead of shipping it inside a published service version"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
   - name: settings value out of range
     kinds: [settings]
     fixture: ""

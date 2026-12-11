@@ -42,6 +42,16 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.SetNamespace("")
 		return as(producerInstaller).Create(context.Background(), u)
 	},
+	// A namespace editor writes what the promoter applies from OCI, or what
+	// ships inside a published service version.
+	"stage written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("delivery.pacto.trianalab.io/v1", "Stage", uniq("conf"), nil, map[string]any{
+			"service": map[string]any{"name": "payments"}, "environment": "staging", "applyRef": map[string]any{"name": "payments"}}))
+	},
+	"pacto resource written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("pacto.trianalab.io/v1", "Pacto", uniq("conf"), nil, map[string]any{
+			"contractRef": map[string]any{"oci": "oci://reg.example/acme/payments:1.0.0"}, "target": map[string]any{"workloadRef": map[string]any{"name": "payments", "kind": "Deployment"}}}))
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")
