@@ -9,6 +9,7 @@
   import AgentPrompt from '../AgentPrompt.svelte';
   import Copyable from './Copyable.svelte';
   import OwnerLine from './OwnerLine.svelte';
+  import { getContext } from 'svelte';
   import { canChange, PLATFORM } from '../../lib/session.svelte.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
@@ -25,6 +26,8 @@
   let { items, extra, sm = false, owner }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string } = $props();
   const ownerOf = (l: DelItem[]) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
   const own = $derived(ownerOf(items));
+  // a header that shows the owner line (PageHeader owner) keeps it there: the menu then offers only the ask
+  const headed = getContext<(() => boolean) | undefined>('pacto:ph-owner');
   const may = $derived(!own || canChange(own));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
   const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
@@ -90,6 +93,6 @@
   <div class="actions">{#if !refused() && !done}<button type="button" class="btn" data-act="del:{x.key}" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => confirm(x!)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
-{#if !may}{#if items.length}<OwnerLine owner={own} {asks} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
+{#if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</div></details>{/if}

@@ -1543,7 +1543,9 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ovm-i { border: 0; background: none; text-align: start; padding: 8px 10px; min-block-size: 36px; border-radius: var(--radius-xs); color: var(--c-err); font: inherit; font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
 .ovm-i:hover, .ovm-i:focus-visible { background: var(--c-err-bg); }
 .ovm-i.ovm-ask { color: var(--c-text); } .ovm-i.ovm-ask:hover, .ovm-i.ovm-ask:focus-visible { background: var(--c-surface-hover); }
-.owner-line { display: inline-flex; align-items: center; margin-inline-end: 8px; }
+.owner-line { display: inline-flex; align-items: center; margin-inline-end: var(--sp-2); }
+.ph-line { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); }
+.ph-verdict { color: var(--c-text-2); }
 @media (max-width: 700px) { .ovm-l { position: static; margin-top: 4px; } }
 .del-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; font-size: var(--text-xs); color: var(--c-text-3); counter-reset: ds; }
 .del-steps li { counter-increment: ds; } .del-steps li::before { content: counter(ds) ". "; } .del-steps li[aria-current] { color: var(--c-text); font-weight: var(--weight-semibold); }

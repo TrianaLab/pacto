@@ -1,5 +1,6 @@
 <script lang="ts">
   import NotFound from '../../kit/NotFound.svelte';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import EntCause from '../../kit/EntCause.svelte';
@@ -40,7 +41,7 @@
 
 {#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/sources']} />
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<EntCause kind="source" keys={[id]} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
+  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<EntCause kind="source" keys={[id]} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>

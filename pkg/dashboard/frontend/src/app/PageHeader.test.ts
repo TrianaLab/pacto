@@ -1,6 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
+import HeaderWithDel from './testdata/HeaderWithDel.svelte';
+import { gpDel } from './kit/del.ts';
+import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
+import { session } from '../lib/session.svelte.ts';
 
 const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
 
@@ -31,5 +35,40 @@ describe('PageHeader', () => {
     flushSync();
     expect(document.querySelector('h1')?.hasAttribute('tabindex')).toBe(false);
     expect(document.querySelector('.ph-actions')).toBeNull();
+  });
+});
+
+describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; session.data = null; document.body.innerHTML = ''; });
+  const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
+
+  it('says the verdict and the owner line once; a DelMenu in the header keeps only its ask', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform' } });
+    flushSync();
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask for this change');
+    expect(document.querySelector('[data-del]')).toBeNull();
+  });
+
+  it('tells a person on the owner team they can change it, and an agent that a person publishes', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
+    flushSync();
+    expect(lines()).toEqual(['Owned by team platform. You can change it.']);
+    unmount(app);
+    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
+    flushSync();
+    expect(lines()).toEqual([AGENTS_PROPOSE]);
+  });
+
+  it('without an owner the DelMenu keeps its own line', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
+    flushSync();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
   });
 });

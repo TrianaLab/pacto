@@ -71,7 +71,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.name}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
   <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
 <Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if T}<p class="more" id="o-todo"><a href={withQ('#/', { show: m.name })}>This team has {plural(T.total, 'thing')} to do</a></p>{/if}{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
