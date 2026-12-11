@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { W } from '../src/app/kit/words.ts';
 
 // The delivery journeys against the LIVE Kubernetes demo (tests/acceptance/kind/delivery-demo.sh browser), on the
 // redesigned dashboard (#600): a real dashboard, real Dex sign-in and the payments story's held change, payments 3.0.0
@@ -101,7 +102,8 @@ test('B8: carol accepts the unknown check on the shipped change', async ({ page 
 
 test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   await signIn(page, 'carol', CHANGE);
-  await actions(page).getByRole('button', { name: 'Undo', exact: true }).click({ timeout: T });
+  // a done change offers Roll back (kit/words.ts W.rollBack, the one word for undoing a change)
+  await actions(page).getByRole('button', { name: W.rollBack, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
