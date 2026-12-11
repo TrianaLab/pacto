@@ -514,4 +514,3 @@ func TestPushValuesTagsTheValuesArtifact(t *testing.T) {
 		t.Fatalf("layer: %v %q %v", h, body, err)
 	}
 }
-

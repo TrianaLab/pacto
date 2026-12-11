@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -149,5 +150,48 @@ func TestBindingsPactoResourceServedByTheCRD(t *testing.T) {
 	if p.Spec.Target.ServiceName != "inv" || p.Spec.Target.InterfaceBindings[0].ServicePort.IntValue() != 8080 ||
 		p.Spec.Target.InterfaceBindings[1].ServicePort.String() != "admin" || p.Spec.Target.ConfigBindings[0].Format != "yaml" {
 		t.Fatalf("served %+v", p.Spec.Target)
+	}
+}
+
+// TestEnsurePactoEdges: no Pacto resource is written in a namespace that
+// does not exist, over one Pacto did not create or when it cannot be read;
+// one already as wanted is left alone, and a failed update or prune is said.
+func TestEnsurePactoEdges(t *testing.T) {
+	svc := delivery.ServiceRef{Name: "invoices"}
+	p := &delivery.Placement{Namespace: "invoices-staging"}
+	b, err := contract.ReadBindings(fstest.MapFS{contract.BindingsFile: {Data: []byte(invoiceBindings)}})
+	must(t, err)
+	ref := "r.io/acme/invoices@sha256:" + strings.Repeat("a", 64)
+	e := newStageEdgeEnv(t)
+	st := edgeState(nil, nil)
+	if why := e.r.ensurePacto(t.Context(), st, svc, "staging", p, ref, b); !strings.HasPrefix(why, "waiting: namespace invoices-staging does not exist") {
+		t.Fatalf("no namespace: %q", why)
+	}
+	st.namespaces = map[string]bool{"invoices-staging": true}
+	if why := e.r.ensurePacto(t.Context(), st, svc, "staging", p, ref, b); why != "" {
+		t.Fatalf("create: %q", why)
+	}
+	if why := e.r.ensurePacto(t.Context(), st, svc, "staging", p, ref, b); why != "" || len(st.state.Objects) != 1 {
+		t.Fatalf("as wanted: %q %+v", why, st.state.Objects)
+	}
+	e.fail["update Pacto"] = errors.New("update refused")
+	if why := e.r.ensurePacto(t.Context(), st, svc, "staging", p, ref+"0", b); !strings.Contains(why, "could not be updated") {
+		t.Fatalf("update: %q", why)
+	}
+	if why := e.r.ensurePacto(t.Context(), edgeState(nil, nil), svc, "staging", p, ref, b); why == "" {
+		t.Fatal("no namespace map wrote a Pacto resource")
+	}
+	stranger := edgeState(nil, nil)
+	stranger.namespaces = st.namespaces
+	if why := e.r.ensurePacto(t.Context(), stranger, svc, "staging", p, ref, b); !strings.Contains(why, "not created by Pacto") {
+		t.Fatalf("stranger: %q", why)
+	}
+	e.fail["get Pacto"] = errors.New("api down")
+	if why := e.r.ensurePacto(t.Context(), st, svc, "staging", p, ref, b); !strings.Contains(why, "could not be read") {
+		t.Fatalf("read: %q", why)
+	}
+	e.r.prunePactos(t.Context(), st, svc, nil)
+	if len(st.missed) != 1 || !strings.Contains(st.missed[0], "could not be deleted") || len(st.state.Objects) != 1 {
+		t.Fatalf("prune: %v %+v", st.missed, st.state.Objects)
 	}
 }

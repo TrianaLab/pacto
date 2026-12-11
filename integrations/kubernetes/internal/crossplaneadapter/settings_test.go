@@ -65,17 +65,26 @@ func TestSeedSettingsFromThePublishedBlock(t *testing.T) {
 	if _, err := seed(nil, "", "", errors.New("down")).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); err == nil {
 		t.Error("a registry failure is not retried")
 	}
-	if why, err := (&Runner{}).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); why != "" || err != nil {
-		t.Errorf("no settings reader: why %q err %v", why, err)
-	}
-	if why, _ := seed(map[string]any{"bad": make(chan int)}, "sha256:b", "", nil).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); !strings.Contains(why, "is no object the composite takes") {
-		t.Errorf("values no composite takes: why %q", why)
-	}
 	other := pactoInstallation("Bucket")
 	if why, err := seed(nil, "", "refused", nil).seedSettings(t.Context(), other, values); why != "" || err != nil {
 		t.Errorf("another kind: why %q err %v", why, err)
 	}
 	if _, ok, _ := unstructured.NestedMap(other.Object, "spec", settingsField); !ok {
 		t.Error("another kind's spec was changed")
+	}
+}
+
+// TestSeedSettingsEdges: no settings reader seeds nothing, and values no
+// composite takes refuse the change.
+func TestSeedSettingsEdges(t *testing.T) {
+	values := map[string]any{"registry": "ghcr.io/acme/b"}
+	if why, err := (&Runner{}).seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); why != "" || err != nil {
+		t.Errorf("no settings reader: why %q err %v", why, err)
+	}
+	r := &Runner{Settings: func(context.Context, string) (map[string]any, string, string, error) {
+		return map[string]any{"bad": make(chan int)}, "sha256:b", "", nil
+	}}
+	if why, _ := r.seedSettings(t.Context(), pactoInstallation(pactoInstallationKind), values); !strings.Contains(why, "is no object the composite takes") {
+		t.Errorf("values no composite takes: why %q", why)
 	}
 }

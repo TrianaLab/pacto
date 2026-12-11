@@ -63,7 +63,9 @@ func TestObserverAppliesOwnPactos(t *testing.T) {
 func TestStartLogsAFailedSync(t *testing.T) {
 	refused := errors.New("refused")
 	c := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
-		Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error { return refused },
+		Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+			return refused
+		},
 		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return refused },
 	}).Build()
 	o := &Observer{Client: c, Namespace: "pacto-system", Components: []Component{

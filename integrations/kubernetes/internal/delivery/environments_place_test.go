@@ -603,3 +603,20 @@ func TestUnreadPlatformMapWaits(t *testing.T) {
 		t.Fatalf("row %+v", r)
 	}
 }
+
+// TestRefusedIndexEntriesNamedWithinABound: past maxNamedEntries refused
+// entries, the rest are counted, not named.
+func TestRefusedIndexEntriesNamedWithinABound(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.publish(t, "payments", delivered("payments"), nil)
+	r, _ := ocireferrer.Open(pe.root+"/"+orgindex.RepositoryName, ocireferrer.Options{})
+	for _, n := range []string{"a", "b", "c", "d"} {
+		tag, _ := orgindex.Tag(fleet.ServiceKey("x/forged-"+n), "1.0.0")
+		if err := ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(orgindex.ArtifactType, orgindex.MediaType, []byte("{}"), nil, nil), tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := pe.pass(t); !strings.Contains(v.CompletenessReason, "4 organization index entries could not be read or were refused") || !strings.Contains(v.CompletenessReason, " and 1 more") {
+		t.Fatalf("view %+v", v)
+	}
+}

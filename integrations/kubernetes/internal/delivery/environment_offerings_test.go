@@ -446,3 +446,13 @@ func TestRaiseEnvironmentInstallerRetried(t *testing.T) {
 	}
 	must(t, w.c.Get(context.Background(), client.ObjectKey{Namespace: envNS, Name: delivery.InstallerAccount}, &rbacv1.RoleBinding{}))
 }
+
+// TestKeepDeclaredSaysAPartialRead: a pass that read the declarations in
+// part, naming nothing, is kept as partial.
+func TestKeepDeclaredSaysAPartialRead(t *testing.T) {
+	r := &EnvironmentReconciler{}
+	r.keepDeclared(&placementState{})
+	if _, read := r.lastDeclared(); !read || len(r.declared.partial) != 1 {
+		t.Fatalf("%+v", r.declared)
+	}
+}

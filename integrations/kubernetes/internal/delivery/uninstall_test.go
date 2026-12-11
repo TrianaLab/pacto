@@ -360,3 +360,23 @@ func TestUninstallDeletesStageBlocks(t *testing.T) {
 		t.Fatalf("report %+v", rep)
 	}
 }
+
+// TestUninstallKeepsAStageBlockItCannotDelete: a Stage block whose Stage is
+// gone is skipped, and a Stage the API refuses to delete is kept and said.
+func TestUninstallKeepsAStageBlockItCannotDelete(t *testing.T) {
+	b, err := json.Marshal(managedState{StageBlocks: []stageBlock{{Block: "gone", Namespace: "payments", Name: "gone", UID: "ug"},
+		{Block: "a", Namespace: "payments", Name: "a", UID: "ua"}}})
+	must(t, err)
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: delivery.PlacementsConfigMap}, Data: map[string]string{stateKey: string(b)}}
+	c := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(cm, &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: "a", UID: "ua"}}).
+		WithInterceptorFuncs(interceptor.Funcs{Delete: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.DeleteOption) error {
+			if _, ok := o.(*dv1.Stage); ok {
+				return errors.New("delete refused")
+			}
+			return c.Delete(ctx, o, opts...)
+		}}).Build()
+	u, l := uninstallOf(c, time.Second)
+	if deleted := u.deleteStageBlocks(context.Background()); len(deleted) != 0 || !strings.Contains(l.all(), "kept the Stage payments/a: delete refused") {
+		t.Fatalf("deleted %v, log %v", deleted, l.lines)
+	}
+}
