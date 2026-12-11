@@ -1231,7 +1231,7 @@ func newAdapter(mgr ctrl.Manager, o *options) (*adapterworkload.Adapter, error) 
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
 		ProviderRepos: a.providerRepos,
 		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o),
-		KeyAlgorithm: o.installKeyAlgorithm}, nil
+		KeyAlgorithm: o.installKeyAlgorithm, ApproverPolicy: o.deliveryPolicyConfigMap}, nil
 }
 
 // memberBaseline is what a cluster an environment offering produces reads

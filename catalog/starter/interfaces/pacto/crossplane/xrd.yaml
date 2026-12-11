@@ -74,6 +74,10 @@ spec:
                     login: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
                   x-kubernetes-validations:
                     - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
+                settings:
+                  type: object
+                  description: "The child's chart values from the newest settings declaration an approver published in its registry, written by the provider adapter alone (never a consumer value)."
+                  x-kubernetes-preserve-unknown-fields: true
                 extensions:
                   type: object
                   description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.

@@ -438,3 +438,47 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 func indent(s string) string {
 	return "  " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n  ") + "\n"
 }
+
+// TestSeedTakesOnlyAVerifiedDeclaration: a child installation is seeded
+// with the newest declaration of its registry once an approver signed it;
+// none published seeds nothing, and a declaration no approver signed, an
+// agent's sensitive key or a missing approver policy is refused with why.
+func TestSeedTakesOnlyAVerifiedDeclaration(t *testing.T) {
+	s := newSigstore(t)
+	policy := func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }
+	person := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "profile: platform\nreplicaCount: 2\n"})
+	agent := s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "profile: platform\n", Agent: true, OnBehalfOf: "ana"})
+	stranger := s.sign(t, "eve@evil.com", core.SettingsDeclaration{Values: "replicaCount: 2\n"})
+	for _, c := range []struct {
+		name   string
+		bundle []byte
+		digest string
+		policy func(context.Context) (core.ClassPolicy, error)
+		values bool
+		why    string
+	}{
+		{"person", person, "sha256:a", policy, true, ""},
+		{"none published", nil, "", policy, false, ""},
+		{"agent sensitive key", agent, "sha256:b", policy, false, "SettingNeedsPerson"},
+		{"no approver", stranger, "sha256:c", policy, false, "does not verify"},
+		{"no policy", person, "sha256:d", nil, false, "no approver signer"},
+	} {
+		var asked string
+		seed := Seed(func(_ context.Context, registry string) ([]byte, string, error) {
+			asked = registry
+			return c.bundle, c.digest, nil
+		}, c.policy)
+		values, digest, why, err := seed(t.Context(), "ghcr.io/acme/b")
+		switch {
+		case err != nil || asked != "ghcr.io/acme/b":
+			t.Errorf("%s: err %v, read %q", c.name, err, asked)
+		case c.values != (values != nil) || (values != nil && (values["replicaCount"] != 2 || digest != c.digest)):
+			t.Errorf("%s: values %v digest %q", c.name, values, digest)
+		case c.why == "" && why != "", c.why != "" && !strings.Contains(why, c.why):
+			t.Errorf("%s: why %q, want %q", c.name, why, c.why)
+		}
+	}
+	if _, _, _, err := Seed(func(context.Context, string) ([]byte, string, error) { return nil, "", io.ErrUnexpectedEOF }, policy)(t.Context(), "r"); err == nil {
+		t.Error("a registry read failure is no error")
+	}
+}
