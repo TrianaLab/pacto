@@ -173,7 +173,7 @@ func jsonValues(v map[string]any) map[string]any {
 func (r *Reconciler) bind(ctx context.Context, values map[string]any) error {
 	want := block.AgentAccessBindings(jsonValues(values), r.Role())
 	keep := map[string]bool{}
-	errs := make([]error, 0, len(want)+2)
+	var errs []error //nolint:prealloc // a capacity from the declared values is an allocation CodeQL flags as overflowing
 	for _, o := range want {
 		u := &unstructured.Unstructured{Object: o}
 		keep[u.GetKind()+"/"+u.GetNamespace()+"/"+u.GetName()] = true
