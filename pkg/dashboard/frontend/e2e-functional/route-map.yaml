@@ -178,7 +178,7 @@ routes:
       - 'Agent prompt: …'
       - Check impact
       - Approve
-      - Confirm placement
+      - Reject
       - Domain
       - Team
       - Environment

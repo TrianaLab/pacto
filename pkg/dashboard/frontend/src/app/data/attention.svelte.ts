@@ -71,7 +71,8 @@ export function attentionOf(i: AttInput): Attention | null {
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
   const add = (it: AttItem) => { if (!acted.has(it.key) && !out.has(it.key)) out.set(it.key, it); };
-  const decs = supersede(i.decisions.filter((d) => !acted.has(d.key)));
+  // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
+  const decs = supersede(i.decisions);
   const promos = decs.filter((d) => d.type === PROMOTE || !d.type);
   for (const d of promos) add({ key: d.key, group: 'decide', svc: d.svc, title: d.title, why: d.why, href: d.href, acts: d.acts });
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change

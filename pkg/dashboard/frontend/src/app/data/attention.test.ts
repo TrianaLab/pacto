@@ -1,0 +1,153 @@
+// ONE ATTENTION COUNT TEST (#600 M16 phase 1, test a): a property test over every demo persona and scope, run again after
+// each scripted approve and publish. The Home badge, the Home headline, Decide + Fix + Review and the team page count are
+// one number; Delivery's and the service page's items are parts of Home's; an acted item leaves every surface in the same
+// render; a newer version replaces an older waiting decision; agents get no count.
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import MeQueueHTML from '../map/MeQueueHTML.svelte';
+import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, type AttInput } from './attention.svelte.ts';
+import { draftHref } from './api/drafts.ts';
+
+// the store holds what each case scripts; nothing reads the network behind it
+vi.mock('./attention.svelte.ts', async (orig) => ({ ...(await orig<typeof import('./attention.svelte.ts')>()), refreshAttention: vi.fn(async () => {}) }));
+
+// the demo's people (examples/story): their teams, and pay-agent, an agent
+const PERSONAS = [
+  { name: 'alice', teams: ['payments', 'payments-leads'], agent: false },
+  { name: 'carol', teams: ['orders'], agent: false },
+  { name: 'dana', teams: ['web'], agent: false },
+  { name: 'pay-agent', teams: [], agent: true },
+];
+const TEAMS = ['payments', 'orders', 'web', 'platform'];
+const PROMOTE = 'delivery.pacto.trianalab.io/promote';
+const CATS = ['invalid', 'readiness', 'out-of-range', 'stale', 'health', 'non-compliant', 'unknown', 'unowned'];
+const SEVS = ['error', 'warning', 'info'];
+
+// a seeded generator, so a failure names the seed that made it
+function rng(seed: number) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
+type World = ReturnType<typeof world>;
+function world(seed: number) {
+  const r = rng(seed); const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const svcs = Array.from({ length: 12 }, (_, i) => ({ name: `svc-${i}`, team: TEAMS[i % TEAMS.length] }));
+  const findings = Array.from({ length: 30 }, () => { const s = pick(svcs); return { code: 'X', category: pick(CATS), severity: pick(SEVS), service: s.name, summary: 'a finding', entity: { key: `service:${s.name}`, kind: 'service', label: s.name, owner: s.team } }; });
+  // waiting changes: some promotions, a sign-off, an older version of one, assigned to someone by name or not
+  const ops = Array.from({ length: 8 }, (_, i) => { const s = pick(svcs); return { namespace: 'prod', name: `op-${i}`, service: s.name, team: s.team, stage: s.name, to: 'prod', toVersion: `2.${i % 3}.0`, type: r() < 0.8 ? PROMOTE : 'delivery.pacto.trianalab.io/freeze', assignee: pick([...PERSONAS.map((p) => p.name), '']) }; });
+  const drafts = Array.from({ length: Math.floor(r() * 3) }, (_, i) => ({ id: `d-${seed}-${i}`, kind: 'service', name: pick(svcs).name, author: 'claude', authorSource: 'reviewed', actorClass: r() < 0.5 ? 'agent' : 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '' }));
+  const blocked = svcs.filter(() => r() < 0.2).map((s) => ({ row: { service: s.name, environment: 'prod', candidateVersion: '1.3.0' }, p: { plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }] } } }));
+  return { svcs, findings, ops, drafts, blocked, ci: Math.floor(r() * 3) };
+}
+// what the server answers for one scope (null: every team), as readInput reads it
+async function inputOf(w: World, person: (typeof PERSONAS)[number], teams: string[] | null): Promise<AttInput> {
+  const { waitsOf } = await import('./attention.svelte.ts');
+  const inScope = (team: string) => !teams || teams.includes(team);
+  const svcTeam = new Map(w.svcs.map((s) => [s.name, s.team]));
+  return {
+    agent: person.agent, label: teams ? teamLabel(teams) : 'all teams',
+    findings: w.findings.filter((f) => inScope(f.entity.owner)) as never,
+    waits: waitsOf(w.blocked.filter((b) => inScope(svcTeam.get(b.row.service)!))),
+    decisions: decisionsOf({ decisions: w.ops.filter((o) => inScope(o.team)).map((o) => ({ ...o, mayDecide: o.assignee === person.name })) as never }, { held: w.ops.filter((o) => o.assignee === person.name) as never }),
+    drafts: draftsOf({ drafts: w.drafts } as never, draftHref),
+    ciGap: { n: w.ci, names: [] },
+  };
+}
+// every surface's number for one input, as each draws it
+function surfaces(input: AttInput, team: AttInput) {
+  att.input = input;
+  const A = attention();
+  const target = document.body.appendChild(document.createElement('div'));
+  const q = mount(MeQueueHTML, { target, props: { probs: [] } });
+  flushSync();
+  const read = () => ({
+    A: attention(),
+    badge: attention()?.total ?? null,
+    headline: target.querySelector('#mq-n') ? +target.querySelector('#mq-n')!.textContent! : null,
+    rows: [...target.querySelectorAll('[data-att]')].map((e) => (e as HTMLElement).dataset.att!),
+    team: attentionOf({ ...team, acted: new Set(att.acted) })?.total ?? null,
+  });
+  return { A, read, done: () => { unmount(q); target.remove(); } };
+}
+
+describe('the one attention count', () => {
+  beforeEach(() => { att.input = null; att.acted = []; document.body.innerHTML = ''; });
+
+  for (const person of PERSONAS) for (const scope of ['team', 'all'] as const) {
+    it(`${person.name}, ${scope === 'team' ? 'their team' : 'all teams'}: badge = headline = Decide + Fix + Review = team page, before and after acting`, async () => {
+      for (let seed = 1; seed <= 25; seed++) {
+        att.acted = [];
+        const w = world(seed * 97 + person.name.length);
+        const teams = scope === 'team' ? (person.teams.length ? [person.teams[0]] : null) : null;
+        const input = await inputOf(w, person, teams);
+        const S = surfaces(input, input);
+        try {
+          let s = S.read();
+          if (person.agent) {
+            // agents get no count anywhere
+            expect(s.A, `seed ${seed}`).toBeNull();
+            expect(s.headline).toBeNull();
+            continue;
+          }
+          const A = s.A!;
+          expect(s.badge, `seed ${seed}`).toBe(A.total);
+          expect(s.headline, `seed ${seed}`).toBe(A.total);
+          expect(A.decide.length + A.fix.length + A.review.length).toBe(A.total);
+          expect(s.team, `seed ${seed}: the team page`).toBe(A.total);
+          // one subject plus one action is one item, in exactly one group
+          expect(new Set(A.items.map((x) => x.key)).size).toBe(A.total);
+          // Decide is promotions only; Can't tell findings are never to do
+          expect(A.decide.every((x) => x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
+          expect(A.fix.every((x) => !x.finding || x.finding.tri === 'Problem')).toBe(true);
+          // the parts other pages list are parts of Home's
+          const keys = new Set(A.items.map((x) => x.key));
+          const dlvRows = decisionsOf(null, { held: w.ops.filter((o) => o.assignee === person.name) as never }).map((d) => ({ key: d.key }));
+          for (const r of partOf([...dlvRows, ...input.drafts], A)) expect(keys.has(r.key), `seed ${seed}: Delivery's ${r.key}`).toBe(true);
+          for (const v of w.svcs) for (const x of todoOf(A, v.name)) expect(keys.has(x.key)).toBe(true);
+          // the queue draws every item it shows from the same answer (Fix shows its first three)
+          for (const k of s.rows) expect(keys.has(k)).toBe(true);
+          // scripted approve, then publish: the acted item leaves every surface in the same render
+          for (const acted of [A.decide.find((x) => x.acts.length), A.review.find((x) => x.key.startsWith('draft:'))]) {
+            if (!acted) continue;
+            const before = s.A!.total;
+            markActed(acted.key);
+            flushSync();
+            s = S.read();
+            expect(s.A!.items.some((x) => x.key === acted.key), `seed ${seed}: ${acted.key} left Home`).toBe(false);
+            expect(s.rows).not.toContain(acted.key);
+            expect(partOf([{ key: acted.key }], s.A)).toEqual([]);
+            expect(todoOf(s.A, acted.svc).some((x) => x.key === acted.key)).toBe(false);
+            expect([s.badge, s.headline, s.team]).toEqual([before - 1, before - 1, before - 1]);
+          }
+        } finally { S.done(); }
+      }
+    });
+  }
+
+  it('lets a newer version replace an older waiting decision', () => {
+    const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
+    expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
+    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
+    expect(A.decide.map((x) => x.key)).toEqual(['prod/b']);
+  });
+
+  it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
+    const readiness = { code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
+    const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '' };
+    const base = { agent: false, label: 'the payments team', findings: [readiness], waits: [wait], decisions: [], drafts: [], ciGap: null };
+    const A = attentionOf(base)!;
+    expect(A.total).toBe(1);
+    expect(A.fix[0].keeps).toBe('Keeps chargebacks-service 1.3.0 waiting at prod');
+    expect(A.fix[0].finding!.owner).toBe('payments');
+    const B = attentionOf({ ...base, findings: [], decisions: [{ key: 'prod/x', svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] }] })!;
+    expect([B.decide.length, B.fix.length]).toEqual([1, 0]);
+  });
+
+  it('says a group is unknown when its read failed, never empty', () => {
+    const target = document.body.appendChild(document.createElement('div'));
+    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null, known: { decide: false, fix: false } });
+    const q = mount(MeQueueHTML, { target, props: { probs: [], model: A } });
+    flushSync();
+    expect(target.textContent).toContain('the decisions are unknown');
+    expect(target.textContent).toContain('what to fix is unknown');
+    expect(target.textContent).not.toContain('Nothing to decide');
+    unmount(q);
+  });
+});
