@@ -277,8 +277,7 @@ Two Deployments: `pacto-operator` is the controller Helm created,
 `nodeAgent.enabled=true` you also get a `pacto-node-agent` DaemonSet (one pod
 per node). **With `--set
 dashboard.enabled=false` you get `pacto-operator` alone**: the log below has no
-dashboard reconciler lines, you skip the port-forward and [Bind your first
-contract](#bind-your-first-contract) needs a contract of your own. The three
+dashboard reconciler lines, and you skip the port-forward. The three
 CRDs are registered either way:
 
 ```bash
@@ -352,66 +351,36 @@ the gauges name every contract and namespace you have bound.
 
 ## Bind your first contract
 
-A `Pacto` resource points at a contract and at the Service to observe. The
-dashboard the operator just deployed publishes its own contract, so you can bind
-a real one without pushing anything. Save this as `pacto-dashboard.yaml`:
+A `Pacto` resource points at a published contract and at the Service and
+workload to observe. It is an output of the service block, so nobody writes
+one with `kubectl`: admission refuses it with `WrittenOutsideBlock`. One of two
+paths writes it:
 
-```yaml
-apiVersion: pacto.trianalab.io/v1
-kind: Pacto
-metadata:
-  name: pacto-dashboard
-  namespace: pacto-operator-system
-spec:
-  contractRef:
-    oci: ghcr.io/trianalab/pacto/dashboard-contract
-  target:
-    serviceName: pacto-dashboard
-```
+- **A service whose version ships a deploy artifact** carries its Pacto
+  resource inside that artifact (`pacto init --delivery` writes
+  `delivery/pacto.yaml`), and what applies the version applies it.
+- **A service published only through its block** gets one in each environment
+  it is placed in, written by the promoter from the block's `bindings.yaml`
+  against the accepted version. It creates no Stage: Pacto checks the service
+  and delivers nothing.
+
+Set the bindings through the service block with `set_bindings` (`pacto_edit`
+or `pacto_block_plan` take the same field), then a person publishes the plan:
 
 ```bash
-kubectl apply -f pacto-dashboard.yaml
-kubectl get pactos -n pacto-operator-system
+pacto block plan service/orders --registry reg.example/acme \
+  --set set_bindings='{"interfaces": [{"interface": "http-api", "servicePort": "3000"}],
+    "configurations": [{"configuration": "default", "kind": "ConfigMap", "name": "orders-config"}]}'
 ```
 
-```text
-NAME              STATUS    SERVICE           VERSION   ERRORS   WARNINGS   LAST RECONCILED   AGE
-pacto-dashboard   Unknown   pacto-dashboard   3.2.1     0        0          19s               30s
-```
-
-The reference carries no tag, so the operator resolved the highest semver tag
-(`3.2.1`). It snapshotted every tag it saw as an immutable `PactoRevision`
-(`kubectl get pactorevisions -n pacto-operator-system`), observed the Deployment
-and Service behind `pacto-dashboard` and wrote `status.contractStatus`.
-
-**`Unknown` is the expected first result.** Zero errors
-and zero warnings means nothing contradicted the contract; the operator could
-not observe four of the things it declares. `kubectl describe pacto
-pacto-dashboard -n pacto-operator-system` names each one:
-
-```text
-message: interface "http-api" cannot be observed in this environment
-code:    OBSERVATION_UNSUPPORTED
-```
-
-An interface has no port until you say which Service port serves it. That is
-Kubernetes knowledge, and the platform-agnostic contract leaves it to the binding. Add the
-binding and the interface and its health capability resolve:
-
-```yaml
-  target:
-    serviceName: pacto-dashboard
-    interfaceBindings:
-      - interface: http-api
-        servicePort: 3000
-```
-
-Two findings remain: the `metrics` capability needs
-`controller.metricsObservation` or the namespace label (see
-[Opt-in features](limitations.md#opt-in-features)), and the `default` configuration needs a
-`configBindings` entry naming the ConfigMap or Secret behind it. See
-[Contract bindings](contract-bindings.md) for both, and [Runtime
-observations](runtime-observations.md) for how a finding maps to a status.
+An interface has no port until a binding says which Service port serves it.
+That is Kubernetes knowledge, so the platform-agnostic contract leaves it to
+`bindings.yaml`. **`Unknown` is the expected first result** of a Pacto
+resource with no bindings: nothing contradicts the contract, but the operator
+cannot observe what it declares. `kubectl describe pacto <name>` names each
+finding. See [Contract bindings](contract-bindings.md) for each binding, and
+[Runtime observations](runtime-observations.md) for how a finding maps to a
+status.
 
 ## Upgrading from 6.x
 

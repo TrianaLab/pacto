@@ -589,11 +589,15 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	st.accepted = append(st.accepted, acceptedRevision(svc, bundleRepo, v, c))
 	rec, _ := contract.ReadInferredRecord(b.FS)
 	artifact, ok := deployArtifact(c, rec)
+	var bind *contract.Bindings
 	if !ok {
-		return st.undeployable(svc, c) // Pacto delivers only what publishes a deploy artifact
+		if bind, err = contract.ReadBindings(b.FS); err != nil || bind == nil { // checked when the block was planned
+			r.prunePactos(ctx, st, svc, nil)
+			return st.undeployable(svc, c) // Pacto delivers only what publishes a deploy artifact
+		}
 	}
 	in := r.placementInput(st, svc, c, bundleRepo, rec, v)
-	deploy := deployInput(c.Service.Name, artifact, v.Identity)
+	deploy := deployInput(c.Service.Name, artifact, v.Identity) // nil with no deploy artifact
 	var envs []placedEnv
 	rungs, why := st.rungsFor(c.Service)
 	if why != "" {
@@ -611,7 +615,20 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 			envs = append(envs, e)
 		}
 	}
-	r.manageService(ctx, st, svc, envs)
+	return r.finishService(ctx, st, svc, bundleRepo+"@"+v.Digest, bind, envs)
+}
+
+// finishService acts on envs, the placed environments of svc whose accepted
+// revision is ref, and returns their rows: with bindings, svc publishes no
+// deploy artifact and is only checked (checkOnly); else its Stages are
+// managed and no Pacto resource of its bindings is left.
+func (r *EnvironmentReconciler) finishService(ctx context.Context, st *placementState, svc delivery.ServiceRef, ref string, bind *contract.Bindings, envs []placedEnv) []delivery.PlacementRow {
+	if bind != nil {
+		r.checkOnly(ctx, st, svc, ref, bind, envs)
+	} else {
+		r.prunePactos(ctx, st, svc, nil)
+		r.manageService(ctx, st, svc, envs)
+	}
 	rows := make([]delivery.PlacementRow, 0, len(envs))
 	for _, e := range envs {
 		rows = append(rows, *e.row)
@@ -712,6 +729,11 @@ func (r *EnvironmentReconciler) resolve(ctx context.Context, st *placementState,
 		in.Managers[ns] = m
 		occupants = ownWorkload(occupants, w, in)
 	}
+	if slices.ContainsFunc(st.state.Objects, func(o managedObject) bool {
+		return o.Kind == kindPacto && o.Namespace == ns && o.Name == in.Service.Name && o.Service == in.Service.Name && o.Domain == in.Service.Domain
+	}) { // the one checkOnly wrote, its owner unknown until the operator reads its contract
+		occupants = credited(occupants, "Pacto "+in.Service.Name, in)
+	}
 	in.Occupants = map[string][]delivery.NamespaceOccupant{ns: occupants}
 	return delivery.ResolvePlacement(in), m, w
 }
@@ -724,6 +746,12 @@ func ownWorkload(occupants []delivery.NamespaceOccupant, w *delivery.WorkloadRef
 	if w != nil {
 		self = w.Kind + "/" + w.Name
 	}
+	return credited(occupants, self, in)
+}
+
+// credited is occupants with self, when no team is known for it, credited
+// to in's service and its team.
+func credited(occupants []delivery.NamespaceOccupant, self string, in delivery.PlacementInput) []delivery.NamespaceOccupant {
 	out := slices.Clone(occupants)
 	for i, o := range out {
 		if o.Workload == self && o.Team == "" {

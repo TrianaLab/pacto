@@ -52,6 +52,12 @@ var admissionCases = map[string]func(t *testing.T) error{
 		return as("alice").Create(context.Background(), obj("pacto.trianalab.io/v1", "Pacto", uniq("conf"), nil, map[string]any{
 			"contractRef": map[string]any{"oci": "oci://reg.example/acme/payments:1.0.0"}, "target": map[string]any{"workloadRef": map[string]any{"name": "payments", "kind": "Deployment"}}}))
 	},
+	"bound pacto resource edited by hand": func(t *testing.T) error {
+		u := mustCreate(t, as(controller), obj("pacto.trianalab.io/v1", "Pacto", uniq("bound"), map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"},
+			map[string]any{"contractRef": map[string]any{"oci": "reg.example/acme/payments@" + digestA}, "target": map[string]any{"serviceName": "payments"}}))
+		u.Object["spec"].(map[string]any)["target"] = map[string]any{"serviceName": "elsewhere"}
+		return as("alice").Update(context.Background(), u)
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")

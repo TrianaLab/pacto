@@ -1089,7 +1089,7 @@ tests:
           path: 'spec.variables[?(@.name == "sourceSwitch")].expression'
           pattern: "^request.resource.resource in \\['kustomizations', 'helmreleases'\\] && !variables.managed && !variables.wasManaged &&"
 
-  - it: refuses a Pacto write, through any served version, from anyone but its appliers, the operator, break-glass and system:masters
+  - it: refuses a Pacto write, through any served version, from anyone but its appliers, the operator, the promoter on the ones it labels, break-glass and system:masters
     documentSelector:
       path: spec.validations[0].message
       value: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
@@ -1113,6 +1113,10 @@ tests:
       - matchRegex:
           path: spec.validations[1].message
           pattern: "^WrittenOutsideBlock: spec.contractRef.inline is for development only"
+      # the promoter creates only Pacto resources it labels managed-by=pacto and updates or deletes only those (bindings.yaml)
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && \\(request.operation == 'CREATE' \\|\\| request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\).*\\) && \\(request.operation == 'DELETE' \\|\\| request.operation != 'DELETE' && has\\(object.metadata.labels\\)"
 
   - it: admits an inline contract with allowInlineContracts
     set:

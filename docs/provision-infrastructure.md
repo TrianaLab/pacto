@@ -279,18 +279,18 @@ and cost stay out.
 Each status also shows the provider's external reference for that environment,
 such as `databases/orders-production`, and links the resource to the consuming
 service. The adapter delivers the connection details as a ConfigMap or Secret.
-On Kubernetes, the consumer's Pacto CR binds that object to the configuration
-with `spec.target.configBindings`:
+On Kubernetes, bind that object to the configuration in the consumer's
+service block, never on a Pacto resource by hand: `set_bindings` on
+`pacto_edit`, or on `pacto_block_plan` with kind `service` and `edit`,
+writes the block's `bindings.yaml`:
 
-```yaml
-spec:
-  target:
-    configBindings:
-      - configuration: database
-        kind: Secret
-        name: orders-database
+```json
+{"set_bindings": {"configurations": [{"configuration": "database", "kind": "Secret", "name": "orders-database"}]}}
 ```
 
+Publish the new revision. A version that ships a deploy artifact carries its
+Pacto resource with it; for a service with no deploy artifact, the promoter
+writes the Pacto resource of each environment from `bindings.yaml`.
 The operator checks that the object exists, never its values. An offering that
 gives no keys needs no binding: its report decides. See
 [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).

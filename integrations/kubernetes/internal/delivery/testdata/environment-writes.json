@@ -126,6 +126,23 @@
     "create OCIRepository production/payments-production",
     "create OCIRepository staging/payments-staging"
   ],
+  "TestBindingsWaitForAPersonAndNeverOverwrite": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestBindingsWriteThePactoResourceOfACheckedOnlyService": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create Pacto invoices-staging/invoices",
+    "delete Pacto invoices-staging/invoices",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update Pacto invoices-staging/invoices"
+  ],
   "TestChartLadderOnlySeedsThePlatformMap": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",

@@ -886,8 +886,10 @@ spec:
 # A Pacto resource is an output of the service block: it ships inside each
 # published service version, and what applies that version writes it (a
 # GitOps controller, Flux's helm-controller, or the deployer identity
-# <service>-deployer a Pacto-created applier runs as). The operator writes
-# its finalizers. Nobody else writes one, through any served version, but
+# <service>-deployer a Pacto-created applier runs as); for a service that
+# publishes no deploy artifact the promoter writes it from the block's
+# bindings.yaml, labelled managed-by=pacto, and only such a one. The
+# operator writes its finalizers. Nobody else writes one, through any served version, but
 # break-glass and system:masters (which bypasses authorization and could
 # remove this policy anyway); the namespace controller and the garbage
 # collector delete them. spec.contractRef.inline is for development only
@@ -919,6 +921,7 @@ spec:
     - expression: >-
         variables.override ||
         request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:flux-system:helm-controller', 'system:serviceaccount:pacto-system:d-pacto-operator'] ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && (request.operation == 'CREATE' || request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') && (request.operation == 'DELETE' || request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto')) ||
         request.userInfo.username == 'system:serviceaccount:' + variables.obj.metadata.namespace + ':' + variables.obj.metadata.name + '-deployer' ||
         (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
       message: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"

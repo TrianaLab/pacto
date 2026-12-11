@@ -86,9 +86,11 @@ rules:
     resources: [helmreleases]
     verbs: [get, list, watch, patch]
   {{- end }}
+  # The Pacto resource of a service published with no deploy artifact, from
+  # its block's bindings.yaml; pacto-writes holds it to the ones it labels.
   - apiGroups: [pacto.trianalab.io]
     resources: [pactos]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, create, update, delete]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, replicasets, daemonsets]
     verbs: [get]

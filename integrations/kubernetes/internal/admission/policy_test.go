@@ -373,3 +373,24 @@ func setStatus(c client.Client, u *unstructured.Unstructured, status map[string]
 }
 
 func uniq(prefix string) string { return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano()) }
+
+// TestPromoterWritesOnlyThePactoResourcesItLabels: the promoter creates,
+// updates and deletes a Pacto resource labelled managed-by=pacto (the one it
+// writes from a service block's bindings.yaml), never one without it, and
+// never takes over a hand-written one by labelling it.
+func TestPromoterWritesOnlyThePactoResourcesItLabels(t *testing.T) {
+	managed := map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"}
+	spec := func() map[string]any {
+		return map[string]any{"contractRef": map[string]any{"oci": "reg.example/acme/invoices@" + digestA}, "target": map[string]any{"serviceName": "invoices"}}
+	}
+	own := mustCreate(t, as(controller), obj("pacto.trianalab.io/v1", "Pacto", "bound-invoices", managed, spec()))
+	own.Object["spec"].(map[string]any)["target"] = map[string]any{"serviceName": "inv"}
+	allowed(t, as(controller).Update(context.Background(), own))
+	allowed(t, as(controller).Delete(context.Background(), own))
+
+	denied(t, as(controller).Create(context.Background(), obj("pacto.trianalab.io/v1", "Pacto", "bare-invoices", nil, spec())), "WrittenOutsideBlock: ")
+	hand := mustCreate(t, as(fluxUser), obj("pacto.trianalab.io/v1", "Pacto", "hand-invoices", nil, spec()))
+	hand.SetLabels(managed)
+	denied(t, as(controller).Update(context.Background(), hand), "WrittenOutsideBlock: ")
+	denied(t, as(controller).Delete(context.Background(), hand), "WrittenOutsideBlock: ")
+}

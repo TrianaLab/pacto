@@ -954,6 +954,17 @@ rows:
     admission: WrittenOutsideBlock
     after_apply: n/a
     kind: WrittenOutsideBlock
+  - name: bound pacto resource edited by hand
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor changes the target of the Pacto resource the promoter wrote from the service block's bindings.yaml instead of changing the block with set_bindings"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
   - name: interface core edit opens the core
     kinds: [interface]
     fixture: ""
