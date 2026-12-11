@@ -181,15 +181,15 @@ func Kinds() []KindSpec {
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
 		{Kind: KindInterface,
-			Purpose:  "a canonical interface: the core every adapter of it honours",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "a canonical interface: the core every adapter of it honours, or a new revision of its core (edit, no start)",
+			Starts:   []string{"import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "none", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: interfaceBindings, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
-			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: InterfaceEditPaths,
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter,
-			Purpose:  "one implementation of a canonical interface",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "one implementation of a canonical interface, or a new revision of its mapping (edit, no start)",
+			Starts:   []string{"import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "crossplane", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: adapterBindings, Suite: []SuiteCheck{{n: 15, name: "conformance kit (static)", judge: kitCheck}},
 			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: AdapterEditPaths,
@@ -236,9 +236,21 @@ var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>
 	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
-// canonical interface a brownfield adapter drafted from an inferred
-// offering implements (D17).
-var AdapterEditPaths = []string{"implements"}
+// canonical interface it implements (the only one a brownfield adapter
+// drafted from an inferred offering takes, D17) and, over its newest
+// published revision, its mapping in producers.yaml (the producer package,
+// the target composite kind, the Composition per class, the kinds it
+// creates and its outputs, such as outputs.keyMap.<key>) and the
+// Compositions it carries under crossplane/<name>.yaml.
+var AdapterEditPaths = []string{"implements", "version", "summary", "owner", "producer", "target", "classes.<class>", "creates",
+	"outputs.<field>", "outputs.keyMap.<key>", "compositions.<name>"}
+
+// InterfaceEditPaths are the paths a change of a canonical interface sets
+// over its newest published revision: a field of its interface block
+// (outputs, conditions, creates, category, family), a property of its core
+// (also declared on the spec of its embedded XRD) or the core's required
+// list; null removes it.
+var InterfaceEditPaths = []string{"version", "summary", "owner", "interface.<field>", "core.properties.<property>", "core.required"}
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.

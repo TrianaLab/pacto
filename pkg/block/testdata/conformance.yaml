@@ -954,6 +954,28 @@ rows:
     admission: WrittenOutsideBlock
     after_apply: n/a
     kind: WrittenOutsideBlock
+  - name: interface core edit opens the core
+    kinds: [interface]
+    fixture: ""
+    input: "pacto block plan interface/cache --set 'core.properties.anything={\"type\":\"object\"}', an open object in the closed core"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: InterfaceInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: brownfield adapter sets its mapping
+    kinds: [adapter]
+    fixture: ""
+    input: "pacto block plan adapter/<name> --start inferred:<ref> --implements <interface> --set target=..., a mapping set before the adapter is published"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: settings value out of range
     kinds: [settings]
     fixture: ""

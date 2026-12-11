@@ -86,7 +86,10 @@ closed core of inputs, outputs, conditions and guarantees every
 implementation honours. An `adapter` block implements one interface. Its
 `service.implements` names the interface by digest and an adapter key, such
 as `awsRds`, and its `producers.yaml` names the composite kind it writes and
-where each core field lands. Consumers keep referencing an offering.
+where each core field lands. Consumers keep referencing an offering. A new
+revision of either is a block plan with edit paths, such as
+`core.properties.<property>` or `outputs.keyMap.<key>` (see
+[Interfaces and adapters](interfaces-and-adapters.md#change-an-interface-or-an-adapter)).
 
 `pacto block test` runs the conformance kit on an adapter against its
 interface. The kit refuses an unmapped core input (`AdapterCoreUnmapped`), a
