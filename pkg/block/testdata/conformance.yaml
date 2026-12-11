@@ -291,7 +291,18 @@ rows:
     plan: n/a
     admission: NamespaceNotOwned
     after_apply: n/a
-    kind: NamespaceNotOwned
+    kind: n/a
+  - name: catalog composite written outside its block
+    kinds: [service, offering]
+    fixture: ""
+    input: "a composite of the Pacto catalog (catalog.pacto.trianalab.io) applied by a namespace editor instead of being created by the Crossplane provider adapter from an accepted service revision or offering"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
   - name: offering without producer
     kinds: [offering, producer]
     fixture: ""

@@ -75,6 +75,9 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.Object["spec"].(map[string]any)["target"] = map[string]any{"serviceName": "elsewhere"}
 		return as("alice").Update(context.Background(), u)
 	},
+	"catalog composite written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("catalog.pacto.trianalab.io/v1", "PostgreSQL", uniq("hand-db"), nil, map[string]any{"version": "17"}))
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")

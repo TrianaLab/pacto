@@ -109,6 +109,19 @@ spec:
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
+metadata: {name: postgresqls.catalog.pacto.trianalab.io}
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PostgreSQL, plural: postgresqls, singular: postgresql, listKind: PostgreSQLList}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
 metadata: {name: providers.pkg.crossplane.io}
 spec:
   group: pkg.crossplane.io
@@ -244,13 +257,15 @@ func setup() error {
 	}
 }
 
-// adoptionPolicies are the adoption and agent-access policy templates and
-// the values each renders with.
+// adoptionPolicies are the adoption, agent-access and composite policy
+// templates and the values each renders with.
 var adoptionPolicies = map[string][]string{
 	"templates/adoption-flux-admission.yaml":         {"adoption.flux.gate=true"},
 	"templates/adoption-argo-refresh-admission.yaml": {"registry=reg.example/acme"},
 	"templates/adoption-declarations.yaml":           {"registry=reg.example/acme", "adoption.flux.gate=true", "delivery.enabled=true"},
 	"templates/agent-access.yaml":                    {"registry=reg.example/acme"},
+	"templates/idp/composition-installer-admission.yaml": {"profile=platform", "registry=reg.example/acme",
+		"delivery.recorder.signing.kms=awskms://k", "platform.namespaceGuard.crossplaneNamespace=crossplane-system"},
 }
 
 // applyAdoptionPolicies renders and applies adoptionPolicies.

@@ -342,7 +342,7 @@ func (b *battery) planByCode(kc *kindCase, revs map[string]*revision) error {
 		kc.addConfig(layerGate, revs[revisionEnvironment], consumerConfig{Name: "database", Ref: "@ref:" + offeringPG + "@", Values: region}, nil)
 	case "RawInfraInArtifact":
 		kc.add(layerGate, reach{Layer: layerGate, Revision: revisionRaw})
-	case "NamespaceNotOwned":
+	case "WrittenOutsideBlock":
 		kc.add(layerAdmission, reach{Layer: layerAdmission})
 	default:
 		return fmt.Errorf("row %q names %s in its kind cell, and the battery has no way to reach it with no fixture", kc.Row.Name, kc.Row.Kind)
