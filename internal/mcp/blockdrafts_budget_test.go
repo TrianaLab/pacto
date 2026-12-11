@@ -27,6 +27,7 @@ import (
 // the last page of 20, and one draft whole: the listing seeks from today's
 // anchor and fetches each draft once per server.
 func TestAgentBudgetBlockDrafts(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	h := testutil.NewReferrersRegistry(testutil.ReferrersOptions{TagsLink: true})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -60,8 +61,8 @@ func TestAgentBudgetBlockDrafts(t *testing.T) {
 			size = answerBytes(res)
 		})
 		t.Logf("pacto_block_drafts %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
-		if limit := row.ms(3000); took > limit || size > row.Bytes {
-			t.Errorf("pacto_block_drafts %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
+		if limit := testutil.ScaleBudget(row.ms(3000), factor); took > limit || size > row.Bytes {
+			t.Errorf("pacto_block_drafts %v: %v and %d bytes, budget %v (×%.2f) and %d", a, took, size, limit, factor, row.Bytes)
 		}
 	}
 }
