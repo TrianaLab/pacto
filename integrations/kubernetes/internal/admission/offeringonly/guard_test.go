@@ -332,6 +332,9 @@ func setup() error {
 	probes["the composition installer writers policy"] = func() error {
 		return as("alice").Create(ctx, composedSource(envNS, uniq("probe")))
 	}
+	probes["the block composite writers policy"] = func() error {
+		return as("alice").Create(ctx, blockComposite(true))
+	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {
 			return err

@@ -321,4 +321,57 @@ metadata:
 spec:
   policyName: {{ include "pacto-operator.fullname" . }}-composite-writes
   validationActions: [Deny]
+{{- /*
+A composite outside the Pacto catalog group (the composite kind an adapter
+maps an interface to, such as an XPostgreSQLInstance of the platform's own
+group) is the same output: the adapter labels what it creates with
+pacto.trianalab.io/block, and the label, not the group, decides. Every
+composite so labelled, in any namespace, is written only by the adapter,
+the Crossplane namespace's accounts (core, its providers and functions run
+under generated names) and the promoter, with break-glass, system:masters
+and the namespace controller and garbage collector on delete. Removing the
+label is a write to a labelled object too: the selector reads the old one.
+*/}}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - {key: pacto.trianalab.io/block, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*"]
+  matchConditions:
+    - name: outside-the-catalog-group
+      expression: request.resource.group != 'catalog.pacto.trianalab.io'
+    - name: a-composite
+      expression: >-
+        [object, oldObject].exists(o, o != null && has(o.spec) &&
+        (has(o.spec.crossplane) || has(o.spec.compositionRef) || has(o.spec.compositionSelector)))
+  validations:
+    - expression: >-
+        request.userInfo.username in {{ include "pacto-operator.delivery.celList" (rest $writers) }} ||
+        request.userInfo.groups.exists(g, g == 'system:serviceaccounts:{{ $crossplane }}' || g in {{ include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }} || g == 'system:masters') ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a composite labelled pacto.trianalab.io/block is created only by the Crossplane provider adapter, from an accepted service revision or offering, whatever its group: change the offering or the service block and publish it" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  validationActions: [Deny]
 {{- end }}
