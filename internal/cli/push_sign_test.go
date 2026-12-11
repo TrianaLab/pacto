@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -25,6 +26,11 @@ import (
 // keygen` writes, and the pushed digest verifies with its public key; a key
 // that cannot be read fails before anything is pushed.
 func TestPushSignKeyAcceptsKeygenSeed(t *testing.T) {
+	// The process prober caches a host's referrers mode: a fresh one keeps an
+	// earlier test's registry on a reused port from deciding this one's.
+	old := ocireferrer.Probes
+	ocireferrer.Probes = &ocireferrer.Prober{}
+	t.Cleanup(func() { ocireferrer.Probes = old })
 	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
