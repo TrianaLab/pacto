@@ -234,7 +234,10 @@ ADAPTED_REF="oci://$REG_HOST/acme/postgres-adapted@$ADAPTED_DIGEST"
 # with STAGING_GI its staging values set storageGi; with neither it uses no
 # offering. ENVS replaces the environments line (staging alone).
 consumer() {
-  local d="$WORK/$1-$2" uses="" env="${ENVS:-environments: [{name: staging}]}" use="${USE:-xpostgresql}"
+  # The default sits in a variable: a literal "}" inside ${ENVS:-...} ends
+  # the expansion early.
+  local d="$WORK/$1-$2" uses="" staging="environments: [{name: staging}]" use="${USE:-xpostgresql}" env
+  env="${ENVS:-$staging}"
   mkdir -p "$d/environments"
   if [ -n "${3:-}" ]; then
     uses="dependencies:
