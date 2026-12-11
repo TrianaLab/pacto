@@ -409,6 +409,12 @@ pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expir
 # the object, never in the adapter's memory, so the adapter that starts
 # again deletes it.
 SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
+# The adapter records the sandbox's intent as applied after it writes the
+# XR: stopped before that, it applies the intent again on start and writes
+# the XR its sweep just deleted.
+SB_SEQ="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/intent-seq"]')"
+sb_recorded() { [ "$(kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data.lastSeq}' 2>/dev/null || echo 0)" -ge "$SB_SEQ" ] 2>/dev/null; }
+eventually 60 sb_recorded || fail "the adapter never recorded intent $SB_SEQ of $SB_XR as applied: $(kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data}' 2>&1)"
 adapter_stopped() { [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = "" ] || [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = 0 ]; }
 kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=0 >/dev/null
 eventually 60 adapter_stopped || fail "$ADAPTER did not stop"
