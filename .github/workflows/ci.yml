@@ -545,11 +545,11 @@ jobs:
 
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
-  # compared with controls-baseline.json) on 18 shards (on 16, the heaviest ran past the 35 minutes on a loaded runner), the journey
+  # compared with controls-baseline.json) on 24 shards (on 18, once the demo's story ran at every boot, four ran past the 35 minutes), the journey
   # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
-  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 6 (on four, two
-  # ran their heaviest jobs side by side past the step's budget). The journeys run the use cases the change can alter
+  # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 8 (on six, each
+  # ran 50 minutes or more once the demo's story ran at every boot, and one ran past the step's budget). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). The `required` aggregate needs it.
   dashboard-functional:
@@ -562,32 +562,40 @@ jobs:
       matrix:
         include:
           - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 18 }
-          - { leg: crawl, shard: 2, of: 18 }
-          - { leg: crawl, shard: 3, of: 18 }
-          - { leg: crawl, shard: 4, of: 18 }
-          - { leg: crawl, shard: 5, of: 18 }
-          - { leg: crawl, shard: 6, of: 18 }
-          - { leg: crawl, shard: 7, of: 18 }
-          - { leg: crawl, shard: 8, of: 18 }
-          - { leg: crawl, shard: 9, of: 18 }
-          - { leg: crawl, shard: 10, of: 18 }
-          - { leg: crawl, shard: 11, of: 18 }
-          - { leg: crawl, shard: 12, of: 18 }
-          - { leg: crawl, shard: 13, of: 18 }
-          - { leg: crawl, shard: 14, of: 18 }
-          - { leg: crawl, shard: 15, of: 18 }
-          - { leg: crawl, shard: 16, of: 18 }
-          - { leg: crawl, shard: 17, of: 18 }
-          - { leg: crawl, shard: 18, of: 18 }
+          - { leg: crawl, shard: 1, of: 24 }
+          - { leg: crawl, shard: 2, of: 24 }
+          - { leg: crawl, shard: 3, of: 24 }
+          - { leg: crawl, shard: 4, of: 24 }
+          - { leg: crawl, shard: 5, of: 24 }
+          - { leg: crawl, shard: 6, of: 24 }
+          - { leg: crawl, shard: 7, of: 24 }
+          - { leg: crawl, shard: 8, of: 24 }
+          - { leg: crawl, shard: 9, of: 24 }
+          - { leg: crawl, shard: 10, of: 24 }
+          - { leg: crawl, shard: 11, of: 24 }
+          - { leg: crawl, shard: 12, of: 24 }
+          - { leg: crawl, shard: 13, of: 24 }
+          - { leg: crawl, shard: 14, of: 24 }
+          - { leg: crawl, shard: 15, of: 24 }
+          - { leg: crawl, shard: 16, of: 24 }
+          - { leg: crawl, shard: 17, of: 24 }
+          - { leg: crawl, shard: 18, of: 24 }
+          - { leg: crawl, shard: 19, of: 24 }
+          - { leg: crawl, shard: 20, of: 24 }
+          - { leg: crawl, shard: 21, of: 24 }
+          - { leg: crawl, shard: 22, of: 24 }
+          - { leg: crawl, shard: 23, of: 24 }
+          - { leg: crawl, shard: 24, of: 24 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
-          - { leg: detectors, shard: 1, of: 6 }
-          - { leg: detectors, shard: 2, of: 6 }
-          - { leg: detectors, shard: 3, of: 6 }
-          - { leg: detectors, shard: 4, of: 6 }
-          - { leg: detectors, shard: 5, of: 6 }
-          - { leg: detectors, shard: 6, of: 6 }
+          - { leg: detectors, shard: 1, of: 8 }
+          - { leg: detectors, shard: 2, of: 8 }
+          - { leg: detectors, shard: 3, of: 8 }
+          - { leg: detectors, shard: 4, of: 8 }
+          - { leg: detectors, shard: 5, of: 8 }
+          - { leg: detectors, shard: 6, of: 8 }
+          - { leg: detectors, shard: 7, of: 8 }
+          - { leg: detectors, shard: 8, of: 8 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
