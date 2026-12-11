@@ -197,3 +197,37 @@ func TestStageBlockOwnsEveryFieldAndRetiresWhenUnpublished(t *testing.T) {
 		t.Fatalf("a block no longer published retires its Stage: %q", why)
 	}
 }
+
+// stageDocAt is stageDoc starting on level.
+func stageDocAt(service, minSeverity, adopts, level string) string {
+	return strings.Replace(stageDoc(service, minSeverity, adopts), "  environment:", "  startLevel: "+level+"\n  environment:", 1)
+}
+
+// TestStageBlockSetsTheStartLevelItDeclares: the Stage a block creates
+// starts on the level it declares; over a Stage that already runs (one it
+// created, or one it adopts) the start level, fixed at creation, is kept so
+// the rest of the block still applies, and the pass names the autonomy
+// operation that moves the level.
+func TestStageBlockSetsTheStartLevelItDeclares(t *testing.T) {
+	e := newStageBlockEnv(t)
+	e.publish(t, "payments-production", "payments-production-1", stageDocAt("payments", "high", "", "advise"), false)
+	if why := e.pass(t); why != "" {
+		t.Fatal(why)
+	}
+	if s := e.get(t, "payments-production"); s.Spec.StartLevel != delivery.LevelAdvise {
+		t.Fatalf("the Stage starts on the level its block declares: %q", s.Spec.StartLevel)
+	}
+	e.publish(t, "payments-production", "payments-production-2", stageDocAt("payments", "critical", "", "autonomous"), false)
+	why := e.pass(t)
+	s := e.get(t, "payments-production")
+	if s.Spec.Gates.Vulnerabilities.MinSeverity != "critical" || s.Spec.StartLevel != delivery.LevelAdvise {
+		t.Fatalf("the rest of the block applies, the start level stays: %q %+v", why, s.Spec)
+	}
+	if !strings.Contains(why, "startLevel autonomous") || !strings.Contains(why, delivery.TypeAutonomy) {
+		t.Fatalf("the pass names the autonomy operation that moves the level: %q", why)
+	}
+	e.publish(t, "payments-production", "payments-production-3", stageDocAt("payments", "critical", "", "advise"), false)
+	if why := e.pass(t); why != "" {
+		t.Fatalf("the start level it runs on says nothing: %q", why)
+	}
+}

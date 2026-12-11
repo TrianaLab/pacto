@@ -164,15 +164,32 @@ func (r *EnvironmentReconciler) applyStageBlock(ctx context.Context, st *placeme
 	if why := st.state.stageBlockOver(cur, owned, adopts); why != "" {
 		return why
 	}
+	if why := r.updateStageBlock(ctx, st, name, cur, want); why != "" {
+		return why
+	}
+	if owned < 0 { // adopted, by the UID a person's declaration names
+		st.state.StageBlocks = append(st.state.StageBlocks, stageBlock{Block: name, Namespace: ns, Name: name, UID: cur.UID})
+	}
+	return ""
+}
+
+// updateStageBlock writes want's labels, annotations and spec over cur, the
+// Stage the block applies to. startLevel is fixed at creation: the Stage
+// keeps the one it started on, so the rest of the block applies, and only an
+// autonomy operation a person approves moves its level, which the pass says.
+func (r *EnvironmentReconciler) updateStageBlock(ctx context.Context, st *placementState, name string, cur, want *dv1.Stage) string {
+	spec, at := want.Spec, cur.Namespace+"/"+cur.Name
+	if declared := spec.StartLevel; declared != "" && declared != cur.Spec.StartLevel {
+		st.missed = append(st.missed, "the Stage block "+name+" declares startLevel "+string(declared)+" and the Stage "+at+" started on "+
+			string(cur.Spec.StartLevel)+": a start level applies when the block creates the Stage; propose "+delivery.TypeAutonomy+" to move its level")
+	}
+	spec.StartLevel = cur.Spec.StartLevel
 	next := cur.DeepCopy()
 	next.Labels, next.Annotations, next.Spec = merged(next.Labels, want.Labels), merged(next.Annotations, want.Annotations), spec
 	if !equality.Semantic.DeepEqual(next, cur) {
 		if err := r.Client.Patch(ctx, next, client.MergeFrom(cur)); err != nil {
-			return "the Stage " + ns + "/" + name + " could not be updated: " + err.Error()
+			return "the Stage " + at + " could not be updated: " + err.Error()
 		}
-	}
-	if owned < 0 { // adopted, by the UID a person's declaration names
-		st.state.StageBlocks = append(st.state.StageBlocks, stageBlock{Block: name, Namespace: ns, Name: name, UID: cur.UID})
 	}
 	return ""
 }

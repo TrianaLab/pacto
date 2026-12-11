@@ -107,8 +107,10 @@ namespace and spec, or one gate set over the newest one, such as
 `--set spec.gates.vulnerabilities.minSeverity=critical`.
 `pacto block publish stage/<name>` signs it as you and pushes it to
 `<registry>/pacto-stages`; only a person publishes one. The promoter creates
-the Stage, labelled with the block and its version, and applies each newer
-declaration over it. A Stage written by hand stays as it is: the plan says
+the Stage, labelled with the block and its version, on the `startLevel` the
+block declares, and applies each newer declaration over it. The start level is
+fixed once the Stage exists: a newer one is reported, and an autonomy operation
+moves the level. A Stage written by hand stays as it is: the plan says
 so (`STAGE_HAND_WRITTEN`), and the promoter adopts it only when the document's
 `adopts` names its uid. A person's `--action delete` deletes the Stage the
 block created, and is refused with `BlockInUse` while an operation on that
