@@ -51,6 +51,8 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adoptdecl"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/agentaccess"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
@@ -151,6 +153,7 @@ type options struct {
 	dashboardDeclare dashboard.Config
 
 	enableEvidence            bool
+	selfContracts             string // --self-contracts, the registry prefix of Pacto's own bundles
 	evidenceAuto              bool
 	idpRecorder               string
 	idpNamespaceGuard         string
@@ -391,7 +394,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Key of the reader token in that Secret.")
 	flagx.List(fs, &o.dashboardBadges, "dashboard-badges",
 		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
-			"empty serves none.")
+			"empty serves none. The dashboard.badges the applied settings declaration sets wins over it.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
 		"Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; "+
 			"empty: the page explains how to turn recording on.")
@@ -630,8 +633,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Comma-separated environments member requests are taken for, among those the cluster name hosts; "+
 			"empty takes them all.")
 	fs.StringVar(&o.deliveryPolicyConfigMap, "delivery-policy-configmap", "",
-		"namespace/name of the ConfigMap holding the delivery identity policy (policy.json), whose approver "+
-			"signers verify member requests.")
+		"namespace/name of the ConfigMap holding the approver signers (policy.json, the delivery identity policy or, "+
+			"with delivery off, the chart's <release>-approver-signers) that verify member requests and the published "+
+			"settings declarations, agent-access grants and adoption steps.")
 	fs.DurationVar(&o.recordedTTL, "recorded-ttl", 0,
 		"How long the delivery recorder keeps a concluded Operation: no member request outlives it. 0 adds no bound.")
 	fs.StringVar(&o.installKeyAlgorithm, "installation-key-algorithm", "ed25519",
@@ -1344,6 +1348,12 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	if err == nil {
 		err = addSettings(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
 	}
+	if err == nil {
+		err = addAgentAccess(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
+	}
+	if err == nil {
+		err = addAdoptions(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1367,8 +1377,8 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 
 // addSettings reconciles the signed settings declaration in <registry>/pacto-settings into the operator's
 // <deployment>-settings ConfigMap when --registry is set and the operator runs inside the chart (deployment is
-// OPERATOR_DEPLOYMENT_NAME). Each declaration verifies under the approver signers of --delivery-policy-configmap;
-// without it none does, so nothing is applied.
+// OPERATOR_DEPLOYMENT_NAME), and pushes the applied values to <registry>/pacto-settings-values. Each declaration
+// verifies under the approver signers of --delivery-policy-configmap; without it none does, so nothing is applied.
 func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
 	if o.registry == "" || deployment == "" {
 		return nil
@@ -1381,6 +1391,66 @@ func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc 
 	r := &settings.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
 		Deployment: deployment, Newest: settings.Newest(repo), Registry: o.registry,
 		Level: strings.Join(o.profiles[:min(1, len(o.profiles))], "")} // the level is the first profile, "" before parsing
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
+	}
+	// The applied values go to the one repository a GitOps tool that applies Pacto's release reads.
+	values := oci.InstallationRepository(o.registry, oci.SettingsValuesRepository)
+	valuesRepo, err := ocireferrer.Open(values, ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries(),
+		Scope: oci.NewPushScope("", values)})
+	if err != nil {
+		return fmt.Errorf("the settings values repository: %w", err)
+	}
+	r.PushValues = settings.PushValues(valuesRepo)
+	return mgr.Add(r)
+}
+
+// addAgentAccess binds the agent identities the signed agent-access grant in <registry>/pacto-agent-access
+// names to the chart's read-only ClusterRole <deployment>-agent-read when --registry is set, the operator runs
+// inside the chart and writes (profile observe binds nothing). Each grant verifies under the approver signers
+// of --delivery-policy-configmap; without it none does, so nothing is bound.
+func addAgentAccess(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
+	if o.registry == "" || deployment == "" || o.readOnly() {
+		return nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.AgentAccessRepository),
+		ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return fmt.Errorf("the agent-access repository: %w", err)
+	}
+	r := &agentaccess.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
+		Deployment: deployment, Newest: settings.NewestOf(repo, core.AgentAccessTagPrefix)}
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return mgr.Add(r)
+}
+
+// addAdoptions applies the signed adoption declarations in <registry>/pacto-adoptions to the annotations of the
+// Applications, Kustomizations and HelmReleases they name, when --registry is set, the operator runs inside the
+// chart, writes and watches the whole cluster (the chart grants patch on those kinds only then). Each declaration
+// verifies under the approver signers of --delivery-policy-configmap; without it none does, so nothing applies.
+func addAdoptions(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
+	if o.registry == "" || deployment == "" || o.readOnly() || len(o.namespaces) > 0 {
+		return nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.AdoptionsRepository),
+		ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return fmt.Errorf("the adoptions repository: %w", err)
+	}
+	r := &adoptdecl.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
+		Deployment: deployment,
+		Tags: func(ctx context.Context) ([]string, error) {
+			tags, err := ocireferrer.Tags(ctx, repo, "")
+			if ocireferrer.RepositoryNotFound(err) {
+				return nil, nil
+			}
+			return tags, err
+		},
+		Fetch: func(ctx context.Context, tag string) ([]byte, string, error) {
+			return settings.FetchDeclaration(ctx, repo, tag)
+		}}
 	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
 		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
 	}

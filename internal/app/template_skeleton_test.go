@@ -112,7 +112,8 @@ func TestCreateChecksBundlesAlongTheLadder(t *testing.T) {
 // TestUpgradeMergesTheSkeletonTheServiceStartedFrom: an upgrade reads each
 // revision with the skeleton service.origin records at the service root
 // and no skeleton folder; a revision that no longer offers it, or offers
-// it from somewhere this Pacto does not copy, is OriginUpgradeConflict;
+// it from an unpinned reference, is OriginUpgradeConflict; an external
+// skeleton is fetched first;
 // the moved origin keeps the skeleton.
 func TestUpgradeMergesTheSkeletonTheServiceStartedFrom(t *testing.T) {
 	path := func(skeletons string) fstest.MapFS {
@@ -124,22 +125,26 @@ func TestUpgradeMergesTheSkeletonTheServiceStartedFrom(t *testing.T) {
 		}
 	}
 	local := path("[{id: go, ref: skeletons/go}, {id: py, ref: skeletons/py}]")
-	files, err := skeletonFiles(local, "go")
+	files, err := (&Service{}).skeletonFiles(t.Context(), local, "go", nil, false)
 	if err != nil || len(files) != 2 || string(files["main.go"]) != "go" || files["docs/a.md"] == nil {
 		t.Fatal(files, err)
 	}
-	if files, err := skeletonFiles(local, ""); err != nil || len(files) != 1 {
+	if files, err := (&Service{}).skeletonFiles(t.Context(), local, "", nil, false); err != nil || len(files) != 1 {
 		t.Fatal(files, err)
 	}
 	plain := fstest.MapFS{"pacto.yaml": {Data: []byte(goldenPathYAML)}, "skeletons/go/main.go": {Data: []byte("go")}}
-	if files, err := skeletonFiles(plain, ""); err != nil || len(files) != 1 {
+	if files, err := (&Service{}).skeletonFiles(t.Context(), plain, "", nil, false); err != nil || len(files) != 1 {
 		t.Fatal(files, err)
 	}
-	if _, err := skeletonFiles(local, "rust"); codeOf(err) != refusal.OriginUpgradeConflict {
+	if _, err := (&Service{}).skeletonFiles(t.Context(), local, "rust", nil, false); codeOf(err) != refusal.OriginUpgradeConflict {
 		t.Fatal(err)
 	}
 	remote := path("[{id: go, ref: \"oci://r/s/go@sha256:" + strings.Repeat("a", 64) + "\"}]")
-	if _, err := skeletonFiles(remote, "go"); codeOf(err) != refusal.OriginUpgradeConflict {
+	if _, err := (&Service{}).skeletonFiles(t.Context(), remote, "go", nil, false); err == nil {
+		t.Fatal("an external skeleton merged with no bundle store to fetch it")
+	}
+	tag := path("[{id: go, ref: \"oci://r/s/go:1\"}]")
+	if _, err := (&Service{}).skeletonFiles(t.Context(), tag, "go", nil, false); codeOf(err) != refusal.OriginUpgradeConflict {
 		t.Fatal(err)
 	}
 	raw := []byte("pactoVersion: \"2.6\"\nservice:\n  name: s\n  version: 0.1.0\n  owner: {team: t}\n  origin: {ref: oci://r/p:1, digest: sha256:x, skeleton: go}\n")

@@ -371,35 +371,35 @@ func TestSettingsWriteRefusesATakenNumber(t *testing.T) {
 	}
 }
 
-// TestSettingsGitOpsOwnedReturnsCode: when Argo CD or Flux applies Pacto's
-// release, the plan is the change as code (the values, the keys it changes
-// and the Helm, Flux and Argo CD snippets) and its publish writes nothing,
-// a Helm release Argo CD took over (Helm's annotations kept) included.
-func TestSettingsGitOpsOwnedReturnsCode(t *testing.T) {
+// TestSettingsGitOpsOwnedStillPublishes: when Argo CD or Flux applies
+// Pacto's release, the settings are still published signed to OCI (OCIOps:
+// Git holds no setting) and the plan names how the tool reads them, a Helm
+// release Argo CD took over (Helm's annotations kept) included; a plain Helm
+// release names none.
+func TestSettingsGitOpsOwnedStillPublishes(t *testing.T) {
 	e := newSettingsEnv(t)
 	rel := &workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: "pacto", Name: "pacto-operator",
 		Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:pacto/pacto-operator", "meta.helm.sh/release-name": "pacto", "meta.helm.sh/release-namespace": "pacto"}}
-	bc := e.agent
+	bc := e.person
 	bc.Release = rel
-	p, _, err := e.publish(t, bc, block.Approval{Agent: true}, settingsValues(map[string]any{"replicaCount": 2}))
-	if codeOf(err) != refusal.SourceOwnedByParent {
-		t.Fatalf("publish: %v", err)
+	p, r, err := e.publish(t, bc, block.Approval{}, settingsValues(map[string]any{"replicaCount": 2}))
+	if err != nil || r.Version != delivery.SettingsTagPrefix+"1" {
+		t.Fatalf("publish: %+v %v", r, err)
 	}
 	dp := p.Detail.(DocumentPlan)
-	var code map[string]any
-	if err := yaml.Unmarshal(p.Declarations, &code); err != nil || !strings.HasPrefix(dp.OwnedBy, "Argo CD") || code["ownedBy"] != dp.OwnedBy ||
-		!strings.Contains(code["helm"].(string), "helm upgrade pacto ") || code["flux"] == nil || code["argocd"] == nil {
-		t.Fatalf("%s %+v %v", p.Declarations, dp, err)
+	if !strings.HasPrefix(dp.OwnedBy, "Argo CD") || !strings.Contains(dp.GitOpsPath, "{repoURL: oci://"+e.registry+"/pacto-settings-values, targetRevision: values, ref: values}") ||
+		strings.Contains(string(p.Declarations), "argocd") {
+		t.Fatalf("%s %+v", p.Declarations, dp)
 	}
 	if i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindSettings }); block.Kinds()[i].AuditPredicate != delivery.PredicateSettings {
 		t.Fatal("the settings row names another predicate than the declaration it publishes")
 	}
-	if page, _ := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Kind: block.KindSettings, Registry: e.registry}); len(page.Blocks) != 0 {
-		t.Fatalf("a GitOps-owned release published %+v", page.Blocks)
+	if page, _ := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Kind: block.KindSettings, Registry: e.registry}); len(page.Blocks) != 1 {
+		t.Fatalf("a GitOps-owned release published nothing: %+v", page.Blocks)
 	}
 	bc.Release = &workloadmanager.Object{Annotations: map[string]string{"meta.helm.sh/release-name": "pacto", "meta.helm.sh/release-namespace": "pacto"}}
-	if p, err = e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), bc), block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}); err != nil || p.Detail.(DocumentPlan).OwnedBy != "" {
-		t.Fatalf("a plain Helm release is Pacto's to change: %+v %v", p.Detail, err)
+	if p, err = e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), bc), block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}); err != nil || p.Detail.(DocumentPlan).GitOpsPath != "" {
+		t.Fatalf("a plain Helm release: %+v %v", p.Detail, err)
 	}
 }
 

@@ -94,6 +94,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs,
 		Clusters: reviewedClusters(id.joins, clusterReview(id.cluster, d.dynamicFor, reviewCluster))}}}
+	rm.modes.ToolGrant = agentAccessGrant(v.GetString("dashboard.agent-access"))
 	// dashboard.registry was checked when the dashboard started.
 	registry, _ := dashboardRegistry(v.GetString("dashboard.registry"))
 	rm.modes.Blocks = remoteBlocks(svc, d.blockKernel(svc), rm.modes.Fleet, v.GetString("dashboard.detected"), registry, v.GetString("dashboard.delivery-trust"), id.drafts)

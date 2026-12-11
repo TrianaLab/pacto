@@ -40,9 +40,10 @@ approver, from that person or a member of that team, whatever
 `identities.teamGroupPrefix` says. A `progressive` gate judges
 [waves](integrations/kubernetes/delivery-waves.md) and the
 [error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's
-gates do. An `agent-access` grant names only tools `tools/list` holds at the
-running version, renders a read-only Role per namespace and needs a person for
-a widening change; an agent may publish a narrowing one.
+gates do. A person widens an `agent-access` grant. The operator binds its
+identities to `<release>-agent-read` in each namespace it names (admission
+refuses other writers: `WrittenOutsideBlock`), and over HTTP MCP they call
+only its tools (`ToolNotGranted`).
 
 `pacto block get <ref> --detail schema --path <field>` explains a field from
 the kind's schema: type, enum, bounds, default, description, deprecation, the

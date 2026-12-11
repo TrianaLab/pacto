@@ -380,12 +380,13 @@ who approves it. Values that differ from the declaration (--values) are a
 what-if with no intent digest; declare them first. publish proposes the
 operation on the hub of your kubeconfig.
 
-adoption/&lt;name&gt; previews the declaration a person commits next to an Argo CD
-Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
-step --step names (gate, oci or revert; default the next one) and the plan it
-produces: the source switch, the objects diff, who approves and how to revert.
--o patch prints the patch alone and --out writes it to a file. Nothing is
-published and nothing in the cluster changes: a person commits the patch.
+adoption/&lt;name&gt; plans one adoption step of an Argo CD Application, a Flux
+Kustomization or a Flux HelmRelease (--kind, -n): the step --step names (gate,
+oci or revert; default the next one) and the plan it produces: the source
+switch, the objects diff, who approves and how to revert. A person publishes
+the step, signed, to &lt;registry&gt;/pacto-adoptions and the operator applies its
+annotations to the object; Git holds no declaration. -o patch prints the
+annotation patch the operator applies and --out writes it to a file.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -539,8 +540,8 @@ pacto block plan <kind>[/<name>] [flags]
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-      --out string                          with adoption/<name>: write the patch to commit to this local file
-  -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
+      --out string                          with adoption/<name>: write the annotation patch the operator applies to this local file
+  -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies) (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
@@ -616,6 +617,9 @@ pacto block publish [<kind>[/<name>]] [flags]
   # Accept every proposed range of reports, as the plan you reviewed
   pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 
+  # Publish the adoption step a person reviewed, for the operator to apply
+  pacto block publish adoption/payments -n payments --step gate --registry ghcr.io/acme --intent sha256:...
+
   # Publish a plan saved with -o json
   pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
 
@@ -649,6 +653,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -h, --help[=true|false]                   help for publish
       --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed: a different plan is refused
+      --kind string                         with adoption/<name>: the kind of the object, as the plan named it
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
@@ -674,6 +679,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --step string                         with adoption/<name>: the step, as the plan named it
       --timestamp-url string                timestamp authority to date the signature with
       --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
@@ -1227,6 +1233,7 @@ pacto dashboard [sources...] [flags]
 **Flags:**
 
 ```
+      --agent-access string               with --mcp: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists (also PACTO_DASHBOARD_AGENT_ACCESS)
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --allowed-hosts strings             with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
@@ -3301,6 +3308,7 @@ pacto mcp [bundle-ref] [flags]
 
 ```
       --adapter-silence duration             read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
+      --agent-access string                  over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists
       --allow-self-api[=true|false]          generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's
       --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
       --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)

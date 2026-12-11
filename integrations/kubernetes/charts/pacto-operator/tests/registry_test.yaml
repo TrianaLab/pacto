@@ -787,7 +787,7 @@ tests:
             apiGroups: [""]
             resources: [configmaps]
             verbs: [get, patch]
-            resourceNames: [pacto-operator-settings]
+            resourceNames: [pacto-operator-settings, pacto-operator-agent-access]
         documentIndex: 0
       - contains:
           path: rules

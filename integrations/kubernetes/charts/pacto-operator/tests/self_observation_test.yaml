@@ -1,0 +1,45 @@
+suite: self-observation
+tests:
+  - it: points the operator at Pacto's own contract bundles by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--self-contracts=ghcr.io/trianalab/pacto"
+
+  - it: grants the self Pactos by name in the release namespace, under profile observe too
+    template: templates/role.yaml
+    set: {profile: observe}
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [pacto.trianalab.io]
+            resources: [pactos]
+            verbs: [get, patch, delete]
+            resourceNames: [pacto-operator, pacto-dashboard, pacto-evidence]
+
+  - it: reads a mirror
+    template: templates/deployment.yaml
+    set: {selfContracts: mirror.acme.io/pacto}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--self-contracts=mirror.acme.io/pacto"
+
+  - it: an empty prefix turns it off, flag and rules
+    set: {selfContracts: ""}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--self-contracts=ghcr.io/trianalab/pacto"
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [pacto.trianalab.io]
+            resources: [pactos]
+            verbs: [create]
+        template: templates/role.yaml
+        documentIndex: 0

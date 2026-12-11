@@ -54,7 +54,7 @@ var planElsewhere = map[string]string{
 	"composites unchecked":                                     "internal/app TestCatalogPlanWithNoClusterNotesUnknownUse",
 	"interface not served":                                     "TestProvisionInterfaceRefRefused",
 	"placement in use":                                         "pkg/block TestLadderAndPlacementDeleteInUse; internal/app TestPlacementDeleteInUse",
-	"catalog in use":                                           "pending 515-S14",
+	"catalog in use":                                           "internal/app TestCatalogDocumentPlan",
 	"block in use":                                             "pkg/block TestProducerDeleteInUseIsBlockInUse",
 	"unbound parameter":                                        "pkg/block TestUnboundParameterNotDeclared",
 	"parameter wider than its field":                           "pkg/block TestWiderThanBoundIsOutOfRange",

@@ -39,6 +39,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	switch {
 	case err != nil:
 		return unreadUses(code, r, err)
+	case len(uses) > 0 && c.Kind == KindCatalog:
+		return refusal.New(code, r.String(), places(uses)+" come from "+r.String()+" and are in use; re-sign them as your own first")
 	case len(uses) > 0:
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
 	}

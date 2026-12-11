@@ -132,18 +132,6 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 	}
 }
 
-// A pending kind is refused before any planner runs, even one registered
-// for it: no planner plans a row a later story fills.
-func TestKernelPlanRefusesPendingKind(t *testing.T) {
-	cat := &fakePlanner{}
-	k := NewKernel(Options{Planners: map[Kind]Planner{KindCatalog: cat}})
-	_, err := k.PlanChange(t.Context(), Change{Kind: KindCatalog, Name: "backstage", Action: ActionEdit})
-	var r *refusal.Refusal
-	if !errors.As(err, &r) || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "515-S14") || len(cat.changes) != 0 {
-		t.Fatalf("pending kind planned: %v (%d planner calls)", err, len(cat.changes))
-	}
-}
-
 // TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
 // person, and is refused with the kind's in-use code while nothing reads
 // what uses the block; an overlay is refused too. The planner never runs.
@@ -380,7 +368,7 @@ func TestNoStartNamesTheKindThatTakesIt(t *testing.T) {
 }
 
 // TestPlannableKinds: a kind with a planner and no pending story is
-// plannable, in Kinds' order; one with no planner or a pending row is not.
+// plannable, in Kinds' order; one with no planner is not.
 func TestPlannableKinds(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindPolicy: nil, KindService: nil, KindCatalog: nil}})
 	var got []Kind
@@ -390,7 +378,7 @@ func TestPlannableKinds(t *testing.T) {
 		}
 		got = append(got, s.Kind)
 	}
-	if !slices.Equal(got, []Kind{KindService, KindPolicy}) {
+	if !slices.Equal(got, []Kind{KindService, KindPolicy, KindCatalog}) {
 		t.Fatalf("%v", got)
 	}
 }

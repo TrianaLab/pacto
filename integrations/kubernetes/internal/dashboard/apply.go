@@ -327,6 +327,14 @@ const (
 	trustedRootKey       = "trusted_root.json"
 )
 
+// The managed dashboard narrows agent identities on /mcp to the tools of the
+// agent-access grant in this file.
+const (
+	agentAccessEnvVar    = "PACTO_DASHBOARD_AGENT_ACCESS"
+	agentAccessMountPath = "/etc/pacto/agent-access"
+	agentAccessKey       = "values.yaml"
+)
+
 // deploymentAC returns a server-side apply configuration for the dashboard Deployment.
 func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 	env := []*corev1ac.EnvVarApplyConfiguration{
@@ -573,6 +581,19 @@ func configMapFiles(cfg Config) ([]*corev1ac.EnvVarApplyConfiguration, []*corev1
 		vols = append(vols, corev1ac.Volume().WithName("trusted-root").WithConfigMap(
 			corev1ac.ConfigMapVolumeSource().WithName(cfg.TrustedRootConfigMap).
 				WithItems(corev1ac.KeyToPath().WithKey(trustedRootKey).WithPath(trustedRootKey))))
+	}
+
+	if cfg.AgentAccessConfigMap != "" {
+		env = append(env, corev1ac.EnvVar().WithName(agentAccessEnvVar).WithValue(agentAccessMountPath+"/"+agentAccessKey))
+		mounts = append(mounts,
+			corev1ac.VolumeMount().WithName("agent-access").WithMountPath(agentAccessMountPath).WithReadOnly(true))
+		// Optional: before the first grant is applied there is no file, and
+		// no grant narrows a tool. The kubelet refreshes the file when a
+		// newer grant is applied, and /mcp reads it on every request.
+		vols = append(vols, corev1ac.Volume().WithName("agent-access").WithConfigMap(
+			corev1ac.ConfigMapVolumeSource().WithName(cfg.AgentAccessConfigMap).
+				WithItems(corev1ac.KeyToPath().WithKey(agentAccessKey).WithPath(agentAccessKey)).
+				WithOptional(true)))
 	}
 	return env, mounts, vols
 }

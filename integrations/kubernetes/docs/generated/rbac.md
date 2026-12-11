@@ -67,6 +67,8 @@ The teardown half of the managed components: `get` and `delete` on the fixed nam
 | `apps` | `deployments` | `delete`, `get` | `pacto-dashboard` |
 | `apps` | `deployments` | `delete`, `get` | `pacto-evidence` |
 | `apps` | `deployments` | `get` | `pacto-operator` |
+| `pacto.trianalab.io` | `pactos` | `create` | *not name-restricted* |
+| `pacto.trianalab.io` | `pactos` | `delete`, `get`, `patch` | `pacto-operator`, `pacto-dashboard`, `pacto-evidence` |
 | `rbac.authorization.k8s.io` | `roles`, `rolebindings` | `delete`, `get` | `pacto-node-agent` |
 
 ## Additionally granted when a managed component is enabled

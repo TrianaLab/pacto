@@ -9,10 +9,14 @@ See LICENSE file in the project root for full license text.
 // declaration into the operator's own config: the newest declaration in
 // <registry>/pacto-settings that verifies, written to the <deployment>-settings
 // ConfigMap, with the operator Deployment rolled when a key the settings
-// schema marks x-pacto-restart changed. A declaration that does not verify,
-// changes a sensitive key no person signed, or targets a release a GitOps
-// tool applies is never applied: the last good one stays and the ConfigMap
-// says why.
+// schema marks x-pacto-restart changed. A declaration that does not verify
+// or changes a sensitive key no person signed is never applied: the last
+// good one stays and the ConfigMap says why. A release a GitOps tool applies
+// takes its settings the same way (OCIOps): the declaration in OCI wins, and
+// the tool reads the chart keys from OCI, never from Git: Flux watches the
+// ConfigMap through a HelmRelease's valuesFrom, and Argo CD reads the values
+// the reconciler pushes to <registry>/pacto-settings-values, so a published
+// change reaches the release with no helm upgrade.
 package settings
 
 import (
@@ -38,6 +42,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -58,6 +63,12 @@ const (
 	// signed for: a declaration of a lower n is never applied after it, so
 	// deleting the newer tags rolls nothing back (sec-c p12 F1).
 	TagAnnotation = "pacto.trianalab.io/settings-tag"
+	// ValuesAnnotation names the declaration whose values were pushed to the
+	// values repository a GitOps tool reads.
+	ValuesAnnotation = "pacto.trianalab.io/settings-values"
+	// FluxWatchLabel makes Flux's helm-controller reconcile a HelmRelease
+	// whose valuesFrom names the ConfigMap as soon as it changes.
+	FluxWatchLabel = "reconcile.fluxcd.io/watch"
 	// FieldManager owns the ConfigMap.
 	FieldManager = "pacto-settings"
 	interval     = time.Minute
@@ -77,6 +88,9 @@ type Reconciler struct {
 	// Policy is the approver signers a declaration must verify under; nil
 	// verifies none.
 	Policy func(context.Context) (core.ClassPolicy, error)
+	// PushValues, when set, pushes an applied values document to the values
+	// repository a GitOps tool reads, and answers its digest.
+	PushValues func(context.Context, []byte) (string, error)
 	// Registry is the installation's registry, named in the command that
 	// adopts Pacto's own release; Level the write level the operator runs
 	// at (--profile), which a declared profile is reconciled against.
@@ -117,12 +131,13 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 		r.write(ctx, deploy, cm, r.proposal(deploy))
 		return nil
 	case digest == "" || digest == applied:
+		r.publish(ctx, deploy, cm)
 		return nil
 	}
 	var was map[string]any
 	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
 	values, tag, changed, why := r.open(ctx, bundle, was)
-	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]), gitopsOwned(deploy))
+	why = cmp.Or(why, older(tag, cm.Annotations[TagAnnotation]))
 	if why != "" {
 		r.write(ctx, deploy, cm, "refused "+digest+": "+why+keep)
 		return nil
@@ -130,9 +145,10 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	cm.Data = map[string]string{ValuesKey: string(doc)}
 	cm.Annotations = map[string]string{DigestAnnotation: digest, TagAnnotation: tag}
-	if !r.write(ctx, deploy, cm, "applied "+digest+r.levelPending(deploy, values)) {
+	if !r.write(ctx, deploy, cm, "applied "+digest+r.pending(deploy, values)) {
 		return nil
 	}
+	r.publish(ctx, deploy, cm)
 	if restart := block.Covered(block.RestartKeys(block.DocumentOf(block.KindSettings)), changed); len(restart) > 0 {
 		patch := fmt.Appendf(nil, `{"spec":{"template":{"metadata":{"annotations":{%q:%q}}}}}`, DigestAnnotation, digest)
 		if err := r.Writer.Patch(ctx, deploy, client.RawPatch(types.MergePatchType, patch)); err != nil {
@@ -216,14 +232,38 @@ const chartRef = "oci://ghcr.io/trianalab/charts/pacto-operator"
 // declaration is published: it adopts its own release only through a
 // person, since the values it reads are inferred and an inferred
 // declaration never clears the settings gate. A release a GitOps tool
-// applies is never taken over: its settings are code to commit there.
+// applies is adopted the same way.
 func (r *Reconciler) proposal(deploy *appsv1.Deployment) string {
-	if why := gitopsOwned(deploy); why != "" {
-		return "proposed: no settings declaration is published, and " + why + "; Pacto does not take the release over"
-	}
-	return "proposed: no settings declaration is published, so Pacto does not manage its own release yet. A person adopts the values " +
-		"it runs with by publishing them: pacto block publish settings --detected k8s:" + r.Namespace + "/" + r.Deployment +
+	return "proposed: no settings declaration is published, so Pacto does not manage its own release yet" + gitopsOwned(deploy) +
+		". A person adopts the values it runs with by publishing them: pacto block publish settings --detected k8s:" + r.Namespace + "/" + r.Deployment +
 		" --registry " + cmp.Or(r.Registry, "<registry>")
+}
+
+// publish pushes the applied values to the values repository once per
+// applied declaration and records which on the ConfigMap; a failed push is
+// logged and tried again on the next pass.
+func (r *Reconciler) publish(ctx context.Context, deploy *appsv1.Deployment, cm *corev1.ConfigMap) {
+	applied := cm.Annotations[DigestAnnotation]
+	if r.PushValues == nil || applied == "" || cm.Annotations[ValuesAnnotation] == applied {
+		return
+	}
+	if _, err := r.PushValues(ctx, []byte(cm.Data[ValuesKey])); err != nil {
+		logf.FromContext(ctx).WithName("settings").Error(err, "Pushing the applied settings values failed", "declaration", applied)
+		return
+	}
+	cm.Annotations[ValuesAnnotation] = applied
+	r.apply(ctx, deploy, cm, cm.Annotations[StateAnnotation])
+}
+
+// pending is, appended to an applied state, what the declaration still
+// needs from whoever applies Pacto's release: how a GitOps tool reads it,
+// else the write level a person raises or lowers with helm.
+func (r *Reconciler) pending(deploy *appsv1.Deployment, values map[string]any) string {
+	if m, ok := gitopsManager(deploy); ok {
+		return "; " + m.Product + " applies Pacto's release: " +
+			core.SettingsGitOpsPath(m.Product, r.Namespace, r.Deployment, oci.InstallationRepository(cmp.Or(r.Registry, "<registry>"), oci.SettingsValuesRepository))
+	}
+	return r.levelPending(deploy, values)
 }
 
 // levelPending is, appended to an applied state, the write level the
@@ -243,40 +283,52 @@ func (r *Reconciler) levelPending(deploy *appsv1.Deployment, values map[string]a
 		chartRef + " -n " + r.Namespace + " --reuse-values --set profile=" + want
 }
 
-// gitopsOwned is why a release Argo CD or Flux applies takes no settings
-// from Pacto, "" when neither does: the change is code to commit there.
+// gitopsOwned names, as a clause, the GitOps tool that applies Pacto's
+// release, "" when none does.
 func gitopsOwned(deploy *appsv1.Deployment) string {
-	o := workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: deploy.Namespace, Name: deploy.Name,
-		Labels: deploy.Labels, Annotations: deploy.Annotations}
-	switch m := workloadmanager.Detect(o); m.Name {
-	case workloadmanager.ArgoCD, workloadmanager.FluxHelmRelease, workloadmanager.FluxKustomization:
-		return string(refusal.SourceOwnedByParent) + ": " + m.Product + " applies Pacto's release: commit the change there"
+	if m, ok := gitopsManager(deploy); ok {
+		return "; " + m.Product + " applies Pacto's release"
 	}
 	return ""
 }
 
-// write applies cm's values and applied digest with state, owned by the
-// operator Deployment, and reports whether the ConfigMap says it. A failure
-// is logged.
+// gitopsManager is the GitOps tool that applies Pacto's release.
+func gitopsManager(deploy *appsv1.Deployment) (workloadmanager.Manager, bool) {
+	return workloadmanager.GitOps(workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: deploy.Namespace, Name: deploy.Name,
+		Labels: deploy.Labels, Annotations: deploy.Annotations})
+}
+
+// write applies cm's values, applied digest and pushed values with state,
+// owned by the operator Deployment and labelled for Flux to watch, and
+// reports whether the ConfigMap says it; cm then carries what it says. A
+// failure is logged.
 func (r *Reconciler) write(ctx context.Context, deploy *appsv1.Deployment, cm *corev1.ConfigMap, state string) bool {
-	if cm.Annotations[StateAnnotation] == state {
+	if cm.Annotations[StateAnnotation] == state && cm.Labels[FluxWatchLabel] == "Enabled" {
 		return true
 	}
+	return r.apply(ctx, deploy, cm, state)
+}
+
+// apply is write without the check that the ConfigMap already says it.
+func (r *Reconciler) apply(ctx context.Context, deploy *appsv1.Deployment, cm *corev1.ConfigMap, state string) bool {
 	ann := map[string]string{StateAnnotation: state}
-	for _, k := range []string{DigestAnnotation, TagAnnotation} {
+	for _, k := range []string{DigestAnnotation, TagAnnotation, ValuesAnnotation} {
 		if v := cm.Annotations[k]; v != "" {
 			ann[k] = v
 		}
 	}
 	owner := metav1ac.OwnerReference().WithAPIVersion("apps/v1").WithKind("Deployment").WithName(deploy.Name).WithUID(deploy.UID)
 	err := r.Writer.Apply(ctx, corev1ac.ConfigMap(r.configMap(), r.Namespace).
-		WithLabels(map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "settings", detect.ManagedByLabel: detect.ManagedBy}).
+		WithLabels(map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "settings", detect.ManagedByLabel: detect.ManagedBy,
+			FluxWatchLabel: "Enabled"}).
 		WithAnnotations(ann).WithOwnerReferences(owner).WithData(cm.Data),
 		client.FieldOwner(FieldManager), client.ForceOwnership)
 	if err != nil {
 		logf.FromContext(ctx).WithName("settings").Error(err, "Writing the settings failed", "configMap", r.configMap())
+		return false
 	}
-	return err == nil
+	cm.Annotations, cm.Labels = ann, map[string]string{FluxWatchLabel: "Enabled"}
+	return true
 }
 
 // Newest reads the newest settings-<n> declaration of repo: its bundle and
@@ -314,4 +366,35 @@ func FetchDeclaration(ctx context.Context, repo *remote.Repository, tag string) 
 		return nil, "", err
 	}
 	return bundle, desc.Digest.String(), nil
+}
+
+// AppliedList is the string list at the dotted key of the values this
+// reconciler last applied to <deployment>-settings, and whether that
+// declaration sets it: a key it leaves unset, a ConfigMap that cannot be
+// read and no deployment keep the flag the chart rendered.
+func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, key string) ([]string, bool) {
+	cm := &corev1.ConfigMap{}
+	if deployment == "" || r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: deployment + "-settings"}, cm) != nil {
+		return nil, false
+	}
+	var node any
+	if yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &node) != nil {
+		return nil, false
+	}
+	for k := range strings.SplitSeq(key, ".") {
+		m, _ := node.(map[string]any)
+		if node = m[k]; node == nil {
+			return nil, false
+		}
+	}
+	list, ok := node.([]any)
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		s, isString := v.(string)
+		if !isString {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, ok
 }

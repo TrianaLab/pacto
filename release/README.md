@@ -63,7 +63,7 @@ groups (a group releases together or not at all):
 | Group | Units | Coordinate kind |
 |-------|-------|-----------------|
 | **`core`** | `core`, `cli`, `dashboard-image`, `dashboard-contract-bundle`, `demo-bundles`, `demo-compose`, `external-catalog`, `starter-catalog` | Go module tag, GitHub Release binaries, OCI image, OCI contract bundle, OCI bundles, OCI demo artifact, signed OCI external catalog, signed OCI starter catalog pack and entries |
-| **`kubernetes`** | `k8s-module`, `operator-image`, `operator-chart`, `delivery-image`, `k8s-docs` | Go module tag, OCI images, Helm/OCI chart, versioned docs |
+| **`kubernetes`** | `k8s-module`, `operator-image`, `operator-chart`, `delivery-image`, `operator-contract-bundle`, `promoter-contract-bundle`, `evidence-contract-bundle`, `k8s-docs` | Go module tag, OCI images, Helm/OCI chart, versioned docs |
 
 ## The release transaction and source-SHA binding
 

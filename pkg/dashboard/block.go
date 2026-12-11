@@ -273,7 +273,8 @@ type BlockPlan struct {
 	Impact       []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, or those of an offering a brownfield adapter retires with the canonical offering they move to"`
 	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
 	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
-	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
+	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them"`
+	GitOpsPath   string            `json:"gitOpsPath,omitempty" doc:"For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration"`
 	Level        *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
@@ -461,10 +462,11 @@ func documentDetail(detail any, out *BlockPlan) {
 		Changed     []string          `json:"changed"`
 		NeedsPerson []string          `json:"needsPerson"`
 		OwnedBy     string            `json:"ownedBy"`
+		GitOpsPath  string            `json:"gitOpsPath"`
 		Level       *BlockLevelChange `json:"level"`
 	}
 	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
-		out.Changed, out.PersonKeys, out.OwnedBy, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.Level
+		out.Changed, out.PersonKeys, out.OwnedBy, out.GitOpsPath, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.GitOpsPath, d.Level
 	}
 }
 

@@ -8,6 +8,9 @@ See LICENSE file in the project root for full license text.
 package settings
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -132,8 +135,8 @@ func settingsOf(t *testing.T, c client.Client) (*corev1.ConfigMap, string) {
 // On a real API server: a person's declaration is applied to the settings
 // ConfigMap; a key the schema marks x-pacto-restart rolls the operator,
 // another key does not; an agent's sensitive change, a declaration no
-// approver signed, an unreadable registry and a release Argo CD applies
-// keep the last good declaration and say why.
+// approver signed and an unreadable registry keep the last good
+// declaration and say why; a release Argo CD applies takes it too.
 func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	c := apiServer(t)
 	ctx := t.Context()
@@ -185,6 +188,15 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 	_ = r.Sync(ctx) // the same state is not written again
 	keptB(t, r, c, "an unreadable registry", "unknown:")
 
+	gitopsApplies(t, r, c, n, s)
+}
+
+// gitopsApplies: a release Argo CD applies takes the declaration too
+// (OCIOps): the state names how the tool reads the chart keys, never a Git
+// commit.
+func gitopsApplies(t *testing.T, r *Reconciler, c client.Client, n *newest, s *sigstore) {
+	t.Helper()
+	ctx := t.Context()
 	d := &appsv1.Deployment{}
 	_ = c.Get(ctx, client.ObjectKey{Namespace: "default", Name: "pacto-operator"}, d)
 	d.Annotations = map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:default/pacto-operator"}
@@ -192,7 +204,11 @@ func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n", Tag: "settings-3"}), "sha256:d")
-	keptB(t, r, c, "a release Argo CD applies", "SourceOwnedByParent")
+	_ = r.Sync(ctx)
+	if cm, _ := settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:d" || cm.Data[ValuesKey] != "replicaCount: 4\n" ||
+		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:d; Argo CD applies Pacto's release: the Application reads the chart values from a second source {repoURL: oci://<registry>/pacto-settings-values") {
+		t.Fatalf("a release Argo CD applies: %v %v", cm.Annotations, cm.Data)
+	}
 }
 
 // keptB syncs r and checks declaration sha256:b stays applied and rolled,
@@ -337,8 +353,8 @@ func TestStartSyncsUntilStopped(t *testing.T) {
 
 // TestSettingsReconcilerProposesAdoptingItsOwnRelease: on first start, with
 // no declaration published, the operator publishes nothing and says how a
-// person adopts the values its release runs with; a release Argo CD
-// applies is never taken over; once a declaration was applied, a registry
+// person adopts the values its release runs with, a release Argo CD
+// applies included; once a declaration was applied, a registry
 // that answers none changes nothing.
 func TestSettingsReconcilerProposesAdoptingItsOwnRelease(t *testing.T) {
 	ctx := t.Context()
@@ -358,8 +374,8 @@ func TestSettingsReconcilerProposesAdoptingItsOwnRelease(t *testing.T) {
 	c = fake.NewClientBuilder().WithObjects(argo).Build()
 	r.Reader, r.Writer = c, c
 	_ = r.Sync(ctx)
-	if cm, _ = settingsOf(t, c); !strings.Contains(cm.Annotations[StateAnnotation], "SourceOwnedByParent") ||
-		!strings.HasSuffix(cm.Annotations[StateAnnotation], "Pacto does not take the release over") {
+	if cm, _ = settingsOf(t, c); !strings.Contains(cm.Annotations[StateAnnotation], "; Argo CD applies Pacto's release. A person adopts") ||
+		!strings.HasSuffix(cm.Annotations[StateAnnotation], "pacto block publish settings --detected k8s:default/pacto-operator --registry zot.acme/pacto") {
 		t.Fatalf("argo: %v", cm.Annotations)
 	}
 
@@ -437,4 +453,94 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 
 func indent(s string) string {
 	return "  " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n  ") + "\n"
+}
+
+// TestAppliedList: a list the applied declaration sets is read from the
+// settings ConfigMap; an unset key, a key that holds no string list, no
+// ConfigMap and no deployment keep the chart's flag.
+func TestAppliedList(t *testing.T) {
+	ctx := t.Context()
+	c := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator-settings", Namespace: "default"},
+		Data: map[string]string{ValuesKey: "dashboard:\n  badges: [team:billing, service:reports]\n  index: auto\n  none: []\n  mixed: [a, 1]\n"}}).Build()
+	if got, ok := AppliedList(ctx, c, "default", "pacto-operator", "dashboard.badges"); !ok || len(got) != 2 || got[1] != "service:reports" {
+		t.Fatalf("%v %v", got, ok)
+	}
+	if got, ok := AppliedList(ctx, c, "default", "pacto-operator", "dashboard.none"); !ok || len(got) != 0 {
+		t.Fatalf("an empty list opts everyone out: %v %v", got, ok)
+	}
+	for _, tc := range []struct{ deployment, key string }{{"pacto-operator", "dashboard.stats"}, {"pacto-operator", "dashboard.index"},
+		{"pacto-operator", "dashboard.mixed"}, {"other", "dashboard.badges"}, {"", "dashboard.badges"}} {
+		if got, ok := AppliedList(ctx, c, "default", tc.deployment, tc.key); ok {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}
+
+// TestSettingsReachAFluxReleaseFromOCI: on a release Flux applies, the
+// applied ConfigMap is labelled for helm-controller to watch, the state
+// names the valuesFrom wiring, and the applied values are pushed to the
+// values repository once per declaration, again after a failed push.
+func TestSettingsReachAFluxReleaseFromOCI(t *testing.T) {
+	c := apiServer(t)
+	ctx := t.Context()
+	d := operator()
+	d.Labels = map[string]string{"helm.toolkit.fluxcd.io/name": "pacto", "helm.toolkit.fluxcd.io/namespace": "default"}
+	if err := c.Create(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	s := newSigstore(t)
+	n := &newest{}
+	var pushed []string
+	fail := true
+	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: n.read, Registry: "reg.example/acme",
+		Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil },
+		PushValues: func(_ context.Context, values []byte) (string, error) {
+			pushed = append(pushed, string(values))
+			if fail {
+				fail = false
+				return "", errors.New("registry down")
+			}
+			return "sha256:v", nil
+		}}
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n", Tag: "settings-1"}), "sha256:a")
+	_ = r.Sync(ctx)
+	cm, _ := settingsOf(t, c)
+	if cm.Labels[FluxWatchLabel] != "Enabled" || cm.Annotations[ValuesAnnotation] != "" ||
+		!strings.HasPrefix(cm.Annotations[StateAnnotation], "applied sha256:a; Flux applies Pacto's release: a Flux HelmRelease reads the chart keys from spec.valuesFrom") ||
+		!strings.Contains(cm.Annotations[StateAnnotation], "Flux watches") {
+		t.Fatalf("first pass: %v %v", cm.Labels, cm.Annotations)
+	}
+	_ = r.Sync(ctx) // the failed push is tried again
+	_ = r.Sync(ctx) // and not a third time once it landed
+	if cm, _ = settingsOf(t, c); cm.Annotations[ValuesAnnotation] != "sha256:a" || len(pushed) != 2 || pushed[1] != "replicaCount: 2\n" {
+		t.Fatalf("values pushed %q, annotations %v", pushed, cm.Annotations)
+	}
+}
+
+// TestPushValuesTagsTheValuesArtifact: the values land as one gzipped tar
+// holding values.yaml, tagged values; the same values build the same
+// digest.
+func TestPushValuesTagsTheValuesArtifact(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsValuesRepository), ocireferrer.Options{})
+	digest, err := PushValues(repo)(t.Context(), []byte("replicaCount: 2\n"))
+	if err != nil || digest != ValuesArtifact([]byte("replicaCount: 2\n")).ManifestDesc.Digest.String() {
+		t.Fatalf("push: %s %v", digest, err)
+	}
+	desc, err := repo.Resolve(t.Context(), core.SettingsValuesTag)
+	if err != nil || desc.Digest.String() != digest {
+		t.Fatalf("the values tag names %v (%v)", desc.Digest, err)
+	}
+	art := ValuesArtifact([]byte("replicaCount: 2\n"))
+	gz, err := gzip.NewReader(bytes.NewReader(art.Payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	h, err := tr.Next()
+	body, _ := io.ReadAll(tr)
+	if err != nil || h.Name != ValuesKey || string(body) != "replicaCount: 2\n" || art.PayloadDesc.MediaType != ValuesLayerMediaType {
+		t.Fatalf("layer: %v %q %v", h, body, err)
+	}
 }

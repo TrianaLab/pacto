@@ -84,6 +84,24 @@
           "unit": "delivery-image"
         },
         {
+          "coordinate": "ghcr.io/trianalab/pacto/operator-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "operator-contract-bundle"
+        },
+        {
+          "coordinate": "ghcr.io/trianalab/pacto/promoter-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "promoter-contract-bundle"
+        },
+        {
+          "coordinate": "ghcr.io/trianalab/pacto/evidence-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "evidence-contract-bundle"
+        },
+        {
           "kind": "docs",
           "unit": "k8s-docs",
           "version": "6.6.0"
@@ -117,6 +135,7 @@
     "kubernetes:operator-image",
     "kubernetes:operator-chart",
     "kubernetes:delivery-image",
+    "kubernetes:contract-bundles",
     "kubernetes:docs"
   ],
   "schema": "pacto-release-plan/v1"

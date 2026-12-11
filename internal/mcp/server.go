@@ -208,10 +208,14 @@ func refusedWith(r *refusal.Refusal, key string, v, before any) (*mcpsdk.CallToo
 
 // hasRefusal reports whether a result's structured content carries a
 // refusal, as refusalResult builds it.
-// serveRemote serves every refusal of an HTTP server (servedRefusals).
-func serveRemote(server *mcpsdk.Server, transport string) {
+// serveRemote serves every refusal of an HTTP server (servedRefusals) and,
+// inside that, narrows a governed caller to the tools its grant lists.
+func serveRemote(server *mcpsdk.Server, transport string, grant ToolGrant) {
 	if transport == "http" {
 		server.AddReceivingMiddleware(servedRefusals)
+	}
+	if grant != nil {
+		server.AddReceivingMiddleware(grantedTools(grant))
 	}
 }
 

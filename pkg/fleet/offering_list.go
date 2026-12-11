@@ -393,3 +393,16 @@ func (t *PhaseTally) plus(o PhaseTally) {
 	t.Unknown += o.Unknown
 	t.ReadyUnsigned += o.ReadyUnsigned
 }
+
+// ImportedFrom is every service of the snapshot whose newest readable
+// revision was imported from catalog (its import record names it), sorted.
+func (q *Query) ImportedFrom(catalog string) []ServiceKey {
+	var out []ServiceKey
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		r := newestReadable(q.revisionsOf(q.snap.Services[k]))
+		if r != nil && r.Provenance != nil && r.Provenance.Import != nil && r.Provenance.Import.Catalog == catalog {
+			out = append(out, k)
+		}
+	}
+	return out
+}

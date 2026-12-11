@@ -203,8 +203,8 @@ func (s *Service) upgradeSides(ctx context.Context, snap *fleet.FleetSnapshot, s
 	if err != nil {
 		return nil, nil, nil, false
 	}
-	b, errB := skeletonFiles(base.FS, skeleton)
-	t, errT := skeletonFiles(theirs, skeleton)
+	b, errB := s.skeletonFiles(ctx, base.FS, skeleton, nil, false)
+	t, errT := s.skeletonFiles(ctx, theirs, skeleton, nil, false)
 	return b, t, copiedFiles(mine.FS), errB == nil && errT == nil
 }
 

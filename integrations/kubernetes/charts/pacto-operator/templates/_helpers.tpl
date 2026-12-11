@@ -202,6 +202,9 @@ Controller arguments derived from values
 {{- with .Values.registry }}
 - --registry={{ . }}
 {{- end }}
+{{- with .Values.selfContracts }}
+- --self-contracts={{ . }}
+{{- end }}
 {{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
 - --installation-key-algorithm={{ . }}
 {{- end }}{{ end }}
@@ -272,8 +275,10 @@ Controller arguments derived from values
 {{- with (dig "environments" list $allow) }}
 - --member-allow-environments={{ join "," . }}
 {{- end }}
-- --delivery-policy-configmap={{ include "pacto-operator.delivery.namespace" . }}/pacto-delivery-identities
 - --recorded-ttl={{ .Values.delivery.recorder.operationTTL }}
+{{- end }}
+{{- with include "pacto-operator.approverPolicy" . }}
+- --delivery-policy-configmap={{ . }}
 {{- end }}
 {{- if include "pacto-operator.delivery.pinSigner" . }}
 - --recorder-trust-file=/etc/pacto/member-recorder/pin-signer.yaml
@@ -1672,6 +1677,20 @@ release whose values predate delivery.remote takes them too.
 */}}
 {{- define "pacto-operator.memberRequests" -}}
 {{- if and (include "pacto-operator.deliveryEnabled" .) .Values.registry (ne (toString (dig "enabled" "auto" (.Values.delivery.remote | default dict))) "false") }}true{{ end }}
+{{- end }}
+
+{{/*
+namespace/name of the ConfigMap whose approver signers (policy.json) verify
+a published settings declaration, agent-access grant, adoption step or
+member request, wherever a registry is set: with delivery on, delivery's
+identity policy (member-intake-rbac.yaml grants its read); with delivery
+off, <fullname>-approver-signers (approver-signers.yaml), built from
+delivery.identities.signers alone.
+*/}}
+{{- define "pacto-operator.approverPolicy" -}}
+{{- if include "pacto-operator.memberStreams" . }}{{ include "pacto-operator.delivery.namespace" . }}/pacto-delivery-identities
+{{- else if .Values.registry }}{{ .Release.Namespace }}/{{ include "pacto-operator.fullname" . }}-approver-signers
+{{- end }}
 {{- end }}
 
 {{/*

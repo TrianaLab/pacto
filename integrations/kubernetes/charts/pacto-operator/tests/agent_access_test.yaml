@@ -1,0 +1,50 @@
+# The agent-access block: with a registry the operator binds the agent
+# identities the signed grant names to the read-only ClusterRole
+# <fullname>-agent-read, holding bind on that one role only, and an admission
+# policy refuses every other writer of a labelled binding. Profile observe and
+# no registry render nothing.
+suite: agent access
+templates:
+  - templates/agent-access.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: TestAgentAccessOffWithoutRegistry
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAgentAccessOffUnderObserve
+    set:
+      registry: ghcr.io/acme
+      profile: observe
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAgentAccessRolesBindingAndPolicy
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - hasDocuments:
+          count: 5
+      - equal:
+          path: rules[0].verbs
+          value: [get, list, watch]
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: pacto-operator-agent-read
+        documentIndex: 0
+      - contains:
+          path: rules
+          content: {apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], verbs: [bind], resourceNames: [pacto-operator-agent-read]}
+        documentIndex: 1
+      - equal:
+          path: spec.validations[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator'"
+        documentIndex: 3

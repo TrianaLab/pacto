@@ -1,0 +1,10 @@
+{
+  "name": "@pacto/evidence-contract-bundle",
+  "version": "6.6.0",
+  "private": true,
+  "pacto": {
+    "releaseUnit": "evidence-contract-bundle",
+    "kind": "oci-image",
+    "coordinate": "ghcr.io/trianalab/pacto/evidence-contract"
+  }
+}

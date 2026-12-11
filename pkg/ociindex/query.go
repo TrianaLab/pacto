@@ -200,3 +200,22 @@ func decodeCursor(s string) (*cursor, error) {
 	}
 	return &c, nil
 }
+
+// Tags is the tag names the repository path (registry/repository) holds,
+// sorted, read from the index (every tag, inside the window or not), with
+// how far they can be trusted: a repository never synced, whose last sync
+// failed or with subjects pending reads as Unknown. The operator reads the
+// revisions of a contract through it instead of listing the repository on
+// every reconcile.
+func (ix *Index) Tags(path string) ([]string, Coverage) {
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
+	host, repository, _ := strings.Cut(path, "/")
+	var tags []string
+	c := ix.each(Query{Registry: host, Repository: repository}, func(p string, r *repo) {
+		if p == path {
+			tags = slices.Sorted(maps.Keys(r.tags))
+		}
+	})
+	return tags, c
+}

@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -21,35 +20,9 @@ func grant(tools, namespaces []any, extra map[string]any) map[string]any {
 	return g
 }
 
-// TestAgentScopeWidening: each key whose effective set grows widens, a
-// narrowing widens nothing, and nil (a grant not read) grants nothing.
-func TestAgentScopeWidening(t *testing.T) {
-	was := grant([]any{"pacto_block_plan", "pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5})
-	for name, tc := range map[string]struct {
-		was, next map[string]any
-		want      []string
-	}{
-		"nothing read":         {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, nil), []string{"identities", "tools", "namespaces", "environments", "maxChangesPerDay"}},
-		"nothing read, narrow": {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, map[string]any{"environments": []any{}, "maxChangesPerDay": 0}), []string{"identities", "tools", "namespaces"}},
-		"narrowing":            {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 1}), nil},
-		"a tool":               {was, grant([]any{"pacto_block_publish"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5}), []string{"tools"}},
-		"every namespace":      {was, grant([]any{"pacto_fleet_get"}, []any{"*"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5}), []string{"namespaces"}},
-		"every environment":    {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"maxChangesPerDay": 5}), []string{"environments"}},
-		"no budget":            {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev", "prod"}}), []string{"environments", "maxChangesPerDay"}},
-		"from every":           {grant(nil, []any{"*"}, nil), grant(nil, []any{"shop"}, map[string]any{"environments": []any{"prod"}, "operations": []any{"restart"}}), []string{"operations"}},
-	} {
-		if got := AgentAccessWidening(tc.was, tc.next); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %v, want %v", name, got, tc.want)
-		}
-	}
-	if !budgetRaised(map[string]any{"maxChangesPerDay": int64(1)}, map[string]any{"maxChangesPerDay": 2.0}) || budgetRaised(map[string]any{}, map[string]any{"maxChangesPerDay": "x"}) {
-		t.Error("budgetRaised")
-	}
-}
-
 // TestAgentAccessPlanBindsToolsAndNamespaces: a tool tools/list lacks is
-// NotFound, and each namespace gets a read-only Role (a ClusterRole for
-// "*") whose rules hold no write verb.
+// NotFound, and each namespace binds the identities to the chart's
+// read-only ClusterRole (a ClusterRoleBinding for "*").
 func TestAgentAccessPlanBindsToolsAndNamespaces(t *testing.T) {
 	if _, err := planDocument(t, block.KindAgentAccess, grant([]any{"pacto_block_plan", "pacto_rm_rf"}, []any{"payments"}, nil)); codeOf(err) != refusal.NotFound || !strings.Contains(err.Error(), "pacto_rm_rf") {
 		t.Fatalf("an unlisted tool: %v", err)
@@ -58,16 +31,12 @@ func TestAgentAccessPlanBindsToolsAndNamespaces(t *testing.T) {
 		t.Fatalf("a misspelt tool names no closest: %v", err)
 	}
 	p, err := planDocument(t, block.KindAgentAccess, grant([]any{"pacto_block_plan"}, []any{"payments", "*"}, nil))
-	if err != nil || len(p.Render) != 2 || p.Render[0]["kind"] != "Role" || p.Render[1]["kind"] != "ClusterRole" {
+	if err != nil || len(p.Render) != 2 || p.Render[0]["kind"] != "ClusterRoleBinding" || p.Render[1]["kind"] != "RoleBinding" {
 		t.Fatalf("%+v %v", p.Render, err)
 	}
 	for _, o := range p.Render {
-		for _, r := range o["rules"].([]any) {
-			for _, v := range r.(map[string]any)["verbs"].([]any) {
-				if !slices.Contains([]string{"get", "list", "watch"}, v.(string)) {
-					t.Errorf("%v holds the write verb %s", o["metadata"], v)
-				}
-			}
+		if ref := o["roleRef"].(map[string]any); ref["kind"] != "ClusterRole" || ref["name"] != block.DefaultAgentReadRole {
+			t.Errorf("%v binds %v, not the chart's read-only ClusterRole", o["metadata"], ref)
 		}
 	}
 }

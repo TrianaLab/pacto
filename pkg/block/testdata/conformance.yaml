@@ -477,13 +477,35 @@ rows:
   - name: catalog in use
     kinds: [catalog]
     fixture: ""
-    input: "deleting a shared catalog another installation federates"
+    input: "deleting a catalog the installation imported while a block imported from it is in use, or while what uses it could not be read"
+    form: n/a
+    mcp: CatalogInUse
+    check: n/a
+    plan: CatalogInUse
+    publish: CatalogInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: agent access binding written by hand
+    kinds: [agent-access]
+    fixture: ""
+    input: "a person creates, changes or deletes a RoleBinding or ClusterRoleBinding labelled pacto.trianalab.io/block: agent-access instead of publishing the agent-access block"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S14"
-    publish: "pending: 515-S14"
-    admission: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
+  - name: adoption annotation written by hand
+    kinds: [adoption]
+    fixture: ""
+    input: "a person, or a GitOps tool applying Git, adds, changes or removes pacto.trianalab.io/gate or pacto.trianalab.io/delivery on an Application, Kustomization or HelmRelease instead of publishing the adoption step"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
     after_apply: n/a
     kind: n/a
   - name: composites unchecked

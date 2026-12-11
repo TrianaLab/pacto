@@ -134,9 +134,10 @@ func Kinds() []KindSpec {
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess,
 			Purpose:  "the tools, namespaces, environments and operations an agent identity may use",
-			Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use",
-				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
+			Document: agentAccessDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaToolList,
+			Schema: embedded(agentAccessDocument), AuditPredicate: predicate.Settings,
+			Writes: []GVK{{"rbac.authorization.k8s.io", "v1", "RoleBinding"}, {"rbac.authorization.k8s.io", "v1", "ClusterRoleBinding"}},
+			NA:     installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindSettings,
 			Purpose:  "the installation's own settings, the values its Pacto release runs with",
 			Starts:   []string{"revision", "adopt-live"},
@@ -145,12 +146,11 @@ func Kinds() []KindSpec {
 			AuditPredicate: predicate.Settings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindAdoption,
 			Purpose:  "an object Flux or Argo CD applies, handed over to Pacto one step at a time",
-			Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
+			Document: adoptionDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaContract, AuditPredicate: predicate.Settings,
+			Writes: []GVK{{"argoproj.io", "v1alpha1", "Application"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"}, {"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}},
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
-				"InUse":  "a person removes the annotation in Git; nothing uses an adoption plan",
-				"Writes": "a plan writes nothing; the operator switches the source through the adopt operation", "RBAC": grantsNothing,
-				"AuditPredicate": "nothing is published: a person commits the declaration"}},
+				"InUse": "a revert is a published step back (--step revert); nothing uses an adoption declaration", "RBAC": grantsNothing}},
 		{Kind: KindSource,
 			Purpose:  "a data source the installation reads, such as an applier (Flux, Argo CD), costs or a child installation",
 			Document: sourceDocument(), Adapter: "operator", Person: plannerDecides, SchemaSource: SchemaConnector,
@@ -174,7 +174,7 @@ func Kinds() []KindSpec {
 			InUse: usesOf(KindClusterMember), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ClusterJoin,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
-		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
+		catalogKind(),
 		{Kind: KindPlacement,
 			Purpose:  "where an environment runs: a cluster member, a namespace on one, or an environment offering",
 			Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
@@ -261,9 +261,15 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 	`"namespace":{"type":"string","maxLength":63},` +
 	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
 
-// pending is a row a later story fills.
-func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
-	return KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
+// catalogKind is a catalog the installation imports, declared whole: its
+// name, OCI reference and the identity and issuer its signature carries. It
+// is read beside the trust list's (listCatalogs); removing it is refused
+// while a block imported from it is in use (CatalogInUse).
+func catalogKind() KindSpec {
+	return KindSpec{Kind: KindCatalog, Purpose: "a signed catalog the installation imports blocks from",
+		Document: catalogDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
+		Schema: embedded(catalogDocument), InUse: usesOf(KindCatalog), InUseCode: refusal.CatalogInUse, AuditPredicate: predicate.Settings,
+		NA: installationNA("", "a catalog is a list the kernel reads; it writes no object")}
 }
 
 // contractSchema is the contract schema at the pactoVersion t names (the
