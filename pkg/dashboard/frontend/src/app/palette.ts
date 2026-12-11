@@ -19,7 +19,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Import an interface', '#/build/new?goal=interface&step=1', 'add interface canonical'), A('Import an adapter', '#/build/new?goal=adapter&step=1', 'add adapter implementation'),
   A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/new?goal=catalog&step=1', 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings/-/create?step=0', 'use offering claim request infrastructure database', 1),
-  A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
+  A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check impact', '#/changes', 'check a change who would a change break? impact compare revisions'),
   A('Go to the change feed', '#/feed'), A('Go to Needs you', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // createMenu() and menuOpen()/menuClose(): one Create button whose menu is an overlay anchored under it
-  // (fixed, so it shifts no layout), one item per create goal plus Change settings. The keyboard:
+  // createMenu() and menuOpen()/menuClose(): one Create button whose menu is an overlay anchored under it, or above it
+  // when there is more room above (fixed, so it shifts no layout; it scrolls inside when it is taller than the room), one item per create goal plus Change settings. The keyboard:
   // the first item takes focus, arrows and Home/End move, Escape closes and returns focus, Tab and a hash change close.
   import { tick } from 'svelte';
   import { CF_GOALS, cfGoalHref } from '../../data/api/arrives.ts';
@@ -25,4 +25,4 @@
 
 <svelte:window onclick={(e) => { if (at && !(e.target as Element).closest?.('.menu-pop') && !btn?.contains(e.target as Node)) close(); }} onkeydowncapture={key} onhashchange={() => close()} onscrollcapture={() => { if (at && btn) at = btn.getBoundingClientRect(); }} />
 <button type="button" class="btn{primary ? ' primary' : ''} create-btn" aria-haspopup="menu" aria-expanded={!!at} data-createm="1" bind:this={btn} onclick={() => (at ? close() : void open())}><span>Create</span><span class="chev" aria-hidden="true">▾</span></button>
-{#if at}{@const w = Math.min(352, vw() - 16)}<div class="menu-pop create-l" role="menu" aria-label="Create" bind:this={pop} style:position="fixed" style:top="{at.bottom + 4}px" style:left="{Math.max(8, Math.min(at.right - w, vw() - 8 - w))}px" style:inline-size="{w}px">{#each CF_GOALS as [k, l, w2] (k)}<a class="create-i" role="menuitem" tabindex="-1" href={cfGoalHref(k)} onclick={() => close()}><b>{l}</b> <span class="more">{w2}</span></a>{/each}<div class="create-sep" role="separator"></div><a class="create-i" role="menuitem" tabindex="-1" href="#/settings" onclick={() => close()}><b>Change settings</b> <span class="more">how this installation behaves</span></a></div>{/if}
+{#if at}{@const w = Math.min(352, vw() - 16)}{@const vh = document.documentElement.clientHeight}{@const up = vh - at.bottom < at.top}<div class="menu-pop create-l" role="menu" aria-label="Create" bind:this={pop} style:position="fixed" style:top={up ? null : `${at.bottom + 4}px`} style:bottom={up ? `${vh - at.top + 4}px` : null} style:max-block-size="{Math.max(160, (up ? at.top : vh - at.bottom) - 12)}px" style:overflow-y="auto" style:left="{Math.max(8, Math.min(at.right - w, vw() - 8 - w))}px" style:inline-size="{w}px">{#each CF_GOALS as [k, l, w2] (k)}<a class="create-i" role="menuitem" tabindex="-1" href={cfGoalHref(k)} onclick={() => close()}><b>{l}</b> <span class="more">{w2}</span></a>{/each}<div class="create-sep" role="separator"></div><a class="create-i" role="menuitem" tabindex="-1" href="#/settings" onclick={() => close()}><b>Change settings</b> <span class="more">how this installation behaves</span></a></div>{/if}

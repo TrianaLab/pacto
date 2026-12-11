@@ -38,8 +38,8 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
-  ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported by digest', 'interface'],
-  ['adapter', 'Add an adapter', 'how this platform implements an interface, imported by digest', 'adapter'],
+  ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported exactly as published', 'interface'],
+  ['adapter', 'Add an adapter', 'how this platform implements an interface, imported exactly as published', 'adapter'],
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
