@@ -254,12 +254,13 @@ test.describe('UC-CHECK-CHANGE', () => {
     const r = await api(page, 'POST', '/api/fleet/impact', { serviceKey: 'service:payments-service' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeLessThan(500);
   });
-  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and Check a change opens from Home', async ({ page }) => {
+  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and Check impact opens from Home', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'POST', '/api/fleet/impact', { fromRevisionKey: 'rev:no-such', toRevisionKey: 'rev:no-such-2' });
     expect(r.status >= 400 || /not found|unknown|refus/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200)).toBe(true);
     await btn(page, 'Check impact').click();
-    await expect(dialog(page).or(view(page)).first()).toContainText(/change/i);
+    await expect(title(page)).toHaveText('Check impact');
+    await expect(view(page)).toContainText('see who it would break');
   });
 });
 

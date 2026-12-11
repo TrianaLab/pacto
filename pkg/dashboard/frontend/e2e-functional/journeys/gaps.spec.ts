@@ -436,7 +436,8 @@ test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] happy: publishing an agent access through its block flow makes the page read again', async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __refresh: number; __reads: number }; w.__refresh = 0; w.__reads = 0;
-      addEventListener('pacto:refresh', () => { w.__refresh++; });
+      // the demo engine asks for a read of its own as its promoter moves (boot.js relays it): only the page's own count
+      addEventListener('pacto:refresh', () => { if (!/boot\.js/.test(new Error().stack ?? '')) w.__refresh++; });
       // the demo serves the API inside the tab: count the reads its engine serves after the refresh
       let real: ((...a: unknown[]) => unknown) | undefined;
       Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (w.__refresh && m === 'GET' && /^\/api\//.test(p)) w.__reads++; return real!(m, p, ...r); }), set: (f) => { real = f; } });
