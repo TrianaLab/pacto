@@ -1,6 +1,6 @@
 // The change flow's words (#600 M16 phase 5): edit, plan, Review and publish, result. One verb per outcome, the change
 // as before and after, and what the result says, so every page that changes something says it the same way.
-import type { BlockPlan, BlockPublished } from '../../lib/api.ts';
+import { api, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
 import { parseYaml } from '../yaml.ts';
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
@@ -29,10 +29,18 @@ export function verbOf(o: { request?: boolean; review?: boolean; plan?: Pick<Blo
 }
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
-export type Result = { state: 'Published' | 'Waiting for a signature'; text: string; ref: string };
+export type Result = { state: 'Published' | 'Needs a second signature'; text: string; ref: string };
 export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
   const rev = p.ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
   return p.draft
-    ? { state: 'Waiting for a signature', text: `Saved as a draft: a second person signs it before it changes anything.`, ref: rev }
+    ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev }
     : { state: 'Published', text: `Published ${rev}.`, ref: rev };
+}
+
+// publishedOf reads the declarations the block publishes now: '' for a block not published yet or a read that failed.
+export async function publishedOf(kind: string, name: string, a: Pick<typeof api, 'blockList' | 'blockGet'> = api): Promise<string> {
+  const l = await Promise.resolve().then(() => a.blockList({ kind, q: name, pageSize: 50 })).catch(() => null);
+  const b = l?.blocks?.find((x) => x.name === name);
+  if (!b) return '';
+  return (await Promise.resolve().then(() => a.blockGet({ ref: b.ref, detail: 'code' })).catch(() => null))?.declarations ?? '';
 }

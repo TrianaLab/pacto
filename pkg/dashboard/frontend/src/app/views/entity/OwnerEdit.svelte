@@ -9,7 +9,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural } from '../../kit/kit.ts';
-  import { createBlockFlow, publishedSaid } from '../../data/blockFlow.svelte.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
@@ -40,24 +41,32 @@
     t = owner; dri = ''; s = summary ?? ''; cs = (contacts ?? []).map((c) => ({ ...c })); flow.reset();
     openDialog({ kind: 'custom', label: `${W.changeOwner} of ${name}`, body: dlg });
   }
-  const stepAt = () => (flow.published.length ? 3 : flow.plan ? 2 : 0);
+  // the change in plain sentences, each one taken out of the draft on its own (the field goes back to what is published)
+  const sentences = $derived.by((): Sentence[] => {
+    const out: Sentence[] = [];
+    if ('service.summary' in edit) out.push({ text: s.trim() ? `Summary: ${s.trim()}` : 'Remove the summary', remove: () => (s = summary ?? '') });
+    if ('service.owner.team' in edit) out.push({ text: `Owner: team ${owner || 'none'} → team ${t.trim()}`, remove: () => (t = owner) });
+    if ('service.owner.dri' in edit) out.push({ text: `Directly responsible person: ${dri.trim()}`, remove: () => (dri = '') });
+    if ('service.owner.contacts' in edit) out.push({ text: `Contact routes: ${plural(clean(contacts ?? []).length, 'route')} → ${plural(clean(cs).length, 'route')}`, remove: () => (cs = (contacts ?? []).map((c) => ({ ...c }))) });
+    return out;
+  });
+  const home = $derived(kind === 'service' ? `#/services/${encodeURIComponent(name)}` : `#/${kind === 'golden-path' ? 'golden-paths' : kind + 's'}/${encodeURIComponent(name)}`);
   const spec = $derived(promptOf({ kind: what, name, goal: `Change the owner and contact routes of the ${what} ${name}`, person: true, personAct: `publish the new owner of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the next version with pacto_block_plan (service.owner.* and service.summary edit paths).', 'Read its refusals and who it reaches.', 'Stop before publishing: a person publishes it from the dashboard or with pacto block publish.'] }));
 </script>
 
-{#snippet dlg()}{@const r = flow.errs[0]}{@const p = flow.plan}
-  <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
+{#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
     <label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
   {#if listed}<ul class="rows" aria-label="Contact routes">{#each cs as c, i (i)}<li><select data-owc="type:{i}" aria-label="Contact {i + 1} kind" bind:value={c.type} onchange={changed}>{#each TYPES as x (x)}<option value={x}>{x}</option>{/each}</select><input data-owc="value:{i}" aria-label="Contact {i + 1} value" bind:value={c.value} oninput={changed} autocomplete="off" spellcheck="false"><select data-owc="purpose:{i}" aria-label="Contact {i + 1} purpose" bind:value={c.purpose} onchange={changed}>{#each PURPOSES as x (x)}<option value={x}>{x || 'any purpose'}</option>{/each}</select><button type="button" class="btn sm" data-owrm={i} aria-label="Remove contact {i + 1}" onclick={() => { cs.splice(i, 1); changed(); }}>Remove</button></li>{/each}</ul>
     <button type="button" class="btn sm" data-owadd="1" onclick={() => { cs.push({ type: 'chat', value: '', purpose: '' }); changed(); }}>+ Add a contact route</button>{/if}
-  {#if r}<div class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}</div>
-  {:else if flow.published.length}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {publishedSaid(flow.published[0])}</p>
-  {:else if p}<p class="more" role="status">Pacto planned it with no refusal{p.needsPerson?.length ? `; a person clears ${p.needsPerson.join(', ')}` : ''}.{p.impact?.length ? ` It reaches ${plural(p.impact.length, 'consumer')}.` : ''} Publishing writes it as you.</p>
-    <details class="md" open><summary>The next version</summary><pre class="code">{p.declarations}</pre></details>{/if}
-  <p class="more mono">{cli}</p>
-  <div class="actions">{#if flow.ready}<button type="button" class="btn primary" data-owpub="1" onclick={() => flow.publish()}>Publish</button>{:else if !flow.published.length}<button type="button" class="btn primary" data-owplan="1" disabled={flow.busy || !Object.keys(edit).length} onclick={() => flow.preview()}>{Object.keys(edit).length ? 'Plan the change' : 'No change yet'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+{/snippet}
+{#snippet dlg()}
+  <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
+  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} />
+  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
+  <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>

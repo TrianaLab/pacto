@@ -21,16 +21,19 @@ it('reassigns the owner and changes its contact routes as a plan of the next ver
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
-  expect(q<HTMLButtonElement>('[data-owplan]').disabled).toBe(true);
+  expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(true);
   set(q<HTMLInputElement>('[data-owf="team"]'), 'billing');
   q<HTMLButtonElement>('[data-owadd]').click(); flushSync();
   set(q<HTMLInputElement>('[data-owc="value:1"]'), '#billing');
   set(q<HTMLSelectElement>('[data-owc="purpose:1"]'), 'oncall');
-  q<HTMLButtonElement>('[data-owplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing', 'service.owner.contacts': [{ type: 'email', value: 'pay@acme.io' }, { type: 'chat', value: '#billing', purpose: 'oncall' }] } });
   expect(q('pre.code').textContent).toContain('team: billing');
+  // Review and publish says the change in plain sentences; Keep editing goes back to the form
+  expect([...document.querySelectorAll('[role=dialog] .cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Contact routes: 1 route → 2 routes']);
+  q<HTMLButtonElement>('[data-cf-keep]').click(); flushSync();
   q<HTMLButtonElement>('[data-owrm="0"]').click(); q<HTMLButtonElement>('[data-owrm="0"]').click(); set(q<HTMLInputElement>('[data-owf="team"]'), 'payments'); flushSync();
-  q<HTMLButtonElement>('[data-owplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.contacts': null } });
 });
 
@@ -44,10 +47,10 @@ it('publishes the plan it showed, signed as you or saved as a draft, as Deprecat
   expect(btn.textContent).toBe('Change owner');
   btn.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
-  expect(q('[data-owpub]'), 'nothing publishes before a plan').toBeNull();
+  expect(q('[data-cf-publish]'), 'nothing publishes before a plan').toBeNull();
   set(q<HTMLInputElement>('[data-owf="team"]')!, 'billing'); flushSync();
-  q<HTMLButtonElement>('[data-owplan]')!.click(); await settle();
-  q<HTMLButtonElement>('[data-owpub]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' }, intentDigest: 'sha256:o' });
   expect(q('[role=status]')!.textContent).toContain('Saved pay:1.1.0 as a draft');
 });
@@ -63,6 +66,6 @@ it('changes the summary and owner of an offering through the same dialog, never 
   expect(q('[data-owadd]'), 'contacts a page did not read stay as declared').toBeNull();
   set(q<HTMLInputElement>('[data-owf="summary"]'), 'Managed Postgres');
   set(q<HTMLInputElement>('[data-owf="team"]'), 'platform');
-  flushSync(); q<HTMLButtonElement>('[data-owplan]').click(); await settle();
+  flushSync(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': 'Managed Postgres', 'service.owner.team': 'platform' } });
 });

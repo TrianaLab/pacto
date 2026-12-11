@@ -10,7 +10,10 @@ const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
 // a plan the dialog shows: the declarations it publishes, never a refusal
 const planShows = async (scope: Locator, text: string | RegExp) => {
-  await expect(scope.locator('pre.code').or(scope.locator('[role=alert]')).first(), 'the kernel answers the plan').toBeVisible({ timeout: 15_000 });
+  await expect(scope.locator('[data-cf-impact]').or(scope.locator('[role=alert]')).first(), 'the kernel answers the plan').toBeVisible({ timeout: 15_000 });
+  // the change as YAML is folded under Review and publish: open it
+  const fold = scope.locator('summary', { hasText: 'Show the change (YAML)' });
+  if (await fold.count()) await fold.first().click();
   await expect(scope.locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0);
   await expect(scope.locator('pre.code').first(), 'the plan shows the declarations it publishes').toContainText(text);
 };
@@ -39,13 +42,13 @@ test.describe('CRUD: offerings and golden paths', () => {
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${OFFER}`);
-    await expect(d.locator('[data-owplan]'), 'nothing changed yet').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'nothing changed yet').toBeDisabled();
     await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, edited by e2e');
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'Managed PostgreSQL, edited by e2e');
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
     // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
-    await d.locator('[data-owpub]').click();
+    await d.locator('[data-cf-publish]').click();
     await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
   });
@@ -55,7 +58,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
     await d.locator('[data-owf="team"]').fill('platform-e2e');
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'platform-e2e');
     await closes(page);
   });
@@ -105,7 +108,7 @@ test.describe('CRUD: interfaces and adapters', () => {
       const d = dlg(page);
       await expect(d).toContainText('Change owner');
       await d.locator('[data-owf="summary"]').fill(`An ${kind} edited by e2e`);
-      await d.locator('[data-owplan]').click();
+      await d.locator('[data-cf-review]').click();
       await planShows(d, `An ${kind} edited by e2e`);
       await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/`);
       await closes(page);
@@ -178,7 +181,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
     const d = await openOwner(page);
     await expect(d, 'the one owner dialog').toContainText('Change owner');
     await d.locator('[data-owf="team"]').fill('platform-e2e');
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'platform-e2e');
     await closes(page);
   });
@@ -187,14 +190,14 @@ test.describe('CRUD: a service owner and its contact routes', () => {
     const n = await d.locator('[data-owrm]').count();
     await d.locator('[data-owadd]').click();
     await d.locator(`[data-owc="value:${n}"]`).fill('https://chat.example.com/e2e-route');
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'https://chat.example.com/e2e-route');
     await closes(page);
   });
   test('[UC-OWNERS] edge: changing a contact route plans the service\'s next version with the changed value', async ({ page }) => {
     const d = await openOwner(page);
     await d.locator('[data-owc="value:0"]').fill('changed-e2e@example.com');
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'changed-e2e@example.com');
     await closes(page);
   });
@@ -202,7 +205,8 @@ test.describe('CRUD: a service owner and its contact routes', () => {
     const d = await openOwner(page);
     const gone = await d.locator('[data-owc="value:0"]').inputValue();
     await d.locator('[data-owrm="0"]').click();
-    await d.locator('[data-owplan]').click();
+    await d.locator('[data-cf-review]').click();
+    await d.locator('summary', { hasText: 'Show the change (YAML)' }).click({ timeout: 15_000 });
     await expect(d.locator('pre.code').first()).toBeVisible({ timeout: 15_000 });
     await expect(d.locator('[role=alert]')).toHaveCount(0);
     await expect(d.locator('pre.code').first(), 'the next version drops the route').not.toContainText(gone);

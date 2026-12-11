@@ -12,6 +12,7 @@ import { forget } from '../core.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
+import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
@@ -58,8 +59,10 @@ async function publishPlan(id: string): Promise<ActionPlan> {
   plans.set(id, p);
   const r = p.refusals?.[0];
   const fresh = !!p.signTicket || hostSignsIn();
+  // the draft opens on what it changes, before and after, against what is published now (a new block: every field is new)
+  const deltas = beforeAfter(p.name ? await publishedOf(p.kind, p.name) : '', p.declarations ?? '');
   return {
-    title: `Publish ${p.kind}${p.name ? ' ' + p.name : ''}: the agent's draft ${id}`,
+    title: `Approve and publish: ${p.kind}${p.name ? ' ' + p.name : ''}, the agent's draft ${id}`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
@@ -82,7 +85,9 @@ async function publish(id: string): Promise<Done> {
   const p = plans.get(id);
   if (r.ref && !r.draft && p?.name) await untilServed(p.kind, p.name, r.ref);
   plans.delete(id); markActed(`draft:${id}`); refresh();
-  return { receipt: r.draft ? 'Saved a draft you accept with your own signature' : r.ref ? `Published ${r.ref}` : undefined };
+  // a draft that waits for a second signature is never said Published
+  const res = r.ref ? resultOf({ ref: r.ref, draft: !!r.draft }) : null;
+  return { said: res?.state === 'Needs a second signature' ? res.text : undefined, receipt: res?.state === 'Published' ? res.ref : undefined };
 }
 
 async function confirmPublish(id: string): Promise<Done> {
@@ -93,7 +98,7 @@ async function confirmPublish(id: string): Promise<Done> {
     try { sessionStorage.setItem(SIGN_KEY, id); } catch { /* the person publishes again after the login */ }
     if (hostSignsIn()) signIn(back, true);
     else location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket!)}&return=${encodeURIComponent(location.pathname + back)}`);
-    return { receipt: 'Sign in to publish it' };
+    return { said: 'Sign in to publish it' };
   }
   return publish(id);
 }
@@ -104,7 +109,7 @@ export async function resumeDraft(q: URLSearchParams): Promise<void> {
   let kept: string | null = null;
   try { kept = sessionStorage.getItem(SIGN_KEY); sessionStorage.removeItem(SIGN_KEY); } catch { kept = null; }
   if (!id || kept !== id) return;
-  try { const d = await publish(id); toast(d.receipt ?? 'Published', 4000); } catch (e) { toast(`Not published: ${(e as Error).message}`, 6000); }
+  try { const d = await publish(id); toast(d.said ?? (d.receipt ? `Published ${d.receipt}` : 'Published'), 4000); } catch (e) { toast(`Not published: ${(e as Error).message}`, 6000); }
 }
 
 // installDrafts chains draft-publish:<id> and draft-withdraw:<id> in front of whatever plans the other actions.

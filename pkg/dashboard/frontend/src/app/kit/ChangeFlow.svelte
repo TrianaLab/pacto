@@ -1,0 +1,52 @@
+<script lang="ts">
+  // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
+  // plain sentences, each with Remove from draft, what it changes in real counts, Before you publish, Who publishes and the
+  // change folded as YAML), then the result, which names the published revision, says Changing until the store serves it
+  // and links to its Audit log event and to the object's home. One verb per outcome (data/changeFlow.ts verbOf); a write
+  // that waits for a second signature is never said Published. drawer: the review opens as a side panel over the page
+  // (Build's unsaved changes); without it the review takes the place of the form (a dialog). Closing the panel is Keep editing.
+  import type { Snippet } from 'svelte';
+  import { plural, withQ } from './kit.ts';
+  import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
+  import { resultOf, verbOf } from '../data/changeFlow.ts';
+  type Flow = ReturnType<typeof createBlockFlow>;
+  export type Sentence = { text: string; remove?: () => void };
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false }: Props = $props();
+  const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
+  const verb = $derived(verbOf({ request, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } }));
+  const second = $derived(plans.flatMap((p) => [...(p.needsPerson ?? []), ...(p.personKeys ?? [])]));
+  const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
+  const grade = $derived(plans.find((p) => p.grade)?.grade);
+  const yaml = $derived(plans.map((p) => p.declarations ?? '').filter(Boolean).join('\n---\n'));
+  const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
+  const res = $derived(flow.published[0] ? resultOf(flow.published[0]) : null);
+  const n = $derived(sentences.length);
+  // removing a sentence edits the draft: the plan is read again for what is left
+  const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
+</script>
+
+{#snippet review()}
+  <h3 class="h4">Review and publish <span class="more">({n})</span></h3>
+  {#if !n}<p class="empty" data-cf-empty>Nothing to publish</p>{:else}
+  <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
+  <h4 class="h4">What changes</h4>
+  <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `${plural(reached.length, 'service')} that use${reached.length === 1 ? 's' : ''} ${name} ${reached.length === 1 ? 'is' : 'are'} reached: ${reached.join(', ')}.` : `No service that uses ${name} is reached.`}{grade ? ` Graded ${grade === 'NON_BREAKING' ? 'not breaking' : grade === 'BREAKING' ? 'breaking' : 'possibly breaking'} against what is published.` : ''}{/if}</p>
+  <h4 class="h4">Before you publish</h4>
+  <ul class="rows" aria-label="Before you publish" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">OK: Pacto planned it with no refusal</span></li>{/if}</ul>
+  {#if yaml}<details class="md"><summary>Show the change (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
+  <h4 class="h4">Who publishes</h4>
+  <p data-cf-who>{second.length ? `You, then a second person signs it: ${second.join(', ')} ${second.length === 1 ? 'needs' : 'need'} one.` : 'You. No second person needed.'}</p>{/if}
+  <div class="actions">{#if n}<button type="button" class="btn primary" data-cf-publish="1" disabled={!flow.ready} onclick={() => flow.publish()}>{verb}{n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
+{/snippet}
+
+<ol class="del-steps cf-steps" aria-label="Change">{#each ['Edit', 'Review and publish', 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
+{#if res}
+  <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>
+    <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.ref.split('/').pop() ?? name })} data-cf-audit="1">See in Audit log</a><a class="btn" href={home} data-cf-home="1">Open {name}</a></p></div>
+{:else if step === 1 && !drawer}{@render review()}
+{:else}{@render edit()}
+  <div class="actions"><button type="button" class="btn primary" data-cf-review="1" disabled={!n || flow.busy} onclick={() => flow.preview()}>{n ? `Review and publish (${n})` : 'Nothing to publish'}</button></div>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  {#if step === 1 && drawer}<div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Review and publish" data-cf-drawer="1"><header><h2>Review and publish</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div>{/if}
+{/if}

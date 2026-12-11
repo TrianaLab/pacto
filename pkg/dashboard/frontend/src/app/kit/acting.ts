@@ -6,7 +6,8 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 
-export type Done = { receipt?: string; undo?: () => Promise<unknown> };
+// said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
+export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
 export const actions: { plan: (id: string) => Promise<ActionPlan | null>; confirm: (id: string) => Promise<Done> } = {
   plan: async () => null,
   confirm: async () => { throw new Error('this action is not available on this dashboard yet'); },
@@ -36,8 +37,9 @@ export async function confirmAct(id: string, sp: ActionPlan) {
   closeDialog();
   let d: Done;
   try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
-  if (d.undo) toastAct(`${sp.done}. Signing in 10 s.`, id, d);
-  else toast(d.receipt ? `${sp.done}. ${d.receipt}` : sp.done, 4000);
+  const done = d.said ?? sp.done;
+  if (d.undo) toastAct(`${done}. Signing in 10 s.`, id, d);
+  else toast(d.receipt ? `${done}. ${d.receipt}` : done, 4000);
 }
 // The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.
 export function toastAct(msg: string, id: string, d: Done = {}) {
