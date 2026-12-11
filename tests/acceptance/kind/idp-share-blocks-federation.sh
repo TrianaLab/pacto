@@ -156,7 +156,12 @@ docker tag "$OP_IMG" "$CHILD_OP_IMG"
 CLUSTER="$CHILD" infra "load the images into the child" load_images "$CHILD_OP_IMG" "$DASH_IMG"
 ck create namespace child-registry >/dev/null
 KUBECONFIG="$KC_CHILD" NS=child-registry CLUSTER="$CHILD" install_registry >/dev/null
-CHILD_REG_HOST="$(ck -n child-registry get svc pacto-registry -o jsonpath='{.spec.clusterIP}'):5000"
+# The parent's provider adapter reads the child's settings block from the
+# child's registry, so the registry answers on the child node's address,
+# which the child's pods and the parent's (one kind network) both reach.
+ck -n child-registry patch svc pacto-registry -p '{"spec":{"type":"NodePort"}}' >/dev/null \
+  || fail "could not expose the child's registry on its node"
+CHILD_REG_HOST="$(ck get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}'):$(ck -n child-registry get svc pacto-registry -o jsonpath='{.spec.ports[0].nodePort}')"
 # helm-controller impersonates the installer in the child, which the
 # child's cluster-admin binds (the offering's setup steps), through the
 # child's kubeconfig in a Secret of the XR's namespace.
