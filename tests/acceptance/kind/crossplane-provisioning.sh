@@ -643,7 +643,7 @@ section "STEP 12 (earned_production): an earned service's production provision s
 # payroll-production holds every autonomy a service can earn: autonomous
 # with approval.always off, which the service-wide raise never grants a
 # production Stage. Production provisioning asks a person whatever the level.
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: payroll, labels: {delivery.pacto.trianalab.io/apply-ref: payroll-production}}
