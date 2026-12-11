@@ -219,6 +219,9 @@ type mapBuild struct {
 	services []*ServiceRecord
 	edges    []*mapEdge
 	degree   map[ServiceKey]int
+	// worst is the worst severity rank of each service's attention items
+	// (worstOf), filled on first use.
+	worst map[ServiceKey]int
 	// complete memoizes completenessOf; pageMembers shares one build across
 	// concurrent requests, so completeMu guards it.
 	completeMu sync.Mutex
@@ -380,8 +383,21 @@ func (b *mapBuild) group(key, label, kind string) *mapGroupAcc {
 // addService adds s to g as a node keyed key in sub-cluster sub.
 func (b *mapBuild) addService(g *mapGroupAcc, s *ServiceRecord, key, sub string) {
 	g.services[s.Key] = true
-	g.nodes = append(g.nodes, layoutNode{key: key, degree: b.degree[s.Key], inferred: s.Inferred(), sub: sub})
+	g.nodes = append(g.nodes, layoutNode{key: key, degree: b.degree[s.Key], inferred: s.Inferred(), sub: sub, worst: b.worstOf(s.Key)})
 	g.g.Inferred += b2i(s.Inferred())
+}
+
+// worstOf is the worst severity rank of k's attention items (worstRank),
+// read once a build from the gathered items.
+func (b *mapBuild) worstOf(k ServiceKey) int {
+	if b.worst == nil {
+		b.worst = map[ServiceKey]int{}
+		for _, it := range b.q.attention() {
+			sk := ServiceKey(it.Service)
+			b.worst[sk] = max(b.worst[sk], worstRank(it.Severity))
+		}
+	}
+	return b.worst[k]
 }
 
 // domainGroup is the group of s by business domain. A service whose domain

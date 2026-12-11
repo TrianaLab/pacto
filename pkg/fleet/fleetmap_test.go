@@ -740,6 +740,21 @@ func TestLayoutHubsCentreInferredRim(t *testing.T) {
 	}
 }
 
+// TestLayoutWorstFirst: a node with an error comes before a warning, and a
+// warning before a calm hub, so a group's first page of nodes holds its
+// problems (#600 M15r); an inferred node with an error still comes first.
+func TestLayoutWorstFirst(t *testing.T) {
+	gl := layoutGroup([]layoutNode{{key: "hub", degree: 9}, {key: "warn", degree: 1, worst: worstRank(severityWarning)},
+		{key: "err", degree: 1, inferred: true, worst: worstRank(severityError)}, {key: "info", worst: worstRank(severityInfo)}})
+	order := []string{}
+	for _, p := range gl.nodes {
+		order = append(order, p.key)
+	}
+	if !reflect.DeepEqual(order, []string{"err", "warn", "info", "hub"}) {
+		t.Errorf("order %v", order)
+	}
+}
+
 func TestLayoutEnvironmentColumnsInOrder(t *testing.T) {
 	svcs := []mapSvc{{name: "pay", domain: "shop", envs: []string{"dev", "prod", "pr-1"}}, {name: "web", domain: "shop", envs: []string{"dev", "staging"}}}
 	q := mapFleet(t, svcs, []RawTarget{mapTarget("shop", "pay", "dev"), mapTarget("shop", "pay", "prod"), mapTarget("shop", "pay", "pr-1"),
