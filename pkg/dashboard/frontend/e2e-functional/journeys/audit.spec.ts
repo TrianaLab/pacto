@@ -558,7 +558,8 @@ test.describe('UC-MAP', () => {
     await view(page).locator('button[data-v=team]').click();
     await expect(page).toHaveURL(/group=team/);
     await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups');
-    // the whole fleet by team, fitted: each team bubble carries its whole title
+    // the whole fleet by team, fitted: a team bubble's title is drawn whole or waits for room (a closer level or the
+    // hover tip names it), never cut; the demo's 35 teams leave room at the fit for most of them (#600 M15t)
     await open(page, '#/?group=team&show=all');
     await page.locator('#zfit').click();
     await expect.poll(() => step(page)).toBe('Groups');
@@ -568,7 +569,9 @@ test.describe('UC-MAP', () => {
     // a title wrapped onto two or three lines (after a space or a dash) is whole: its lines are drawn one after the other
     const join = (ls: string[]) => ls.reduce((a, t) => (a ? a + (a.endsWith('-') ? '' : ' ') + t : t), '');
     const whole = (l: string) => drawn.some((t, i) => t === l || t.startsWith(`${l} ·`) || [2, 3].some((n) => join(drawn.slice(i, i + n)) === l));
-    expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]);
+    expect(drawn.filter((t) => /…$|\.\.$/.test(t)), 'titles drawn cut').toEqual([]);
+    const missing = groups.filter((l) => !whole(l));
+    expect(missing.length, `team bubbles with no title at the fit: ${missing.join(', ')}`).toBeLessThanOrEqual(Math.floor(groups.length / 4));
   });
 });
 

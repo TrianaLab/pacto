@@ -154,8 +154,9 @@ test.describe('the demo story', () => {
     await expect(page.getByText('Shorter story')).toHaveCount(0);
     // an old link's short=1 opens the one story, frame 4 included
     await page.goto('/?frame=refused&short=1');
-    await at(page, 'refused');
-    expect(new URL(page.url()).searchParams.get('short')).toBeNull();
+    await expect(narration(page)).toHaveText(/^Pacto refused the agent's change/, { timeout: T });
+    await expect.poll(() => new URL(page.url()).searchParams.get('short'), { timeout: T }).toBeNull();
+    expect(frameOf(page)).toBe('refused');
   });
 
   test('every frame opens from its own link', async ({ page }) => {
