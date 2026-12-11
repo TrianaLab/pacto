@@ -88,7 +88,7 @@
     const d = document.querySelector('#dlg-root .dlg, #search .spal, .drill, .drawer');
     if (d) {
       if (e.key === 'Tab') {
-        const f = [...d.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex="0"]')].filter((x) => x.offsetParent);
+        const f = [...d.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), summary, input:not([disabled]), select, textarea, [tabindex="0"]')].filter((x) => x.offsetParent); // a closed details' summary is a stop too
         if (f.length) {
           const i = f.indexOf(document.activeElement as HTMLElement);
           if (e.shiftKey && i <= 0) { e.preventDefault(); f.at(-1)!.focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
