@@ -28,7 +28,7 @@ describe('the change flow words', () => {
     expect(verbOf({ review: true })).toBe('Approve and publish');
   });
   it('a write that waits for a second signature is never Published', () => {
-    expect(resultOf({ ref: 'oci://r/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'Published r/pay:1.1.0.', ref: 'r/pay:1.1.0' });
+    expect(resultOf({ ref: 'oci://r/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'Published r/pay:1.1.0.', ref: 'r/pay:1.1.0', digest: 'sha256:ab' });
     const w = resultOf({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true });
     expect(w.state).toBe('Needs a second signature');
     expect(w.text).not.toMatch(/Published/);

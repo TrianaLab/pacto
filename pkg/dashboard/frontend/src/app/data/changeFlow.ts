@@ -29,12 +29,14 @@ export function verbOf(o: { request?: boolean; review?: boolean; plan?: Pick<Blo
 }
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
-export type Result = { state: 'Published' | 'Needs a second signature'; text: string; ref: string };
+// digest: the published artifact's, when the reference names it: the Audit log event the result links to
+export type Result = { state: 'Published' | 'Needs a second signature'; text: string; ref: string; digest: string };
 export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
   const rev = p.ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
+  const digest = p.ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
   return p.draft
-    ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev }
-    : { state: 'Published', text: `Published ${rev}.`, ref: rev };
+    ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest }
+    : { state: 'Published', text: `Published ${rev}.`, ref: rev, digest };
 }
 
 // publishedOf reads the declarations the block publishes now: '' for a block not published yet or a read that failed.

@@ -43,7 +43,7 @@
 <ol class="del-steps cf-steps" aria-label="Change">{#each ['Edit', 'Review and publish', 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
 {#if res}
   <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>
-    <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.ref.split('/').pop() ?? name })} data-cf-audit="1">See in Audit log</a><a class="btn" href={home} data-cf-home="1">Open {name}</a></p></div>
+    <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a><a class="btn" href={home} data-cf-home="1">Open {name}</a></p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <div class="actions"><button type="button" class="btn primary" data-cf-review="1" disabled={!n || flow.busy} onclick={() => flow.preview()}>{n ? `Review and publish (${n})` : 'Nothing to publish'}</button></div>
