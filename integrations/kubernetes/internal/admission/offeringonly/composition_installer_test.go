@@ -443,9 +443,10 @@ func writtenOutsideBlock(t *testing.T, err error) {
 // TestBlockCompositeOutsideTheCatalogGroup: a composite the adapter labels
 // as a block's output is held to the adapter whatever its group and
 // namespace, with the one refusal code for a write outside a block; the
-// Crossplane namespace's accounts and break-glass still write it, removing
-// the label is refused too, and an unlabelled composite or a labelled object
-// that is no composite is anyone's.
+// Crossplane namespace's accounts and break-glass still write it, the
+// garbage collector drops a finalizer, removing the label is refused too,
+// and an unlabelled composite or a labelled object that is no composite is
+// anyone's.
 func TestBlockCompositeOutsideTheCatalogGroup(t *testing.T) {
 	ctx := context.Background()
 	alice := as("alice")
@@ -457,6 +458,13 @@ func TestBlockCompositeOutsideTheCatalogGroup(t *testing.T) {
 	allowed(t, update(as(provider, xpGroup), xr, annotate("crossplane.io/external-name", "db-1")))
 	allowed(t, update(as("bob", breakGlass), xr, setSpec("storageGB", int64(40))))
 	writtenOutsideBlock(t, alice.Delete(ctx, xr))
+	// The garbage collector finishing an orphan delete drops the orphan
+	// finalizer and nothing else; it changes no spec or label.
+	gc := as("system:serviceaccount:kube-system:generic-garbage-collector")
+	allowed(t, update(as(adapter), xr, func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"orphan"}) }))
+	writtenOutsideBlock(t, update(gc, xr, setSpec("storageGB", int64(60))))
+	writtenOutsideBlock(t, update(gc, xr, func(u *unstructured.Unstructured) { u.SetLabels(nil) }))
+	allowed(t, update(gc, xr, func(u *unstructured.Unstructured) { u.SetFinalizers(nil) }))
 	allowed(t, as(adapter).Delete(ctx, xr))
 
 	allowed(t, alice.Create(ctx, blockComposite(false)))
