@@ -476,7 +476,9 @@ person_sigstore() {
 # JSON. Call person_sigstore first.
 person_publish() {
   local token
-  token="e30.$(printf '{"sub":"%s","email":"%s","email_verified":"true","iss":"https://idp-person.acme.test"}' "$PERSON_B" "$PERSON_B" | base64 | tr -d '=\n' | tr '/+' '_-').sig"
+  # The token names PERSON_B's email: a subject with no "@" reads as no
+  # person, and a person's settings (agent access, the platform map) need one.
+  token="e30.$(printf '{"sub":"%s@acme.test","email":"%s@acme.test","email_verified":"true","iss":"https://idp-person.acme.test"}' "$PERSON_B" "$PERSON_B" | base64 | tr -d '=\n' | tr '/+' '_-').sig"
   (cd "$WORK" && reg env SIGSTORE_ID_TOKEN="$token" "$PACTO" block publish "$@" --registry "$REG_HOST/acme" \
     --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/person-root.json" -o json 2>&1)
 }
