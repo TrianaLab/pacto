@@ -2331,3 +2331,32 @@ func TestCheckReportsContractCompleteness(t *testing.T) {
 		t.Fatalf("contractCompleteness = %+v", cc)
 	}
 }
+
+// TestEdit_SetBindings: set_bindings writes bindings.yaml beside the
+// contract, refuses a binding the contract does not declare and is removed
+// by an empty object; removing a bound interface is refused while the file
+// binds it.
+func TestEdit_SetBindings(t *testing.T) {
+	dir := testutil.WriteTestBundle(t)
+	b := &contract.Bindings{Workload: &contract.WorkloadBinding{Name: "test-svc"}, Interfaces: []contract.InterfaceBinding{{Interface: "api", ServicePort: "http"}}}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetBindings: b}); err != nil {
+		t.Fatalf("set_bindings: %v", err)
+	}
+	got, err := contract.ReadBindings(os.DirFS(dir))
+	if err != nil || got == nil || got.Interfaces[0].ServicePort != "http" || got.Workload.Name != "test-svc" {
+		t.Fatalf("bindings.yaml = %+v, %v", got, err)
+	}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, RemoveInterfaces: []string{"api"}}); err == nil || !strings.Contains(err.Error(), "no interface") {
+		t.Errorf("removing a bound interface = %v, want refused", err)
+	}
+	bad := &contract.Bindings{Configurations: []contract.ConfigurationBinding{{Configuration: "db", Kind: "Secret", Name: "x"}}}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetBindings: bad}); err == nil || !strings.Contains(err.Error(), "no configuration") {
+		t.Errorf("an undeclared configuration = %v, want refused", err)
+	}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetBindings: &contract.Bindings{}}); err != nil {
+		t.Fatalf("set_bindings {}: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, contract.BindingsFile)); !os.IsNotExist(err) {
+		t.Errorf("set_bindings {} left bindings.yaml: %v", err)
+	}
+}

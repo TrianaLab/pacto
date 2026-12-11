@@ -1510,3 +1510,24 @@ func TestBuildDeprecatedWarning(t *testing.T) {
 		t.Fatalf("2.4 warnings %v", r.Warnings)
 	}
 }
+
+// TestValidateBindings: bindings.yaml that binds an interface the contract
+// does not declare is BINDINGS_INVALID; one that fits, or none, passes.
+func TestValidateBindings(t *testing.T) {
+	c := &contract.Contract{Interfaces: []contract.Interface{{Name: "api"}}}
+	for name, tc := range map[string]struct {
+		fsys fstest.MapFS
+		want bool
+	}{
+		"none":     {fstest.MapFS{}, false},
+		"fits":     {fstest.MapFS{contract.BindingsFile: {Data: []byte("interfaces: [{interface: api, servicePort: http}]\n")}}, false},
+		"unknown":  {fstest.MapFS{contract.BindingsFile: {Data: []byte("interfaces: [{interface: grpc, servicePort: \"9090\"}]\n")}}, true},
+		"not yaml": {fstest.MapFS{contract.BindingsFile: {Data: []byte("interfaces: {\n")}}, true},
+	} {
+		var r ValidationResult
+		validateBindings(c, tc.fsys, &r)
+		if got := slices.ContainsFunc(r.Errors, func(e contract.ValidationError) bool { return e.Code == "BINDINGS_INVALID" }); got != tc.want {
+			t.Errorf("%s: errors %v", name, r.Errors)
+		}
+	}
+}

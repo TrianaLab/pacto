@@ -96,6 +96,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 
 | Code | Category |
 | --- | --- |
+| `BINDINGS_INVALID` | `SchemaViolation` |
 | `BREAK_NAMES_SELF` | `InvalidReference` |
 | `CAPABILITY_ABSENT` | `RuntimeDrift` |
 | `CAPABILITY_INTERFACE_UNKNOWN` | `InvalidCapability` |

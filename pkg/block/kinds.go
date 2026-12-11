@@ -86,9 +86,10 @@ const (
 // added; stories append rows and fill pending ones, never remove one.
 func Kinds() []KindSpec {
 	doc := validation.SchemaBytes()
-	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects); an Argo CD applier adds its own when it writes objects.
+	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects) and the Pacto resource it writes from
+	// bindings.yaml for a service with no deploy artifact; an Argo CD applier adds its own when it writes objects.
 	promoter := []GVK{{"source.toolkit.fluxcd.io", "v1", "OCIRepository"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"},
-		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}}
+		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}, {"pacto.trianalab.io", "v1", "Pacto"}}
 	return []KindSpec{
 		{Kind: KindService,
 			Purpose: "a service's contract: a new service (start scratch, workload or external) " +
@@ -225,7 +226,7 @@ var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summa
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
-	"remove_metadata"}
+	"remove_metadata", "set_bindings"}
 
 // OfferingEditPaths are the paths of an offering's binding a change sets
 // in its producers.yaml (D8, D9): the interface it implements (a new
