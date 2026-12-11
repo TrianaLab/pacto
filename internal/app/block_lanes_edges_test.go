@@ -356,7 +356,6 @@ func refusalsText(rs []refusal.Refusal) string {
 	return b.String()
 }
 
-
 // TestSkeletonReadEdges: an OCI skeleton needs a bundle store and a pull
 // that answers; a git skeleton needs a scratch folder and a ref that is the
 // commit it names.
