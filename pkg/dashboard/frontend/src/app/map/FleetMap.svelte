@@ -10,7 +10,7 @@
   import QSuggest from './QSuggest.svelte';
   import MeQueueHTML from './MeQueueHTML.svelte';
   import { fleetScene, neighbourhood, drawnGroups } from '../iso/scenes.ts';
-  import { scene, type INode, type St } from '../iso/geo.ts';
+  import { scene, LOD_FLOOR, type INode, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
   import { problemsOf, itemPk, readAttention, readDecisions, type Decision } from '../data/api/home.ts';
@@ -153,7 +153,7 @@
 <div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''}>
   <MeQueueHTML {probs} decisions={decs} {done} {onhi} />
   <div class="graph">
-    {#if answer || S}<IsoStage cls="iso-fleet" {label} up="Whole fleet" crumb={crumb || undefined} onUp={crumb ? (S ? leaveFocus : () => go({ [group]: '' })) : undefined} {build} {onPick}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
+    {#if answer || S}<IsoStage cls="iso-fleet" {label} floor={S ? undefined : LOD_FLOOR} up="Whole fleet" crumb={crumb || undefined} onUp={crumb ? (S ? leaveFocus : () => go({ [group]: '' })) : undefined} {build} {onPick}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else}<p class="empty">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive}</div>
   </div>

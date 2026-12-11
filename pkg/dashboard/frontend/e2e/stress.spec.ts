@@ -182,6 +182,21 @@ async function geometryProblems(page: Page, width: number): Promise<string[]> {
   return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`), ...iso.problems.map((p) => `${width}: isometric ${p}`), ...ws.map((p) => `${width}: whitespace ${p}`)];
 }
 
+// the whole fleet reads at its default fit (#600 M15r item 9): the unfocused fleet view is never drawn at lod-far, and its
+// platform names and model plates are drawn, however many services the fleet holds
+async function fleetReadable(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const w = document.querySelector('main .view.on #mapwrap');
+    const svg = w?.querySelector('.iso-svg');
+    if (!w || !svg || w.getAttribute('data-focus')) return [];
+    const shown = (sel: string) => [...svg.querySelectorAll(sel)].some((e) => getComputedStyle(e).display !== 'none' && (e as SVGGraphicsElement).getBBox().width > 0);
+    const out: string[] = [];
+    if (svg.classList.contains('lod-far')) out.push('the whole fleet fits at lod-far: its names and plates are hidden');
+    if (svg.querySelector('.iso-n') && !shown('.iso-n .pl')) out.push('the whole fleet draws no model plate at its default fit');
+    return out;
+  });
+}
+
 const TIMEOUT: Record<number, number> = { 1: 1_200_000, 10: 1_200_000, 100: 1_800_000, 1000: 3_600_000 };
 
 for (const level of LEVELS) {
@@ -221,6 +236,7 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
+          ...(await fleetReadable(page)),
           ...totals,
           ...readProblems(served),
         ];

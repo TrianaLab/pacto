@@ -6,6 +6,9 @@ import { measure } from '../kit/focus.ts';
 
 /* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */
 export const U = 30;
+// the whole fleet's fit floor in pixels per SVG unit: just above lod-far (IsoStage hides plates below 0.5), so platform
+// names and model plates read at the default fit however large the fleet
+export const LOD_FLOOR = 0.52;
 const KP = U / 22, CX = Math.cos(Math.PI / 6) * U, SY = U / 2, R2 = Math.SQRT2;
 export type V3 = [number, number, number?];
 export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * CX, (x + y) * SY - z * U];

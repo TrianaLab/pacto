@@ -16,8 +16,11 @@
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
     // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
     tools?: Snippet;
+    // floor: the fewest pixels per SVG unit the fit may draw at (the whole fleet: above lod-far, so its platform names and
+    // model plates read at fit); a larger scene fits its top centre and the rest is a pan or a zoom out away
+    floor?: number;
   };
-  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, floor }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   let far = $state(false);
@@ -45,7 +48,8 @@
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
-  // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
+  // a new scene: the SVG starts below the controls, however they wrap, a small scene is not blown up past 1.1x and a
+  // scene with a floor is not shrunk below it
   $effect(() => {
     const v = L.vb; vb = v;
     requestAnimationFrame(() => {
@@ -55,6 +59,7 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
+        else if (floor && s0 < floor) { const w = sr.width / floor, h = sr.height / floor; vb = [v[0] + v[2] / 2 - w / 2, v[1], w, h]; }
         fit();
       });
     });
@@ -152,7 +157,7 @@
   </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button>{@render tools?.()}</div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
-  <p class="iso-note" title={sc.note || ''}>{sc.note || ''}</p>
+  <p class="iso-note" title={sc.note || ''} hidden={leg || !!sideList}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl}><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
