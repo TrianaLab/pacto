@@ -101,7 +101,7 @@
    <div class="drill-head"><nav class="dcrumb" aria-label="Drill path">{#each dp as id, i (id)}{#if i}<span class="sep" aria-hidden="true">›</span>{/if}{#if i === dp.length - 1}<span aria-current="page">{crumbOf(id)}</span>{:else}<a href={dpHref(dp.slice(0, i + 1))}>{crumbOf(id)}</a>{/if}{/each}</nav>
     <span class="dact">{#if M}<a class="btn {LEVELS[cur].dir === 'out' ? '' : 'on'}" href={dpHref(hub.concat('finding'))} title="The contract field, change, evidence or cluster it comes from">Explain cause</a><a class="btn {LEVELS[cur].dir === 'out' ? 'on' : ''}" href={dpHref(hub.concat('reach'))} title="Consumers, Stages, environments and owners it reaches">Show impact</a>{/if}
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>
-    <button type="button" class="btn" aria-pressed={full} onclick={() => (full = !full)}>Full screen</button>
+    <button type="button" class="btn drill-fs" aria-pressed={full} onclick={() => (full = !full)}>Full screen</button>
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
    <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>

@@ -699,7 +699,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .bub .cn { font-size: var(--text-xs); } .bub.hi { opacity: 1; color: var(--c-text); } .bub.hi .disc { border: 3px double var(--c-err); box-shadow: var(--ring-0-0-0-6px-var-c-err-bg); } .bub .here { font-size: var(--text-2xs); color: var(--c-err); font-weight: var(--weight-semibold); }
 .snip span { display: block; } .snip span.hl { background: var(--c-err-bg); box-shadow: var(--shadow-inset-3px-0-0-var-c-err); }
 body.drilling { overflow: hidden; }
-@media (max-width: 640px) { .drill:not(.full) { top: calc(var(--navbar-h) + 8px); inline-size: calc(100vw - 16px); max-block-size: calc(100vh - var(--navbar-h) - 16px); } .drill-head { padding: 6px var(--sp-3); } .dact { margin-left: 0; } .dact .btn { font-size: var(--text-xs); padding: 0 8px; } .drill-body { padding: var(--sp-3); } .dq { font-size: var(--text-md); } }
+@media (max-width: 640px) { .drill:not(.full) { top: calc(var(--navbar-h) + 8px); inline-size: calc(100vw - 16px); max-block-size: calc(100vh - var(--navbar-h) - 16px); } .drill-head { padding: 6px var(--sp-3); } .dact { margin-left: 0; } .dact .btn { font-size: var(--text-xs); padding: 0 8px; } .drill-body { padding: var(--sp-3); } .dq { font-size: var(--text-md); } .drill-fs { display: none; } }
 .dq:focus { outline: none; } .drill { background: var(--c-bg); }
 .focusd { max-inline-size: 1400px; margin-inline: auto; }
 .fn-gh { fill: transparent; stroke: transparent; stroke-width: 1.5; } .fn-gp { cursor: zoom-in; } .fn-gp:hover .fn-gh, .fn-gp:focus-visible .fn-gh { stroke: currentColor; fill: var(--c-surface-raised); stroke: var(--c-text-2); } .fn-gp:focus { outline: none; }

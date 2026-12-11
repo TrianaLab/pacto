@@ -32,7 +32,11 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
   // version), never a count of every consumer
   if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version } });
   it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
-  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}`, label: `${W.removeRequest} ${o}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
+  // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
+  // the same request listed twice is one item
+  claims = claims.filter((c, i) => claims.findIndex((x) => x.offering === c.offering && x.dep === c.dep) === i);
+  const twice = (o: string) => claims.filter((c) => c.offering === o).length > 1;
+  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
   return it;
 }
 

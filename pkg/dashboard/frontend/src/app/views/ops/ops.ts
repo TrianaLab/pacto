@@ -134,7 +134,7 @@ export const SRC_DOC: Record<string, SrcDoc> = {
   cloud: { type: 'cloud-inventory', ep: 'account', token: true, f: [['regions', 'Regions', 'eu-west-1, us-east-1', 'regions', null, true]] },
   traces: { type: 'grafana', ep: 'url', token: true, f: [['datasource', 'Data source', 'tempo', 'datasource']] },
   // the currency its amounts are in (E104): empty takes the one the OpenCost API reports; the Cost lens names it beside each figure
-  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'cluster-a, cluster-b', 'clusters'], ['currency', 'Currency', 'USD', 'currency', null, true]] },
+  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'cluster-a, cluster-b', 'clusters'], ['currency', 'Currency', 'an ISO 4217 code', 'currency', null, true]] },
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
 const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme', account: 'aws:, gcp: or azure: and the account, such as aws:123456789012' } as const;

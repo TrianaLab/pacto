@@ -148,10 +148,12 @@ test.describe('CRUD: agent drafts', () => {
     const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
     const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
     await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build');
+    // every open() boots a new engine, whose seeded drafts take new ids: the strip names the same object's draft
     const strip = view(page).locator('.pend-drafts');
     await expect(strip).toContainText('Pending drafts');
-    await expect(strip.locator(`[data-act="draft-publish:${id}"]`)).toBeVisible();
-    await expect(strip.locator(`[data-act="draft-withdraw:${id}"]`)).toBeVisible();
+    await expect(strip).toContainText(`${d.kind}${d.name ? ' ' + d.name : ''}: an agent's draft to review`);
+    await expect(strip.locator('[data-act^="draft-publish:"]').first()).toBeVisible();
+    await expect(strip.locator('[data-act^="draft-withdraw:"]').first()).toBeVisible();
   });
   test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
     await open(page, '#/delivery?show=all');
@@ -276,7 +278,7 @@ test.describe('CRUD: settings rows', () => {
     await view(page).locator('[data-del="agent-scope:authoring"]').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Request: revoke' }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Revoke agent access', exact: true }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
@@ -287,7 +289,7 @@ test.describe('CRUD: settings rows', () => {
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
     await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Request: revoke' }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Revoke copilot@northwind.example', exact: true }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {
@@ -382,7 +384,9 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await d.locator('summary').filter({ hasText: 'As published' }).click();
     await expect(d.locator('pre.code').first(), 'the producer declaration as published').toContainText('kind: Producer', { timeout: 15_000 });
-    await d.locator('[data-prf="type"]').selectOption('chart');
+    // the native select stays the value holder behind the themed dropdown (kit/post.ts enhanceSelects)
+    const type = d.locator('[data-prf="type"]');
+    await type.selectOption((await type.inputValue()) === 'chart' ? 'provider' : 'chart', { force: true });
     await d.locator('[data-prplan]').click();
     await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);

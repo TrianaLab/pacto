@@ -9,6 +9,7 @@ import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
 import { draftSaid } from './vocab.ts';
 import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems } from './del.ts';
+import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -87,6 +88,9 @@ describe('kit DelMenu', () => {
   it('the builders plan the kernel change pacto block plan takes', () => {
     expect(removal('cluster member', 'eu-1', 'Delete')).toEqual({ kind: 'cluster-member', name: 'eu-1', action: 'delete' });
     expect(cliOf(gpDel('gp', [], 0, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
+    // one offering requested twice (a configuration and a dependency) is two items with their own keys and labels
+    const two = svcDelItems('refunds', '0.2.0', 0, [{ offering: 'pg', dep: 'database' }, { offering: 'pg', dep: 'postgresql' }, { offering: 'pg', dep: 'postgresql' }]).filter((i) => i.key.startsWith('claim:'));
+    expect(two.map((i) => [i.key, i.label])).toEqual([['claim:refunds:pg:database', `${W.removeRequest} pg (database)`], ['claim:refunds:pg:postgresql', `${W.removeRequest} pg (postgresql)`]]);
     expect(svcDelItems('orders', '1.0.0', 1, [{ offering: 'pg', dep: 'db' }], '2026-12-08').map((i) => i.change)).toEqual([
       { kind: 'service', name: 'orders', action: 'retire', version: '1.0.0' },
       { kind: 'service', name: 'orders', edit: { 'service.lifecycle.deprecated': '2026-12-08' } },

@@ -291,6 +291,7 @@ test.describe('UC-EXTERNAL', () => {
     await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
   });
   test('[UC-EXTERNAL] edge: Take ownership of an unowned external opens Declare with an owner you choose and the plan (M15l)', async ({ page }) => {
+    await open(page, '#/');
     const ex = ((await api(page, 'GET', '/api/fleet/attention?category=unowned&limit=5')).body?.items ?? []).map((x: { entity?: { key?: string } }) => x.entity?.key ?? '').find((k: string) => k.startsWith('external:'));
     test.skip(!ex, 'the fleet has no unowned external system');
     await open(page, `#/externals/${encodeURIComponent(ex.slice('external:'.length))}`);

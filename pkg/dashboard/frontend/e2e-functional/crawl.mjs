@@ -146,9 +146,10 @@ const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|h
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
 async function endState(p) {
-  const s = p.locator('#pacto-signin button.primary'); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {});
+  // the sign-in may open after a plan the confirm waits on, so it is answered whenever it shows during the wait
+  const s = p.locator('#pacto-signin button.primary');
   let last = '';
-  for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  for (let i = 0; i < 24; i++) { if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
   // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the baseline's

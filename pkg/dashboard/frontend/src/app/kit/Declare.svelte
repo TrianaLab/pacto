@@ -17,7 +17,7 @@
   // service picks the fields a source proposes on its own page (accept), and may accept one of its drafts (fromDraft) or
   // save a draft that supersedes one (supersedes: withdrawn once the new draft is saved).
   import { untrack } from 'svelte';
-  import { openDialog } from '../ui.svelte.ts';
+  import { openDialog, toast } from '../ui.svelte.ts';
   import { runSignedWrite, resumeSignedWrite } from '../data/signedWrite.ts';
   import { forget } from '../data/core.ts';
   import { whyText } from '../data/errors.ts';
@@ -62,7 +62,10 @@
     if (r.refusal) { refusal = r.refusal; return; }
     const sup = picked.supersedes;
     if (r.draft && sup) { const w = await withdrawDraft(serviceKey, intentDigest, sup); note = w ? ` ${sup.tag} stays open: ${w.message || w.code}` : ` It supersedes ${sup.tag}, now withdrawn.`; }
-    done = r; forget(); window.dispatchEvent(new Event('pacto:refresh'));
+    done = r; forget();
+    // the page redraws the declared object (its Declare can leave the page with the dialog), so the toast says it too
+    toast(r.draft ? `Saved ${r.tag || 'a draft'} of ${name}: a person signs it before it publishes` : `Declared ${name}${r.published ? `: published ${r.published}` : ''}${r.signed ? ', signed by you' : ''}`, 6000);
+    window.dispatchEvent(new Event('pacto:refresh'));
   }
   const declare = () => run(async () => {
     if (!ans) return;
