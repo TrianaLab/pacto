@@ -34,10 +34,20 @@ type Budget struct {
 	Note    string `json:"note,omitempty"`
 }
 
+// BudgetReference is the reference machine the time budgets hold on: how
+// long it takes to run the reference workload (testutil.ReferenceWorkload),
+// the fastest of 15. A test scales each time budget by how much slower its
+// machine runs the same workload.
+type BudgetReference struct {
+	Micros   int    `json:"micros"`
+	Workload string `json:"workload"`
+}
+
 // BudgetTable is the parsed budgets.json.
 type BudgetTable struct {
-	Defaults BudgetDefaults `json:"defaults"`
-	Reads    []Budget       `json:"reads"`
+	Defaults  BudgetDefaults  `json:"defaults"`
+	Reference BudgetReference `json:"reference"`
+	Reads     []Budget        `json:"reads"`
 }
 
 // parseBudgets reads a budget table, refusing unknown fields.
