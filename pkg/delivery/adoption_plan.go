@@ -121,9 +121,11 @@ func PlanAdoption(in AdoptionInput) AdoptionPlan {
 	case in.Step == AdoptionOCI:
 		planSwitch(in, &p)
 		p.Revert = "publish a revert (pacto block plan adoption/" + in.Object.Name + " --step revert); Pacto plans the return to the " + p.Source.From.Kind + " source"
-	case current == AdoptionOCI && isOCI(in.Object.Kind, in.Obj):
-		// Only a source Pacto switched has a way back: an object that already
-		// applies from OCI takes the gate and its revert like any other.
+	case (current == AdoptionOCI || in.Recorded != nil) && isOCI(in.Object.Kind, in.Obj):
+		// Only a source Pacto switched has a way back (declared oci, or a
+		// source the operator recorded when it switched, as on a release):
+		// an object that already applies from OCI takes the gate and its
+		// revert like any other.
 		planReturn(in, &p)
 		p.Revert = "publish the oci step again; Pacto plans the switch to the signed bundle"
 	default:

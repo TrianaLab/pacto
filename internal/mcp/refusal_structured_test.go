@@ -296,8 +296,8 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // the ceiling leaves about 0.8 KB of headroom. Lane G2's WrittenOutsideBlock,
 // in the code enum every tool repeats, measures 494.5 KB; Lane G4's
 // ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
-// that measure MEASURE KB.
-const toolsListCeiling = 496_200
+// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 496_800
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

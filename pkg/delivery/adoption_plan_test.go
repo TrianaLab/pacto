@@ -307,3 +307,22 @@ func TestPlanAdoptionGateSwitchesNothing(t *testing.T) {
 		t.Fatalf("%+v", p.Objects)
 	}
 }
+
+// TestPlanAdoptionReleaseOfASwitchedSourceReturns: once its declaration is
+// gone, an object the operator switched to OCI (it recorded the source)
+// still plans the return to that source; one that applied from OCI before
+// Pacto, with nothing recorded, takes the gate and switches nothing.
+func TestPlanAdoptionReleaseOfASwitchedSourceReturns(t *testing.T) {
+	in := argoInput(t)
+	in.Step = AdoptionObserve
+	in.Obj = map[string]any{"spec": map[string]any{"source": map[string]any{"repoURL": "oci://ghcr.io/acme/payments-deploy", "targetRevision": bundleDigest, "path": "."}}}
+	rec := SourceRef{Kind: "git", URL: "https://git.acme.internal/payments.git", Revision: "main", Path: "deploy/"}
+	in.Recorded = &rec
+	if p := PlanAdoption(in); p.Source == nil || p.Source.To != rec || p.Source.From.Kind != "oci" {
+		t.Fatalf("a released switch plans no return: %+v", p.Source)
+	}
+	in.Recorded = nil
+	if p := PlanAdoption(in); p.Source != nil {
+		t.Fatalf("an object that applied from OCI before Pacto moves a source: %+v", p.Source)
+	}
+}
