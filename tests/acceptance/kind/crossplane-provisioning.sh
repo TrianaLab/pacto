@@ -597,7 +597,7 @@ eventually 60 reported_ready ledger "$(c ledger 1.0.0)" "$OFFERING_REF" || fail 
 pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Ready and reported, and ledger-staging holds no pointer operation"
 
 section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
-kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging \
+kubectl "${HAND[@]}" -n "$APP_NS" annotate "$XR" ledger-database-staging \
   "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
 # The labelled Application's targetRevision is the delivery pointer, which
 # admission lets only the promoter or break-glass move. Pacto never promotes
@@ -685,7 +685,7 @@ pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, a
 
 section "STEP 11 (external_delete): orders' XR deleted outside Pacto never reads Ready"
 eventually 60 reported_ready orders "$C_orders_1_0_0" "$ADAPTED_REF" || fail "pacto fleet entity does not read orders' database Ready, signed: $(entity orders "$C_orders_1_0_0" "$ADAPTED_REF")"
-kubectl -n "$APP_NS" delete "$XR" orders-database-staging --wait=false >/dev/null || fail "kubectl delete of the XR orders-database-staging failed"
+kubectl "${HAND[@]}" -n "$APP_NS" delete "$XR" orders-database-staging --wait=false >/dev/null || fail "kubectl delete of the XR orders-database-staging failed"
 orders_gone() { ! kubectl -n "$APP_NS" get "$XR" orders-database-staging >/dev/null 2>&1; }
 eventually 120 orders_gone || fail "the XR orders-database-staging outlived kubectl delete: $(xr orders-database-staging | jq -c .metadata)"
 reported_gone() {
@@ -758,10 +758,12 @@ pass "a hand-written XR in $APP_NS is refused: $(grep -oE 'NamespaceNotOwned:.*'
 if OUT="$(kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging crossplane.io/paused=true 2>&1)"; then
   fail "kubernetes-admin paused the adapter's XR ledger-database-staging: $OUT"
 fi
-grep -qF NamespaceNotOwned <<<"$OUT" || fail "pausing the adapter's XR was not refused with NamespaceNotOwned: $OUT"
+# The adapter's XR carries pacto.trianalab.io/block, so block-composite-writes
+# refuses the same write; the API server names whichever policy it read first.
+grep -qE 'NamespaceNotOwned|WrittenOutsideBlock' <<<"$OUT" || fail "pausing the adapter's XR was not refused with NamespaceNotOwned or WrittenOutsideBlock: $OUT"
 [ -z "$(xr ledger-database-staging | jq -r '.metadata.annotations["crossplane.io/paused"] // empty')" ] \
   || fail "the adapter's XR carries crossplane.io/paused after the refusal"
-pass "the crossplane.io/paused annotation on the adapter's XR is refused with NamespaceNotOwned"
+pass "the crossplane.io/paused annotation on the adapter's XR is refused: $(grep -oE '(NamespaceNotOwned|WrittenOutsideBlock):' <<<"$OUT" | head -1)"
 xr ledger-database-staging | jq -e 'any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
   || fail "ledger-database-staging carries no field manager pacto-crossplane-adapter"
 xr_ready ledger-database-staging || fail "the adapter's XR ledger-database-staging is not Ready under the guard"

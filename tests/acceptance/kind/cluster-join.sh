@@ -180,7 +180,7 @@ section "SCENARIO 1: the member publishes and the hub lists it pending"
 helm install pacto-operator "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set dashboard.enabled=false \
   --wait --timeout 180s >/dev/null
 kubectl --context "$CTX_M" create ns "$APP_NS" --dry-run=client -o yaml | kubectl --context "$CTX_M" apply -f - >/dev/null
-kubectl --context "$CTX_M" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" --context "$CTX_M" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata:
@@ -278,7 +278,7 @@ pass "pacto fleet lists no target of the pending member"
 
 impact_is 'has("gate")' || { hub_impact >&2; fail "the hub's pacto impact gave no answer"; }
 G0="$(hub_impact | jq -r .gate)"
-kubectl --context "$CTX_M" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" --context "$CTX_M" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata:

@@ -118,7 +118,7 @@ YAML
 PAYMENTS="$(push_bundle "$PACTO" "$LOCAL_REG_PORT" "$bd" "payments:1.0.0")"
 [ -n "$PAYMENTS" ] || fail "pushing payments resolved no digest"
 kubectl -n payments create deployment payments --image="${PAUSE_IMG%@*}" --dry-run=client -o yaml | kubectl -n payments apply -f - >/dev/null
-kubectl -n payments apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n payments apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: payments}

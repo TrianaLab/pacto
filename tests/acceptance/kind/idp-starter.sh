@@ -409,7 +409,7 @@ pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expir
 # A short TTL without waiting two hours: the expiry moves into the past
 # under the adapter's own field manager, as only the adapter's label counts.
 SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
-kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
+kubectl "${HAND[@]}" apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
 apiVersion: $GROUP/v1
 kind: PostgreSQL
 metadata:

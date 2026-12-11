@@ -819,7 +819,7 @@ reconciled() { [ -n "$(kubectl -n "$1" get pacto "$2" -o jsonpath='{.status.cont
 phase_core() {
 section "the consumers: checkout accepts ^1.0.0, ledger accepts >=1.0.0, in both environments"
 consumer() { # NS NAME CONTRACT_REF
-  kubectl -n "$1" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: $2}
@@ -1496,7 +1496,7 @@ section "the fraud service: Pacto-managed, and in no payments contract"
 # the operator has not read its contract it never counts as a consumer of the
 # payments that other phases ship at the same time.
 FRAUD="$(contract fraud 1.0.0 service)"
-kubectl -n "$H" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$H" apply -f - >/dev/null <<YAML
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: fraud}
@@ -2187,7 +2187,7 @@ pass "with orders 1.9.0 in live, pricing 2.0.0 shipped as carol proposed it, wit
 section "a partial graph holds as Unknown"
 # shipping's contract is not in the registry, so its Pacto never carries one:
 # Pacto cannot rule it out as a consumer of pricing.
-kubectl -n live apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n live apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: shipping}
@@ -2206,7 +2206,7 @@ jq -e '.order == null and .floor.decision == "accept-unknown" and
   || fail "a partial graph did not hold as Unknown with no order: $PLAN"
 always 5 stage_runs live pricing "$P2" || fail "pricing 2.1.0 moved while the graph was partial"
 as_agent "$AGENT_A" cancel -n live pricing-partial >/dev/null
-kubectl -n live delete pacto shipping --wait=false >/dev/null
+kubectl "${HAND[@]}" -n live delete pacto shipping --wait=false >/dev/null
 pass "with shipping unreadable the plan holds as Unknown (accept-unknown)"
 echo "DELIVERY ORDER PASS"
 }

@@ -295,7 +295,7 @@ deployment() {
 }
 # pacto_cr NS NAME REF — a Pacto of NAME targeting the Deployment NAME.
 pacto_cr() {
-  kubectl -n "$1" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: $2}

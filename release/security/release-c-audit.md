@@ -38,9 +38,9 @@ It is written from the committed ledger,
   review. On PR #648 at `c0559f21f` (2026-12-08) CodeQL read 0 open alerts and
   Trivy, dependency review and `security-required` were green.
 - **Kind cases.** `tests/acceptance/kind/security-attacks.sh` runs
-  14 cases on one cluster, each asserting a refusal (or, for
+  15 cases on one cluster, each asserting a refusal (or, for
   `team_flux_in_listed_namespace`, that a team's ordinary deploy is
-  admitted): `operator_creates_only_its_dashboard_rbac_by_name`, `pacto_identities_never_write_workloads`, `dashboard_anonymous_write_refused`, `spec_verify_edit_refused`, `no_canary_in_logs`, `post_quantum_trust_rule`, `operator_post_quantum_records`, `member_handoff_outside_placement_refused`, `environment_installer_reads_no_other_environment`, `installer_account_only_for_compositions`, `installer_namespace_writers`, `installer_listed_namespace_reads`, `team_flux_in_listed_namespace`, `privileged_field_exposed`. Other kind scenarios
+  admitted): `operator_creates_only_its_dashboard_rbac_by_name`, `pacto_identities_never_write_workloads`, `dashboard_anonymous_write_refused`, `spec_verify_edit_refused`, `no_canary_in_logs`, `post_quantum_trust_rule`, `operator_post_quantum_records`, `member_handoff_outside_placement_refused`, `environment_installer_reads_no_other_environment`, `installer_account_only_for_compositions`, `installer_namespace_writers`, `installer_listed_namespace_reads`, `team_flux_in_listed_namespace`, `privileged_field_exposed`, `written_outside_block_refused`. Other kind scenarios
   (least privilege, environment offerings, multi-cluster, delivery and the
   catalog scenarios) cover the rest in CI.
 - **One finding, one regression test, one mutation check.** Every fixed row
