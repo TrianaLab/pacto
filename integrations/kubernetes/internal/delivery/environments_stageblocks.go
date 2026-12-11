@@ -49,6 +49,11 @@ func (s managedState) ownsBlock(uid types.UID) bool {
 	return uid != "" && slices.ContainsFunc(s.StageBlocks, func(b stageBlock) bool { return b.UID == uid })
 }
 
+// created reports whether a placement or a Stage block created (or
+// adopted) the Stage uid, so the Flux objects named after it are Pacto's to
+// unsuspend and wire.
+func (s managedState) created(uid types.UID) bool { return s.owns(uid) || s.ownsBlock(uid) }
+
 // stageBlockPass applies the Stage blocks before the placements are read,
 // whether or not the organization index is: it reads the private state and
 // the Stages, applies each block (applyStageBlocks) and writes the state
@@ -242,11 +247,22 @@ func (r *EnvironmentReconciler) createStageBlock(ctx context.Context, st *placem
 }
 
 // deleteStageBlock deletes the Stage the block at i created, when it is
-// still that one, and forgets it.
+// still that one, with the Flux objects Pacto created for it
+// (ensureBlockApplier), and forgets it. Flux's deletionPolicy Orphan keeps
+// what they applied.
+// ponytail: the service's deployer identity stays (uninstall removes it);
+// drop it here once two Stage blocks of one service sharing a namespace are
+// told apart.
 func (r *EnvironmentReconciler) deleteStageBlock(ctx context.Context, st *placementState, i int) string {
 	b := st.state.StageBlocks[i]
 	if err := r.store().deleteOwned(ctx, managedObject{Kind: kindStage, Namespace: b.Namespace, Name: b.Name, UID: b.UID}); err != nil {
 		return "the Stage " + b.Namespace + "/" + b.Name + " could not be deleted: " + err.Error()
+	}
+	for _, o := range st.state.fluxObjects(b.Namespace, b.Name) {
+		if err := r.store().deleteOwned(ctx, o); err != nil {
+			return "the " + o.Kind + " " + o.Namespace + "/" + o.Name + " could not be deleted: " + err.Error()
+		}
+		st.state.drop(o)
 	}
 	st.state.StageBlocks = slices.Delete(st.state.StageBlocks, i, i+1)
 	return ""

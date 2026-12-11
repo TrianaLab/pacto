@@ -1180,6 +1180,44 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestStageBlockApplierIsCreated": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "delete Kustomization staging/payments-staging",
+    "delete OCIRepository staging/payments-staging",
+    "delete Stage staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestStageBlockApplierOfAnotherKindSaysWhy": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create OCIRepository production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestStageBlockNamingAnotherApplierCreatesNothing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create OCIRepository production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
   "TestStagesOnlyBesideAnAdoptedApplier": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",

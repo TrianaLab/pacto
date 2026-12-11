@@ -127,7 +127,10 @@ blocks created.
 The Flux objects the promoter creates are an output of the service block:
 it derives them from the deploy artifact of the accepted version, signed in
 OCI, and admission lets only the promoter or break-glass change them. A
-Stage block names its applier in `spec.applyRef`. An applier a GitOps tool
+Stage block names its applier in `spec.applyRef`. When the block and its
+`applyRef` are both named `<service>-<environment>`, the promoter creates
+those Flux objects suspended, the first promote unsuspends them and the
+block's retirement deletes them. An applier a GitOps tool
 already runs, such as an Argo CD Application or a Flux Kustomization, keeps
 applying from Git. The managed Stage beside it starts at observe and moves
 nothing until a person raises its level with an operation. To switch that

@@ -321,7 +321,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 		return err
 	}
 	appliers := s.fluxObjects(stage.Namespace, stage.Name)
-	if !s.owns(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
+	if !s.created(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
 		return nil
 	}
 	by := countedApprover(op)
@@ -366,7 +366,7 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, _, err := r.store().readPrivate(ctx)
-	if err != nil {
+	if err != nil || !s.created(stage.UID) {
 		return err
 	}
 	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
@@ -416,9 +416,11 @@ func (r *EnvironmentReconciler) wireKustomization(ctx context.Context, stage *dv
 	return mergePatch(ctx, r.Client, u, map[string]any{"spec": spec})
 }
 
-// manages says whether the promoter is on and stage is a Stage it manages.
+// manages says whether the promoter is on and stage is a Stage it manages:
+// one a placement or a Stage block created. The labels only filter; the
+// private state's UIDs decide (managedState.created).
 func (r *EnvironmentReconciler) manages(stage *dv1.Stage) bool {
-	return r != nil && !r.Off && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy
+	return r != nil && !r.Off && (stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy || stage.Labels[block.LabelBlock] != "")
 }
 
 // countedApprover is who gave the operation's last approval, "" when it has
