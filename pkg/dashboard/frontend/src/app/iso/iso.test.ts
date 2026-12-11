@@ -135,6 +135,15 @@ describe('the scenes on real data', () => {
     expect(labels).toContain('Where it runs is not read');
     expect(neighbourhood(m).plats.map((p) => p.label)).not.toContain('prod');
   });
+  it('places a model that runs in several environments in each of them, each with its call (#600 M15s)', () => {
+    const m = svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', recon: 'both' }], runsIn: { web: ['staging', 'prod'] } } as never);
+    const sc = neighbourhood(m, { by: 'env' });
+    expect(sc.plats.map((p) => p.label)).toEqual(expect.arrayContaining(['staging', 'prod']));
+    const webs = sc.nodes.filter((n) => n.name === 'web');
+    expect(webs).toHaveLength(2);
+    const me = sc.nodes.find((n) => n.sel)!;
+    for (const w of webs) expect(sc.edges.some((e) => e.ids === `${w.id} ${me.id}`)).toBe(true);
+  });
   it('ladderRows: each rung in ladder order opens its Stage, with the gate into it, its versions and its worst compliance', () => {
     const t = (env: string, version: string, comp = 'Compliant') => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp, env, version, match: 'exact', findings: 0, first: '' });
     const L = ladderRows(svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] }))!;

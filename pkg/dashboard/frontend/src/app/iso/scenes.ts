@@ -83,7 +83,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
    (blocks: a grid per platform, the platforms in rows and columns), worst first; past MAXC a side draws an aggregate
    "+N more" model that lists the rest in the side panel. Conduits run in the lanes between model rows and between
    blocks, so a conduit never crosses a model; a label another conduit of its side already says waits for hover. ── */
-type X = RingNode & { external?: boolean; group?: string; compatibility?: string; recon?: string; team?: string; owner?: string };
+type X = RingNode & { external?: boolean; group?: string; compatibility?: string; recon?: string; team?: string; owner?: string; copy?: boolean };
 // a call's label and class: the range it accepts, and a call a source observed that no contract declares is inferred
 // (dotted, muted), never drawn as a declared one
 const callOf = (c: { compatibility?: string; recon?: string }, cls: string) => (c.recon === 'observed' ? { cls: `${cls} inferred`, label: 'inferred' } : { cls, label: c.compatibility ? `accepts ${c.compatibility}` : 'calls' });
@@ -115,10 +115,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
   const block = (list: X[], x0: number, what: string, note = '', y0 = 0) => {
     const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
-    // by environment, each model stands on the first environment it runs in (ponytail: a model in several environments is
-    // drawn once, on the first; one model per environment it runs in if readers ask for it)
-    const envd = opt.by === 'env' ? shown.map((x) => ({ ...x, group: x.group ?? m.runsIn?.[x.name]?.[0] ?? 'Where it runs is not read' })) : shown;
-    const gs = domainGroups(envd, (x) => { const n = sv(x); at.set(x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
+    // by environment, a model stands in each environment it runs in; its copies after the first are keyed name<TAB>env in
+    // at, so each draws its own conduit and a lookup by name finds the first
+    const envd = opt.by === 'env' ? shown.flatMap((x): X[] => { const es = x.group ? [] : m.runsIn?.[x.name] ?? []; return es.length ? es.map((group, i) => ({ ...x, group, copy: i > 0 })) : [{ ...x, group: x.group ?? 'Where it runs is not read' }]; }) : shown;
+    const gs = domainGroups(envd, (x) => { const n = sv(x); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });
@@ -165,8 +165,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const fromLeft = (n: INode, L: number, to: INode) => [[n.x!, n.y!], [n.x!, rowL(n)], [L, rowL(n)], [L, to.y!], [to.x!, to.y!]];
   const toRight = (L: number, n: INode) => [[me.x!, me.y!], [L, me.y!], [L, rowL(n)], [n.x!, rowL(n)], [n.x!, n.y!]];
   const drawnOnce = (at: Map<string, INode>) => { const seen = new Set<INode>(); return [...at].filter(([, n]) => !seen.has(n) && seen.add(n)); };
-  drawnOnce(c0.at).forEach(([name, n]) => { const c = consAll.find((x) => x.name === name)!; once('in', { path: fromLeft(n, W0 + GAP / 2, me), ...(n.more ? { cls: 'called', label: '' } : callOf(c, 'called')), ids: `${n.id} ${me.id}` }); });
-  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name)!; const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
+  drawnOnce(c0.at).forEach(([name, n]) => { const c = consAll.find((x) => x.name === name.split('\t')[0])!; once('in', { path: fromLeft(n, W0 + GAP / 2, me), ...(n.more ? { cls: 'called', label: '' } : callOf(c, 'called')), ids: `${n.id} ${me.id}` }); });
+  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name.split('\t')[0])!; const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
   if (c3) drawnOnce(c3.at).forEach(([, n]) => once('ext', { path: toRight(C3 - GAP / 2, n), cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.more ? '' : n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }));
   // one more hop: a caller's caller leaves along its row lane to the lane outside the callers' left edge and enters its
   // caller from the lane under that caller's row; a dependency's dependency is reached the same way on the right
