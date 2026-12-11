@@ -429,12 +429,19 @@ describe('the entity pages', () => {
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
-    // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too
+    // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too. The hub
+    // approves pending members only (#600 M15s), so a joined member's Re-approve is disabled with why
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
+    const joined = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
+    expect(joined.disabled).toBe(true);
+    expect(document.getElementById(joined.getAttribute('aria-describedby')!)?.textContent).toContain('When its key rotates');
+    unmount(app);
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
+    flushSync();
     document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
-    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Re-approve eu-prod' });
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Approve eu-prod' });
     expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
     ui.dialog = null;
     unmount(app);

@@ -464,15 +464,13 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 test.describe('CRUD: clusters and members', () => {
   // one member lifecycle on the cluster page and the Data sources zoom alike (#600 M15l)
   for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
-    test(`[UC-ADD-CLUSTER] edge: Re-approve on a member signs the approval as you, the command beside it (${at})`, async ({ page }) => {
+    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
+    test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
       await open(page, at);
-      await view(page).locator('[data-clact="approve"]').click();
-      const d = dlg(page);
-      await expect(d).toContainText('Re-approve eu-prod');
-      await expect(d.locator('[data-clsign]'), 'you sign it here').toBeEnabled();
-      await expect(d, 'or a person runs the exact command').toContainText('pacto cluster approve');
-      await expect(d).toContainText('agents never approve');
-      await closes(page);
+      const re = view(page).locator('[data-clact="approve"]');
+      await expect(re).toHaveText('Re-approve');
+      await expect(re, 'nothing to sign while its key is the approved one').toBeDisabled();
+      await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
       await open(page, at);
