@@ -22,7 +22,7 @@ await p.go('#/sources/connect?kind=ci&step=2&as=static'); const cf = await p.tex
 // the real CI source trusts a keyless publisher identity (the ci source block schema): there is no CI token to reference
 ok(/Trusted publisher identity/.test(cf) && !(await p.locator('#app input[type=password]').count()), 'connect: typed CI form, a trusted publisher identity and no secret typed in');
 await p.context().close();
-const states = [['#/audit', null], ['#/audit', '[data-lbx="af-act"] .lbx-btn'], ['#/audit', '[data-lbx="af-time"] .lbx-btn'], ['#/audit?view=chain&problems=1', null], ['#/sources', null], ['#/sources?focus=src:argocd', null], ['#/sources?focus=src:oci', null], ['#/sources?focus=src:core', null], ['#/sources?lens=touched', null], ['#/sources/k8s-production', null], ['#/sources/connect?kind=ci&step=2&as=static', null], ['#/sources/add-cluster', null]];
+const states = [['#/audit', null], ['#/audit', '[data-lbx="af-actor"] .lbx-btn'], ['#/audit', '[data-lbx="af-time"] .lbx-btn'], ['#/audit?view=chain&problems=1', null], ['#/sources', null], ['#/sources?focus=src:argocd', null], ['#/sources?focus=src:oci', null], ['#/sources?focus=src:core', null], ['#/sources?lens=touched', null], ['#/sources/k8s-production', null], ['#/sources/connect?kind=ci&step=2&as=static', null], ['#/sources/add-cluster', null]];
 for (const [w, h] of [[1440, 900], [390, 844]]) for (const th of ['dark', 'light']) { const q = await open(w, h, th);
   for (const [r, click] of states) { if (w === 390 && th === 'light' && !/chain|connect|k8s/.test(r)) continue; await q.go(r); if (click) { await q.locator(click).first().click(); await q.waitForTimeout(500); } await q.scan(`${w} ${th} ${r}${click ? ' +' + click : ''}`); }
   await q.context().close(); }

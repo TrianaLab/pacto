@@ -6,7 +6,7 @@ import AudRow from './AudRow.svelte';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; location.hash = ''; });
 const e = { digest: 'sha256:abc', time: '2026-12-05T10:00:00Z', actor: 'alice', action: 'published', object: 'postgresql', kind: 'application/vnd.pacto.block.offering.v1', registry: 'r', repository: 'offerings/postgresql', tags: ['1.2.0'] } as never;
-const row = (ev: never = e) => { const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e: ev, c: true, mini: true } })); flushSync(); return u; };
+const row = (ev: never = e) => { const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e: ev, mini: true } })); flushSync(); return u; };
 const href = (ev: never = e) => row(ev).querySelector('.aud-l1 a')!.getAttribute('href');
 
 describe('AudRow', () => {

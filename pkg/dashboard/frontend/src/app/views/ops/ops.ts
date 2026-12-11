@@ -34,7 +34,7 @@ import { actWord } from '../../data/api/audit.ts';
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'held'], ['err', 'refused'], ['neutral', 'retired or deleted']];
-export const AUD_SIGS: [string, string][] = [['verified', 'verified'], ['unsigned', 'unsigned'], ['invalid', 'invalid'], ['untrusted', 'signer not trusted'], ['dangling', 'dangling (subject missing)'], ['unknown', 'unknown (registry unreachable)']];
+export { AUD_SIGS } from '../../data/api/audit.ts';
 export const audIso = (d: Date) => d.toISOString().slice(0, 16);
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a

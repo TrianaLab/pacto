@@ -4,13 +4,11 @@
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import Lbx from '../../kit/Lbx.svelte';
-  import LbxChips from '../../kit/LbxChips.svelte';
   import Term from '../../kit/Term.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import AudRow from '../../kit/AudRow.svelte';
+  import Timeline from '../../kit/Timeline.svelte';
+  import TimelineFilters from '../../kit/TimelineFilters.svelte';
   import AudStrip from './AudStrip.svelte';
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
@@ -19,7 +17,7 @@
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
-  import { zoomUnder, zoomOutKey, AUD_SIGS, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
+  import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
   let { page, wide, ev, route }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route } = $props();
@@ -33,13 +31,6 @@
   const regs = $derived(page.registries ?? []);
   const down = $derived(regs.filter((r) => r.state === 'unknown'));
   const unk = $derived(sel('reg').length > 0 && sel('reg').every((r) => down.some((d) => d.registry === r)) ? down.find((d) => d.registry === sel('reg')[0]) : undefined);
-  const F = $derived(page.facets);
-  const cnt = (L: { value: string; count: number }[] | null, v: string) => fmt(L?.find((x) => x.value === v)?.count ?? 0);
-  const opts = (L: { value: string; count: number }[] | null, label = (v: string) => v) => (L ?? []).map((x): [string, string, string] => [x.value, label(x.value), fmt(x.count)]);
-  const actorGroup = (a: string) => (a.startsWith('agent:') ? 'Agents' : /^(repo|project_path):/.test(a) ? 'CI identities' : a.includes('@') ? 'People' : 'Other identities');
-  const actors = $derived(['People', 'Agents', 'CI identities', 'Other identities'].map((g): [string, [string, string, string][]] => [g, opts((F.actors ?? []).filter((x) => actorGroup(x.value) === g))]));
-  const regOpts = $derived<[string, string, string][]>([...opts(F.registries), ...down.filter((d) => !F.registries?.some((x) => x.value === d.registry)).map((d): [string, string, string] => [d.registry, d.registry, 'Unknown'])]);
-  const sigOpts = $derived(AUD_SIGS.map(([v, l]): [string, string, string] => [v, l, v === 'unknown' && down.length ? 'Unknown' : cnt(F.verdicts, v)]));
 
   // the time window the filters ask for, else the span of the log's days
   const B = $derived(page.buckets ?? []);
@@ -100,11 +91,10 @@
 
 {#snippet actions()}<button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
-{#snippet timeSum()}Time: <b>{rangeTxt}</b>{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
-    {:else if page.events?.length}{#snippet row(e: AuditEvent)}<AudRow {e} />{/snippet}<PagedList items={page.events} {row} key="ap" per={AUD_PER} total={page.total} label="events" cls="aud-list" />
+    {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     {:else}<p class="empty">No event matches these filters.</p>{/if}
   </section>
 {/snippet}
@@ -114,15 +104,6 @@
 <PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
 <AudStrip {page} {lo} {hi} {rangeTxt} />
-<div class="aud-f" role="search" aria-label="Filter the audit log">
-  <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
-  <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F.kinds, kindWord)]]} />
-  <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F.actions, actWord)]]} />
-  <Lbx id="af-actor" key="actor" label="Actor" multi ph="Find a person, agent or CI identity" groups={actors} />
-  <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F.objects)]]} />
-  <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />
-  <Lbx id="af-time" key="range" label="Time" all="All" ph="Find a range" sel={range ? [range] : []} sum={timeSum} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
-  {#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}
-  <label class="fld aud-q"><span><Term k="digest" /> or name@version</span><input type="search" data-f="q" value={p.get('q') || ''} placeholder="sha256:…" autocomplete="off" spellcheck="false" onchange={(e) => setF('q', e.currentTarget.value.trim())}></label></div><LbxChips items={[['reg', 'registry'], ['type', 'object', kindWord], ['act', 'action', actWord], ['actor', 'actor'], ['obj', 'service or block'], ['sig', 'signature'], ['env', 'environment']]} />
+<TimelineFilters {page} q={p} events={page.events ?? []} /><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
 <div class="aud-x"><span class="aud-xb"><b>Export {unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters above. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div><nav class="tabs aud-v" aria-label="Show the events as"><a href={wq('#/audit', { view: '', focus: '', cp: '' })} aria-current={chainV ? undefined : 'page'}>Stream</a><a href={wq('#/audit', { view: 'chain', focus: '', ap: '' })} aria-current={chainV ? 'page' : undefined}>Chain</a></nav>{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

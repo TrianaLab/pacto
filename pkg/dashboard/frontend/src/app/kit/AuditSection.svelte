@@ -1,5 +1,5 @@
 <script lang="ts">
-  // audSection() (frontend-01): a page's compact Audit log section about its objects only, the newest five
+  // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest five
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load) and its newest object's chain. The
   // server answers within the viewer's view, so what a role may not read is a hidden count; a registry that did not
   // answer makes the answer partial, and an answer Pacto could not read says unknown, never none.
@@ -10,7 +10,7 @@
   // own (a live refresh keeps the answer on screen until the new one lands; another object or environment starts empty).
   import Cli from './Cli.svelte';
   import Fold from './Fold.svelte';
-  import AudRow from './AudRow.svelte';
+  import Timeline from './Timeline.svelte';
   import ChainOne from './ChainOne.svelte';
   import { plural, withQ } from './kit.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/api/audit.ts';
@@ -31,7 +31,7 @@
 {#snippet body()}
   {#if page === undefined}<p class="more">Reading the Audit log…</p>
   {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
-  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini {home} />{/each}</ul>{@const c = chainObjs(page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne mini filtered o={c} max={3} window={!!page.next} /></div>{/if}
+  {:else if L.length}<Timeline events={L} mini {home} label="Events about {label}" />{@const c = chainObjs(page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne mini filtered o={c} max={3} window={!!page.next} /></div>{/if}
   {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
   {#if page?.hidden}<p class="more aud-hid">{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}

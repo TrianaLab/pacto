@@ -1,0 +1,38 @@
+<script lang="ts">
+  // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
+  // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads
+  // it (data/api/ops.ts auditQuery), so a list with the same address reads the same events.
+  import Lbx from './Lbx.svelte';
+  import LbxChips from './LbxChips.svelte';
+  import { fmt, withQ, pathOf } from './kit.ts';
+  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage } from '../data/api/audit.ts';
+  import { AUD_RANGES } from '../data/api/ops.ts';
+  // events: the ones read, whose environments Where offers; pageKey: the list's page, reset by a new filter
+  let { page, q, events, pageKey = 'ap' }: { page: AuditPage; q: URLSearchParams; events: AuditEvent[]; pageKey?: string } = $props();
+  type Opt = [string, string, string];
+  const F = $derived(page.facets);
+  const opts = (L: { value: string; count: number }[] | null | undefined, l = (v: string) => v): Opt[] => (L ?? []).map((x) => [x.value, l(x.value), fmt(x.count)]);
+  const group = (a: string) => (a.startsWith('agent:') ? 'Agents' : /^(repo|project_path):/.test(a) ? 'CI identities' : a.includes('@') ? 'People' : 'Other identities');
+  const who = $derived(['People', 'Agents', 'CI identities', 'Other identities'].map((g): [string, Opt[]] => [g, opts((F?.actors ?? []).filter((x) => group(x.value) === g))]));
+  // Where: the environments the events read name, and any the address selects (the server counts no environment facet)
+  const where = $derived.by((): Opt[] => { const sel = (q.get('env') || '').split(',').filter(Boolean); return [...new Set([...events.map((e) => e.environment ?? '').filter(Boolean), ...sel])].map((v) => [v, v, '']); });
+  const down = $derived((page.registries ?? []).filter((r) => r.state === 'unknown'));
+  const regOpts = $derived<Opt[]>([...opts(F?.registries), ...down.filter((d) => !F?.registries?.some((x) => x.value === d.registry)).map((d): Opt => [d.registry, d.registry, 'Unknown'])]);
+  const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));
+  const range = $derived(q.get('range') || '');
+  const more = $derived(['reg', 'sig', 'type', 'act', 'obj'].some((k) => !!q.get(k)));
+  const search = (v: string) => (location.hash = withQ('#' + pathOf(), { q: v.trim(), [pageKey]: '', focus: '' }));
+</script>
+
+<div class="aud-f tl-f" role="search" aria-label="Filter the events">
+  <Lbx id="af-actor" key="actor" label="Who" multi ph="Find a person, agent or CI identity" groups={who} />
+  <Lbx id="af-env" key="env" label="Where" multi ph="Find an environment" groups={[['', where]]} />
+  <Lbx id="af-time" key="range" label="When" all="Any time" ph="Find a range" sel={range ? [range] : []} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
+  <label class="fld aud-q"><span>Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="a name, name@version or digest" autocomplete="off" spellcheck="false" onchange={(e) => search(e.currentTarget.value)}></label>
+  <details class="md tl-more" open={more}><summary>More filters</summary><div class="aud-f">
+    <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
+    <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />
+    <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F?.kinds, kindWord)]]} />
+    <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F?.actions, actWord)]]} />
+    <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F?.objects)]]} />
+  </div></details></div><LbxChips items={[['actor', 'who'], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />

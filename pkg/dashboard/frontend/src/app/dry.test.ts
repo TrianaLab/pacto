@@ -15,7 +15,9 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
     expect(existsSync(join(APP, 'views/offerings/ContractEdit.svelte')), 'a second owner editor').toBe(false);
     const ed = src('views/entity/OwnerEdit.svelte');
     expect(ed).toMatch(/createBlockFlow\(/);
-    expect(ed).toMatch(/flow\.publish\(\)/);
+    // it ends through ChangeFlow, which publishes the plan it reviewed
+    expect(ed).toMatch(/<ChangeFlow \{flow\}/);
+    expect(src('kit/ChangeFlow.svelte')).toMatch(/flow\.publish\(\)/);
     expect(ed, 'no edit ends at the CLI').not.toMatch(/run pacto publish/);
   });
   it('is reachable from every page that shows an owner: the entity, its contract, its team and a claimed external', () => {

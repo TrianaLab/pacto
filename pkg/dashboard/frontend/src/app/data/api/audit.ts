@@ -68,3 +68,5 @@ export function readAuditAbout(objs: string[], o: { match?: string; env?: string
   const ob = [...new Set(objs)].filter(Boolean).slice(0, 50);
   return cached(`aud:${ob.join(',')}:${o.match ?? ''}:${o.env ?? ''}`, () => api.audit({ ...(ob.length ? { object: ob } : {}), ...(o.match ? { match: o.match } : {}), ...(o.env ? { environment: [o.env] } : {}), limit: AUD_CHAIN })).catch(() => null);
 }
+// The signature states the Audit log filters by, as the reader reads them.
+export const AUD_SIGS: [string, string][] = [['verified', 'verified'], ['unsigned', 'unsigned'], ['invalid', 'invalid'], ['untrusted', 'signer not trusted'], ['dangling', 'dangling (subject missing)'], ['unknown', 'unknown (registry unreachable)']];
