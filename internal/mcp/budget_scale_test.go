@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
@@ -25,9 +26,13 @@ import (
 // TestAgentBudget: every MCP fleet read answers within its row of the
 // budget table, its size on the encoded result and its time as the fastest
 // of 7 after one warm-up, the snapshot build excluded: at 3000 services
-// always, at 10000 with PACTO_SCALE_FULL=1. It runs through make
-// test-fleet-budgets, never under the race detector.
+// always, at 10000 with PACTO_SCALE_FULL=1. Every time budget of this file
+// is multiplied by the machine factor (testutil.BudgetFactor): the budgets
+// hold on the reference machine, and a slower runner widens them by how
+// much slower it runs the reference workload. Byte budgets stay exact. It
+// runs through make test-fleet-budgets, never under the race detector.
 func TestAgentBudget(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
 		sizes = append(sizes, 10000)
@@ -50,8 +55,8 @@ func TestAgentBudget(t *testing.T) {
 			if c.args["detail"] == detailFull {
 				bytes = fleet.Budgets().Defaults.FullAnswerBytes
 			}
-			if limit := row.ms(n); took > limit || size > bytes {
-				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v and %d", n, c.tool, c.args, took, size, limit, bytes)
+			if limit := testutil.ScaleBudget(row.ms(n), factor); took > limit || size > bytes {
+				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v (×%.2f) and %d", n, c.tool, c.args, took, size, limit, factor, bytes)
 			}
 		}
 	}
@@ -157,6 +162,7 @@ func fastestOf(f func()) time.Duration {
 // ponytail: the blocks are copies of one offering under the generator's
 // service names; a block read costs the same whatever the fleet holds.
 func TestAgentBudgetBlocks(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
 		sizes = append(sizes, 10000)
@@ -209,8 +215,8 @@ func TestAgentBudgetBlocks(t *testing.T) {
 				size = answerBytes(res)
 			})
 			t.Logf("n=%d %s %v: %v, %d bytes", n, c.tool, c.args, took.Round(time.Millisecond), size)
-			if limit := row.ms(n); took > limit || size > row.Bytes {
-				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v and %d", n, c.tool, c.args, took, size, limit, row.Bytes)
+			if limit := testutil.ScaleBudget(row.ms(n), factor); took > limit || size > row.Bytes {
+				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v (×%.2f) and %d", n, c.tool, c.args, took, size, limit, factor, row.Bytes)
 			}
 		}
 	}
@@ -247,6 +253,7 @@ func touchedInventory(n int) pagedInventory {
 // answers within its row at the bound of 16 catalogs of 64 entries each,
 // the first and the last page: a page judges only its own entries.
 func TestAgentBudgetBlockCatalogs(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	trust := &block.Trust{}
 	for i := range block.MaxCatalogs {
 		trust.Catalogs = append(trust.Catalogs, block.Catalog{Name: "c" + strconv.Itoa(i), Ref: "reg.io/catalogs/c" + strconv.Itoa(i) + ":1.0.0"})
@@ -266,8 +273,8 @@ func TestAgentBudgetBlockCatalogs(t *testing.T) {
 			size = answerBytes(res)
 		})
 		t.Logf("pacto_block_list %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
-		if limit := row.ms(3000); took > limit || size > row.Bytes {
-			t.Errorf("pacto_block_list %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
+		if limit := testutil.ScaleBudget(row.ms(3000), factor); took > limit || size > row.Bytes {
+			t.Errorf("pacto_block_list %v: %v and %d bytes, budget %v (×%.2f) and %d", a, took, size, limit, factor, row.Bytes)
 		}
 	}
 }
@@ -297,6 +304,7 @@ func (boundCatalogs) Judge(_ context.Context, b *block.Block) {
 // totals and lists them as the app does, with the registry read excluded
 // (bounded by its own read limits).
 func TestAgentBudgetStatsRecords(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
 		sizes = append(sizes, 10000)
@@ -328,8 +336,8 @@ func TestAgentBudgetStatsRecords(t *testing.T) {
 				size = answerBytes(res)
 			})
 			t.Logf("n=%d pacto_stats %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
-			if limit := row.ms(n); took > limit || size > row.Bytes {
-				t.Errorf("n=%d pacto_stats %v: %v and %d bytes, budget %v and %d", n, args, took, size, limit, row.Bytes)
+			if limit := testutil.ScaleBudget(row.ms(n), factor); took > limit || size > row.Bytes {
+				t.Errorf("n=%d pacto_stats %v: %v and %d bytes, budget %v (×%.2f) and %d", n, args, took, size, limit, factor, row.Bytes)
 			}
 		}
 	}
@@ -340,6 +348,7 @@ func TestAgentBudgetStatsRecords(t *testing.T) {
 // of 3000 services each: the child list, pages of one child's services and
 // one child service.
 func TestAgentBudgetFederation(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	var sources []fleet.Source
 	for c := range 3 {
 		a := &fleet.FederationAnswer{Installation: "key-" + strconv.Itoa(c), Completeness: fleet.CompletenessComplete, Total: 3000}
@@ -374,8 +383,8 @@ func TestAgentBudgetFederation(t *testing.T) {
 				size = answerBytes(res)
 			})
 			t.Logf("%s %v: %v, %d bytes", c.tool, a, took.Round(time.Millisecond), size)
-			if limit := row.ms(3000); took > limit || size > row.Bytes {
-				t.Errorf("%s %v: %v and %d bytes, budget %v and %d", c.tool, a, took, size, limit, row.Bytes)
+			if limit := testutil.ScaleBudget(row.ms(3000), factor); took > limit || size > row.Bytes {
+				t.Errorf("%s %v: %v and %d bytes, budget %v (×%.2f) and %d", c.tool, a, took, size, limit, factor, row.Bytes)
 			}
 		}
 	}
