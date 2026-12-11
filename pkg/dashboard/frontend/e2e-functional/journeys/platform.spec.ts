@@ -36,7 +36,7 @@ test.describe('UC-SHARE-CATALOG', () => {
     await expect(view(page)).toContainText('What does your registry hold?');
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
-    await open(page, '#/build/registry');
+    await open(page, '#/build/registry', { as: 'pat' });
     await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
 });

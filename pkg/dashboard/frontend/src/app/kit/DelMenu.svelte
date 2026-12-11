@@ -8,6 +8,8 @@
   import type { Snippet } from 'svelte';
   import AgentPrompt from '../AgentPrompt.svelte';
   import Copyable from './Copyable.svelte';
+  import OwnerLine from './OwnerLine.svelte';
+  import { canChange, PLATFORM } from '../../lib/session.svelte.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError } from '../../lib/api.ts';
@@ -16,7 +18,17 @@
   import { refusalOf, type Refusal } from '../data/errors.ts';
   import { cliOf, type DelItem } from './del.ts';
 
-  let { items, extra, sm = false }: { items: DelItem[]; extra?: Snippet; sm?: boolean } = $props();
+  // owner: the team that may remove these items (a service's team); unset, an item a service's team removes (SERVICE)
+  // removes freely and every other one (an offering, a gate, a cluster, settings) is team platform's. Who may not reads
+  // the owner line and asks for the change instead, so no destructive item shows to them.
+  const SERVICE = new Set(['contract version', 'service', 'offering request', 'temporary environment', 'declaration draft']);
+  let { items, extra, sm = false, owner }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string } = $props();
+  const ownerOf = (l: DelItem[]) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
+  const own = $derived(ownerOf(items));
+  const may = $derived(!own || canChange(own));
+  // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
+  const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
+  const asks = $derived(items.filter((i) => i.change).map((i) => ({ label: `${i.label} ${i.name}`, change: i.change! })));
   let x = $state<DelItem | null>(null);
   const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
   const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
@@ -41,7 +53,7 @@
   export async function open(i: DelItem) {
     x = i; actErr = null; done = ''; counted = false; flow.reset(); after.reset();
     openDialog({ kind: 'custom', label: `${i.heading ?? i.label} ${i.name}`, body: dlg });
-    if (!i.change) return;
+    if (!i.change || !mayRemove(i)) return;
     await flow.preview();
     const p = flow.plans[0], r = flow.errs[0];
     usesFrom(p?.error, p?.plan?.refusals?.length ? p.plan.impact?.map((a) => a.service) : undefined);
@@ -67,7 +79,9 @@
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
 </script>
 
-{#snippet dlg()}{#if x}{@const h = x.heading ?? x.label}{@const r = refused()}
+{#snippet dlg()}{#if x && !mayRemove(x)}
+  <h2 tabindex="-1">{x.heading ?? x.label} <span class="more">{x.name}</span></h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: `${x.label} ${x.name}`, change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+{:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
   <h2 tabindex="-1">{h} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
@@ -76,5 +90,6 @@
   <div class="actions">{#if !refused() && !done}<button type="button" class="btn" data-act="del:{x.key}" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => confirm(x!)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
-{#if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
+{#if !may}{#if items.length}<OwnerLine owner={own} {asks} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
+{:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</div></details>{/if}

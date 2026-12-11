@@ -62,7 +62,11 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
   // delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
   test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
+    // another team's service reads its owner line instead (#600 M16 phase 4): shipping-rates is logistics-team's
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
+    await expect(view(page).locator('.ph-actions .owner-line')).toHaveText('Owned by team logistics-team, view only.');
+    await expect(view(page).locator('.ph-actions button.ph-del')).toHaveCount(0);
+    await open(page, '#/services/stripe-api/contract?compare=2024.01.02..2024.01.03');
     const acts = view(page).locator('.ph-actions');
     await expect(acts.locator('button.ph-del', { hasText: 'Deprecate service' })).toBeVisible();
     await acts.locator('button.ph-del', { hasText: /^Retire version / }).click();

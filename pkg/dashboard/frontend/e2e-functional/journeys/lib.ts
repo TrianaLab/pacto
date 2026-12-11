@@ -58,10 +58,12 @@ export const test = base.extend<{ guard: void }>({
 
 // open(page, '#/offerings'): load the dashboard on a hash (live polling off) and wait until the page
 // region has drawn and no area read is pending. Page errors are collected and fail the test at the end (see guard).
-export async function open(page: Page, hash: string) {
+// as: the demo persona to act as (?as=, the browser demo's simulated sign-in; alice by default). pat is team platform,
+// the team that removes platform objects. Live Kind signs in its own user and ignores it.
+export async function open(page: Page, hash: string, { as = '' }: { as?: string } = {}) {
   const errs: string[] = ((page as unknown as { __errs?: string[] }).__errs ??= []);
   if (!(page as unknown as { __hooked?: boolean }).__hooked) { page.on('pageerror', (e) => errs.push(e.message)); (page as unknown as { __hooked?: boolean }).__hooked = true; }
-  await page.goto(`?live=0&n=${Math.random().toString(36).slice(2)}${hash}`);
+  await page.goto(`?live=0${as ? `&as=${as}` : ''}&n=${Math.random().toString(36).slice(2)}${hash}`);
   await settled(page);
 }
 export async function settled(page: Page) {

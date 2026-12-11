@@ -102,7 +102,7 @@
   {#snippet heading()}{' '}<span class="ver2">{m.version}</span>{/snippet}
   {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>held, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
   {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
-  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}<DelMenu items={dels} />{/snippet}
+  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}<DelMenu items={dels} owner={m.team || undefined} />{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.prov.sig?.signer}<span class="more">signed by</span><Copyable full={m.prov.sig.signer} shown={m.prov.sig.signer.length > 48 ? m.prov.sig.signer.slice(0, 46) + '…' : m.prov.sig.signer} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>

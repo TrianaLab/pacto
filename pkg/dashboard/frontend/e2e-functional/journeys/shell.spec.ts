@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
-import { test, expect, open, settled, view, title } from './lib';
+import { test, expect, open, settled, view, title, api, codeOf } from './lib';
 import { PERSON_ONLY } from '../../src/app/kit/agentGuard';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -45,5 +45,39 @@ test.describe('permissions', () => {
       enabled.push(...names.filter((n) => PERSON_ONLY.test(n)).map((n) => `${r.id}: ${n}`));
     }
     expect(enabled).toEqual([]);
+  });
+  // the platform's objects are team platform's (lib/session.svelte.ts canChange): alice is on team payments
+  const PLATFORM_PAGE = /^#\/(offerings|golden-paths|build|clusters|sources|settings)\b/;
+  test('[UC-AGENT] edge: as alice, no Delete, Remove or Retire on any platform-object route, and the owner line asks instead', async ({ page }) => {
+    test.setTimeout(600_000);
+    const found: string[] = [];
+    let asks = 0;
+    for (const r of ROUTES.filter((x) => PLATFORM_PAGE.test(x.dashboard))) {
+      await open(page, r.dashboard);
+      // every button in the page, folded menus included: a hidden item is still one a person could open
+      const names = await page.locator('main button').evaluateAll((bs) => bs.map((b) => (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim()));
+      found.push(...names.filter((n) => /^(delete|remove|retire)\b/i.test(n)).map((n) => `${r.id}: ${n}`));
+      asks += await view(page).locator('.owner-line').count();
+    }
+    expect(found).toEqual([]);
+    expect(asks, 'the owner line stands where the removals were').toBeGreaterThan(0);
+  });
+  test('[UC-AGENT] edge: the plan endpoint refuses alice a forged removal of a platform object, and pat plans it', async ({ page }) => {
+    const del = { kind: 'golden-path', name: 'http-service', action: 'delete' };
+    await open(page, '#/golden-paths/http-service');
+    const a = await api(page, 'POST', '/api/block/plan', del);
+    expect(codeOf(a.body), JSON.stringify(a.body)).toBe('NotAllowed');
+    await open(page, '#/golden-paths/http-service', { as: 'pat' });
+    const p = await api(page, 'POST', '/api/block/plan', del);
+    expect(codeOf(p.body), JSON.stringify(p.body)).not.toBe('NotAllowed');
+  });
+  test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
+    await open(page, '#/golden-paths/http-service');
+    await view(page).locator('summary[data-ask], button[data-ask]').first().click();
+    const item = page.locator('.ovm-ask:visible');
+    if (await item.count()) await item.first().click();
+    await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });
+    const l = await api(page, 'GET', '/api/block/drafts');
+    expect(l.body.drafts.some((d: { actorClass: string; kind: string }) => d.actorClass === 'person' && d.kind === 'golden-path'), JSON.stringify(l.body)).toBe(true);
   });
 });

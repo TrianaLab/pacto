@@ -69,12 +69,12 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await expect(ctl(page, /^Continue/)).toBeVisible();
   });
   test('[UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first, and its history pages', async ({ page }) => {
-    await open(page, `#/offerings/${OFFER}`);
+    await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
     await act(page, 'Delete offering');
     const d = page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
     await expect(d, 'Delete offering opens a confirm').toBeVisible({ timeout: 3000 });
     await expect(d, 'the confirm names its impact').toContainText(/consumer|uses|affect|impact|cannot|refus/i, { timeout: 3000 });
-    await open(page, `#/offerings/${OFFER}`);
+    await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
     await act(page, 'Retire offering');
     await expect(d, 'Retire offering opens a confirm').toBeVisible({ timeout: 3000 });
   });

@@ -307,7 +307,7 @@ crud:
       api: fleet-service-detail
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DelMenu items={dels} />"}
+      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DelMenu items={dels} owner={m.team || undefined} />"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE] happy: a service shows its claims"
     update:
       api: block-check

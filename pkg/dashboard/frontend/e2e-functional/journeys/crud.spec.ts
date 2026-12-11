@@ -60,7 +60,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await closes(page);
   });
   test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
-    await open(page, `#/golden-paths/${GP}`);
+    await open(page, `#/golden-paths/${GP}`, { as: 'pat' });
     await view(page).locator(`[data-del="mgp:${GP}"]`).click();
     const d = dlg(page);
     await expect(d).toContainText(`Delete golden path ${GP}`);
@@ -111,7 +111,7 @@ test.describe('CRUD: interfaces and adapters', () => {
       await closes(page);
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
-      await open(page, hash);
+      await open(page, hash, { as: 'pat' });
       await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
@@ -247,7 +247,7 @@ test.describe('CRUD: gates', () => {
   });
   test('[UC-PROMOTE] edge: Remove from this step takes the gate off in the draft and Review and publish plans the map without it', async ({ page }) => {
     // the gate block itself, opened from the Build map: each step it is on has its Remove, into the shared draft
-    await open(page, '#/build?focus=gb:waves');
+    await open(page, '#/build?focus=gb:waves', { as: 'pat' });
     const rm = view(page).locator('.mt-card [data-grm]').first();
     await rm.click();
     await expect(view(page).locator('.mt-card [role=status]'), 'the removal stays a draft').toContainText('in this draft');
@@ -274,7 +274,7 @@ test.describe('CRUD: settings rows', () => {
     await view(page).locator('[data-cfstopedit]').click();
   });
   test('[UC-AGENT] edge: Revoke on an agent access plans it and asks a person to confirm (D-202)', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings', { as: 'pat' });
     await view(page).locator('[data-del="agent-scope:authoring"]').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
@@ -282,7 +282,7 @@ test.describe('CRUD: settings rows', () => {
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('summary[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
@@ -343,7 +343,7 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(view(page).locator('[data-next]')).toBeVisible();
   });
   test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
-    await open(page, `#/sources/${SRC}`);
+    await open(page, `#/sources/${SRC}`, { as: 'pat' });
     await view(page).locator(`[data-del="source:${SRC}"]`).click();
     const d = dlg(page);
     await expect(d).toContainText(`Disconnect ${SRC}`);
@@ -352,7 +352,7 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d.locator('[role=alert] b.mono').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
-  const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane'); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
+  const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane', { as: 'pat' }); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
   test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
     await producers(page);
     await expect(view(page), 'each producer names its pinned reference').toContainText(/cloudnative-pg[\s\S]*sha256:/);
@@ -473,7 +473,7 @@ test.describe('CRUD: clusters and members', () => {
       await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
-      await open(page, at);
+      await open(page, at, { as: 'pat' });
       await view(page).locator('[data-clact="remove"] [data-del]').click();
       await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
       await closes(page);
@@ -514,7 +514,7 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
   // deleting staging on the edge cluster: its ladder moves to a new environment (a ladder keeps two), then it is deleted
   // (the kernel refuses its publish while it offers redis, EnvironmentInUse, so step 4 offers no Discard: the draft ends with the page)
   const deleteStaging = async (page: Page) => {
-    await open(page, '#/build/environments');
+    await open(page, '#/build/environments', { as: 'pat' });
     await view(page).locator('[data-led-add]').click();
     await expect(dlg(page), 'a new environment opens in its panel').toContainText('env-1');
     await closes(page);
@@ -776,6 +776,9 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await r.click();
     await expect(page).toHaveURL(new RegExp(`#/services/${e.object}`));
     await settled(page);
+    // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
+    const owned = view(page).locator('.ph-actions .owner-line');
+    if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-actions [data-ask]')).toBeVisible(); return; }
     await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('summary[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');
@@ -913,8 +916,8 @@ test.describe('CRUD: VEX statements', () => {
 });
 
 // ---- waves: a progressive gate block on a step of the platform map (the demo's rollout on test → prod) ----
-const openWaves = async (page: Page) => {
-  await open(page, '#/delivery/stages');
+const openWaves = async (page: Page, as = '') => {
+  await open(page, '#/delivery/stages', { as });
   const name = 'Gate into prod: waves';
   const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
   if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
@@ -949,7 +952,7 @@ test.describe('CRUD: waves', () => {
     await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
   });
   test('[UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it', async ({ page }) => {
-    const d = await openWaves(page);
+    const d = await openWaves(page, 'pat');
     await d.locator('[data-gremove]').click();
     await expect(d.locator('[role=status]'), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
     await d.locator('[data-greview]').click();

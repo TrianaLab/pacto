@@ -108,6 +108,40 @@ describe('Frame', () => {
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 
+  it('draws the simulated sign-in in the shared dialog: sign in again as the same person, or switch to another (#600 M16 phase 4)', async () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+    const asked: [string, boolean][] = [];
+    w.__pactoPeople = [['alice', 'Alice', 'team payments'], ['pat', 'Pat', 'team platform']];
+    w.__pactoAs = 'alice';
+    w.__pactoSetPersona = async (n, fresh) => { asked.push([n, fresh]); return ''; };
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
+    flushSync();
+    expect(document.querySelector('#dlg-root #pacto-signin h2')!.textContent).toBe('Simulated sign-in');
+    (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
+    flushSync();
+    await Promise.resolve(); await Promise.resolve();
+    expect(asked).toEqual([['alice', true]]);
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    expect(location.hash).toBe('#/delivery');
+    window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
+    flushSync();
+    expect(document.querySelector('#pacto-signin h2')!.textContent).toBe('Switch person');
+    expect(document.querySelector('[data-testid="demo-persona-alice"]')!.getAttribute('aria-current')).toBe('true');
+    (document.querySelector('[data-testid="demo-persona-pat"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(asked.at(-1)).toEqual(['pat', false]);
+    window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
+    flushSync();
+    (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(asked).toHaveLength(2);
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoSetPersona;
+    location.hash = '';
+  });
+
   it('opens the Glossary over the page from #/?glossary=<word>, on that word', () => {
     location.hash = '#/?glossary=rung';
     app = mount(Frame, { target: document.body, props });

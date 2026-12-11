@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { loginUrl, signIn, hostSignsIn, actorOf } from './session.svelte.ts';
+import { loginUrl, signIn, hostSignsIn, actorOf, canChangeOf, PLATFORM } from './session.svelte.ts';
 import type { DeliveryCaller, Session } from './api.ts';
 
 describe('signing in', () => {
@@ -40,5 +40,21 @@ describe('actorOf', () => {
     expect(actorOf(S({ user: 'robot@example.com' }), { class: 'agent' } as DeliveryCaller).agent).toBe(true);
     expect(actorOf(S({ user: 'system:serviceaccount:x:y' }), { class: 'human' } as DeliveryCaller).agent).toBe(false);
     expect(actorOf(null)).toEqual({ name: '', agent: false, teams: [] });
+  });
+});
+
+describe('canChangeOf', () => {
+  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
+  const alice = S({ user: 'alice@example.com', groups: ['team-payments'] }), pat = S({ user: 'pat@example.com', groups: ['team-platform'] });
+  it('lets a person change what their team owns and nothing else', () => {
+    expect(canChangeOf(alice, null, 'payments')).toBe(true);
+    expect(canChangeOf(alice, null, 'team-payments')).toBe(true);
+    expect(canChangeOf(alice, null, PLATFORM)).toBe(false);
+    expect(canChangeOf(pat, null, PLATFORM)).toBe(true);
+  });
+  it('never lets an agent, and a local dashboard lets its one person change everything', () => {
+    expect(canChangeOf(S({ user: 'system:serviceaccount:a:b', groups: ['team-platform'] }), null, PLATFORM)).toBe(false);
+    expect(canChangeOf(S({ mode: 'local', user: 'me' }), null, PLATFORM)).toBe(true);
+    expect(canChangeOf(null, null, PLATFORM)).toBe(true);
   });
 });

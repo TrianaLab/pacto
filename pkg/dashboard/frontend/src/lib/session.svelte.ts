@@ -54,3 +54,20 @@ export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Act
   return { name: s?.name || s?.user || '', agent, teams };
 }
 export const actor = (): Actor => actorOf(session.data, session.caller);
+
+/** The owner of every platform object (offering, golden path, ladder, environment, gate, producer, cluster, source,
+ * catalog and settings): a person on team platform changes them. */
+export const PLATFORM = 'platform';
+
+/**
+ * Whether who acts may change or remove what owner owns. An agent never may: it proposes and a person publishes. A
+ * person may when their groups name the owner team. Only a shared dashboard tells people apart: a local dashboard (and a
+ * session not read yet) acts as the one person running it, who may change everything, and the server refuses the rest.
+ */
+export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: string): boolean {
+  const a = actorOf(s, c);
+  if (a.agent) return false;
+  if (s?.mode !== 'shared') return true;
+  return a.teams.includes(owner.replace(/^team-/, ''));
+}
+export const canChange = (owner: string): boolean => canChangeOf(session.data, session.caller, owner);

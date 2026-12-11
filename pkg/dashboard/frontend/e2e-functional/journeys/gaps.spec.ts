@@ -305,7 +305,7 @@ test.describe('UC-SEARCH-SUGGEST', () => {
 // ---- Settings and its overlays (#/settings) ----
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code and History', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings', { as: 'pat' });
     await expect(title(page)).toContainText('Settings');
     await expect(view(page)).toContainText('Pacto governs itself');
     const find = fld(view(page), 'Find a setting'); await edits(find, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); await find.fill('');
@@ -325,7 +325,7 @@ test.describe('UC-SETTINGS', () => {
     await view(page).locator('.selfm > summary').click({ timeout: 3000 });
     await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
     await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
-    await open(page, '#/settings');
+    await open(page, '#/settings', { as: 'pat' });
     // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
     await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
@@ -492,7 +492,7 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Build > Environments: edit, reorder, group; registry remove; code mode; first-run Production gate ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, '#/build/environments');
+    await open(page, '#/build/environments', { as: 'pat' });
     await expect(view(page)).toContainText('Ladders');
     const v = view(page);
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
@@ -524,7 +524,7 @@ test.describe('UC-ENVIRONMENTS', () => {
 });
 test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use', async ({ page }) => {
-    await open(page, '#/build/registry');
+    await open(page, '#/build/registry', { as: 'pat' });
     await expect(view(page)).toContainText('What does your registry hold?');
     await btn(view(page), 'Remove imported catalog').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });

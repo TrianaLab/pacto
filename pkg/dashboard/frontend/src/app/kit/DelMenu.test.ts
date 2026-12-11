@@ -11,6 +11,7 @@ import { draftSaid } from './vocab.ts';
 import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems } from './del.ts';
 import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
+import { session } from '../../lib/session.svelte.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
@@ -96,5 +97,32 @@ describe('kit DelMenu', () => {
       { kind: 'service', name: 'orders', edit: { 'service.lifecycle.deprecated': '2026-12-08' } },
       { kind: 'service', name: 'orders', edit: { 'dependencies.db': null } },
     ]);
+  });
+});
+
+describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
+  afterEach(() => { session.data = null; });
+  it('a person off team platform sees the owner line and asks for the change, never the removal', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'ask-1' } as never);
+    const g = await show(offeringDelItems('postgresql', '1.0.0', []));
+    expect(g.querySelector('[data-del]')).toBeNull();
+    expect(g.querySelector('.owner-line')?.textContent).toBe('Owned by team platform, view only.');
+    g.querySelector<HTMLButtonElement>('.ovm-ask')!.click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith(removal('offering', 'postgresql', 'Retire', '1.0.0'));
+    expect(g.textContent).toContain("It waits in the platform team's Review.");
+  });
+  it('a person on the owner team removes, and an agent reads that agents propose', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();
+    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    const g = await show(svcDelItems('payments', '2.0.0', 1, []));
+    expect(g.querySelector('[data-del]')).not.toBeNull(); // a service's own items with no owner named stay its team's
+    const h = document.createElement('div'); document.body.append(h);
+    apps.push(mount(DelMenu, { target: h, props: { items: svcDelItems('payments', '2.0.0', 1, []), owner: 'payments' } }));
+    await settle();
+    expect(h.querySelector('[data-del]')).toBeNull();
+    expect(h.querySelector('.owner-line')?.textContent).toBe('Agents propose; a person publishes');
   });
 });

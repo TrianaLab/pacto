@@ -311,7 +311,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 
 test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql');
+    await open(page, '#/offerings/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
     await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
