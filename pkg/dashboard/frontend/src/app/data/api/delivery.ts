@@ -2,6 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { actorWord } from '../../../lib/format.ts';
 import { markActed, unmarkActed } from '../attention.svelte.ts';
 import { gateDim, checklistOf, type Check } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -597,8 +598,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const q = s.question || plan?.question || '';
   for (const c of decisionChecklist(A)) facts.push([`${c.label} gate`, c.text]);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
-  facts.push(['Proposed by', `${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`]);
-  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + blame.change.actor : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
+  facts.push(['Proposed by', actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
+  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
   if (waiting) facts.push(signerOf(more.caller ?? null));

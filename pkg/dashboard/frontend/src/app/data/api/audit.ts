@@ -1,5 +1,6 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
+import { actorWord } from '../../../lib/format.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -17,7 +18,7 @@ const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanA
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
 // When, on the reader's clock with its zone (D6).
 export const audWhen = (t: string) => stamp(t, 'long');
-export const actorShort = (a?: string) => (a || 'unknown').replace(/ on behalf of .*/, '');
+export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));
 export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
 // Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the
 // service it is about.

@@ -114,7 +114,7 @@ test.describe('UC-ASK-OWNER', () => {
     await expect(view(page)).toContainText('Needs attention');
     const m = view(page).getByRole('link', { name: 'Message owner' }).first();
     await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
-    await expect(m).toHaveAttribute('href', /#\/owners\//, { timeout: 3000 });
+    await expect(m).toHaveAttribute('href', /#\/teams\//, { timeout: 3000 });
   });
 });
 
@@ -126,7 +126,9 @@ test.describe('UC-VERSION-HISTORY', () => {
       await open(page, hash);
       await expect(view(page)).toContainText('How has this contract changed over time?');
       const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
-      await expect(view(page).getByRole('button', { name: /^Copy https:\/\/github\.com\// }).first(), 'the header names the signer, copyable').toBeVisible();
+      // the signer is a machine string: it copies whole from the Details fold under the header
+      await view(page).locator('details.fold > summary', { hasText: /^Details/ }).first().click();
+      await expect(view(page).getByRole('button', { name: /^Copy https:\/\/github\.com\// }).first(), 'the Details fold names the signer, copyable').toBeVisible();
       await selects(view(page).getByRole('combobox', { name: 'Signed by' }));
       const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.getAttribute('aria-valuenow'); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveAttribute('aria-valuenow', v ?? ''); await expect.poll(() => page.evaluate(() => location.hash)).toContain('hw=');
       await expect(view(page).getByRole('slider', { name: 'End of the range' }), 'the window has an end grip').toBeVisible();

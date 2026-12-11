@@ -60,3 +60,7 @@ export function formatCount(n: number): string {
 export function countOf(n: number, one: string, many: string = `${one}s`): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
+
+/** actorWord: who acted, as a person reads it. Each Kubernetes service account (system:serviceaccount:<ns>:<name>) in
+ * the text reads as the agent named <name>; the full identity stays for Details and tooltips. */
+export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, '$1 (agent)');

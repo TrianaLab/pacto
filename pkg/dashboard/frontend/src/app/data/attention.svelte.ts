@@ -7,6 +7,7 @@
 // Not counted: changes moving normally, Can't tell findings, frozen Stages (a delivery state Delivery shows), other teams'
 // items. Scope is the Showing team plus what waits for the signed-in person by name (their delivery inbox). Agents get no
 // count. The total appears on the Home badge, the Home headline and the team page; every other number is a part of it.
+import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { findingOf, checkOf, gateDim, keepsText, type Waits, type Finding, type GateVerdict } from './verdict.ts';
@@ -113,8 +114,10 @@ export type Sq = { scope?: 'me' | 'teams' | 'fleet'; teams?: string };
 const verOf = (d: Pick<Dec, 'toVersion'>) => d.toVersion ?? '';
 const decisionHref = (name: string) => `#/delivery/decisions/${encodeURIComponent(name)}`;
 const opKey = (ns: string, name: string) => `${ns}/${name}`;
+// where a change waits, as a person names it: a digest target reads as its Stage (the digest stays on the decision page)
+const placeOf = (d: Pick<Held, 'to' | 'stage'>) => (d.to && !d.to.startsWith('sha256:') ? d.to : d.stage);
 const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'to' | 'stage' | 'type'>) =>
-  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${d.to || d.stage}`).replace(/\s+/g, ' ').trim();
+  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${placeOf(d)}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${placeOf(d)}`).replace(/\s+/g, ' ').trim();
 
 // decisionsOf joins the scope's waiting changes (in flight) with the person's own (the delivery inbox). Only a change this
 // person may decide carries Approve and Reject.
@@ -123,7 +126,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
   const all = new Map<string, WaitingDecision>();
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'to' | 'type' | 'question' | 'reason'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env: d.to || d.stage, type: d.type ?? '', title: waitingTitle(d), why: d.question || d.reason || '', href: decisionHref(d.name),
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env: d.to || d.stage, type: d.type ?? '', title: waitingTitle(d), why: (d.question || d.reason || '').replace(/sha256:[0-9a-f]{6,}/g, verOf(d) || 'this artifact'), href: decisionHref(d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
@@ -135,7 +138,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
 export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string) {
   return (l?.drafts ?? []).map((d) => ({
     key: `draft:${d.id}`, title: `${d.kind}${d.name ? ' ' + d.name : ''}: ${d.actorClass === 'agent' ? "an agent's draft to review" : 'a change to sign off'}`,
-    why: `Planned by ${d.author}; nothing is applied until a person publishes it`, href: hrefOf(d),
+    why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
   }));
 }

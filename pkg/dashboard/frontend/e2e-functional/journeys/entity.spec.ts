@@ -106,7 +106,7 @@ test.describe('UC-ASK-OWNER', () => {
     await open(page, `#/owners/payments`);
     const m = btn(page, 'Message owner');
     await expect(m).toBeVisible({ timeout: 3000 });
-    await expect(m, 'Message owner opens the owning team, not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
+    await expect(m, 'Message owner opens the owning team, not a mail').toHaveAttribute('href', /^#\/teams\//, { timeout: 3000 });
   });
 });
 
@@ -227,9 +227,10 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
-    // every Pacto revision is a published bundle: its digest copies whole and the page never draws a held,
-    // unpublished release (Copy: not published), a state Pacto has no data for
+    // every Pacto revision is a published bundle: its digest copies whole from the Details fold and the page never
+    // draws a held, unpublished release (Copy: not published), a state Pacto has no data for
     await open(page, '#/services/shipping-rates/v/1.1.0');
+    await view(page).locator('details.fold > summary', { hasText: /^Details/ }).first().click();
     await expect(view(page).getByRole('button', { name: /^Copy .*sha256:[0-9a-f]{64}$/ }).first(), 'the revision copies its full digest').toBeVisible({ timeout: 3000 });
     await expect(view(page)).not.toContainText('not published');
     await open(page, `#/services/${SVC}/contract`);

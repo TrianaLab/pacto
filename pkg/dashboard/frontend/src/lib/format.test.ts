@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { statusClass } from './format.ts';
+import { statusClass, actorWord } from './format.ts';
 
 describe('statusClass', () => {
   it('maps Compliant to ok', () => expect(statusClass('Compliant')).toBe('ok'));
@@ -43,4 +43,12 @@ describe('cost currency (#600 amendment 2026-11-29: cost currency is configurabl
       /[€£¥₹]|['"`](EUR|USD|GBP|JPY)['"`]/.test(l) ? [`${f}:${i + 1}`] : []));
     expect(bad).toEqual([]);
   }, 30_000); // reads every source file: slow under a loaded machine
+});
+
+describe('actorWord', () => {
+  it('names a service account as the agent it is and leaves a person alone', () => {
+    expect(actorWord('system:serviceaccount:agents:pay-agent')).toBe('pay-agent (agent)');
+    expect(actorWord('alice@example.com')).toBe('alice@example.com');
+    expect(actorWord('verified by keyless system:serviceaccount:agents:pay-agent on behalf of dana')).toBe('verified by keyless pay-agent (agent) on behalf of dana');
+  });
 });
