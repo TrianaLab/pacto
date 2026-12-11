@@ -38,6 +38,10 @@ and resource, and `CONNECT` on `pods/exec`, `pods/attach` and
 - Pacto's own controllers, in the release, delivery and node agent
   namespaces. Their writes already have their own records.
 
+An update that changes only status or the API server's bookkeeping, such as
+a GitOps tool applying what is already there, changes nothing and is not
+recorded.
+
 ## What a record says
 
 Each record is a signed in-toto statement of predicate

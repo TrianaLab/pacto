@@ -120,8 +120,7 @@ func drain(ctx context.Context, r *Recorder) {
 	for {
 		select {
 		case c := <-r.q():
-			p := r.outsidePlan(ctx, c)
-			r.write(ctx, p, r.checkOf(c, p))
+			r.record(ctx, c)
 		default:
 			return
 		}
@@ -131,7 +130,8 @@ func drain(ctx context.Context, r *Recorder) {
 // TestRecordsAgentForPerson: an agent an agent-access grant names reads as
 // the agent for the grant's person, a person as themselves, an unknown
 // service account as an agent alone; the field paths of an update and the
-// environment its label or its namespace's one Stage names are recorded.
+// environment its label or its namespace's one Stage names are recorded;
+// an update that changes nothing is not.
 func TestRecordsAgentForPerson(t *testing.T) {
 	grant := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto", Name: "pacto-operator-agent-access"},
 		Data: map[string]string{"values.yaml": "identities: [system:serviceaccount:agents:claude]\n", agentaccess.ForKey: "alice@acme.com"}}
@@ -142,6 +142,9 @@ func TestRecordsAgentForPerson(t *testing.T) {
 		request("system:serviceaccount:agents:claude", admissionv1.Update, "payments", oldDeploy, newDeploy),
 		request("bob@acme.com", admissionv1.Update, "shop", oldDeploy, `{"metadata":{"name":"api"},"spec":{"replicas":2}}`),
 		request("system:serviceaccount:ci:deployer", admissionv1.Delete, "shop", oldDeploy, ""),
+		// A GitOps tool applying what is there changes no field: no record.
+		request("system:serviceaccount:flux-system:kustomize-controller", admissionv1.Update, "shop", oldDeploy,
+			`{"metadata":{"name":"api","resourceVersion":"8","managedFields":[{}]},"spec":{"replicas":1},"status":{"replicas":1}}`),
 	} {
 		if resp := r.Handle(t.Context(), req); !resp.Allowed {
 			t.Fatalf("refused: %+v", resp)

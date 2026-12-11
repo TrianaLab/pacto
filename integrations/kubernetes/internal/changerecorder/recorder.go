@@ -64,9 +64,10 @@ const (
 	// DefaultBuffer bounds the records kept while the registry cannot be
 	// reached.
 	DefaultBuffer = 10000
-	// checkAfter is how long after a write the object is read back, and
-	// checkFor how long that keeps trying.
+	// checkAfter is how long after a write the object is read back, then
+	// again every checkEvery for as long as checkFor.
 	checkAfter = 5 * time.Second
+	checkEvery = 10 * time.Second
 	checkFor   = time.Minute
 	// maxChecks bounds the objects waiting to be read back.
 	maxChecks = 1000
@@ -148,6 +149,7 @@ type check struct {
 	gvr   schema.GroupVersionResource
 	oldRV string
 	at    time.Time
+	due   time.Time
 }
 
 type grant struct {
@@ -222,13 +224,23 @@ func (r *Recorder) Start(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case c := <-r.q():
-			p := r.outsidePlan(ctx, c)
-			r.write(ctx, p, r.checkOf(c, p))
+			r.record(ctx, c)
 		case <-tick.C:
 			r.flush(ctx)
 			r.readBack(ctx)
 		}
 	}
+}
+
+// record writes the attempted record of c. An update that changes no
+// field but the apiserver's bookkeeping or status, such as a GitOps tool
+// applying what is already there, changes nothing and is not recorded.
+func (r *Recorder) record(ctx context.Context, c change) {
+	p := r.outsidePlan(ctx, c)
+	if p.Operation == string(admissionv1.Update) && c.req.SubResource == "" && len(p.Fields) == 0 {
+		return
+	}
+	r.write(ctx, p, r.checkOf(c, p))
 }
 
 // outsidePlan is the attempted record of c.
@@ -275,7 +287,7 @@ func (r *Recorder) checkOf(c change, p delivery.OutsidePlan) *check {
 		return nil
 	}
 	gvr := schema.GroupVersionResource{Group: c.req.Resource.Group, Version: c.req.Resource.Version, Resource: c.req.Resource.Resource}
-	return &check{p: p, gvr: gvr, oldRV: objectMeta(c.req.OldObject.Raw).ResourceVersion, at: c.at}
+	return &check{p: p, gvr: gvr, oldRV: objectMeta(c.req.OldObject.Raw).ResourceVersion, at: c.at, due: c.at.Add(checkAfter)}
 }
 
 // grantedFor is the person the applied agent-access grant was published
@@ -415,6 +427,9 @@ func (r *Recorder) summary(outcome string, n int, since time.Time) delivery.Outs
 // shows the write: created, updated past the version admission saw, or
 // deleted. One that cannot be read (Pacto may not read every kind) or
 // never shows it within checkFor stays attempted.
+// ponytail: the reads run on the recording goroutine under the operator's
+// client rate limit, so a burst of writes slows recording and fills the
+// queue sooner; a reader goroutine of its own when that drops records.
 func (r *Recorder) readBack(ctx context.Context) {
 	if len(r.buffer) > 0 {
 		return // the registry is out of reach
@@ -422,7 +437,7 @@ func (r *Recorder) readBack(ctx context.Context) {
 	now := r.Now()
 	keep := r.checks[:0]
 	for _, c := range r.checks {
-		if now.Sub(c.at) < checkAfter {
+		if now.Before(c.due) {
 			keep = append(keep, c)
 			continue
 		}
@@ -433,6 +448,7 @@ func (r *Recorder) readBack(ctx context.Context) {
 			p.Outcome, p.At = delivery.OutsidePlanApplied, now.UTC().Format(time.RFC3339)
 			r.write(ctx, p, nil)
 		case known && now.Sub(c.at) < checkFor:
+			c.due = now.Add(checkEvery)
 			keep = append(keep, c)
 		}
 	}
