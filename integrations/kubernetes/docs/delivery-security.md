@@ -42,6 +42,8 @@ Each one fails closed.
 | `status` | Only the promoter writes the status of a Stage or an Operation, apart from the recorder's record fields and `system:masters`. A person may clear a Stage's `status.upstreamSeen`. |
 | `records` | Only the recorder writes record fields, and it writes nothing else. Installed with the recorder. |
 | `promoter-writes` | The promoter writes only to labelled pointers, and only their digest. `promoter-writes-argocd` does the same for the target revision of an Application, installed with `pointer-argocd`. |
+| `stage-writes` | Only the promoter writes a Stage, from its [Stage block](delivery-idp.md#publish-a-stage) or a placement, through any served version (`WrittenOutsideBlock`). Break-glass and `system:masters` may too. The GitOps controllers, the namespace controller, the garbage collector and the uninstall hook may only delete one. Installed with the installation ladder. |
+| `pacto-writes` | A Pacto resource ships inside a published service version, so only what applies that version writes it: the GitOps controllers, Flux's helm-controller, the `<service>-deployer` identity of a Pacto-created applier, and the operator, apart from break-glass and `system:masters`. An inline contract (`spec.contractRef.inline`) is refused unless `delivery.admissionPolicies.allowInlineContracts` is `true`, for development. |
 
 Only break-glass, `system:masters`, the GitOps controllers in
 `delivery.admissionPolicies.gitopsUsers`, the namespace controller and the
@@ -51,7 +53,13 @@ Under profile platform the chart also installs the
 [namespace guard](profiles.md#namespace-guard): `offering-only` refuses a
 Crossplane object written by hand into a namespace Pacto manages with
 `NamespaceNotOwned`, and `offering-only-label` keeps the managed label on
-those namespaces.
+those namespaces. Where the Crossplane provider adapter runs,
+`composite-writes` refuses a composite of the Pacto catalog group (such as a
+PactoInstallation) from anyone but the adapter, Crossplane core, the promoter
+and break-glass: a composite is the output of an accepted service revision or
+offering. `block-composite-writes` holds a composite of any other group to the
+same writers, in any namespace, once the adapter labels it
+`pacto.trianalab.io/block`; both refuse with `WrittenOutsideBlock`.
 
 ## When a policy is missing
 

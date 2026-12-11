@@ -398,3 +398,26 @@ func AppliedList(ctx context.Context, r client.Reader, namespace, deployment, ke
 	}
 	return out, ok
 }
+
+// Seed reads the settings another installation starts with: the newest
+// declaration newest returns for its registry, verified under the approver
+// signers of policy as the reconciler verifies its own. It returns the
+// values and the declaration's digest, nil and "" when the registry holds
+// none, or why a published declaration is not taken (it does not verify,
+// or an agent set a sensitive key). The provider adapter seeds a child
+// installation's chart values with it.
+func Seed(newest func(ctx context.Context, registry string) ([]byte, string, error),
+	policy func(context.Context) (core.ClassPolicy, error)) func(context.Context, string) (map[string]any, string, string, error) {
+	r := &Reconciler{Policy: policy}
+	return func(ctx context.Context, registry string) (map[string]any, string, string, error) {
+		bundle, digest, err := newest(ctx, registry)
+		if err != nil || digest == "" {
+			return nil, "", "", err
+		}
+		values, _, _, why := r.open(ctx, bundle, nil)
+		if why != "" {
+			return nil, "", "the settings declaration " + digest + " in " + registry + " is not taken: " + why, nil
+		}
+		return values, digest, "", nil
+	}
+}

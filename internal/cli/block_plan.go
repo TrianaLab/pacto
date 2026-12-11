@@ -481,6 +481,9 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 	if c.Kind == block.KindSettings {
 		return bc, settingsCaller(ctx, svc, req, &bc)
 	}
+	if c.Kind == block.KindStage {
+		bc.Objects = dyn // whether a Stage of this name was written by hand
+	}
 	return bc, installedPlatform(ctx, svc, c, &bc)
 }
 

@@ -122,6 +122,7 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
 		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},
+		block.KindStage:     stagePlanner{documentPlanner{block.KindStage}, s},
 		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 

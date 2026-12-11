@@ -296,11 +296,27 @@ func TestInitEnvFlagDeprecated(t *testing.T) {
 			t.Errorf("%s was written", f)
 		}
 	}
+	assertNoHandWrittenStage(t, dir)
 	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
 	init, _, _ := root.Find([]string{"init"})
 	if f := init.Flags().Lookup("env"); f == nil || !f.Hidden {
 		t.Errorf("--env is not a hidden flag: %+v", f)
 	}
+}
+
+// assertNoHandWrittenStage: init --delivery never writes a Stage object; a
+// Stage comes from the installation ladder or a published Stage block.
+func assertNoHandWrittenStage(t *testing.T, dir string) {
+	t.Helper()
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if data, _ := os.ReadFile(p); strings.Contains(string(data), "kind: Stage") {
+			t.Errorf("%s holds a hand-written Stage:\n%s", p, data)
+		}
+		return nil
+	})
 }
 
 // TestInitDescribeOnlyWithDeliveryStillRefused: the delivery option

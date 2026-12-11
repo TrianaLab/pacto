@@ -934,7 +934,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: settings key not declared
-    kinds: [settings, agent-access, ladder, placement]
+    kinds: [settings, agent-access, ladder, placement, stage]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
     form: "pending: #600"
@@ -955,6 +955,72 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: stage gate out of range
+    kinds: [stage]
+    fixture: ""
+    input: "pacto block plan stage/payments-production --set spec.gates.vulnerabilities.minSeverity=severe, a severity the Stage CRD does not take"
+    form: "pending: #649 Stage gate panel"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: stage written outside its block
+    kinds: [stage]
+    fixture: ""
+    input: "a namespace editor whose RBAC lets it write Stages creates one with kubectl apply instead of pacto block plan stage/<name>"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
+  - name: pacto resource written outside its block
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor creates a Pacto resource with kubectl apply instead of shipping it inside a published service version"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
+  - name: bound pacto resource edited by hand
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor changes the target of the Pacto resource the promoter wrote from the service block's bindings.yaml instead of changing the block with set_bindings"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
+  - name: interface core edit opens the core
+    kinds: [interface]
+    fixture: ""
+    input: "pacto block plan interface/cache --set 'core.properties.anything={\"type\":\"object\"}', an open object in the closed core"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: InterfaceInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: brownfield adapter sets its mapping
+    kinds: [adapter]
+    fixture: ""
+    input: "pacto block plan adapter/<name> --start inferred:<ref> --implements <interface> --set target=..., a mapping set before the adapter is published"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: settings value out of range
     kinds: [settings]
     fixture: ""
@@ -967,7 +1033,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: setting needs a person
-    kinds: [settings, agent-access, ladder, policy]
+    kinds: [settings, agent-access, ladder, policy, stage]
     fixture: ""
     input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
     form: "pending: #600"

@@ -110,6 +110,11 @@ type Runner struct {
 	Namespace, State string
 	// Pull reads an offering bundle by its digest reference.
 	Pull func(ctx context.Context, ref string) (*contract.Bundle, error)
+	// Settings reads the verified settings declaration a child Pacto
+	// installation starts with from its registry (settings.Seed): values
+	// and digest, nil and "" when none is published, or why one is refused.
+	// nil seeds nothing.
+	Settings func(ctx context.Context, registry string) (values map[string]any, digest, why string, err error)
 	// EvidenceURL is the Evidence Server; empty posts nothing (D2).
 	EvidenceURL string
 	// HTTP posts reports; nil is a client with a 30s timeout.
@@ -557,6 +562,9 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		return why, nil
 	}
 	if why, err := r.annotate(ctx, obj, existing, p, c, sch, kind); why != "" || err != nil {
+		return why, err
+	}
+	if why, err := r.seedSettings(ctx, obj, values); why != "" || err != nil {
 		return why, err
 	}
 	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {

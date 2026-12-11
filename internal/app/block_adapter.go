@@ -76,6 +76,12 @@ func adapterRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 	var implements string
 	if c.Edit != nil {
 		implements, _ = c.Edit.Set["implements"].(string)
+		for key := range c.Edit.Set {
+			if key != "implements" {
+				return DeclareRequest{}, refusal.New(refusal.ArgumentInvalid, "edit."+key,
+					"an adapter drafted from an inferred offering sets only implements: publish it, then edit its mapping with edit and no start")
+			}
+		}
 	}
 	if implements == "" {
 		return DeclareRequest{}, refusal.New(refusal.ArgumentInvalid, "edit.implements",

@@ -58,7 +58,8 @@ var ErrNoChartVersion = errors.New("no chart version: pass --chart-version, or r
 // MemberInstallOptions are what a member install is generated from. Registry
 // is the chart's registry value; HubURL, when set, its hub.url; Chart the
 // chart reference (DefaultMemberChart when empty) at ChartVersion, pinned by
-// ChartDigest when set (Flux only). Digest, a pushed install's manifest
+// ChartDigest when set (Argo CD then pulls it as a native OCI source,
+// Argo CD 3.1 or later). Digest, a pushed install's manifest
 // digest, adds the Flux bootstrap that pins it.
 // Flux are the Flux candidates (their kubeconfig refs); Argo the Argo CD
 // candidates. ArgoNamespaces are where Argo CD's controllers run, the
@@ -138,13 +139,11 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 // chart that nothing pins: whoever can move the tag changes it.
 func chartWarning(o MemberInstallOptions) []string {
 	switch {
-	case o.Engine == InstallArgoCD:
-		// ponytail: Argo CD verifies no Helm chart signature and pulls by
-		// version; pinning waits on an Argo CD that pulls a chart by digest.
-		return []string{"Argo CD pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
-			o.Chart + " changes what every member runs; install members through Flux to pin and verify it"}
 	case o.ChartDigest != "":
 		return nil
+	case o.Engine == InstallArgoCD:
+		return []string{"Argo CD pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
+			o.Chart + " changes what every member runs; pass --chart-digest to pin it"}
 	case o.Chart == DefaultMemberChart:
 		return []string{"the member chart follows tag " + o.ChartVersion + ", verified as signed by the Pacto release: pass --chart-digest to pin it"}
 	}
@@ -176,16 +175,10 @@ func checkMemberInstall(o *MemberInstallOptions) error {
 	return checkChartDigest(*o)
 }
 
-// checkChartDigest refuses a chart digest that is no digest, or one Argo CD
-// would drop.
+// checkChartDigest refuses a chart digest that is no digest.
 func checkChartDigest(o MemberInstallOptions) error {
-	switch {
-	case o.ChartDigest == "":
-		return nil
-	case !digest.Valid(o.ChartDigest):
+	if o.ChartDigest != "" && !digest.Valid(o.ChartDigest) {
 		return fmt.Errorf("chart digest %q: name it sha256:<64 hex>", o.ChartDigest)
-	case o.Engine == InstallArgoCD:
-		return errors.New("a chart digest pins Flux's chart source; Argo CD pulls a Helm chart by version")
 	}
 	return nil
 }
@@ -221,6 +214,14 @@ func argoInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 	}
 	chartRepo, chart := splitChart(o.Chart)
 	data := ymap("name", "pacto-charts", "url", chartRepo, "type", "helm", "enableOCI", "true")
+	source := ymap("repoURL", chartRepo, "chart", chart, "targetRevision", o.ChartVersion)
+	if o.ChartDigest != "" {
+		// A chart pinned by digest is a native OCI source (Argo CD 3.1+):
+		// the chart unpacks into the directory named after it.
+		data = ymap("name", "pacto-charts", "url", o.Chart, "type", "oci")
+		source = ymap("repoURL", o.Chart, "targetRevision", o.ChartDigest, "path", chart)
+	}
+	source.Content = append(source.Content, ystr("helm"), ymap("releaseName", memberRelease, "valuesObject", memberValues(o)))
 	if o.InsecureRegistry {
 		data.Content = append(data.Content, ystr("insecureOCIForceHttp"), ystr("true"))
 	}
@@ -232,8 +233,7 @@ func argoInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 	template := ymap(
 		"metadata", ymap("name", "pacto-{{.nameNormalized}}"),
 		"spec", ymap("project", "default",
-			"source", ymap("repoURL", chartRepo, "chart", chart, "targetRevision", o.ChartVersion,
-				"helm", ymap("releaseName", memberRelease, "valuesObject", memberValues(o))),
+			"source", source,
 			"destination", ymap("server", "{{.server}}", "namespace", memberNamespace),
 			"syncPolicy", ymap("automated", ymap(), "syncOptions", yseq(ystr("CreateNamespace=true")))))
 	appSet := ymap("apiVersion", "argoproj.io/v1alpha1", "kind", "ApplicationSet",

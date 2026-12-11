@@ -78,13 +78,10 @@ which say how to validate the contract instead of how to publish it.
 --delivery also writes the cluster pieces, reading the repositories pacto ci
 --publish publishes to under --registry (default: the workload's image
 registry, else the registry.example placeholder): the Pacto resource that
-checks the running service, and per environment a Stage with the Flux
-OCIRepository and Kustomization it applies through. Each Stage verifies an
-identity that matches nothing until you set the one pacto ci --publish signs
-as. Each Stage starts at
-observe: it plans every new version and moves nothing, and the OCIRepository
-stays pinned to the tag you deploy, so GitOps keeps applying what it did. The
-last environment's Stage also asks a person to approve every promote.
+checks the running service. It writes no Stage: Pacto creates each
+environment's Stage from the installation ladder once delivery is on, and a
+Stage you shape yourself is a Stage block (pacto block plan stage/<name>, then
+Review and publish) the promoter applies from OCI.
 
 --owner is the team's bare name, such as billing: usually the team label on
 the workload. --domain is the business domain, such as payments. An AI agent

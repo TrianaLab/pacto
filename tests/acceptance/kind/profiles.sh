@@ -130,7 +130,7 @@ no_cluster_rbac() { # RELEASE — no ClusterRole or binding of the release, none
   [ "$(count_pacto_clusterroles)" = "0" ] || fail "ClusterRoles or bindings named pacto* exist: $(pacto_clusterroles)"
 }
 apply_pacto() { # NS NAME — an inline contract, nothing to pull
-  kubectl apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: $2, namespace: $1}

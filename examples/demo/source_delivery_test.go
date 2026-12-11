@@ -986,14 +986,14 @@ func TestDemoPaymentsPlanCitesValues(t *testing.T) {
 // TestDemoStagesAreManaged: payments' Stages are the ones Pacto created from
 // the installation ladder, labelled and annotated as the promoter writes them,
 // so the board marks where each runs and who confirmed it; every other Stage
-// was written by a person.
+// a Stage block applied.
 func TestDemoStagesAreManaged(t *testing.T) {
 	_, h := demoServer(t)
 	rows := environments(t, h, "")
 	for _, c := range []struct{ ns, svc, source, provenance, by string }{
 		{story.Test, "payments", delivery.DesiredFromLadder, delivery.PlacementObserved, ""},
 		{story.Prod, "payments", delivery.DesiredFromLadder, delivery.PlacementDefault, story.Alice.User},
-		{story.Prod, "orders", delivery.PlacementFromStage, delivery.PlacementDeclared, ""},
+		{story.Prod, "orders", delivery.PlacementFromStage, delivery.PlacementDeclared, ""}, // a Stage block's
 	} {
 		r := rowOf(t, rows, c.ns, c.svc)
 		if r.Source != c.source || r.Placement == nil || r.Placement.Provenance != c.provenance || r.Placement.Namespace != c.ns || r.Placement.ConfirmedBy != c.by {

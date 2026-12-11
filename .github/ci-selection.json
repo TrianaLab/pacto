@@ -240,6 +240,7 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/hostile",
+          "tests/acceptance/kind/laddersign",
           "tests/acceptance/kind/oidclogin",
           "tests/acceptance/kind/vulnsign"
         ],
@@ -256,6 +257,7 @@
           "tests/acceptance/kind/delivery.sh",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/hostile/**",
+          "tests/acceptance/kind/laddersign/**",
           "tests/acceptance/kind/oidclogin/**",
           "tests/acceptance/kind/vulnsign/**"
         ]

@@ -86,9 +86,10 @@ const (
 // added; stories append rows and fill pending ones, never remove one.
 func Kinds() []KindSpec {
 	doc := validation.SchemaBytes()
-	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects); an Argo CD applier adds its own when it writes objects.
+	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects) and the Pacto resource it writes from
+	// bindings.yaml for a service with no deploy artifact; an Argo CD applier adds its own when it writes objects.
 	promoter := []GVK{{"source.toolkit.fluxcd.io", "v1", "OCIRepository"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"},
-		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}}
+		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}, {"pacto.trianalab.io", "v1", "Pacto"}}
 	return []KindSpec{
 		{Kind: KindService,
 			Purpose: "a service's contract: a new service (start scratch, workload or external) " +
@@ -127,7 +128,7 @@ func Kinds() []KindSpec {
 			NA: installationNA("", "the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy,
 			Purpose: "a delivery gate a ladder names: policy, impact, readiness, approval, runtime, " +
-				"window (a recurring hold by day and hour in a timezone, and freezes), progressive or external",
+				"window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerability or external",
 			Starts:   []string{"import"},
 			Document: policyDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
@@ -183,21 +184,31 @@ func Kinds() []KindSpec {
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("", "")},
 		{Kind: KindInterface,
-			Purpose:  "a canonical interface: the core every adapter of it honours",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "a canonical interface: the core every adapter of it honours, or a new revision of its core (edit, no start)",
+			Starts:   []string{"import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "none", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: interfaceBindings, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
-			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: InterfaceEditPaths,
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter,
-			Purpose:  "one implementation of a canonical interface",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "one implementation of a canonical interface, or a new revision of its mapping (edit, no start)",
+			Starts:   []string{"import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "crossplane", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: adapterBindings, Suite: []SuiteCheck{{n: 15, name: "conformance kit (static)", judge: kitCheck}},
 			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: AdapterEditPaths,
 			NA: map[string]string{"Writes": "the composite kind is the target the adapter's producers.yaml names", "RBAC": grantsNothing}},
+		{Kind: KindStage,
+			Purpose:  "a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify)",
+			Document: stageDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(stageDocument), InUse: usesOf(KindStage), InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings,
+			EditPaths: StageEditPaths, Writes: []GVK{{"delivery.pacto.trianalab.io", "v1", "Stage"}}, NA: installationNA("", "")},
 	}
 }
+
+// StageEditPaths are the paths of a Stage document a change sets over its
+// newest declaration: one gate, or one field of a gate, such as
+// spec.gates.vulnerabilities.minSeverity; null removes it.
+var StageEditPaths = []string{"spec.gates.<gate>", "spec.gates.<gate>.<field>"}
 
 // LadderEditPaths are the paths of the platform map a ladder change sets
 // (DM-28): the offerings and upstreams of an environment, the path and the
@@ -217,7 +228,7 @@ var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summa
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
-	"remove_metadata"}
+	"remove_metadata", "set_bindings"}
 
 // OfferingEditPaths are the paths of an offering's binding a change sets
 // in its producers.yaml (D8, D9): the interface it implements (a new
@@ -228,9 +239,21 @@ var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>
 	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
-// canonical interface a brownfield adapter drafted from an inferred
-// offering implements (D17).
-var AdapterEditPaths = []string{"implements"}
+// canonical interface it implements (the only one a brownfield adapter
+// drafted from an inferred offering takes, D17) and, over its newest
+// published revision, its mapping in producers.yaml (the producer package,
+// the target composite kind, the Composition per class, the kinds it
+// creates and its outputs, such as outputs.keyMap.<key>) and the
+// Compositions it carries under crossplane/<name>.yaml.
+var AdapterEditPaths = []string{"implements", "version", "summary", "owner", "producer", "target", "classes.<class>", "creates",
+	"outputs.<field>", "outputs.keyMap.<key>", "compositions.<name>"}
+
+// InterfaceEditPaths are the paths a change of a canonical interface sets
+// over its newest published revision: a field of its interface block
+// (outputs, conditions, creates, category, family), a property of its core
+// (also declared on the spec of its embedded XRD) or the core's required
+// list; null removes it.
+var InterfaceEditPaths = []string{"version", "summary", "owner", "interface.<field>", "core.properties.<property>", "core.required"}
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.

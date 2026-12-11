@@ -102,8 +102,8 @@ var pr482 = map[string]any{"add_environments": []any{map[string]any{"name": "pr-
 // version against the installation's registry, is stored as the agent's
 // pending draft and publishes nothing; a person publishes it with pacto
 // block publish --pending, signed by them, as the next version, and the
-// draft leaves the pending list. A new contract from scratch is still
-// published from its folder: no draft is stored.
+// draft leaves the pending list. A new contract from scratch is stored as
+// a pending draft as well.
 func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 	w, run := newRevisionWorld(t)
 	s := draftsAt(t, w.reg)
@@ -129,9 +129,9 @@ func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 	expect(t, err == nil && len(pending) == 0, "a published draft is still pending: %+v %v", pending, err)
 
 	text, isErr = callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "billing", "owner": "team-billing", "start": map[string]any{"scratch": map[string]any{}}})
-	expect(t, !isErr && strings.Contains(text, `"folderOnly"`) && !strings.Contains(text, `"draft"`), "%s", text)
+	expect(t, !isErr && strings.Contains(text, `"draft"`), "%s", text)
 	pending, _ = s.List(t.Context())
-	expect(t, len(pending) == 0, "a scratch plan stored a draft: %+v", pending)
+	expect(t, len(pending) == 1 && pending[0].Name == "billing", "a scratch plan stored no draft: %+v", pending)
 }
 
 // checkAgentPlanDraft asserts an agent's service-edit plan bumps invoices to

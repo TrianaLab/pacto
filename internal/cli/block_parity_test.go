@@ -1086,11 +1086,11 @@ func (kindRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 
 // TestBlockListParityEveryKind: pacto block list --kind, pacto_block_list
 // {kind} and GET /api/block/list?kind= list the same blocks for each of the
-// sixteen kinds, canonical interfaces and adapters included.
+// seventeen kinds, canonical interfaces, adapters and Stages included.
 func TestBlockListParityEveryKind(t *testing.T) {
 	s := newBlockSurfacesOver(t, block.Options{Registry: kindRegistry{}})
 	kinds := block.Kinds()
-	if len(kinds) != 16 || !slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindInterface }) ||
+	if len(kinds) != 17 || !slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindInterface }) ||
 		!slices.ContainsFunc(kinds, func(k block.KindSpec) bool { return k.Kind == block.KindAdapter }) {
 		t.Fatalf("%d kinds", len(kinds))
 	}

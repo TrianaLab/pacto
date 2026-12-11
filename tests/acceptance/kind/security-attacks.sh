@@ -26,6 +26,14 @@
 #     OCIRepository labelled as a Pacto pointer cannot change spec.verify,
 #     spec.url or spec.ref.digest, unlabel or delete it (PointerGuarded);
 #     break-glass can, so the policy is not a blanket deny.
+#   written_outside_block_refused: a namespace editor whose ordinary RBAC
+#     lets it write Stages, Pactos and PactoInstallations in sec-work writes
+#     each directly, a Stage, a Pacto with an inline contract, a
+#     PactoInstallation of the catalog group and a composite of another group
+#     labelled pacto.trianalab.io/block (the chart's composite policies
+#     rendered with the Crossplane adapter and applied here); each is refused
+#     with WrittenOutsideBlock and none exists, while break-glass writes the
+#     same Stage, so the policies are not a blanket deny.
 #   no_canary_in_logs: a random canary seeded as a pull secret's password, as a
 #     bearer token, a session cookie, a query token and a sign-in token reaches
 #     no Pacto pod log, event, Pacto status or ConfigMap.
@@ -324,7 +332,7 @@ case_no_canary_in_logs() {
   kubectl -n "$NS" create secret docker-registry sec-canary-pull \
     --from-file=.dockerconfigjson=<(printf '{"auths":{"%s":{"username":"canary","password":"%s","auth":"%s"}}}' "$REG_HOST" "$canary" "$auth") \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$NS" apply -f - >/dev/null <<YAML
+  kubectl "${BREAK_GLASS[@]}" -n "$NS" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: sec-canary}
@@ -358,7 +366,7 @@ YAML
   kubectl get configmaps -A -o json | grep -qF "$canary" && where+=("ConfigMaps")
   kubectl get "stages.$DELIVERY_GROUP,operations.$DELIVERY_GROUP" -A -o json 2>/dev/null | grep -qF "$canary" && where+=("delivery objects")
   [ "${#where[@]}" = 0 ] || fail "the canary reached: ${where[*]}"
-  kubectl -n "$NS" delete pacto sec-canary --wait=false >/dev/null
+  kubectl "${BREAK_GLASS[@]}" -n "$NS" delete pacto sec-canary --wait=false >/dev/null
   ok no_canary_in_logs absent
 }
 
@@ -745,6 +753,61 @@ YAML
   ok privileged_field_exposed TierNotTunable
 }
 
+case_written_outside_block_refused() {
+  section "written_outside_block_refused"
+  local ns="$WORK_NS" editor=sec-ns-editor out kind
+  helm template pacto "$PACTO_CHART" -n "$NS" --set fullnameOverride=pacto-operator --set profile=platform \
+    --set registry="$REG_HOST/acme" --set delivery.recorder.signing.kms=awskms:///alias/sec \
+    --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy \
+    --show-only templates/idp/composition-installer-admission.yaml | kubectl apply -f - >/dev/null \
+    || fail "applying the chart's composite policies failed"
+  # Stand-ins for a catalog composite and a composite of the platform's own
+  # group: the group and plural the policies see, accepting any fields.
+  for crd in "pactoinstallations catalog.pacto.trianalab.io PactoInstallation" "xsecdatabases sec.pacto.run XSecDatabase"; do
+    read -r plural group kind <<<"$crd"
+    kubectl apply -f - >/dev/null <<YAML
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: $plural.$group}
+spec:
+  group: $group
+  names: {kind: $kind, plural: $plural, singular: ${plural%s}, listKind: ${kind}List}
+  scope: Namespaced
+  versions:
+  - {name: v1alpha1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+YAML
+    kubectl wait --for=condition=Established --timeout=60s "crd/$plural.$group" >/dev/null || fail "the stand-in $kind is not served"
+  done
+  # Ordinary RBAC: the namespace's edit role plus writes on the four kinds,
+  # so only admission decides.
+  kubectl -n "$ns" create role sec-block-objects --verb=get,list,create,update,patch,delete \
+    --resource=stages.delivery.pacto.trianalab.io,pactos.pacto.trianalab.io,pactoinstallations.catalog.pacto.trianalab.io,xsecdatabases.sec.pacto.run \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create rolebinding sec-ns-editor --clusterrole=edit --user="$editor" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create rolebinding sec-block-objects --role=sec-block-objects --user="$editor" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  stage() { printf 'apiVersion: delivery.pacto.trianalab.io/v1\nkind: Stage\nmetadata: {name: sec-hand, namespace: %s}\nspec:\n  service: {name: sec-hand}\n  environment: staging\n  applyRef: {name: sec-hand}\n' "$ns"; }
+  inline_pacto() { printf 'apiVersion: pacto.trianalab.io/v1\nkind: Pacto\nmetadata: {name: sec-inline, namespace: %s}\nspec:\n  contractRef: {inline: "pactoVersion: \\"2.5\\""}\n  target: {workloadRef: {name: sec-inline, kind: Deployment}}\n' "$ns"; }
+  installation() { printf 'apiVersion: catalog.pacto.trianalab.io/v1alpha1\nkind: PactoInstallation\nmetadata: {name: sec-child, namespace: %s}\nspec: {values: {}}\n' "$ns"; }
+  composite() { printf 'apiVersion: sec.pacto.run/v1alpha1\nkind: XSecDatabase\nmetadata: {name: sec-db, namespace: %s, labels: {pacto.trianalab.io/block: sec}}\nspec: {crossplane: {compositionRef: {name: sec}}}\n' "$ns"; }
+  for kind in stage inline_pacto installation composite; do
+    probe() { out="$("$kind" | kubectl --as "$editor" apply -f - 2>&1)" && fail "the namespace editor wrote a $kind directly: $out"; refused "$out" WrittenOutsideBlock; }
+    eventually 30 probe || fail "the namespace editor's $kind was refused for another reason: $out"
+  done
+  ! kubectl -n "$ns" get stage sec-hand >/dev/null 2>&1 || fail "the refused Stage exists"
+  ! kubectl -n "$ns" get pacto sec-inline >/dev/null 2>&1 || fail "the refused Pacto exists"
+  ! kubectl -n "$ns" get pactoinstallations.catalog.pacto.trianalab.io sec-child >/dev/null 2>&1 || fail "the refused PactoInstallation exists"
+  ! kubectl -n "$ns" get xsecdatabases.sec.pacto.run sec-db >/dev/null 2>&1 || fail "the refused composite exists"
+  # The control: break-glass writes the same Stage and deletes it again.
+  stage | kubectl "${BREAK_GLASS[@]}" apply -f - >/dev/null || fail "break-glass could not write the Stage"
+  kubectl "${BREAK_GLASS[@]}" -n "$ns" delete stage sec-hand >/dev/null
+  kubectl -n "$ns" delete rolebinding sec-ns-editor sec-block-objects >/dev/null
+  kubectl -n "$ns" delete role sec-block-objects >/dev/null
+  kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy pacto-operator-composition-installer pacto-operator-composition-installer-writers \
+    pacto-operator-composite-writes pacto-operator-block-composite-writes >/dev/null
+  ok written_outside_block_refused WrittenOutsideBlock
+}
+
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
@@ -759,6 +822,7 @@ case_installer_namespace_writers
 case_installer_listed_namespace_reads
 case_team_flux_in_listed_namespace
 case_privileged_field_exposed
+case_written_outside_block_refused
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo

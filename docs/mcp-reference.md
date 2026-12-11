@@ -363,6 +363,7 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 - `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/environments.md#temporary-environments).
 - `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. Nothing in a cluster changes.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
+- `set_bindings` replaces `bindings.yaml`, which says where the service runs on Kubernetes: its Service, workload, interface ports and the ConfigMap or Secret behind each configuration. Each must be declared (`BINDINGS_INVALID` otherwise), and `{}` removes the file. For a service with no deploy artifact, the promoter writes each environment's Pacto resource from it.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
 - `template` sets [`service.template`](contract-reference/sections.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.
 - A field that needs a newer `pactoVersion` raises it only when validation finds nothing new at that version, and `changes` reads `set pactoVersion to "2.4" (was "2.3")`. When the raise would add a finding, such as `ENVIRONMENT_VALUES_MISSING`, the edit fails with that finding and writes nothing. When the contract already fails validation, the edit fails naming its first error; run `pacto_check`.
@@ -449,8 +450,8 @@ path or any other kind the installation registers.
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an
   agent and a person get the same digest for the same import.
-- A new contract is published from its folder: write the plan's `files`,
-  review them, then run `pacto publish` there.
+- A new contract from scratch is a pending draft like any other: a person
+  publishes it signed to `<registry>/<name>`.
 
 Refusals of the plans behind these tools carry these codes, beside the
 catalog's:
@@ -560,8 +561,11 @@ contract and writes nothing.
   [Pactify a service](pactify.md)) and returns the files it would add.
   External dependencies are classified with the catalog the server was
   started with (`--external-catalog`). Over HTTP `dir` is refused.
-- The contract has no publish section and no `service.version`:
-  `pacto ci --publish` derives both.
+- The draft pins `service.version` 1.0.0 when the contract names none.
+  `pacto_block_publish`, `pacto block publish` or, for a pending draft, a
+  person's `pacto block publish --pending <id>` signs it and pushes it to
+  `<registry>/<name>`. `pacto ci --publish` on the folder stays an
+  alternative.
 
 ## Change a published service
 

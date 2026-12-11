@@ -69,6 +69,7 @@ const (
 	CodeCapabilityRefInvalid           Code = "CAPABILITY_REF_INVALID"
 	CodeDuplicateCapability            Code = "DUPLICATE_CAPABILITY"
 	CodeDuplicateEnvironmentName       Code = "DUPLICATE_ENVIRONMENT_NAME"
+	CodeBindingsInvalid                Code = "BINDINGS_INVALID"                  // bindings.yaml binds what the contract does not declare, or binds it in a way a Pacto resource cannot read
 	CodeInvalidEnvironmentExpires      Code = "INVALID_ENVIRONMENT_EXPIRES"       // an environment's expires is not an RFC 3339 time
 	CodeEnvironmentExpiresNotTemporary Code = "ENVIRONMENT_EXPIRES_NOT_TEMPORARY" // expires on an environment whose lifetime is not temporary
 	CodeEnvironmentUnknownConfig       Code = "ENVIRONMENT_UNKNOWN_CONFIGURATION" // an environment file names a configuration the contract does not declare
@@ -250,6 +251,7 @@ var registry = map[Code]codeMeta{
 	CodeDuplicateCapability:            {CategoryDuplicateName, SeverityError},
 	CodeDuplicateEnvironmentName:       {CategoryDuplicateName, SeverityError},
 	CodeInvalidEnvironmentExpires:      {CategorySchemaViolation, SeverityError},
+	CodeBindingsInvalid:                {CategorySchemaViolation, SeverityError},
 	CodeEnvironmentExpiresNotTemporary: {CategorySchemaViolation, SeverityError},
 	CodeEnvironmentUnknownConfig:       {CategoryInvalidReference, SeverityError},
 	CodeEnvironmentValuesInvalid:       {CategoryConfigurationViolation, SeverityError},

@@ -1351,6 +1351,10 @@ delivery:
     gitopsUsers:
       - system:serviceaccount:flux-system:kustomize-controller
       - system:serviceaccount:argocd:argocd-application-controller
+    # -- Admit a Pacto resource whose spec.contractRef.inline holds the contract, for
+    # development only. A Pacto resource ships inside a published service version and names its
+    # contract by OCI reference; off, only break-glass and system:masters write an inline one.
+    allowInlineContracts: false
     # -- Skip the chart's Kubernetes 1.30 and ValidatingAdmissionPolicy API check (for `helm lint`
     # or a `helm template` without `--api-versions`). The policies still render.
     skipCapabilityCheck: false

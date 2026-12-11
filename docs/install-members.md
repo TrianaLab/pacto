@@ -178,9 +178,11 @@ The member chart is the one generated object that can follow a tag: its
 version. Flux verifies the default chart's keyless signature from the Pacto
 release workflow, and `--chart-digest sha256:<digest>` pins the chart so that
 moving its tag changes nothing. A mirror passed with `--chart` gets no
-signature check, so pin it with `--chart-digest`. Argo CD pulls a Helm chart
-by version and checks no signature, and the command warns about it: install
-members through Flux to pin and verify the chart.
+signature check, so pin it with `--chart-digest`. Argo CD checks no
+signature. Without `--chart-digest` it pulls the chart by version, and the
+command warns about it. With `--chart-digest` the ApplicationSet pulls the
+chart as a native OCI source at that digest, which needs Argo CD 3.1 or
+later.
 
 ## Removal leaves Pacto running
 

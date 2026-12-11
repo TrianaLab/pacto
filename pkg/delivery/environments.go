@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -383,13 +384,18 @@ func PlacementAnnotations(source string, p Placement) map[string]string {
 // StagePlacement reads back, for display, where a Stage's environment and
 // placement come from: the environment source and placement Pacto wrote on a
 // Stage it labelled ManagedLabel, and who confirmed the placement. managed is
-// false for any other Stage, which a person wrote. Ownership never rests on
+// false for any other Stage: a Stage block's (labelled block.LabelBlock)
+// reads stage-block, any other hand-written. Ownership never rests on
 // it: anyone who may edit a Stage may write these, so they are claims, and a
 // provenance or source outside the known values reads unknown (empty for the
 // source).
 func StagePlacement(meta ObjectMeta) (source string, p Placement, confirmedBy string, managed bool) {
 	if meta.Labels[ManagedLabel] != ManagedBy {
-		return PlacementFromStage, Placement{Namespace: meta.Namespace, Provenance: PlacementDeclared, Source: PlacementFromStage}, "", false
+		from := PlacementFromHandWritten
+		if meta.Labels[block.LabelBlock] != "" {
+			from = PlacementFromStage
+		}
+		return from, Placement{Namespace: meta.Namespace, Provenance: PlacementDeclared, Source: from}, "", false
 	}
 	a := meta.Annotations
 	p = Placement{Namespace: meta.Namespace, Provenance: a[managedPrefix+"placement-provenance"],

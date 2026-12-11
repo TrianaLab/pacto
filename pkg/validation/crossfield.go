@@ -53,8 +53,25 @@ func ValidateCrossField(c *contract.Contract, bundleFS fs.FS) ValidationResult {
 	validatePublish(c, &result)
 	validateMCPInterfaces(c, bundleFS, &result)
 	validateChecks(c, bundleFS, &result)
+	validateBindings(c, bundleFS, &result)
 
 	return result
+}
+
+// validateBindings checks bindings.yaml, when the bundle ships one, against
+// c: each binding names an interface or configuration c declares, once, with
+// a port, a ConfigMap or Secret and a format a Pacto resource reads.
+func validateBindings(c *contract.Contract, bundleFS fs.FS, result *ValidationResult) {
+	if bundleFS == nil {
+		return
+	}
+	b, err := contract.ReadBindings(bundleFS)
+	if err == nil && b != nil {
+		err = b.Check(c)
+	}
+	if err != nil {
+		result.AddError(contract.BindingsFile, string(finding.CodeBindingsInvalid), err.Error())
+	}
 }
 
 // validateBreaks enforces what the schema cannot say about breaks: a consumer

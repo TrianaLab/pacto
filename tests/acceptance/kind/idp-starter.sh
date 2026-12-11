@@ -415,7 +415,7 @@ SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trian
 adapter_stopped() { [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = "" ] || [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = 0 ]; }
 kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=0 >/dev/null
 eventually 60 adapter_stopped || fail "$ADAPTER did not stop"
-kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
+kubectl "${HAND[@]}" apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
 apiVersion: $GROUP/v1
 kind: PostgreSQL
 metadata:

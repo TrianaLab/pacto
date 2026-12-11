@@ -36,6 +36,12 @@ func placementStore(registry, name string) declStore {
 	return declStore{repo: installationRepo(registry, oci.PlacementsRepository), prefix: name + "-", kind: string(block.KindPlacement)}
 }
 
+// stageStore holds the Stage name: <name>-<n> of <registry>/pacto-stages,
+// so one tag list names every Stage the promoter applies.
+func stageStore(registry, name string) declStore {
+	return declStore{repo: installationRepo(registry, oci.StagesRepository), prefix: name + "-", kind: string(block.KindStage)}
+}
+
 // installationRepo is the installation repository name under registry, ""
 // without one.
 func installationRepo(registry, name string) string {

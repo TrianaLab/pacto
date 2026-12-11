@@ -1076,7 +1076,7 @@ pacto cluster install [flags]
 
 ```
       --chart string                     the chart reference, for a mirror (default "oci://ghcr.io/trianalab/pacto/charts/pacto-operator")
-      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (--from flux only)
+      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (Argo CD then pulls it as a native OCI source, 3.1 or later)
       --chart-version string             the chart version to install (default the version the hub's operator advertises)
       --context stringArray              kubeconfig context of the hub cluster (default the current context)
       --delivery-namespace string        namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
@@ -1446,7 +1446,7 @@ pacto delivery describe <type> [flags]
 
 ### `pacto delivery environments`
 
-Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed or hand-written) and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is installation-wide, never narrowed by the filters.
+Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed, stage-block or hand-written) and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is installation-wide, never narrowed by the filters.
 
 It runs the dashboard's own environments view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -2995,13 +2995,10 @@ which say how to validate the contract instead of how to publish it.
 --delivery also writes the cluster pieces, reading the repositories pacto ci
 --publish publishes to under --registry (default: the workload's image
 registry, else the registry.example placeholder): the Pacto resource that
-checks the running service, and per environment a Stage with the Flux
-OCIRepository and Kustomization it applies through. Each Stage verifies an
-identity that matches nothing until you set the one pacto ci --publish signs
-as. Each Stage starts at
-observe: it plans every new version and moves nothing, and the OCIRepository
-stays pinned to the tag you deploy, so GitOps keeps applying what it did. The
-last environment's Stage also asks a person to approve every promote.
+checks the running service. It writes no Stage: Pacto creates each
+environment's Stage from the installation ladder once delivery is on, and a
+Stage you shape yourself is a Stage block (pacto block plan stage/&lt;name&gt;, then
+Review and publish) the promoter applies from OCI.
 
 --owner is the team's bare name, such as billing: usually the team label on
 the workload. --domain is the business domain, such as payments. An AI agent

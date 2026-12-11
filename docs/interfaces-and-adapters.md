@@ -58,6 +58,29 @@ adapter digest it was provisioned with: the change that moves it lists
 The provision intent refuses a revision that renders through another
 adapter than the approved one.
 
+## Change an interface or an adapter
+
+A new revision of a published interface or adapter is a block plan with
+edit paths and no start, published signed like every block:
+
+```bash
+pacto block plan interface/postgresql --registry <registry> \
+  --set 'core.properties.maxConnections={"type":"integer","minimum":1}'
+pacto block plan adapter/postgresql-aws-rds --registry <registry> \
+  --set outputs.keyMap.user=username
+```
+
+- An interface takes `interface.<field>` (outputs, conditions, creates),
+  `core.properties.<property>` and `core.required`. A core property is
+  declared on the spec of the embedded XRD too, and the interface-core
+  suite judges the result.
+- An adapter takes its `producers.yaml` mapping (`producer`, `target`,
+  `classes.<class>`, `creates`, `outputs.<field>`, `outputs.keyMap.<key>`)
+  and its Compositions as `compositions.<name>` (`crossplane/<name>.yaml`;
+  null removes one).
+- Either takes `version`, `summary` and `owner`. The plan grades the edit
+  against the revision it edits and raises the version the grade needs.
+
 ## Category and family
 
 Every interface declares `interface.category` and `interface.family` from the

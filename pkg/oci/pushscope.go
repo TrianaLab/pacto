@@ -53,6 +53,9 @@ const (
 	// <kind>.<namespace>.<name>-<n> tag each, written through the block
 	// kernel; the operator applies each object's newest to its annotations.
 	AdoptionsRepository = "pacto-adoptions"
+	// StagesRepository holds the signed Stages, one <stage>-<n> tag each,
+	// written through the block kernel; the promoter applies them.
+	StagesRepository = "pacto-stages"
 	// DraftsRepository holds the pending agent drafts, unsigned, one
 	// draft-<id> tag each and a draft-<id>.closed tag once a person
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that

@@ -89,6 +89,9 @@ var planElsewhere = map[string]string{
 	"setting needs a person":                                   "internal/app TestSettingsPlanAgentSensitiveKeyNeedsPerson",
 	"gate declaration open":                                    "internal/app TestPolicyKindRefusesOpenDeclaration",
 	"placement in a system namespace":                          "internal/app TestPlacementPlanTargets",
+	"stage gate out of range":                                  "internal/app TestStagePlanRefusesAndDeletes",
+	"interface core edit opens the core":                       "internal/app TestInterfaceCoreEditRefusesAnOpenCore",
+	"brownfield adapter sets its mapping":                      "internal/app TestAdapterMappingEditPublishes",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

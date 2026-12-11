@@ -81,7 +81,7 @@ var deliveryReadTools = []deliveryRead{
 		}},
 	{route: "environments", description: "Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. " +
 		"With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. " +
-		"Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed or hand-written) " +
+		"Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed, stage-block or hand-written) " +
 		"and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. " +
 		"The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is " +
 		"installation-wide, never narrowed by the filters.",

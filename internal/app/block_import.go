@@ -754,11 +754,15 @@ func isImportType(artifactType string) bool {
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
-// inferred offering (start inferred, adapterPlanner).
+// inferred offering (start inferred, adapterPlanner), and an edit of a
+// published revision (edit paths, with no start or a revision start).
 type canonicalPlanner struct{ importPlanner }
 
 // Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if editsCanonical(c) {
+		return planCanonicalEdit(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
 	case "import":
 		return pl.importPlanner.Plan(ctx, c)
@@ -772,8 +776,12 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 	return block.Plan{}, block.NoStart(c)
 }
 
-// Publish copies the imported block or the catalog p planned.
+// Publish copies the imported block or the catalog p planned, or publishes
+// the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsCanonical(p.Change) {
+		return publishCanonicalEdit(ctx, pl.s, p, a)
+	}
 	switch p.Change.Start.Name() {
 	case "import":
 		return pl.importPlanner.Publish(ctx, p, a)

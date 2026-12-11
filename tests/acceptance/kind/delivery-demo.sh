@@ -719,7 +719,7 @@ spec:
       window: 3m
 ${5:-}
 YAML
-  } | kubectl apply -f - >/dev/null
+  } | kubectl "${HAND[@]}" apply -f - >/dev/null
 }
 # payments_gates ENV [RECHECK] — the payments Stages verify with Mira (the
 # error ratio of ENV's spans) and the node agent's claim check.
@@ -856,7 +856,7 @@ story_pactify() {
   d="$(grep -oE "^Deploy: .*@sha256:[0-9a-f]{64}" <<<"$out" | sed 's/.*@//')"
   remember fraud 1.0.0 "$d"
   # fraud's Stages are hand-written, verifying the demo key (cosign-pub).
-  kubectl apply -f "$IDP_FIXTURES/fraud-stages.yaml" >/dev/null
+  kubectl "${HAND[@]}" apply -f "$IDP_FIXTURES/fraud-stages.yaml" >/dev/null
   # Both Stages start on observe: Flux applies the tag, and Pacto only notes
   # what it would have done with each version it saw.
   # The first plan may refuse on an applier Pacto could not tell yet (the
@@ -1536,7 +1536,7 @@ reach_follow() {
   us_ready
   local stream d v; stream="$(stream_of test)"
   section "payments in prod-us follows test through its signed records, applied by Argo CD"
-  us kubectl apply -f - >/dev/null <<YAML
+  us kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: payments, namespace: prod, labels: {delivery.pacto.trianalab.io/apply-ref: payments}}
@@ -1635,7 +1635,7 @@ reach_freeze() {
 
   us_ready
   section "prod-us follows prod-eu's records and never takes the version prod-eu froze on"
-  us kubectl apply -f - >/dev/null <<YAML
+  us kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: payments-eu, namespace: prod, labels: {delivery.pacto.trianalab.io/apply-ref: payments-eu}}

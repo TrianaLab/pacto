@@ -437,6 +437,11 @@ const (
 	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
 	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
 	CompositesUnchecked         Code = "COMPOSITES_UNCHECKED"
+	// StageUnread: a Stage plan could not read whether a Stage of its name
+	// written by hand runs. StageHandWritten: one runs, and the plan says
+	// whether publishing adopts it (adopts names its uid) or leaves it.
+	StageUnread      Code = "STAGE_UNREAD"
+	StageHandWritten Code = "STAGE_HAND_WRITTEN"
 )
 
 // Shared next steps and MCP tools.
@@ -786,4 +791,6 @@ var catalog = []Entry{
 	{Code: ExtensionNotApplied, Family: FamilyInfo, Meaning: "Pacto checked the consumer's extension values against the adapter bound in the environment and they name an adapter bound only elsewhere, so they are dropped there", Next: "keep them for the environments that bind that adapter, or drop values.extensions.<adapterKey> to stay portable", MCP: "pacto_check"},
 	{Code: OfferingNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the configuration's reference and it names an offering that implements a canonical interface instead of the interface, so it only works where that offering is available and is no longer portable", Next: "reference the interface and a version range to stay portable, or keep the offering when the service needs it", MCP: "pacto_check"},
 	{Code: CompositesUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read the composite resources a catalog package's Compositions serve and had none, so whether the package drops a Composition still in use is unknown", Next: "plan the catalog again from a context that reaches the cluster", MCP: "pacto_block_plan"},
+	{Code: StageUnread, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read whether a Stage of the block's name was written by hand and had none, so whether publishing adopts or leaves one is unknown", Next: "plan the Stage again from a context that reaches the cluster", MCP: "pacto_block_plan"},
+	{Code: StageHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is", Next: "set adopts to the uid the note names to adopt it, or name the block another way", MCP: "pacto_block_plan"},
 }

@@ -15,7 +15,7 @@
 
 # waves_stage NS — rollout's candidates and its Stage in NS, two waves.
 waves_stage() {
-  kubectl -n "$1" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: rollout-candidates}

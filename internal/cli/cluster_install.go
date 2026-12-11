@@ -54,7 +54,7 @@ func newClusterInstallCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.C
 	cmd.Flags().String("hub-url", "", "the hub's https:// or wss:// URL, set as hub.url on every member")
 	cmd.Flags().String("chart", delivery.DefaultMemberChart, "the chart reference, for a mirror")
 	cmd.Flags().String("chart-version", "", "the chart version to install (default the version the hub's operator advertises)")
-	cmd.Flags().String("chart-digest", "", "pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (--from flux only)")
+	cmd.Flags().String("chart-digest", "", "pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (Argo CD then pulls it as a native OCI source, 3.1 or later)")
 	cmd.Flags().Bool("push", false, "push the files to <registry>/pacto-targets with your registry credentials and pin the bootstrap to their digest")
 	cmd.Flags().String("digest", "", "pin the Flux bootstrap to an install pushed earlier, sha256:<64 hex> (--from flux only)")
 	cmd.Flags().Bool("insecure-registry", false, "members, and --push, reach the registry over plain HTTP, for a local registry only (the member list read follows PACTO_INSECURE_REGISTRIES)")

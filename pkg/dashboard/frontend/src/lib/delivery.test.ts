@@ -558,7 +558,8 @@ describe('placementTip', () => {
   });
   it('drops what the promoter did not write and is empty with no installation ladder', () => {
     expect(placementTip({ source: 'ladder', placement: { provenance: 'default' } })).toBe('From the installation ladder the chart declares. Placement default.');
-    expect(placementTip({ source: 'hand-written' })).toBe('From a Stage a person wrote.');
+    expect(placementTip({ source: 'stage-block' })).toBe('From a Stage block.');
+    expect(placementTip({ source: 'hand-written' })).toBe('From a Stage a person wrote, which a Stage block must adopt before Pacto places it.');
     expect(placementTip({ source: 'declared', placement: { provenance: '' as never } })).toBe("From the contract's environments[].");
     expect(placementTip({})).toBe('');
   });

@@ -141,6 +141,7 @@ Validates semantic references and consistency:
 | `environments[].file` is a path in the bundle and the file exists | `FILE_NOT_FOUND` |
 | `environments[].expires` appears only with `lifetime: temporary` | `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` |
 | `environments[].expires` is an RFC 3339 time such as `2026-11-20T00:00:00Z` | `INVALID_ENVIRONMENT_EXPIRES` |
+| `bindings.yaml`, when the bundle ships one, binds only declared interfaces and configurations, each once, to a port and a ConfigMap or Secret | `BINDINGS_INVALID` |
 | `readiness.claims[].id` are unique within the contract | `DUPLICATE_READINESS_ID` |
 | `readiness.claims[].evidence` has non-whitespace content | `EMPTY_READINESS_EVIDENCE` |
 | `readiness.claims[].description` (when present) has non-whitespace content | `EMPTY_READINESS_DESCRIPTION` |
