@@ -14,6 +14,8 @@ import (
 	"io"
 	"log"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -134,21 +136,7 @@ func TestPublishersVulnerabilitiesByServicePin(t *testing.T) {
 // none.
 func TestPublishersExceptions(t *testing.T) {
 	w, repo, bundle := evidenceWorld(t, func(w *watchWorld) signing.Signer { return w.ci(acmeSubject, acmeRepo) })
-	sign := func(email string) {
-		h, _ := v1.NewHash(bundle)
-		st := delivery.AcceptanceStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateAcceptance,
-			Subject: []delivery.Subject{{Name: repo, Digest: map[string]string{"sha256": h.Hex}}},
-			Predicate: delivery.AcceptanceRecord{Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), "payments")), Version: "1.0.0",
-				Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly), Reason: "r"}}}
-		payload, _ := json.Marshal(st)
-		b, err := w.signer(sigtest.Token(email, personIssuer)).Sign(t.Context(), delivery.PayloadType, payload)
-		must(t, err)
-		r, err := ocireferrer.Open(repo, ocireferrer.Options{})
-		must(t, err)
-		subject, err := r.Resolve(t.Context(), bundle)
-		must(t, err)
-		must(t, ocireferrer.Push(t.Context(), r, ocireferrer.Build(delivery.AcceptanceArtifactType, delivery.AcceptanceArtifactType, b, &subject, nil)))
-	}
+	sign := func(email string) { signException(t, w, repo, bundle, email) }
 	sign("ana@acme.com")
 	sign("bob@acme.com")
 	c := &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: "payments", DRI: "ana@acme.com"}},
@@ -169,6 +157,74 @@ func TestPublishersExceptions(t *testing.T) {
 	to.ContractRef = "oci://bad repo@" + bundle
 	if _, ex := w.p.Vulnerabilities(ocireferrer.Options{}, signers)(t.Context(), delivery.StageObject{}, to); ex != nil {
 		t.Fatalf("an unopenable repository: %+v", ex)
+	}
+}
+
+// signException attaches to repo@bundle the vulnerability exception for
+// payments 1.0.0 that email signed.
+func signException(t *testing.T, w *watchWorld, repo, bundle, email string) {
+	t.Helper()
+	h, _ := v1.NewHash(bundle)
+	st := delivery.AcceptanceStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateAcceptance,
+		Subject: []delivery.Subject{{Name: repo, Digest: map[string]string{"sha256": h.Hex}}},
+		Predicate: delivery.AcceptanceRecord{Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), "payments")), Version: "1.0.0",
+			Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly), Reason: "r"}}}
+	payload, _ := json.Marshal(st)
+	b, err := w.signer(sigtest.Token(email, personIssuer)).Sign(t.Context(), delivery.PayloadType, payload)
+	must(t, err)
+	r, err := ocireferrer.Open(repo, ocireferrer.Options{})
+	must(t, err)
+	subject, err := r.Resolve(t.Context(), bundle)
+	must(t, err)
+	must(t, ocireferrer.Push(t.Context(), r, ocireferrer.Build(delivery.AcceptanceArtifactType, delivery.AcceptanceArtifactType, b, &subject, nil)))
+}
+
+// TestPublishersExceptionsUnderOwnerPolicy: under the mounted owner policy
+// the promoter counts the exceptions a client counts
+// (internal/app TestExceptionByAttestedOwner): a member of the declared
+// team, and when the contract declares no owner, a member of the team its
+// record attests from the very commit acme's CI signed the bundle at.
+// Without the policy, or with a root it cannot read, neither counts.
+func TestPublishersExceptionsUnderOwnerPolicy(t *testing.T) {
+	const commit = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+	w, repo, bundle := evidenceWorld(t, func(w *watchWorld) signing.Signer { return w.ci(acmeSubject, acmeRepo) })
+	must(t, publish.SignDigest(t.Context(), w.reg, w.signer(sigtest.CITokenAt(acmeSubject, ghIssuer, acmeRepo, "refs/heads/main", commit)), repo, bundle))
+	signException(t, w, repo, bundle, "bob@acme.com")
+	path := filepath.Join(t.TempDir(), "owner-policy.json")
+	must(t, os.WriteFile(path, []byte(`{"teams":{"payments":[{"name":"bob","issuer":"`+personIssuer+`","subject":"^bob@acme\\.com$"}]}}`), 0o600))
+	policy, why := delivery.ReadOwnerPolicy(path)
+	if policy == nil {
+		t.Fatal(why)
+	}
+	c := &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: "payments", DRI: "ana@acme.com"}}}
+	to := delivery.Revision{ContractRef: "oci://" + repo + "@" + bundle, Bundle: &contract.Bundle{Contract: c}}
+	signers := []delivery.PersonSigner{{Issuer: personIssuer, TrustedRoot: string(w.ss.RootJSON)}}
+	read := func() []vuln.Exception {
+		_, ex := w.p.Vulnerabilities(ocireferrer.Options{}, signers)(t.Context(), delivery.StageObject{}, to)
+		return ex
+	}
+	if ex := read(); ex != nil {
+		t.Fatalf("no owner policy: only the DRI accepts: %+v", ex)
+	}
+	w.p.OwnerPolicy = policy
+	if ex := read(); len(ex) != 1 || ex[0].Signer != "bob@acme.com" {
+		t.Fatalf("a payments member under the policy: %+v", ex)
+	}
+	c.Service.Owner = contract.Owner{}
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Commit: commit},
+		Fields: []contract.Inferred{{Field: "service.owner", Source: "repository:CODEOWNERS:7", Class: contract.InferredClassOwnerFile, Confidence: "likely",
+			Declare: "service:\n  owner:\n    team: payments\n"}}}
+	to.Bundle.FS = fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}}
+	if ex := read(); len(ex) != 1 || ex[0].Signer != "bob@acme.com" {
+		t.Fatalf("a member of the attested owner under the policy: %+v", ex)
+	}
+	w.p.OwnerPolicy = nil
+	if ex := read(); ex != nil {
+		t.Fatalf("an attested owner with no policy: %+v", ex)
+	}
+	noRoot := &Publishers{Reg: w.p.Reg, Rule: w.p.Rule, HasRule: true, Now: w.p.Now, OwnerPolicy: policy, Root: func() (root.TrustedMaterial, error) { return nil, errors.New("no root") }}
+	if _, ex := noRoot.Vulnerabilities(ocireferrer.Options{}, signers)(t.Context(), delivery.StageObject{}, to); ex != nil {
+		t.Fatalf("an unread root attests nobody: %+v", ex)
 	}
 }
 

@@ -138,6 +138,10 @@ func runPromoter(args []string) error {
 			"One that never verified gives no rule: only pinned signers are accepted. Empty: none.")
 	pubPolicySigners := fs.String("publishers-policy-signers", "",
 		"A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy.")
+	ownerPolicy := fs.String("owner-policy", "",
+		"The installation's owner policy (JSON, the chart's declare block), as the operator mounts and publishes "+
+			"it: who may accept a vulnerability exception for a service. Empty or unreadable: only the declared "+
+			"owner accepts.")
 	recordsRepo := fs.String("records-repository", "",
 		"The recorder's streams repository (host/path), where it writes the identity pins of confirmed signers. "+
 			"Empty reads no pins.")
@@ -280,6 +284,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
+	pubs.OwnerPolicy = readOwnerPolicy(*ownerPolicy)
 	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
@@ -950,6 +955,21 @@ func publishers(registry, branch, trustedRoot string, keychain authn.Keychain, i
 		Reg: func(hosts ...string) publish.Registry {
 			return publish.NewClient(keychain, slices.Concat(insecure, hosts)...)
 		}}, raw, nil
+}
+
+// readOwnerPolicy reads the mounted owner policy once at start, as the
+// operator does: the ConfigMap is content-named, so a chart change rolls the
+// pod. One that does not read is logged and none is used, the policy the
+// operator then publishes to clients too.
+func readOwnerPolicy(path string) *core.OwnerPolicy {
+	if path == "" {
+		return nil
+	}
+	p, why := core.ReadOwnerPolicy(path)
+	if p == nil {
+		ctrl.Log.Error(errors.New(why), "the owner policy is not read: only declared owners accept vulnerability exceptions")
+	}
+	return p
 }
 
 // trustSources sets what the registry watch reads beside the derived rule:

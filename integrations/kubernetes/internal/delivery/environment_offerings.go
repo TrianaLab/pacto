@@ -29,10 +29,11 @@ import (
 
 // declared is what the last pass read the environments declared on an
 // offering from: the newest accepted revision of each service it read and
-// whether it read every service. read is false until a pass ran.
+// what it could not read (none when it read every service). read is false
+// until a pass ran.
 type declared struct {
 	accepted []delivery.AcceptedRevision
-	complete bool
+	partial  []string
 	read     bool
 }
 
@@ -41,7 +42,11 @@ type declared struct {
 func (r *EnvironmentReconciler) keepDeclared(st *placementState) {
 	r.declMu.Lock()
 	defer r.declMu.Unlock()
-	r.declared = declared{accepted: st.accepted, complete: st.complete, read: true}
+	partial := st.partial
+	if !st.complete && len(partial) == 0 {
+		partial = []string{"the declarations were read in part"}
+	}
+	r.declared = declared{accepted: st.accepted, partial: partial, read: true}
 }
 
 // lastDeclared is what the last pass read the declarations from; false
@@ -171,8 +176,9 @@ func (r *EnvironmentReconciler) environmentOps(ctx context.Context) (map[string]
 // raiseEnvironment raises the operation environment name needs, when no
 // operation of it is open and none for the same declaration and change
 // concluded other than superseded: a person's reject and a gate's refusal
-// stand. The delete of an environment nothing declares waits for a pass
-// that read every service.
+// stand. The delete of an environment nothing read declares, from a pass
+// that did not read every service, names what it could not read as unknown
+// for the person who decides it, never staying silent.
 func (r *EnvironmentReconciler) raiseEnvironment(ctx context.Context, name string, st *placementState, ops []dv1.Operation) error {
 	if slices.ContainsFunc(ops, func(o dv1.Operation) bool { return o.Status.Phase != delivery.PhaseConcluded }) {
 		return nil
@@ -185,7 +191,7 @@ func (r *EnvironmentReconciler) raiseEnvironment(ctx context.Context, name strin
 		spec.Params.To, spec.RequestedBy = owner.Revision, declarer(*owner)
 	}
 	plan := delivery.PlanFor(ctx, delivery.PlanInput{Spec: spec, Class: delivery.ClassController, Environment: &in, Now: in.Now})
-	if plan.Provision == nil || len(plan.Provision.Changes) != 1 || owner == nil && !st.complete {
+	if plan.Provision == nil || len(plan.Provision.Changes) != 1 {
 		return nil
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
@@ -232,6 +238,9 @@ func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name strin
 	in := delivery.EnvironmentInput{Name: name, Declarations: delivery.Declarations(accepted, r.EnvironmentOfferings, name), Now: r.Now().UTC(),
 		Created: delivery.EnvironmentCreated(appliedHistory(ops)), Floor: r.Policy.EnvironmentFloor(delivery.OpenUnattended(accepted, name)),
 		Allowed: r.Cluster.Allowed}
+	r.declMu.Lock()
+	in.Unread = r.declared.partial
+	r.declMu.Unlock()
 	production, rungs := r.ladder(ctx)
 	in.Production = slices.Concat(r.Policy.ProductionEnvironments, production)
 	in.Ladder = slices.Concat(rungs, slices.Sorted(maps.Keys(r.EnvironmentOfferings)))

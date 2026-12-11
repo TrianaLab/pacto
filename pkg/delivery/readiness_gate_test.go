@@ -277,9 +277,9 @@ func TestPromoteTypeListsReadinessBeforeDiff(t *testing.T) {
 	}
 }
 
-// TestProductionPredicateSharedByReadinessAndProvision: the published last
-// rung is production for the readiness gate through the one predicate.
-// ponytail: the provisioning half lands with 515-S5's provisionFloor (P10).
+// TestProductionPredicateSharedByReadinessAndProvision: the last rung of
+// ladder [dev, staging, live] is production through the one predicate, so it
+// readiness-gates a promote and person-gates a provision.
 func TestProductionPredicateSharedByReadinessAndProvision(t *testing.T) {
 	policy := []string{"production", "live"}
 	if !ProductionEnvironment("live", policy) {
@@ -291,5 +291,18 @@ func TestProductionPredicateSharedByReadinessAndProvision(t *testing.T) {
 	}
 	if _, ok := readinessOf(readinessPlan(t, envSpec("live"), nil, nil)); ok {
 		t.Fatal("without the policy live is not production")
+	}
+	view := &EnvironmentsView{Declared: []LadderRung{{Name: "dev"}, {Name: "staging", Upstream: "dev"}, {Name: "live", Upstream: "staging"}}}
+	in := createIn()
+	in.Production, in.Ladder, in.Status.Level = view.Production(), view.Rungs(), LevelAutonomous
+	if p := planOf(in); p.Floor.Human {
+		t.Fatalf("staging, below the last rung, provisions without a person: %+v", p)
+	}
+	declareEnvironment(&in, "live")
+	if !slices.Equal(in.Production, []string{"live"}) {
+		t.Fatalf("production = %v", in.Production)
+	}
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "live is production") {
+		t.Fatalf("live is person-gated for provisioning: %+v", p)
 	}
 }

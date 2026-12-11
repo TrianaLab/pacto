@@ -97,3 +97,16 @@ func TestFromBundleKinds(t *testing.T) {
 		t.Fatalf("%+v\n%+v\n%+v\n%+v\n%+v", gp, svc, byRef, two, none)
 	}
 }
+
+// TestFromBundleRecordsWrapOrigin: an offering whose producers file adopts
+// what runs (a wrap's draft) reads as wrapped, on every surface that shows
+// a block's origin; any other offering records no origin of its own.
+func TestFromBundleRecordsWrapOrigin(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "web", Version: "0.1.0", Offering: "web"}}
+	if b := FromBundle(Ref{Repo: "reg.io/acme/web"}, c, map[string][]byte{ProducersFile: []byte("adopts: true\n")}); b.Provenance.Origin != OriginWrapped {
+		t.Fatalf("a wrap's draft: %+v", b.Provenance)
+	}
+	if b := FromBundle(Ref{Repo: "reg.io/acme/web"}, c, nil); b.Provenance.Origin != "" {
+		t.Fatalf("no producers file: %+v", b.Provenance)
+	}
+}

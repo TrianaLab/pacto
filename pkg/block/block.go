@@ -234,6 +234,11 @@ type Facts struct {
 	// offering name; nil when unread (the platform map, 511-S9), which
 	// leaves an environment without a producer unknown.
 	Availability map[string][]string
+	// Placements is the members each environment is placed on, by
+	// environment name; nil when the installation's placements were not
+	// read, which leaves install suggestions to the members a producer
+	// names (DM-33).
+	Placements map[string][]string
 	// Allowed are the lists of the installation the values target; nil when
 	// none was read, which leaves every field closed against one unchecked.
 	Allowed *validation.AllowedLists

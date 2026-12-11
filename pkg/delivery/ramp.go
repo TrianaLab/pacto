@@ -40,6 +40,8 @@ type RampProposal struct {
 	// rollback or freeze since a Stage's last level change blocks the raise,
 	// whoever raised it (rampPersonIncidents).
 	Promotions int
+	// Provisions are how many of Promotions were verified provisions.
+	Provisions int
 	Blockers   []Blocker
 }
 
@@ -66,10 +68,10 @@ func ProposeRamp(service ServiceRef, stages []StageObject, owned func(StageObjec
 	}
 	for _, s := range ladder {
 		prod := rampProduction(s, stages, production)
-		promotes := rampStageBlockers(s, prod, owned, block)
+		promotes, provisions := rampStageBlockers(s, prod, owned, block)
 		if !prod && s.Spec.Approval.Always {
 			if len(p.Stages) == 0 {
-				p.Promotions = promotes
+				p.Promotions, p.Provisions = promotes, provisions
 			}
 			p.Stages = append(p.Stages, stageKey(s))
 			p.Environments = append(p.Environments, s.Spec.Environment)
@@ -83,14 +85,15 @@ func ProposeRamp(service ServiceRef, stages []StageObject, owned func(StageObjec
 	}
 	slices.Sort(p.Stages)
 	if len(p.Blockers) > 0 {
-		p.Stages, p.Environments, p.Promotions = nil, nil, 0
+		p.Stages, p.Environments, p.Promotions, p.Provisions = nil, nil, 0, 0
 	}
 	return p
 }
 
 // rampStageBlockers blocks a service-wide raise on what s lacks, and returns
-// the verified promotes s earned.
-func rampStageBlockers(s StageObject, prod bool, owned func(StageObject) bool, block func(kind, subject, msg string)) int {
+// the verified promotes and provisions s earned, and how many of them were
+// provisions.
+func rampStageBlockers(s StageObject, prod bool, owned func(StageObject) bool, block func(kind, subject, msg string)) (earned, provisions int) {
 	name, st := stageKey(s), s.Status
 	switch level := CurrentLevel(s.Spec, st); {
 	case owned == nil || !owned(s):
@@ -108,7 +111,12 @@ func rampStageBlockers(s StageObject, prod bool, owned func(StageObject) bool, b
 	if !conditionIs(st, ConditionRecordStoreReady) {
 		block(BlockerNoRecordStore, name, "the recorder is not writing "+name+"'s records, and every grant of autonomy must be a signed record")
 	}
-	return len(ev)
+	for _, c := range st.Stream.Concluded {
+		if c.Type == TypeProvision && slices.Contains(ev, c.UID) {
+			provisions++
+		}
+	}
+	return len(ev), provisions
 }
 
 // rampPersonIncidents blocks a service-wide raise on a rollback or freeze a
@@ -183,8 +191,12 @@ func RampQuestion(service string, p RampProposal) string {
 	if len(p.Environments) > 0 {
 		first = p.Environments[0] + " "
 	}
-	return fmt.Sprintf("Raise %s to automatic %s and approval-gated production (%d verified %spromotions, 0 rollbacks)?",
-		service, strings.Join(p.Environments, ", "), p.Promotions, first)
+	what := "promotions"
+	if p.Provisions > 0 {
+		what = "promotions and provisions"
+	}
+	return fmt.Sprintf("Raise %s to automatic %s and approval-gated production (%d verified %s%s, 0 rollbacks)?",
+		service, strings.Join(p.Environments, ", "), p.Promotions, first, what)
 }
 
 // rampGate judges a service-wide raise: only the promoter raises one, and
@@ -223,7 +235,7 @@ func rampGate(ctx context.Context, in PlanInput, p *Plan) {
 		v.Message = "the Stages " + svc.Name + " earns lifting now are [" + strings.Join(prop.Stages, ", ") + "], not the ones the operation names"
 	default:
 		v.Result = Pass
-		v.Message = fmt.Sprintf("Pacto proposes a service-wide raise of %s: %d verified promotes, every Stage guarded and the production readiness passes", svc.Name, prop.Promotions)
+		v.Message = fmt.Sprintf("Pacto proposes a service-wide raise of %s: %d verified promotes and provisions, every Stage guarded and the production readiness passes", svc.Name, prop.Promotions)
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
 		p.Question = RampQuestion(svc.Name, prop)
 	}
