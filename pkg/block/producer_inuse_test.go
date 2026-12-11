@@ -147,3 +147,14 @@ func TestKindSuiteJudgeIsNotRunAtPlan(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestRepoOfAReference: a block named by its own oci:// reference is
+// published at that reference's repository, whatever the registry.
+func TestRepoOfAReference(t *testing.T) {
+	if got := repoOf(KindInterface, "reg.io/acme", "oci://reg.io/acme/interfaces/postgresql"); got != "reg.io/acme/interfaces/postgresql" {
+		t.Fatalf("repoOf = %q", got)
+	}
+	if got := repoOf(KindService, "reg.io/acme", "invoices"); got != "reg.io/acme/invoices" {
+		t.Fatalf("repoOf = %q", got)
+	}
+}
