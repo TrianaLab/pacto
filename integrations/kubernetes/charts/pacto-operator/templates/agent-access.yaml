@@ -24,9 +24,11 @@ rules:
     resources: [stages, operations, approvals]
     verbs: [get, list, watch]
 ---
-# The operator writes and prunes only the bindings of that ClusterRole: bind
-# on it by name (Kubernetes cannot scope create of a binding by name; the
-# policy below refuses every other writer of a labelled binding).
+# The operator writes and prunes only the bindings of that ClusterRole, by
+# name: it server-side applies them, which Kubernetes authorizes as a patch
+# of the name, so it holds no create of a binding of any name, and bind only
+# on that ClusterRole. The policy below refuses every other writer of a
+# labelled binding.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -36,7 +38,15 @@ metadata:
 rules:
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [rolebindings, clusterrolebindings]
-    verbs: [get, list, create, patch, delete]
+    verbs: [get, list]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [patch, delete]
+    resourceNames: [pacto-agent-access]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings]
+    verbs: [patch, delete]
+    resourceNames: [{{ $fullname }}-agent-read-agent-access]
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
     verbs: [bind]
