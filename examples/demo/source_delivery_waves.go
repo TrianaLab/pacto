@@ -101,7 +101,7 @@ func (d *demoDelivery) wavesStages() {
 	s.Status.ErrorBudget = b
 	d.stages = append(d.stages, s)
 	v = delivery.Verdict{Gate: delivery.GateErrorBudget, Phase: "pre", Result: delivery.Unknown,
-		Message:  "12% of the error budget is left; the Stage asks for 25%",
+		Message:  "12% left; this Stage asks for 25%",
 		Citation: map[string]string{"code": string(refusal.ErrorBudgetLow), "min": "25"}}
 	// the promoter judged every gate of the Stage: impact and readiness pass, the error budget is what holds it
 	passed := []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts 3.2.0"},

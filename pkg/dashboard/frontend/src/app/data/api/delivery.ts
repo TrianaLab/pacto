@@ -4,7 +4,7 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { actorWord } from '../../../lib/format.ts';
 import { markActed, unmarkActed } from '../attention.svelte.ts';
-import { gateDim, checklistOf, type Check } from '../verdict.ts';
+import { gateDim, checklistOf, gateWords, questionWords, type Check } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -560,8 +560,6 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
   return h ? { ns: h.namespace, name: id } : null;
 }
 
-// a gate's id in words: pacto.provisionTarget is the "provision target" gate
-export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
 export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null } = {}): DecisionM {
@@ -851,7 +849,7 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 export function decisionChecklist(A: DeliveryOperation | null): Check[] {
   const op = A?.operation; if (!op) return [];
   const plan = op.status.plan; const ver = plan?.toVersion || '';
-  return checklistOf(A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact'));
+  return checklistOf(A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver));
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const sp = planOf(id); const p = parse(id);

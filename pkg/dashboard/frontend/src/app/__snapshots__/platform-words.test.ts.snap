@@ -19,5 +19,6 @@ exports[`lexicon lint > bans exactly these terms 1`] = `
   "cli /\\bpacto [a-z][a-z-]+/",
   "tool /\\bpacto_[a-z_]+/",
   "code /\\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\\b/",
+  "gate-id /(?<![\\w.\\/-])pacto\\.(?!(?:ya?ml|lock|json|run)\\b)([a-z][a-zA-Z]*)\\b(?!\\.[a-z])/",
 ]
 `;

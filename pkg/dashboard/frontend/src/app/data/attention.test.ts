@@ -123,6 +123,12 @@ describe('the one attention count', () => {
     });
   }
 
+  it('says why a change waits in words: a gate by its name, never its id, and no second Approve', () => {
+    const [d] = decisionsOf(null, { held: [{ namespace: 'prod', name: 'op', service: 'carrier-gateway', stage: 'carrier-gateway-prod', toVersion: '3.2.0', type: PROMOTE,
+      question: 'pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?' }] as never });
+    expect(d.title).toBe('Approve carrier-gateway 3.2.0 to prod');
+    expect(d.why).toBe('Error budget: 12% left; this Stage asks for 25%');
+  });
   it('lets a newer version replace an older waiting decision', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
     expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);

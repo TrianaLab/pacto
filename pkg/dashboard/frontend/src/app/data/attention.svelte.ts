@@ -10,7 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
-import { findingOf, checkOf, gateDim, keepsText, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
 import { plural } from '../kit/kit.ts';
 
@@ -143,7 +143,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: (d.question || d.reason || '').replace(/sha256:[0-9a-f]{6,}/g, verOf(d) || 'this artifact'), href: decisionHref(d.name),
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: questionWords(d.question || d.reason || '', verOf(d)).replace(/\.? Approve [^?]*\?$/, ''), href: decisionHref(d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);

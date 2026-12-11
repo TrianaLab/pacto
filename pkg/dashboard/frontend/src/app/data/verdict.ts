@@ -4,6 +4,7 @@
 // Pure: the data layer hands it what it read.
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
+import { GATE_ID } from '../kit/vocab.ts';
 
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 
@@ -58,7 +59,13 @@ export type GateVerdict = { gate: string; result: string; message?: string; caus
 export type Check = { gate: string; label: string; tri: Tri; text: string };
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
-const gateLabel = (g: string) => { const w = g.replace(/^pacto\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return w[0].toUpperCase() + w.slice(1); };
+// a gate's id in words: pacto.provisionTarget is the "provision target" gate
+export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/^errorbudget$/, 'error budget').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+// a promoter's question in words: a digest reads as the version (ver) and a gate id as its name, so
+// 'pacto.errorbudget: 12% left' reads 'Error budget: 12% left'
+export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
+  .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
+const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
 // the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m): Check {
   const tri = checkTri(v.result);

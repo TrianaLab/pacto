@@ -7,4 +7,4 @@
   let { checks, count }: { checks: Check[]; count?: CheckCount } = $props();
 </script>
 
-{#if checks.length || count}<div class="checklist">{#if count}<p class="more" data-checks={count.text}>{count.said}</p>{/if}<ul class="rows" aria-label="Release checks">{#each checks as c (c.gate)}<li data-check={c.gate} data-tri={c.tri}><span class="g g-{TRI_TONE[c.tri]}" aria-hidden="true">{G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}</span></li>{/each}</ul></div>{/if}
+{#if checks.length || count}<div class="checklist">{#if count}<p class="more" data-checks={count.text}>{count.said}</p>{/if}<ul class="rows" aria-label="Gates">{#each checks as c (c.gate)}<li data-check={c.gate} data-tri={c.tri}><span class="g g-{TRI_TONE[c.tri]}" aria-hidden="true">{G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}</span></li>{/each}</ul></div>{/if}

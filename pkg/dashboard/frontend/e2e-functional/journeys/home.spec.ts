@@ -133,6 +133,9 @@ test.describe('UC-SECURITY-LENS from Home', () => {
 
 test.describe('UC-MAP', () => {
   test('[UC-MAP] happy: full screen draws the same 2D fleet map, and each Group by draws its groups', async ({ page }) => {
+    // Home's own bar groups by Domain, Team and Environment, the same three full screen offers
+    await open(page, '#/');
+    for (const g of ['domain', 'team', 'env']) await expect(page.locator(`#seg-group [data-v="${g}"]`), `Group by ${g} on Home`).toBeVisible();
     await open(page, '#/?full=1');
     const cv = page.locator('#mapwrap.fleet-view canvas#cv');
     await expect(cv).toBeVisible();

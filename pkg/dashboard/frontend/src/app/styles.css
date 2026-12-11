@@ -1710,7 +1710,6 @@ a.pk-i:hover { border-color: var(--c-accent); background: var(--c-accent-bg); } 
   body.nav-c .side a[data-tip]:hover::after, body.nav-c .side a[data-tip]:focus-visible::after, body.nav-c .side-col:hover::after, body.nav-c .side-col:focus-visible::after { content: attr(data-tip); position: absolute; z-index: var(--z-drawer); left: calc(100% + 8px); top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--c-text); color: var(--c-bg); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
   body.nav-c .side-col svg { transform: scaleX(-1); }
 }
-body.me-mode #seg-group [data-v="env"] { display: none; } /* Home with Me or My teams: environments live on the Delivery map */
 /* Code boxes: highlighted, wrapped (never sideways), the scroll lives in one focusable container (Jakob: an editor) */
 .fc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 var(--sp-2); } .fc-sw button { min-block-size: 32px; padding: 0 12px; }
 .fc-code { margin: 0 0 var(--sp-3); }

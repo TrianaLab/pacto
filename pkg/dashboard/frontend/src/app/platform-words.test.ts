@@ -43,11 +43,11 @@ describe('lexicon lint', () => {
     ['Confirm placement', 'confirm-placement'], ['Break-glass', 'break-glass'], ['the DRI', 'dri'], ['its successor', 'successor'],
     ['What Pacto did for you', 'did-for-you'], ['Autonomy level', 'autonomy'], ['Explain cause', 'explain-cause'],
     ['sha256:abc', 'digest'], ['system:serviceaccount:pacto:agent', 'service-account'], ['run pacto ci init', 'cli'],
-    ['pacto_block_plan', 'tool'], ['INTERFACE_ABSENT', 'code'], ['test, staging, and prod', 'oxford-comma'], ['decide, fix, or review', 'oxford-comma'], ['Uses, Used by, and Calls', 'oxford-comma'],
+    ['pacto_block_plan', 'tool'], ['INTERFACE_ABSENT', 'code'], ['pacto.errorbudget: 12% left', 'gate-id'], ['the pacto.provisionTarget gate', 'gate-id'], ['test, staging, and prod', 'oxford-comma'], ['decide, fix, or review', 'oxford-comma'], ['Uses, Used by, and Calls', 'oxford-comma'],
   ])('%s breaks %s', (text, rule) => expect(rules({ text })).toContain(rule));
   it.each([
     ['a ladder of test then prod'], ['the gate into prod'], ['payments-service in prod is a Stage'], ['test, staging and prod'],
-    ['threshold'], ['IdP groups'], ['Pacto mode'], ['OK, Problem or Can\'t tell'], ['HTTP and OCI'], ['household'], ["the service's contract, pinned by digest, and goes"], ['A, B and C, or D'],
+    ['threshold'], ['IdP groups'], ['Pacto mode'], ['OK, Problem or Can\'t tell'], ['HTTP and OCI'], ['household'], ["the service's contract, pinned by digest, and goes"], ['A, B and C, or D'], ['edit pacto.yaml'], ['pacto.lock'], ['see pacto.run'], ['pacto.trianalab.io/gate'], ['pacto.inferred.yaml'], ['demo.pacto.local/payments'], ['registry.pacto.demo%2Fstory'],
   ])('%s breaks nothing', (text) => expect(rules({ text })).toEqual([]));
   it('allows a machine string inside Code or Details, never a banned word', () => {
     expect(rules({ text: 'digest sha256:abc', bare: 'digest' })).toEqual([]);

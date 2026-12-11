@@ -108,6 +108,9 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   ['autonomy', /\bautonomy levels?\b/i],
   ['explain-cause', /\bexplain cause\b/i],
 ];
+// A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
+// pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.
+export const GATE_ID = /(?<![\w.\/-])pacto\.(?!(?:ya?ml|lock|json|run)\b)([a-z][a-zA-Z]*)\b(?!\.[a-z])/;
 // Machine strings: allowed only inside { } Code or a Details fold.
 export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['digest', /sha256:/],
@@ -115,6 +118,7 @@ export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['cli', /\bpacto [a-z][a-z-]+/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
+  ['gate-id', GATE_ID],
 ];
 // a list of three or more with a comma before its last 'and' or 'or' (no Oxford comma in UI copy)
 // ponytail: list items of at most two words, so a clause between commas ('contract, pinned by digest, and goes') passes
