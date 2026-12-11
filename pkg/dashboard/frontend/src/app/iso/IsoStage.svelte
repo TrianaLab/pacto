@@ -34,6 +34,7 @@
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
   let vb = $state<number[]>([0, 0, 100, 100]);
+  // top: where the drawing starts below the controls, however they wrap; the Models and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
   let lod = $state('');
   let dragging = $state(false);
@@ -160,8 +161,8 @@
   <p class="iso-note" title={sc.note || ''} hidden={leg || !!sideList}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
-  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl}><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
-  {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl}><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
+  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
+  {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
     <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li>{@render mini('service', s)}{ST_WORD[s]}</li>{/each}</ul>
     <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
     {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}>{@render mini(kk, 'ok')}<b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
