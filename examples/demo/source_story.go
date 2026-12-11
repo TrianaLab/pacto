@@ -105,7 +105,7 @@ func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision de
 		return nil
 	}
 	_, digest, _ := strings.Cut(o.Spec.Params.To, "@")
-	_, err := w.recordAs(by, "refunds-worker", "ref-0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
+	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
 	return err
 }
 
@@ -265,7 +265,7 @@ func (w *storyWorld) request3(ctx context.Context) error {
 		return err
 	}
 	to := locked(w.src, w.entry("refunds-worker", "0.2.0"), "refunds-worker")
-	if _, err := w.record("refunds-worker", "ref-0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(time.Now()), auditlog.VerdictVerified); err != nil {
+	if _, err := w.record("refunds-worker", "0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(time.Now()), auditlog.VerdictVerified); err != nil {
 		return err
 	}
 	d := w.delivery
@@ -336,7 +336,7 @@ func (w *storyWorld) agentApproves(o *delivery.OperationObject, subject string) 
 	}
 	d.n++
 	o.Status.Message = fmt.Sprintf("Approval %s-approval-%d by %s does not count: %s", o.Metadata.Name, d.n, storyAgentUser, why)
-	_, err := w.record("refunds-worker", "ref-0.2.0-refused", auditDecision, "refused", subject, string(code), now, auditlog.VerdictVerified)
+	_, err := w.record("refunds-worker", "0.2.0-refused", auditDecision, "refused", subject, string(code), now, auditlog.VerdictVerified)
 	return err
 }
 
@@ -431,7 +431,7 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 	if err := w.audit.append(storyAuditRegistry+service, version, pub, verdict); err != nil {
 		return rev, err
 	}
-	_, err := w.recordAs(actor, service, "ref-"+version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
+	_, err := w.recordAs(actor, service, version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
 	return rev, err
 }
 

@@ -273,8 +273,9 @@ test.describe('UC-OWNERS', () => {
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));
     expect(names.length, 'the demo lists its owners').toBeGreaterThan(0);
     // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), staging-eu still 1.1.0
-    // (team/commerce). Every other team has one name.
-    expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['commerce-team = team/commerce']);
+    // (team/commerce). The story's checkout-api 2.7.1 names checkout-team where gift-cards names checkout (published
+    // versions never change). Every other team has one name.
+    expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['checkout = checkout-team', 'commerce-team = team/commerce']);
     await open(page, '#/?group=team&show=all');
     await expect(view(page).locator('.ov-conflict'), 'Home\'s teams say why orders-service ranks under no team, naming both owners')
       .toHaveText(/orders-service .*declare different owners: commerce-team and team\/commerce/, { timeout: 8000 });
