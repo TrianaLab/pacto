@@ -679,7 +679,11 @@ a block another installation published into --registry by digest, after
 its signer is judged against blocks.publishers and the conformance suite
 runs here; --overlay narrows its parameters. import:<catalog>/<entry> names
 an entry of a catalog the installation reads (pacto block list --source
-catalogs). Each catalog entry is judged the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+catalogs). Each catalog entry is judged the same way. On
+environment-offering, import:<ref> takes an offering that produces a
+cluster; on policy, import:<registry>/pacto-gates:<gate>-<n> reads a gate
+another installation signed, judged the same way, as a template your
+own gate is planned from. --trust-publisher and --trust-issuer, or --trust-key, trust a
 publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the

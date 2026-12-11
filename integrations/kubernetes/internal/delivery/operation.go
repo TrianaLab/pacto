@@ -619,7 +619,11 @@ func (r *OperationReconciler) writeDigest(ctx context.Context, op *dv1.Operation
 			reason: fmt.Sprintf("%s: %s is %q, which this operation did not write; it is left as found. Next: %s",
 				refusal.ForeignWriter, a.target(), cur, strings.ReplaceAll(e.Next, "<stage>", stage.Name))})
 	}
-	if err := a.setDigest(ctx, r.Cluster.Client, op.Spec.Params.To, r.now()); err != nil {
+	version := ""
+	if op.Status.Plan != nil {
+		version = op.Status.Plan.ToVersion
+	}
+	if err := a.setDigest(ctx, r.Cluster.Client, op.Spec.Params.To, version, r.now()); err != nil {
 		// A refusal (a missing apply-ref label, RBAC) lasts until a
 		// person fixes it, so the operation says what it is.
 		op.Status.Message = "writing " + a.target() + ": " + err.Error()

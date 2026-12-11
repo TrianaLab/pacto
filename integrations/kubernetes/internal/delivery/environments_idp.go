@@ -286,8 +286,8 @@ func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, o managedObject
 // block, its service and its environment. An object every service shares
 // (a trusted root) names no service, and one every environment shares no
 // environment.
-// ponytail: no block-version label: a pointer moves from version to version
-// with each promote, so the version is the digest the Stage shows.
+// A pointer carries no version until its first promote: each digest write
+// then sets its block-version label and source annotation (promotedMeta).
 func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string {
 	out := map[string]string{block.LabelManagedBy: block.ManagedBy}
 	if svc.Name != "" {

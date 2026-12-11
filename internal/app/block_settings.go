@@ -159,7 +159,27 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		}
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
+	p.laddersUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// laddersUsed appends LadderInUse for each ladder of was that next drops
+// while a service still follows it (blockUses over the installed map); an
+// unreadable answer is never "not in use".
+func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	for _, l := range was.Ladders {
+		if slices.ContainsFunc(next.Ladders, func(n block.MapLadder) bool { return n.Name == l.Name }) {
+			continue
+		}
+		at := "ladders." + l.Name
+		uses, err := p.uses(ctx, block.KindLadder, block.Ref{Repo: path.Join(registry, l.Name)})
+		switch {
+		case err != nil:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "who follows ladder "+l.Name+" could not be read ("+refusal.Cause(ctx, err)+"), so it stays"))
+		case len(uses) > 0:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+		}
+	}
 }
 
 // Publish signs the platform map as the caller (a person: every key of the
@@ -204,6 +224,9 @@ type policyPlanner struct {
 // A delete or retire, which the kernel only lets through when no ladder
 // step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "import" {
+		return p.importGate(ctx, c)
+	}
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
 		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
 	}
@@ -381,7 +404,10 @@ func (p policyPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		fresh.Detail = d
 	}
 	var values map[string]any // a removal publishes the empty declaration
-	if pl.Change.Edit != nil {
+	switch {
+	case pl.Change.Start.Name() == "import":
+		_ = yaml.Unmarshal(fresh.Declarations, &values) // the imported values the fresh plan read, as it marshalled them
+	case pl.Change.Edit != nil:
 		values = pl.Change.Edit.Values
 	}
 	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)

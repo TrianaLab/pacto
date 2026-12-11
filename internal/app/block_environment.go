@@ -44,6 +44,9 @@ type EnvironmentPlan struct {
 // Plan plans environment c.Name: what-if values (c.Edit.Values) that
 // differ from the declaration show the change with no intent digest.
 func (pl environmentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "import" {
+		return importPlanner{pl.s, block.KindEnvironmentOffering}.Plan(ctx, c)
+	}
 	ep, err := pl.s.planEnvironment(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
@@ -326,7 +329,10 @@ func sameValues(a, b map[string]any) bool {
 // Publish proposes the Stage-less provision operation p planned, bound to
 // its intent digest, with the caller's identity: the floor and the
 // delivery inbox decide it as any other operation.
-func (pl environmentPlanner) Publish(ctx context.Context, p block.Plan, _ block.Approval) (block.Ref, error) {
+func (pl environmentPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() == "import" {
+		return importPlanner{pl.s, block.KindEnvironmentOffering}.Publish(ctx, p, a)
+	}
 	d := BlockCallerOf(ctx).Delivery
 	if d == nil {
 		return block.Ref{}, refusal.New(refusal.DeliveryNotInstalled, "cluster", "publishing an environment proposes an operation on the hub: run with a kubeconfig whose cluster runs delivery")

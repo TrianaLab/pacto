@@ -572,7 +572,11 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	if rerr != nil {
 		return []refusal.Refusal{*rerr}
 	}
-	if b.Kind != c.Kind || b.Name != c.Name {
+	kind := c.Kind
+	if kind == KindEnvironmentOffering {
+		kind = KindOffering // an environment offering is published as the offering it is
+	}
+	if b.Kind != kind || b.Name != c.Name {
 		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
 			" block named "+c.Name+" cannot be published there")}
 	}

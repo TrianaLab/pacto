@@ -104,7 +104,7 @@ type importDraftOf struct {
 }
 
 // importPlanner is the import start of a consumed kind (offering, golden
-// path): a block of that kind another installation published, copied by
+// path, environment offering, a canonical interface and its adapters): a block of that kind another installation published, copied by
 // digest after its signer was judged against the publishers this
 // installation trusts for the kind and the suite ran here.
 type importPlanner struct {
@@ -142,7 +142,14 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 // declarations are the acceptance; the files add the overlay.
 func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
 	j, refused := s.judgeImport(ctx, ref, kind)
-	if len(refused) == 0 && j.b.Kind != kind {
+	switch {
+	case len(refused) > 0 || j.b.Kind == kind:
+	case kind == block.KindEnvironmentOffering && j.b.Kind == block.KindOffering:
+		// An environment offering is an offering that produces a cluster.
+		if !producesCluster(j.b) {
+			refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is an offering that produces no cluster: import it with pacto block plan offering/<name> --start import:"+ref.String())}
+		}
+	default:
 		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
 			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
 	}

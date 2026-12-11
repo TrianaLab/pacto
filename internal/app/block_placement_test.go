@@ -14,8 +14,10 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // TestPlacementPlanReturnsTheLimitsAsCode: a placement is checked against
@@ -197,5 +199,30 @@ func TestPlacementPublishSignedForThePromoter(t *testing.T) {
 	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	if _, err := publish(e.person, "staging-team-a"); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("unreadable: %v", err)
+	}
+}
+
+// TestPlacementDeleteInUse: removing a placement whose environment the
+// platform map still lists is EnvironmentInUse; with the environment gone
+// from the map, or no map read, the in-use answer moves on.
+func TestPlacementDeleteInUse(t *testing.T) {
+	e := newSettingsEnv(t)
+	listed := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	if _, _, err := e.svc.writeDeclaration(t.Context(), signing.Keyed(newKeypair(t), ""), placementStore(e.registry, "staging-team-a"), "",
+		delivery.SettingsDeclaration{Values: "environment: staging\n"}); err != nil {
+		t.Fatal(err)
+	}
+	del := block.Change{Kind: block.KindPlacement, Name: "staging-team-a", Registry: e.registry, Action: block.ActionDelete}
+	k := e.svc.BlockKernel()
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: listed})
+	if _, err := k.PlanChange(ctx, del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "environments.staging") {
+		t.Fatalf("listed: %v", err)
+	}
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{}), del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "could not be read") {
+		t.Fatalf("no map: %v", err)
+	}
+	uses, err := e.svc.placementUses(WithBlockCaller(t.Context(), BlockCaller{Map: &block.PlatformMap{}}), block.Ref{Repo: e.registry + "/staging-team-a"})
+	if err != nil || len(uses) != 0 {
+		t.Fatalf("dropped from the map: %v %v", uses, err)
 	}
 }
